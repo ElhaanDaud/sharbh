@@ -10,7 +10,9 @@
 
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
-        <Directory Id="INSTALLFOLDER" Name="Sharbh" />
+        <Directory Id="INSTALLFOLDER" Name="Sharbh">
+          <Directory Id="FONTSFOLDER" Name="fonts" />
+        </Directory>
       </Directory>
     </StandardDirectory>
 
@@ -62,8 +64,57 @@
       </Component>
     </ComponentGroup>
 
+    <ComponentGroup Id="SharbhFontFiles" Directory="FONTSFOLDER">
+      <Component Id="CompFontManifest" Guid="*">
+        <File Id="FileFontManifest" Source="$(var.SourceDir)\fonts\MANIFEST.toml" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontNfRegular" Guid="*">
+        <File Id="FileFontNfRegular" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Regular.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontNfBold" Guid="*">
+        <File Id="FileFontNfBold" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Bold.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontNfItalic" Guid="*">
+        <File Id="FileFontNfItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Italic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontNfBoldItalic" Guid="*">
+        <File Id="FileFontNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-BoldItalic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontMonoNfRegular" Guid="*">
+        <File Id="FileFontMonoNfRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Regular.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontMonoNfBold" Guid="*">
+        <File Id="FileFontMonoNfBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Bold.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontMonoNfItalic" Guid="*">
+        <File Id="FileFontMonoNfItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Italic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontMonoNfBoldItalic" Guid="*">
+        <File Id="FileFontMonoNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-BoldItalic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontStrictRegular" Guid="*">
+        <File Id="FileFontStrictRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Regular.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontStrictBold" Guid="*">
+        <File Id="FileFontStrictBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Bold.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontStrictItalic" Guid="*">
+        <File Id="FileFontStrictItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Italic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontStrictBoldItalic" Guid="*">
+        <File Id="FileFontStrictBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-BoldItalic.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontSymRegular" Guid="*">
+        <File Id="FileFontSymRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFont-Regular.ttf" KeyPath="yes" />
+      </Component>
+      <Component Id="CompFontSymMonoRegular" Guid="*">
+        <File Id="FileFontSymMonoRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFontMono-Regular.ttf" KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
     <Feature Id="MainFeature" Title="Sharbh Runtime" Level="1">
       <ComponentGroupRef Id="SharbhRuntimeFiles" />
+      <ComponentGroupRef Id="SharbhFontFiles" />
     </Feature>
   </Package>
 </Wix>

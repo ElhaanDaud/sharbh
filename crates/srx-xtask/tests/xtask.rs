@@ -1772,3 +1772,27 @@ fn about_toml_audit_and_release_attest_dry_run() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn desktop_wix_manifest_stages_all_14_sidecar_fonts_and_manifest() {
+    use srx_xtask::package::DESKTOP_SIDECAR_FONT_FILES;
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+    let wxs = fs::read_to_string(repo_root.join("scripts/sharbh.wxs"))
+        .unwrap_or_else(|e| panic!("read scripts/sharbh.wxs: {e}"));
+
+    assert!(wxs.contains("ComponentGroup Id=\"SharbhFontFiles\""));
+    assert!(wxs.contains("ComponentGroupRef Id=\"SharbhFontFiles\""));
+    assert!(wxs.contains("fonts\\MANIFEST.toml"));
+    assert_eq!(DESKTOP_SIDECAR_FONT_FILES.len(), 14);
+    for file in DESKTOP_SIDECAR_FONT_FILES {
+        assert!(
+            wxs.contains(&format!("fonts\\{file}")),
+            "scripts/sharbh.wxs missing sidecar font {file}"
+        );
+    }
+}

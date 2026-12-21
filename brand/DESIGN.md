@@ -161,6 +161,7 @@ All six surfaces default to native OS font stacks (`0 B` bundled font binaries i
 * Build the first-party `MIT` Nerd Font suite (`sharbh-nf` and `sharbh-nf-mono`) with `cargo xtask font build`.
 * Generate both `Normal` proportional UI fonts and `Mono` coding fonts into gitignored `dist/fonts/` with zero tracked font binaries.
 * Audit generated and patched `.ttf` files with `cargo xtask font check` against `brand/fonts/sharbh/MANIFEST.toml`.
+* Stage all 14 `MIT` `.ttf` sidecar files in desktop installers only (`Contents/Resources/Fonts/`, `usr/share/fonts/sharbh/`, and WiX `SharbhFontFiles`); `srx-ui` checks them with `VER-SURF-64` before load.
 
 ---
 

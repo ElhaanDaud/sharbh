@@ -68,6 +68,53 @@ pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-relay",
 ];
 
+/// Canonical 14 clean-room MIT Sharbh Nerd Font desktop sidecar `.ttf` files (`VER-SURF-64`).
+pub const DESKTOP_SIDECAR_FONT_FILES: &[&str] = &[
+    "SharbhNerdFont-Regular.ttf",
+    "SharbhNerdFont-Bold.ttf",
+    "SharbhNerdFont-Italic.ttf",
+    "SharbhNerdFont-BoldItalic.ttf",
+    "SharbhMonoNerdFont-Regular.ttf",
+    "SharbhMonoNerdFont-Bold.ttf",
+    "SharbhMonoNerdFont-Italic.ttf",
+    "SharbhMonoNerdFont-BoldItalic.ttf",
+    "SharbhMonoNerdFontMono-Regular.ttf",
+    "SharbhMonoNerdFontMono-Bold.ttf",
+    "SharbhMonoNerdFontMono-Italic.ttf",
+    "SharbhMonoNerdFontMono-BoldItalic.ttf",
+    "SharbhSymbolsNerdFont-Regular.ttf",
+    "SharbhSymbolsNerdFontMono-Regular.ttf",
+];
+
+/// Builds, verifies, and stages all 14 MIT Sharbh Nerd Font sidecar TTFs + `MANIFEST.toml`
+/// for desktop installers only (`srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay 0 B).
+pub fn stage_desktop_sidecar_fonts(repo_root: &Path, dst_dir: &Path) -> Result<usize, String> {
+    if !repo_root.join("crates/srx-font/Cargo.toml").is_file() {
+        return Ok(0);
+    }
+    fs::create_dir_all(dst_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", dst_dir.display()))?;
+    let dst_str = dst_dir.to_string_lossy().into_owned();
+    crate::dispatch::run_tool(
+        repo_root,
+        "srx-font",
+        "crates/srx-font",
+        &["build".to_owned(), "--out-dir".to_owned(), dst_str],
+    )?;
+    let manifest_src = repo_root.join("brand/fonts/sharbh/MANIFEST.toml");
+    if manifest_src.is_file() {
+        crate::dispatch::run_tool(repo_root, "srx-font", "crates/srx-font", &["check".to_owned()])?;
+        copy_file(&manifest_src, &dst_dir.join("MANIFEST.toml"))?;
+    }
+    for file in DESKTOP_SIDECAR_FONT_FILES {
+        let path = dst_dir.join(file);
+        if !path.is_file() {
+            return Err(format!("Missing staged sidecar font {}", path.display()));
+        }
+    }
+    Ok(DESKTOP_SIDECAR_FONT_FILES.len())
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CargoBuilder {
     Native,

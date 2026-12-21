@@ -3,8 +3,8 @@
 
 use srx_icons::theme::{ResolveInput, ThemeResolver};
 use srx_ui::{
-    DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, load_or_rotate_ui_state_file,
-    parse_theme_slug, save_ui_state_file,
+    DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, default_sidecar_font_dirs,
+    load_or_rotate_ui_state_file, parse_theme_slug, save_ui_state_file,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -17,7 +17,7 @@ fn print_help() {
         "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--cvd-safe] [--kiosk-tv]"
     );
     println!(
-        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
+        "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--font-profile <slug>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
     );
     println!("  srx-ui --headless-bench [--frames <N>] [--theme <slug>]");
     println!("  srx-ui --live-status --state-dir <path> [--json] [--kiosk-tv]");
@@ -39,6 +39,7 @@ fn run() -> Result<(), String> {
     let mut kiosk_tv = false;
     let mut frames: u64 = 1000;
     let mut cli_theme: Option<String> = None;
+    let mut cli_font_profile: Option<String> = None;
     let mut cvd_safe = false;
     let mut ui_state_path: Option<PathBuf> = None;
     let mut srxcap_dir: Option<PathBuf> = None;
@@ -96,6 +97,13 @@ fn run() -> Result<(), String> {
                 i += 1;
             }
             "--cvd-safe" => cvd_safe = true,
+            "--font-profile" => {
+                let Some(slug) = args.get(i + 1) else {
+                    return Err("missing value for --font-profile".to_owned());
+                };
+                cli_font_profile = Some(slug.clone());
+                i += 1;
+            }
             "--ui-state" => {
                 let Some(path) = args.get(i + 1) else {
                     return Err("missing value for --ui-state".to_owned());
@@ -160,6 +168,19 @@ fn run() -> Result<(), String> {
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
     shell.set_theme(theme_id, resolved_cvd_safe);
+    if let Some(ref slug) = cli_font_profile {
+        let exe = std::env::current_exe().ok();
+        let dirs = default_sidecar_font_dirs(exe.as_deref());
+        let fp = shell.apply_font_profile(slug, &dirs);
+        if smoke_render {
+            println!(
+                "srx-ui fonts: requested={} effective={} sidecars={}",
+                fp.requested.as_str(),
+                fp.effective.as_str(),
+                fp.sidecar_fonts.len()
+            );
+        }
+    }
 
     if live_status {
         let Some(dir) = state_dir else {

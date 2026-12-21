@@ -1,0 +1,509 @@
+//! On-demand desktop sidecar font verifier and resolver (`VER-SURF-64`, `INV-SURF-02`).
+//!
+//! Carries `0 B` of embedded font binaries. Verifies SFNT structure, checksums, and
+//! clean-room license metadata (failing closed on `OFL` or `Open Font License`), plus
+//! optional `MANIFEST.toml` SHA-256 parity before exposing sidecar font paths.
+
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+/// All 14 canonical Sharbh MIT Nerd Font sidecar filenames.
+pub const SHARBH_NF_EXPECTED_FILES: &[&str] = &[
+    "SharbhNerdFont-Regular.ttf",
+    "SharbhNerdFont-Bold.ttf",
+    "SharbhNerdFont-Italic.ttf",
+    "SharbhNerdFont-BoldItalic.ttf",
+    "SharbhMonoNerdFont-Regular.ttf",
+    "SharbhMonoNerdFont-Bold.ttf",
+    "SharbhMonoNerdFont-Italic.ttf",
+    "SharbhMonoNerdFont-BoldItalic.ttf",
+    "SharbhMonoNerdFontMono-Regular.ttf",
+    "SharbhMonoNerdFontMono-Bold.ttf",
+    "SharbhMonoNerdFontMono-Italic.ttf",
+    "SharbhMonoNerdFontMono-BoldItalic.ttf",
+    "SharbhSymbolsNerdFont-Regular.ttf",
+    "SharbhSymbolsNerdFontMono-Regular.ttf",
+];
+
+/// Expected BSD-3-Clause Go desktop sidecar filenames (`brand/DESIGN.md`).
+pub const SHARBH_GO_EXPECTED_FILES: &[&str] = &[
+    "Go-Regular.ttf",
+    "Go-Bold.ttf",
+    "Go-Mono.ttf",
+    "Go-Mono-Bold.ttf",
+];
+
+/// Non-PII built-in desktop font profile slug (never logs raw OS font names).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum DesktopFontProfile {
+    #[default]
+    SystemNative,
+    SharbhGo,
+    SharbhNf,
+    SharbhNfMono,
+    Custom,
+}
+
+impl DesktopFontProfile {
+    /// Parses a profile slug into a privacy-safe built-in enum.
+    #[must_use]
+    pub fn from_slug(raw: &str) -> Self {
+        match raw.trim() {
+            "" | "system-native" => Self::SystemNative,
+            "sharbh-go" => Self::SharbhGo,
+            "sharbh-nf" => Self::SharbhNf,
+            "sharbh-nf-mono" => Self::SharbhNfMono,
+            _ => Self::Custom,
+        }
+    }
+
+    /// Returns the canonical non-PII slug string.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SystemNative => "system-native",
+            Self::SharbhGo => "sharbh-go",
+            Self::SharbhNf => "sharbh-nf",
+            Self::SharbhNfMono => "sharbh-nf-mono",
+            Self::Custom => "custom",
+        }
+    }
+}
+
+/// Fail-closed fallback reason recorded when sidecar fonts cannot be activated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FontFallbackReason {
+    SidecarDirMissing,
+    SidecarIncomplete,
+    LicenseAuditFailed,
+    DigestMismatch,
+    CustomHostOnly,
+}
+
+impl FontFallbackReason {
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::SidecarDirMissing => "sidecar_dir_missing",
+            Self::SidecarIncomplete => "sidecar_incomplete",
+            Self::LicenseAuditFailed => "license_audit_failed",
+            Self::DigestMismatch => "digest_mismatch",
+            Self::CustomHostOnly => "custom_host_only",
+        }
+    }
+}
+
+/// Verified on-disk sidecar font asset metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedSidecarFont {
+    pub file: String,
+    pub path: PathBuf,
+    pub sha256: String,
+    pub license_summary: String,
+}
+
+/// Resolved desktop font configuration backed by OS stacks or verified sidecars.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedFontProfile {
+    pub requested: DesktopFontProfile,
+    pub effective: DesktopFontProfile,
+    pub ui_family: &'static str,
+    pub mono_family: &'static str,
+    pub sidecar_fonts: Vec<VerifiedSidecarFont>,
+    pub fallback_reason: Option<FontFallbackReason>,
+}
+
+impl Default for ResolvedFontProfile {
+    fn default() -> Self {
+        Self::system_native(DesktopFontProfile::SystemNative, None)
+    }
+}
+
+impl ResolvedFontProfile {
+    fn system_native(
+        requested: DesktopFontProfile,
+        fallback_reason: Option<FontFallbackReason>,
+    ) -> Self {
+        Self {
+            requested,
+            effective: DesktopFontProfile::SystemNative,
+            ui_family: "system-ui",
+            mono_family: "ui-monospace",
+            sidecar_fonts: Vec::new(),
+            fallback_reason,
+        }
+    }
+}
+
+/// Computes lowercase SHA-256 hex digest using workspace `sha2`.
+#[must_use]
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(64);
+    for byte in digest {
+        out.push(char::from(HEX[(byte >> 4) as usize]));
+        out.push(char::from(HEX[(byte & 0x0f) as usize]));
+    }
+    out
+}
+
+/// Audits a TrueType `.ttf` byte slice for valid SFNT structure, whole-font checksum,
+/// and clean-room `name` table IDs `0, 8, 10, 13, 14` (rejecting `OFL` / `Open Font License`).
+pub fn audit_ttf_cleanroom(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() < 12 {
+        return Err("SFNT file too short".to_owned());
+    }
+    let sfnt_ver = read_u32(bytes, 0)?;
+    if sfnt_ver != 0x0001_0000 && sfnt_ver != 0x7472_7565 {
+        return Err(format!("unsupported SFNT signature 0x{sfnt_ver:08X}"));
+    }
+    let num_tables = usize::from(read_u16(bytes, 4)?);
+    if bytes.len() < 12 + num_tables * 16 {
+        return Err("SFNT directory truncated".to_owned());
+    }
+
+    let mut name_slice: Option<&[u8]> = None;
+    for i in 0..num_tables {
+        let base = 12 + i * 16;
+        let tag = &bytes[base..base + 4];
+        let off = read_u32(bytes, base + 8)? as usize;
+        let len = read_u32(bytes, base + 12)? as usize;
+        let end = off
+            .checked_add(len)
+            .ok_or_else(|| "SFNT offset overflow".to_owned())?;
+        let slice = bytes
+            .get(off..end)
+            .ok_or_else(|| "SFNT table extends past EOF".to_owned())?;
+        if tag == b"name" {
+            name_slice = Some(slice);
+        }
+    }
+
+    if sfnt_checksum(bytes) != 0xB1B0_AFBA {
+        return Err("SFNT whole-font checksum mismatch".to_owned());
+    }
+
+    let name = name_slice.ok_or_else(|| "SFNT missing name table".to_owned())?;
+    if name.len() < 6 {
+        return Err("SFNT name table truncated".to_owned());
+    }
+    let count = usize::from(read_u16(name, 2)?);
+    let str_off = usize::from(read_u16(name, 4)?);
+    let mut license_summary = String::new();
+
+    for i in 0..count {
+        let rec = 6 + i * 12;
+        if rec + 12 > name.len() {
+            return Err("SFNT name record truncated".to_owned());
+        }
+        let platform_id = read_u16(name, rec)?;
+        let name_id = read_u16(name, rec + 6)?;
+        if !matches!(name_id, 0 | 8 | 10 | 13 | 14) {
+            continue;
+        }
+        let len = usize::from(read_u16(name, rec + 8)?);
+        let off = usize::from(read_u16(name, rec + 10)?);
+        let start = str_off.saturating_add(off);
+        let end = start.saturating_add(len);
+        let Some(raw) = name.get(start..end) else {
+            continue;
+        };
+        let text = if platform_id == 3 || platform_id == 0 {
+            let mut units = Vec::with_capacity(raw.len() / 2);
+            let mut j = 0usize;
+            while j + 1 < raw.len() {
+                units.push(u16::from_be_bytes([raw[j], raw[j + 1]]));
+                j += 2;
+            }
+            String::from_utf16_lossy(&units)
+        } else {
+            String::from_utf8_lossy(raw).into_owned()
+        };
+        let upper = text.to_ascii_uppercase();
+        if upper.contains("OFL") || upper.contains("OPEN FONT LICENSE") {
+            return Err(format!("forbidden OFL license in name[{name_id}]"));
+        }
+        if name_id == 13 && license_summary.is_empty() {
+            license_summary = text;
+        }
+    }
+
+    if license_summary.is_empty() {
+        license_summary = "unlabeled-cleanroom".to_owned();
+    }
+    Ok(license_summary)
+}
+
+/// Returns standard bundle and OS user font search directories for desktop sidecars.
+#[must_use]
+pub fn default_sidecar_font_dirs(exe_path: Option<&Path>) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Some(exe) = exe_path
+        && let Some(parent) = exe.parent()
+    {
+        dirs.push(parent.join("../Resources/Fonts"));
+        dirs.push(parent.join("../share/fonts/sharbh"));
+        dirs.push(parent.join("fonts"));
+    }
+    if let Ok(home) = std::env::var("HOME") {
+        let hp = PathBuf::from(home);
+        #[cfg(target_os = "macos")]
+        dirs.push(hp.join("Library/Fonts/Sharbh"));
+        #[cfg(target_os = "linux")]
+        {
+            if let Ok(xdg) = std::env::var("XDG_DATA_HOME") {
+                dirs.push(PathBuf::from(xdg).join("fonts/sharbh"));
+            }
+            dirs.push(hp.join(".local/share/fonts/sharbh"));
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        dirs.push(PathBuf::from(local).join("Microsoft\\Windows\\Fonts"));
+    }
+    dirs
+}
+
+/// Resolves and verifies a desktop font profile against `search_dirs` (`VER-SURF-64`).
+#[must_use]
+pub fn resolve_desktop_font_profile(
+    raw_slug: &str,
+    search_dirs: &[PathBuf],
+) -> ResolvedFontProfile {
+    let requested = DesktopFontProfile::from_slug(raw_slug);
+    let (expected_files, ui_family, mono_family) = match requested {
+        DesktopFontProfile::SystemNative => {
+            return ResolvedFontProfile::system_native(requested, None);
+        }
+        DesktopFontProfile::Custom => {
+            return ResolvedFontProfile::system_native(
+                requested,
+                Some(FontFallbackReason::CustomHostOnly),
+            );
+        }
+        DesktopFontProfile::SharbhGo => (SHARBH_GO_EXPECTED_FILES, "Go", "Go Mono"),
+        DesktopFontProfile::SharbhNf => (
+            SHARBH_NF_EXPECTED_FILES,
+            "Sharbh Nerd Font",
+            "Sharbh Mono Nerd Font",
+        ),
+        DesktopFontProfile::SharbhNfMono => (
+            SHARBH_NF_EXPECTED_FILES,
+            "Sharbh Nerd Font",
+            "Sharbh Mono Nerd Font Mono",
+        ),
+    };
+
+    let mut last_reason = FontFallbackReason::SidecarDirMissing;
+    for dir in search_dirs {
+        if !dir.is_dir() {
+            continue;
+        }
+        let manifest_hashes = fs::read_to_string(dir.join("MANIFEST.toml"))
+            .ok()
+            .map(|txt| parse_manifest_hashes(&txt));
+        let mut verified = Vec::with_capacity(expected_files.len());
+        let mut dir_failed: Option<FontFallbackReason> = None;
+
+        for &file in expected_files {
+            let path = dir.join(file);
+            if !path.is_file() {
+                dir_failed = Some(FontFallbackReason::SidecarIncomplete);
+                break;
+            }
+            let Ok(bytes) = fs::read(&path) else {
+                dir_failed = Some(FontFallbackReason::SidecarIncomplete);
+                break;
+            };
+            let Ok(license_summary) = audit_ttf_cleanroom(&bytes) else {
+                dir_failed = Some(FontFallbackReason::LicenseAuditFailed);
+                break;
+            };
+            let digest = sha256_hex(&bytes);
+            if let Some(ref map) = manifest_hashes
+                && let Some(expected_sha) = map.get(file)
+                && expected_sha != &digest
+            {
+                dir_failed = Some(FontFallbackReason::DigestMismatch);
+                break;
+            }
+            verified.push(VerifiedSidecarFont {
+                file: file.to_owned(),
+                path,
+                sha256: digest,
+                license_summary,
+            });
+        }
+
+        if let Some(reason) = dir_failed {
+            last_reason = reason;
+            continue;
+        }
+        return ResolvedFontProfile {
+            requested,
+            effective: requested,
+            ui_family,
+            mono_family,
+            sidecar_fonts: verified,
+            fallback_reason: None,
+        };
+    }
+
+    ResolvedFontProfile::system_native(requested, Some(last_reason))
+}
+
+fn parse_manifest_hashes(text: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let mut cur_file: Option<String> = None;
+    let mut cur_sha: Option<String> = None;
+    let flush =
+        |f: &mut Option<String>, s: &mut Option<String>, out: &mut BTreeMap<String, String>| {
+            if let (Some(file), Some(sha)) = (f.take(), s.take()) {
+                out.insert(file, sha);
+            }
+        };
+    for raw in text.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line == "[[fonts]]" {
+            flush(&mut cur_file, &mut cur_sha, &mut map);
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = k.trim();
+            let val = v.trim().trim_matches('"');
+            if key == "file" {
+                cur_file = Some(val.to_owned());
+            } else if key == "sha256" {
+                cur_sha = Some(val.to_owned());
+            }
+        }
+    }
+    flush(&mut cur_file, &mut cur_sha, &mut map);
+    map
+}
+
+fn sfnt_checksum(data: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    let mut i = 0usize;
+    while i < data.len() {
+        let b0 = data.get(i).copied().unwrap_or(0);
+        let b1 = data.get(i + 1).copied().unwrap_or(0);
+        let b2 = data.get(i + 2).copied().unwrap_or(0);
+        let b3 = data.get(i + 3).copied().unwrap_or(0);
+        sum = sum.wrapping_add(u32::from_be_bytes([b0, b1, b2, b3]));
+        i += 4;
+    }
+    sum
+}
+
+fn read_u16(data: &[u8], off: usize) -> Result<u16, String> {
+    let b = data
+        .get(off..off + 2)
+        .ok_or_else(|| format!("unexpected EOF at {off}"))?;
+    Ok(u16::from_be_bytes([b[0], b[1]]))
+}
+
+fn read_u32(data: &[u8], off: usize) -> Result<u32, String> {
+    let b = data
+        .get(off..off + 4)
+        .ok_or_else(|| format!("unexpected EOF at {off}"))?;
+    Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn synthetic_ttf(license: &str) -> Vec<u8> {
+        let mut name = Vec::new();
+        let lic_bytes: Vec<u8> = license.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        name.extend_from_slice(&0u16.to_be_bytes());
+        name.extend_from_slice(&1u16.to_be_bytes());
+        name.extend_from_slice(&18u16.to_be_bytes());
+        name.extend_from_slice(&3u16.to_be_bytes());
+        name.extend_from_slice(&1u16.to_be_bytes());
+        name.extend_from_slice(&0x0409u16.to_be_bytes());
+        name.extend_from_slice(&13u16.to_be_bytes());
+        name.extend_from_slice(&(lic_bytes.len() as u16).to_be_bytes());
+        name.extend_from_slice(&0u16.to_be_bytes());
+        name.extend_from_slice(&lic_bytes);
+        while name.len() % 4 != 0 {
+            name.push(0);
+        }
+
+        let mut head = vec![0u8; 54];
+        head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+        let head_off = 12 + 32;
+        let name_off = head_off + 56;
+        let mut out = vec![0u8; name_off + name.len()];
+        out[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+        out[4..6].copy_from_slice(&2u16.to_be_bytes());
+        out[12..16].copy_from_slice(b"head");
+        out[16..20].copy_from_slice(&sfnt_checksum(&head).to_be_bytes());
+        out[20..24].copy_from_slice(&(head_off as u32).to_be_bytes());
+        out[24..28].copy_from_slice(&54u32.to_be_bytes());
+        out[28..32].copy_from_slice(b"name");
+        out[32..36].copy_from_slice(&sfnt_checksum(&name).to_be_bytes());
+        out[36..40].copy_from_slice(&(name_off as u32).to_be_bytes());
+        out[40..44].copy_from_slice(&(name.len() as u32).to_be_bytes());
+        out[head_off..head_off + 54].copy_from_slice(&head);
+        out[name_off..name_off + name.len()].copy_from_slice(&name);
+        let adj = 0xB1B0_AFBAu32.wrapping_sub(sfnt_checksum(&out));
+        out[head_off + 8..head_off + 12].copy_from_slice(&adj.to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn ver_surf_64_audits_mit_and_rejects_ofl_and_digest_mismatch() {
+        let mit = synthetic_ttf("MIT License");
+        assert_eq!(audit_ttf_cleanroom(&mit).as_deref(), Ok("MIT License"));
+
+        let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
+        assert!(audit_ttf_cleanroom(&ofl).is_err());
+
+        let unknown = resolve_desktop_font_profile("Comic Sans Secret", &[]);
+        assert_eq!(unknown.requested, DesktopFontProfile::Custom);
+        assert_eq!(unknown.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            unknown.fallback_reason,
+            Some(FontFallbackReason::CustomHostOnly)
+        );
+
+        let dir = std::env::temp_dir().join(format!("srx-ui-fonts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).ok();
+        for f in SHARBH_NF_EXPECTED_FILES {
+            fs::write(dir.join(f), &mit).ok();
+        }
+        let ok_res = resolve_desktop_font_profile("sharbh-nf", std::slice::from_ref(&dir));
+        assert_eq!(ok_res.effective, DesktopFontProfile::SharbhNf);
+        assert_eq!(ok_res.sidecar_fonts.len(), 14);
+        assert!(ok_res.fallback_reason.is_none());
+
+        fs::write(
+            dir.join("MANIFEST.toml"),
+            "[[fonts]]\nfile = \"SharbhNerdFont-Regular.ttf\"\nsha256 = \"0000\"\n",
+        )
+        .ok();
+        let bad_sha = resolve_desktop_font_profile("sharbh-nf-mono", std::slice::from_ref(&dir));
+        assert_eq!(bad_sha.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            bad_sha.fallback_reason,
+            Some(FontFallbackReason::DigestMismatch)
+        );
+
+        fs::write(dir.join("SharbhNerdFont-Regular.ttf"), &ofl).ok();
+        let bad_lic = resolve_desktop_font_profile("sharbh-nf", std::slice::from_ref(&dir));
+        assert_eq!(bad_lic.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            bad_lic.fallback_reason,
+            Some(FontFallbackReason::LicenseAuditFailed)
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

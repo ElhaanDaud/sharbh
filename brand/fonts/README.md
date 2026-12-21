@@ -11,20 +11,16 @@ This directory stores deterministic font manifests, never binary `.ttf`, `.otf`,
 
 ## 1. Generated `MIT` Nerd Font Suite (`dist/fonts/`)
 
-Run `cargo xtask font build` to emit eight deterministic `MIT` TrueType binaries into gitignored `dist/fonts/`:
+Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/`:
 
-* **Normal (proportional UI sans + `Normal`-width icons):**
-  * `SharbhNerdFont-Regular.ttf`
-  * `SharbhNerdFont-Bold.ttf`
+* **Normal (proportional UI sans + `Normal`-width icons + `kern`):**
+  * `SharbhNerdFont-Regular.ttf`, `SharbhNerdFont-Bold.ttf`, `SharbhNerdFont-Italic.ttf`, `SharbhNerdFont-BoldItalic.ttf`
 * **Mono (coding monospace + `Normal`-width icons + `GSUB` ligatures):**
-  * `SharbhMonoNerdFont-Regular.ttf`
-  * `SharbhMonoNerdFont-Bold.ttf`
+  * `SharbhMonoNerdFont-Regular.ttf`, `SharbhMonoNerdFont-Bold.ttf`, `SharbhMonoNerdFont-Italic.ttf`, `SharbhMonoNerdFont-BoldItalic.ttf`
 * **Strict Mono (single-cell `isFixedPitch = 1` + `Mono` icons + `GSUB` ligatures):**
-  * `SharbhMonoNerdFontMono-Regular.ttf`
-  * `SharbhMonoNerdFontMono-Bold.ttf`
+  * `SharbhMonoNerdFontMono-Regular.ttf`, `SharbhMonoNerdFontMono-Bold.ttf`, `SharbhMonoNerdFontMono-Italic.ttf`, `SharbhMonoNerdFontMono-BoldItalic.ttf`
 * **Symbols-Only Fallback:**
-  * `SharbhSymbolsNerdFont-Regular.ttf`
-  * `SharbhSymbolsNerdFontMono-Regular.ttf`
+  * `SharbhSymbolsNerdFont-Regular.ttf`, `SharbhSymbolsNerdFontMono-Regular.ttf`
 
 ## 2. Common Commands
 
@@ -38,8 +34,11 @@ cargo xtask font sync-manifest
 # Verify SFNT checksums, MIT license, metrics, PUA coverage, GSUB, and SHA-256 parity
 cargo xtask font check
 
-# Install all 8 fonts into your OS user font directory
+# Install all 14 fonts into your OS user font directory
 cargo xtask font install
+
+# Generate offline HTML specimen page (dist/fonts/specimen.html)
+cargo xtask font specimen
 
 # Patch a permissive base TTF (for example BSD-3-Clause Go or Go Mono) into Normal + Mono pairs
 cargo xtask font patch --input /path/to/Go-Mono.ttf --out-dir dist/fonts/patched --strict-license

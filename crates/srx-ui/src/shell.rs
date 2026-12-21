@@ -4,6 +4,7 @@ use crate::backend::{GpuCircuitBreaker, RgbaFrame, SurfaceBackend};
 use crate::daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
 };
+use crate::fonts::{ResolvedFontProfile, resolve_desktop_font_profile};
 use crate::state::{SrxCapWriteReport, flush_srxcap_to_dir};
 use srx_editor::KeymapMode;
 use srx_icons::DefaultIconRegistry;
@@ -72,6 +73,7 @@ pub struct DesktopShell {
     theme_id: ThemeId,
     cvd_safe: bool,
     kiosk_tv: bool,
+    font_profile: ResolvedFontProfile,
     daemon_proto: ProtoVersion,
     daemon_client: Option<DesktopDaemonClient>,
     live_state: DesktopLiveState,
@@ -129,10 +131,40 @@ impl DesktopShell {
             theme_id,
             cvd_safe: false,
             kiosk_tv,
+            font_profile: ResolvedFontProfile::default(),
             daemon_proto: ProtoVersion::CURRENT,
             daemon_client: None,
             live_state: DesktopLiveState::default(),
         }
+    }
+
+    /// Resolves and verifies a desktop font profile against `search_dirs` (`VER-SURF-64`).
+    pub fn apply_font_profile(
+        &mut self,
+        raw_slug: &str,
+        search_dirs: &[PathBuf],
+    ) -> &ResolvedFontProfile {
+        let resolved = resolve_desktop_font_profile(raw_slug, search_dirs);
+        let fallback = resolved.fallback_reason.map_or("none", |r| r.as_str());
+        self.telemetry.record(UiTelemetryEvent {
+            timestamp_sec: 0,
+            category: "fonts".to_owned(),
+            detail: format!(
+                "requested={} effective={} sidecars={} fallback={fallback}",
+                resolved.requested.as_str(),
+                resolved.effective.as_str(),
+                resolved.sidecar_fonts.len(),
+            ),
+            pinned_startup: false,
+        });
+        self.font_profile = resolved;
+        &self.font_profile
+    }
+
+    /// Returns the currently resolved desktop font profile metadata.
+    #[must_use]
+    pub const fn font_profile(&self) -> &ResolvedFontProfile {
+        &self.font_profile
     }
 
     /// Resolves the active 4-tier pacing mode for this shell (`prangri/design/renderer.md` Section 4).

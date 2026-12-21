@@ -259,7 +259,10 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
                 "  - Generate Sharbh.icns from brand/assets/icon.jpg via sips -s format png + iconutil"
             );
             println!(
-                "  - Assemble {} with Info.plist CFBundleShortVersionString={version}",
+                "  - Stage 14 MIT Sharbh Nerd Font sidecar TTFs + MANIFEST.toml into Contents/Resources/Fonts/"
+            );
+            println!(
+                "  - Assemble {} with Info.plist CFBundleShortVersionString={version} and ATSApplicationFontsPath=Fonts",
                 app_dir.display()
             );
         }
@@ -410,8 +413,10 @@ fn assemble_desktop_app_bundle(
     run_cmd(iconutil, "iconutil")?;
     let _ = fs::remove_dir_all(&iconset);
 
+    let _ = super::stage_desktop_sidecar_fonts(repo_root, &res_dir.join("Fonts"))?;
+
     let plist = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleName</key><string>Sharbh</string>\n  <key>CFBundleIdentifier</key><string>dev.sharbh.srx</string>\n  <key>CFBundleExecutable</key><string>srx-ui</string>\n  <key>CFBundleIconFile</key><string>Sharbh</string>\n  <key>CFBundleShortVersionString</key><string>{version}</string>\n  <key>CFBundleVersion</key><string>{version}</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>NSHighResolutionCapable</key><true/>\n</dict>\n</plist>\n"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n  <key>CFBundleName</key><string>Sharbh</string>\n  <key>CFBundleIdentifier</key><string>dev.sharbh.srx</string>\n  <key>CFBundleExecutable</key><string>srx-ui</string>\n  <key>CFBundleIconFile</key><string>Sharbh</string>\n  <key>CFBundleShortVersionString</key><string>{version}</string>\n  <key>CFBundleVersion</key><string>{version}</string>\n  <key>CFBundlePackageType</key><string>APPL</string>\n  <key>ATSApplicationFontsPath</key><string>Fonts</string>\n  <key>NSHighResolutionCapable</key><true/>\n</dict>\n</plist>\n"
     );
     fs::write(app_dir.join("Contents/Info.plist"), plist)
         .map_err(|e| format!("Cannot write Info.plist: {e}"))?;

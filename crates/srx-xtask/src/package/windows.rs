@@ -85,6 +85,9 @@ pub fn package_triple(
     for doc in ["LICENSE", "NOTICE", "README.md"] {
         copy_file(&repo_root.join(doc), &stage.join(doc))?;
     }
+    if desktop {
+        let _ = super::stage_desktop_sidecar_fonts(repo_root, &stage.join("fonts"))?;
+    }
 
     if let Ok(pfx) = env::var("SHARBH_PFX_PATH")
         && !pfx.is_empty()

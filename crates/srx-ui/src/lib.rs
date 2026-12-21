@@ -5,6 +5,7 @@
 
 pub mod backend;
 pub mod daemon;
+pub mod fonts;
 #[cfg(feature = "gpui-native")]
 pub mod gpui_app;
 pub mod media;
@@ -22,6 +23,11 @@ pub use backend::{
 pub use daemon::{
     DaemonSnapshot, DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult, DesktopLiveState,
     UiDaemonBridge,
+};
+pub use fonts::{
+    DesktopFontProfile, FontFallbackReason, ResolvedFontProfile, SHARBH_GO_EXPECTED_FILES,
+    SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom, default_sidecar_font_dirs,
+    resolve_desktop_font_profile,
 };
 pub use media::{
     MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,

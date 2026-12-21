@@ -44,20 +44,26 @@ flowchart LR
 
 ---
 
-## 3. Canonical 8-Variant Font Matrix
+## 3. Canonical 14-Variant Font Matrix
 
-`cargo xtask font build` emits all eight deterministic `.ttf` binaries into gitignored `dist/fonts/`:
+`cargo xtask font build` emits all 14 deterministic `.ttf` binaries into gitignored `dist/fonts/`:
 
-| Filename | Family | Weight | Text Metrics | Icon Width | `GSUB` Ligatures | `isFixedPitch` |
-| :--- | :--- | ---: | :--- | :--- | :--- | :--- |
-| `SharbhNerdFont-Regular.ttf` | `Sharbh Nerd Font` | `400` | Proportional | `Normal` (`1800`) | No | `false` |
-| `SharbhNerdFont-Bold.ttf` | `Sharbh Nerd Font` | `700` | Proportional | `Normal` (`1800`) | No | `false` |
-| `SharbhMonoNerdFont-Regular.ttf` | `Sharbh Mono Nerd Font` | `400` | Mono (`1200`) | `Normal` (`1800`) | Yes (`19`) | `false` |
-| `SharbhMonoNerdFont-Bold.ttf` | `Sharbh Mono Nerd Font` | `700` | Mono (`1200`) | `Normal` (`1800`) | Yes (`19`) | `false` |
-| `SharbhMonoNerdFontMono-Regular.ttf` | `Sharbh Mono Nerd Font Mono` | `400` | Mono (`1200`) | `Mono` (`1200`) | Yes (`19`) | `true` |
-| `SharbhMonoNerdFontMono-Bold.ttf` | `Sharbh Mono Nerd Font Mono` | `700` | Mono (`1200`) | `Mono` (`1200`) | Yes (`19`) | `true` |
-| `SharbhSymbolsNerdFont-Regular.ttf` | `Sharbh Symbols Nerd Font` | `400` | None | `Normal` (`1800`) | No | `false` |
-| `SharbhSymbolsNerdFontMono-Regular.ttf` | `Sharbh Symbols Nerd Font Mono` | `400` | None | `Mono` (`1200`) | No | `true` |
+| Filename | Family | Weight / Style | Text Metrics | Icon Width | `GSUB` / `kern` | `isFixedPitch` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| `SharbhNerdFont-Regular.ttf` | `Sharbh Nerd Font` | `400` Upright | Proportional | `Normal` (`1800`) | `kern` (`49`) | `false` |
+| `SharbhNerdFont-Bold.ttf` | `Sharbh Nerd Font` | `700` Upright | Proportional | `Normal` (`1800`) | `kern` (`49`) | `false` |
+| `SharbhNerdFont-Italic.ttf` | `Sharbh Nerd Font` | `400` Italic (`-11°`) | Proportional | `Normal` (`1800`) | `kern` (`49`) | `false` |
+| `SharbhNerdFont-BoldItalic.ttf` | `Sharbh Nerd Font` | `700` Italic (`-11°`) | Proportional | `Normal` (`1800`) | `kern` (`49`) | `false` |
+| `SharbhMonoNerdFont-Regular.ttf` | `Sharbh Mono Nerd Font` | `400` Upright | Mono (`1200`) | `Normal` (`1800`) | `GSUB` (`19`) | `false` |
+| `SharbhMonoNerdFont-Bold.ttf` | `Sharbh Mono Nerd Font` | `700` Upright | Mono (`1200`) | `Normal` (`1800`) | `GSUB` (`19`) | `false` |
+| `SharbhMonoNerdFont-Italic.ttf` | `Sharbh Mono Nerd Font` | `400` Italic (`-11°`) | Mono (`1200`) | `Normal` (`1800`) | `GSUB` (`19`) | `false` |
+| `SharbhMonoNerdFont-BoldItalic.ttf` | `Sharbh Mono Nerd Font` | `700` Italic (`-11°`) | Mono (`1200`) | `Normal` (`1800`) | `GSUB` (`19`) | `false` |
+| `SharbhMonoNerdFontMono-Regular.ttf` | `Sharbh Mono Nerd Font Mono` | `400` Upright | Mono (`1200`) | `Mono` (`1200`) | `GSUB` (`19`) | `true` |
+| `SharbhMonoNerdFontMono-Bold.ttf` | `Sharbh Mono Nerd Font Mono` | `700` Upright | Mono (`1200`) | `Mono` (`1200`) | `GSUB` (`19`) | `true` |
+| `SharbhMonoNerdFontMono-Italic.ttf` | `Sharbh Mono Nerd Font Mono` | `400` Italic (`-11°`) | Mono (`1200`) | `Mono` (`1200`) | `GSUB` (`19`) | `true` |
+| `SharbhMonoNerdFontMono-BoldItalic.ttf` | `Sharbh Mono Nerd Font Mono` | `700` Italic (`-11°`) | Mono (`1200`) | `Mono` (`1200`) | `GSUB` (`19`) | `true` |
+| `SharbhSymbolsNerdFont-Regular.ttf` | `Sharbh Symbols Nerd Font` | `400` Upright | None | `Normal` (`1800`) | None | `false` |
+| `SharbhSymbolsNerdFontMono-Regular.ttf` | `Sharbh Symbols Nerd Font Mono` | `400` Upright | None | `Mono` (`1200`) | None | `true` |
 
 ### Vertical Metrics (`UPEM = 2048`)
 
@@ -90,12 +96,21 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 | :--- | ---: | :--- |
 | `U+E900..=U+E936` | `55` | Dedicated Sharbh Trinity block (`srx-icons` 1:1 parity: `sharbh-mark` to `prangri-gui`). |
 | `U+E0A0..=U+E0D7` | `40` | Powerline and Powerline Extra full-height prompt separators. |
-| `U+E5FA..=U+E6B5` | `11` | Core Seti-UI / Custom file and config icons (`Rust`, `TOML`, `JSON`, `YAML`). |
-| `U+E702..=U+E7C5` | `12` | Core Devicons (`Git`, `Rust`, `Linux`, `Apple`, `Terminal`, `Database`). |
-| `U+EA60..=U+EB9F` | `16` | Core Codicons (`diff`, `debug`, `shield`, `sparkle`, `terminal`, `branch`). |
-| `U+F002..=U+F233` | `29` | Core Font Awesome status, voice, cloud, lock, and OS glyphs. |
-| `U+F401..=U+F532` | `15` | Core Octicons (`git-branch`, `git-merge`, `git-pull-request`, `verified`, `repo`). |
-| `U+F0026..=U+F1617` | `34` | Plane-15 Material Design Icons (`cmap` Format 12 verification and Starship parity). |
+| `U+E000..=U+E00A` | `11` | Pomicons developer focus and pair symbols. |
+| `U+23FB..=U+23FE`, `U+2B58` | `5` | IEC Power Symbols. |
+| `U+E300..=U+E31A` | `24` | Core Weather Icons. |
+| `U+F300..=U+F31B` | `21` | Core Font Logos (`Alpine`, `Arch`, `Debian`, `Fedora`, `FreeBSD`, `NixOS`, `Ubuntu`, `Docker`). |
+| `U+E5FA..=U+E6B5` | `30` | Core Seti-UI / Custom file and language icons (`Rust`, `C`, `TS`, `Zig`, `WASM`, `TOML`). |
+| `U+E702..=U+E7C5` | `30` | Core Devicons (`Git`, `Rust`, `Go`, `Java`, `Postgres`, `Haskell`, `Linux`, `Apple`). |
+| `U+EA60..=U+EC1E` | `40` | Core Codicons (`diff`, `debug`, `shield`, `sparkle`, `terminal`, `branch`, `verified`). |
+| `U+F002..=U+F2DB` | `55` | Core Font Awesome status, voice, cloud, lock, and OS glyphs. |
+| `U+F401..=U+F532` | `30` | Core Octicons (`git-branch`, `git-merge`, `git-pull-request`, `verified`, `workflow`). |
+| `U+F0026..=U+F1617` | `55` | Plane-15 Material Design Icons (`cmap` Format 12 verification and Starship parity). |
+
+## 5.1 Desktop Sidecar Loading and Packaging (`VER-SURF-64`)
+
+* **`srx-ui` runtime audit (`crates/srx-ui/src/fonts.rs`):** Loads `sharbh-nf`, `sharbh-nf-mono`, and `sharbh-go` sidecars on demand, checks `SFNT` checksums and `name` IDs (`0`, `8`, `10`, `13`, `14`), verifies optional `MANIFEST.toml` SHA-256 digests, and falls back to `system-native` on failure.
+* **Cross-OS desktop packagers:** `crates/srx-xtask/src/package/` stages all 14 `MIT` `.ttf` files plus `MANIFEST.toml` into macOS `Contents/Resources/Fonts/` (`ATSApplicationFontsPath`), Linux `usr/share/fonts/sharbh/`, and Windows `fonts\` (`scripts/sharbh.wxs` `SharbhFontFiles`). `srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay at `0 B`.
 
 ---
 
