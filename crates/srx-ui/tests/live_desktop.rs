@@ -3,23 +3,25 @@ mod unix_desktop_tests {
     use srx_icons::theme::ThemeId;
     use srx_kit::SurfaceError;
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS, CMD_MCP_PROBE,
+        ActionRisk, ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS,
+        CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
         CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
         CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
         CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
         CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
         CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
         EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
-        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpProbeResp,
-        McpServerStatusDto, McpStatusResp, McpToolStubDto, PairCreateReq, PairedDeviceRecord,
-        PendingApprovalRecord, PlanItemId, PlanKind, PlanListItem, PlanListResponse,
-        PlanMutationOp, PlanMutationResponse, PlanOp, PlanProposalApplyResponse, PlanProposalBatch,
-        PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion, RelayProbeResp,
-        RelayStatusResp, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello,
-        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-        SocketPlane, StreamSeqTracker, VerifySelfTestResp, VerifyStatusResp, WorktreeCardState,
-        WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
-        WorktreeRecord, WorktreeRemoveReq, read_wire_frame, rpc_kind, write_wire_frame,
+        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, McpCallResp, McpGrantDto,
+        McpGrantsListResp, McpProbeResp, McpRevokeResp, McpServerStatusDto, McpStatusResp,
+        McpToolStubDto, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord, PlanItemId,
+        PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp,
+        PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry, PlanProposeRequest,
+        PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope,
+        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
+        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
+        TrustRank, VerifySelfTestResp, VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq,
+        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+        read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -733,6 +735,53 @@ mod unix_desktop_tests {
                                     name: "echo_tool".to_owned(),
                                     description: "Echo helper".to_owned(),
                                 }],
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_GRANT => serde_json::to_vec(&McpGrantDto {
+                                session_id: "desktop-session".to_owned(),
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                max_risk: ActionRisk::ReadOnly,
+                                granted_ns: 100,
+                                expires_ns: 200,
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_GRANTS_LIST => serde_json::to_vec(&McpGrantsListResp {
+                                grants: vec![McpGrantDto {
+                                    session_id: "desktop-session".to_owned(),
+                                    server_id: "demo-mcp".to_owned(),
+                                    tool_name: "echo_tool".to_owned(),
+                                    schema_digest_hex: "a".repeat(64),
+                                    tool_fingerprint_hex: "b".repeat(64),
+                                    max_risk: ActionRisk::ReadOnly,
+                                    granted_ns: 100,
+                                    expires_ns: 200,
+                                }],
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_CALL => serde_json::to_vec(&McpCallResp {
+                                ok: true,
+                                server_id: "demo-mcp".to_owned(),
+                                tool_name: "echo_tool".to_owned(),
+                                session_id: "desktop-session".to_owned(),
+                                schema_digest_hex: "a".repeat(64),
+                                tool_fingerprint_hex: "b".repeat(64),
+                                trust_rank: TrustRank::ToolOutput,
+                                policy_verdict: "Permit".to_owned(),
+                                result_json: r#"{"msg":"ok token=sk-1234567890abcdefghijklmnop"}"#
+                                    .to_owned(),
+                                truncated: false,
+                                redacted_secrets: 1,
+                                elapsed_ms: 5,
+                                error: None,
+                                stderr_tail: None,
+                            })
+                            .unwrap_or_default(),
+                            CMD_MCP_REVOKE => serde_json::to_vec(&McpRevokeResp {
+                                revoked_count: 1,
+                                remaining_grants: 0,
                             })
                             .unwrap_or_default(),
                             CMD_PAIR_CREATE => {
@@ -1724,11 +1773,87 @@ mod unix_desktop_tests {
         assert!(mcp_probe.ok);
         assert_eq!(mcp_probe.tools.len(), 1);
 
+        let granted = view
+            .grant_mcp_tool(srx_proto::McpGrantReq {
+                session_id: "desktop-session".to_owned(),
+                server_id: "demo-mcp".to_owned(),
+                tool_name: "echo_tool".to_owned(),
+                max_risk: Some(ActionRisk::ReadOnly),
+                ttl_secs: Some(60),
+            })
+            .unwrap_or_else(|e| panic!("mcp grant: {e}"));
+        assert_eq!(granted.tool_name, "echo_tool");
+        assert_eq!(view.last_mcp_grants.len(), 1);
+
+        let called = view
+            .call_mcp_tool(srx_proto::McpCallReq {
+                session_id: "desktop-session".to_owned(),
+                server_id: "demo-mcp".to_owned(),
+                tool_name: "echo_tool".to_owned(),
+                arguments_json: Some("{}".to_owned()),
+                agent_mode: Some("build".to_owned()),
+                action_risk: None,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                human_approved: false,
+                expected_schema_digest_hex: None,
+            })
+            .unwrap_or_else(|e| panic!("mcp call: {e}"));
+        assert!(called.ok);
+        assert!(!called.result_json.contains("sk-1234567890abcdefghijklmnop"));
+        assert!(view.last_mcp_call.is_some());
+
+        let revoked = view
+            .revoke_mcp_tool(srx_proto::McpRevokeReq {
+                session_id: "desktop-session".to_owned(),
+                server_id: Some("demo-mcp".to_owned()),
+                tool_name: Some("echo_tool".to_owned()),
+            })
+            .unwrap_or_else(|e| panic!("mcp revoke: {e}"));
+        assert_eq!(revoked.revoked_count, 1);
+
         let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
         assert!(kiosk.refresh_worker_diagnostics().is_ok());
+        assert!(kiosk.refresh_mcp_grants(None, None).is_ok());
         assert!(kiosk.run_verify_self_test().is_ok());
         assert!(kiosk.run_relay_probe().is_ok());
         assert!(kiosk.run_mcp_probe(None).is_err());
+        assert!(
+            kiosk
+                .grant_mcp_tool(srx_proto::McpGrantReq {
+                    session_id: "desktop-session".to_owned(),
+                    server_id: "demo-mcp".to_owned(),
+                    tool_name: "echo_tool".to_owned(),
+                    max_risk: None,
+                    ttl_secs: None,
+                })
+                .is_err()
+        );
+        assert!(
+            kiosk
+                .call_mcp_tool(srx_proto::McpCallReq {
+                    session_id: "desktop-session".to_owned(),
+                    server_id: "demo-mcp".to_owned(),
+                    tool_name: "echo_tool".to_owned(),
+                    arguments_json: Some("{}".to_owned()),
+                    agent_mode: None,
+                    action_risk: None,
+                    tainted_by_untrusted_read: false,
+                    action_consumes_tainted_input: false,
+                    human_approved: false,
+                    expected_schema_digest_hex: None,
+                })
+                .is_err()
+        );
+        assert!(
+            kiosk
+                .revoke_mcp_tool(srx_proto::McpRevokeReq {
+                    session_id: "desktop-session".to_owned(),
+                    server_id: None,
+                    tool_name: None,
+                })
+                .is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

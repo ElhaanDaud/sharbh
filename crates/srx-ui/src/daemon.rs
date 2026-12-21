@@ -5,26 +5,28 @@ use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
     ApprovalDecideReq, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
-    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, McpProbeReq, McpProbeResp,
-    McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
-    PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
-    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse,
-    ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
-    TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
-    WorktreeRemoveReq,
+    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp,
+    McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
+    McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest,
+    PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+    RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq,
+    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq,
+    TaskListReq, TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_PROBE,
-    CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
-    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_CALL,
+    CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
+    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
+    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+    LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -175,6 +177,10 @@ pub enum DesktopLiveAction {
     RelayProbe,
     McpStatus,
     McpProbe(McpProbeReq),
+    McpGrantsList(McpGrantsListReq),
+    McpGrant(McpGrantReq),
+    McpRevoke(McpRevokeReq),
+    McpCall(McpCallReq),
 }
 
 impl DesktopLiveAction {
@@ -195,7 +201,8 @@ impl DesktopLiveAction {
             | Self::VerifySelfTest
             | Self::RelayStatus
             | Self::RelayProbe
-            | Self::McpStatus => false,
+            | Self::McpStatus
+            | Self::McpGrantsList(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -215,7 +222,10 @@ impl DesktopLiveAction {
             | Self::RevokePair(_)
             | Self::ApplyPlanProposal(_)
             | Self::PlanMutate(_)
-            | Self::McpProbe(_) => true,
+            | Self::McpProbe(_)
+            | Self::McpGrant(_)
+            | Self::McpRevoke(_)
+            | Self::McpCall(_) => true,
         }
     }
 }
@@ -251,6 +261,10 @@ pub enum DesktopLiveResult {
     RelayProbe(RelayProbeResp),
     McpStatus(McpStatusResp),
     McpProbe(McpProbeResp),
+    McpGrantsList(McpGrantsListResp),
+    McpGrant(McpGrantDto),
+    McpRevoke(McpRevokeResp),
+    McpCall(McpCallResp),
     Ack,
 }
 
@@ -500,6 +514,24 @@ impl DesktopDaemonClient {
             DesktopLiveAction::McpProbe(req) => Ok(DesktopLiveResult::McpProbe(call_json(
                 &mut client,
                 CMD_MCP_PROBE,
+                &req,
+            )?)),
+            DesktopLiveAction::McpGrantsList(req) => Ok(DesktopLiveResult::McpGrantsList(
+                call_json(&mut client, CMD_MCP_GRANTS_LIST, &req)?,
+            )),
+            DesktopLiveAction::McpGrant(req) => Ok(DesktopLiveResult::McpGrant(call_json(
+                &mut client,
+                CMD_MCP_GRANT,
+                &req,
+            )?)),
+            DesktopLiveAction::McpRevoke(req) => Ok(DesktopLiveResult::McpRevoke(call_json(
+                &mut client,
+                CMD_MCP_REVOKE,
+                &req,
+            )?)),
+            DesktopLiveAction::McpCall(req) => Ok(DesktopLiveResult::McpCall(call_json(
+                &mut client,
+                CMD_MCP_CALL,
                 &req,
             )?)),
         }

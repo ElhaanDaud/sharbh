@@ -22,16 +22,17 @@ use srx_kit::{
     parse_swarm_slash_command,
 };
 use srx_proto::{
-    ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpProbeReq, McpProbeResp, McpStatusResp,
-    PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse, PlanListItem, PlanMutationOp,
-    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp,
-    ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord,
-    RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
-    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
-    WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
-    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeRemoveReq,
+    ActionRisk, ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto,
+    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse,
+    PlanListItem, PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion,
+    RelayProbeResp, RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind,
+    ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
+    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
+    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -332,6 +333,8 @@ pub struct SharbhDesktopView {
     pub last_relay_probe: Option<RelayProbeResp>,
     pub last_mcp_status: Option<McpStatusResp>,
     pub last_mcp_probe: Option<McpProbeResp>,
+    pub last_mcp_grants: Vec<McpGrantDto>,
+    pub last_mcp_call: Option<McpCallResp>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
@@ -435,6 +438,8 @@ impl SharbhDesktopView {
             last_relay_probe: None,
             last_mcp_status: None,
             last_mcp_probe: None,
+            last_mcp_grants: Vec::new(),
+            last_mcp_call: None,
             active_report_draft: None,
             active_report_validation: None,
             workspace,
@@ -1584,7 +1589,115 @@ impl SharbhDesktopView {
         self.last_verify_status = Some(verify);
         self.last_relay_status = Some(relay);
         self.last_mcp_status = Some(mcp);
+        if let Ok(DesktopLiveResult::McpGrantsList(list)) = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpGrantsList(McpGrantsListReq::default()))
+        {
+            self.last_mcp_grants = list.grants.into_iter().map(scrub_mcp_grant_dto).collect();
+        }
         Ok(())
+    }
+
+    /// Queries active per-session MCP tool grants via `srxd` (allowed in TV kiosk mode).
+    pub fn refresh_mcp_grants(
+        &mut self,
+        session_id: Option<String>,
+        server_id: Option<String>,
+    ) -> Result<McpGrantsListResp, SurfaceError> {
+        let mut resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpGrantsList(McpGrantsListReq {
+                session_id,
+                server_id,
+            }))? {
+            DesktopLiveResult::McpGrantsList(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        resp.grants = resp.grants.into_iter().map(scrub_mcp_grant_dto).collect();
+        self.last_mcp_grants = resp.grants.clone();
+        self.status_message = format!("MCP grants loaded: {}.", self.last_mcp_grants.len());
+        Ok(resp)
+    }
+
+    /// Creates or refreshes an explicit per-session MCP tool grant (blocked in TV kiosk mode).
+    pub fn grant_mcp_tool(&mut self, req: McpGrantReq) -> Result<McpGrantDto, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let grant = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpGrant(req))?
+        {
+            DesktopLiveResult::McpGrant(g) => scrub_mcp_grant_dto(g),
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        let _ = self.refresh_mcp_grants(None, None);
+        self.status_message = format!(
+            "MCP grant: {}/{} for session={} (max_risk={:?}).",
+            grant.server_id, grant.tool_name, grant.session_id, grant.max_risk
+        );
+        Ok(grant)
+    }
+
+    /// Revokes matching per-session MCP tool grants (blocked in TV kiosk mode).
+    pub fn revoke_mcp_tool(&mut self, req: McpRevokeReq) -> Result<McpRevokeResp, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpRevoke(req))?
+        {
+            DesktopLiveResult::McpRevoke(r) => r,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        let _ = self.refresh_mcp_grants(None, None);
+        self.status_message = format!(
+            "MCP revoke: revoked={} remaining={}.",
+            resp.revoked_count, resp.remaining_grants
+        );
+        Ok(resp)
+    }
+
+    /// Calls a granted MCP tool through Cedar policy enforcement (blocked in TV kiosk mode).
+    pub fn call_mcp_tool(&mut self, req: McpCallReq) -> Result<McpCallResp, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::McpCall(req))?
+        {
+            DesktopLiveResult::McpCall(r) => scrub_mcp_call_resp(r),
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        self.status_message = format!(
+            "MCP call ok={} {}/{} verdict={} redacted={} ({} ms).",
+            resp.ok,
+            resp.server_id,
+            resp.tool_name,
+            resp.policy_verdict,
+            resp.redacted_secrets,
+            resp.elapsed_ms
+        );
+        self.last_mcp_call = Some(resp.clone());
+        Ok(resp)
     }
 
     /// Runs live pinned stdio MCP handshakes via `srxd` (denied in TV kiosk mode).
@@ -5800,7 +5913,9 @@ impl SharbhDesktopView {
             || self.last_relay_status.is_some()
             || self.last_relay_probe.is_some()
             || self.last_mcp_status.is_some()
-            || self.last_mcp_probe.is_some();
+            || self.last_mcp_probe.is_some()
+            || !self.last_mcp_grants.is_empty()
+            || self.last_mcp_call.is_some();
         if !any_worker {
             workers_panel = workers_panel.child(
                 div()
@@ -5906,17 +6021,176 @@ impl SharbhDesktopView {
                             )),
                     );
                 }
-                for tool in mcp.tools.iter().take(6) {
-                    workers_panel = workers_panel.child(
-                        div()
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_muted))
-                            .child(format!(
-                                "    tool {}/{}: {}",
-                                tool.server_id, tool.name, tool.description
-                            )),
-                    );
+                let readonly_kiosk = self.shell.is_kiosk_tv();
+                for (idx, tool) in mcp.tools.iter().take(6).enumerate() {
+                    let srv_id = tool.server_id.clone();
+                    let tool_name = tool.name.clone();
+                    let mut row = div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child(format!(
+                                    "    tool {}/{}: {}",
+                                    tool.server_id, tool.name, tool.description
+                                )),
+                        );
+                    if !readonly_kiosk {
+                        row = row.child(
+                            div()
+                                .id(gpui::SharedString::from(format!("btn-mcp-grant-{idx}")))
+                                .px_2()
+                                .py_0()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let res = this
+                                        .grant_mcp_tool(McpGrantReq {
+                                            session_id: "desktop-session".to_owned(),
+                                            server_id: srv_id.clone(),
+                                            tool_name: tool_name.clone(),
+                                            max_risk: Some(ActionRisk::ReadOnly),
+                                            ttl_secs: Some(3_600),
+                                        })
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Grant"),
+                        );
+                    }
+                    workers_panel = workers_panel.child(row);
                 }
+            }
+            if !self.last_mcp_grants.is_empty() {
+                let readonly_kiosk = self.shell.is_kiosk_tv();
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!("MCP grants ({}):", self.last_mcp_grants.len())),
+                );
+                for (idx, grant) in self.last_mcp_grants.iter().take(6).enumerate() {
+                    let sess_call = grant.session_id.clone();
+                    let srv_call = grant.server_id.clone();
+                    let tool_call = grant.tool_name.clone();
+                    let sess_rev = grant.session_id.clone();
+                    let srv_rev = grant.server_id.clone();
+                    let tool_rev = grant.tool_name.clone();
+                    let mut row = div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child(format!(
+                                    "  - {} {}/{} ({:?})",
+                                    grant.session_id,
+                                    grant.server_id,
+                                    grant.tool_name,
+                                    grant.max_risk
+                                )),
+                        );
+                    if !readonly_kiosk {
+                        row = row.child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id(gpui::SharedString::from(format!("btn-mcp-call-{idx}")))
+                                        .px_2()
+                                        .py_0()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let res = this
+                                                .call_mcp_tool(McpCallReq {
+                                                    session_id: sess_call.clone(),
+                                                    server_id: srv_call.clone(),
+                                                    tool_name: tool_call.clone(),
+                                                    arguments_json: Some("{}".to_owned()),
+                                                    agent_mode: Some("build".to_owned()),
+                                                    action_risk: None,
+                                                    tainted_by_untrusted_read: false,
+                                                    action_consumes_tainted_input: false,
+                                                    human_approved: false,
+                                                    expected_schema_digest_hex: None,
+                                                })
+                                                .map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Call"),
+                                )
+                                .child(
+                                    div()
+                                        .id(gpui::SharedString::from(format!(
+                                            "btn-mcp-revoke-{idx}"
+                                        )))
+                                        .px_2()
+                                        .py_0()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            let res = this
+                                                .revoke_mcp_tool(McpRevokeReq {
+                                                    session_id: sess_rev.clone(),
+                                                    server_id: Some(srv_rev.clone()),
+                                                    tool_name: Some(tool_rev.clone()),
+                                                })
+                                                .map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Revoke"),
+                                ),
+                        );
+                    }
+                    workers_panel = workers_panel.child(row);
+                }
+            }
+            if let Some(call) = &self.last_mcp_call {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "last mcp call: ok={} {}/{} verdict={} redacted={} ({} ms) {}",
+                            call.ok,
+                            call.server_id,
+                            call.tool_name,
+                            call.policy_verdict,
+                            call.redacted_secrets,
+                            call.elapsed_ms,
+                            call.result_json
+                        )),
+                );
             }
         }
 
@@ -6106,6 +6380,49 @@ pub fn run_native_window(
             cx.activate(true);
         });
     Ok(())
+}
+
+#[cfg(feature = "gpui-native")]
+fn scrub_mcp_text_bounded(text: &str, max_bytes: usize) -> String {
+    use srx_policy::{LinearSecretMatcher, SecretMatcher};
+    let (clean, _) = LinearSecretMatcher::new().redact(text);
+    let stripped: String = clean
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    if stripped.len() <= max_bytes {
+        return stripped;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !stripped.is_char_boundary(end) {
+        end -= 1;
+    }
+    stripped[..end].to_owned()
+}
+
+#[cfg(feature = "gpui-native")]
+fn scrub_mcp_grant_dto(mut grant: McpGrantDto) -> McpGrantDto {
+    grant.session_id = scrub_mcp_text_bounded(&grant.session_id, 96);
+    grant.server_id = scrub_mcp_text_bounded(&grant.server_id, 96);
+    grant.tool_name = scrub_mcp_text_bounded(&grant.tool_name, 96);
+    grant.schema_digest_hex = scrub_mcp_text_bounded(&grant.schema_digest_hex, 64);
+    grant.tool_fingerprint_hex = scrub_mcp_text_bounded(&grant.tool_fingerprint_hex, 64);
+    grant
+}
+
+#[cfg(feature = "gpui-native")]
+fn scrub_mcp_call_resp(mut resp: McpCallResp) -> McpCallResp {
+    resp.session_id = scrub_mcp_text_bounded(&resp.session_id, 96);
+    resp.server_id = scrub_mcp_text_bounded(&resp.server_id, 96);
+    resp.tool_name = scrub_mcp_text_bounded(&resp.tool_name, 96);
+    resp.policy_verdict = scrub_mcp_text_bounded(&resp.policy_verdict, 64);
+    resp.result_json = scrub_mcp_text_bounded(&resp.result_json, 4_096);
+    resp.error = resp.error.take().map(|e| scrub_mcp_text_bounded(&e, 240));
+    resp.stderr_tail = resp
+        .stderr_tail
+        .take()
+        .map(|s| scrub_mcp_text_bounded(&s, 512));
+    resp
 }
 
 #[cfg(test)]
