@@ -13,6 +13,9 @@ pub const MAX_LATEX_NESTING_DEPTH: usize = 32;
 
 const BLOCKED_TEX_COMMANDS: &[&str] = &[
     "\\write18",
+    "\\write",
+    "\\read",
+    "\\newwrite",
     "\\input",
     "\\include",
     "\\openout",
@@ -22,10 +25,20 @@ const BLOCKED_TEX_COMMANDS: &[&str] = &[
     "\\edef",
     "\\gdef",
     "\\xdef",
+    "\\let",
+    "\\futurelet",
+    "\\expandafter",
+    "\\scantokens",
+    "\\directlua",
+    "\\luaexec",
+    "\\usepackage",
     "\\csname",
     "\\immediate",
     "\\special",
 ];
+
+const BLOCKED_SCHEMES: &[&str] = &["javascript:", "vbscript:", "data:", "file:"];
+const BODY_STRIP_HTML_TAGS: &[&str] = &["script", "style", "iframe", "object", "svg"];
 
 /// Sanitized block emitted by [`parse_safe_markdown`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -60,11 +73,51 @@ pub enum MarkdownError {
     LatexNestingExceeded,
 }
 
+fn has_unsafe_tex_url(lower: &str) -> bool {
+    for cmd in ["\\url", "\\href"] {
+        for (idx, _) in lower.match_indices(cmd) {
+            let after = idx + cmd.len();
+            if lower[after..]
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            {
+                continue;
+            }
+            let rest = lower[after..].trim_start();
+            let Some(after_brace) = rest.strip_prefix('{') else {
+                continue;
+            };
+            let mut depth = 1usize;
+            let mut normalized = String::new();
+            for ch in after_brace.chars() {
+                if ch == '{' {
+                    depth += 1;
+                } else if ch == '}' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                } else if !ch.is_ascii_whitespace() && !ch.is_control() {
+                    normalized.push(ch);
+                }
+            }
+            if BLOCKED_SCHEMES
+                .iter()
+                .any(|scheme| normalized.starts_with(scheme))
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// Validates and returns a safe LaTeX math expression with zero dangerous primitives.
 pub fn sanitize_latex_expr(expr: &str) -> Result<String, MarkdownError> {
     let lower = expr.to_ascii_lowercase();
     for cmd in BLOCKED_TEX_COMMANDS {
-        if let Some(idx) = lower.find(cmd) {
+        for (idx, _) in lower.match_indices(cmd) {
             let after = idx + cmd.len();
             let boundary_ok = lower[after..]
                 .chars()
@@ -75,7 +128,7 @@ pub fn sanitize_latex_expr(expr: &str) -> Result<String, MarkdownError> {
             }
         }
     }
-    if lower.contains("\\url{javascript:") || lower.contains("\\href{javascript:") {
+    if has_unsafe_tex_url(&lower) {
         return Err(MarkdownError::BlockedTexUrl);
     }
     let mut depth = 0usize;
@@ -242,6 +295,29 @@ fn sanitize_inline_text(input: &str) -> (String, usize, usize) {
     )
 }
 
+fn extract_html_tag_name(raw_tag: &str) -> &str {
+    let trimmed = raw_tag.trim_start();
+    let end = trimmed
+        .bytes()
+        .take_while(|b| b.is_ascii_alphanumeric() || *b == b'-')
+        .count();
+    &trimmed[..end]
+}
+
+fn find_closing_html_tag(rest_lower: &str, tag_name: &str) -> Option<(usize, usize)> {
+    let needle = format!("</{tag_name}");
+    for (idx, _) in rest_lower.match_indices(&needle) {
+        let mut cursor = idx + needle.len();
+        while cursor < rest_lower.len() && rest_lower.as_bytes()[cursor].is_ascii_whitespace() {
+            cursor += 1;
+        }
+        if rest_lower.as_bytes().get(cursor) == Some(&b'>') {
+            return Some((idx, cursor + 1));
+        }
+    }
+    None
+}
+
 fn strip_raw_html(input: &str) -> (String, usize) {
     let mut out = String::with_capacity(input.len());
     let mut stripped = 0usize;
@@ -259,15 +335,15 @@ fn strip_raw_html(input: &str) -> (String, usize) {
             }
             if closed {
                 let tag_lower = in_tag.trim().to_ascii_lowercase();
+                let tag_name = extract_html_tag_name(&tag_lower);
+                let self_closing = tag_lower.ends_with('/');
                 stripped += 1;
-                // Drop script/style inner tags cleanly when written as single-line tags.
-                if tag_lower.starts_with("script") {
-                    // Already consumed opening tag; subsequent text up to </script> is skipped below.
+                if !self_closing && BODY_STRIP_HTML_TAGS.contains(&tag_name) {
                     let mut rest = String::new();
                     rest.extend(chars.by_ref());
                     let rest_lower = rest.to_ascii_lowercase();
-                    if let Some(end_idx) = rest_lower.find("</script>") {
-                        let tail = &rest[end_idx + "</script>".len()..];
+                    if let Some((_, end_idx)) = find_closing_html_tag(&rest_lower, tag_name) {
+                        let tail = &rest[end_idx..];
                         let (cleaned_tail, more) = strip_raw_html(tail);
                         out.push_str(&cleaned_tail);
                         stripped += more + 1;
@@ -285,20 +361,53 @@ fn strip_raw_html(input: &str) -> (String, usize) {
     (out, stripped)
 }
 
+fn match_obfuscated_scheme(rest_lower: &str) -> Option<usize> {
+    let bytes = rest_lower.as_bytes();
+    for scheme in BLOCKED_SCHEMES {
+        let sbytes = scheme.as_bytes();
+        if bytes.first() != sbytes.first() {
+            continue;
+        }
+        let mut bi = 0usize;
+        let mut si = 0usize;
+        while bi < bytes.len() && si < sbytes.len() {
+            let b = bytes[bi];
+            if si > 0 && (b.is_ascii_whitespace() || b.is_ascii_control()) {
+                bi += 1;
+                continue;
+            }
+            if b == sbytes[si] {
+                bi += 1;
+                si += 1;
+            } else {
+                break;
+            }
+        }
+        if si == sbytes.len() {
+            return Some(bi);
+        }
+    }
+    None
+}
+
 fn neutralize_unsafe_links(input: &str) -> String {
     let lower = input.to_ascii_lowercase();
     let mut out = String::with_capacity(input.len());
     let mut i = 0usize;
     while i < input.len() {
-        let rest_lower = &lower[i..];
-        if rest_lower.starts_with("javascript:") || rest_lower.starts_with("data:text/html") {
+        let left_ok = i == 0
+            || !input[..i]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric());
+        if left_ok && let Some(scheme_len) = match_obfuscated_scheme(&lower[i..]) {
             out.push_str("[blocked-scheme]");
-            // Skip through the rest of the unsafe URI token up to whitespace or closing delimiter.
+            i += scheme_len;
             while i < input.len() {
                 let Some(ch) = input[i..].chars().next() else {
                     break;
                 };
-                if ch.is_whitespace() || ch == ')' || ch == '"' || ch == '\'' {
+                if ch.is_whitespace() || matches!(ch, ')' | '"' | '\'' | '>') {
                     break;
                 }
                 i += ch.len_utf8();
@@ -313,6 +422,28 @@ fn neutralize_unsafe_links(input: &str) -> String {
     out
 }
 
+fn is_escaped_at(bytes: &[u8], idx: usize) -> bool {
+    let mut backslashes = 0usize;
+    let mut j = idx;
+    while j > 0 && bytes[j - 1] == b'\\' {
+        backslashes += 1;
+        j -= 1;
+    }
+    backslashes % 2 == 1
+}
+
+fn find_unescaped_dollar(input: &str, start: usize) -> Option<usize> {
+    let bytes = input.as_bytes();
+    let mut j = start;
+    while j < bytes.len() {
+        if bytes[j] == b'$' && !is_escaped_at(bytes, j) {
+            return Some(j);
+        }
+        j += 1;
+    }
+    None
+}
+
 fn sanitize_inline_math(input: &str) -> (String, usize) {
     let mut out = String::with_capacity(input.len());
     let mut count = 0usize;
@@ -320,10 +451,10 @@ fn sanitize_inline_math(input: &str) -> (String, usize) {
     let mut i = 0usize;
     while i < bytes.len() {
         if bytes[i] == b'$'
-            && (i == 0 || bytes[i - 1] != b'\\')
-            && let Some(rel_end) = input[i + 1..].find('$')
+            && !is_escaped_at(bytes, i)
+            && let Some(end_idx) = find_unescaped_dollar(input, i + 1)
         {
-            let expr = &input[i + 1..i + 1 + rel_end];
+            let expr = &input[i + 1..end_idx];
             if !expr.trim().is_empty() {
                 count += 1;
                 match sanitize_latex_expr(expr) {
@@ -336,7 +467,7 @@ fn sanitize_inline_math(input: &str) -> (String, usize) {
                         out.push_str(&format!("[blocked-math: {err}]"));
                     }
                 }
-                i += rel_end + 2;
+                i = end_idx + 1;
                 continue;
             }
         }

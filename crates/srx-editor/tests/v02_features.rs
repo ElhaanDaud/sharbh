@@ -267,3 +267,73 @@ end_of_record
     );
     assert_eq!(explorer.rerun_ids_for_failed(), vec!["t2".to_owned()]);
 }
+
+#[test]
+fn markdown_hardening_closes_latex_first_match_scheme_and_style_bypasses() {
+    // First-match bypasses and newly blocked TeX primitives fail closed.
+    for expr in [
+        r"\defined \def\x{evil}",
+        r"\inputx \input{/etc/passwd}",
+        r"\directlua{os.execute('id')}",
+        r"\luaexec{print(1)}",
+        r"\write\foo{bar}",
+        r"\expandafter\x",
+    ] {
+        assert!(
+            matches!(
+                sanitize_latex_expr(expr),
+                Err(MarkdownError::BlockedTexCommand { .. })
+            ),
+            "expected BlockedTexCommand for {expr}"
+        );
+    }
+
+    // Obfuscated and non-JS dangerous TeX URL schemes fail closed.
+    for url_expr in [
+        r"\url{ javascript:alert(1) }",
+        r"\href{data:text/html,x}{click}",
+        "\\url{java\tscript:alert(1)}",
+        r"\href{vbscript:msgbox(1)}{x}",
+        r"\url{file:///etc/passwd}",
+    ] {
+        assert!(
+            matches!(
+                sanitize_latex_expr(url_expr),
+                Err(MarkdownError::BlockedTexUrl)
+            ),
+            "expected BlockedTexUrl for {url_expr:?}"
+        );
+    }
+
+    // <style>, <iframe>, <svg>, and <script ... </script > inner bodies are dropped.
+    let doc = parse_safe_markdown(
+        "before <style>body{background:url(x)}</style> mid <svg><text>evil</text></svg> <script>alert(1)</script > after",
+    );
+    let rendered = format!("{:?}", doc.blocks);
+    assert!(rendered.contains("before"));
+    assert!(rendered.contains("mid"));
+    assert!(rendered.contains("after"));
+    assert!(!rendered.contains("background"));
+    assert!(!rendered.contains("evil"));
+    assert!(!rendered.contains("alert(1)"));
+
+    // Dangerous schemes neutralized with obfuscated whitespace; prose words preserved.
+    let links_doc = parse_safe_markdown(
+        "[a](vbscript:msgbox(1)) [b](data:image/svg+xml,PHN2Zz4=) [c](file:///etc/passwd) [d](java\tscript:alert(1)) metadata:value profile:name",
+    );
+    let links_rendered = format!("{:?}", links_doc.blocks);
+    assert!(!links_rendered.contains("vbscript:"));
+    assert!(!links_rendered.contains("image/svg+xml"));
+    assert!(!links_rendered.contains("file:///etc/passwd"));
+    assert!(!links_rendered.contains("alert(1)"));
+    assert!(links_rendered.contains("metadata:value"));
+    assert!(links_rendered.contains("profile:name"));
+
+    // Escaped closing \$ does not terminate inline math prematurely.
+    let math_doc = parse_safe_markdown(r"price $a \$ b$ end");
+    assert_eq!(math_doc.inline_math_count, 1);
+    assert!(matches!(
+        math_doc.blocks.first(),
+        Some(MarkdownBlock::Paragraph(p)) if p.contains(r"$a \$ b$")
+    ));
+}
