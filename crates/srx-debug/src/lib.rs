@@ -12,7 +12,8 @@ pub mod types;
 
 pub use dap::{
     BreakpointSpec, BreakpointState, DapMessage, DapSessionState, MAX_DAP_FRAME_BYTES,
-    decode_dap_frame, encode_dap_frame,
+    MAX_DAP_HEADER_BYTES, MAX_DAP_HEADERS, decode_dap_frame, encode_dap_frame,
+    read_dap_frame_from_reader,
 };
 pub use disasm::{
     AnsiDebugConsole, ConsoleCategory, ConsoleEntry, DisassemblyInstruction, DisassemblyView,
@@ -20,10 +21,12 @@ pub use disasm::{
     strip_all_escapes_and_controls,
 };
 pub use sandbox::{
-    AdapterAllowlist, ConfinedAdapterPlan, DEFAULT_ALLOWED_ADAPTER_NAMES,
+    AdapterAllowlist, ConfinedAdapterPlan, DEFAULT_ALLOWED_ADAPTER_NAMES, MAX_ADAPTER_BINARY_BYTES,
     build_confined_adapter_plan, evaluate_dap_expression_policy, is_mutating_or_sensitive_eval,
 };
-pub use store::{SOURCE_MARKER_PREFIX, StoredDebugController};
+pub use store::{
+    MAX_PROFILER_STACKS_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MARKER_PREFIX, StoredDebugController,
+};
 pub use types::{
     DebugController, DebugError, DebugHypothesis, DebugWorkflowScope, HypothesisState, ProbeRecord,
     ProfilerCapture,

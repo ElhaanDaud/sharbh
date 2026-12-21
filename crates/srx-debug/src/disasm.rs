@@ -40,8 +40,9 @@ impl DisassemblyView {
         Self { instructions }
     }
 
-    /// Formats instructions into aligned, escape-stripped plain text lines.
+    /// Formats instructions into aligned, escape-stripped, secret-scrubbed plain text lines.
     pub fn format_lines(&self) -> Vec<String> {
+        let matcher = LinearSecretMatcher::new();
         self.instructions
             .iter()
             .take(MAX_DISASM_INSTRUCTIONS)
@@ -55,8 +56,10 @@ impl DisassemblyView {
                     }
                     bytes_hex.push_str(&format!("{b:02x}"));
                 }
-                let mnemonic = strip_all_escapes_and_controls(&ins.mnemonic);
-                let operands = strip_all_escapes_and_controls(&ins.operands);
+                let (mnemonic, _) =
+                    scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(&ins.mnemonic));
+                let (operands, _) =
+                    scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(&ins.operands));
                 let mut line = if operands.is_empty() {
                     format!(
                         "{pc}{bp} 0x{:016x}  {bytes_hex:<23}  {mnemonic}",
@@ -70,22 +73,21 @@ impl DisassemblyView {
                 };
                 match (&ins.symbol, &ins.source_file, ins.source_line) {
                     (Some(sym), Some(file), Some(ln)) => {
-                        line.push_str(&format!(
-                            "  ; {} @ {}:{}",
-                            strip_all_escapes_and_controls(sym),
-                            strip_all_escapes_and_controls(file),
-                            ln
-                        ));
+                        let (s, _) =
+                            scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(sym));
+                        let (f, _) =
+                            scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(file));
+                        line.push_str(&format!("  ; {s} @ {f}:{ln}"));
                     }
                     (Some(sym), _, _) => {
-                        line.push_str(&format!("  ; {}", strip_all_escapes_and_controls(sym)));
+                        let (s, _) =
+                            scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(sym));
+                        line.push_str(&format!("  ; {s}"));
                     }
                     (None, Some(file), Some(ln)) => {
-                        line.push_str(&format!(
-                            "  ; {}:{}",
-                            strip_all_escapes_and_controls(file),
-                            ln
-                        ));
+                        let (f, _) =
+                            scrub_debug_secrets(&matcher, &strip_all_escapes_and_controls(file));
+                        line.push_str(&format!("  ; {f}:{ln}"));
                     }
                     _ => {}
                 }
@@ -240,7 +242,7 @@ fn sanitize_preserve_sgr(input: &str) -> String {
                     let _ = chars.next();
                     let mut prev_esc = false;
                     for next in chars.by_ref() {
-                        if next == '\x07' || (prev_esc && next == '\\') {
+                        if next == '\x07' || next == '\u{009C}' || (prev_esc && next == '\\') {
                             break;
                         }
                         prev_esc = next == '\x1b';
@@ -283,7 +285,7 @@ pub fn strip_all_escapes_and_controls(input: &str) -> String {
                     let _ = chars.next();
                     let mut prev_esc = false;
                     for next in chars.by_ref() {
-                        if next == '\x07' || (prev_esc && next == '\\') {
+                        if next == '\x07' || next == '\u{009C}' || (prev_esc && next == '\\') {
                             break;
                         }
                         prev_esc = next == '\x1b';
@@ -310,36 +312,116 @@ pub fn strip_all_escapes_and_controls(input: &str) -> String {
     out
 }
 
-/// Redacts `LinearSecretMatcher` tokens plus `Bearer`/`Basic` and key=value credential fragments.
+fn is_b64url_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')
+}
+
+fn find_jwt_span(text: &str, from: usize) -> Option<(usize, usize)> {
+    let mut cursor = from;
+    while let Some(rel) = text[cursor..].find("eyJ") {
+        let start = cursor + rel;
+        let bytes = text.as_bytes();
+        // Reject only if preceded immediately by an ASCII alphanumeric character
+        // so identifier prefixes like `auth_sym_eyJ...` are still redacted.
+        if start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
+            cursor = start + 3;
+            continue;
+        }
+        let mut idx = start;
+        let mut segs = 0usize;
+        let mut valid = true;
+        while segs < 3 {
+            let seg_start = idx;
+            while idx < bytes.len() && is_b64url_byte(bytes[idx]) {
+                idx += 1;
+            }
+            if idx - seg_start < 4 {
+                valid = false;
+                break;
+            }
+            segs += 1;
+            if segs < 3 {
+                if idx < bytes.len() && bytes[idx] == b'.' {
+                    idx += 1;
+                } else {
+                    valid = false;
+                    break;
+                }
+            }
+        }
+        if valid {
+            // Ensure no extra trailing dot-segment continues the token.
+            if idx < bytes.len() && bytes[idx] == b'.' {
+                cursor = start + 3;
+                continue;
+            }
+            return Some((start, idx));
+        }
+        cursor = start + 3;
+    }
+    None
+}
+
+/// Redacts `LinearSecretMatcher` tokens plus case-insensitive `Bearer`/`Basic`,
+/// key=value / header:value credentials, and raw `eyJ...` JWT tokens.
 pub fn scrub_debug_secrets(matcher: &LinearSecretMatcher, input: &str) -> (String, u32) {
     let (mut text, mut count) = matcher.redact(input);
-    for prefix in ["Bearer ", "bearer ", "Basic ", "basic "] {
+
+    // 1. Case-insensitive `Bearer ` and `Basic ` scheme values.
+    for prefix in ["bearer ", "basic "] {
+        let lower = text.to_ascii_lowercase();
+        let mut matches = Vec::new();
         let mut cursor = 0usize;
-        while let Some(rel) = text[cursor..].find(prefix) {
+        while let Some(rel) = lower[cursor..].find(prefix) {
             let start = cursor + rel + prefix.len();
-            let mut end = start;
-            while end < text.len() {
-                let b = text.as_bytes()[end];
+            let mut val_start = start;
+            while val_start < lower.len() && matches!(lower.as_bytes()[val_start], b' ' | b'\t') {
+                val_start += 1;
+            }
+            let mut end = val_start;
+            while end < lower.len() {
+                let b = lower.as_bytes()[end];
                 if b.is_ascii_whitespace() || matches!(b, b'"' | b'\'' | b',' | b';' | b')') {
                     break;
                 }
                 end += 1;
             }
-            if end > start && &text[start..end] != REDACTION_TOKEN {
-                text.replace_range(start..end, REDACTION_TOKEN);
-                count = count.saturating_add(1);
-                cursor = start + REDACTION_TOKEN.len();
-            } else {
-                cursor = start;
+            if end > val_start && &text[val_start..end] != REDACTION_TOKEN {
+                matches.push((val_start, end));
             }
+            cursor = end.max(start + 1);
+        }
+        for (s, e) in matches.into_iter().rev() {
+            text.replace_range(s..e, REDACTION_TOKEN);
+            count = count.saturating_add(1);
         }
     }
-    for key in ["password=", "cookie=", "token=", "secret=", "api_key="] {
+
+    // 2. Case-insensitive key=value and header:value credential fragments.
+    for key in [
+        "password=",
+        "cookie=",
+        "token=",
+        "secret=",
+        "api_key=",
+        "authorization=",
+        "session=",
+        "jwt=",
+        "x-api-key:",
+        "authorization:",
+    ] {
         let lower = text.to_ascii_lowercase();
+        let is_header = key.ends_with(':');
         let mut matches = Vec::new();
         let mut cursor = 0usize;
         while let Some(rel) = lower[cursor..].find(key) {
-            let val_start = cursor + rel + key.len();
+            let mut val_start = cursor + rel + key.len();
+            if is_header {
+                while val_start < lower.len() && matches!(lower.as_bytes()[val_start], b' ' | b'\t')
+                {
+                    val_start += 1;
+                }
+            }
             let mut val_end = val_start;
             while val_end < lower.len() {
                 let b = lower.as_bytes()[val_end];
@@ -350,7 +432,12 @@ pub fn scrub_debug_secrets(matcher: &LinearSecretMatcher, input: &str) -> (Strin
                 val_end += 1;
             }
             if val_end > val_start && &text[val_start..val_end] != REDACTION_TOKEN {
-                matches.push((val_start, val_end));
+                let scheme_already_redacted = is_header
+                    && matches!(&lower[val_start..val_end], "bearer" | "basic")
+                    && text[val_end..].trim_start().starts_with(REDACTION_TOKEN);
+                if !scheme_already_redacted {
+                    matches.push((val_start, val_end));
+                }
             }
             cursor = val_end.max(val_start + 1);
         }
@@ -359,5 +446,20 @@ pub fn scrub_debug_secrets(matcher: &LinearSecretMatcher, input: &str) -> (Strin
             count = count.saturating_add(1);
         }
     }
+
+    // 3. Raw 3-segment base64url JWTs starting with `eyJ`.
+    let mut jwt_matches = Vec::new();
+    let mut cursor = 0usize;
+    while let Some((s, e)) = find_jwt_span(&text, cursor) {
+        if &text[s..e] != REDACTION_TOKEN {
+            jwt_matches.push((s, e));
+        }
+        cursor = e;
+    }
+    for (s, e) in jwt_matches.into_iter().rev() {
+        text.replace_range(s..e, REDACTION_TOKEN);
+        count = count.saturating_add(1);
+    }
+
     (text, count)
 }

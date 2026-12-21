@@ -6,8 +6,13 @@ use srx_policy::{PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict};
 use srx_proto::{ActionRisk, EgressTier, SandboxTier};
 use srx_sandbox::{JailPlan, scrub_child_env};
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, File, OpenOptions};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use subtle::ConstantTimeEq;
+
+/// Maximum permitted debug adapter binary size (`256 MiB`).
+pub const MAX_ADAPTER_BINARY_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Default allowlisted debug adapter executable basenames.
 pub const DEFAULT_ALLOWED_ADAPTER_NAMES: &[&str] = &[
@@ -40,6 +45,126 @@ const FORBIDDEN_ADAPTER_NAMES: &[&str] = &[
 pub struct AdapterAllowlist {
     allowed_basenames: BTreeSet<String>,
     pinned_paths: BTreeMap<PathBuf, Option<[u8; 32]>>,
+}
+
+fn open_adapter_nofollow(adapter_path: &Path) -> Result<File, DebugError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW)
+            .open(adapter_path)
+            .map_err(|e| {
+                DebugError::AdapterNotAllowlisted(format!(
+                    "adapter binary unreadable or symlink {}: {e}",
+                    adapter_path.display()
+                ))
+            })
+    }
+    #[cfg(not(unix))]
+    {
+        let meta = fs::symlink_metadata(adapter_path).map_err(|e| {
+            DebugError::AdapterNotAllowlisted(format!(
+                "adapter binary unreadable {}: {e}",
+                adapter_path.display()
+            ))
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(DebugError::AdapterNotAllowlisted(format!(
+                "adapter path must be a regular non-symlink file: {}",
+                adapter_path.display()
+            )));
+        }
+        OpenOptions::new()
+            .read(true)
+            .open(adapter_path)
+            .map_err(|e| {
+                DebugError::AdapterNotAllowlisted(format!(
+                    "adapter binary unreadable {}: {e}",
+                    adapter_path.display()
+                ))
+            })
+    }
+}
+
+fn verify_adapter_permissions(adapter_path: &Path, meta: &fs::Metadata) -> Result<(), DebugError> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        if (mode & 0o022) != 0 {
+            return Err(DebugError::AdapterNotAllowlisted(format!(
+                "adapter binary must not be group- or world-writable (mode {mode:#o}): {}",
+                adapter_path.display()
+            )));
+        }
+        if let Some(parent) = adapter_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let parent_meta = fs::metadata(parent).map_err(|e| {
+                DebugError::AdapterNotAllowlisted(format!(
+                    "adapter parent directory unreadable {}: {e}",
+                    parent.display()
+                ))
+            })?;
+            let pmode = parent_meta.permissions().mode();
+            if (pmode & 0o002) != 0 && (pmode & 0o1000) == 0 {
+                return Err(DebugError::AdapterNotAllowlisted(format!(
+                    "adapter parent directory must not be world-writable without sticky bit (mode {pmode:#o}): {}",
+                    parent.display()
+                )));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (adapter_path, meta);
+    }
+    Ok(())
+}
+
+fn stream_sha256_bounded(file: &mut File, adapter_path: &Path) -> Result<[u8; 32], DebugError> {
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 64 * 1024];
+    let mut total: u64 = 0;
+    loop {
+        let n = file.read(&mut buf).map_err(|e| {
+            DebugError::AdapterNotAllowlisted(format!(
+                "read pinned adapter {} failed: {e}",
+                adapter_path.display()
+            ))
+        })?;
+        if n == 0 {
+            break;
+        }
+        total = total.saturating_add(n as u64);
+        if total > MAX_ADAPTER_BINARY_BYTES {
+            return Err(DebugError::AdapterNotAllowlisted(format!(
+                "pinned adapter exceeds {MAX_ADAPTER_BINARY_BYTES} bytes: {}",
+                adapter_path.display()
+            )));
+        }
+        hasher.update(&buf[..n]);
+    }
+    Ok(hasher.finalize().into())
+}
+
+fn normalize_eval_expr(expr: &str) -> String {
+    let mut out = String::with_capacity(expr.len());
+    let mut prev_ws = false;
+    for ch in expr.trim().chars() {
+        if ch.is_ascii_whitespace() {
+            if !prev_ws {
+                out.push(' ');
+                prev_ws = true;
+            }
+        } else {
+            out.push(ch.to_ascii_lowercase());
+            prev_ws = false;
+        }
+    }
+    out
 }
 
 impl AdapterAllowlist {
@@ -96,29 +221,31 @@ impl AdapterAllowlist {
             )));
         }
 
-        let meta = fs::symlink_metadata(adapter_path).map_err(|e| {
+        let mut file = open_adapter_nofollow(adapter_path)?;
+        let meta = file.metadata().map_err(|e| {
             DebugError::AdapterNotAllowlisted(format!(
-                "adapter binary unreadable {}: {e}",
+                "adapter metadata unreadable {}: {e}",
                 adapter_path.display()
             ))
         })?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if !meta.file_type().is_file() {
             return Err(DebugError::AdapterNotAllowlisted(format!(
                 "adapter path must be a regular non-symlink file: {}",
                 adapter_path.display()
             )));
         }
+        if meta.len() > MAX_ADAPTER_BINARY_BYTES {
+            return Err(DebugError::AdapterNotAllowlisted(format!(
+                "adapter binary exceeds {MAX_ADAPTER_BINARY_BYTES} bytes: {}",
+                adapter_path.display()
+            )));
+        }
+        verify_adapter_permissions(adapter_path, &meta)?;
 
         if let Some(expected_digest) = self.pinned_paths.get(adapter_path) {
             if let Some(expected) = expected_digest {
-                let bytes = fs::read(adapter_path).map_err(|e| {
-                    DebugError::AdapterNotAllowlisted(format!(
-                        "read pinned adapter {} failed: {e}",
-                        adapter_path.display()
-                    ))
-                })?;
-                let actual: [u8; 32] = Sha256::digest(&bytes).into();
-                if &actual != expected {
+                let actual = stream_sha256_bounded(&mut file, adapter_path)?;
+                if !bool::from(actual.ct_eq(expected)) {
                     return Err(DebugError::AdapterNotAllowlisted(format!(
                         "pinned adapter SHA-256 mismatch: {}",
                         adapter_path.display()
@@ -221,18 +348,39 @@ pub fn build_confined_adapter_plan(
 
 /// Returns `true` when a DAP eval expression attempts state mutation or file/process access.
 pub fn is_mutating_or_sensitive_eval(expr: &str) -> bool {
-    let lower = expr.trim().to_ascii_lowercase();
+    let lower = normalize_eval_expr(expr);
     const PATTERNS: &[&str] = &[
         "=",
+        "++",
+        "--",
         "set ",
         "call ",
+        "delete ",
+        "poke",
         "exec(",
         "eval(",
         "system(",
         "os.system",
+        "runtime.exec",
+        "subprocess",
+        "shutil",
+        "pathlib",
         "popen",
         "open(",
         "std::fs",
+        "fs::",
+        "command::new",
+        "std::process",
+        "libc::",
+        "unsafe",
+        "ptr::write",
+        "require(",
+        "import(",
+        "fetch(",
+        "curl",
+        "wget",
+        "bash",
+        "sh -c",
         "read_file",
         "write_file",
         "/etc/",

@@ -1,20 +1,27 @@
 //! Durable `srx-kernel.db` debug controller, reversible source markers, orphan reaper,
 //! and `collapsed-stacks` profiler CAS (`V-DBG-01`, `V-DBG-02`, `V-DBG-03`, `W-12`).
 
-use crate::disasm::scrub_debug_secrets;
+use crate::disasm::{scrub_debug_secrets, strip_all_escapes_and_controls};
 use crate::types::{DebugController, DebugError, DebugHypothesis, ProbeRecord, ProfilerCapture};
 use async_trait::async_trait;
 use srx_policy::LinearSecretMatcher;
 use srx_proto::{ContentDigest, SessionId};
 use srx_store::{DebugHypothesisRecord, DebugProbeRecord, KernelStore};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
 
 /// Reversible comment marker prefix written when a target runtime lacks DAP logpoints.
 pub const SOURCE_MARKER_PREFIX: &str = "// SRX-DEBUG-PROBE:";
+/// Maximum permitted workspace source file size for reversible markers (`4 MiB`).
+pub const MAX_SOURCE_FILE_BYTES: u64 = 4 * 1024 * 1024;
+/// Maximum permitted `collapsed-stacks` profiler payload size (`8 MiB`).
+pub const MAX_PROFILER_STACKS_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum UTF-8 byte length stored for one source-marker expression comment.
+const MAX_MARKER_EXPR_BYTES: usize = 256;
 
 fn session_to_uuid(session: SessionId) -> Uuid {
     Uuid::from_bytes(session.0)
@@ -45,6 +52,125 @@ fn system_now_ns() -> i64 {
     i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
 }
 
+fn truncate_utf8(input: &str, max_bytes: usize) -> &str {
+    if input.len() <= max_bytes {
+        return input;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    &input[..end]
+}
+
+fn read_bounded_nofollow_file(
+    abs_path: &Path,
+    max_bytes: u64,
+) -> Result<(String, Option<u32>), DebugError> {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(not(unix))]
+    {
+        let meta = fs::symlink_metadata(abs_path)
+            .map_err(|e| DebugError::Storage(format!("stat source file failed: {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(DebugError::WorkspaceEscape(format!(
+                "source file must be regular non-symlink file: {}",
+                abs_path.display()
+            )));
+        }
+    }
+    let file = opts
+        .open(abs_path)
+        .map_err(|e| DebugError::Storage(format!("open source file failed: {e}")))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| DebugError::Storage(format!("stat open source file failed: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(DebugError::WorkspaceEscape(format!(
+            "source path must be regular file: {}",
+            abs_path.display()
+        )));
+    }
+    if meta.len() > max_bytes {
+        return Err(DebugError::Storage(format!(
+            "source file exceeds {max_bytes} byte limit"
+        )));
+    }
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::PermissionsExt;
+        Some(meta.permissions().mode() & 0o777)
+    };
+    #[cfg(not(unix))]
+    let mode = None;
+
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| DebugError::Storage(format!("read source file failed: {e}")))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(DebugError::Storage(format!(
+            "source file grew beyond {max_bytes} byte limit"
+        )));
+    }
+    let content = String::from_utf8(bytes)
+        .map_err(|_| DebugError::Storage("source file must be valid UTF-8".to_owned()))?;
+    Ok((content, mode))
+}
+
+fn atomic_write_nofollow(target: &Path, bytes: &[u8], mode: u32) -> Result<(), DebugError> {
+    match fs::symlink_metadata(target) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(DebugError::WorkspaceEscape(format!(
+                    "refusing to overwrite symlink or non-file: {}",
+                    target.display()
+                )));
+            }
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(DebugError::Storage(format!("stat target failed: {e}"))),
+    }
+    let Some(parent) = target.parent() else {
+        return Err(DebugError::Storage(format!(
+            "target missing parent directory: {}",
+            target.display()
+        )));
+    };
+    let tmp_path = parent.join(format!(".srx-debug-tmp-{}", Uuid::now_v7()));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(mode).custom_flags(libc::O_NOFOLLOW);
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = mode;
+    }
+    let mut tmp = opts
+        .open(&tmp_path)
+        .map_err(|e| DebugError::Storage(format!("create temp file failed: {e}")))?;
+    if let Err(e) = tmp.write_all(bytes).and_then(|()| tmp.sync_all()) {
+        drop(tmp);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(DebugError::Storage(format!("write temp file failed: {e}")));
+    }
+    drop(tmp);
+    if let Err(e) = fs::rename(&tmp_path, target) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(DebugError::Storage(format!("atomic rename failed: {e}")));
+    }
+    Ok(())
+}
+
 /// Durable [`DebugController`] backed by `srx-kernel.db` (`user_version = 4`).
 pub struct StoredDebugController {
     store: Arc<KernelStore>,
@@ -60,19 +186,67 @@ impl StoredDebugController {
         workspace_root: PathBuf,
         cas_dir: PathBuf,
     ) -> Result<Self, DebugError> {
+        let ws_meta = fs::symlink_metadata(&workspace_root).map_err(|e| {
+            DebugError::WorkspaceEscape(format!(
+                "workspace root invalid {}: {e}",
+                workspace_root.display()
+            ))
+        })?;
+        if ws_meta.file_type().is_symlink() || !ws_meta.file_type().is_dir() {
+            return Err(DebugError::WorkspaceEscape(format!(
+                "workspace root must be a non-symlink directory: {}",
+                workspace_root.display()
+            )));
+        }
         let canon_ws = fs::canonicalize(&workspace_root).map_err(|e| {
             DebugError::WorkspaceEscape(format!(
                 "workspace root invalid {}: {e}",
                 workspace_root.display()
             ))
         })?;
-        fs::create_dir_all(&cas_dir).map_err(|e| {
-            DebugError::ProfilerError(format!("create cas_dir {} failed: {e}", cas_dir.display()))
+        match fs::symlink_metadata(&cas_dir) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(DebugError::ProfilerError(format!(
+                        "cas_dir must be a non-symlink directory: {}",
+                        cas_dir.display()
+                    )));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                fs::create_dir_all(&cas_dir).map_err(|err| {
+                    DebugError::ProfilerError(format!(
+                        "create cas_dir {} failed: {err}",
+                        cas_dir.display()
+                    ))
+                })?;
+            }
+            Err(e) => {
+                return Err(DebugError::ProfilerError(format!(
+                    "stat cas_dir {} failed: {e}",
+                    cas_dir.display()
+                )));
+            }
+        }
+        let cas_meta = fs::symlink_metadata(&cas_dir).map_err(|e| {
+            DebugError::ProfilerError(format!("stat cas_dir {} failed: {e}", cas_dir.display()))
+        })?;
+        if cas_meta.file_type().is_symlink() || !cas_meta.file_type().is_dir() {
+            return Err(DebugError::ProfilerError(format!(
+                "cas_dir must be a non-symlink directory: {}",
+                cas_dir.display()
+            )));
+        }
+        let canon_cas = fs::canonicalize(&cas_dir).map_err(|e| {
+            DebugError::ProfilerError(format!(
+                "canonicalize cas_dir {} failed: {e}",
+                cas_dir.display()
+            ))
         })?;
         Ok(Self {
             store,
             workspace_root: canon_ws,
-            cas_dir,
+            cas_dir: canon_cas,
             matcher: LinearSecretMatcher::new(),
         })
     }
@@ -155,27 +329,19 @@ impl StoredDebugController {
         alloc_delta_bytes: i64,
         captured_ns: i64,
     ) -> Result<ProfilerCapture, DebugError> {
+        if collapsed_stacks.len() > MAX_PROFILER_STACKS_BYTES {
+            return Err(DebugError::ProfilerError(format!(
+                "collapsed-stacks payload exceeds {MAX_PROFILER_STACKS_BYTES} bytes"
+            )));
+        }
         if collapsed_stacks.trim().is_empty() {
             return Err(DebugError::ProfilerError(
                 "collapsed-stacks payload must be non-empty".to_owned(),
             ));
         }
         let (scrubbed, _) = scrub_debug_secrets(&self.matcher, collapsed_stacks);
-        let digest = blake3::hash(scrubbed.as_bytes());
-        let mut capture_bytes = [0u8; 32];
-        capture_bytes.copy_from_slice(digest.as_bytes());
-        let cas_path = self
-            .cas_dir
-            .join(format!("{}.collapsed", hex_encode(&capture_bytes)));
-        fs::write(&cas_path, scrubbed.as_bytes())
-            .map_err(|e| DebugError::ProfilerError(format!("write CAS profile failed: {e}")))?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&cas_path, fs::Permissions::from_mode(0o600))
-                .map_err(|e| DebugError::ProfilerError(format!("chmod 0600 CAS failed: {e}")))?;
-        }
 
+        // Parse and validate samples BEFORE writing any CAS artifact to disk.
         let mut frame_counts: BTreeMap<String, u64> = BTreeMap::new();
         for line in scrubbed.lines() {
             let trimmed = line.trim();
@@ -207,6 +373,32 @@ impl StoredDebugController {
             ));
         }
 
+        let digest = blake3::hash(scrubbed.as_bytes());
+        let mut capture_bytes = [0u8; 32];
+        capture_bytes.copy_from_slice(digest.as_bytes());
+        let cas_path = self
+            .cas_dir
+            .join(format!("{}.collapsed", hex_encode(&capture_bytes)));
+        match fs::symlink_metadata(&cas_path) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(DebugError::ProfilerError(format!(
+                        "existing CAS path is symlink or non-file: {}",
+                        cas_path.display()
+                    )));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                atomic_write_nofollow(&cas_path, scrubbed.as_bytes(), 0o600)
+                    .map_err(|err| DebugError::ProfilerError(err.to_string()))?;
+            }
+            Err(e) => {
+                return Err(DebugError::ProfilerError(format!(
+                    "stat CAS profile failed: {e}"
+                )));
+            }
+        }
+
         Ok(ProfilerCapture {
             capture_id: ContentDigest(capture_bytes),
             format: ProfilerCapture::COLLAPSED_STACKS.to_owned(),
@@ -224,21 +416,26 @@ impl StoredDebugController {
         line_1based: u32,
         scrubbed_expr: &str,
     ) -> Result<[u8; 32], DebugError> {
-        let content = fs::read_to_string(abs_path)
-            .map_err(|e| DebugError::Storage(format!("read source file failed: {e}")))?;
+        let (content, original_mode) = read_bounded_nofollow_file(abs_path, MAX_SOURCE_FILE_BYTES)?;
+        let eol = if content.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
         let had_trailing_nl = content.ends_with('\n');
         let mut lines: Vec<&str> = content.lines().collect();
         let insert_idx = usize::try_from(line_1based.saturating_sub(1))
             .unwrap_or(0)
             .min(lines.len());
-        let marker_line = format!("{SOURCE_MARKER_PREFIX}{probe_id_hex} {scrubbed_expr}");
+        let clean_expr = strip_all_escapes_and_controls(scrubbed_expr);
+        let bounded_expr = truncate_utf8(&clean_expr, MAX_MARKER_EXPR_BYTES);
+        let marker_line = format!("{SOURCE_MARKER_PREFIX}{probe_id_hex} {bounded_expr}");
         lines.insert(insert_idx, &marker_line);
-        let mut updated = lines.join("\n");
+        let mut updated = lines.join(eol);
         if had_trailing_nl {
-            updated.push('\n');
+            updated.push_str(eol);
         }
-        fs::write(abs_path, updated.as_bytes())
-            .map_err(|e| DebugError::Storage(format!("write source marker failed: {e}")))?;
+        atomic_write_nofollow(abs_path, updated.as_bytes(), original_mode.unwrap_or(0o644))?;
         let hash = blake3::hash(marker_line.as_bytes());
         let mut out = [0u8; 32];
         out.copy_from_slice(hash.as_bytes());
@@ -246,21 +443,23 @@ impl StoredDebugController {
     }
 
     fn remove_source_marker(&self, abs_path: &Path, probe_id_hex: &str) -> Result<(), DebugError> {
-        let content = fs::read_to_string(abs_path).map_err(|e| {
-            DebugError::Storage(format!("read source file for cleanup failed: {e}"))
-        })?;
+        let (content, original_mode) = read_bounded_nofollow_file(abs_path, MAX_SOURCE_FILE_BYTES)?;
+        let eol = if content.contains("\r\n") {
+            "\r\n"
+        } else {
+            "\n"
+        };
         let needle = format!("{SOURCE_MARKER_PREFIX}{probe_id_hex}");
         let had_trailing_nl = content.ends_with('\n');
         let kept: Vec<&str> = content
             .lines()
             .filter(|line| !line.starts_with(&needle))
             .collect();
-        let mut updated = kept.join("\n");
+        let mut updated = kept.join(eol);
         if had_trailing_nl && !updated.is_empty() {
-            updated.push('\n');
+            updated.push_str(eol);
         }
-        fs::write(abs_path, updated.as_bytes())
-            .map_err(|e| DebugError::Storage(format!("cleanup source marker failed: {e}")))?;
+        atomic_write_nofollow(abs_path, updated.as_bytes(), original_mode.unwrap_or(0o644))?;
         Ok(())
     }
 }
@@ -312,9 +511,13 @@ impl DebugController for StoredDebugController {
             removed: false,
             created_ns: system_now_ns(),
         };
-        self.store
-            .insert_debug_probe(&rec)
-            .map_err(|e| DebugError::Storage(e.to_string()))
+        if let Err(e) = self.store.insert_debug_probe(&rec) {
+            if probe.is_source_marker {
+                let _ = self.remove_source_marker(&abs_path, &probe_hex);
+            }
+            return Err(DebugError::Storage(e.to_string()));
+        }
+        Ok(())
     }
 
     async fn cleanup_session_probes(&self, session: SessionId) -> Result<u32, DebugError> {

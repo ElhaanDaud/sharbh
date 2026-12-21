@@ -7664,6 +7664,7 @@ version = "0.0.1"
 dependencies = [
  "async-trait",
  "blake3",
+ "libc",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -7672,6 +7673,7 @@ dependencies = [
  "srx-proto",
  "srx-sandbox",
  "srx-store",
+ "subtle",
  "thiserror 2.0.21",
  "uuid",
 ]

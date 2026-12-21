@@ -7,6 +7,12 @@ use std::collections::BTreeMap;
 
 /// Maximum permitted DAP message payload size (`2 MiB`).
 pub const MAX_DAP_FRAME_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum permitted DAP header block size (`8 KiB`).
+pub const MAX_DAP_HEADER_BYTES: usize = 8_192;
+/// Maximum permitted header lines inside one DAP frame.
+pub const MAX_DAP_HEADERS: usize = 16;
+/// Maximum pending `setBreakpoints` requests tracked for response correlation.
+const MAX_PENDING_BP_REQUESTS: usize = 256;
 
 /// One framed DAP protocol message (`request`, `response`, or `event`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -53,26 +59,27 @@ pub fn encode_dap_frame(msg: &DapMessage) -> Result<Vec<u8>, DebugError> {
     Ok(out)
 }
 
-/// Decodes one complete DAP frame from `buf`, returning `Ok(None)` when incomplete.
-pub fn decode_dap_frame(buf: &[u8]) -> Result<Option<(DapMessage, usize)>, DebugError> {
-    let Some(header_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
-        if buf.len() > 8_192 {
-            return Err(DebugError::InvalidFrame(
-                "dap header terminator missing within 8 KiB".to_owned(),
-            ));
-        }
-        return Ok(None);
-    };
-    let header_str = std::str::from_utf8(&buf[..header_end])
-        .map_err(|_| DebugError::InvalidFrame("dap header must be valid UTF-8".to_owned()))?;
+fn parse_dap_headers(header_str: &str) -> Result<usize, DebugError> {
     let mut content_length: Option<usize> = None;
+    let mut header_count: usize = 0;
     for line in header_str.split("\r\n") {
+        header_count = header_count.saturating_add(1);
+        if header_count > MAX_DAP_HEADERS {
+            return Err(DebugError::InvalidFrame(format!(
+                "dap header count exceeds {MAX_DAP_HEADERS}"
+            )));
+        }
         let Some((name, val)) = line.split_once(':') else {
             return Err(DebugError::InvalidFrame(format!(
                 "malformed dap header line: {line}"
             )));
         };
         if name.trim().eq_ignore_ascii_case("content-length") {
+            if content_length.is_some() {
+                return Err(DebugError::InvalidFrame(
+                    "duplicate Content-Length header".to_owned(),
+                ));
+            }
             let parsed = val.trim().parse::<usize>().map_err(|_| {
                 DebugError::InvalidFrame("invalid Content-Length integer".to_owned())
             })?;
@@ -89,6 +96,27 @@ pub fn decode_dap_frame(buf: &[u8]) -> Result<Option<(DapMessage, usize)>, Debug
             "Content-Length {len} outside 1..={MAX_DAP_FRAME_BYTES}"
         )));
     }
+    Ok(len)
+}
+
+/// Decodes one complete DAP frame from `buf`, returning `Ok(None)` when incomplete.
+pub fn decode_dap_frame(buf: &[u8]) -> Result<Option<(DapMessage, usize)>, DebugError> {
+    let Some(header_end) = buf.windows(4).position(|w| w == b"\r\n\r\n") else {
+        if buf.len() > MAX_DAP_HEADER_BYTES {
+            return Err(DebugError::InvalidFrame(
+                "dap header terminator missing within 8 KiB".to_owned(),
+            ));
+        }
+        return Ok(None);
+    };
+    if header_end > MAX_DAP_HEADER_BYTES {
+        return Err(DebugError::InvalidFrame(
+            "dap header exceeds 8 KiB limit".to_owned(),
+        ));
+    }
+    let header_str = std::str::from_utf8(&buf[..header_end])
+        .map_err(|_| DebugError::InvalidFrame("dap header must be valid UTF-8".to_owned()))?;
+    let len = parse_dap_headers(header_str)?;
     let body_start = header_end + 4;
     let total_len = body_start
         .checked_add(len)
@@ -99,6 +127,54 @@ pub fn decode_dap_frame(buf: &[u8]) -> Result<Option<(DapMessage, usize)>, Debug
     let msg = serde_json::from_slice::<DapMessage>(&buf[body_start..total_len])
         .map_err(|e| DebugError::InvalidFrame(format!("decode dap json failed: {e}")))?;
     Ok(Some((msg, total_len)))
+}
+
+/// Reads one bounded DAP frame from `reader`, returning `Ok(None)` on clean EOF.
+pub fn read_dap_frame_from_reader<R: std::io::Read>(
+    reader: &mut R,
+) -> Result<Option<DapMessage>, DebugError> {
+    let mut header = Vec::with_capacity(64);
+    let mut byte = [0u8; 1];
+    loop {
+        match reader.read(&mut byte) {
+            Ok(0) => {
+                if header.is_empty() {
+                    return Ok(None);
+                }
+                return Err(DebugError::InvalidFrame(
+                    "unexpected EOF inside dap header".to_owned(),
+                ));
+            }
+            Ok(_) => {
+                header.push(byte[0]);
+                if header.ends_with(b"\r\n\r\n") {
+                    break;
+                }
+                if header.len() > MAX_DAP_HEADER_BYTES {
+                    return Err(DebugError::InvalidFrame(
+                        "dap header terminator missing within 8 KiB".to_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => {
+                return Err(DebugError::InvalidFrame(format!(
+                    "read dap header failed: {e}"
+                )));
+            }
+        }
+    }
+    let header_end = header.len() - 4;
+    let header_str = std::str::from_utf8(&header[..header_end])
+        .map_err(|_| DebugError::InvalidFrame("dap header must be valid UTF-8".to_owned()))?;
+    let len = parse_dap_headers(header_str)?;
+    let mut body = vec![0u8; len];
+    reader
+        .read_exact(&mut body)
+        .map_err(|e| DebugError::InvalidFrame(format!("read dap body failed: {e}")))?;
+    let msg = serde_json::from_slice::<DapMessage>(&body)
+        .map_err(|e| DebugError::InvalidFrame(format!("decode dap json failed: {e}")))?;
+    Ok(Some(msg))
 }
 
 /// Requested source breakpoint or non-pausing `logMessage` logpoint.
@@ -127,6 +203,7 @@ pub struct DapSessionState {
     pub terminated: bool,
     pub stopped_thread_id: Option<u32>,
     pub breakpoints: BTreeMap<String, Vec<BreakpointState>>,
+    pending_bp_requests: BTreeMap<u64, String>,
 }
 
 impl Default for DapSessionState {
@@ -144,6 +221,7 @@ impl DapSessionState {
             terminated: false,
             stopped_thread_id: None,
             breakpoints: BTreeMap::new(),
+            pending_bp_requests: BTreeMap::new(),
         }
     }
 
@@ -199,8 +277,13 @@ impl DapSessionState {
             })
             .collect();
         self.breakpoints.insert(file_path.to_owned(), tracked);
+        let seq = self.alloc_seq();
+        if self.pending_bp_requests.len() >= MAX_PENDING_BP_REQUESTS {
+            let _ = self.pending_bp_requests.pop_first();
+        }
+        self.pending_bp_requests.insert(seq, file_path.to_owned());
         DapMessage::Request {
-            seq: self.alloc_seq(),
+            seq,
             command: "setBreakpoints".to_owned(),
             arguments: Some(json!({
                 "source": { "path": file_path },
@@ -274,6 +357,7 @@ impl DapSessionState {
     /// Updates session state from an incoming DAP `response`.
     pub fn apply_response(&mut self, resp: &DapMessage) {
         let DapMessage::Response {
+            request_seq,
             success,
             command,
             body,
@@ -298,7 +382,8 @@ impl DapSessionState {
                     .as_ref()
                     .and_then(|b| b.get("breakpoints"))
                     .and_then(serde_json::Value::as_array)
-                    && let Some((_, list)) = self.breakpoints.iter_mut().next_back()
+                    && let Some(path) = self.pending_bp_requests.remove(request_seq)
+                    && let Some(list) = self.breakpoints.get_mut(&path)
                 {
                     for (slot, item) in list.iter_mut().zip(items.iter()) {
                         if let Some(v) = item.get("verified").and_then(serde_json::Value::as_bool) {
