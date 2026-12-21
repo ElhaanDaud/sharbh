@@ -26,7 +26,7 @@ const day=Math.floor(Date.now()/86400000),dec=new TextDecoder();
 let ex=null,gl=null,prog=null,U={{}},M=[],ac=null,raf=0,last=0,cls=false,pd=0,lc=255,pr=255,op=0,sum="";
 if(window.matchMedia&&matchMedia("(prefers-reduced-motion:reduce)").matches)op|=1;
 const dv=()=>new DataView(ex.memory.buffer);
-const setC=v=>{{cls=v;R.classList.toggle("arcade-active",!v);if(v&&raf){{cancelAnimationFrame(raf);raf=0;}}}};
+const setC=v=>{{cls=v;R.classList.toggle("arcade-active",!v);if(v&&raf){{cancelAnimationFrame(raf);raf=0;}}else if(!v&&ex&&!raf){{last=performance.now();raf=requestAnimationFrame(frame);}}}};
 const audio=()=>{{if(!ac&&window.AudioContext)ac=new AudioContext();if(ac&&ac.state==="suspended")ac.resume().catch(()=>{{}});}};
 const cue=id=>{{
 if(!ac||ac.state!=="running")return;

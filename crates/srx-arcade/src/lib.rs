@@ -12,7 +12,8 @@ use crate::math::TICK_US;
 use crate::mesh::{MeshData, build_all_meshes};
 use crate::protocol::{
     ARCADE_ABI_VERSION, ARCADE_MAGIC, ArcadeHeader, CMD_BUF_CAP, CmdOp, GAME_ID_CEDAR, HEADER_SIZE,
-    INPUT_BUF_LEN, InputState, MAX_AUDIO_EVENTS, RC_INVALID_GAME, RC_OK, RC_OVERFLOW, push_u32,
+    INPUT_BUF_LEN, InputState, MAX_AUDIO_EVENTS, OPT_RESTART, RC_INVALID_GAME, RC_OK, RC_OVERFLOW,
+    push_u32,
 };
 use crate::shaders::{FS_SRC, VS_SRC};
 
@@ -76,16 +77,24 @@ impl ArcadeEngine {
     pub fn tick(&mut self, dt_us: u32) -> u32 {
         let clamped = dt_us.min(50_000);
         self.accum_us = self.accum_us.saturating_add(clamped);
-        let input = InputState::decode(&self.input_buf);
+        let mut step_input = InputState::decode(&self.input_buf);
         let dt_s = (TICK_US as f32) / 1_000_000.0;
         let mut stepped = false;
         while self.accum_us >= TICK_US {
             self.accum_us -= TICK_US;
-            self.game.tick(dt_s, input, &mut self.audio_events);
+            self.game.tick(dt_s, step_input, &mut self.audio_events);
+            step_input.options &= !OPT_RESTART;
+            step_input.lane_click = 255;
+            step_input.preset_choice = 255;
             stepped = true;
         }
-        if !stepped && (input.actions != 0 || input.lane_click <= 2 || input.preset_choice <= 2) {
-            self.game.tick(0.0, input, &mut self.audio_events);
+        if !stepped
+            && (step_input.actions != 0
+                || step_input.lane_click <= 2
+                || step_input.preset_choice <= 2
+                || (step_input.options & OPT_RESTART != 0))
+        {
+            self.game.tick(0.0, step_input, &mut self.audio_events);
         }
         if self.audio_events.len() > MAX_AUDIO_EVENTS {
             self.audio_events.truncate(MAX_AUDIO_EVENTS);
@@ -258,5 +267,19 @@ mod tests {
         // Verify input toggles xray & forbid cleanly.
         e.input_buf[0] = IN_XRAY | IN_FORBID;
         assert_eq!(e.tick(TICK_US), RC_OK);
+    }
+
+    #[test]
+    fn restart_works_on_sub_tick_frame_after_breach() {
+        let mut e = ArcadeEngine::new(GAME_ID_CEDAR, 20_809, 960, 540, 0)
+            .unwrap_or_else(|err| panic!("init failed: {err}"));
+        e.game.hp = 0;
+        e.game.score = 450;
+        e.game.game_over = true;
+        e.input_buf[3] = OPT_RESTART;
+        assert_eq!(e.tick(8_333), RC_OK);
+        assert_eq!(e.game.hp, 100);
+        assert_eq!(e.game.score, 0);
+        assert!(!e.game.game_over);
     }
 }
