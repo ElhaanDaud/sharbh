@@ -95,6 +95,7 @@ srx-oracle = { path = "crates/srx-oracle", version = "0.0.1" }
 srx-index-sys = { path = "crates/srx-index-sys", version = "0.0.1" }
 srx-onnx = { path = "crates/srx-onnx", version = "0.0.1" }
 srx-web = { path = "crates/srx-web", version = "0.0.1" }
+srx-mobile = { path = "crates/srx-mobile", version = "0.0.1" }
 srx-bots = { path = "crates/srx-bots", version = "0.0.1" }
 async-trait = "0.1"
 bytes = "1"

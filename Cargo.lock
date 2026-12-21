@@ -7628,14 +7628,17 @@ dependencies = [
 name = "srx-drive"
 version = "0.0.1"
 dependencies = [
+ "ed25519-dalek",
  "postcard",
  "serde",
  "serde_json",
  "srx-editor",
  "srx-icons",
  "srx-kit",
+ "srx-mobile",
  "srx-proto",
  "srx-ui",
+ "srx-web",
  "thiserror 2.0.21",
 ]
 

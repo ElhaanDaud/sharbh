@@ -8,6 +8,7 @@ use crate::gates::{
 };
 use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet};
 use crate::protocol::{DriveError, DriveRunner};
+use ed25519_dalek::{Signer, SigningKey};
 use serde::{Deserialize, Serialize};
 use srx_editor::{
     BoundedFallbackHighlighter, BufferError, BufferRev, ByteOffset, CharOffset, CursorSelection,
@@ -41,12 +42,20 @@ use srx_kit::{
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
     WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
+use srx_mobile::{
+    ApprovalVerifier, BiometricAssertion, LifecyclePhase, MobileApprovalCard, MobileError,
+    OfflineDraftQueue, PairingGuard, PredictiveTerminalState, SRX_MOBILE_ABI_VERSION,
+    SRX_MOBILE_ERR_INVALID_ARG, SRX_MOBILE_ERR_INVALID_HANDLE, SRX_MOBILE_OK, StylusPoint,
+    StylusQueue, StylusStroke, approval_receipt_digest, pairing_ticket_signing_bytes,
+    srx_abi_version, srx_mobile_create, srx_mobile_destroy, srx_mobile_lifecycle,
+};
 use srx_proto::{
     ApprovalCard, ApprovalDecision, ApprovalReceipt, ChangeId, ContentDigest,
-    DevToolsCaptureSummary, EncryptedPushBox, HardwareSig, MAX_APPROVAL_TTL_NS, MAX_PAIRING_TTL_NS,
-    MAX_PUSH_BOX_TTL_NS, PackedCell, PackedViewportFrameV1, PairingTicket, PeerRole, ProtoVersion,
-    ReportDraft, ReportKind, ReportSymptomKind, SeqId, SessionId, Sha256Digest, StepUpChallenge,
-    SurfaceKind, TransferManifest,
+    DevToolsCaptureSummary, EgressTier, EncryptedPushBox, HardwareSig, IdempotencyKey,
+    MAX_APPROVAL_TTL_NS, MAX_PAIRING_TTL_NS, MAX_PUSH_BOX_TTL_NS, PackedCell,
+    PackedViewportFrameV1, PairingTicket, PeerRole, ProtoVersion, ReportDraft, ReportKind,
+    ReportSymptomKind, SeqId, SessionId, Sha256Digest, StepUpChallenge, SurfaceKind,
+    TransferManifest,
 };
 use srx_ui::{
     DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
@@ -55,6 +64,11 @@ use srx_ui::{
     PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, VIEWPORT_MAGIC,
     VIEWPORT_VERSION, encode_viewport_frame, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
     save_ui_state_file, select_default_backend, software_fallback_for,
+};
+use srx_web::ui::render_pairing_page;
+use srx_web::{
+    DOCUMENT_CSP, MAX_PAIRING_PER_IP, WebAuthState, WebError, WebSecurityConfig, build_app_css,
+    document_headers, system_now_ns, validate_config, worker_headers,
 };
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet};
@@ -674,7 +688,98 @@ pub struct VerSurf61Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `17`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `35`, `36`, `37`, `38`, `39`, `40`, `41`, `42`, `44`, `48`, `49`, `50`, `51`, `52`, `53`, `55`, `58`, `59`, `60`, `61`, `62`, `65`, `66`).
+/// Result of `VER-SURF-11` (no browser storage tokens, no `Set-Cookie`, no inline script/style, and logout revocation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf11Report {
+    pub no_browser_storage_tokens: bool,
+    pub no_set_cookie_headers: bool,
+    pub no_inline_script_or_style: bool,
+    pub logout_revokes_session: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-13` (expired pairing ticket rejection, replay rejection, biometric gate, and revoked device block).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf13Report {
+    pub expired_ticket_rejected: bool,
+    pub valid_ticket_replay_rejected: bool,
+    pub biometric_required_enforced: bool,
+    pub revoked_device_blocked: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-14` (tablet `StylusStroke` dedup/drain and `TransferManifest` round-trip).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf14Report {
+    pub stylus_dedup_and_drain_ok: bool,
+    pub transfer_manifest_roundtrip_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-24` (`MobileApprovalCard` blast-radius validation and `Ed25519` receipt verification).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf24Report {
+    pub incomplete_card_rejected: bool,
+    pub complete_card_accepted: bool,
+    pub ed25519_receipt_verified: bool,
+    pub tampered_receipt_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-43` (`COOP`/`COEP`/`CSP` split, Worker relay pinning, airgap rejection, remote bind block, and approval occlusion).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf43Report {
+    pub document_headers_isolated: bool,
+    pub worker_csp_pinned_relay: bool,
+    pub airgap_and_bad_relays_blocked: bool,
+    pub remote_bind_refused: bool,
+    pub approval_occludes_iframe: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-45` (frozen 8-symbol `srx_mobile.h` C-ABI, version match, opaque handle lifecycle, and invalid handle rejection).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf45Report {
+    pub eight_c_abi_symbols_frozen: bool,
+    pub abi_version_matches: bool,
+    pub opaque_handle_lifecycle_ok: bool,
+    pub invalid_handle_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-46` (iOS/mobile lifecycle transitions, network change, invalid phase rejection, and clean destroy).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf46Report {
+    pub background_and_suspend_ok: bool,
+    pub network_change_ok: bool,
+    pub invalid_phase_rejected: bool,
+    pub clean_destroy_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-56` (speculative echo revert, secret draft block, single idempotent replay, and offline non-reversible denial).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf56Report {
+    pub speculative_echo_reverted: bool,
+    pub secret_draft_blocked: bool,
+    pub idempotent_single_replay_ok: bool,
+    pub offline_non_reversible_denied: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-67` (web pairing TTL cap, replay/tamper checks, SAS mismatch, single-use `/r/<slug>`, camera abort, and IP rate limit).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf67Report {
+    pub ttl_over_120s_rejected: bool,
+    pub ticket_replay_and_tamper_rejected: bool,
+    pub sas_mismatch_e04: bool,
+    pub single_use_slug_ok: bool,
+    pub camera_abort_e05: bool,
+    pub ip_rate_limit_enforced: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`01`..`17`, `19`..`46`, `48`..`53`, `55`..`56`, `58`..`62`, `65`..`67`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -691,7 +796,10 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_08: VerSurf08Report,
     pub ver_surf_09: VerSurf09Report,
     pub ver_surf_10: VerSurf10Report,
+    pub ver_surf_11: VerSurf11Report,
     pub ver_surf_12: VerSurf12Report,
+    pub ver_surf_13: VerSurf13Report,
+    pub ver_surf_14: VerSurf14Report,
     pub ver_surf_15: VerSurf15Report,
     pub ver_surf_16: VerSurf16Report,
     pub ver_surf_17: VerSurf17Report,
@@ -700,6 +808,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_21: VerSurf21Report,
     pub ver_surf_22: VerSurf22Report,
     pub ver_surf_23: VerSurf23Report,
+    pub ver_surf_24: VerSurf24Report,
     pub ver_surf_25: VerSurf25Report,
     pub ver_surf_26: VerSurf26Report,
     pub ver_surf_27: VerSurf27Report,
@@ -718,7 +827,10 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_40: VerSurf40Report,
     pub ver_surf_41: VerSurf41Report,
     pub ver_surf_42: VerSurf42Report,
+    pub ver_surf_43: VerSurf43Report,
     pub ver_surf_44: VerSurf44Report,
+    pub ver_surf_45: VerSurf45Report,
+    pub ver_surf_46: VerSurf46Report,
     pub ver_surf_48: VerSurf48Report,
     pub ver_surf_49: VerSurf49Report,
     pub ver_surf_50: VerSurf50Report,
@@ -727,6 +839,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_53: VerSurf53Report,
     #[serde(default)]
     pub ver_surf_55: VerSurf55Report,
+    pub ver_surf_56: VerSurf56Report,
     pub ver_surf_58: VerSurf58Report,
     pub ver_surf_59: VerSurf59Report,
     pub ver_surf_60: VerSurf60Report,
@@ -734,6 +847,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_62: VerSurf62Report,
     pub ver_surf_65: VerSurf65Report,
     pub ver_surf_66: VerSurf66Report,
+    pub ver_surf_67: VerSurf67Report,
     pub all_passed: bool,
 }
 
@@ -4320,7 +4434,565 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`, `02`, `03`, `04`, `05`, `06`, `07`, `08`, `09`, `10`, `12`, `15`, `16`, `17`, `19`, `20`, `21`, `22`, `23`, `25`, `26`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `35`, `36`, `37`, `38`, `39`, `40`, `41`, `42`, `44`, `48`, `49`, `50`, `51`, `52`, `53`, `55`, `58`, `59`, `60`, `61`, `62`, `65`, `66`).
+    /// Runs `VER-SURF-11`: verifies zero browser storage tokens, no `Set-Cookie`, no inline script/style, and logout revocation.
+    pub fn run_ver_surf_11(&self) -> Result<VerSurf11Report, DriveError> {
+        let html = render_pairing_page(EgressTier::AirgapLocal, true, "0123456789abcdef", None, 0);
+        let css = build_app_css();
+        let forbidden = [
+            "localStorage",
+            "sessionStorage",
+            "IndexedDB",
+            "document.cookie",
+        ];
+        let no_browser_storage_tokens = forbidden
+            .iter()
+            .all(|tok| !html.contains(tok) && !css.contains(tok));
+
+        let doc_hdrs = document_headers();
+        let wrk_hdrs = worker_headers(&WebSecurityConfig::default())
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let no_set_cookie_headers = doc_hdrs
+            .iter()
+            .chain(wrk_hdrs.iter())
+            .all(|(k, _)| !k.eq_ignore_ascii_case("set-cookie"));
+
+        let html_lower = html.to_ascii_lowercase();
+        let no_inline_script_or_style =
+            !html_lower.contains("<script") && !html_lower.contains("style=\"");
+
+        let mut auth = WebAuthState::new();
+        let now = system_now_ns();
+        let ticket = auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let summary = auth
+            .claim_ticket(&ticket, "127.0.0.1", None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let had_session = auth.get_session(&summary.session_token, now).is_some();
+        let logged_out = auth.logout(&summary.session_token);
+        let logout_revokes_session = had_session
+            && logged_out
+            && auth.get_session(&summary.session_token, now).is_none()
+            && auth.active_session_count(now) == 0;
+
+        let passed = no_browser_storage_tokens
+            && no_set_cookie_headers
+            && no_inline_script_or_style
+            && logout_revokes_session;
+        Ok(VerSurf11Report {
+            no_browser_storage_tokens,
+            no_set_cookie_headers,
+            no_inline_script_or_style,
+            logout_revokes_session,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-13`: verifies expired ticket rejection, replay rejection, biometric requirement, and revoked device block.
+    pub fn run_ver_surf_13(&self) -> Result<VerSurf13Report, DriveError> {
+        let mut guard = PairingGuard::new();
+        let host = SigningKey::from_bytes(&[11u8; 32]);
+        let now_ns = 1_000_000_000i64;
+        let mut expired = PairingTicket {
+            ticket_id: [1u8; 16],
+            host_node_id: host.verifying_key().to_bytes(),
+            intended_surface: SurfaceKind::Mobile,
+            max_role: PeerRole::Operator,
+            lan_hint: None,
+            relay_hint: None,
+            nonce: [2u8; 32],
+            expires_ns: now_ns + MAX_PAIRING_TTL_NS + 1_000_000_000,
+            host_sig: [0u8; 64],
+        };
+        expired.host_sig = host
+            .sign(&pairing_ticket_signing_bytes(&expired))
+            .to_bytes();
+        let expired_ticket_rejected =
+            guard.accept_ticket(&expired, now_ns) == Err(MobileError::PairingExpired);
+
+        let mut valid = PairingTicket {
+            expires_ns: now_ns + 60_000_000_000,
+            ..expired
+        };
+        valid.host_sig = host.sign(&pairing_ticket_signing_bytes(&valid)).to_bytes();
+        let valid_ticket_replay_rejected = guard.accept_ticket(&valid, now_ns).is_ok()
+            && guard.accept_ticket(&valid, now_ns) == Err(MobileError::NonceReplayed);
+
+        let card = MobileApprovalCard {
+            request_id: [4u8; 16],
+            scope_summary: "Push branch main".to_owned(),
+            impacted_files: 2,
+            impacted_symbols: 5,
+            prompt_options: vec!["Approve".to_owned(), "Deny".to_owned()],
+            risk_badge: "Non-Reversible".to_owned(),
+            reversible: false,
+        };
+        let biometric_required_enforced =
+            ApprovalVerifier::authorize_action(&guard, &card, None, true, false, now_ns)
+                == Err(MobileError::BiometricRequired);
+
+        guard.revoke_device([9u8; 16]);
+        let assertion = BiometricAssertion {
+            device_id: [9u8; 16],
+            action_digest: [0u8; 32],
+            expires_ns: now_ns + 30_000_000_000,
+            signature: HardwareSig::Ed25519([0x42; 64]),
+        };
+        let revoked_device_blocked = ApprovalVerifier::authorize_action(
+            &guard,
+            &card,
+            Some(&assertion),
+            true,
+            false,
+            now_ns,
+        ) == Err(MobileError::DeviceRevoked);
+
+        let passed = expired_ticket_rejected
+            && valid_ticket_replay_rejected
+            && biometric_required_enforced
+            && revoked_device_blocked;
+        Ok(VerSurf13Report {
+            expired_ticket_rejected,
+            valid_ticket_replay_rejected,
+            biometric_required_enforced,
+            revoked_device_blocked,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-14`: verifies tablet `StylusStroke` dedup/drain and `TransferManifest` round-trip.
+    pub fn run_ver_surf_14(&self) -> Result<VerSurf14Report, DriveError> {
+        let mut stylus = StylusQueue::new();
+        let stroke = StylusStroke {
+            stroke_id: 42,
+            doc_ref: "doc-1".to_owned(),
+            points: vec![StylusPoint {
+                x_px: 10.0,
+                y_px: 20.0,
+                pressure: 0.5,
+                tilt_x_deg: 0.0,
+                tilt_y_deg: 0.0,
+                timestamp_ns: 1,
+            }],
+        };
+        let stylus_dedup_and_drain_ok =
+            stylus.push(stroke.clone()) && !stylus.push(stroke) && stylus.drain().len() == 1;
+
+        let manifest = TransferManifest {
+            schema_ver: 1,
+            manifest_id: [0x14; 16],
+            transfer_nonce: [0x21; 32],
+            fencing_epoch: 2,
+            session_id: SessionId([0x22; 16]),
+            source_node_id: [0x23; 32],
+            target_node_id: [0x24; 32],
+            source_surface: SurfaceKind::Tablet,
+            target_surface: SurfaceKind::DesktopGui,
+            repo_id: "sharbh".to_owned(),
+            change_id: ChangeId([0x25; 16]),
+            ghost_commit_oid: None,
+            state_bundle_digest: Some(ContentDigest([0x26; 32])),
+            crdt_version: vec![0, 3, 0],
+            pty_last_seq_id: SeqId(11),
+            autonomy_mode: 1,
+            sandbox_tier: 2,
+            egress_tier: 0,
+            tainted_by_untrusted_read: false,
+            viewport_char_offset: Some(CharOffset(64)),
+            viewport_buffer_rev: Some(BufferRev(3)),
+            expires_ns: 1_800_000_000_000,
+            signature: vec![0xAA; 64],
+            ext_bytes: Vec::new(),
+        };
+        let encoded =
+            postcard::to_allocvec(&manifest).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let decoded: TransferManifest =
+            postcard::from_bytes(&encoded).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let transfer_manifest_roundtrip_ok = decoded == manifest;
+
+        let passed = stylus_dedup_and_drain_ok && transfer_manifest_roundtrip_ok;
+        Ok(VerSurf14Report {
+            stylus_dedup_and_drain_ok,
+            transfer_manifest_roundtrip_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-24`: verifies `MobileApprovalCard` blast-radius completeness and `Ed25519` receipt verification.
+    pub fn run_ver_surf_24(&self) -> Result<VerSurf24Report, DriveError> {
+        let incomplete = MobileApprovalCard {
+            request_id: [1u8; 16],
+            scope_summary: String::new(),
+            impacted_files: 0,
+            impacted_symbols: 0,
+            prompt_options: Vec::new(),
+            risk_badge: "High".to_owned(),
+            reversible: false,
+        };
+        let incomplete_card_rejected =
+            ApprovalVerifier::validate_card(&incomplete) == Err(MobileError::BlastRadiusMissing);
+
+        let complete = MobileApprovalCard {
+            scope_summary: "Apply patch".to_owned(),
+            impacted_files: 1,
+            impacted_symbols: 3,
+            prompt_options: vec!["ApproveOnce".to_owned(), "Deny".to_owned()],
+            ..incomplete
+        };
+        let complete_card_accepted = ApprovalVerifier::validate_card(&complete).is_ok();
+
+        let sk = SigningKey::from_bytes(&[24u8; 32]);
+        let mut receipt = ApprovalReceipt {
+            receipt_id: [1u8; 16],
+            host_node_id: [2u8; 32],
+            device_id: [3u8; 16],
+            session_id: SessionId([4u8; 16]),
+            request_id: [5u8; 16],
+            challenge_nonce: [6u8; 32],
+            card_display_digest: Sha256Digest([7u8; 32]),
+            action_digest: ContentDigest([8u8; 32]),
+            decision: ApprovalDecision::ApproveOnce,
+            expires_ns: 9_000_000_000,
+            signature: HardwareSig::Ed25519([0u8; 64]),
+        };
+        let digest = approval_receipt_digest(&receipt);
+        let sig = sk.sign(&digest);
+        receipt.signature = HardwareSig::Ed25519(sig.to_bytes());
+        let guard = PairingGuard::new();
+        let pk_bytes = sk.verifying_key().to_bytes();
+        let ed25519_receipt_verified =
+            ApprovalVerifier::verify_receipt(&guard, &receipt, &pk_bytes, 1_000).is_ok();
+
+        let mut bad = receipt;
+        bad.expires_ns = bad.expires_ns.saturating_add(1);
+        let tampered_receipt_rejected =
+            ApprovalVerifier::verify_receipt(&guard, &bad, &pk_bytes, 1_000)
+                == Err(MobileError::InvalidSignature);
+
+        let passed = incomplete_card_rejected
+            && complete_card_accepted
+            && ed25519_receipt_verified
+            && tampered_receipt_rejected;
+        Ok(VerSurf24Report {
+            incomplete_card_rejected,
+            complete_card_accepted,
+            ed25519_receipt_verified,
+            tampered_receipt_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-43`: verifies `COOP`/`COEP`/`CSP` split, Worker relay pinning, airgap blocks, remote bind refusal, and approval occlusion.
+    pub fn run_ver_surf_43(&self) -> Result<VerSurf43Report, DriveError> {
+        let doc_hdrs = document_headers();
+        fn find_hdr<'a>(hdrs: &'a [(&'static str, String)], name: &str) -> Option<&'a str> {
+            hdrs.iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(name))
+                .map(|(_, v)| v.as_str())
+        }
+        let document_headers_isolated = find_hdr(&doc_hdrs, "Cross-Origin-Opener-Policy")
+            == Some("same-origin")
+            && find_hdr(&doc_hdrs, "Cross-Origin-Embedder-Policy") == Some("require-corp")
+            && find_hdr(&doc_hdrs, "X-Frame-Options") == Some("DENY")
+            && find_hdr(&doc_hdrs, "Content-Security-Policy") == Some(DOCUMENT_CSP);
+
+        let relay_cfg = WebSecurityConfig {
+            bind: "127.0.0.1:0".to_owned(),
+            root_dir: None,
+            workspace_dir: None,
+            state_dir: None,
+            relay_urls: vec!["https://relay.sharbh.dev".to_owned()],
+            egress: EgressTier::InternetRelay,
+            allow_remote: false,
+        };
+        let wrk_hdrs =
+            worker_headers(&relay_cfg).map_err(|e| DriveError::Surface(e.to_string()))?;
+        let worker_csp_pinned_relay = find_hdr(&wrk_hdrs, "Content-Security-Policy")
+            .is_some_and(|csp| csp.contains("connect-src 'self' https://relay.sharbh.dev"));
+
+        let airgap_bad = WebSecurityConfig {
+            egress: EgressTier::AirgapLocal,
+            ..relay_cfg.clone()
+        };
+        let mut airgap_and_bad_relays_blocked = validate_config(&airgap_bad)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E03");
+        for bad in [
+            "http://relay.sharbh.dev",
+            "https://*.sharbh.dev",
+            "https://a.dev; script-src *",
+        ] {
+            let bad_cfg = WebSecurityConfig {
+                relay_urls: vec![bad.to_owned()],
+                ..relay_cfg.clone()
+            };
+            airgap_and_bad_relays_blocked = airgap_and_bad_relays_blocked
+                && validate_config(&bad_cfg).err().as_ref().map(WebError::code)
+                    == Some("SRX-WEB-E03");
+        }
+
+        let remote_cfg = WebSecurityConfig {
+            bind: "0.0.0.0:8443".to_owned(),
+            relay_urls: Vec::new(),
+            egress: EgressTier::AirgapLocal,
+            allow_remote: false,
+            ..relay_cfg
+        };
+        let remote_bind_refused = validate_config(&remote_cfg).is_err();
+
+        let mut disp = OverlayDispatcher::new();
+        disp.push(OverlayKind::WebViewHost);
+        disp.push(OverlayKind::ApprovalCard);
+        let approval_occludes_iframe = disp.webview_occluded();
+
+        let passed = document_headers_isolated
+            && worker_csp_pinned_relay
+            && airgap_and_bad_relays_blocked
+            && remote_bind_refused
+            && approval_occludes_iframe;
+        Ok(VerSurf43Report {
+            document_headers_isolated,
+            worker_csp_pinned_relay,
+            airgap_and_bad_relays_blocked,
+            remote_bind_refused,
+            approval_occludes_iframe,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-45`: verifies frozen 8-symbol `srx_mobile.h` C-ABI, ABI version, opaque handle lifecycle, and invalid handle rejection.
+    pub fn run_ver_surf_45(&self) -> Result<VerSurf45Report, DriveError> {
+        let header = include_str!("../../srx-mobile/include/srx_mobile.h");
+        let eight_c_abi_symbols_frozen = [
+            "srx_abi_version",
+            "srx_mobile_create",
+            "srx_mobile_destroy",
+            "srx_mobile_send_frame",
+            "srx_mobile_poll_event",
+            "srx_mobile_lifecycle",
+            "srx_mobile_last_error",
+            "srx_mobile_free_buf",
+        ]
+        .iter()
+        .all(|sym| header.contains(sym));
+
+        let abi_version_matches = srx_abi_version() == SRX_MOBILE_ABI_VERSION;
+        let handle = srx_mobile_create();
+        let opaque_handle_lifecycle_ok = handle != 0
+            && srx_mobile_destroy(handle) == SRX_MOBILE_OK
+            && srx_mobile_destroy(handle) == SRX_MOBILE_ERR_INVALID_HANDLE;
+        let invalid_handle_rejected = srx_mobile_destroy(0) == SRX_MOBILE_ERR_INVALID_HANDLE
+            && srx_mobile_lifecycle(0, LifecyclePhase::Foreground as u8)
+                == SRX_MOBILE_ERR_INVALID_HANDLE;
+
+        let passed = eight_c_abi_symbols_frozen
+            && abi_version_matches
+            && opaque_handle_lifecycle_ok
+            && invalid_handle_rejected;
+        Ok(VerSurf45Report {
+            eight_c_abi_symbols_frozen,
+            abi_version_matches,
+            opaque_handle_lifecycle_ok,
+            invalid_handle_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-46`: verifies mobile lifecycle transitions, network change, invalid phase rejection, and clean destroy.
+    pub fn run_ver_surf_46(&self) -> Result<VerSurf46Report, DriveError> {
+        let handle = srx_mobile_create();
+        if handle == 0 {
+            return Ok(VerSurf46Report {
+                background_and_suspend_ok: false,
+                network_change_ok: false,
+                invalid_phase_rejected: false,
+                clean_destroy_ok: false,
+                passed: false,
+            });
+        }
+        let background_and_suspend_ok =
+            srx_mobile_lifecycle(handle, LifecyclePhase::BackgroundGrace as u8) == SRX_MOBILE_OK
+                && srx_mobile_lifecycle(handle, LifecyclePhase::SuspendNow as u8) == SRX_MOBILE_OK;
+        let network_change_ok =
+            srx_mobile_lifecycle(handle, LifecyclePhase::NetworkChange as u8) == SRX_MOBILE_OK;
+        let invalid_phase_rejected =
+            srx_mobile_lifecycle(handle, 255) == SRX_MOBILE_ERR_INVALID_ARG;
+        let clean_destroy_ok = srx_mobile_destroy(handle) == SRX_MOBILE_OK;
+
+        let passed = background_and_suspend_ok
+            && network_change_ok
+            && invalid_phase_rejected
+            && clean_destroy_ok;
+        Ok(VerSurf46Report {
+            background_and_suspend_ok,
+            network_change_ok,
+            invalid_phase_rejected,
+            clean_destroy_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-56`: verifies speculative echo revert, secret draft block, single idempotent replay, and offline non-reversible denial.
+    pub fn run_ver_surf_56(&self) -> Result<VerSurf56Report, DriveError> {
+        let mut term = PredictiveTerminalState::default();
+        term.push_speculative("ls");
+        let speculative_echo_reverted = !term.reconcile_daemon_echo("ll")
+            && term.confirmed == "ll"
+            && term.speculative.is_empty();
+
+        let mut drafts = OfflineDraftQueue::new();
+        let secret_draft_blocked =
+            drafts.enqueue(IdempotencyKey([1u8; 16]), "token ghp_secret123456", false)
+                == Err(MobileError::SecretBlocked);
+
+        let first = drafts.enqueue(IdempotencyKey([2u8; 16]), "run check", true);
+        let dup = drafts.enqueue(IdempotencyKey([2u8; 16]), "run check", true);
+        let replayed = drafts.replay_once();
+        let idempotent_single_replay_ok = first == Ok(1)
+            && dup == Ok(1)
+            && replayed.len() == 1
+            && replayed[0].requires_approval
+            && drafts.replay_once().is_empty();
+
+        let card = MobileApprovalCard {
+            request_id: [1u8; 16],
+            scope_summary: "Deploy".to_owned(),
+            impacted_files: 1,
+            impacted_symbols: 1,
+            prompt_options: vec!["Approve".to_owned()],
+            risk_badge: "Non-Reversible".to_owned(),
+            reversible: false,
+        };
+        let offline_non_reversible_denied = ApprovalVerifier::authorize_action(
+            &PairingGuard::new(),
+            &card,
+            None,
+            false,
+            false,
+            100,
+        ) == Err(MobileError::OfflineApprovalRequiresLiveNonce);
+
+        let passed = speculative_echo_reverted
+            && secret_draft_blocked
+            && idempotent_single_replay_ok
+            && offline_non_reversible_denied;
+        Ok(VerSurf56Report {
+            speculative_echo_reverted,
+            secret_draft_blocked,
+            idempotent_single_replay_ok,
+            offline_non_reversible_denied,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-67`: verifies web pairing TTL cap, replay/tamper checks, SAS mismatch, single-use `/r/<slug>`, camera abort, and IP rate limit.
+    pub fn run_ver_surf_67(&self) -> Result<VerSurf67Report, DriveError> {
+        let mut auth = WebAuthState::new();
+        let now = system_now_ns();
+
+        let ttl_over_120s_rejected = auth
+            .mint_ticket(121, None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E02");
+
+        let ticket = auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let claim_ok = auth.claim_ticket(&ticket, "127.0.0.1", None, now).is_ok();
+        let replay_e02 = auth
+            .claim_ticket(&ticket, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E02");
+        let exp_ticket = auth
+            .mint_ticket(10, None, now.saturating_sub(20_000_000_000))
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let expired_e02 = auth
+            .claim_ticket(&exp_ticket, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E02");
+        let mut bad_sig = auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        bad_sig.host_sig[0] ^= 0xFF;
+        let tamper_e02 = auth
+            .claim_ticket(&bad_sig, "127.0.0.1", None, now)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E02");
+        let ticket_replay_and_tamper_rejected = claim_ok && replay_e02 && expired_e02 && tamper_e02;
+
+        let sas_ticket = auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let sas_mismatch_e04 = auth
+            .claim_ticket(&sas_ticket, "127.0.0.1", Some("bad-sas"), now)
+            .err()
+            .as_ref()
+            .map(WebError::code)
+            == Some("SRX-WEB-E04");
+
+        let slug_ticket = auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let slug = auth
+            .register_slug(slug_ticket, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let single_use_slug_ok = auth.claim_slug(&slug, "127.0.0.1", now).is_ok()
+            && auth
+                .claim_slug(&slug, "127.0.0.1", now)
+                .err()
+                .as_ref()
+                .map(WebError::code)
+                == Some("SRX-WEB-E02");
+
+        let camera_abort_e05 = WebAuthState::handle_camera_abort("denied").code() == "SRX-WEB-E05";
+
+        let mut rl_auth = WebAuthState::new();
+        let mut rl_ok = true;
+        for _ in 0..MAX_PAIRING_PER_IP {
+            let t = rl_auth
+                .mint_ticket(60, None, now)
+                .map_err(|e| DriveError::Surface(e.to_string()))?;
+            rl_ok = rl_ok && rl_auth.claim_ticket(&t, "10.0.0.9", None, now).is_ok();
+        }
+        let overflow = rl_auth
+            .mint_ticket(60, None, now)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let ip_rate_limit_enforced = rl_ok
+            && rl_auth
+                .claim_ticket(&overflow, "10.0.0.9", None, now)
+                .err()
+                .as_ref()
+                .map(WebError::code)
+                == Some("SRX-WEB-E02");
+
+        let passed = ttl_over_120s_rejected
+            && ticket_replay_and_tamper_rejected
+            && sas_mismatch_e04
+            && single_use_slug_ok
+            && camera_abort_e05
+            && ip_rate_limit_enforced;
+        Ok(VerSurf67Report {
+            ttl_over_120s_rejected,
+            ticket_replay_and_tamper_rejected,
+            sas_mismatch_e04,
+            single_use_slug_ok,
+            camera_abort_e05,
+            ip_rate_limit_enforced,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`01`..`17`, `19`..`46`, `48`..`53`, `55`..`56`, `58`..`62`, `65`..`67`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -4336,7 +5008,10 @@ impl DriveRunner {
         let ver_surf_08 = self.run_ver_surf_08()?;
         let ver_surf_09 = self.run_ver_surf_09()?;
         let ver_surf_10 = self.run_ver_surf_10()?;
+        let ver_surf_11 = self.run_ver_surf_11()?;
         let ver_surf_12 = self.run_ver_surf_12()?;
+        let ver_surf_13 = self.run_ver_surf_13()?;
+        let ver_surf_14 = self.run_ver_surf_14()?;
         let ver_surf_15 = self.run_ver_surf_15()?;
         let ver_surf_16 = self.run_ver_surf_16()?;
         let ver_surf_17 = self.run_ver_surf_17()?;
@@ -4345,6 +5020,7 @@ impl DriveRunner {
         let ver_surf_21 = self.run_ver_surf_21()?;
         let ver_surf_22 = self.run_ver_surf_22()?;
         let ver_surf_23 = self.run_ver_surf_23()?;
+        let ver_surf_24 = self.run_ver_surf_24()?;
         let ver_surf_25 = self.run_ver_surf_25()?;
         let ver_surf_26 = self.run_ver_surf_26()?;
         let ver_surf_27 = self.run_ver_surf_27()?;
@@ -4363,7 +5039,10 @@ impl DriveRunner {
         let ver_surf_40 = self.run_ver_surf_40()?;
         let ver_surf_41 = self.run_ver_surf_41()?;
         let ver_surf_42 = self.run_ver_surf_42()?;
+        let ver_surf_43 = self.run_ver_surf_43()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
+        let ver_surf_45 = self.run_ver_surf_45()?;
+        let ver_surf_46 = self.run_ver_surf_46()?;
         let ver_surf_48 = self.run_ver_surf_48()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_50 = self.run_ver_surf_50()?;
@@ -4371,6 +5050,7 @@ impl DriveRunner {
         let ver_surf_52 = self.run_ver_surf_52()?;
         let ver_surf_53 = self.run_ver_surf_53()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
+        let ver_surf_56 = self.run_ver_surf_56()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_59 = self.run_ver_surf_59()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
@@ -4378,6 +5058,7 @@ impl DriveRunner {
         let ver_surf_62 = self.run_ver_surf_62()?;
         let ver_surf_65 = self.run_ver_surf_65()?;
         let ver_surf_66 = self.run_ver_surf_66()?;
+        let ver_surf_67 = self.run_ver_surf_67()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
@@ -4392,7 +5073,10 @@ impl DriveRunner {
             && ver_surf_08.passed
             && ver_surf_09.passed
             && ver_surf_10.passed
+            && ver_surf_11.passed
             && ver_surf_12.passed
+            && ver_surf_13.passed
+            && ver_surf_14.passed
             && ver_surf_15.passed
             && ver_surf_16.passed
             && ver_surf_17.passed
@@ -4401,6 +5085,7 @@ impl DriveRunner {
             && ver_surf_21.passed
             && ver_surf_22.passed
             && ver_surf_23.passed
+            && ver_surf_24.passed
             && ver_surf_25.passed
             && ver_surf_26.passed
             && ver_surf_27.passed
@@ -4419,7 +5104,10 @@ impl DriveRunner {
             && ver_surf_40.passed
             && ver_surf_41.passed
             && ver_surf_42.passed
+            && ver_surf_43.passed
             && ver_surf_44.passed
+            && ver_surf_45.passed
+            && ver_surf_46.passed
             && ver_surf_48.passed
             && ver_surf_49.passed
             && ver_surf_50.passed
@@ -4427,13 +5115,15 @@ impl DriveRunner {
             && ver_surf_52.passed
             && ver_surf_53.passed
             && ver_surf_55.passed
+            && ver_surf_56.passed
             && ver_surf_58.passed
             && ver_surf_59.passed
             && ver_surf_60.passed
             && ver_surf_61.passed
             && ver_surf_62.passed
             && ver_surf_65.passed
-            && ver_surf_66.passed;
+            && ver_surf_66.passed
+            && ver_surf_67.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
@@ -4449,7 +5139,10 @@ impl DriveRunner {
             ver_surf_08,
             ver_surf_09,
             ver_surf_10,
+            ver_surf_11,
             ver_surf_12,
+            ver_surf_13,
+            ver_surf_14,
             ver_surf_15,
             ver_surf_16,
             ver_surf_17,
@@ -4458,6 +5151,7 @@ impl DriveRunner {
             ver_surf_21,
             ver_surf_22,
             ver_surf_23,
+            ver_surf_24,
             ver_surf_25,
             ver_surf_26,
             ver_surf_27,
@@ -4476,7 +5170,10 @@ impl DriveRunner {
             ver_surf_40,
             ver_surf_41,
             ver_surf_42,
+            ver_surf_43,
             ver_surf_44,
+            ver_surf_45,
+            ver_surf_46,
             ver_surf_48,
             ver_surf_49,
             ver_surf_50,
@@ -4484,6 +5181,7 @@ impl DriveRunner {
             ver_surf_52,
             ver_surf_53,
             ver_surf_55,
+            ver_surf_56,
             ver_surf_58,
             ver_surf_59,
             ver_surf_60,
@@ -4491,6 +5189,7 @@ impl DriveRunner {
             ver_surf_62,
             ver_surf_65,
             ver_surf_66,
+            ver_surf_67,
             all_passed,
         })
     }
