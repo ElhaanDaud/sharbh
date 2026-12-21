@@ -4,7 +4,7 @@
 //! Requires loopback `srx-proxy` routing, pinned Ed25519 manifest signatures over
 //! base/patch/target SHA-256 digests, and constant-time hash verification.
 
-use ed25519_dalek::{Signature, Signer, SigningKey, Verifier, VerifyingKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
@@ -153,19 +153,46 @@ pub fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
     out
 }
 
+const MAX_OCPATCH_VERSION_BYTES: usize = 128;
+
 fn is_loopback_proxy_url(url: &str, expected_endpoint: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
+    if url
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+        || expected_endpoint
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || c == '\\')
+    {
+        return false;
+    }
     let expected = expected_endpoint.trim_end_matches('/').to_ascii_lowercase();
-    if expected.is_empty() || !lower.starts_with(&expected) {
+    let Some(authority) = expected.strip_prefix("http://") else {
+        return false;
+    };
+    if authority.contains('/')
+        || authority.contains('?')
+        || authority.contains('#')
+        || authority.contains('@')
+    {
         return false;
     }
-    let after = &lower[expected.len()..];
-    if !after.is_empty() && !after.starts_with('/') && !after.starts_with('?') {
+    let Some((host, port_str)) = authority.rsplit_once(':') else {
+        return false;
+    };
+    if !matches!(host, "127.0.0.1" | "[::1]" | "localhost") {
         return false;
     }
-    expected.starts_with("http://127.0.0.1:")
-        || expected.starts_with("http://[::1]:")
-        || expected.starts_with("http://localhost:")
+    if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    if !port_str.parse::<u16>().is_ok_and(|p| p >= 1) {
+        return false;
+    }
+    let lower = url.to_ascii_lowercase();
+    let Some(after) = lower.strip_prefix(&expected) else {
+        return false;
+    };
+    after.is_empty() || after.starts_with('/') || after.starts_with('?')
 }
 
 /// Verifies opt-in flag, loopback `srx-proxy` fetch URL, and pinned Ed25519 signature.
@@ -182,6 +209,17 @@ pub fn verify_ocpatch_manifest(
             url: fetch_via_proxy_url.to_owned(),
         });
     }
+    if manifest.version.is_empty()
+        || manifest.version.len() > MAX_OCPATCH_VERSION_BYTES
+        || manifest
+            .version
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(OcpatchError::InvalidPatch {
+            detail: "manifest version must be 1..=128 printable non-whitespace bytes".to_owned(),
+        });
+    }
     if manifest.target_len > MAX_OCPATCH_TARGET_BYTES as u64 {
         return Err(OcpatchError::TargetTooLarge {
             actual: manifest.target_len,
@@ -195,7 +233,7 @@ pub fn verify_ocpatch_manifest(
     let sig = Signature::from_bytes(&manifest.ed25519_sig);
     for key_bytes in &policy.pinned_verifying_keys {
         if let Ok(vk) = VerifyingKey::from_bytes(key_bytes)
-            && vk.verify(&msg, &sig).is_ok()
+            && vk.verify_strict(&msg, &sig).is_ok()
         {
             return Ok(());
         }
@@ -210,7 +248,10 @@ pub fn encode_ocpatch_v1(ops: &[DeltaOp]) -> Result<Vec<u8>, OcpatchError> {
             detail: format!("op count {} exceeds cap {MAX_OCPATCH_OPS}", ops.len()),
         });
     }
-    let mut out = Vec::with_capacity(12 + ops.len() * 12);
+    let initial_cap = 12usize
+        .saturating_add(ops.len().saturating_mul(12))
+        .min(1024 * 1024);
+    let mut out = Vec::with_capacity(initial_cap);
     out.extend_from_slice(OCPATCH_V1_MAGIC);
     out.extend_from_slice(&(ops.len() as u32).to_le_bytes());
     for op in ops {
@@ -229,6 +270,11 @@ pub fn encode_ocpatch_v1(ops: &[DeltaOp]) -> Result<Vec<u8>, OcpatchError> {
                 out.extend_from_slice(data);
             }
         }
+        if out.len() > MAX_OCPATCH_TARGET_BYTES {
+            return Err(OcpatchError::InvalidPatch {
+                detail: format!("encoded patch exceeds cap {MAX_OCPATCH_TARGET_BYTES}"),
+            });
+        }
     }
     Ok(out)
 }
@@ -243,6 +289,11 @@ pub fn apply_ocpatch_v1(
     decompressor: &dyn DeltaDecompressor,
 ) -> Result<Vec<u8>, OcpatchError> {
     verify_ocpatch_manifest(policy, manifest, fetch_via_proxy_url)?;
+    if patch_bytes.len() > MAX_OCPATCH_TARGET_BYTES {
+        return Err(OcpatchError::InvalidPatch {
+            detail: format!("patch exceeds cap {MAX_OCPATCH_TARGET_BYTES}"),
+        });
+    }
     if !bool::from(sha256_bytes(base_bytes).ct_eq(&manifest.base_sha256)) {
         return Err(OcpatchError::BaseDigestMismatch);
     }
@@ -251,6 +302,11 @@ pub fn apply_ocpatch_v1(
     }
     let decoded =
         decompressor.decompress(manifest.compression, patch_bytes, MAX_OCPATCH_TARGET_BYTES)?;
+    if decoded.len() > MAX_OCPATCH_TARGET_BYTES {
+        return Err(OcpatchError::InvalidPatch {
+            detail: format!("decompressed patch exceeds cap {MAX_OCPATCH_TARGET_BYTES}"),
+        });
+    }
     if decoded.len() < 12 || &decoded[0..8] != OCPATCH_V1_MAGIC {
         return Err(OcpatchError::InvalidPatch {
             detail: "bad OCPATCH1 magic header".to_owned(),
@@ -263,7 +319,11 @@ pub fn apply_ocpatch_v1(
         });
     }
 
-    let expected_len = manifest.target_len as usize;
+    let expected_len =
+        usize::try_from(manifest.target_len).map_err(|_| OcpatchError::TargetTooLarge {
+            actual: manifest.target_len,
+            max: MAX_OCPATCH_TARGET_BYTES,
+        })?;
     let mut target = Vec::with_capacity(expected_len.min(1024 * 1024));
     let mut pos = 12usize;
     for _ in 0..op_count {
@@ -272,10 +332,19 @@ pub fn apply_ocpatch_v1(
                 detail: "truncated op tag".to_owned(),
             });
         };
-        pos += 1;
+        pos = pos
+            .checked_add(1)
+            .ok_or_else(|| OcpatchError::InvalidPatch {
+                detail: "op offset overflow".to_owned(),
+            })?;
         match tag {
             0x01 => {
-                if pos + 12 > decoded.len() {
+                let op_end = pos
+                    .checked_add(12)
+                    .ok_or_else(|| OcpatchError::InvalidPatch {
+                        detail: "COPY header overflow".to_owned(),
+                    })?;
+                if op_end > decoded.len() {
                     return Err(OcpatchError::InvalidPatch {
                         detail: "truncated COPY op".to_owned(),
                     });
@@ -296,7 +365,7 @@ pub fn apply_ocpatch_v1(
                     decoded[pos + 10],
                     decoded[pos + 11],
                 ]);
-                pos += 12;
+                pos = op_end;
                 let start = usize::try_from(off).map_err(|_| OcpatchError::InvalidPatch {
                     detail: "COPY offset overflow".to_owned(),
                 })?;
@@ -320,7 +389,12 @@ pub fn apply_ocpatch_v1(
                 target.extend_from_slice(slice);
             }
             0x02 => {
-                if pos + 4 > decoded.len() {
+                let len_end = pos
+                    .checked_add(4)
+                    .ok_or_else(|| OcpatchError::InvalidPatch {
+                        detail: "INSERT length overflow".to_owned(),
+                    })?;
+                if len_end > decoded.len() {
                     return Err(OcpatchError::InvalidPatch {
                         detail: "truncated INSERT length".to_owned(),
                     });
@@ -331,7 +405,7 @@ pub fn apply_ocpatch_v1(
                     decoded[pos + 2],
                     decoded[pos + 3],
                 ]) as usize;
-                pos += 4;
+                pos = len_end;
                 let end = pos
                     .checked_add(len)
                     .ok_or_else(|| OcpatchError::InvalidPatch {

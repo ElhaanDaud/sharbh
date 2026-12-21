@@ -162,3 +162,111 @@ fn ocpatch_rejects_out_of_bounds_copy_and_target_hash_mismatch() {
         Err(OcpatchError::InvalidPatch { .. })
     ));
 }
+
+#[test]
+fn ocpatch_rejects_proxy_spoofing_bad_version_and_small_order_keys() {
+    let (policy, manifest, base, patch, target) = build_signed_fixture();
+
+    for bad_url in [
+        "http://127.0.0.1:43123@evil.com/updates/0.4.0.ocpatch",
+        "http://127.0.0.1:43123.evil.com/updates/0.4.0.ocpatch",
+        "http://127.0.0.1:43123/p\r\nHost: evil",
+        "http://127.0.0.1:43123\\updates\\0.4.0.ocpatch",
+        "http://127.0.0.1:43123/updates/0.4.0.ocpatch ",
+    ] {
+        assert!(
+            matches!(
+                apply_ocpatch_v1(
+                    &policy,
+                    &manifest,
+                    bad_url,
+                    &base,
+                    &patch,
+                    &IdentityDecompressor
+                ),
+                Err(OcpatchError::ProxyRequired { .. })
+            ),
+            "expected ProxyRequired for {bad_url:?}"
+        );
+    }
+
+    for bad_endpoint in [
+        "http://127.0.0.1:0",
+        "http://127.0.0.1:99999",
+        "http://127.0.0.1:43123@evil.com",
+        "http://127.0.0.1:43123/prefix",
+    ] {
+        let mut bad_policy = policy.clone();
+        bad_policy.proxy_endpoint = bad_endpoint.to_owned();
+        let url = format!("{bad_endpoint}/updates/0.4.0.ocpatch");
+        assert!(
+            matches!(
+                apply_ocpatch_v1(
+                    &bad_policy,
+                    &manifest,
+                    &url,
+                    &base,
+                    &patch,
+                    &IdentityDecompressor
+                ),
+                Err(OcpatchError::ProxyRequired { .. })
+            ),
+            "expected ProxyRequired for endpoint {bad_endpoint:?}"
+        );
+    }
+
+    // Valid IPv6 loopback succeeds.
+    let mut ipv6_policy = policy.clone();
+    ipv6_policy.proxy_endpoint = "http://[::1]:43123".to_owned();
+    let out = apply_ocpatch_v1(
+        &ipv6_policy,
+        &manifest,
+        "http://[::1]:43123/updates/0.4.0.ocpatch",
+        &base,
+        &patch,
+        &IdentityDecompressor,
+    )
+    .unwrap_or_else(|e| panic!("ipv6 loopback failed: {e}"));
+    assert_eq!(out, target);
+
+    // Invalid manifest versions are rejected.
+    let sk = SigningKey::from_bytes(&[0x33u8; 32]);
+    let url = "http://127.0.0.1:43123/updates/0.4.0.ocpatch";
+    for bad_ver in ["", "0.4.0\n", "0.4.0 beta", &"9".repeat(129)] {
+        let mut bad_manifest = manifest.clone();
+        bad_manifest.version = bad_ver.to_owned();
+        sign_ocpatch_manifest(&mut bad_manifest, &sk);
+        assert!(
+            matches!(
+                apply_ocpatch_v1(
+                    &policy,
+                    &bad_manifest,
+                    url,
+                    &base,
+                    &patch,
+                    &IdentityDecompressor
+                ),
+                Err(OcpatchError::InvalidPatch { .. })
+            ),
+            "expected InvalidPatch for version len={}",
+            bad_ver.len()
+        );
+    }
+
+    // Small-order public keys are rejected by strict Ed25519 verification.
+    let mut small_order_one = [0u8; 32];
+    small_order_one[0] = 1;
+    let mut weak_policy = policy.clone();
+    weak_policy.pinned_verifying_keys = vec![[0u8; 32], small_order_one];
+    assert!(matches!(
+        apply_ocpatch_v1(
+            &weak_policy,
+            &manifest,
+            url,
+            &base,
+            &patch,
+            &IdentityDecompressor
+        ),
+        Err(OcpatchError::InvalidSignature)
+    ));
+}
