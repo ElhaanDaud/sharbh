@@ -108,56 +108,56 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-xtask/Cargo.toml
 
       - name: Check srx-docgen against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-docgen/Cargo.toml
 
       - name: Check srx-track against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-track/Cargo.toml
 
       - name: Check srx-flow against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-flow/Cargo.toml
 
       - name: Check srx-research against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-research/Cargo.toml
 
       - name: Check srx-dossier against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-dossier/Cargo.toml
 
       - name: Check srx-site against root deny.toml
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-site/Cargo.toml
 
   site-check:

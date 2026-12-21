@@ -319,8 +319,8 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: Cargo.toml
 
   pqc-archive:
@@ -366,8 +366,8 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-pqc-sys/Cargo.toml
 
   track-b-sn:
@@ -430,8 +430,8 @@ jobs:
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
-          arguments: ""
-          command-arguments: --config deny.toml
+          arguments: --config deny.toml
+          command-arguments: ""
           manifest-path: crates/srx-sn/Cargo.toml
 
   flutter-web-and-analyze:
