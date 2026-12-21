@@ -1,0 +1,189 @@
+//! Deterministic `SARIF 2.1.0` serializer for `srx-lint` diagnostics.
+
+use crate::{LintError, LintSeverity, STE_RULE_CATALOG, SteDiagnostic};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+
+/// Serializes diagnostics to deterministic pretty-printed `SARIF 2.1.0` JSON.
+pub fn to_sarif_json(diagnostics: &[SteDiagnostic]) -> Result<String, LintError> {
+    let empty = BTreeMap::new();
+    to_sarif_json_with_sources(diagnostics, &empty)
+}
+
+/// Serializes diagnostics to `SARIF 2.1.0` JSON with optional 1-based line and column fields.
+pub fn to_sarif_json_with_sources(
+    diagnostics: &[SteDiagnostic],
+    sources: &BTreeMap<String, &str>,
+) -> Result<String, LintError> {
+    let rules: Vec<Value> = STE_RULE_CATALOG
+        .iter()
+        .map(|spec| {
+            json!({
+                "id": spec.rule_id,
+                "name": spec.name,
+                "shortDescription": { "text": spec.short_description },
+                "help": { "text": spec.help },
+                "defaultConfiguration": {
+                    "level": sarif_level(spec.default_severity),
+                }
+            })
+        })
+        .collect();
+
+    // Resolve all line/column coordinates in a single forward sweep per source file (O(N + D log D)).
+    let resolved_coords = resolve_all_line_cols(diagnostics, sources);
+
+    let results: Vec<Value> = diagnostics
+        .iter()
+        .enumerate()
+        .map(|(idx, d)| {
+            let byte_offset = d.start.0;
+            let byte_length = d.end.0.saturating_sub(d.start.0);
+            let mut region = json!({
+                "byteOffset": byte_offset,
+                "byteLength": byte_length,
+                "snippet": { "text": d.excerpt },
+            });
+            if let Some((sl, sc, el, ec)) = resolved_coords[idx]
+                && let Some(obj) = region.as_object_mut()
+            {
+                obj.insert("startLine".to_owned(), json!(sl));
+                obj.insert("startColumn".to_owned(), json!(sc));
+                obj.insert("endLine".to_owned(), json!(el));
+                obj.insert("endColumn".to_owned(), json!(ec));
+            }
+            let fp = compute_fingerprint(d);
+            let mut message_text = d.message.clone();
+            if let Some(sug) = &d.suggestion {
+                message_text.push(' ');
+                message_text.push_str(sug);
+            }
+            json!({
+                "ruleId": d.rule_id,
+                "level": sarif_level(d.severity),
+                "message": { "text": message_text },
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": { "uri": d.rel_path },
+                        "region": region,
+                    }
+                }],
+                "partialFingerprints": {
+                    "srxLint/v1": fp,
+                }
+            })
+        })
+        .collect();
+
+    let sarif = json!({
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "columnKind": "unicodeCodePoints",
+            "tool": {
+                "driver": {
+                    "name": "srx-lint",
+                    "version": env!("CARGO_PKG_VERSION"),
+                    "informationUri": "https://github.com/sarvex/sharbh",
+                    "rules": rules,
+                }
+            },
+            "results": results,
+        }]
+    });
+
+    serde_json::to_string_pretty(&sarif).map_err(|e| LintError::EngineFailure(e.to_string()))
+}
+
+fn resolve_all_line_cols(
+    diagnostics: &[SteDiagnostic],
+    sources: &BTreeMap<String, &str>,
+) -> Vec<Option<(u64, u64, u64, u64)>> {
+    let mut out = vec![None; diagnostics.len()];
+    let mut by_file: BTreeMap<&str, Vec<(usize, usize, bool)>> = BTreeMap::new();
+    for (idx, d) in diagnostics.iter().enumerate() {
+        let Some(src) = sources.get(&d.rel_path) else {
+            continue;
+        };
+        let (Ok(start), Ok(end)) = (usize::try_from(d.start.0), usize::try_from(d.end.0)) else {
+            continue;
+        };
+        if start > end
+            || end > src.len()
+            || !src.is_char_boundary(start)
+            || !src.is_char_boundary(end)
+        {
+            continue;
+        }
+        let entry = by_file.entry(d.rel_path.as_str()).or_default();
+        entry.push((start, idx, false));
+        entry.push((end, idx, true));
+    }
+
+    let mut starts: Vec<Option<(u64, u64)>> = vec![None; diagnostics.len()];
+    let mut ends: Vec<Option<(u64, u64)>> = vec![None; diagnostics.len()];
+
+    for (rel_path, mut queries) in by_file {
+        let Some(src) = sources.get(rel_path) else {
+            continue;
+        };
+        queries.sort_by_key(|&(offset, _, _)| offset);
+        let mut cursor = 0usize;
+        let mut line = 1u64;
+        let mut col = 1u64;
+        for (target, diag_idx, is_end) in queries {
+            if target > cursor {
+                for ch in src[cursor..target].chars() {
+                    if ch == '\n' {
+                        line += 1;
+                        col = 1;
+                    } else {
+                        col += 1;
+                    }
+                }
+                cursor = target;
+            }
+            if is_end {
+                ends[diag_idx] = Some((line, col));
+            } else {
+                starts[diag_idx] = Some((line, col));
+            }
+        }
+    }
+
+    for idx in 0..diagnostics.len() {
+        if let (Some((sl, sc)), Some((el, ec))) = (starts[idx], ends[idx]) {
+            out[idx] = Some((sl, sc, el, ec));
+        }
+    }
+    out
+}
+
+const fn sarif_level(sev: LintSeverity) -> &'static str {
+    match sev {
+        LintSeverity::Error => "error",
+        LintSeverity::Warning => "warning",
+        LintSeverity::Note => "note",
+    }
+}
+
+fn compute_fingerprint(d: &SteDiagnostic) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(d.rule_id.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(d.rel_path.as_bytes());
+    hasher.update([0u8]);
+    hasher.update(d.start.0.to_le_bytes());
+    hasher.update(d.end.0.to_le_bytes());
+    hasher.update([0u8]);
+    hasher.update(d.excerpt.as_bytes());
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for &b in digest.as_slice() {
+        hex.push(HEX[(b >> 4) as usize] as char);
+        hex.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    hex
+}
