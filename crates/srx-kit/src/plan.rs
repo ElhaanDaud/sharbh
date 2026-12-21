@@ -185,6 +185,214 @@ pub fn sanitize_mermaid_block(raw: &str) -> Result<String, SurfaceError> {
     Ok(kept.join("\n"))
 }
 
+fn strip_mermaid_fence(raw: &str) -> &str {
+    let trimmed = raw.trim();
+    if let Some(after_open) = trimmed.strip_prefix("```mermaid") {
+        let body = after_open
+            .strip_prefix('\r')
+            .unwrap_or(after_open)
+            .strip_prefix('\n')
+            .unwrap_or(after_open);
+        if let Some(end) = body.rfind("```") {
+            return body[..end].trim();
+        }
+        return body.trim();
+    }
+    if let Some(after_open) = trimmed.strip_prefix("```") {
+        let body = after_open
+            .strip_prefix('\r')
+            .unwrap_or(after_open)
+            .strip_prefix('\n')
+            .unwrap_or(after_open);
+        if let Some(end) = body.rfind("```") {
+            return body[..end].trim();
+        }
+        return body.trim();
+    }
+    trimmed
+}
+
+fn extract_status_and_label(raw_label: &str) -> (String, String) {
+    let trimmed = raw_label.trim();
+    if let Some(rest) = trimmed.strip_prefix('[')
+        && let Some((tag, after)) = rest.split_once(']')
+    {
+        let status = tag.trim().to_ascii_lowercase();
+        let label = after.trim();
+        if !status.is_empty() {
+            return (
+                status,
+                if label.is_empty() {
+                    trimmed.to_owned()
+                } else {
+                    label.to_owned()
+                },
+            );
+        }
+    }
+    ("todo".to_owned(), trimmed.to_owned())
+}
+
+fn parse_mermaid_node_token(raw_token: &str) -> Option<(String, Option<String>, Option<String>)> {
+    let token = raw_token.trim().trim_end_matches(';').trim();
+    if token.is_empty() {
+        return None;
+    }
+    // Strip leading Mermaid edge label suffix like `|text|`.
+    let token = if let Some(rest) = token.strip_prefix('|')
+        && let Some((_, after)) = rest.split_once('|')
+    {
+        after.trim()
+    } else {
+        token
+    };
+    let (id_part, label_part) = if let Some(idx) = token.find('[') {
+        let rest = &token[idx + 1..];
+        let inner = rest.strip_suffix(']').unwrap_or(rest);
+        let unquoted = inner
+            .trim()
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or_else(|| inner.trim());
+        (&token[..idx], Some(unquoted))
+    } else if let Some(idx) = token.find('(') {
+        let rest = &token[idx + 1..];
+        let inner = rest.strip_suffix(')').unwrap_or(rest);
+        let unquoted = inner
+            .trim()
+            .strip_prefix('"')
+            .and_then(|s| s.strip_suffix('"'))
+            .unwrap_or_else(|| inner.trim());
+        (&token[..idx], Some(unquoted))
+    } else {
+        (token, None)
+    };
+    let id = id_part.trim().to_owned();
+    if id.is_empty()
+        || !id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return None;
+    }
+    if let Some(lbl) = label_part {
+        let (status, clean_label) = extract_status_and_label(lbl);
+        Some((id, Some(clean_label), Some(status)))
+    } else {
+        Some((id, None, None))
+    }
+}
+
+fn upsert_mermaid_node(
+    nodes: &mut Vec<PlanNode>,
+    index: &mut BTreeMap<String, usize>,
+    id: String,
+    label: Option<String>,
+    status: Option<String>,
+) {
+    if let Some(&idx) = index.get(&id) {
+        if let Some(existing) = nodes.get_mut(idx) {
+            if let Some(lbl) = label {
+                existing.label = lbl;
+            }
+            if let Some(st) = status {
+                existing.status = st;
+            }
+        }
+        return;
+    }
+    if nodes.len() >= MAX_PLAN_DAG_NODES {
+        return;
+    }
+    let idx = nodes.len();
+    nodes.push(PlanNode {
+        id: id.clone(),
+        label: label.unwrap_or_else(|| id.clone()),
+        epic: String::new(),
+        status: status.unwrap_or_else(|| "todo".to_owned()),
+    });
+    index.insert(id, idx);
+}
+
+fn find_mermaid_edge_op(line: &str) -> Option<(usize, usize)> {
+    let mut in_quotes = false;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'"' {
+            in_quotes = !in_quotes;
+            i += 1;
+            continue;
+        }
+        if !in_quotes {
+            if line[i..].starts_with("-.->") {
+                return Some((i, 4));
+            }
+            if line[i..].starts_with("-->") || line[i..].starts_with("==>") {
+                return Some((i, 3));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Parses a sanitized Mermaid flowchart (raw or fenced) into a bounded [`PlanBoardModel`].
+pub fn parse_mermaid_flowchart_to_board(raw: &str) -> Result<PlanBoardModel, SurfaceError> {
+    let unfenced = strip_mermaid_fence(raw);
+    let sanitized = sanitize_mermaid_block(unfenced)?;
+    let mut nodes: Vec<PlanNode> = Vec::new();
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    let mut edges: Vec<PlanEdge> = Vec::new();
+
+    for line in sanitized.lines() {
+        let trimmed = line.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if trimmed.is_empty()
+            || trimmed.starts_with("%%")
+            || lower.starts_with("flowchart ")
+            || lower == "flowchart"
+            || lower.starts_with("graph ")
+            || lower == "graph"
+            || lower.starts_with("subgraph ")
+            || lower == "end"
+            || lower.starts_with("direction ")
+            || lower.starts_with("classdef ")
+            || lower.starts_with("class ")
+            || lower.starts_with("style ")
+            || lower.starts_with("linkstyle ")
+        {
+            continue;
+        }
+
+        if let Some((pos, len)) = find_mermaid_edge_op(trimmed) {
+            let lhs = trimmed[..pos].trim();
+            let rhs = trimmed[pos + len..].trim();
+            if let (Some((from_id, from_lbl, from_st)), Some((to_id, to_lbl, to_st))) =
+                (parse_mermaid_node_token(lhs), parse_mermaid_node_token(rhs))
+            {
+                upsert_mermaid_node(&mut nodes, &mut index, from_id.clone(), from_lbl, from_st);
+                upsert_mermaid_node(&mut nodes, &mut index, to_id.clone(), to_lbl, to_st);
+                if index.contains_key(&from_id) && index.contains_key(&to_id) {
+                    edges.push(PlanEdge {
+                        from: from_id,
+                        to: to_id,
+                        cycle_conflict: false,
+                    });
+                }
+            }
+        } else if let Some((id, lbl, st)) = parse_mermaid_node_token(trimmed) {
+            upsert_mermaid_node(&mut nodes, &mut index, id, lbl, st);
+        }
+    }
+
+    Ok(PlanBoardModel {
+        nodes,
+        edges,
+        cached: None,
+    })
+}
+
 fn is_dangerous_mermaid_segment(segment: &str) -> bool {
     let lower = segment.to_ascii_lowercase();
     let stripped_arrows = segment
@@ -336,5 +544,62 @@ impl PlanProposalReviewModel {
             lines.push(format!("Expanded alias: /{alias} -> {expanded}"));
         }
         lines.join("\n")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_mermaid_fenced_and_raw_extracts_status_and_edges() {
+        let fenced = "\
+```mermaid
+flowchart TD
+    n_alpha[\"[DONE] Alpha task\"]
+    n_beta[\"[IN-PROGRESS] Beta task\"]
+    n_alpha --> n_beta
+    click n_alpha \"javascript:alert(1)\"
+    <script>alert(1)</script>
+```";
+        let mut board = parse_mermaid_flowchart_to_board(fenced)
+            .unwrap_or_else(|e| panic!("fenced parse failed: {e}"));
+        assert_eq!(board.nodes.len(), 2);
+        assert_eq!(board.edges.len(), 1);
+        assert_eq!(board.nodes[0].id, "n_alpha");
+        assert_eq!(board.nodes[0].status, "done");
+        assert_eq!(board.nodes[0].label, "Alpha task");
+        assert_eq!(board.nodes[1].id, "n_beta");
+        assert_eq!(board.nodes[1].status, "in-progress");
+        assert_eq!(board.nodes[1].label, "Beta task");
+        let layout = board.compute_layout(false, &[]);
+        assert_eq!(layout.cycle_edges, 0);
+        assert_eq!(layout.nodes[0].layer, 0);
+        assert_eq!(layout.nodes[1].layer, 1);
+
+        let raw = "flowchart LR\na[\"[TODO] A\"] --> b[\"[BLOCKED] B\"]\n";
+        let mut raw_board =
+            parse_mermaid_flowchart_to_board(raw).unwrap_or_else(|e| panic!("raw parse: {e}"));
+        assert_eq!(raw_board.nodes.len(), 2);
+        assert_eq!(raw_board.edges.len(), 1);
+        assert_eq!(raw_board.nodes[0].status, "todo");
+        assert_eq!(raw_board.nodes[1].status, "blocked");
+        let raw_layout = raw_board.compute_layout(true, &[]);
+        assert_eq!(raw_layout.cycle_edges, 0);
+        assert_eq!(raw_layout.nodes[1].layer, 1);
+    }
+
+    #[test]
+    fn parse_mermaid_detects_cycles_without_looping() {
+        let cyclic = "\
+flowchart TD
+    a[\"[TODO] A\"] --> b[\"[TODO] B\"]
+    b --> a
+";
+        let mut board = parse_mermaid_flowchart_to_board(cyclic)
+            .unwrap_or_else(|e| panic!("cyclic parse: {e}"));
+        let layout = board.compute_layout(false, &[]);
+        assert!(layout.cycle_edges >= 1);
+        assert!(board.edges.iter().any(|e| e.cycle_conflict));
     }
 }

@@ -299,6 +299,19 @@ textarea { min-height: 120px; resize: vertical; }
 .status-done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .status-todo { border-color: var(--info); background: var(--info-soft); color: var(--info); }
 .status-backlog { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
+.plan-dag-wrap { margin-top: 0.65rem; padding: 0.7rem; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); overflow-x: auto; }
+.plan-dag-svg { display: block; max-width: 100%; height: auto; font-family: var(--font-mono); }
+.dag-edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.dag-edge--cycle { stroke: var(--bad); stroke-width: 2; stroke-dasharray: 4 3; }
+.dag-node rect { fill: var(--panel); stroke: var(--border-hi); stroke-width: 1.2; }
+.dag-node--done rect { stroke: var(--ok); fill: var(--ok-soft); }
+.dag-node--todo rect { stroke: var(--info); fill: var(--info-soft); }
+.dag-node--backlog rect { stroke: var(--warn); fill: var(--warn-soft); }
+.dag-node-key { fill: var(--accent-hi); font-size: 11px; font-weight: 700; }
+.dag-node-lbl { fill: var(--ink); font-size: 11px; }
+.plan-mermaid-box { margin-top: 0.55rem; font-size: 0.76rem; color: var(--prose); }
+.plan-mermaid-box summary { cursor: pointer; font-weight: 660; color: var(--accent-hi); }
+.plan-mermaid { margin: 0.45rem 0 0; padding: 0.55rem 0.7rem; border-radius: 8px; border: 1px solid var(--border); background: var(--panel); color: var(--ink); font-family: var(--font-mono); font-size: 0.74rem; overflow-x: auto; }
 .code-line--hit { background: var(--diff-hunk-bg); }
 .code-line--hit .code-ln { color: var(--diff-hunk-fg); font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); }
 .diff-add { background: var(--diff-add-bg); color: var(--diff-add-fg); }
@@ -539,6 +552,100 @@ pub fn build_app_css() -> String {
             ":root:has(#fam-{slug}:checked) .fam-pill[for=\"fam-{slug}\"] {{ border-color: var(--border-hi); background: var(--elev); color: var(--ink); }}\n"
         ));
     }
+    out
+}
+
+/// Renders a zero-JS, zero-inline-style bounded inline SVG DAG and sanitized Mermaid source.
+fn render_plan_dag_svg(board: &WorkspacePlanBoard) -> String {
+    let mut model = board.to_plan_board_model();
+    if model.nodes.is_empty() {
+        return String::new();
+    }
+    let layout = model.compute_layout(false, &[]);
+    let mermaid = board.render_mermaid_source();
+
+    let node_w: usize = 168;
+    let node_h: usize = 46;
+    let gap_x: usize = 24;
+    let gap_y: usize = 36;
+    let pad: usize = 16;
+
+    let mut positions: std::collections::BTreeMap<&str, (usize, usize)> =
+        std::collections::BTreeMap::new();
+    let mut max_layer: usize = 0;
+    let mut max_order: usize = 0;
+    for placed in &layout.nodes {
+        if placed.layer > max_layer {
+            max_layer = placed.layer;
+        }
+        if placed.order > max_order {
+            max_order = placed.order;
+        }
+        let x = pad + placed.order * (node_w + gap_x);
+        let y = pad + placed.layer * (node_h + gap_y);
+        positions.insert(placed.id.as_str(), (x, y));
+    }
+
+    let svg_w = pad * 2 + (max_order + 1) * node_w + max_order * gap_x;
+    let svg_h = pad * 2 + (max_layer + 1) * node_h + max_layer * gap_y;
+
+    let mut out = format!(
+        "<div class=\"plan-dag-wrap\"><svg class=\"plan-dag-svg\" width=\"{svg_w}\" height=\"{svg_h}\" viewBox=\"0 0 {svg_w} {svg_h}\" role=\"img\" aria-label=\"Plan dependency graph\">"
+    );
+    for edge in &model.edges {
+        if let (Some(&(fx, fy)), Some(&(tx, ty))) = (
+            positions.get(edge.from.as_str()),
+            positions.get(edge.to.as_str()),
+        ) {
+            let x1 = fx + node_w / 2;
+            let y1 = fy + node_h;
+            let x2 = tx + node_w / 2;
+            let y2 = ty;
+            let cls = if edge.cycle_conflict {
+                "dag-edge dag-edge--cycle"
+            } else {
+                "dag-edge"
+            };
+            out.push_str(&format!(
+                "<line class=\"{cls}\" x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\"></line>"
+            ));
+        }
+    }
+    for node in &model.nodes {
+        let Some(&(x, y)) = positions.get(node.id.as_str()) else {
+            continue;
+        };
+        let cls = match node.status.as_str() {
+            "done" => "dag-node dag-node--done",
+            "backlog" => "dag-node dag-node--backlog",
+            _ => "dag-node dag-node--todo",
+        };
+        let short_lbl: String = node.label.chars().take(20).collect();
+        out.push_str(&format!(
+            "<g class=\"{cls}\"><rect x=\"{x}\" y=\"{y}\" width=\"{node_w}\" height=\"{node_h}\" rx=\"8\"></rect>\
+<text class=\"dag-node-key\" x=\"{}\" y=\"{}\">{}</text>\
+<text class=\"dag-node-lbl\" x=\"{}\" y=\"{}\">{}</text></g>",
+            x + 10,
+            y + 18,
+            html_escape(&node.id),
+            x + 10,
+            y + 34,
+            html_escape(&short_lbl),
+        ));
+    }
+    out.push_str("</svg>");
+    out.push_str(&format!(
+        "<details class=\"plan-mermaid-box\"><summary>Mermaid Source ({} nodes, {} edges{})</summary>\
+<pre class=\"plan-mermaid\">{}</pre></details></div>",
+        model.nodes.len(),
+        model.edges.len(),
+        if layout.cycle_edges > 0 {
+            format!(", {} cycle(s)", layout.cycle_edges)
+        } else {
+            String::new()
+        },
+        html_escape(&mermaid),
+    ));
     out
 }
 
@@ -941,6 +1048,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 html_escape(&item.status),
             ));
         }
+        let dag_html = render_plan_dag_svg(view.plan_board);
         format!(
             "<div class=\"card card-spacer\">\
 <input class=\"sr-only\" type=\"radio\" name=\"plan-filter\" id=\"plan-all\" checked>\
@@ -952,6 +1060,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge\">{} tasks</span> \
 <span class=\"badge badge-ok\">{done_count} done</span> \
 <span class=\"badge badge-warn\">{open_count} open</span></h2>\
+{dag_html}\
 <div class=\"plan-tabs\" role=\"group\" aria-label=\"Filter plan items\">\
 <label class=\"plan-tab\" for=\"plan-all\">All</label>\
 <label class=\"plan-tab\" for=\"plan-done\">Done</label>\

@@ -30,7 +30,8 @@ pub use part::{
 };
 pub use plan::{
     LaidOutNode, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_NODES, PlanBoardModel, PlanDagLayout, PlanEdge,
-    PlanNode, PlanProposalReviewModel, ProposalReviewAction, sanitize_mermaid_block,
+    PlanNode, PlanProposalReviewModel, ProposalReviewAction, parse_mermaid_flowchart_to_board,
+    sanitize_mermaid_block,
 };
 pub use tv::{
     DpadDir, NormalizedTileGrid, SafeViewportRect, TV_OVERSCAN_PERCENT, TV_STALE_THRESHOLD_SECS,

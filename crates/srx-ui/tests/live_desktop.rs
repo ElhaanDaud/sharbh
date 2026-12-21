@@ -4,18 +4,18 @@ mod unix_desktop_tests {
     use srx_kit::SurfaceError;
     use srx_proto::{
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-        CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-        CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_WORKTREE_CREATE,
-        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo,
-        MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord,
-        PendingApprovalRecord, PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse,
-        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
-        ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq, ServerHello,
-        SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
-        SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
-        WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq, read_wire_frame,
-        rpc_kind, write_wire_frame,
+        CMD_PING, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+        CMD_WORKTREE_UPDATE_CARD, ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
+        LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq,
+        PairedDeviceRecord, PendingApprovalRecord, PlanItemId, PlanKind, PlanOp,
+        PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry, PlanProposeRequest,
+        PlanProposeResponse, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq,
+        ServerHello, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+        SessionWriteReq, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCardUpdateReq,
+        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+        read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -128,6 +128,17 @@ mod unix_desktop_tests {
                     while let Ok((_hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
                         let body = match env.kind {
                             CMD_PING => serde_json::json!({ "ok": true }).to_string().into_bytes(),
+                            CMD_PLAN_GRAPH => "\
+```mermaid
+flowchart TD
+    n_alpha[\"[DONE] Alpha foundation\"]
+    n_beta[\"[IN-PROGRESS] Beta wiring\"]
+    n_gamma[\"[TODO] Gamma verify\"]
+    n_alpha --> n_beta
+    n_beta --> n_gamma
+```"
+                            .as_bytes()
+                            .to_vec(),
                             CMD_WORKTREE_LIST => {
                                 let guard = orch_state
                                     .lock()
@@ -1299,6 +1310,40 @@ mod unix_desktop_tests {
         let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
         assert_eq!(kiosk.load_selected_worktree_diff_via_daemon(false), Ok(1));
         assert_eq!(kiosk.load_selected_worktree_diff_via_daemon(true), Ok(1));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_loads_and_lays_out_mermaid_plan_roadmap() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("grmap");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Roadmap);
+        assert_eq!(view.active_tab, DesktopTab::Roadmap);
+
+        let count = view
+            .load_plan_graph()
+            .unwrap_or_else(|e| panic!("load plan graph: {e}"));
+        assert_eq!(count, 3);
+        assert_eq!(view.shell.plan_board.edges.len(), 2);
+        let layout = view
+            .plan_layout
+            .as_ref()
+            .unwrap_or_else(|| panic!("expected plan layout"));
+        assert_eq!(layout.cycle_edges, 0);
+        assert_eq!(layout.nodes[0].layer, 0);
+        assert_eq!(layout.nodes[1].layer, 1);
+        assert_eq!(layout.nodes[2].layer, 2);
+        assert!(view.toggle_plan_direction());
+        assert!(!view.toggle_plan_direction());
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.load_plan_graph(), Ok(3));
 
         let _ = std::fs::remove_dir_all(&dir);
     }

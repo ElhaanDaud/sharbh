@@ -707,6 +707,11 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
         "<!-- srx:plan:meta -->\n```toml\nkey = \"t-demo\"\nkind = \"task\"\ntitle = \"Demo Plan Task\"\nstatus = \"done\"\npriority = \"p0\"\nepic = \"e-demo\"\n```\n# Demo\n",
     )
     .unwrap_or_else(|e| panic!("write plan task failed: {e}"));
+    fs::write(
+        ws.join("plan/tasks/t-demo-dep.md"),
+        "<!-- srx:plan:meta -->\n```toml\nkey = \"t-demo-dep\"\nkind = \"task\"\ntitle = \"Dependent Demo Task\"\nstatus = \"todo\"\npriority = \"p1\"\nepic = \"e-demo\"\ndepends_on = [\"t-demo\"]\n```\n# Demo Dep\n",
+    )
+    .unwrap_or_else(|e| panic!("write plan dep task failed: {e}"));
     fs::write(ws.join(".env"), "SECRET=nope\nhello\n")
         .unwrap_or_else(|e| panic!("write .env failed: {e}"));
     fs::write(ws.join(".git/config"), "[core]\nhello\n")
@@ -865,6 +870,11 @@ fn ver_surf_67_workspace_explorer_sticky_policy_invites_and_trinity_css() {
     assert_eq!(view_html.status, 200);
     assert!(view_html.body.contains("<span class=\"tok-kw\">pub</span>"));
     assert!(view_html.body.contains("t-demo"));
+    assert!(view_html.body.contains("t-demo-dep"));
+    assert!(view_html.body.contains("<svg class=\"plan-dag-svg\""));
+    assert!(view_html.body.contains("<pre class=\"plan-mermaid\">"));
+    assert!(view_html.body.contains("n_t_demo --&gt; n_t_demo_dep"));
+    assert!(!view_html.body.contains("<script"));
 
     // 5. Sticky Cedar policy form keeps submitted action and resource_id.
     let form_body = format!(

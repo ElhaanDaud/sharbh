@@ -331,6 +331,7 @@ pub struct PlanItemSummary {
     pub priority: String,
     pub epic: String,
     pub rel_path: String,
+    pub depends_on: Vec<String>,
 }
 
 /// Snapshot of epics and tasks loaded from `plan/epics` and `plan/tasks`.
@@ -338,6 +339,137 @@ pub struct PlanItemSummary {
 pub struct WorkspacePlanBoard {
     pub epics: Vec<PlanItemSummary>,
     pub tasks: Vec<PlanItemSummary>,
+}
+
+const MAX_WEB_PLAN_DAG_NODES: usize = 40;
+const MAX_PLAN_DEPENDS_ON: usize = 64;
+
+fn sanitize_dag_node_id(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len() + 2);
+    out.push_str("n_");
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    out
+}
+
+fn sanitize_dag_label(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(64));
+    for ch in raw.chars() {
+        if out.len() >= 64 {
+            break;
+        }
+        match ch {
+            '"' | '[' | ']' | '<' | '>' | '\n' | '\r' | ';' => out.push(' '),
+            c if !c.is_control() => out.push(c),
+            _ => {}
+        }
+    }
+    out.trim().to_owned()
+}
+
+impl WorkspacePlanBoard {
+    /// Projects up to 40 plan items into a bounded [`srx_kit::PlanBoardModel`].
+    pub fn to_plan_board_model(&self) -> srx_kit::PlanBoardModel {
+        let mut model = srx_kit::PlanBoardModel::new();
+        let mut known_keys = std::collections::BTreeSet::new();
+        for item in self
+            .epics
+            .iter()
+            .chain(self.tasks.iter())
+            .take(MAX_WEB_PLAN_DAG_NODES)
+        {
+            known_keys.insert(item.key.clone());
+            model.nodes.push(srx_kit::PlanNode {
+                id: item.key.clone(),
+                label: item.title.clone(),
+                epic: item.epic.clone(),
+                status: item.status.clone(),
+            });
+        }
+        for item in self
+            .epics
+            .iter()
+            .chain(self.tasks.iter())
+            .take(MAX_WEB_PLAN_DAG_NODES)
+        {
+            for dep in &item.depends_on {
+                if known_keys.contains(dep) {
+                    model.edges.push(srx_kit::PlanEdge {
+                        from: dep.clone(),
+                        to: item.key.clone(),
+                        cycle_conflict: false,
+                    });
+                }
+            }
+        }
+        model
+    }
+
+    /// Renders a deterministic, sanitized Mermaid `flowchart TD` block capped at 32 KiB.
+    pub fn render_mermaid_source(&self) -> String {
+        let mut lines = vec!["flowchart TD".to_owned()];
+        let mut known_keys = std::collections::BTreeSet::new();
+        for item in self
+            .epics
+            .iter()
+            .chain(self.tasks.iter())
+            .take(MAX_WEB_PLAN_DAG_NODES)
+        {
+            known_keys.insert(item.key.clone());
+            let node_id = sanitize_dag_node_id(&item.key);
+            let status_tag = item.status.to_ascii_uppercase();
+            let title = sanitize_dag_label(&item.title);
+            let line = format!("    {node_id}[\"[{status_tag}] {title}\"]");
+            let current_bytes: usize = lines.iter().map(|l| l.len() + 1).sum();
+            if current_bytes + line.len() + 1 > srx_kit::MAX_PLAN_DAG_BYTES {
+                break;
+            }
+            lines.push(line);
+        }
+        for item in self
+            .epics
+            .iter()
+            .chain(self.tasks.iter())
+            .take(MAX_WEB_PLAN_DAG_NODES)
+        {
+            let to_id = sanitize_dag_node_id(&item.key);
+            for dep in &item.depends_on {
+                if known_keys.contains(dep) {
+                    let from_id = sanitize_dag_node_id(dep);
+                    let line = format!("    {from_id} --> {to_id}");
+                    let current_bytes: usize = lines.iter().map(|l| l.len() + 1).sum();
+                    if current_bytes + line.len() + 1 > srx_kit::MAX_PLAN_DAG_BYTES {
+                        break;
+                    }
+                    lines.push(line);
+                }
+            }
+        }
+        lines.join("\n")
+    }
+}
+
+fn parse_toml_string_array(raw: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    let Some(inner) = trimmed.strip_prefix('[').and_then(|s| s.strip_suffix(']')) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for part in inner.split(',') {
+        if out.len() >= MAX_PLAN_DEPENDS_ON {
+            break;
+        }
+        let val = unquote_toml_str(part);
+        if !val.is_empty() {
+            out.push(val);
+        }
+    }
+    out
 }
 
 fn truncate_chars(text: &str, max_chars: usize) -> String {
@@ -530,6 +662,7 @@ fn parse_plan_meta(rel_path: &str, text: &str, default_kind: &str) -> Option<Pla
     let mut status = "todo".to_owned();
     let mut priority = "p2".to_owned();
     let mut epic = String::new();
+    let mut depends_on = Vec::new();
     let mut in_ext = false;
 
     for line in toml_block.lines() {
@@ -547,8 +680,13 @@ fn parse_plan_meta(rel_path: &str, text: &str, default_kind: &str) -> Option<Pla
         let Some((k, v)) = trimmed.split_once('=') else {
             continue;
         };
+        let key_name = k.trim();
+        if key_name == "depends_on" {
+            depends_on = parse_toml_string_array(v);
+            continue;
+        }
         let val = unquote_toml_str(v);
-        match k.trim() {
+        match key_name {
             "key" => key = val,
             "kind" => kind = val,
             "title" => title = val,
@@ -571,6 +709,7 @@ fn parse_plan_meta(rel_path: &str, text: &str, default_kind: &str) -> Option<Pla
         priority,
         epic,
         rel_path: rel_path.to_owned(),
+        depends_on,
     })
 }
 

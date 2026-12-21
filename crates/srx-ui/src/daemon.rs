@@ -16,10 +16,11 @@ use srx_proto::{
 #[cfg(unix)]
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
+    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
+    CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+    CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane,
+    rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -156,6 +157,7 @@ pub enum DesktopLiveAction {
     ProposePlan(PlanProposeRequest),
     ApplyPlanProposal(PlanProposalApplyRequest),
     QueryMap(MapRpcRequest),
+    PlanGraph,
     DispatchWork(WorkDispatchRequest),
     StartLoop(LoopStartRequest),
     SubscribeSwarmEvents(SwarmEventSubscribeRequest),
@@ -169,6 +171,7 @@ impl DesktopLiveAction {
             | Self::ListTasks(_)
             | Self::ReadSession(_)
             | Self::QueryMap(_)
+            | Self::PlanGraph
             | Self::WorktreeDiff(_)
             | Self::SubscribeSwarmEvents(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
@@ -210,6 +213,7 @@ pub enum DesktopLiveResult {
     PlanProposal(PlanProposeResponse),
     PlanProposalApplied(PlanProposalApplyResponse),
     Map(MapRpcResponse),
+    PlanGraph(String),
     WorkDispatched(WorkDispatchResponse),
     LoopStarted(LoopStartResponse),
     SwarmEvents(Vec<SwarmPushEvent>),
@@ -370,6 +374,15 @@ impl DesktopDaemonClient {
                 rpc_kind::INDEX_RANGE_START,
                 &req,
             )?)),
+            DesktopLiveAction::PlanGraph => {
+                let bytes = client
+                    .call_raw(CMD_PLAN_GRAPH, Vec::new())
+                    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                let markdown = String::from_utf8(bytes).map_err(|e| {
+                    SurfaceError::Platform(format!("invalid plan graph UTF-8: {e}"))
+                })?;
+                Ok(DesktopLiveResult::PlanGraph(markdown))
+            }
             DesktopLiveAction::DispatchWork(req) => Ok(DesktopLiveResult::WorkDispatched(
                 call_json(&mut client, rpc_kind::SWARM_WORK_DISPATCH, &req)?,
             )),

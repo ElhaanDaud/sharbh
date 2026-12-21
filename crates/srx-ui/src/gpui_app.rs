@@ -17,8 +17,9 @@ use gpui::{
 use sha2::{Digest, Sha256};
 use srx_icons::theme::{Rgba8, ThemeId};
 use srx_kit::{
-    DiffReviewController, DiffScopeMode, ReviewHunkEntry, SurfaceError, SwarmSlashCommand,
-    UiIntent, WorkspaceMode, parse_swarm_slash_command,
+    DiffReviewController, DiffScopeMode, PlanDagLayout, ReviewHunkEntry, SurfaceError,
+    SwarmSlashCommand, UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board,
+    parse_swarm_slash_command,
 };
 use srx_proto::{
     ApprovalDecideReq, ChangeId, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
@@ -62,6 +63,7 @@ pub enum DesktopTab {
     Preview,
     Sessions,
     Diff,
+    Roadmap,
     Proposals,
     Approvals,
     Pairing,
@@ -77,6 +79,7 @@ impl DesktopTab {
             Self::Preview => "Preview",
             Self::Sessions => "Sessions",
             Self::Diff => "Diff",
+            Self::Roadmap => "Roadmap",
             Self::Proposals => "Proposals",
             Self::Approvals => "Approvals",
             Self::Pairing => "Pairing",
@@ -311,6 +314,9 @@ pub struct SharbhDesktopView {
     pub last_map: Option<MapRpcResponse>,
     pub last_work_dispatch: Option<WorkDispatchResponse>,
     pub last_loop_start: Option<LoopStartResponse>,
+    pub plan_mermaid: Option<String>,
+    pub plan_layout: Option<PlanDagLayout>,
+    pub plan_direction_lr: bool,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
@@ -399,6 +405,9 @@ impl SharbhDesktopView {
             last_map: None,
             last_work_dispatch: None,
             last_loop_start: None,
+            plan_mermaid: None,
+            plan_layout: None,
+            plan_direction_lr: false,
             active_report_draft: None,
             active_report_validation: None,
             workspace,
@@ -3298,6 +3307,308 @@ impl SharbhDesktopView {
             })
     }
 
+    /// Loads the live Mermaid `plan/` dependency graph from `srxd` (`CMD_PLAN_GRAPH`).
+    pub fn load_plan_graph(&mut self) -> Result<usize, SurfaceError> {
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::PlanGraph)?;
+        match result {
+            DesktopLiveResult::PlanGraph(markdown) => {
+                let mut board = parse_mermaid_flowchart_to_board(&markdown)?;
+                let node_count = board.nodes.len();
+                let edge_count = board.edges.len();
+                let layout = board.compute_layout(self.plan_direction_lr, &[]);
+                let cycles = layout.cycle_edges;
+                self.shell.plan_board = board;
+                self.plan_mermaid = Some(markdown);
+                self.plan_layout = Some(layout);
+                self.status_message = if cycles > 0 {
+                    format!(
+                        "Loaded roadmap: {node_count} nodes, {edge_count} edges, {cycles} cycle(s)."
+                    )
+                } else {
+                    format!("Loaded roadmap: {node_count} nodes, {edge_count} edges.")
+                };
+                Ok(node_count)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
+    }
+
+    /// Toggles roadmap DAG flow direction between top-down (`TD`) and left-right (`LR`).
+    pub fn toggle_plan_direction(&mut self) -> bool {
+        self.plan_direction_lr = !self.plan_direction_lr;
+        let layout = self
+            .shell
+            .plan_board
+            .compute_layout(self.plan_direction_lr, &[]);
+        self.plan_layout = Some(layout);
+        self.status_message = if self.plan_direction_lr {
+            "Roadmap layout: LR.".to_owned()
+        } else {
+            "Roadmap layout: TD.".to_owned()
+        };
+        self.plan_direction_lr
+    }
+
+    fn render_roadmap_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let node_count = self.shell.plan_board.nodes.len();
+        let edge_count = self.shell.plan_board.edges.len();
+        let cycle_count = self.plan_layout.as_ref().map_or(0, |l| l.cycle_edges);
+        let dir_label = if self.plan_direction_lr {
+            "Flow: LR"
+        } else {
+            "Flow: TD"
+        };
+
+        let mut toolbar = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("roadmap-refresh")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.accent_primary))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Err(err) = this.load_plan_graph() {
+                            this.status_message = format!("Roadmap load failed: {err}");
+                        }
+                        cx.notify();
+                    }))
+                    .child("Refresh Roadmap"),
+            )
+            .child(
+                div()
+                    .id("roadmap-direction")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let _ = this.toggle_plan_direction();
+                        cx.notify();
+                    }))
+                    .child(dir_label),
+            )
+            .child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child(format!("{node_count} nodes · {edge_count} edges")),
+            );
+        if cycle_count > 0 {
+            toolbar = toolbar.child(
+                div()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.status_fail))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.status_fail))
+                    .child(format!("{cycle_count} cycle(s)")),
+            );
+        }
+
+        let mut layers: BTreeMap<usize, Vec<&srx_kit::PlanNode>> = BTreeMap::new();
+        if let Some(layout) = &self.plan_layout {
+            for placed in &layout.nodes {
+                if let Some(node) = self
+                    .shell
+                    .plan_board
+                    .nodes
+                    .iter()
+                    .find(|n| n.id == placed.id)
+                {
+                    layers.entry(placed.layer).or_default().push(node);
+                }
+            }
+        } else {
+            for node in &self.shell.plan_board.nodes {
+                layers.entry(0).or_default().push(node);
+            }
+        }
+
+        let mut graph_container = if self.plan_direction_lr {
+            div().flex().flex_row().gap_3()
+        } else {
+            div().flex().flex_col().gap_2()
+        };
+        if layers.is_empty() {
+            graph_container = graph_container.child(
+                div()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No roadmap loaded. Click Refresh Roadmap to query srxd."),
+            );
+        } else {
+            for (layer_idx, nodes) in layers {
+                let mut lane = div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .p_2()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_recessed))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!("Layer {layer_idx}")),
+                    );
+                for node in nodes {
+                    let badge_color = match node.status.as_str() {
+                        "done" => rgba8_to_gpui(chrome.status_pass),
+                        "blocked" | "failed" => rgba8_to_gpui(chrome.status_fail),
+                        "in-progress" | "active" => rgba8_to_gpui(chrome.status_info),
+                        "backlog" => rgba8_to_gpui(chrome.status_warn),
+                        _ => rgba8_to_gpui(chrome.fg_secondary),
+                    };
+                    lane = lane.child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .child(node.id.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(badge_color)
+                                            .child(node.status.to_ascii_uppercase()),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(node.label.clone()),
+                            ),
+                    );
+                }
+                graph_container = graph_container.child(lane);
+            }
+        }
+
+        let mut edge_box = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child("Dependencies"),
+            );
+        if self.shell.plan_board.edges.is_empty() {
+            edge_box = edge_box.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No dependency edges."),
+            );
+        } else {
+            for edge in &self.shell.plan_board.edges {
+                let color = if edge.cycle_conflict {
+                    rgba8_to_gpui(chrome.status_fail)
+                } else {
+                    rgba8_to_gpui(chrome.fg_primary)
+                };
+                let label = if edge.cycle_conflict {
+                    format!("{} --> {} [CYCLE]", edge.from, edge.to)
+                } else {
+                    format!("{} --> {}", edge.from, edge.to)
+                };
+                edge_box = edge_box.child(div().text_xs().text_color(color).child(label));
+            }
+        }
+
+        let mermaid_text = self
+            .plan_mermaid
+            .as_deref()
+            .unwrap_or("flowchart TD\n    %% Empty roadmap");
+        let mermaid_box = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.accent_primary))
+                    .child("Sanitized Mermaid Source"),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child(mermaid_text.to_owned()),
+            );
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_3()
+            .child(toolbar)
+            .child(graph_container)
+            .child(edge_box)
+            .child(mermaid_box)
+    }
+
     fn render_diff_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
         let diff_tokens = self.shell.active_theme().diff();
@@ -4265,6 +4576,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Preview,
             DesktopTab::Sessions,
             DesktopTab::Diff,
+            DesktopTab::Roadmap,
             DesktopTab::Proposals,
             DesktopTab::Approvals,
             DesktopTab::Pairing,
@@ -4310,6 +4622,7 @@ impl Render for SharbhDesktopView {
             DesktopTab::Preview => self.render_preview_tab(cx).into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
             DesktopTab::Diff => self.render_diff_tab(cx).into_any_element(),
+            DesktopTab::Roadmap => self.render_roadmap_tab(cx).into_any_element(),
             DesktopTab::Proposals => self.render_proposals_tab(cx).into_any_element(),
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
