@@ -20,13 +20,15 @@ use srx_kit::{
 use srx_proto::{
     ApprovalDecideReq, ChangeId, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
     PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, ReportDraft, ReportKind,
-    ReportSymptomKind, ReportValidationResult, SessionKillReq, SessionReadReq, SessionSpawnReq,
-    SessionWriteReq, SurfaceKind, WorktreeCardState, WorktreeCreateReq,
+    ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Maximum buffered UTF-8 scrollback per PTY session (128 KiB).
@@ -104,19 +106,29 @@ fn compute_hunk_change_id(path: &str, hunk_index: usize, text: &str) -> ChangeId
     ChangeId(id)
 }
 
-/// Parses unified diff text into bounded [`ReviewHunkEntry`] items.
-pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
+type HunkHeaderMap = BTreeMap<[u8; 16], (String, String)>;
+
+fn parse_unified_diff_with_headers(diff_text: &str) -> (Vec<ReviewHunkEntry>, HunkHeaderMap) {
     let mut hunks = Vec::new();
+    let mut headers = BTreeMap::new();
     let mut current_path = "unknown".to_owned();
+    let mut current_old_hdr = "--- a/unknown".to_owned();
+    let mut current_new_hdr = "+++ b/unknown".to_owned();
     let mut current_lines: Vec<&str> = Vec::new();
 
-    let flush = |path: &str, lines: &mut Vec<&str>, out: &mut Vec<ReviewHunkEntry>| {
+    let flush = |path: &str,
+                 old_hdr: &str,
+                 new_hdr: &str,
+                 lines: &mut Vec<&str>,
+                 out: &mut Vec<ReviewHunkEntry>,
+                 hdr_map: &mut HunkHeaderMap| {
         if lines.is_empty() || out.len() >= MAX_PARSED_HUNKS {
             lines.clear();
             return;
         }
         let text = lines.join("\n");
         let change_id = compute_hunk_change_id(path, out.len(), &text);
+        hdr_map.insert(change_id.0, (old_hdr.to_owned(), new_hdr.to_owned()));
         out.push(ReviewHunkEntry {
             path: path.to_owned(),
             text,
@@ -128,20 +140,42 @@ pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
 
     for line in diff_text.lines() {
         if let Some(rest) = line.strip_prefix("diff --git ") {
-            flush(&current_path, &mut current_lines, &mut hunks);
+            flush(
+                &current_path,
+                &current_old_hdr,
+                &current_new_hdr,
+                &mut current_lines,
+                &mut hunks,
+                &mut headers,
+            );
             if hunks.len() >= MAX_PARSED_HUNKS {
                 break;
             }
-            if let Some(b_part) = rest.split_whitespace().nth(1) {
+            let mut parts = rest.split_whitespace();
+            if let Some(a_part) = parts.next() {
+                current_old_hdr = format!("--- {a_part}");
+            }
+            if let Some(b_part) = parts.next() {
+                current_new_hdr = format!("+++ {b_part}");
                 current_path = b_part.strip_prefix("b/").unwrap_or(b_part).to_owned();
             }
+        } else if line.starts_with("--- ") {
+            current_old_hdr = line.to_owned();
         } else if let Some(rest) = line.strip_prefix("+++ ") {
+            current_new_hdr = line.to_owned();
             let trimmed = rest.trim();
             if trimmed != "/dev/null" {
                 current_path = trimmed.strip_prefix("b/").unwrap_or(trimmed).to_owned();
             }
         } else if line.starts_with("@@ ") {
-            flush(&current_path, &mut current_lines, &mut hunks);
+            flush(
+                &current_path,
+                &current_old_hdr,
+                &current_new_hdr,
+                &mut current_lines,
+                &mut hunks,
+                &mut headers,
+            );
             if hunks.len() >= MAX_PARSED_HUNKS {
                 break;
             }
@@ -155,8 +189,67 @@ pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
             current_lines.push(line);
         }
     }
-    flush(&current_path, &mut current_lines, &mut hunks);
-    hunks
+    flush(
+        &current_path,
+        &current_old_hdr,
+        &current_new_hdr,
+        &mut current_lines,
+        &mut hunks,
+        &mut headers,
+    );
+    (hunks, headers)
+}
+
+/// Parses unified diff text into bounded [`ReviewHunkEntry`] items.
+pub fn parse_unified_diff_hunks(diff_text: &str) -> Vec<ReviewHunkEntry> {
+    parse_unified_diff_with_headers(diff_text).0
+}
+
+fn run_git_apply(
+    wt_path: &Path,
+    patch: &str,
+    cached: bool,
+    reverse: bool,
+) -> Result<(), SurfaceError> {
+    let mut cmd = Command::new("git");
+    cmd.arg("-C").arg(wt_path).args([
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.hooksPath=/dev/null",
+        "apply",
+        "--unidiff-zero",
+    ]);
+    if cached {
+        cmd.arg("--cached");
+    }
+    if reverse {
+        cmd.arg("--reverse");
+    }
+    let mut child = cmd
+        .arg("-")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| SurfaceError::Platform(format!("git apply failed to start: {e}")))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(patch.as_bytes())
+            .map_err(|e| SurfaceError::Platform(format!("git apply stdin write failed: {e}")))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| SurfaceError::Platform(format!("git apply wait failed: {e}")))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(SurfaceError::Platform(format!(
+            "git apply failed: {}",
+            stderr.trim()
+        )));
+    }
+    Ok(())
 }
 
 /// Converts a compiled `srx-icons` RGBA8 token into a normalized GPUI [`Rgba`] color.
@@ -185,6 +278,7 @@ pub struct SharbhDesktopView {
     pub shell: DesktopShell,
     pub active_tab: DesktopTab,
     pub selected_worktree: Option<String>,
+    pub selected_run: Option<String>,
     pub selected_session: Option<String>,
     pub session_output: String,
     pub session_cursors: BTreeMap<String, u64>,
@@ -192,11 +286,14 @@ pub struct SharbhDesktopView {
     pub streaming_enabled: bool,
     pub stream_poll_count: u64,
     pub selected_hunk_index: usize,
+    hunk_headers: HunkHeaderMap,
+    last_rejected_patches: Vec<String>,
     pub last_map: Option<MapRpcResponse>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub status_message: String,
     worktree_counter: u32,
+    run_counter: u32,
 }
 
 impl SharbhDesktopView {
@@ -226,6 +323,7 @@ impl SharbhDesktopView {
         };
 
         let selected_worktree = shell.live_state().worktrees.first().map(|w| w.id.clone());
+        let selected_run = shell.live_state().runs.first().map(|r| r.id.clone());
         let selected_session = shell
             .live_state()
             .sessions
@@ -236,6 +334,7 @@ impl SharbhDesktopView {
             shell,
             active_tab: DesktopTab::Board,
             selected_worktree,
+            selected_run,
             selected_session,
             session_output: String::new(),
             session_cursors: BTreeMap::new(),
@@ -243,11 +342,14 @@ impl SharbhDesktopView {
             streaming_enabled: has_state_dir,
             stream_poll_count: 0,
             selected_hunk_index: 0,
+            hunk_headers: BTreeMap::new(),
+            last_rejected_patches: Vec::new(),
             last_map: None,
             active_report_draft: None,
             active_report_validation: None,
             status_message,
             worktree_counter: 1,
+            run_counter: 1,
         }
     }
 
@@ -300,8 +402,21 @@ impl SharbhDesktopView {
     pub fn refresh_daemon(&mut self) {
         match self.shell.sync_daemon() {
             Ok(state) => {
+                if let Some(id) = &self.selected_worktree
+                    && !state.worktrees.iter().any(|w| &w.id == id)
+                {
+                    self.selected_worktree = None;
+                }
                 if self.selected_worktree.is_none() {
                     self.selected_worktree = state.worktrees.first().map(|w| w.id.clone());
+                }
+                if let Some(id) = &self.selected_run
+                    && !state.runs.iter().any(|r| &r.id == id)
+                {
+                    self.selected_run = None;
+                }
+                if self.selected_run.is_none() {
+                    self.selected_run = state.runs.first().map(|r| r.id.clone());
                 }
                 if self.selected_session.is_none() {
                     self.selected_session = state.sessions.first().map(|s| s.session_id.clone());
@@ -317,6 +432,121 @@ impl SharbhDesktopView {
                 self.status_message = format!("Sync failed: {err}");
             }
         }
+    }
+
+    /// Switches the active worktree selection and clears stale diff state.
+    pub fn select_worktree(&mut self, worktree_id: String) {
+        self.selected_worktree = Some(worktree_id.clone());
+        self.shell.diff_review.hunks.clear();
+        self.hunk_headers.clear();
+        self.last_rejected_patches.clear();
+        self.selected_hunk_index = 0;
+        self.status_message = format!("Selected worktree {worktree_id}.");
+        if self.active_tab == DesktopTab::Diff && self.selected_worktree_git_dir().is_some() {
+            let _ = self.load_selected_worktree_diff();
+        }
+    }
+
+    /// Updates a worktree Kanban card state via `srxd` (blocked in TV kiosk mode).
+    pub fn update_worktree_card_state(
+        &mut self,
+        worktree_id: String,
+        card_state: WorktreeCardState,
+    ) -> Result<(), SurfaceError> {
+        let _ = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::UpdateWorktreeCard(
+                WorktreeCardUpdateReq {
+                    id: worktree_id.clone(),
+                    card_state,
+                },
+            ))?;
+        self.status_message = format!("Worktree {worktree_id} moved to {}.", card_state.as_str());
+        self.refresh_daemon();
+        Ok(())
+    }
+
+    /// Removes the selected worktree via `srxd` (blocked in TV kiosk mode).
+    pub fn remove_selected_worktree(&mut self, force: bool) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(id) = self.selected_worktree.clone() else {
+            self.status_message = "Select a worktree first.".to_owned();
+            return Ok(());
+        };
+        let _ = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::RemoveWorktree(WorktreeRemoveReq {
+                id: id.clone(),
+                force,
+            }))?;
+        self.selected_worktree = None;
+        self.shell.diff_review.hunks.clear();
+        self.hunk_headers.clear();
+        self.last_rejected_patches.clear();
+        self.selected_hunk_index = 0;
+        self.status_message = format!("Removed worktree {id}.");
+        self.refresh_daemon();
+        Ok(())
+    }
+
+    /// Selects an active or stopped orchestration run in the sidebar.
+    pub fn select_run(&mut self, run_id: String) {
+        self.selected_run = Some(run_id.clone());
+        self.status_message = format!("Selected run {run_id}.");
+    }
+
+    /// Starts a new orchestration run via `srxd` (blocked in TV kiosk mode).
+    pub fn start_run(&mut self, name: Option<String>) -> Result<RunRecord, SurfaceError> {
+        let run_name = name.unwrap_or_else(|| format!("run-{}", self.run_counter));
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::CreateRun(RunCreateReq {
+                name: run_name,
+                worktree_id: self.selected_worktree.clone(),
+                max_depth: Some(4),
+            }))?;
+        self.run_counter = self.run_counter.saturating_add(1);
+        let DesktopLiveResult::Run(record) = result else {
+            return Err(SurfaceError::Platform(
+                "unexpected srxd response for CreateRun".to_owned(),
+            ));
+        };
+        self.selected_run = Some(record.id.clone());
+        self.status_message = format!("Started run {}.", record.name);
+        self.refresh_daemon();
+        Ok(record)
+    }
+
+    /// Stops one orchestration run via `srxd` (blocked in TV kiosk mode).
+    pub fn stop_run(&mut self, run_id: String) -> Result<RunRecord, SurfaceError> {
+        let result = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::UpdateRun(RunUpdateReq {
+                run_id,
+                status: "stopped".to_owned(),
+            }))?;
+        let DesktopLiveResult::Run(record) = result else {
+            return Err(SurfaceError::Platform(
+                "unexpected srxd response for UpdateRun".to_owned(),
+            ));
+        };
+        self.status_message = format!("Stopped run {}.", record.name);
+        self.refresh_daemon();
+        Ok(record)
+    }
+
+    /// Stops the currently selected orchestration run (blocked in TV kiosk mode).
+    pub fn stop_selected_run(&mut self) -> Result<Option<RunRecord>, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(run_id) = self.selected_run.clone() else {
+            self.status_message = "Select a run first.".to_owned();
+            return Ok(None);
+        };
+        Ok(Some(self.stop_run(run_id)?))
     }
 
     /// Creates a quick worktree via `srxd` (blocked in TV kiosk mode).
@@ -507,12 +737,49 @@ impl SharbhDesktopView {
         .detach();
     }
 
+    fn selected_worktree_git_dir(&self) -> Option<PathBuf> {
+        let wt = self
+            .selected_worktree
+            .as_deref()
+            .and_then(|id| {
+                self.shell
+                    .live_state()
+                    .worktrees
+                    .iter()
+                    .find(|w| w.id == id)
+            })
+            .or_else(|| self.shell.live_state().worktrees.first())?;
+        let wt_path = Path::new(&wt.path);
+        if wt_path.is_dir() && wt_path.join(".git").exists() {
+            Some(wt_path.to_path_buf())
+        } else {
+            None
+        }
+    }
+
+    fn format_hunk_patch(&self, hunk: &ReviewHunkEntry) -> String {
+        let default_old = format!("--- a/{}", hunk.path);
+        let default_new = format!("+++ b/{}", hunk.path);
+        let (old_hdr, new_hdr) = self
+            .hunk_headers
+            .get(&hunk.change_id.0)
+            .map(|(o, n)| (o.as_str(), n.as_str()))
+            .unwrap_or((default_old.as_str(), default_new.as_str()));
+        let mut patch = format!("{old_hdr}\n{new_hdr}\n{}", hunk.text);
+        if !patch.ends_with('\n') {
+            patch.push('\n');
+        }
+        patch
+    }
+
     /// Loads unified diff text into `shell.diff_review` and returns the hunk count.
     pub fn load_unified_diff(&mut self, diff_text: &str) -> usize {
         let bounded = truncate_utf8_bytes(diff_text, MAX_WORKTREE_DIFF_BYTES);
-        let hunks = parse_unified_diff_hunks(bounded);
+        let (hunks, headers) = parse_unified_diff_with_headers(bounded);
         let count = hunks.len();
         self.shell.diff_review.hunks = hunks;
+        self.hunk_headers = headers;
+        self.last_rejected_patches.clear();
         self.selected_hunk_index = 0;
         self.status_message = format!("Loaded {count} diff hunks.");
         count
@@ -605,19 +872,30 @@ impl SharbhDesktopView {
         }
     }
 
-    /// Accepts and removes the selected diff hunk (blocked in TV kiosk mode).
+    /// Accepts, stages on Git when live, and removes the selected diff hunk (blocked in TV kiosk).
     pub fn accept_selected_hunk(&mut self) -> Result<(), SurfaceError> {
         if self.shell.is_kiosk_tv() {
             return Err(SurfaceError::TvKioskReadOnly);
         }
-        if self.selected_hunk_index >= self.shell.diff_review.hunks.len() {
+        let Some(hunk) = self
+            .shell
+            .diff_review
+            .hunks
+            .get(self.selected_hunk_index)
+            .cloned()
+        else {
             return Ok(());
+        };
+        if let Some(wt_path) = self.selected_worktree_git_dir() {
+            let patch = self.format_hunk_patch(&hunk);
+            run_git_apply(&wt_path, &patch, true, false)?;
         }
         let removed = self
             .shell
             .diff_review
             .hunks
             .remove(self.selected_hunk_index);
+        self.hunk_headers.remove(&removed.change_id.0);
         if self.selected_hunk_index >= self.shell.diff_review.hunks.len()
             && self.selected_hunk_index > 0
         {
@@ -627,12 +905,71 @@ impl SharbhDesktopView {
         Ok(())
     }
 
+    /// Rejects the selected agent hunk and reverse-applies it when live (`INV-SURF-17`).
+    pub fn reject_selected_hunk(&mut self) -> Result<(), SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let Some(hunk) = self
+            .shell
+            .diff_review
+            .hunks
+            .get(self.selected_hunk_index)
+            .cloned()
+        else {
+            return Ok(());
+        };
+        if hunk.is_human_edit {
+            return Err(SurfaceError::Platform(
+                "cannot reject human edit hunk".to_owned(),
+            ));
+        }
+        if let Some(wt_path) = self.selected_worktree_git_dir() {
+            let patch = self.format_hunk_patch(&hunk);
+            run_git_apply(&wt_path, &patch, false, true)?;
+        }
+        let removed = self
+            .shell
+            .diff_review
+            .hunks
+            .remove(self.selected_hunk_index);
+        self.hunk_headers.remove(&removed.change_id.0);
+        if self.selected_hunk_index >= self.shell.diff_review.hunks.len()
+            && self.selected_hunk_index > 0
+        {
+            self.selected_hunk_index -= 1;
+        }
+        self.status_message = format!("Rejected hunk in {}.", removed.path);
+        Ok(())
+    }
+
     /// Rejects all agent hunks while preserving human edits (`INV-SURF-17`, blocked in TV kiosk).
     pub fn reject_all_agent_hunks(&mut self) -> Result<(), SurfaceError> {
         if self.shell.is_kiosk_tv() {
             return Err(SurfaceError::TvKioskReadOnly);
         }
+        let agent_patches: Vec<String> = self
+            .shell
+            .diff_review
+            .hunks
+            .iter()
+            .filter(|h| !h.is_human_edit)
+            .map(|h| self.format_hunk_patch(h))
+            .collect();
+        let mut applied_patches: Vec<String> = Vec::new();
+        if let Some(wt_path) = self.selected_worktree_git_dir() {
+            for patch in agent_patches.iter().rev() {
+                if let Err(err) = run_git_apply(&wt_path, patch, false, true) {
+                    for prev in applied_patches.iter().rev() {
+                        let _ = run_git_apply(&wt_path, prev, false, false);
+                    }
+                    return Err(err);
+                }
+                applied_patches.push(patch.clone());
+            }
+        }
         let _toast = self.shell.diff_review.reject_all()?;
+        self.last_rejected_patches = applied_patches;
         self.selected_hunk_index = 0;
         self.status_message = "Rejected agent hunks. Human edits preserved.".to_owned();
         Ok(())
@@ -646,6 +983,14 @@ impl SharbhDesktopView {
         let Some(toast) = self.shell.diff_review.active_toast.clone() else {
             return Ok(());
         };
+        if let Some(wt_path) = self.selected_worktree_git_dir()
+            && !self.last_rejected_patches.is_empty()
+        {
+            for patch in self.last_rejected_patches.iter().rev() {
+                run_git_apply(&wt_path, patch, false, false)?;
+            }
+            self.last_rejected_patches.clear();
+        }
         self.shell.diff_review.restore_toast(toast.toast_id)?;
         self.status_message = "Restored rejected agent hunks.".to_owned();
         Ok(())
@@ -1016,7 +1361,7 @@ impl SharbhDesktopView {
                         .border_color(rgba8_to_gpui(chrome.border_subtle))
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
-                            this.selected_worktree = Some(wt_id.clone());
+                            this.select_worktree(wt_id.clone());
                             cx.notify();
                         }))
                         .child(
@@ -1035,6 +1380,7 @@ impl SharbhDesktopView {
             }
         }
 
+        let selected_run = self.selected_run.clone();
         let mut run_list = div().flex().flex_col().gap_1();
         if live.runs.is_empty() {
             run_list = run_list.child(
@@ -1045,16 +1391,57 @@ impl SharbhDesktopView {
             );
         } else {
             for run in &live.runs {
+                let run_id_sel = run.id.clone();
+                let run_id_stop = run.id.clone();
+                let is_sel = selected_run.as_deref() == Some(run.id.as_str());
+                let is_active = run.status == "active";
+                let bg = if is_sel {
+                    rgba8_to_gpui(chrome.bg_selection)
+                } else {
+                    rgba8_to_gpui(chrome.bg_elevated)
+                };
                 run_list = run_list.child(
                     div()
+                        .id(SharedString::from(format!("run-{}", run.id)))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
                         .p_2()
                         .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .bg(bg)
                         .border_1()
                         .border_color(rgba8_to_gpui(chrome.border_subtle))
-                        .text_xs()
-                        .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                        .child(format!("{} ({})", run.name, run.status)),
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.select_run(run_id_sel.clone());
+                            cx.notify();
+                        }))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .child(format!("{} ({})", run.name, run.status)),
+                        )
+                        .when(!kiosk && is_active, |el| {
+                            el.child(
+                                div()
+                                    .id(SharedString::from(format!("btn-stop-run-{}", run.id)))
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.status_fail))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        let res = this.stop_run(run_id_stop.clone()).map(|_| ());
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Stop"),
+                            )
+                        }),
                 );
             }
         }
@@ -1088,22 +1475,52 @@ impl SharbhDesktopView {
                             .when(!kiosk, |el| {
                                 el.child(
                                     div()
-                                        .id("btn-new-worktree")
-                                        .px_2()
-                                        .py_1()
-                                        .rounded_sm()
-                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
-                                        .border_1()
-                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
-                                        .text_xs()
-                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
-                                        .cursor_pointer()
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            let res = this.create_quick_worktree();
-                                            this.apply_action_status(res);
-                                            cx.notify();
-                                        }))
-                                        .child("+ Worktree"),
+                                        .flex()
+                                        .flex_row()
+                                        .gap_1()
+                                        .child(
+                                            div()
+                                                .id("btn-new-worktree")
+                                                .px_2()
+                                                .py_1()
+                                                .rounded_sm()
+                                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                                .border_1()
+                                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                                .text_xs()
+                                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    let res = this.create_quick_worktree();
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                }))
+                                                .child("+ Worktree"),
+                                        )
+                                        .when(selected_wt.is_some(), |row| {
+                                            row.child(
+                                                div()
+                                                    .id("btn-remove-worktree")
+                                                    .px_2()
+                                                    .py_1()
+                                                    .rounded_sm()
+                                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                                    .border_1()
+                                                    .border_color(rgba8_to_gpui(
+                                                        chrome.border_subtle,
+                                                    ))
+                                                    .text_xs()
+                                                    .text_color(rgba8_to_gpui(chrome.status_fail))
+                                                    .cursor_pointer()
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        let res =
+                                                            this.remove_selected_worktree(false);
+                                                        this.apply_action_status(res);
+                                                        cx.notify();
+                                                    }))
+                                                    .child("- Remove"),
+                                            )
+                                        }),
                                 )
                             }),
                     )
@@ -1116,17 +1533,47 @@ impl SharbhDesktopView {
                     .gap_2()
                     .child(
                         div()
-                            .text_sm()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .child("Runs"),
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child("Runs"),
+                            )
+                            .when(!kiosk, |el| {
+                                el.child(
+                                    div()
+                                        .id("btn-new-run")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .border_1()
+                                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res = this.start_run(None).map(|_| ());
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("+ Run"),
+                                )
+                            }),
                     )
                     .child(run_list),
             )
     }
 
-    fn render_board_tab(&self) -> impl IntoElement {
+    fn render_board_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
         let worktrees = &self.shell.live_state().worktrees;
+        let kiosk = self.shell.is_kiosk_tv();
+        let selected_wt = self.selected_worktree.clone();
         let columns = [
             ("Todo", WorktreeCardState::Todo),
             ("In Progress", WorktreeCardState::InProgress),
@@ -1155,16 +1602,36 @@ impl SharbhDesktopView {
                 );
 
             for wt in matching {
+                let wt_id_sel = wt.id.clone();
+                let wt_id_move = wt.id.clone();
+                let is_sel = selected_wt.as_deref() == Some(wt.id.as_str());
+                let bg = if is_sel {
+                    rgba8_to_gpui(chrome.bg_selection)
+                } else {
+                    rgba8_to_gpui(chrome.bg_elevated)
+                };
+                let (next_label, next_state) = match wt.card_state {
+                    WorktreeCardState::Todo => ("Start", WorktreeCardState::InProgress),
+                    WorktreeCardState::InProgress => ("Review", WorktreeCardState::InReview),
+                    WorktreeCardState::InReview => ("Done", WorktreeCardState::Completed),
+                    WorktreeCardState::Completed => ("Reopen", WorktreeCardState::InProgress),
+                };
                 col = col.child(
                     div()
+                        .id(SharedString::from(format!("board-wt-{}", wt.id)))
                         .flex()
                         .flex_col()
                         .gap_1()
                         .p_2()
                         .rounded_sm()
-                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .bg(bg)
                         .border_1()
                         .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .cursor_pointer()
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.select_worktree(wt_id_sel.clone());
+                            cx.notify();
+                        }))
                         .child(
                             div()
                                 .text_xs()
@@ -1173,9 +1640,43 @@ impl SharbhDesktopView {
                         )
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_muted))
-                                .child(wt.branch.clone()),
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                        .child(wt.branch.clone()),
+                                )
+                                .when(!kiosk, |el| {
+                                    el.child(
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "btn-move-wt-{}",
+                                                wt.id
+                                            )))
+                                            .px_2()
+                                            .py_1()
+                                            .rounded_sm()
+                                            .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                            .border_1()
+                                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                            .text_xs()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let res = this.update_worktree_card_state(
+                                                    wt_id_move.clone(),
+                                                    next_state,
+                                                );
+                                                this.apply_action_status(res);
+                                                cx.notify();
+                                            }))
+                                            .child(next_label),
+                                    )
+                                }),
                         ),
                 );
             }
@@ -1664,6 +2165,23 @@ impl SharbhDesktopView {
                                     cx.notify();
                                 }))
                                 .child("Accept Hunk"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-reject-hunk")
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.status_warn))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.reject_selected_hunk();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Reject Hunk"),
                         )
                         .child(
                             div()
@@ -2288,7 +2806,7 @@ impl Render for SharbhDesktopView {
         }
 
         let body = match self.active_tab {
-            DesktopTab::Board => self.render_board_tab().into_any_element(),
+            DesktopTab::Board => self.render_board_tab(cx).into_any_element(),
             DesktopTab::Sessions => self.render_sessions_tab(cx).into_any_element(),
             DesktopTab::Diff => self.render_diff_tab(cx).into_any_element(),
             DesktopTab::Proposals => self.render_proposals_tab(cx).into_any_element(),

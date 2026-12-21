@@ -4,15 +4,17 @@ mod unix_desktop_tests {
     use srx_kit::SurfaceError;
     use srx_proto::{
         ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-        CMD_PING, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
-        CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST,
-        ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo,
-        MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord,
-        PendingApprovalRecord, PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse,
-        PlanProposalBatch, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
-        ProtoVersion, RpcEnvelope, ServerHello, SessionKillReq, SessionReadReq, SessionReadResp,
-        SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker, WorktreeCardState,
-        WorktreeCreateReq, WorktreeRecord, read_wire_frame, rpc_kind, write_wire_frame,
+        CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
+        CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_WORKTREE_CREATE,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
+        FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO, LiveSessionInfo, MapRpcNode,
+        MapRpcRequest, MapRpcResponse, PairCreateReq, PairedDeviceRecord, PendingApprovalRecord,
+        PlanItemId, PlanKind, PlanOp, PlanProposalApplyResponse, PlanProposalBatch,
+        PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion, RpcEnvelope,
+        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
+        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
+        WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
+        WorktreeRemoveReq, read_wire_frame, rpc_kind, write_wire_frame,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::path::PathBuf;
@@ -39,15 +41,48 @@ mod unix_desktop_tests {
         next_seq: u64,
     }
 
+    struct MockOrchState {
+        worktrees: Vec<WorktreeRecord>,
+        runs: Vec<RunRecord>,
+        next_wt: u32,
+        next_run: u32,
+    }
+
+    impl MockOrchState {
+        fn new(initial_wt_path: &str) -> Self {
+            Self {
+                worktrees: vec![WorktreeRecord {
+                    id: "wt-1".to_owned(),
+                    slug: "alpha".to_owned(),
+                    branch: "task/alpha".to_owned(),
+                    path: initial_wt_path.to_owned(),
+                    base_ref: "HEAD".to_owned(),
+                    card_state: WorktreeCardState::InProgress,
+                    created_ns: 1,
+                    updated_ns: 1,
+                }],
+                runs: Vec::new(),
+                next_wt: 2,
+                next_run: 1,
+            }
+        }
+    }
+
     fn spawn_mock_daemon(state_dir: PathBuf) {
+        spawn_mock_daemon_with_worktree(state_dir, "/tmp/alpha".to_owned());
+    }
+
+    fn spawn_mock_daemon_with_worktree(state_dir: PathBuf, initial_wt_path: String) {
         let sock_path = state_dir.join("client.sock");
         let _ = std::fs::remove_file(&sock_path);
         let listener = std::os::unix::net::UnixListener::bind(&sock_path)
             .unwrap_or_else(|e| panic!("bind: {e}"));
         let session_state = Arc::new(Mutex::new(MockSessionState::default()));
+        let orch_state = Arc::new(Mutex::new(MockOrchState::new(&initial_wt_path)));
         std::thread::spawn(move || {
             for conn in listener.incoming().flatten() {
                 let session_state = Arc::clone(&session_state);
+                let orch_state = Arc::clone(&orch_state);
                 std::thread::spawn(move || {
                     let mut stream = conn;
                     let mut recv_seq = StreamSeqTracker::new();
@@ -93,17 +128,10 @@ mod unix_desktop_tests {
                         let body = match env.kind {
                             CMD_PING => serde_json::json!({ "ok": true }).to_string().into_bytes(),
                             CMD_WORKTREE_LIST => {
-                                let wt = WorktreeRecord {
-                                    id: "wt-1".to_owned(),
-                                    slug: "alpha".to_owned(),
-                                    branch: "task/alpha".to_owned(),
-                                    path: "/tmp/alpha".to_owned(),
-                                    base_ref: "HEAD".to_owned(),
-                                    card_state: WorktreeCardState::InProgress,
-                                    created_ns: 1,
-                                    updated_ns: 1,
-                                };
-                                serde_json::to_vec(&vec![wt]).unwrap_or_default()
+                                let guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                serde_json::to_vec(&guard.worktrees).unwrap_or_default()
                             }
                             CMD_WORKTREE_CREATE => {
                                 let req: WorktreeCreateReq = serde_json::from_slice(
@@ -115,19 +143,109 @@ mod unix_desktop_tests {
                                     base_ref: None,
                                     cow_seed: false,
                                 });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let id_num = guard.next_wt;
+                                guard.next_wt = guard.next_wt.saturating_add(1);
                                 let wt = WorktreeRecord {
-                                    id: "wt-2".to_owned(),
+                                    id: format!("wt-{id_num}"),
                                     slug: req.slug.clone(),
-                                    branch: format!("task/{}", req.slug),
+                                    branch: req
+                                        .branch
+                                        .unwrap_or_else(|| format!("task/{}", req.slug)),
                                     path: format!("/tmp/{}", req.slug),
                                     base_ref: "HEAD".to_owned(),
                                     card_state: WorktreeCardState::Todo,
-                                    created_ns: 2,
-                                    updated_ns: 2,
+                                    created_ns: i64::from(id_num),
+                                    updated_ns: i64::from(id_num),
                                 };
+                                guard.worktrees.push(wt.clone());
                                 serde_json::to_vec(&wt).unwrap_or_default()
                             }
-                            CMD_RUN_LIST | CMD_PAIR_LIST => b"[]".to_vec(),
+                            CMD_WORKTREE_UPDATE_CARD => {
+                                let req: WorktreeCardUpdateReq = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(WorktreeCardUpdateReq {
+                                    id: "wt-1".to_owned(),
+                                    card_state: WorktreeCardState::InProgress,
+                                });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                if let Some(wt) =
+                                    guard.worktrees.iter_mut().find(|w| w.id == req.id)
+                                {
+                                    wt.card_state = req.card_state;
+                                    wt.updated_ns = wt.updated_ns.saturating_add(1);
+                                    serde_json::to_vec(wt).unwrap_or_default()
+                                } else {
+                                    b"{}".to_vec()
+                                }
+                            }
+                            CMD_WORKTREE_REMOVE => {
+                                let req: WorktreeRemoveReq = serde_json::from_slice(
+                                    &env.body_bytes,
+                                )
+                                .unwrap_or(WorktreeRemoveReq {
+                                    id: String::new(),
+                                    force: false,
+                                });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                guard.worktrees.retain(|w| w.id != req.id);
+                                b"{\"removed\":true}".to_vec()
+                            }
+                            CMD_RUN_CREATE => {
+                                let req: RunCreateReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(RunCreateReq {
+                                        name: "run-fallback".to_owned(),
+                                        worktree_id: None,
+                                        max_depth: None,
+                                    });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                let id_num = guard.next_run;
+                                guard.next_run = guard.next_run.saturating_add(1);
+                                let run = RunRecord {
+                                    id: format!("run-{id_num}"),
+                                    name: req.name,
+                                    worktree_id: req.worktree_id,
+                                    max_depth: req.max_depth.unwrap_or(4),
+                                    status: "active".to_owned(),
+                                    created_ns: i64::from(id_num),
+                                };
+                                guard.runs.push(run.clone());
+                                serde_json::to_vec(&run).unwrap_or_default()
+                            }
+                            CMD_RUN_UPDATE => {
+                                let req: RunUpdateReq = serde_json::from_slice(&env.body_bytes)
+                                    .unwrap_or(RunUpdateReq {
+                                        run_id: String::new(),
+                                        status: "stopped".to_owned(),
+                                    });
+                                let mut guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                if let Some(run) =
+                                    guard.runs.iter_mut().find(|r| r.id == req.run_id)
+                                {
+                                    run.status = req.status;
+                                    serde_json::to_vec(run).unwrap_or_default()
+                                } else {
+                                    b"{}".to_vec()
+                                }
+                            }
+                            CMD_RUN_LIST => {
+                                let guard = orch_state
+                                    .lock()
+                                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                                serde_json::to_vec(&guard.runs).unwrap_or_default()
+                            }
+                            CMD_PAIR_LIST => b"[]".to_vec(),
                             CMD_SESSION_LIST => {
                                 let guard = session_state
                                     .lock()
@@ -732,6 +850,182 @@ mod unix_desktop_tests {
         kiosk.discard_active_proposal();
         assert!(kiosk.shell.proposal_review.is_none());
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_worktree_runs_and_live_git_diff_hunks() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+        use std::process::Command;
+
+        let dir = temp_dir("gl");
+        let repo = temp_dir("gr");
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(&repo)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init"]);
+        run_git(&["config", "user.name", "Sharbh Test"]);
+        run_git(&["config", "user.email", "test@sharbh.dev"]);
+
+        let base_lines: Vec<String> = (1..=20).map(|i| format!("line-{i:02}")).collect();
+        let base_content = format!("{}\n", base_lines.join("\n"));
+        let sample_path = repo.join("sample.txt");
+        std::fs::write(&sample_path, &base_content).unwrap_or_else(|e| panic!("write: {e}"));
+        run_git(&["add", "sample.txt"]);
+        run_git(&["commit", "-m", "init"]);
+
+        spawn_mock_daemon_with_worktree(dir.clone(), repo.to_string_lossy().into_owned());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        assert_eq!(view.selected_worktree.as_deref(), Some("wt-1"));
+
+        // Worktree lifecycle: create -> select -> transition Kanban states -> remove.
+        assert!(view.create_quick_worktree().is_ok());
+        assert_eq!(view.selected_worktree.as_deref(), Some("wt-2"));
+        assert!(
+            view.update_worktree_card_state("wt-2".to_owned(), WorktreeCardState::InProgress)
+                .is_ok()
+        );
+        assert!(
+            view.update_worktree_card_state("wt-2".to_owned(), WorktreeCardState::InReview)
+                .is_ok()
+        );
+        assert!(
+            view.update_worktree_card_state("wt-2".to_owned(), WorktreeCardState::Completed)
+                .is_ok()
+        );
+        assert!(
+            view.shell
+                .live_state()
+                .worktrees
+                .iter()
+                .any(|w| w.id == "wt-2" && w.card_state == WorktreeCardState::Completed)
+        );
+        assert!(view.remove_selected_worktree(false).is_ok());
+        assert!(
+            !view
+                .shell
+                .live_state()
+                .worktrees
+                .iter()
+                .any(|w| w.id == "wt-2")
+        );
+
+        // Run lifecycle: start -> active -> stop -> stopped.
+        let run = view
+            .start_run(Some("wave-ui".to_owned()))
+            .unwrap_or_else(|e| panic!("start_run: {e}"));
+        assert_eq!(run.status, "active");
+        let stopped = view
+            .stop_selected_run()
+            .unwrap_or_else(|e| panic!("stop_selected_run: {e}"))
+            .unwrap_or_else(|| panic!("expected stopped run"));
+        assert_eq!(stopped.status, "stopped");
+        assert!(
+            view.shell
+                .live_state()
+                .runs
+                .iter()
+                .any(|r| r.id == run.id && r.status == "stopped")
+        );
+
+        // TV kiosk read-only blocks all mutating worktree/run/hunk calls.
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(
+            kiosk.create_quick_worktree(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.update_worktree_card_state("wt-1".to_owned(), WorktreeCardState::Completed),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.remove_selected_worktree(false),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(kiosk.start_run(None), Err(SurfaceError::TvKioskReadOnly));
+        assert_eq!(
+            kiosk.stop_run(run.id.clone()),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            kiosk.reject_selected_hunk(),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+
+        // Switch back to real Git worktree and test live stage + single hunk reject.
+        view.select_tab(DesktopTab::Diff);
+        view.select_worktree("wt-1".to_owned());
+        let mut lines = base_lines.clone();
+        lines[1] = "line-02-staged".to_owned();
+        lines[18] = "line-19-rejected".to_owned();
+        std::fs::write(&sample_path, format!("{}\n", lines.join("\n")))
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        let count = view
+            .load_selected_worktree_diff()
+            .unwrap_or_else(|e| panic!("load diff: {e}"));
+        assert_eq!(count, 2);
+
+        assert!(view.accept_selected_hunk().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 1);
+        let cached = Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["diff", "--cached"])
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .output()
+            .unwrap_or_else(|e| panic!("git diff --cached: {e}"));
+        let cached_str = String::from_utf8_lossy(&cached.stdout);
+        assert!(cached_str.contains("+line-02-staged"));
+
+        assert!(view.reject_selected_hunk().is_ok());
+        let after_reject = std::fs::read_to_string(&sample_path)
+            .unwrap_or_else(|e| panic!("read sample.txt: {e}"));
+        assert!(after_reject.contains("line-19\n"));
+        assert!(!after_reject.contains("line-19-rejected"));
+
+        // Reset index and test reject_all_agent_hunks (preserving human edit) + undo_reject_all.
+        run_git(&["reset", "--hard", "HEAD"]);
+        let mut lines2 = base_lines;
+        lines2[4] = "line-05-agent".to_owned();
+        lines2[14] = "line-15-human".to_owned();
+        std::fs::write(&sample_path, format!("{}\n", lines2.join("\n")))
+            .unwrap_or_else(|e| panic!("write: {e}"));
+        let count2 = view
+            .load_selected_worktree_diff()
+            .unwrap_or_else(|e| panic!("load diff 2: {e}"));
+        assert_eq!(count2, 2);
+        view.shell.diff_review.hunks[1].is_human_edit = true;
+
+        // Direct single-hunk reject on human edit is refused (INV-SURF-17).
+        view.select_next_hunk();
+        assert!(view.reject_selected_hunk().is_err());
+
+        assert!(view.reject_all_agent_hunks().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 1);
+        assert!(view.shell.diff_review.hunks[0].is_human_edit);
+        let after_reject_all = std::fs::read_to_string(&sample_path)
+            .unwrap_or_else(|e| panic!("read sample.txt: {e}"));
+        assert!(after_reject_all.contains("line-05\n"));
+        assert!(!after_reject_all.contains("line-05-agent"));
+        assert!(after_reject_all.contains("line-15-human"));
+
+        assert!(view.undo_reject_all().is_ok());
+        assert_eq!(view.shell.diff_review.hunks.len(), 2);
+        let after_undo = std::fs::read_to_string(&sample_path)
+            .unwrap_or_else(|e| panic!("read sample.txt: {e}"));
+        assert!(after_undo.contains("line-05-agent"));
+        assert!(after_undo.contains("line-15-human"));
+
+        let _ = std::fs::remove_dir_all(&repo);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

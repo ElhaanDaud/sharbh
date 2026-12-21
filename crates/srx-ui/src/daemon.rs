@@ -7,17 +7,18 @@ use srx_proto::{
     ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, LoopStartRequest,
     LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
     PairedDeviceRecord, PendingApprovalRecord, PlanProposalApplyRequest, PlanProposalApplyResponse,
-    PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
-    TaskCreateReq, TaskListReq, TaskRecord, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord, WorktreeRemoveReq,
+    PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, TaskCreateReq, TaskListReq, TaskRecord, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
     CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
@@ -139,6 +140,7 @@ pub enum DesktopLiveAction {
     UpdateWorktreeCard(WorktreeCardUpdateReq),
     RemoveWorktree(WorktreeRemoveReq),
     CreateRun(RunCreateReq),
+    UpdateRun(RunUpdateReq),
     CreateTask(TaskCreateReq),
     ListTasks(TaskListReq),
     ResolveGate(GateResolveReq),
@@ -169,6 +171,7 @@ impl DesktopLiveAction {
             | Self::UpdateWorktreeCard(_)
             | Self::RemoveWorktree(_)
             | Self::CreateRun(_)
+            | Self::UpdateRun(_)
             | Self::CreateTask(_)
             | Self::ResolveGate(_)
             | Self::SpawnSession(_)
@@ -278,6 +281,11 @@ impl DesktopDaemonClient {
             DesktopLiveAction::CreateRun(req) => Ok(DesktopLiveResult::Run(call_json(
                 &mut client,
                 CMD_RUN_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::UpdateRun(req) => Ok(DesktopLiveResult::Run(call_json(
+                &mut client,
+                CMD_RUN_UPDATE,
                 &req,
             )?)),
             DesktopLiveAction::CreateTask(req) => Ok(DesktopLiveResult::Task(call_json(
