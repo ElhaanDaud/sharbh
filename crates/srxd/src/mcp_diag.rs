@@ -7,8 +7,9 @@ use srx_proto::{
     ContentDigest, McpProbeReq, McpProbeResp, McpServerStatusDto, McpStatusResp, McpToolStubDto,
 };
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::Read;
+use std::path::{Component, Path};
 use std::time::Instant;
 
 const MCP_CONFIG_FILENAME: &str = "mcp-servers.json";
@@ -19,6 +20,53 @@ const MAX_MCP_NAME_BYTES: usize = 96;
 const MAX_MCP_DESC_BYTES: usize = 240;
 const MAX_MCP_ERROR_BYTES: usize = 240;
 const MAX_MCP_STDERR_TAIL_BYTES: usize = 512;
+const MAX_MCP_ARGS: usize = 64;
+const MAX_MCP_ARG_BYTES: usize = 4_096;
+const MAX_MCP_ENV_KEYS: usize = 64;
+const MAX_MCP_ENV_KEY_BYTES: usize = 128;
+const MAX_MCP_PATH_BYTES: usize = 4_096;
+
+const FORBIDDEN_MCP_ENV_KEYS: &[&str] = &[
+    "LD_PRELOAD",
+    "LD_LIBRARY_PATH",
+    "DYLD_INSERT_LIBRARIES",
+    "DYLD_LIBRARY_PATH",
+    "DYLD_FRAMEWORK_PATH",
+    "BASH_ENV",
+    "ENV",
+    "IFS",
+    "PYTHONPATH",
+    "NODE_OPTIONS",
+    "RUSTC_WRAPPER",
+];
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
 
 /// Owner-only JSON entry read from `<state_dir>/mcp-servers.json`.
 #[derive(Clone, Debug, Deserialize)]
@@ -75,8 +123,58 @@ fn truncate_utf8_tail(text: &str, max_bytes: usize) -> String {
     text[start..].to_owned()
 }
 
+fn strip_terminal_controls(text: &str, preserve_newlines: bool) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for nc in chars.by_ref() {
+                        if ('@'..='~').contains(&nc) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    let mut prev_esc = false;
+                    for nc in chars.by_ref() {
+                        if nc == '\x07' || (prev_esc && nc == '\\') {
+                            break;
+                        }
+                        prev_esc = nc == '\x1b';
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') {
+            continue;
+        }
+        if matches!(c, '\r' | '\n' | '\t') {
+            if preserve_newlines {
+                if c != '\r' {
+                    out.push(c);
+                }
+            } else {
+                out.push(' ');
+            }
+            continue;
+        }
+        if c.is_control() {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn scrub_bounded_prefix(text: &str, max_bytes: usize) -> String {
-    let (clean, _) = scrub_mcp_text(text.trim());
+    let sanitized = strip_terminal_controls(text.trim(), false);
+    let (clean, _) = scrub_mcp_text(&sanitized);
     truncate_utf8_prefix(&clean, max_bytes)
 }
 
@@ -85,7 +183,8 @@ fn scrub_bounded_tail(text: &str, max_bytes: usize) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let (clean, _) = scrub_mcp_text(trimmed);
+    let sanitized = strip_terminal_controls(trimmed, true);
+    let (clean, _) = scrub_mcp_text(&sanitized);
     let tail = truncate_utf8_tail(&clean, max_bytes);
     if tail.is_empty() { None } else { Some(tail) }
 }
@@ -101,6 +200,9 @@ fn parse_sha256_hex(hex: &str) -> Option<ContentDigest> {
         let hi = hex_nibble(bytes[idx * 2])?;
         let lo = hex_nibble(bytes[idx * 2 + 1])?;
         *slot = (hi << 4) | lo;
+    }
+    if out == [0u8; 32] {
+        return None;
     }
     Some(ContentDigest(out))
 }
@@ -127,7 +229,15 @@ fn load_mcp_entries(state_dir: &std::path::Path) -> Result<Vec<McpServerConfigEn
     if !check_regular_non_symlink(&path, MCP_CONFIG_FILENAME)? {
         return Ok(Vec::new());
     }
-    let mut file = File::open(&path)
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(&path)
         .map_err(|e| DaemonError::Io(format!("open {MCP_CONFIG_FILENAME}: {e}")))?;
     let meta = file
         .metadata()
@@ -136,6 +246,15 @@ fn load_mcp_entries(state_dir: &std::path::Path) -> Result<Vec<McpServerConfigEn
         return Err(DaemonError::BadRequest(format!(
             "{MCP_CONFIG_FILENAME} must be a regular file"
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if (meta.permissions().mode() & 0o022) != 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "{MCP_CONFIG_FILENAME} must not be group- or world-writable"
+            )));
+        }
     }
     let mut buf = Vec::new();
     let limit = u64::try_from(MAX_MCP_CONFIG_BYTES + 1).unwrap_or(u64::MAX);
@@ -167,6 +286,50 @@ fn load_mcp_entries(state_dir: &std::path::Path) -> Result<Vec<McpServerConfigEn
                 "duplicate MCP server_id '{}' in {MCP_CONFIG_FILENAME}",
                 entry.server_id
             )));
+        }
+        if entry.binary_path.trim().is_empty()
+            || entry.binary_path.len() > MAX_MCP_PATH_BYTES
+            || entry.binary_path.chars().any(char::is_control)
+            || Path::new(&entry.binary_path)
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid MCP binary_path for '{}'",
+                entry.server_id
+            )));
+        }
+        if entry.args.len() > MAX_MCP_ARGS
+            || entry
+                .args
+                .iter()
+                .any(|a| a.len() > MAX_MCP_ARG_BYTES || a.chars().any(char::is_control))
+        {
+            return Err(DaemonError::BadRequest(format!(
+                "invalid MCP args for '{}'",
+                entry.server_id
+            )));
+        }
+        if entry.env_allowlist.len() > MAX_MCP_ENV_KEYS {
+            return Err(DaemonError::BadRequest(format!(
+                "too many env_allowlist keys for '{}'",
+                entry.server_id
+            )));
+        }
+        for key in &entry.env_allowlist {
+            if key.is_empty()
+                || key.len() > MAX_MCP_ENV_KEY_BYTES
+                || key.contains('=')
+                || key.chars().any(|c| c.is_whitespace() || c.is_control())
+                || FORBIDDEN_MCP_ENV_KEYS
+                    .iter()
+                    .any(|banned| banned.eq_ignore_ascii_case(key))
+            {
+                return Err(DaemonError::BadRequest(format!(
+                    "forbidden or invalid MCP env_allowlist key for '{}'",
+                    entry.server_id
+                )));
+            }
         }
     }
     Ok(entries)
@@ -372,10 +535,12 @@ impl DaemonRuntime {
     /// Returns read-only MCP stdio server diagnostics and cached scrubbed tool stubs.
     pub fn handle_mcp_status(&self) -> Result<McpStatusResp, DaemonError> {
         let entries = load_mcp_entries(&self.config.state_dir)?;
-        let guard = self
+        let active: BTreeSet<&str> = entries.iter().map(|e| e.server_id.as_str()).collect();
+        let mut guard = self
             .mcp_state
             .lock()
             .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+        guard.servers.retain(|k, _| active.contains(k.as_str()));
         let servers: Vec<McpServerStatusDto> = entries
             .iter()
             .map(|e| build_server_dto(e, guard.servers.get(&e.server_id)))
@@ -431,6 +596,8 @@ impl DaemonRuntime {
                 .mcp_state
                 .lock()
                 .map_err(|_| DaemonError::Io("mcp state mutex poisoned".to_owned()))?;
+            let active: BTreeSet<&str> = entries.iter().map(|e| e.server_id.as_str()).collect();
+            guard.servers.retain(|k, _| active.contains(k.as_str()));
             for (server_id, diag) in results {
                 guard.servers.insert(server_id, diag);
             }

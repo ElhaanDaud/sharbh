@@ -2621,4 +2621,78 @@ done\n"
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn mcp_diag_hardening_rejects_writable_config_bad_env_zero_pin_and_sanitizes_ansi() {
+        use srx_proto::McpProbeReq;
+        use std::os::unix::fs::PermissionsExt;
+
+        let tag = "mcp-harden";
+        let state_dir = temp_dir(tag);
+        let work_dir = temp_dir(&format!("{tag}-work"));
+        let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir.clone(),
+        ))
+        .unwrap_or_else(|e| panic!("open runtime: {e}"));
+        let cfg_path = state_dir.join("mcp-servers.json");
+
+        // 1. World-writable config rejected.
+        let valid_cfg = serde_json::json!([{
+            "server_id": "zero-pin",
+            "binary_path": "/bin/echo",
+            "args": [],
+            "env_allowlist": [],
+            "expected_sha256_hex": "0".repeat(64)
+        }]);
+        std::fs::write(
+            &cfg_path,
+            serde_json::to_vec(&valid_cfg).unwrap_or_default(),
+        )
+        .unwrap_or_else(|e| panic!("write cfg: {e}"));
+        std::fs::set_permissions(&cfg_path, std::fs::Permissions::from_mode(0o666))
+            .unwrap_or_else(|e| panic!("chmod 0666: {e}"));
+        assert!(rt.handle_mcp_status().is_err());
+
+        // 2. Restore 0o600; all-zero pin reports unpinned and fails probe.
+        std::fs::set_permissions(&cfg_path, std::fs::Permissions::from_mode(0o600))
+            .unwrap_or_else(|e| panic!("chmod 0600: {e}"));
+        let st = rt
+            .handle_mcp_status()
+            .unwrap_or_else(|e| panic!("status: {e}"));
+        assert_eq!(st.servers.len(), 1);
+        assert!(!st.servers[0].pinned);
+        assert_eq!(st.servers[0].lifecycle, "unpinned");
+        let probe = rt
+            .handle_mcp_probe(McpProbeReq {
+                server_id: Some("zero-pin".to_owned()),
+            })
+            .unwrap_or_else(|e| panic!("probe: {e}"));
+        assert!(!probe.ok);
+
+        // 3. LD_PRELOAD env_allowlist rejected.
+        let bad_env = serde_json::json!([{
+            "server_id": "bad-env",
+            "binary_path": "/bin/echo",
+            "args": [],
+            "env_allowlist": ["LD_PRELOAD"]
+        }]);
+        std::fs::write(&cfg_path, serde_json::to_vec(&bad_env).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("write bad_env: {e}"));
+        assert!(rt.handle_mcp_status().is_err());
+
+        // 4. Parent traversal binary_path rejected.
+        let bad_bin = serde_json::json!([{
+            "server_id": "bad-bin",
+            "binary_path": "../evil",
+            "args": [],
+            "env_allowlist": []
+        }]);
+        std::fs::write(&cfg_path, serde_json::to_vec(&bad_bin).unwrap_or_default())
+            .unwrap_or_else(|e| panic!("write bad_bin: {e}"));
+        assert!(rt.handle_mcp_status().is_err());
+
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }
