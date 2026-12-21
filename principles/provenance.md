@@ -33,6 +33,7 @@ Local workspace edits must rewind atomically without losing concurrent human wor
 | Gate | Status | Owner / Check |
 | :--- | :--- | :--- |
 | 7 `srx-audit.db` tables, 14 abort triggers, JCS vectors | Live | `crates/srx-store/tests/store.rs`, `crates/srx-kernel/tests/kernel.rs` (`DEF-002` closed) |
+| Read-only `O_NOFOLLOW` `srx audit verify` and `srx audit tail` | Live | `crates/srx-store/tests/store.rs`, `crates/srx/tests/audit_cli.rs` |
 | Shadow `ghost_commit` and `expected_tree_oid` rollback | Live | `crates/srx-vcs/` unit tests (`FF-004`) |
 | `srx-oracle` custody and crash-recovery ledger | Live | `crates/srx-oracle/tests/oracle.rs` (`--self-test` in `ci.yml`) |
 | Offline `in-toto` / `DSSE` bundle export | Live | `crates/srx-verify/tests/dsse.rs` and `srx-verify --self-test` (`V-INV-14`, `V-INV-15`, `V-INV-21`, `V-TEST-22`) |

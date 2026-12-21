@@ -32,7 +32,7 @@ Sharbh works immediately and safely with zero configuration files, zero Docker, 
 
 | Gate | Status | Owner / Check |
 | :--- | :--- | :--- |
-| Brand tokens, WCAG contrast, Machado CVD check, and `G13` post-RGB565 `C8` LUT audit | Live | `crates/srx-docgen/tests/brand_tokens.rs` (`cargo xtask docs check`) and `crates/srx-sbc` |
+| Brand tokens, WCAG contrast, Machado CVD check, and `G13` post-RGB565 `C8` LUT audit | Live | `crates/srx-docgen/tests/brand_tokens.rs` (`cargo xtask docs check`) and `prangri/wave2/sbc` |
 | `srx-tui` layout and `NO_COLOR` / ASCII fallback | Live | `crates/srx-tui/` and `crates/srx-icons/` tests |
 | `AccessKit` cadence, interactive flush latency, and `38`-signal parity | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/def_005.rs` (`DEF-005` closed) |
 | Mobile, Tablet, TV wallboard, Roadmap DAG, keyboard focus, and `/report` gates (`VER-SURF-07/50/62`) | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-mobile/tests/mobile.rs`, `crates/srx-web/tests/ver_surf_67.rs`, `crates/srx-drive/tests/drive.rs` |

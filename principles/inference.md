@@ -41,6 +41,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | `srx-onnx` integrity guard and offline fallback | Live | `crates/srx-onnx/tests/onnx.rs` and `K-INV-15` wall (`ci.yml`) |
 | `V-LLM-12` Two-Tier Residency and VRAM unload tests | Live | `crates/srx-llm/tests/llm.rs` (`v_llm_05_and_12_vram_unload_and_16gb_residency`) |
 | Gated `srx-llm-local` Candle GGUF engine and `llguidance` masking | Live | `crates/srx-llm/tests/ipc_dst.rs` and `TREE_LOCAL_INFER` wall (`ci.yml`) |
+| `AgentIpcClient` cancel, host headroom telemetry, and full-stack GGUF E2E | Live | `crates/srx-agent/tests/contract_dispatch.rs`, `crates/srx-llm/tests/ipc_dst.rs` |
 | `DistillationRecord` scrub and `sigstore` eval gate | Planned (`v0.4.0`) | `srx-telemetry` + `srx-verify` (`design/sharbh.md`) |
 
 ## 4. Refused Anti-Patterns

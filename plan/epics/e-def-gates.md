@@ -5,7 +5,7 @@ id = "01a2982b-4a45-767e-a3e3-6272574813e8"
 key = "e-def-gates"
 kind = "epic"
 title = "Close Deferred Enforcement Register (DEF-004 and DEF-005)"
-status = "todo"
+status = "done"
 priority = "p1"
 
 [ext]

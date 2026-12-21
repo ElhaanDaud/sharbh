@@ -35,7 +35,7 @@ Sharbh builds its host kernel, daemon, workers, and UI on one mainstream, memory
 | Host toolchain pin and edition compliance | Live | `rust-toolchain.toml` and `Cargo.toml` in `.github/workflows/ci.yml` |
 | External toolchain non-bundling check | Live | `deny.toml` and `crates/srx-xtask` packager manifests |
 | Bounded verification cache and anti-spoofing | Live | `crates/srx-verify/tests/verify.rs` and `crates/srx-oracle/tests/oracle.rs` |
-| Formal `cvc5` proof cache entries | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` |
+| Formal `cvc5` proof cache entries | Live | `crates/srx-verify/tests/cedar_smt.rs` (`DEF-004` closed) |
 | `WASI` guest sandbox execution | Planned (`v0.4.0`) | `srx-wasm` and `srx-wit` ([adr/0007-sandbox.md](../adr/0007-sandbox.md)) |
 | Track B Wave 0–2 isolation, C11 conformance, `G3` `srx-lint`, `G7` trap lookup, `G17.6` `SN-INV-01` tests, and `srx-sbc` parity | Live | `shulni/crates/srx-sn/tests/conformance.rs`, `prangri/wave2/sbc`, and `cargo xtask sn check` / `test` / `parity-sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md)) |
 | Track B `G0`/`G2`/`G14` hardware probes and Wave 3–4 stop-loss gates | Planned (`Wave 3–4`) | `shulni/crates/srx-sn` and `prangri/wave2/sbc` ([adr/0009-shulini.md](../adr/0009-shulini.md), [specs/sn.md](../specs/sn.md)) |

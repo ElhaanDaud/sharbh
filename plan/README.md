@@ -28,7 +28,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
-| [`e-def-gates`](./epics/e-def-gates.md) | `todo` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
+| [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `todo` | `p1` | `v0.2.0` | `1/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |

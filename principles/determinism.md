@@ -38,7 +38,7 @@ Code correctness is established by deterministic checks, never by an agent gradi
 | Two-halves liveness, lattice, and holdout barrier | Live | `crates/srx-verify/tests/verify.rs`, `crates/srx-oracle/tests/oracle.rs`, `--self-test` in `ci.yml` |
 | `SARIF 2.1.0`, `srx-advisory.db`, SCA reachability, quality waivers, and offline replay (`V-TEST-33`–`38`, `V-VER-REPLAY-01`) | Live | `crates/srx-verify/tests/appsec.rs` and `srx-verify --self-test` |
 | `V-TEST-09`/`11`/`13` replay-token, SMT `rlimit`, and `Verus` evaluator contracts | Live | `crates/srx-verify/tests/formal.rs` and `srx-verify --self-test` |
-| Formal `Cedar` `cvc5` policy proofs | Deferred (`DEF-004`) | `srx-verify` + external `cvc5` |
+| Formal `Cedar` `cvc5` policy proofs | Live | `crates/srx-verify/tests/cedar_smt.rs`, `crates/srx-policy/tests/policy.rs` (`DEF-004` closed) |
 | `MutationRunner` and `Lean 4`/`Verus` lanes | Planned (`v0.4.0`) | `srx-verify` `VerifyLane 2` (`MutationRunner` self-test contract landed) |
 
 ## 4. Refused Anti-Patterns
