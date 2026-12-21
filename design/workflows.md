@@ -76,7 +76,7 @@ flowchart LR
 
 | `srx-flow` Concern (`v0.0.1`) | Target Crate | Existing Trait / Seam | Target Milestone |
 | :--- | :--- | :--- | :--- |
-| Lockfile / worktree queue | `srx-kernel` / `srx-sys` | `srx-sys::FileLock`, `TaskLeaseStore` | `0A` (`v0.1.0-alpha.1`) |
+| Lockfile / worktree queue | `srx-kernel` / `srx-sys` | `srx-sys::FileLock`, `TaskLeaseStore` | `0A` (`0.0.x`) |
 | Worktree creation + CoW clone | `srx-vcs` | `WorktreeBootstrapRunner` | `0A` |
 | Dynamic worktree ports (`W-02`) | `srx-kernel` | `PortLeaseRegistry` (`worktree_ports`) | `0A` |
 | Process/cgroup/Job Object reaping | `srx-sys` / `srxd` | `K-INV-18` supervisor | `0B` |

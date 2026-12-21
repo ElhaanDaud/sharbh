@@ -472,7 +472,7 @@ flowchart TD
 
 ### Verification Plan
 
-* **Stage 1 unit tests (`0.1.0-alpha.1`):**
+* **Stage 1 unit tests (`0.0.x`):**
   * Run `cargo test --manifest-path crates/srx-docgen/Cargo.toml`. Test all 6 golden `OKLCH` vectors, `clamp_chroma_to_srgb`, sRGB alpha blend, `WCAG` 2.1 matrix, and Machado `CVD` `ΔE_OK >= 0.12`. Test strict TOML errors, `strip_frontmatter` 1-based line offsets, `DESIGN_FRONTMATTER_DRIFT`, `sha256.rs`, and `rustc --crate-type lib brand/generated/tokens.rs`.
   * Run `SRX_NO_PREBUILT=1 cargo xtask docs sync` and `SRX_NO_PREBUILT=1 cargo xtask docs check`. Require exit `0`, token check `< 100 ms` on the CI runner, and zero drift across `brand/DESIGN.md`, `brand/ICONOGRAPHY.md`, `brand/generated/tokens.rs`, and `brand/assets/*.svg`.
 * **Normative verification gates (`VER-SURF-63..66` in `specs/surfaces.md` §6.6):**

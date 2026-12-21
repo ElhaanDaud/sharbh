@@ -33,8 +33,8 @@ This document specifies the **Sharbh Unified Web Platform** across three separat
 
 | Phase | Milestone | Origin Scope | Deliverable |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | Pre-Build Hygiene (`0.1.0-alpha.1`) | Repository canonical files | Fix [features/matrix.md](../features/matrix.md) line 12 (`FF-001`–`FF-120` to `FF-001`–`FF-131`), add `/dist/` to [.gitignore](../.gitignore) and `srx-docgen` `SKIP_DIRS`, export `check_public_jargon_text`, and add `Lucide` (`ISC`) attribution to [NOTICE](../NOTICE). |
-| **Phase 1** | Separate GitHub Pages, Pure-HTML/CSS Website, Persona Tracks, Drills, and CI (`0.1.0-alpha.1`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Flat standalone `crates/srx-site` (`--target gh-pages` and `--target website`), `crates/srx-xtask/**`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, parallel `docs.yml` job, `.nojekyll`, Cloudflare `_headers`, pure-CSS tool filter and `24` facet permalinks, `/learn/` tracks, four pure-HTML/CSS `/learn/play/*` drills, `/llms.txt`, and static dark/light topology SVGs. |
+| **Phase 0** | Pre-Build Hygiene (`0.0.x`) | Repository canonical files | Fix [features/matrix.md](../features/matrix.md) line 12 (`FF-001`–`FF-120` to `FF-001`–`FF-131`), add `/dist/` to [.gitignore](../.gitignore) and `srx-docgen` `SKIP_DIRS`, export `check_public_jargon_text`, and add `Lucide` (`ISC`) attribution to [NOTICE](../NOTICE). |
+| **Phase 1** | Separate GitHub Pages, Pure-HTML/CSS Website, Persona Tracks, Drills, and CI (`0.0.x`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Flat standalone `crates/srx-site` (`--target gh-pages` and `--target website`), `crates/srx-xtask/**`, `.github/workflows/pages.yml`, `.github/workflows/website.yml`, parallel `docs.yml` job, `.nojekyll`, Cloudflare `_headers`, pure-CSS tool filter and `24` facet permalinks, `/learn/` tracks, four pure-HTML/CSS `/learn/play/*` drills, `/llms.txt`, and static dark/light topology SVGs. |
 | **Phase 2A** | Complete Persona Handbooks, Full Corpus, and Motion Craft (`0.0.x` pre-ADE) | `sarvex.github.io/sharbh` + `sharbh.dev` | Four persona handbooks (`learn/{intern,developer,architect,manager}.md`) registered in `srx-docgen` `HEADER_DIRS`, `--mode full` (`/audit/<slug>/` dossiers, normative-only `/llms-full.txt`, `/rss.xml` from `CHANGELOG.md`), pure-Rust syntax highlighting + Mermaid flowchart SVG compiler, Black Titanium & Brushed Champagne theme tokens from `brand/tokens.toml`, scroll-driven cinema, and four bespoke interactive consoles (`0 B JS`, `0 B WASM`). |
 | **Phase 2B** | Signed Release Hub and Sugiyama DAG Compiler (`v0.1.0–v0.2.0`) | `sarvex.github.io/sharbh` + `sharbh.dev` | Checked-in `.srx/allowed_signers`, `releases/v<VERSION>.json` and `release-v<VERSION>.json` emission in `srx-xtask`, `SSHSIG` verification in `.github/workflows/website.yml`, and pure-Rust Sugiyama layered DAG Mermaid compiler (`VER-SURF-60` sanitizer + CI zero-overlap tests) in `crates/srx-site/src/diagrams.rs`. |
 | **Phase 3** | Origin-Isolated Web Workspace and Live Kernel Labs (`v0.3.0`) | `app.sharbh.dev` + local `srx web serve` | `crates/srx-web` pure-Rust workspace (`COOP`/`COEP`, Document vs. Worker CSP split, `PairingTicket` auth, `ZeroizeOnDrop` sessions, syntax highlighting, 44-state CVD studio, scoped search, `plan/` board, `?mode=tv` wallboard, audit ledger, and `VER-SURF-67`) governed by [renderer.md](./renderer.md), [specs/surfaces.md](../specs/surfaces.md), and [specs/collab.md](../specs/collab.md). |
@@ -205,7 +205,7 @@ flowchart TD
 * **Reuse boundary:** `srx-site` path-depends directly on zero-dependency `srx-docgen` (`scan_repo`, `slugify`, `check_public_jargon_text`), `srx-track` (`Ledger::load_from_path`, `JsonValue`), and `srx-research` (`Catalog::load`, `PaperRecord`, `sha256_bytes`, `sha256_hex`). Those six sibling crates remain standalone and keep zero external dependencies.
 * **External crates:** Only `pulldown-cmark` (`MIT`) for Markdown rendering and `flate2` (`MIT OR Apache-2.0`, `default-features = false, features = ["rust_backend"]`, `GzBuilder::new().mtime(0)`) for deterministic gzip size checks. Both pass root [deny.toml](../deny.toml).
 * **Zero JS / zero WASM invariant:** `srx-site` emits only static HTML, CSS, SVG, text, XML, and JSON (`build-manifest.json`). Both repository git state and emitted `dist/` directories contain `0` `.js` and `0` `.wasm` files.
-* **Version parity:** `crates/srx-site/Cargo.toml` tracks root `VERSION` (`0.1.0-alpha.1`) so `srx-docgen` `check_crate_versions` passes without drift.
+* **Version parity:** `crates/srx-site/Cargo.toml` tracks root `VERSION` (`0.0.1`) so `srx-docgen` `check_crate_versions` passes without drift.
 
 ### 3. Three-Surface Route Taxonomy and `--mode slim` vs. `--mode full`
 
@@ -366,7 +366,7 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 ### Target Files to Create and Modify
 
-#### Phase 0: Pre-Build Hygiene (`0.1.0-alpha.1`)
+#### Phase 0: Pre-Build Hygiene (`0.0.x`)
 
 ##### 1. [features/matrix.md](../features/matrix.md) (Modify)
 * Update line 12 from `` `FF-001`–`FF-120` `` to `` `FF-001`–`FF-131` `` to match [features/freeze.md](../features/freeze.md) and [dossiers/README.md](../dossiers/README.md).
@@ -383,10 +383,10 @@ Existing repository files use relative Markdown links; new files use exact repos
 
 ---
 
-#### Phase 1: Flat Pure-Rust Static Portal, Persona Hub, Drills, and CI (`0.1.0-alpha.1` — `sarvex.github.io/sharbh` and `sharbh.dev`)
+#### Phase 1: Flat Pure-Rust Static Portal, Persona Hub, Drills, and CI (`0.0.x` — `sarvex.github.io/sharbh` and `sharbh.dev`)
 
 ##### 5. `crates/srx-site/Cargo.toml` and `crates/srx-site/Cargo.lock` (Create)
-* Create a flat standalone crate (`[workspace]` empty) with `version = "0.1.0-alpha.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, and `license = "MIT"`.
+* Create a flat standalone crate (`[workspace]` empty) with `version = "0.0.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, and `license = "MIT"`.
 * Set `[lints.rust] unsafe_code = "forbid"`, `rust_2018_idioms = "forbid"`, and `[lints.clippy] unwrap_used = "deny"`, `expect_used = "deny"`, `await_holding_lock = "deny"`, `undocumented_unsafe_blocks = "deny"`.
 * Add path dependencies on `srx-docgen = { path = "../srx-docgen" }`, `srx-track = { path = "../srx-track" }`, and `srx-research = { path = "../srx-research" }` (keeping those crates standalone).
 * Add pinned external dependencies `pulldown-cmark = "0.13.0"` (`MIT`) and `flate2 = { version = "1.1.0", default-features = false, features = ["rust_backend"] }` (`MIT OR Apache-2.0`, excluding `zlib-rs`).
@@ -514,7 +514,7 @@ Existing repository files use relative Markdown links; new files use exact repos
 * GitHub Pages: run `gh api -X PUT /repos/sarvex/sharbh/pages -f build_type=workflow` and restrict `github-pages` environment deployments to `main`.
 * Cloudflare Pages: create project `sharbh-web`, bind `sharbh.dev` DNS/TLS, and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `main`-restricted `website` environment.
 
-#### Phase 0 and Phase 1 Automated Verification (`0.1.0-alpha.1`)
+#### Phase 0 and Phase 1 Automated Verification (`0.0.x`)
 * Zero-JS check: `test -z "$(git ls-files '*.js')"`
 * Rust checks:
   * `cargo fmt --manifest-path crates/srx-site/Cargo.toml -- --check`

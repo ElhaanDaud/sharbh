@@ -526,7 +526,7 @@ This plan covers **governance alignment, documentation-drift cleanup, and Wave 0
 #### 6. Existing Documentation-Drift Cleanup (Modify)
 
 * **`design/renderer.md`:** Replace `native-treesitter` with `native-ts` (lines `202, 237, 303, 334`). Align version checks with `VERSION` (`0.0.1`). Replace `./scripts/docs.sh check` with `cargo xtask docs check` (line `32`) and `./scripts/docs.sh sync` with `cargo xtask docs sync` (line `104`). Note stale `scripts/web.sh` and `scripts/tv.sh` at lines `35` and `237`. Distinguish Wave 2 `srx-sbc` (`.sn`) from the conditional `Phase B2` Rust fallback.
-* **`design/brand.md`:** Update stale `0.1.0-alpha.1` strings at lines `36, 168, 359, 401`. Document planned Wave 2 `tokens.sn` emission (after `G0`, `G2`, and `G14` pass). *(Leave `crates/srx-icons/Cargo.toml` `default = ["svg-assets"]`, `serde.workspace = true`, `src/glyphs.rs`, and `src/palette.rs` to a separate Track A change.)*
+* **`design/brand.md`:** Update stale pre-ADE version strings at lines `36, 168, 359, 401`. Document planned Wave 2 `tokens.sn` emission (after `G0`, `G2`, and `G14` pass). *(Leave `crates/srx-icons/Cargo.toml` `default = ["svg-assets"]`, `serde.workspace = true`, `src/glyphs.rs`, and `src/palette.rs` to a separate Track A change.)*
 * **`design/architecture.md`:** Replace stale `Z3` in `VerifyLane 1` (line `291`) with `cvc5` per `deny.toml:68`.
 * **`dossiers/blood/README.md`:** Update `1.88.0` to `1.92.0+` (lines `29, 46`). Update line `43` to note `psychoscript` removal per `ADR-0007`. Link `adr/0009-shulini.md`.
 * **`dossiers/rattle/README.md`:** Update `1.88.0` to `1.92.0+` (line `42`). Link `adr/0009-shulini.md`.
