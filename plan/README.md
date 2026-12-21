@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 10 | **Tasks:** 24 (`17` done, `0` in progress, `0` in review, `0` blocked, `7` todo, `0` backlog, `0` cancelled)
+* **Epics:** 10 | **Tasks:** 24 (`18` done, `0` in progress, `0` in review, `0` blocked, `6` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** [`t-crate-srx-bots`](./tasks/t-crate-srx-bots.md) (`p1`, Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, and bridges)
 <!-- srx:plan:end:summary -->
 
@@ -29,7 +29,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
-| [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
+| [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `todo` | `p1` | `v0.2.0` | `1/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `todo` | `p1` | `v0.2.0` | `1/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
 <!-- srx:plan:end:epics -->
@@ -46,7 +46,7 @@ flowchart TD
     n_t_crate_srx_agent["[DONE] Implement srx-agent loop, goal, btw, and compaction"]
     n_t_crate_srx_bots["[TODO] Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, a"]
     n_t_crate_srx_design["[TODO] Implement srx-design overlays, workspace source-map inspect, and"]
-    n_t_crate_srx_dream["[TODO] Implement srx-dream offline self-refine worker with Bucket D adm"]
+    n_t_crate_srx_dream["[DONE] Implement srx-dream offline self-refine worker with Bucket D adm"]
     n_t_crate_srx_editor["[DONE] Implement srx-editor rope buffer, diff, TokenStore, and search"]
     n_t_crate_srx_lint["[DONE] Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint"]
     n_t_crate_srx_llm["[DONE] Implement bounded srx-llm router and quota tracker"]
@@ -109,10 +109,10 @@ flowchart TD
 | [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
 | [`t-crate-srx-bots`](./tasks/t-crate-srx-bots.md) | `todo` (ready) | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-v02-schema-v2-loop | Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, and bridges |
 | [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) | `todo` | `p1` | `e-v02-browser-design` | `v0.2.0` | t-crate-srx-webview | Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing |
-| [`t-crate-srx-dream`](./tasks/t-crate-srx-dream.md) | `todo` (ready) | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-crate-srx-verify-index, t-v02-schema-v2-loop | Implement srx-dream offline self-refine worker with Bucket D admission gates |
 | [`t-crate-srx-webview`](./tasks/t-crate-srx-webview.md) | `todo` (ready) | `p1` | `e-v02-browser-design` | `v0.2.0` | t-v02-schema-v2-loop | Implement out-of-process srx-webview browser, PDF view, vault, and @eN refs |
 | [`t-v02-forges-trackers`](./tasks/t-v02-forges-trackers.md) | `todo` (ready) | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tracker providers |
 | [`t-v02-index-vault-graph`](./tasks/t-v02-index-vault-graph.md) | `todo` (ready) | `p1` | `e-v02-platform` | `v0.2.0` | t-v02-schema-v2-loop | Expand srx-index SCIP semantic call graphs and ai-vault transcript search |
+| [`t-crate-srx-dream`](./tasks/t-crate-srx-dream.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-crate-srx-verify-index, t-v02-schema-v2-loop | Implement srx-dream offline self-refine worker with Bucket D admission gates |
 | [`t-crate-srx-editor`](./tasks/t-crate-srx-editor.md) | `done` | `p1` | `e-cp0d-desktop` | `v0.1.0-alpha.1` | t-crate-srx-vcs | Implement srx-editor rope buffer, diff, TokenStore, and search |
 | [`t-crate-srx-lint`](./tasks/t-crate-srx-lint.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint |
 | [`t-crate-srx-mcp`](./tasks/t-crate-srx-mcp.md) | `done` | `p1` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-mcp manager and transactional SKILL.md installer |
