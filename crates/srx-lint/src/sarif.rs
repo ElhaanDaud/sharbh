@@ -11,11 +11,33 @@ pub fn to_sarif_json(diagnostics: &[SteDiagnostic]) -> Result<String, LintError>
     to_sarif_json_with_sources(diagnostics, &empty)
 }
 
+/// Maximum number of diagnostics serialized into one SARIF document.
+const MAX_SARIF_RESULTS: usize = 100_000;
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn sanitize_sarif_uri(raw: &str) -> String {
+    raw.chars()
+        .filter(|c| !c.is_control() && !is_bidi_control(*c))
+        .map(|c| if c == '\\' { '/' } else { c })
+        .collect()
+}
+
 /// Serializes diagnostics to `SARIF 2.1.0` JSON with optional 1-based line and column fields.
 pub fn to_sarif_json_with_sources(
     diagnostics: &[SteDiagnostic],
     sources: &BTreeMap<String, &str>,
 ) -> Result<String, LintError> {
+    if diagnostics.len() > MAX_SARIF_RESULTS {
+        return Err(LintError::EngineFailure(format!(
+            "SARIF result count exceeds {MAX_SARIF_RESULTS}"
+        )));
+    }
     let rules: Vec<Value> = STE_RULE_CATALOG
         .iter()
         .map(|spec| {
@@ -65,7 +87,7 @@ pub fn to_sarif_json_with_sources(
                 "message": { "text": message_text },
                 "locations": [{
                     "physicalLocation": {
-                        "artifactLocation": { "uri": d.rel_path },
+                        "artifactLocation": { "uri": sanitize_sarif_uri(&d.rel_path) },
                         "region": region,
                     }
                 }],

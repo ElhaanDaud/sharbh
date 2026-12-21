@@ -13,6 +13,15 @@ pub const MAX_CODEMODE_STEPS: usize = 64;
 /// Hard upper bound on serialized Codemode IPC frame payloads (`256 KiB`).
 pub const MAX_CODEMODE_PAYLOAD_BYTES: usize = 256 * 1024;
 
+/// Hard upper bound on [`PtcLimits::max_instruction_steps`].
+pub const HARD_MAX_PTC_STEPS: u64 = 1_000_000;
+/// Hard upper bound on [`PtcLimits::max_heap_bytes`] (`64 MiB`).
+pub const HARD_MAX_PTC_HEAP_BYTES: u64 = 64 * 1024 * 1024;
+/// Hard upper bound on [`PtcLimits::wall_timeout_ms`] (`60 s`).
+pub const HARD_MAX_PTC_WALL_TIMEOUT_MS: u64 = 60_000;
+/// Hard upper bound on [`PtcLimits::max_host_calls`].
+pub const HARD_MAX_PTC_HOST_CALLS: u32 = 256;
+
 /// Execution limits enforced by `PtcRuntime` (`specs/sandbox.md` §2.5).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,10 +47,48 @@ impl PtcLimits {
     pub const fn wall_timeout(&self) -> Duration {
         Duration::from_millis(self.wall_timeout_ms)
     }
+
+    /// Validates non-zero bounded PTC limits.
+    pub fn validate(&self) -> Result<(), WitError> {
+        if self.max_instruction_steps == 0 || self.max_instruction_steps > HARD_MAX_PTC_STEPS {
+            return Err(WitError::InvalidCodemodePlan(format!(
+                "max_instruction_steps must be within 1..={HARD_MAX_PTC_STEPS}"
+            )));
+        }
+        if self.max_heap_bytes == 0 || self.max_heap_bytes > HARD_MAX_PTC_HEAP_BYTES {
+            return Err(WitError::InvalidCodemodePlan(format!(
+                "max_heap_bytes must be within 1..={HARD_MAX_PTC_HEAP_BYTES}"
+            )));
+        }
+        if self.wall_timeout_ms == 0 || self.wall_timeout_ms > HARD_MAX_PTC_WALL_TIMEOUT_MS {
+            return Err(WitError::InvalidCodemodePlan(format!(
+                "wall_timeout_ms must be within 1..={HARD_MAX_PTC_WALL_TIMEOUT_MS}"
+            )));
+        }
+        if self.max_host_calls == 0 || self.max_host_calls > HARD_MAX_PTC_HOST_CALLS {
+            return Err(WitError::InvalidCodemodePlan(format!(
+                "max_host_calls must be within 1..={HARD_MAX_PTC_HOST_CALLS}"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Clamps `requested` so a caller can only tighten, never widen, these ceilings.
+    pub fn clamp(&self, requested: &Self) -> Self {
+        Self {
+            max_instruction_steps: self
+                .max_instruction_steps
+                .min(requested.max_instruction_steps.max(1)),
+            max_heap_bytes: self.max_heap_bytes.min(requested.max_heap_bytes.max(1)),
+            wall_timeout_ms: self.wall_timeout_ms.min(requested.wall_timeout_ms.max(1)),
+            max_host_calls: self.max_host_calls.min(requested.max_host_calls.max(1)),
+        }
+    }
 }
 
 /// Outcome returned by `PtcRuntime::run_script` and `resume_checkpoint`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum PtcOutcome {
     Completed {
         output_json: Vec<u8>,
@@ -82,12 +129,42 @@ pub struct CodemodePlan {
     pub steps: Vec<CodemodeStep>,
 }
 
+fn is_valid_plan_ident(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s != "."
+        && s != ".."
+        && !s.contains("..")
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn is_valid_tool_name(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s != "."
+        && s != ".."
+        && !s.contains("..")
+        && !s.starts_with(':')
+        && !s.ends_with(':')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b':' | b'-'))
+}
+
+fn is_valid_output_alias(s: &str) -> bool {
+    !s.is_empty()
+        && s.len() <= 64
+        && s != "prev"
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+}
+
 impl CodemodePlan {
     /// Validates step bounds, unique identifiers, and declared-capability coverage.
     pub fn validate(&self) -> Result<WitCapabilitySet, WitError> {
-        if self.plan_id.trim().is_empty() || self.plan_id.len() > 64 {
+        if !is_valid_plan_ident(&self.plan_id) {
             return Err(WitError::InvalidCodemodePlan(
-                "plan_id must be 1..=64 bytes".to_owned(),
+                "plan_id must be 1..=64 safe ASCII identifier bytes".to_owned(),
             ));
         }
         if self.steps.is_empty() || self.steps.len() > MAX_CODEMODE_STEPS {
@@ -97,10 +174,11 @@ impl CodemodePlan {
         }
         let cap_set = WitCapabilitySet::from_declared(self.declared_capabilities.clone())?;
         let mut seen_ids = BTreeSet::new();
+        let mut seen_aliases = BTreeSet::new();
         for step in &self.steps {
-            if step.step_id.trim().is_empty() || step.step_id.len() > 64 {
+            if !is_valid_plan_ident(&step.step_id) {
                 return Err(WitError::InvalidCodemodePlan(
-                    "step_id must be 1..=64 bytes".to_owned(),
+                    "step_id must be 1..=64 safe ASCII identifier bytes".to_owned(),
                 ));
             }
             if !seen_ids.insert(step.step_id.as_str()) {
@@ -109,11 +187,24 @@ impl CodemodePlan {
                     step.step_id
                 )));
             }
-            if step.tool_name.trim().is_empty() || step.tool_name.len() > 64 {
+            if !is_valid_tool_name(&step.tool_name) {
                 return Err(WitError::InvalidCodemodePlan(format!(
                     "step '{}' has invalid tool_name",
                     step.step_id
                 )));
+            }
+            if let Some(ref alias) = step.bind_output_as {
+                if !is_valid_output_alias(alias) {
+                    return Err(WitError::InvalidCodemodePlan(format!(
+                        "step '{}' has invalid bind_output_as alias '{alias}'",
+                        step.step_id
+                    )));
+                }
+                if !seen_aliases.insert(alias.as_str()) {
+                    return Err(WitError::InvalidCodemodePlan(format!(
+                        "duplicate bind_output_as alias '{alias}'"
+                    )));
+                }
             }
             cap_set.validate_required_imports(std::slice::from_ref(&step.capability))?;
             if let WitCapability::ToolInvoke { ref tool_name } = step.capability
@@ -122,6 +213,13 @@ impl CodemodePlan {
                 return Err(WitError::InvalidCodemodePlan(format!(
                     "step '{}' tool_name '{}' does not match capability '{}'",
                     step.step_id, step.tool_name, tool_name
+                )));
+            }
+        }
+        for alias in &seen_aliases {
+            if seen_ids.contains(alias) {
+                return Err(WitError::InvalidCodemodePlan(format!(
+                    "bind_output_as alias '{alias}' collides with a step_id"
                 )));
             }
         }

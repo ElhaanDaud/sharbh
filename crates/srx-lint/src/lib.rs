@@ -15,10 +15,11 @@ pub mod selftest;
 pub use dict::{
     DictAuditCode, DictAuditEvent, DictPolicyResolution, ExternalDictCandidates,
     LoadedExternalDict, MAX_DOCUMENT_BYTES, MAX_EXTERNAL_DICT_BYTES, MAX_EXTERNAL_DICT_ENTRIES,
-    MAX_GLOSSARY_BYTES, MAX_GLOSSARY_ENTRIES, MAX_LINT_DIR_DEPTH, MAX_LINT_DIR_FILES,
-    MAX_TERM_BYTES, decode_hex_32, discover_markdown_files, load_external_dict, load_glossary_file,
-    parse_glossary_toml, parse_lint_dict_config_toml, read_bounded_regular_file,
-    resolve_external_dict_policy, resolve_policy_with_repo_toml, validate_external_dict,
+    MAX_GLOSSARY_BYTES, MAX_GLOSSARY_ENTRIES, MAX_LINT_DIR_DEPTH, MAX_LINT_DIR_ENTRIES,
+    MAX_LINT_DIR_FILES, MAX_TERM_BYTES, decode_hex_32, discover_markdown_files, load_external_dict,
+    load_glossary_file, parse_glossary_toml, parse_lint_dict_config_toml,
+    read_bounded_regular_file, resolve_external_dict_policy, resolve_policy_with_repo_toml,
+    validate_external_dict,
 };
 pub use mask::mask_markdown_document;
 pub use rules::{STE_RULE_CATALOG, SteRuleSpec, lookup_rule_spec};

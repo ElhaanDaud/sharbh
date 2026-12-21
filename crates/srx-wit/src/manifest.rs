@@ -1,6 +1,6 @@
 //! Signed `WASI 0.3` plugin manifests, limits, and `SigstorePin` metadata (`FF-116`).
 
-use crate::capability::{WitCapability, WitCapabilitySet};
+use crate::capability::{WitCapability, WitCapabilitySet, WitInterfaceId};
 use crate::error::WitError;
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
@@ -104,8 +104,41 @@ pub struct SigstorePin {
     pub expected_sha256: [u8; 32],
 }
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_https_url(val: &str, label: &str) -> Result<(), WitError> {
+    let Some(rest) = val.strip_prefix("https://") else {
+        return Err(WitError::InvalidManifest(format!(
+            "sigstore_pin.{label} must use https://"
+        )));
+    };
+    if val.contains('@') {
+        return Err(WitError::InvalidManifest(format!(
+            "sigstore_pin.{label} must not contain userinfo"
+        )));
+    }
+    let mut parts = rest.split(['/', '?', '#']);
+    let host = parts.next().unwrap_or("");
+    if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.starts_with(':') {
+        return Err(WitError::InvalidManifest(format!(
+            "sigstore_pin.{label} must contain a valid host"
+        )));
+    }
+    if parts.any(|seg| seg == "..") {
+        return Err(WitError::InvalidManifest(format!(
+            "sigstore_pin.{label} must not contain path traversal"
+        )));
+    }
+    Ok(())
+}
+
 impl SigstorePin {
-    /// Validates required non-empty pin fields, zero whitespace, and non-zero digest.
+    /// Validates required non-empty pin fields, zero whitespace/bidi, HTTPS URLs, and non-zero digest.
     pub fn validate(&self) -> Result<(), WitError> {
         for (label, val) in [
             ("oidc_issuer", self.oidc_issuer.as_str()),
@@ -114,13 +147,17 @@ impl SigstorePin {
         ] {
             if val.is_empty()
                 || val.len() > MAX_SIGSTORE_FIELD_BYTES
-                || val.chars().any(|c| c.is_control() || c.is_whitespace())
+                || val
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
             {
                 return Err(WitError::InvalidManifest(format!(
                     "sigstore_pin.{label} must be 1..={MAX_SIGSTORE_FIELD_BYTES} printable non-whitespace bytes"
                 )));
             }
         }
+        validate_https_url(&self.oidc_issuer, "oidc_issuer")?;
+        validate_https_url(&self.repo_uri, "repo_uri")?;
         if ct_eq_32(&self.expected_sha256, &[0u8; 32]) {
             return Err(WitError::DigestMismatch(
                 "sigstore_pin.expected_sha256 must not be all-zero".to_owned(),
@@ -192,9 +229,9 @@ pub fn sign_plugin_manifest(
 fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     let mut diff = 0u8;
     for i in 0..32 {
-        diff |= a[i] ^ b[i];
+        diff |= core::hint::black_box(a[i] ^ b[i]);
     }
-    diff == 0
+    core::hint::black_box(diff) == 0
 }
 
 /// Verifies plugin manifest bounds, digest binding, trusted signer membership, and Ed25519 signature.
@@ -205,13 +242,16 @@ pub fn verify_plugin_manifest(
 ) -> Result<WitCapabilitySet, WitError> {
     if manifest.plugin_id.is_empty()
         || manifest.plugin_id.len() > 64
+        || manifest.plugin_id.contains('/')
+        || manifest.plugin_id.contains('\\')
+        || manifest.plugin_id.contains("..")
         || manifest
             .plugin_id
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace())
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
     {
         return Err(WitError::InvalidManifest(
-            "plugin_id must be 1..=64 printable non-whitespace bytes".to_owned(),
+            "plugin_id must be 1..=64 printable non-whitespace bytes without traversal".to_owned(),
         ));
     }
     if manifest.version.is_empty()
@@ -219,19 +259,14 @@ pub fn verify_plugin_manifest(
         || manifest
             .version
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace())
-        || manifest.wit_world.is_empty()
-        || manifest.wit_world.len() > 128
-        || manifest
-            .wit_world
-            .chars()
-            .any(|c| c.is_control() || c.is_whitespace())
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
     {
         return Err(WitError::InvalidManifest(
-            "version (1..=64) and wit_world (1..=128) must be printable non-whitespace bytes"
-                .to_owned(),
+            "version must be 1..=64 printable non-whitespace bytes".to_owned(),
         ));
     }
+    let _ = WitInterfaceId::parse(&manifest.wit_world)
+        .map_err(|e| WitError::InvalidManifest(e.to_string()))?;
     if ct_eq_32(&manifest.wasm_sha256, &[0u8; 32]) {
         return Err(WitError::DigestMismatch(
             "manifest.wasm_sha256 must not be all-zero".to_owned(),
@@ -243,6 +278,11 @@ pub fn verify_plugin_manifest(
 
     if manifest.signature.is_empty() {
         return Err(WitError::UnsignedManifest);
+    }
+    if ct_eq_32(&manifest.signer_public_key, &[0u8; 32]) {
+        return Err(WitError::InvalidSignature(
+            "signer public key must not be all-zero".to_owned(),
+        ));
     }
     if !trusted_signers
         .iter()

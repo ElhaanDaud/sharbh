@@ -25,6 +25,10 @@ pub const MAX_PHRASE_TOKENS: usize = 8;
 pub const MAX_LINT_DIR_DEPTH: usize = 32;
 /// Maximum number of markdown files permitted during a single directory lint run.
 pub const MAX_LINT_DIR_FILES: usize = 4_096;
+/// Maximum total directory entries visited during a single directory lint run.
+pub const MAX_LINT_DIR_ENTRIES: usize = 65_536;
+/// Maximum byte length for a configured dictionary path.
+const MAX_DICT_PATH_BYTES: usize = 1_024;
 
 /// Parsed runtime external dictionary after SHA-256 and custody checks.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -87,6 +91,11 @@ pub struct DictPolicyResolution {
     pub audit_events: Vec<DictAuditEvent>,
 }
 
+fn has_forbidden_path_chars(path: &Path) -> bool {
+    let raw = path.to_string_lossy();
+    raw.contains('\0') || raw.chars().any(|c| c.is_control() || is_bidi_control(c))
+}
+
 /// Reads a non-symlink regular file up to `max_bytes` through `srx-sys`.
 pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>, LintError> {
     if path.as_os_str().is_empty() {
@@ -94,10 +103,9 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
             "file path must not be empty".to_owned(),
         ));
     }
-    let raw_str = path.to_string_lossy();
-    if raw_str.contains('\0') {
+    if has_forbidden_path_chars(path) {
         return Err(LintError::UntrustedDictPath(
-            "file path contains a null byte".to_owned(),
+            "file path contains a forbidden control or bidi character".to_owned(),
         ));
     }
     let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
@@ -131,22 +139,30 @@ pub fn read_bounded_regular_file(path: &Path, max_bytes: u64) -> Result<Vec<u8>,
 
 /// Discovers regular `.md`/`.markdown` files beneath a non-symlink directory root.
 ///
-/// Skips symlinks and VCS/build directories (`.git`, `target`, `node_modules`, `.srx`).
+/// Skips symlinks and VCS/build/credential directories (`.git`, `target`, `node_modules`, `.srx`, `.ssh`, `.aws`, `.gnupg`).
 pub fn discover_markdown_files(root: &Path) -> Result<Vec<PathBuf>, LintError> {
     if root.as_os_str().is_empty() {
         return Err(LintError::UntrustedDictPath(
             "directory path must not be empty".to_owned(),
         ));
     }
-    if root.to_string_lossy().contains('\0') {
+    if has_forbidden_path_chars(root) {
         return Err(LintError::UntrustedDictPath(
-            "directory path contains a null byte".to_owned(),
+            "directory path contains a forbidden control or bidi character".to_owned(),
         ));
     }
     let confined = ConfinedDir::open(root)
         .map_err(|e| LintError::UntrustedDictPath(format!("confined dir open failed: {e}")))?;
     let mut out = Vec::new();
-    walk_markdown_dir(root, confined.as_path(), confined.as_path(), 0, &mut out)?;
+    let mut visited = 0usize;
+    walk_markdown_dir(
+        root,
+        confined.as_path(),
+        confined.as_path(),
+        0,
+        &mut visited,
+        &mut out,
+    )?;
     out.sort();
     Ok(out)
 }
@@ -156,6 +172,7 @@ fn walk_markdown_dir(
     canon_root: &Path,
     dir: &Path,
     depth: usize,
+    visited: &mut usize,
     out: &mut Vec<PathBuf>,
 ) -> Result<(), LintError> {
     if depth > MAX_LINT_DIR_DEPTH {
@@ -169,6 +186,12 @@ fn walk_markdown_dir(
     for entry in rd {
         let entry =
             entry.map_err(|e| LintError::UntrustedDictPath(format!("dir entry failed: {e}")))?;
+        if *visited >= MAX_LINT_DIR_ENTRIES {
+            return Err(LintError::UntrustedDictPath(format!(
+                "visited directory entry count exceeds {MAX_LINT_DIR_ENTRIES}"
+            )));
+        }
+        *visited += 1;
         children.push(entry.path());
     }
     children.sort();
@@ -181,11 +204,14 @@ fn walk_markdown_dir(
         }
         if meta.file_type().is_dir() {
             if let Some(name) = path.file_name().and_then(|n| n.to_str())
-                && matches!(name, ".git" | "target" | "node_modules" | ".srx")
+                && matches!(
+                    name,
+                    ".git" | "target" | "node_modules" | ".srx" | ".ssh" | ".aws" | ".gnupg"
+                )
             {
                 continue;
             }
-            walk_markdown_dir(display_root, canon_root, &path, depth + 1, out)?;
+            walk_markdown_dir(display_root, canon_root, &path, depth + 1, visited, out)?;
         } else if meta.file_type().is_file() {
             let is_md = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
                 e.eq_ignore_ascii_case("md") || e.eq_ignore_ascii_case("markdown")
@@ -209,6 +235,11 @@ fn walk_markdown_dir(
 
 /// Parses a `.srx/ste-glossary.toml` string into a validated [`SteGlossary`].
 pub fn parse_glossary_toml(raw: &str) -> Result<SteGlossary, LintError> {
+    if raw.len() as u64 > MAX_GLOSSARY_BYTES {
+        return Err(LintError::GlossaryParseError(format!(
+            "glossary exceeds {MAX_GLOSSARY_BYTES} byte limit"
+        )));
+    }
     let glossary: SteGlossary =
         toml::from_str(raw).map_err(|e| LintError::GlossaryParseError(e.to_string()))?;
     if glossary.schema_version > 1 {
@@ -258,7 +289,7 @@ fn validate_term_text(term: &str, label: &str) -> Result<(), LintError> {
             "{label} must be non-empty and within byte limit"
         )));
     }
-    if term.bytes().any(|b| b < 0x20 || b == 0x7f) || term.chars().any(is_bidi_control) {
+    if term.chars().any(|c| c.is_control() || is_bidi_control(c)) {
         return Err(LintError::GlossaryParseError(format!(
             "{label} must not contain control or BiDi override characters"
         )));
@@ -294,6 +325,11 @@ pub fn load_external_dict(
     if policy.source_origin == DictSourceOrigin::None {
         return Err(LintError::UntrustedDictPath(
             "dictionary path requires UserGlobalConfig or CliFlag origin".to_owned(),
+        ));
+    }
+    if has_forbidden_path_chars(path) {
+        return Err(LintError::UntrustedDictPath(
+            "dictionary path contains a forbidden control or bidi character".to_owned(),
         ));
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -484,6 +520,11 @@ pub fn resolve_external_dict_policy(candidates: &ExternalDictCandidates) -> Dict
 pub fn parse_lint_dict_config_toml(
     raw: &str,
 ) -> Result<(Option<PathBuf>, Option<[u8; 32]>), LintError> {
+    if raw.len() as u64 > MAX_GLOSSARY_BYTES {
+        return Err(LintError::GlossaryParseError(format!(
+            "lint config exceeds {MAX_GLOSSARY_BYTES} byte limit"
+        )));
+    }
     let val: toml::Value =
         toml::from_str(raw).map_err(|e| LintError::GlossaryParseError(e.to_string()))?;
     let Some(lint_val) = val.get("lint") else {
@@ -500,12 +541,23 @@ pub fn parse_lint_dict_config_toml(
             let s = v.as_str().ok_or_else(|| {
                 LintError::GlossaryParseError("lint.asd_dict_path must be a string".to_owned())
             })?;
-            if s.trim().is_empty() {
+            if s.trim().is_empty() || s.len() > MAX_DICT_PATH_BYTES {
                 return Err(LintError::GlossaryParseError(
-                    "lint.asd_dict_path must not be empty".to_owned(),
+                    "lint.asd_dict_path must be non-empty and within byte limit".to_owned(),
                 ));
             }
-            Some(PathBuf::from(s))
+            let p = PathBuf::from(s);
+            if has_forbidden_path_chars(&p) {
+                return Err(LintError::GlossaryParseError(
+                    "lint.asd_dict_path contains a forbidden control or bidi character".to_owned(),
+                ));
+            }
+            if p.components().any(|c| matches!(c, Component::ParentDir)) {
+                return Err(LintError::GlossaryParseError(
+                    "lint.asd_dict_path must not contain parent traversal".to_owned(),
+                ));
+            }
+            Some(p)
         }
     };
     let sha = match lint.get("asd_dict_sha256") {
@@ -514,11 +566,17 @@ pub fn parse_lint_dict_config_toml(
             let hex = v.as_str().ok_or_else(|| {
                 LintError::GlossaryParseError("lint.asd_dict_sha256 must be a string".to_owned())
             })?;
-            Some(decode_hex_32(hex).ok_or_else(|| {
+            let decoded = decode_hex_32(hex).ok_or_else(|| {
                 LintError::GlossaryParseError(
                     "lint.asd_dict_sha256 must be 64 hex characters".to_owned(),
                 )
-            })?)
+            })?;
+            if ct_eq_32(&decoded, &[0u8; 32]) {
+                return Err(LintError::GlossaryParseError(
+                    "lint.asd_dict_sha256 must not be all-zero".to_owned(),
+                ));
+            }
+            Some(decoded)
         }
     };
     Ok((path, sha))
@@ -623,7 +681,7 @@ const fn hex_nibble(b: u8) -> Option<u8> {
 fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
     let mut diff = 0u8;
     for (x, y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
+        diff |= core::hint::black_box(*x ^ *y);
     }
-    diff == 0
+    core::hint::black_box(diff) == 0
 }

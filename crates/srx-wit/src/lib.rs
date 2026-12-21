@@ -18,7 +18,9 @@ pub use capability::{
 };
 pub use codemode::{
     CodemodeIpcRequest, CodemodeIpcResponse, CodemodePlan, CodemodeStep, CodemodeToolCall,
-    MAX_CODEMODE_PAYLOAD_BYTES, MAX_CODEMODE_STEPS, PtcLimits, PtcOutcome,
+    HARD_MAX_PTC_HEAP_BYTES, HARD_MAX_PTC_HOST_CALLS, HARD_MAX_PTC_STEPS,
+    HARD_MAX_PTC_WALL_TIMEOUT_MS, MAX_CODEMODE_PAYLOAD_BYTES, MAX_CODEMODE_STEPS, PtcLimits,
+    PtcOutcome,
 };
 pub use error::WitError;
 pub use manifest::{

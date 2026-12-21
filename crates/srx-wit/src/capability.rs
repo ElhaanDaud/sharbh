@@ -1,7 +1,7 @@
 //! Typed `WASI 0.3` WIT interface identifiers and capability sets (`FF-116`).
 
 use crate::error::WitError;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeSet;
 
 /// Hard cap on `put-blob` payloads (`16 MiB`, ADR-0007).
@@ -14,8 +14,15 @@ pub const MAX_CAPABILITIES_PER_PLUGIN: usize = 64;
 pub const MAX_INTERFACE_ID_BYTES: usize = 128;
 
 /// Validated `namespace:package/interface@major.minor.patch` WIT identifier.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct WitInterfaceId(String);
+
+impl<'de> Deserialize<'de> for WitInterfaceId {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).map_err(serde::de::Error::custom)
+    }
+}
 
 fn is_valid_kebab(s: &str) -> bool {
     !s.is_empty()
@@ -32,12 +39,12 @@ fn is_valid_semver(s: &str) -> bool {
     else {
         return false;
     };
-    !maj.is_empty()
-        && !min.is_empty()
-        && !pat.is_empty()
-        && [maj, min, pat]
-            .iter()
-            .all(|p| p.bytes().all(|b| b.is_ascii_digit()))
+    [maj, min, pat].iter().all(|p| {
+        !p.is_empty()
+            && !(p.len() > 1 && p.starts_with('0'))
+            && p.bytes().all(|b| b.is_ascii_digit())
+            && p.parse::<u32>().is_ok()
+    })
 }
 
 impl WitInterfaceId {
@@ -100,6 +107,11 @@ impl WitCapability {
             Self::ToolInvoke { tool_name } => {
                 if tool_name.is_empty()
                     || tool_name.len() > 64
+                    || tool_name == "."
+                    || tool_name == ".."
+                    || tool_name.contains("..")
+                    || tool_name.starts_with(':')
+                    || tool_name.ends_with(':')
                     || !tool_name.bytes().all(|b| {
                         b.is_ascii_alphanumeric()
                             || b == b'_'
@@ -135,9 +147,21 @@ impl WitCapability {
 }
 
 /// Validated, bounded set of declared [`WitCapability`] grants.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct WitCapabilitySet {
     caps: BTreeSet<WitCapability>,
+}
+
+impl<'de> Deserialize<'de> for WitCapabilitySet {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct RawCapabilitySet {
+            caps: Vec<WitCapability>,
+        }
+        let raw = RawCapabilitySet::deserialize(deserializer)?;
+        Self::from_declared(raw.caps).map_err(serde::de::Error::custom)
+    }
 }
 
 impl WitCapabilitySet {

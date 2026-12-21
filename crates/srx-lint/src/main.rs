@@ -30,6 +30,80 @@ struct ParsedArgs {
     files: Vec<String>,
 }
 
+const MAX_STDIN_NAME_BYTES: usize = 256;
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_stdin_name(val: &str) -> Result<(), String> {
+    if val.is_empty() || val.len() > MAX_STDIN_NAME_BYTES {
+        return Err(format!(
+            "--stdin-name must be 1..={MAX_STDIN_NAME_BYTES} bytes"
+        ));
+    }
+    if val
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || is_bidi_control(c))
+    {
+        return Err("--stdin-name must not contain control or bidi characters".to_owned());
+    }
+    Ok(())
+}
+
+fn sanitize_terminal_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('\x40'..='\x7E').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some('P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    let _ = chars.next();
+                }
+                None => {}
+            }
+            continue;
+        }
+        if c.is_control() || is_bidi_control(c) {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn print_help() {
     println!("srx-lint - Pure-Rust ASD-STE100 Issue 9 prose linter");
     println!();
@@ -84,9 +158,7 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
                     return Err("duplicate flag: --stdin-name".to_owned());
                 }
                 let val = take_next_value(raw, &mut i, "--stdin-name")?;
-                if val.chars().any(char::is_control) {
-                    return Err("--stdin-name must not contain control characters".to_owned());
-                }
+                validate_stdin_name(val)?;
                 parsed.stdin_name = Some(val.to_owned());
             }
             "--dir" => {
@@ -112,10 +184,12 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
                     return Err("duplicate flag: --asd-dict-sha256".to_owned());
                 }
                 let val = take_next_value(raw, &mut i, "--asd-dict-sha256")?;
-                parsed.dict_sha256 = Some(
-                    decode_hex_32(val)
-                        .ok_or_else(|| "--asd-dict-sha256 must be 64 hex characters".to_owned())?,
-                );
+                let decoded = decode_hex_32(val)
+                    .ok_or_else(|| "--asd-dict-sha256 must be 64 hex characters".to_owned())?;
+                if decoded == [0u8; 32] {
+                    return Err("--asd-dict-sha256 must not be all-zero".to_owned());
+                }
+                parsed.dict_sha256 = Some(decoded);
             }
             other => {
                 if let Some(val) = other.strip_prefix("--dir=") {
@@ -127,12 +201,7 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
                     if parsed.stdin_name.is_some() {
                         return Err("duplicate flag: --stdin-name".to_owned());
                     }
-                    if val.is_empty() {
-                        return Err("missing value for --stdin-name".to_owned());
-                    }
-                    if val.chars().any(char::is_control) {
-                        return Err("--stdin-name must not contain control characters".to_owned());
-                    }
+                    validate_stdin_name(val)?;
                     parsed.stdin_name = Some(val.to_owned());
                 } else if let Some(val) = other.strip_prefix("--glossary=") {
                     if parsed.glossary.is_some() {
@@ -157,10 +226,12 @@ fn parse_args(raw: &[String]) -> Result<ParsedArgs, String> {
                     if val.is_empty() {
                         return Err("missing value for --asd-dict-sha256".to_owned());
                     }
-                    parsed.dict_sha256 =
-                        Some(decode_hex_32(val).ok_or_else(|| {
-                            "--asd-dict-sha256 must be 64 hex characters".to_owned()
-                        })?);
+                    let decoded = decode_hex_32(val)
+                        .ok_or_else(|| "--asd-dict-sha256 must be 64 hex characters".to_owned())?;
+                    if decoded == [0u8; 32] {
+                        return Err("--asd-dict-sha256 must not be all-zero".to_owned());
+                    }
+                    parsed.dict_sha256 = Some(decoded);
                 } else if other.starts_with('-') {
                     return Err(format!("unknown flag: {other}"));
                 } else {
@@ -453,7 +524,11 @@ fn main() -> ExitCode {
         for d in &all_diags {
             println!(
                 "{}:{}:{} [{}] {}",
-                d.rel_path, d.start.0, d.end.0, d.rule_id, d.message
+                sanitize_terminal_text(&d.rel_path),
+                d.start.0,
+                d.end.0,
+                sanitize_terminal_text(&d.rule_id),
+                sanitize_terminal_text(&d.message)
             );
         }
     }
