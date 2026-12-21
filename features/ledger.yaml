@@ -12268,9 +12268,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Consolidated scanner suite
-    summary: "Bundles SAST, SCA, secret detection, IaC checks, container scans, DAST, and cloud posture views in one console."
+    summary: "Bundles SAST, SCA, secret detection, IaC, container, DAST, and cloud posture checks."
     origin: dossier
-    origin_ref: dossiers/aikido-security/README.md#L19
+    origin_ref: dossiers/aikido-security/README.md#L40
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -12288,9 +12288,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Noise deduplication
-    summary: "Groups related alerts, filters unreachable CVEs, and ranks issues by exploit risk and exposure."
+    summary: "Groups related alerts, filters unreachable CVEs, and ranks issues by exploit exposure."
     origin: dossier
-    origin_ref: dossiers/aikido-security/README.md#L20
+    origin_ref: dossiers/aikido-security/README.md#L41
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -12348,9 +12348,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Aikido MCP Server
-    summary: Exposes code and secret checks to AI code assistants so agents inspect edits before commit.
+    summary: Lets AI assistants run code and secret checks before committing edits.
     origin: dossier
-    origin_ref: dossiers/aikido-security/README.md#L23
+    origin_ref: dossiers/aikido-security/README.md#L44
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -12390,7 +12390,7 @@ items:
     title: "Replaces five to eight separate AppSec tools with one developer workflow across CLI, ID..."
     summary: "Replaces five to eight separate AppSec tools with one developer workflow across CLI, IDE, PRs, and MCP."
     origin: dossier
-    origin_ref: dossiers/aikido-security/README.md#L85
+    origin_ref: dossiers/aikido-security/README.md#L179
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -12430,7 +12430,7 @@ items:
     title: Blocks known malicious packages early via SafeChain before install scripts run.
     summary: Blocks known malicious packages early via SafeChain before install scripts run.
     origin: dossier
-    origin_ref: dossiers/aikido-security/README.md#L87
+    origin_ref: dossiers/aikido-security/README.md#L181
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -12441,6 +12441,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: a548da14770a6891
+  - id: FEAT-AIKIDO-SECURITY-010
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: AutoFix remediation
+    summary: Proposes pull requests and inline patches for vulnerable packages and source code flaws.
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98097899a994007e
+  - id: FEAT-AIKIDO-SECURITY-011
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: SafeChain install firewall
+    summary: "Wraps npm, yarn, pnpm, pip, and poetry to block known malware before install."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c6492efeef7ccf8
+  - id: FEAT-AIKIDO-SECURITY-012
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Mobile repo scanning
+    summary: Covers iOS and Android repositories plus mobile pentest workflows.
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L45
+    sharbh_owner: srx-mobile
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d32ef6464901db62
+  - id: FEAT-AIKIDO-SECURITY-013
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Multi-surface plugins
+    summary: "Ships extensions across VS Code, Cursor, JetBrains, CLI, and web consoles."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0dab38b7659c79cf
+  - id: FEAT-AIKIDO-SECURITY-014
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Copyleft companion split
+    summary: "SafeChain uses AGPL-3.0-or-later dual terms, excluded from MIT Sharbh core."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b0105b8b93c9921
+  - id: FEAT-AIKIDO-SECURITY-015
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Legacy backlog noise
+    summary: Broad scanner bundles still require strict New-Code gating to avoid alert fatigue.
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 811692daf37baf2d
+  - id: FEAT-AIKIDO-SECURITY-016
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Cloud data coupling
+    summary: "Core triage, risk scores, and AutoFix orchestration depend on proprietary vendor SaaS."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e3887565f9307fab
+  - id: FEAT-AIKIDO-SECURITY-017
+    kind: feature
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Cuts triage effort through deduplication, risk ranks, and fast AutoFix suggestions."
+    summary: "Cuts triage effort through deduplication, risk ranks, and fast AutoFix suggestions."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L180
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c0f070fcdb83f432
   - id: FEAT-ALACRITTY-001
     kind: feature
     source_slug: alacritty
@@ -13348,7 +13508,7 @@ items:
     verdict: Supersede
     domain: Surfaces and Packaging
     title: Build-emulator-Logcat repair loop
-    summary: "Connects the coding agent directly to Gradle build output, live Android emulators, and Logcat crash traces instead of text-only code generation."
+    summary: "Connects the agent directly to Gradle build output, live Android emulators, and Logcat crash traces."
     origin: dossier
     origin_ref: dossiers/android-studio-gemini/README.md#L39
     sharbh_owner: srx-sandbox
@@ -13368,7 +13528,7 @@ items:
     verdict: Supersede
     domain: Surfaces and Packaging
     title: Jetpack Compose awareness
-    summary: "Assists UI migration, layout previews, and accessibility checks natively inside IntelliJ PSI AST indexes."
+    summary: "Assists XML-to-Compose migration, layout previews, and accessibility checks inside IntelliJ PSI AST indexes."
     origin: dossier
     origin_ref: dossiers/android-studio-gemini/README.md#L40
     sharbh_owner: srx-sandbox
@@ -13388,7 +13548,7 @@ items:
     verdict: Supersede
     domain: Surfaces and Packaging
     title: Multi-file diff staging
-    summary: Presents proposed agent changes inside the standard IntelliJ diff viewer for human approval before keeping edits.
+    summary: Presents proposed edits inside the standard IntelliJ diff viewer for human approval before keeping changes.
     origin: dossier
     origin_ref: dossiers/android-studio-gemini/README.md#L41
     sharbh_owner: srx-sandbox
@@ -13408,7 +13568,7 @@ items:
     verdict: Supersede
     domain: Surfaces and Packaging
     title: Rule and MCP extensibility
-    summary: Reads repository AGENTS.md rules and .gemini/mcp.json tool definitions to customize project conventions.
+    summary: Reads repo-local AGENTS.md rules and .gemini/mcp.json tool specs to customize project conventions.
     origin: dossier
     origin_ref: dossiers/android-studio-gemini/README.md#L42
     sharbh_owner: srx-sandbox
@@ -13430,7 +13590,7 @@ items:
     title: "Tight closed-loop integration connecting multi-file edits to Gradle builds, live emulat..."
     summary: "Tight closed-loop integration connecting multi-file edits to Gradle builds, live emulators, and Logcat crash output."
     origin: dossier
-    origin_ref: dossiers/android-studio-gemini/README.md#L87
+    origin_ref: dossiers/android-studio-gemini/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -13450,7 +13610,7 @@ items:
     title: Optional local model pairing (Gemma 4) gives privacy-conscious mobile teams an offline ...
     summary: Optional local model pairing (Gemma 4) gives privacy-conscious mobile teams an offline path.
     origin: dossier
-    origin_ref: dossiers/android-studio-gemini/README.md#L88
+    origin_ref: dossiers/android-studio-gemini/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -13461,6 +13621,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 70b7a4dadb4fa09c
+  - id: FEAT-ANDROID-STUDIO-GEMINI-012
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Local Gemma 4 fallback
+    summary: Runs quantized on-device Gemma 4 weights for privacy-sensitive Android projects.
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78ef34dca6fd4907
+  - id: FEAT-ANDROID-STUDIO-GEMINI-013
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Free vs. enterprise training tiers
+    summary: Separates free individual prompt training from paid Code Assist Standard/Enterprise non-training guarantees.
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a4df31cb3c9d5456
+  - id: FEAT-ANDROID-STUDIO-GEMINI-014
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: adb & emulator orchestration
+    summary: Deploys APKs and pulls runtime logs via adb without leaving the IDE side panel.
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17a190279293d202
+  - id: FEAT-ANDROID-STUDIO-GEMINI-015
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Polyglot boundary
+    summary: "Optimizes strictly for Android/Kotlin/Gradle, leaving Rust, Go, Web, and systems monorepos outside scope."
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0811a692dc52a319
+  - id: FEAT-ANDROID-STUDIO-GEMINI-016
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Heavy JVM footprint
+    summary: "Stacks IntelliJ IDE, Gradle daemon, emulator VM, and optional local model RAM concurrently."
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5516fee9bd9ea532
+  - id: FEAT-ANDROID-STUDIO-GEMINI-017
+    kind: feature
+    source_slug: android-studio-gemini
+    source_name: Android Studio Gemini
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Direct-checkout mutation
+    summary: Edits the active workspace directly instead of spawning isolated CoW worktrees gated by Refinery.
+    origin: dossier
+    origin_ref: dossiers/android-studio-gemini/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f0ec70f4734c3d39
   - id: FEAT-ANTE-001
     kind: feature
     source_slug: ante
@@ -15568,7 +15848,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Controlled natural language rules
-    summary: "Enforces 53 rules including 20-word procedural sentences, 25-word descriptive sentences, active voice, simple tenses, short noun clusters, and one meaning per word."
+    summary: "Checks 53 rules: 20-word procedural sentences, 25-word descriptive sentences, active voice, and simple tenses."
     origin: dossier
     origin_ref: dossiers/asd-ste100-linters/README.md#L39
     sharbh_owner: srx-verify
@@ -15588,7 +15868,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Regex/YAML linting (Vale)
-    summary: "Scans Markdown, AsciiDoc, and prose comments with declarative YAML matchers, but lacks deep Rust part-of-speech tagging."
+    summary: "Scans Markdown, AsciiDoc, and prose comments with declarative YAML matchers without deep POS tagging."
     origin: dossier
     origin_ref: dossiers/asd-ste100-linters/README.md#L40
     sharbh_owner: srx-verify
@@ -15628,7 +15908,7 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: "Commercial dictionary engines (HyperSTE, Acrolinx)"
-    summary: Bundles proprietary or licensed ASD dictionary databases with enterprise terminology workflows and review scoring.
+    summary: Bundles licensed ASD dictionary databases with enterprise review scoring portals.
     origin: dossier
     origin_ref: dossiers/asd-ste100-linters/README.md#L42
     sharbh_owner: srx-verify
@@ -15650,7 +15930,7 @@ items:
     title: "Short, active sentences cut ambiguity for both human readers and coding agents."
     summary: "Short, active sentences cut ambiguity for both human readers and coding agents."
     origin: dossier
-    origin_ref: dossiers/asd-ste100-linters/README.md#L87
+    origin_ref: dossiers/asd-ste100-linters/README.md#L178
     sharbh_owner: srx-verify
     sharbh_spec: specs/pty.md
     status: approved
@@ -15670,7 +15950,7 @@ items:
     title: "Deterministic lint gates catch banned adverbs, passive voice, contractions, and noun cl..."
     summary: "Deterministic lint gates catch banned adverbs, passive voice, contractions, and noun clusters before human review."
     origin: dossier
-    origin_ref: dossiers/asd-ste100-linters/README.md#L88
+    origin_ref: dossiers/asd-ste100-linters/README.md#L179
     sharbh_owner: srx-verify
     sharbh_spec: specs/pty.md
     status: approved
@@ -15701,6 +15981,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: d1204ab856a6d8e9
+  - id: FEAT-ASD-STE100-LINTERS-014
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Token Optimization
+    title: POS-backed checking (harper-core / ste_checker)
+    summary: "Parses English tokens syntactically to flag -ing participles, passive voice, and noun stacks."
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5358780150c6807
+  - id: FEAT-ASD-STE100-LINTERS-015
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: EU Trademark 017966390 boundary
+    summary: Copyrighted ASD-STE100 Issue 9 text and dictionary files cannot be committed or bundled in OSS.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d31babead6dabd45
+  - id: FEAT-ASD-STE100-LINTERS-016
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Technical Name (TN) / Verb (TV) glossaries
+    summary: Protects domain terms inside controlled-English checks to cut false-positive noise.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01f5718cbc44439a
+  - id: FEAT-ASD-STE100-LINTERS-017
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: LSP editor diagnostics (vale-ls)
+    summary: Streams inline prose warnings into VS Code and compatible editors during authoring.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b63e3f070792f76e
+  - id: FEAT-ASD-STE100-LINTERS-018
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: In-turn agent repair gap
+    summary: External prose linters lack VerificationEnvelope diagnostics with exact ByteOffset spans for automated fixes.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28106cd6884590f1
+  - id: FEAT-ASD-STE100-LINTERS-019
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Allowlist compliance (BlueOak-1.0.0)
+    summary: Excludes ste_checker from Cargo.lock despite its harper-core foundation.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d28354871102156f
+  - id: FEAT-ASD-STE100-LINTERS-020
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Multi-runtime drift
+    summary: Separate Go binaries (Vale) and commercial portals split local developer checks from CI gates.
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0888872820384e59"
+  - id: FEAT-ASD-STE100-LINTERS-021
+    kind: feature
+    source_slug: asd-ste100-linters
+    source_name: ASD-STE100 Linters (Vale / ste_checker / HyperSTE)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Explicit glossaries keep one consistent term per concept across docs, CLI help text, an..."
+    summary: "Explicit glossaries keep one consistent term per concept across docs, CLI help text, and errors."
+    origin: dossier
+    origin_ref: dossiers/asd-ste100-linters/README.md#L180
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e21b0b9107d80434
   - id: FEAT-AST-GREP-CORE-001
     kind: feature
     source_slug: ast-grep-core
@@ -25928,7 +26368,7 @@ items:
     verdict: Supersede
     domain: Token Optimization
     title: Design-system-aware generation
-    summary: "Maps Figma frames and visual edits directly onto an existing repository's React, Vue, Angular, or Svelte components and design tokens instead of raw HTML/CSS."
+    summary: "Maps Figma frames onto existing React, Vue, Angular, or Svelte components and design tokens."
     origin: dossier
     origin_ref: dossiers/builder-io/README.md#L39
     sharbh_owner: srx-verify
@@ -25948,7 +26388,7 @@ items:
     verdict: Supersede
     domain: Surfaces and Packaging
     title: Branch and PR sync loop
-    summary: Translates visual canvas updates into GitHub pull requests so engineers review changes alongside application code.
+    summary: Turns visual canvas updates into GitHub pull requests reviewed beside app code.
     origin: dossier
     origin_ref: dossiers/builder-io/README.md#L40
     sharbh_owner: srx-verify
@@ -25968,7 +26408,7 @@ items:
     verdict: Supersede
     domain: Token Optimization
     title: MCP context exposure
-    summary: "Serves live component schemas and design tokens to external agents (Claude Code, Cursor) without manual copy-paste."
+    summary: "Serves live component schemas and design tokens to Claude Code, Cursor, and VS Code."
     origin: dossier
     origin_ref: dossiers/builder-io/README.md#L41
     sharbh_owner: srx-verify
@@ -26030,7 +26470,7 @@ items:
     title: Exposes design-system schemas over MCP directly to coding agents.
     summary: Exposes design-system schemas over MCP directly to coding agents.
     origin: dossier
-    origin_ref: dossiers/builder-io/README.md#L87
+    origin_ref: dossiers/builder-io/README.md#L180
     sharbh_owner: srx-verify
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -26050,7 +26490,7 @@ items:
     title: "Pairs clean multi-framework IR compilation (Mitosis, MIT) with visual editing loops."
     summary: "Pairs clean multi-framework IR compilation (Mitosis, MIT) with visual editing loops."
     origin: dossier
-    origin_ref: dossiers/builder-io/README.md#L88
+    origin_ref: dossiers/builder-io/README.md#L181
     sharbh_owner: srx-verify
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -26061,6 +26501,166 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ebd303e2ad98e355
+  - id: FEAT-BUILDER-IO-015
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Reusable MIT IR compiler (Mitosis)
+    summary: Separates canonical UI structure IR from framework-specific emitters (React/Vue/Solid/Svelte/Angular/Qwik).
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4106db2c935bfb8
+  - id: FEAT-BUILDER-IO-016
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Local dev-tools bridge (@builder.io/dev-tools)
+    summary: "Runs Node.js, Vite, and Webpack plugins linking local repos to hosted Builder spaces."
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e79257ad953f9d50
+  - id: FEAT-BUILDER-IO-017
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Interactive state generation (Fusion)
+    summary: "Wires tables, pagination, and state logic from natural-language prompts."
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0da163d41046d4f2
+  - id: FEAT-BUILDER-IO-018
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Token Optimization
+    title: Token fidelity mapping
+    summary: Prefers repository design tokens over emitting raw throwaway HTML/CSS.
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c9818c1347d19f30
+  - id: FEAT-BUILDER-IO-019
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Mixed-license repo boundary
+    summary: Pairs permissive MIT sub-packages (mitosis) with proprietary cloud SaaS services.
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95b03b5fd767d717
+  - id: FEAT-BUILDER-IO-020
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Cloud PR round-trip latency
+    summary: Pushes visual edits through hosted branches rather than local CoW worktrees.
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2978141229ac043b
+  - id: FEAT-BUILDER-IO-021
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Surfaces and Packaging
+    title: Frontend-only domain scope
+    summary: "Omits offline Rust, Go, C++, native mobile, and systems backend workflows."
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 326db314e5a1324d
+  - id: FEAT-BUILDER-IO-022
+    kind: feature
+    source_slug: builder-io
+    source_name: Builder.io Fusion / Visual Copilot
+    verdict: Supersede
+    domain: Token Optimization
+    title: Reuses existing repository components and design tokens instead of emitting throwaway s...
+    summary: Reuses existing repository components and design tokens instead of emitting throwaway static markup.
+    origin: dossier
+    origin_ref: dossiers/builder-io/README.md#L179
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8f7d387a9648a843
   - id: FEAT-BUILDKITE-001
     kind: feature
     source_slug: buildkite
@@ -33768,7 +34368,7 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Repo-wide semantic context
-    summary: "Pulls callers, types, and cross-file invariants beyond the changed lines to spot multi-file regressions."
+    summary: "Pulls callers, types, and cross-file invariants beyond diff hunks to catch multi-file regressions."
     origin: dossier
     origin_ref: dossiers/closed-pr-review-bots/README.md#L39
     sharbh_owner: srx-oracle
@@ -33788,7 +34388,7 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Closed cloud ingestion pipeline
-    summary: Clones or indexes private repositories inside vendor infrastructure to build embeddings and call graphs.
+    summary: Clones private repos onto vendor infrastructure to build embeddings and call graphs.
     origin: dossier
     origin_ref: dossiers/closed-pr-review-bots/README.md#L40
     sharbh_owner: srx-oracle
@@ -33808,7 +34408,7 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Automated patch loops
-    summary: Pairs PR comment generation with one-click suggestions or autonomous cloud VM autofix branches.
+    summary: Pairs PR comments with one-click suggestions or cloud VM autofix branches.
     origin: dossier
     origin_ref: dossiers/closed-pr-review-bots/README.md#L41
     sharbh_owner: srx-oracle
@@ -33828,7 +34428,7 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Team rule memory
-    summary: Learns recurring team feedback to suppress false positives and repeat known anti-patterns.
+    summary: Learns recurring feedback to suppress false positives and repeat known anti-patterns.
     origin: dossier
     origin_ref: dossiers/closed-pr-review-bots/README.md#L42
     sharbh_owner: srx-oracle
@@ -33850,7 +34450,7 @@ items:
     title: Whole-codebase call-graph context catches multi-file logic bugs missed by diff-only pro...
     summary: Whole-codebase call-graph context catches multi-file logic bugs missed by diff-only prompts.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L85
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L177
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -33870,7 +34470,7 @@ items:
     title: Multi-agent filtering and learned team rules lower PR comment noise.
     summary: Multi-agent filtering and learned team rules lower PR comment noise.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L86
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L178
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -33890,7 +34490,7 @@ items:
     title: Automated remediation turns flagged issues directly into candidate fix patches.
     summary: Automated remediation turns flagged issues directly into candidate fix patches.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L87
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L179
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -33901,6 +34501,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 0558fc3102e76557
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-012
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Whole-repo indexing (Greptile)
+    summary: Tracks symbol edges across files instead of reviewing isolated patches alone.
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L43
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a259c8bbfd4d40fd
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-013
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Ephemeral autofix VMs (Cursor Bugbot)
+    summary: Spins up third-party cloud VMs to build and push remediation diffs.
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 87256ddaf806b5c6
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-014
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Multi-pass noise filtering (Cubic)
+    summary: Uses secondary ranking agents to drop low-signal style comments.
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L45
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54f647c4b49b4dd8
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-015
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Plain-English policy rules (Ellipsis, Sourcery, Bito)"
+    summary: Injects team conventions directly into remote GitHub/GitLab threads.
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L46
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e1e8454812d6df24
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-016
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Post-push webhook timing
+    summary: "Triggers only after remote PR creation, delaying feedback relative to local <200 ms VerifyLane 0."
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L47
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 697449f54e0b0ae3
+  - id: FEAT-CLOSED-PR-REVIEW-BOTS-017
+    kind: feature
+    source_slug: closed-pr-review-bots
+    source_name: "Closed PR Review Bots (Greptile, BugBot, Sourcery, Cubic, Ellipsis, Bito)"
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Ephemeral comment governance
+    summary: Stores review verdicts in forge threads rather than immutable ChangeId attestations.
+    origin: dossier
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L48
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5acdce39e052ad2
   - id: FEAT-CLOUD-SANDBOXES-001
     kind: feature
     source_slug: cloud-sandboxes
@@ -44148,7 +44868,7 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Explicit handoff graphs (OpenAI Agents SDK)
-    summary: Models multi-agent delegation as typed tool-call transfers rather than implicit black-box routers.
+    summary: Models multi-agent delegation as typed Handoffs rather than opaque routers.
     origin: dossier
     origin_ref: dossiers/cross-lang-agent-sdks/README.md#L40
     sharbh_owner: srx-sandbox
@@ -44188,7 +44908,7 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Typed structured outputs (PydanticAI)
-    summary: Validates every LLM output against strict runtime schemas with automatic retry-on-validation-error loops.
+    summary: Validates outputs against runtime schemas with automatic retry-on-error loops.
     origin: dossier
     origin_ref: dossiers/cross-lang-agent-sdks/README.md#L42
     sharbh_owner: srx-sandbox
@@ -44208,7 +44928,7 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Programmatic tool calling (smolagents)
-    summary: Cuts multi-turn JSON round-trips by letting models compose tool calls directly in code.
+    summary: Cuts multi-turn JSON round-trips via model-written CodeAgent snippets.
     origin: dossier
     origin_ref: dossiers/cross-lang-agent-sdks/README.md#L43
     sharbh_owner: srx-sandbox
@@ -44228,7 +44948,7 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Embedded coding harnesses (Claude Agent SDK)
-    summary: "Exposes filesystem, grep, bash, and MCP primitives behind one library API."
+    summary: "Exposes Read, Write, Edit, Bash, Grep, and in-process MCP."
     origin: dossier
     origin_ref: dossiers/cross-lang-agent-sdks/README.md#L44
     sharbh_owner: srx-sandbox
@@ -44250,7 +44970,7 @@ items:
     title: "Explicit handoffs (OpenAI), deterministic workflow graphs (ADK), strict schema typing (..."
     summary: "Explicit handoffs (OpenAI), deterministic workflow graphs (ADK), strict schema typing (PydanticAI), and code-first tool calls (smolagents) offer clean, proven patterns."
     origin: dossier
-    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L88
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L178
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -44270,7 +44990,7 @@ items:
     title: Built-in tracing and evaluation runners simplify debugging multi-step agent failures.
     summary: Built-in tracing and evaluation runners simplify debugging multi-step agent failures.
     origin: dossier
-    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L89
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -44281,6 +45001,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 11b2737c6f07df5d
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-009
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Deterministic workflows (Google ADK)
+    summary: "Separates sequential, parallel, and loop state machines from stochastic LLM steps."
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9fb6fb5daa7c089b
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-010
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Three-tier Guardrails
+    summary: "Checks input, output, and tool boundaries inside OpenAI Agents SDK callbacks."
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1f2282c5eb8d6cb0
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-011
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Multi-language A2A interop
+    summary: "Connects Python, Go, and TypeScript agent services across HTTP/JSON-RPC."
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa36f33568f8633c
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-012
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Built-in eval & tracing runners
+    summary: "Ships adk run, adk web, pytest evals, and OpenTelemetry trace viewers."
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28b5c265892c7d44
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-013
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Interpreted runtime overhead
+    summary: Carries Python/Node.js interpreter weight incompatible with <40 MB native Rust targets.
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 394e3dc9315f90ae
+  - id: FEAT-CROSS-LANG-AGENT-SDKS-014
+    kind: feature
+    source_slug: cross-lang-agent-sdks
+    source_name: Cross-Language Agent SDKs
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Prompt-level safety limitation
+    summary: Relies on soft callbacks instead of kernel Landlock/seccomp or Cedar enforcement.
+    origin: dossier
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d029dd017662c7c0
   - id: FEAT-CRUSH-001
     kind: feature
     source_slug: crush
@@ -82608,9 +83448,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Overnight staged orchestration
-    summary: Splits multi-hour engineering goals into bounded sequential and parallel stages so unattended runs avoid monolithic context decay.
+    summary: Splits multi-hour goals into bounded sequential and parallel stages to limit context decay.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L19
+    origin_ref: dossiers/kodo/README.md#L40
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82628,9 +83468,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Three operating modes
-    summary: "Ships Goal, Improve, and Test pipelines covering codebase survey, feature planning, implementation, and verification gates."
+    summary: "Ships Goal, Improve, and Test pipelines covering survey, planning, edits, and verification."
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L20
+    origin_ref: dossiers/kodo/README.md#L41
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82648,9 +83488,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Role separation (Architect / Worker / Tester)
-    summary: "Assigns planning and diff rejection to an Architect, code edits to Workers, and execution validation to a Tester."
+    summary: "Assigns planning and diff rejection to Architect, edits to Workers, and checks to Tester."
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L21
+    origin_ref: dossiers/kodo/README.md#L42
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82668,9 +83508,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Architect diff rejection
-    summary: "Surveys the repo before implementation and rejects worker diffs exhibiting leaks, missing cleanup, or incomplete requirements."
+    summary: "Surveys the repo first and rejects worker diffs with leaks, missing cleanup, or unmet specs."
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L22
+    origin_ref: dossiers/kodo/README.md#L43
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82688,9 +83528,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Tester simulation role (kodo test)
-    summary: Runs automated test suites and user-simulation flows after implementation to catch functional regressions missed by review.
+    summary: Runs automated test suites and user-simulation flows to catch functional regressions.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L23
+    origin_ref: dossiers/kodo/README.md#L44
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82708,9 +83548,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Multi-CLI backend routing
-    summary: "Shells out to external harnesses including Claude Code, Cursor (Composer), OpenAI Codex, Gemini CLI, Kimi, and Kiro."
+    summary: "Shells out to Claude Code, Cursor, OpenAI Codex, Gemini CLI, Kimi, and Kiro."
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L24
+    origin_ref: dossiers/kodo/README.md#L45
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82728,9 +83568,9 @@ items:
     verdict: Supersede
     domain: VCS and Worktrees
     title: Git worktree isolation
-    summary: Executes parallel worker tasks inside separate Git worktrees on dedicated branches sharing one .git store to prevent collisions.
+    summary: Runs parallel workers in separate worktrees on dedicated branches sharing one .git store.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L25
+    origin_ref: dossiers/kodo/README.md#L46
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -82748,9 +83588,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Resumable cycle logs
-    summary: Persists stage state and execution logs on disk so interrupted multi-hour runs resume without restarting from scratch.
+    summary: Persists stage state and execution logs on disk for resuming interrupted multi-hour runs.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L26
+    origin_ref: dossiers/kodo/README.md#L47
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82770,7 +83610,7 @@ items:
     title: Lower-cost director pattern
     summary: Pairs a lighter orchestrator loop with specialized worker CLI calls per bounded stage.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L27
+    origin_ref: dossiers/kodo/README.md#L48
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82788,9 +83628,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Away-time review output
-    summary: Summarizes completed stages and rejected attempts for human inspection once the operator returns.
+    summary: Summarizes completed stages and rejected attempts for human inspection after overnight runs.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L28
+    origin_ref: dossiers/kodo/README.md#L49
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82830,7 +83670,7 @@ items:
     title: Keeps overnight context windows bounded by staging work into resumable cycles.
     summary: Keeps overnight context windows bounded by staging work into resumable cycles.
     origin: dossier
-    origin_ref: dossiers/kodo/README.md#L91
+    origin_ref: dossiers/kodo/README.md#L179
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -82841,6 +83681,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: a9396948a82e7025
+  - id: FEAT-KODO-019
+    kind: feature
+    source_slug: kodo
+    source_name: Kodo (ikamensh/kodo)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "Shows clean separation between building (Worker), structural critique (Architect), and ..."
+    summary: "Shows clean separation between building (Worker), structural critique (Architect), and behavioral verification (Tester) on isolated Git worktrees."
+    origin: dossier
+    origin_ref: dossiers/kodo/README.md#L178
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d51791023001624
   - id: FEAT-KODO-IDE-001
     kind: feature
     source_slug: kodo-ide
@@ -107728,7 +108588,7 @@ items:
     verdict: Supersede
     domain: Verification and Oracle
     title: "Alias-based failover (@thelioo/opencode-balancer, MIT)"
-    summary: "Maps aliases (work, personal, backup) and switches accounts on HTTP 429, 500, 502, 503, 504, or 529."
+    summary: "Maps aliases (work, personal, backup) and switches on 429, 500, 502, 503, 504, or 529."
     origin: dossier
     origin_ref: dossiers/opencode-auth-plugins/README.md#L39
     sharbh_owner: srx-sandbox
@@ -107748,7 +108608,7 @@ items:
     verdict: Supersede
     domain: Auth and Provider Routing
     title: "Cooldown quarantine (bulutmuf/opencode-failover, MIT)"
-    summary: Separates transient 429 rate limits from exhausted or revoked keys via exponential backoff timers.
+    summary: Separates transient 429 limits from revoked keys via exponential backoff timers.
     origin: dossier
     origin_ref: dossiers/opencode-auth-plugins/README.md#L40
     sharbh_owner: srx-llm
@@ -107768,7 +108628,7 @@ items:
     verdict: Supersede
     domain: Verification and Oracle
     title: "Sticky dual-pool routing (NoeFabris/opencode-antigravity-auth, MIT)"
-    summary: Tracks sticky accounts and separate quota pools per model family (targets unofficial IDE OAuth channels).
+    summary: Tracks sticky accounts and quota pools per model (targets unofficial IDE OAuth channels).
     origin: dossier
     origin_ref: dossiers/opencode-auth-plugins/README.md#L41
     sharbh_owner: srx-sandbox
@@ -107808,7 +108668,7 @@ items:
     verdict: Supersede
     domain: Verification and Oracle
     title: "Intent-based profiles (OmO, SUL-1.0)"
-    summary: "Groups model chains under profiles (Capable, Deep Work) while relying on external plugins or proxies for credential rotation."
+    summary: "Groups model chains (Capable, Deep Work) while outsourcing key rotation to external plugins."
     origin: dossier
     origin_ref: dossiers/opencode-auth-plugins/README.md#L43
     sharbh_owner: srx-sandbox
@@ -107830,7 +108690,7 @@ items:
     title: Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an...
     summary: Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine and fallback ladders.
     origin: dossier
-    origin_ref: dossiers/opencode-auth-plugins/README.md#L86
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L175
     sharbh_owner: srx-llm
     sharbh_spec: specs/agent.md
     status: approved
@@ -107850,7 +108710,7 @@ items:
     title: Distinguishes transient rate-limit backoff from dead or revoked API keys.
     summary: Distinguishes transient rate-limit backoff from dead or revoked API keys.
     origin: dossier
-    origin_ref: dossiers/opencode-auth-plugins/README.md#L87
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -107861,6 +108721,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 92406371c33f5afd
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-018
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Fallback ladders (opencode-multi-model-fallback, opencode-key-rotator)"
+    summary: Replays failed prompts across ordered fallback models and preference lists.
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 348a88cc02489757
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-019
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Token Optimization
+    title: Plaintext AccountTable storage
+    summary: Keeps raw access_token and refresh_token unencrypted in SQLite text().notNull() columns.
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6925e46b6fb5ddf7
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-020
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Single active_account_id constraint
+    summary: Core AccountStateTable holds only one active account without multi-account pooling.
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bb9f0b992c5c332f
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-021
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Narrow Credential.orElse() trigger
+    summary: "Handles only MissingCredentialError, ignoring live HTTP 429/529 exhaustion errors."
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a128b61ae56897f2
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-022
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Token Optimization
+    title: KV-cache discount exposure
+    summary: "Naive round-robin key rotation busts prompt prefix caches, losing 80-90% provider discounts."
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a57e5aead234f0d5
+  - id: FEAT-OPENCODE-AUTH-PLUGINS-023
+    kind: feature
+    source_slug: opencode-auth-plugins
+    source_name: OpenCode Auth Rotation Plugins and Core Audit
+    verdict: Supersede
+    domain: Auth and Provider Routing
+    title: Concurrent OAuth refresh race
+    summary: Parallel subagents refreshing single-use OAuth tokens simultaneously revoke sibling sessions mid-run.
+    origin: dossier
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: features/auth.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2dc20470d55f0840
   - id: FEAT-OPENCODE-DESKTOP-001
     kind: feature
     source_slug: opencode-desktop
@@ -108488,9 +109468,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Zero local agent runtime
-    summary: Executes no LLM loops or tool calls on mobile hardware; acts purely as a remote control surface for active host sessions.
+    summary: Runs no LLM loops or tool calls on phones; acts solely as a remote control plane.
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L19
+    origin_ref: dossiers/opencode-mobile/README.md#L41
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108508,9 +109488,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Live session and diff streaming
-    summary: "Monitors parallel coding sessions, tool output streams, and file diffs in real time from mobile screens."
+    summary: "Monitors parallel coding sessions, tool output streams, and diffs in real time."
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L20
+    origin_ref: dossiers/opencode-mobile/README.md#L42
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108528,9 +109508,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Remote permission approvals
-    summary: Lets developers approve or reject blocked shell-command and file-edit prompts away from their workstation.
+    summary: Approves or rejects blocked shell-command and file-edit prompts away from the desk.
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L21
+    origin_ref: dossiers/opencode-mobile/README.md#L43
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108548,9 +109528,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: QR code pairing (opencode pair)
-    summary: Renders an expiring (~5-minute) terminal QR code carrying endpoint and auth bootstrap metadata for local Wi-Fi onboarding.
+    summary: Renders an expiring ~5-minute terminal QR code carrying bootstrap auth metadata.
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L22
+    origin_ref: dossiers/opencode-mobile/README.md#L44
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108588,9 +109568,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: End-to-end auth separation
-    summary: Relays see encrypted TLS/SNI streams while session access still requires the host OpenCode server password.
+    summary: Relay sees encrypted TLS/SNI frames while access still requires the host server password.
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L24
+    origin_ref: dossiers/opencode-mobile/README.md#L46
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108608,9 +109588,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Push notification relay (relay/)
-    summary: Uses Cloudflare Workers and Bun to dispatch completion alerts to APNs and FCM.
+    summary: Uses Cloudflare Workers and Bun to forward completion alerts to APNs and FCM.
     origin: dossier
-    origin_ref: dossiers/opencode-mobile/README.md#L25
+    origin_ref: dossiers/opencode-mobile/README.md#L47
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -108681,6 +109661,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 5ce725b62ceca8db
+  - id: FEAT-OPENCODE-MOBILE-021
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Blind-TLS tunneling (opencode pair --remote)
+    summary: Uses @opentunnel/client outbound WebSocket/TLS SNI relays (<route>.<id>.opentunnel.xyz) to bypass NAT.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L45
+    sharbh_owner: srx-collab
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 39aa7153da0e37ca
+  - id: FEAT-OPENCODE-MOBILE-022
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Voice-log capture (packages/voice-logs/)
+    summary: Records voice instructions and calls mapped onto active coding sessions.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L48
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32d765aaede6c533
+  - id: FEAT-OPENCODE-MOBILE-023
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Dual native UI stacks
+    summary: Maintains separate SwiftUI/TCA (ios/) and Jetpack Compose (android/) codebases.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L49
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a1ef1d9f1b2a9dd1
+  - id: FEAT-OPENCODE-MOBILE-024
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Shared-wire risk
+    summary: Separate Swift and Kotlin parsers drift without one shared native Rust C-ABI core (libsrx_mobile).
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L50
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4b92f24289ac744
+  - id: FEAT-OPENCODE-MOBILE-025
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Native SwiftUI/TCA and Jetpack Compose clients deliver zero-local-runtime remote superv...
+    summary: "Native SwiftUI/TCA and Jetpack Compose clients deliver zero-local-runtime remote supervision, 5-minute QR pairing, diff inspection, and blocked-prompt approvals."
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L177
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cdd82d2935bbd83b
+  - id: FEAT-OPENCODE-MOBILE-026
+    kind: feature
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Practical outbound blind-TLS tunneling UX removes manual router port forwarding.
+    summary: Practical outbound blind-TLS tunneling UX removes manual router port forwarding.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L178
+    sharbh_owner: srx-collab
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9af8937414747789
   - id: FEAT-OPENCODE-PTY-001
     kind: feature
     source_slug: opencode-pty
@@ -111188,9 +112288,9 @@ items:
     verdict: Supersede
     domain: VCS and Worktrees
     title: Unified worktree IDE layout
-    summary: "Combines parallel coding agents running in isolated Git worktrees alongside a code editor, diff viewer, terminal mux, and chat/raw CLI panes."
+    summary: "Pairs parallel Git worktrees with a code editor, diff viewer, terminal mux, and chat/CLI panes."
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L19
+    origin_ref: dossiers/openkodo/README.md#L41
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -111208,9 +112308,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Single subscription key (ok_live_...)
-    summary: "Replaces juggling separate vendor API keys by authenticating through one OpenKodo key or subscription plan (*Go*, *Pro*)."
+    summary: "Replaces separate vendor API keys with one OpenKodo key (*Go*, *Pro* plans)."
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L20
+    origin_ref: dossiers/openkodo/README.md#L42
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: deferred
@@ -111228,9 +112328,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Browser-based SSO onboarding
-    summary: Provisions client credentials securely via browser SSO instead of hand-editing CLI config files.
+    summary: Provisions client credentials via browser SSO instead of manual CLI config editing.
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L21
+    origin_ref: dossiers/openkodo/README.md#L43
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111268,9 +112368,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Rolling quota enforcement
-    summary: "Tracks subscription usage across 5-hour, 7-day, and monthly fixed windows enforced server-side."
+    summary: "Meters usage server-side across 5-hour, 7-day, and monthly windows."
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L23
+    origin_ref: dossiers/openkodo/README.md#L45
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111288,9 +112388,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Companion plugin ecosystem
-    summary: Ships helper integrations (such as openkodo npm package / OpenKodo-magpie-plugin) bridging external tools into the same gateway and quota HUD.
+    summary: Ships openkodo npm and OpenKodo-magpie-plugin bridges feeding quota HUDs inside external tools.
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L24
+    origin_ref: dossiers/openkodo/README.md#L46
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111308,9 +112408,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Forked OSS desktop base
-    summary: Builds upon existing open-source agent IDE client shells (MIT) rather than writing a fresh native Rust engine.
+    summary: Builds on existing MIT desktop web shells rather than a fresh native Rust engine.
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L25
+    origin_ref: dossiers/openkodo/README.md#L47
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111328,9 +112428,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Dynamic model catalog
-    summary: Pulls available model rosters dynamically from the commercial gateway without rebuilding client apps.
+    summary: Pulls model rosters dynamically from the commercial gateway without client rebuilds.
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L26
+    origin_ref: dossiers/openkodo/README.md#L48
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111348,9 +112448,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Early beta maturity
-    summary: "Small community footprint (32 GitHub stars, v0.1.3-openkodo) compared to mature desktop ADEs."
+    summary: Holds 32 GitHub stars at v0.1.3-openkodo (pushed 2026-12-15).
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L27
+    origin_ref: dossiers/openkodo/README.md#L49
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111368,9 +112468,9 @@ items:
     verdict: Supersede
     domain: Multi-Agent Orchestration
     title: Client/gateway split
-    summary: "Open-source desktop shell carries MIT terms, while billing, model routing, and quota control remain proprietary SaaS."
+    summary: "Keeps the shell MIT while locking billing, routing, and quotas inside proprietary SaaS."
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L28
+    origin_ref: dossiers/openkodo/README.md#L50
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111430,7 +112530,7 @@ items:
     title: Compatible OpenAI/Anthropic gateway works across both its client and external CLIs.
     summary: Compatible OpenAI/Anthropic gateway works across both its client and external CLIs.
     origin: dossier
-    origin_ref: dossiers/openkodo/README.md#L93
+    origin_ref: dossiers/openkodo/README.md#L181
     sharbh_owner: srx-oracle
     sharbh_spec: specs/kernel.md
     status: approved
@@ -111441,6 +112541,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 3d346d4e73350c62
+  - id: FEAT-OPENKODO-025
+    kind: feature
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Multi-protocol gateway
+    summary: "Exposes OpenAI/Anthropic-compatible https://api.openkodo.dev/v1 serving DeepSeek, Claude, and GLM."
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L44
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28e060ee37adc391
+  - id: FEAT-OPENKODO-026
+    kind: feature
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: "Combines parallel Git worktrees, editing, terminals, and live diff inspection in one de..."
+    summary: "Combines parallel Git worktrees, editing, terminals, and live diff inspection in one desktop layout."
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L179
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d614f96eb0680f6e
+  - id: FEAT-OPENKODO-027
+    kind: feature
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Cuts multi-vendor key friction via browser SSO and unified quota windows.
+    summary: Cuts multi-vendor key friction via browser SSO and unified quota windows.
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L180
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1147c2c36ebf28d8
   - id: FEAT-OPENPENCIL-001
     kind: feature
     source_slug: openpencil
@@ -113588,9 +114748,9 @@ items:
     verdict: Supersede
     domain: VCS and Worktrees
     title: Blind-TLS SNI relay
-    summary: Server (crates/opentunnel-server) reads only TLS ClientHello SNI (<route>.<id>.opentunnel.xyz) on port 443 and forwards encrypted bytes over a WebSocket bridge.
+    summary: crates/opentunnel-server reads only ClientHello SNI (<route>.<id>.opentunnel.xyz) on port 443 over WebSocket.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L19
+    origin_ref: dossiers/opentunnel/README.md#L40
     sharbh_owner: srx-collab
     sharbh_spec: features/surfaces.md
     status: approved
@@ -113728,9 +114888,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Local TLS termination
-    summary: "Client owns the TLS private key and terminates encryption locally, preventing the relay from reading plaintext HTTP traffic."
+    summary: Client holds the TLS private key locally so the relay never reads plaintext HTTP.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L20
+    origin_ref: dossiers/opentunnel/README.md#L41
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113748,9 +114908,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Wildcard anti-enumeration
-    summary: Assigns random <route> subdomains under each device base ID because public Certificate Transparency (CT) logs expose base device hostnames.
+    summary: Assigns random <route> subdomains because public Certificate Transparency (CT) logs expose base device names.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L21
+    origin_ref: dossiers/opentunnel/README.md#L42
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113768,9 +114928,9 @@ items:
     verdict: Supersede
     domain: Token Optimization
     title: Device tunnel state directory
-    summary: "Stores tunnel.json, token, private-key.pem, certificate.pem, and chain.pem under ${XDG_DATA_HOME}/opentunnel/default/."
+    summary: "Writes tunnel.json, token, private-key.pem, certificate.pem, and chain.pem under ${XDG_DATA_HOME}/opentunnel/default/."
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L22
+    origin_ref: dossiers/opentunnel/README.md#L43
     sharbh_owner: srx-collab
     sharbh_spec: specs/agent.md
     status: approved
@@ -113788,9 +114948,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Rust monorepo crates
-    summary: "Splits crates/opentunnel (client library), opentunnel-cli, and crates/opentunnel-server (tokio, hyper, rustls/ring, sqlx/MySQL)."
+    summary: "Splits opentunnel, opentunnel-cli, and opentunnel-server (tokio, hyper, rustls/ring, sqlx/MySQL)."
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L23
+    origin_ref: dossiers/opentunnel/README.md#L44
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113808,9 +114968,9 @@ items:
     verdict: Supersede
     domain: Token Optimization
     title: v0.7 Tunnel::ready() lifecycle
-    summary: "Resolves once the bridge attaches cleanly or returns typed fatal errors (bad_token, cert_not_ready) before serving traffic."
+    summary: "Resolves once attached or returns typed fatal errors (bad_token, cert_not_ready)."
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L24
+    origin_ref: dossiers/opentunnel/README.md#L45
     sharbh_owner: srx-collab
     sharbh_spec: specs/agent.md
     status: approved
@@ -113828,9 +114988,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Shared wire spec & vectors
-    summary: "Aligns Rust and TypeScript (@opentunnel/client, @opentunnel/protocol) implementations via docs/protocol.md and spec/vectors."
+    summary: "Aligns Rust and TypeScript (@opentunnel/client, @opentunnel/protocol) via docs/protocol.md and spec/vectors."
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L25
+    origin_ref: dossiers/opentunnel/README.md#L46
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113848,9 +115008,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: PROXY protocol support
-    summary: Optionally forwards visitor source IP metadata over the blind stream to local backends.
+    summary: Optionally forwards visitor source IP metadata over blind streams to local backends.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L26
+    origin_ref: dossiers/opentunnel/README.md#L47
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113890,7 +115050,7 @@ items:
     title: OpenCode remote pairing target
     summary: Backs opencode pair --remote and mobile access workflows from OpenCode.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L28
+    origin_ref: dossiers/opentunnel/README.md#L49
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113930,7 +115090,7 @@ items:
     title: Shared protocol docs (docs/protocol.md) and test vectors (spec/vectors) keep multi-lang...
     summary: Shared protocol docs (docs/protocol.md) and test vectors (spec/vectors) keep multi-language clients consistent.
     origin: dossier
-    origin_ref: dossiers/opentunnel/README.md#L90
+    origin_ref: dossiers/opentunnel/README.md#L177
     sharbh_owner: srx-collab
     sharbh_spec: specs/pty.md
     status: approved
@@ -113941,6 +115101,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 978ea1e1e4a6f5bb
+  - id: FEAT-OPENTUNNEL-019
+    kind: feature
+    source_slug: opentunnel
+    source_name: OpenTunnel (anomalyco/opentunnel)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Fly.io + MySQL relay stack
+    summary: Hosts the relay cluster on Fly.io backed by MySQL/PlanetScale via sqlx.
+    origin: dossier
+    origin_ref: dossiers/opentunnel/README.md#L48
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0036afe28d5e2dbb
+  - id: FEAT-OPENTUNNEL-020
+    kind: feature
+    source_slug: opentunnel
+    source_name: OpenTunnel (anomalyco/opentunnel)
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Blind-TLS SNI routing prevents relay operators from reading HTTP plaintext or holding l...
+    summary: Blind-TLS SNI routing prevents relay operators from reading HTTP plaintext or holding local TLS private keys.
+    origin: dossier
+    origin_ref: dossiers/opentunnel/README.md#L176
+    sharbh_owner: srx-collab
+    sharbh_spec: features/surfaces.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d2054276f54f8a3
   - id: FEAT-OPENWORKER-001
     kind: feature
     source_slug: openworker
@@ -136288,9 +137488,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Behavioral package analysis
-    summary: "Detects risky capabilities inside archives, such as install hooks, shell exec, env var reads, network probes, and obfuscated code."
+    summary: "Flags install hooks, shell exec, env probes, network calls, and obfuscated archive code."
     origin: dossier
-    origin_ref: dossiers/socket-dev/README.md#L19
+    origin_ref: dossiers/socket-dev/README.md#L40
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136328,9 +137528,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Socket Firewall (sfw)
-    summary: "Intercepts package-manager installs (npm, yarn, pnpm, pip, uv, cargo) and blocks known malware inline."
+    summary: "Proxies npm, yarn, pnpm, pip, uv, and cargo metadata/tarballs inline."
     origin: dossier
-    origin_ref: dossiers/socket-dev/README.md#L21
+    origin_ref: dossiers/socket-dev/README.md#L42
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136441,6 +137641,226 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: 5014fb4a097664a7
+  - id: FEAT-SOCKET-DEV-009
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Typosquat & clone checks
+    summary: Catches look-alike and hallucinated package names before lockfile updates merge.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b501de037f3cdc86
+  - id: FEAT-SOCKET-DEV-010
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: socket-cli (MIT)
+    summary: "Scans dependency trees, inspects org policies, and applies patches from the terminal."
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 57efdb364ff292f5
+  - id: FEAT-SOCKET-DEV-011
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Socket MCP server (socket-mcp)
+    summary: Lets AI agents check risk scores and archive contents before adding deps.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 914ca5e18a12a509
+  - id: FEAT-SOCKET-DEV-012
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Build-time blind spot
+    summary: Registry proxies miss arbitrary host execution inside Rust build.rs and proc-macro crates.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 302af8cf20fe9222
+  - id: FEAT-SOCKET-DEV-013
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Enterprise HTTPS proxy
+    summary: Deploys on-premise CA-backed interception for organization-wide package policies.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23a3ebdcda09573a
+  - id: FEAT-SOCKET-DEV-014
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: License split
+    summary: "socket-cli uses MIT, while sfw-free uses custom non-OSI terms excluded from MIT core."
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6c16fd95d371b0a7
+  - id: FEAT-SOCKET-DEV-015
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Heuristic bypass gap
+    summary: "Static rules miss delayed payloads, native blobs, or novel obfuscation techniques."
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 05384d7d8fd25df4
+  - id: FEAT-SOCKET-DEV-016
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Offline metadata gap
+    summary: Online threat-feed lookups slow air-gapped or offline builds without structural sandboxing.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16683141df3d997c
+  - id: FEAT-SOCKET-DEV-017
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Moves defense past reactive CVEs by flagging install scripts, env probes, network calls..."
+    summary: "Moves defense past reactive CVEs by flagging install scripts, env probes, network calls, typosquats, and obfuscation."
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L180
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ad3da2aff5c44a54
+  - id: FEAT-SOCKET-DEV-018
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Protects AI code loops via socket-mcp before edits commit.
+    summary: Protects AI code loops via socket-mcp before edits commit.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L181
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b03cd241b64f07c6
+  - id: FEAT-SOCKET-DEV-019
+    kind: feature
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Intercepts hostile package installs before execution via Socket Firewall.
+    summary: Intercepts hostile package installs before execution via Socket Firewall.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L182
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ad94dc36b032133
   - id: FEAT-SONARQUBE-001
     kind: feature
     source_slug: sonarqube
@@ -136468,9 +137888,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: New-Code Quality Gates
-    summary: "Teams set pass thresholds for bugs, vulnerabilities, duplication, and test coverage on new code spans."
+    summary: "Sets thresholds for bugs, vulnerabilities, duplication, and coverage on changed spans."
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L20
+    origin_ref: dossiers/sonarqube/README.md#L41
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136488,9 +137908,9 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: AI Code Assurance
-    summary: Projects carry an explicit AI-code label and apply stricter quality gates before release approval.
+    summary: Marks projects with an AI-code label and applies stricter release gates before approval.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L21
+    origin_ref: dossiers/sonarqube/README.md#L42
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -136508,9 +137928,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: AI CodeFix
-    summary: Commercial tiers send flagged issue context to an external LLM API to propose remediation patches.
+    summary: Sends flagged issue context on paid tiers to an external LLM API for remediation patches.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L22
+    origin_ref: dossiers/sonarqube/README.md#L43
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136528,9 +137948,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: Interprocedural taint analysis
-    summary: Paid editions trace untrusted input across function and file boundaries to detect injection vulnerabilities.
+    summary: Traces untrusted inputs across functions and files in paid editions to detect injection flaws.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L23
+    origin_ref: dossiers/sonarqube/README.md#L44
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136590,7 +138010,7 @@ items:
     title: Clean as You Code stops legacy debt on pull requests and holds new edits to strict rules.
     summary: Clean as You Code stops legacy debt on pull requests and holds new edits to strict rules.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L85
+    origin_ref: dossiers/sonarqube/README.md#L177
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136630,7 +138050,7 @@ items:
     title: The MCP server exposes quality-gate state to coding agents before merge approval.
     summary: The MCP server exposes quality-gate state to coding agents before merge approval.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L87
+    origin_ref: dossiers/sonarqube/README.md#L179
     sharbh_owner: srx-verify
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -136641,6 +138061,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from Supersede dossier.
     fingerprint: fec22533f7df83d4
+  - id: FEAT-SONARQUBE-011
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Clean as You Code policy
+    summary: Gates pull requests on new or changed code rather than legacy debt across the repo.
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f273c74638e20e4e
+  - id: FEAT-SONARQUBE-012
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: SonarQube MCP server (2026.3+)
+    summary: "Exposes quality-gate status, issue lists, and snippet scans to external agents."
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92673434823532d3
+  - id: FEAT-SONARQUBE-013
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Token Optimization
+    title: Properties config (sonar-project.properties)
+    summary: "Configures project keys, sonar.host.url, sonar.token, and sonar.exclusions globs."
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ffb209746e89735b
+  - id: FEAT-SONARQUBE-014
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Multi-component JVM backend
+    summary: "Requires a Java server, Elasticsearch index, and PostgreSQL database for self-hosting."
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae42f26ca26dff3c
+  - id: FEAT-SONARQUBE-015
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Dual license split
+    summary: Community Build carries LGPL-3.0; commercial tiers remain Proprietary—both excluded from MIT Sharbh core.
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b74f41fcc2d52016
+  - id: FEAT-SONARQUBE-016
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Exclusion-glob blind spot
+    summary: Broad sonar.exclusions patterns yield silent green gates without emitting CoverageGap warnings.
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74c225f510680236
+  - id: FEAT-SONARQUBE-017
+    kind: feature
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Unified quality gates across CLI, CI, and IDE create one shared release contract for te..."
+    summary: "Unified quality gates across CLI, CI, and IDE create one shared release contract for teams."
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L178
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 653503ce7a472c3a
   - id: FEAT-SPIFFE-SPIRE-001
     kind: feature
     source_slug: spiffe-spire
@@ -150088,7 +151648,7 @@ items:
     verdict: Supersede
     domain: Verification and Oracle
     title: Screenshot-reason-act loop
-    summary: "Captures a PNG framebuffer, sends it to a vision-capable model, executes one mouse or keyboard command, and captures a fresh screenshot to verify state."
+    summary: "Captures a PNG framebuffer, sends it to a vision model, runs one mouse/keyboard action, and re-captures state."
     origin: dossier
     origin_ref: dossiers/vendor-cua/README.md#L39
     sharbh_owner: srx-verify
@@ -150170,7 +151730,7 @@ items:
     title: "Operates legacy desktop apps and canvas UIs that lack APIs, CLIs, or MCP servers."
     summary: "Operates legacy desktop apps and canvas UIs that lack APIs, CLIs, or MCP servers."
     origin: dossier
-    origin_ref: dossiers/vendor-cua/README.md#L85
+    origin_ref: dossiers/vendor-cua/README.md#L177
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -150201,6 +151761,206 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: ed8a60eb8ebf232f
+  - id: FEAT-VENDOR-CUA-009
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: RL-based GUI grounding
+    summary: Trains frontier models on pixel-to-widget alignment across desktop OS windows and multi-tab browser UIs.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc7edc7ff412502e
+  - id: FEAT-VENDOR-CUA-010
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Human-in-the-loop (HITL) gates
+    summary: "Pauses execution before sensitive flows (payments, logins, destructive deletes) for manual confirmation."
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8e6670bc6d9cc557
+  - id: FEAT-VENDOR-CUA-011
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Provider-bound tool schemas
+    summary: Couples action signatures and image scaling math directly to Anthropic Messages API or OpenAI Responses API.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ed9e475d377ea82
+  - id: FEAT-VENDOR-CUA-012
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Containerized Xvfb isolation
+    summary: "Runs X11, window manager, and noVNC inside Docker so actions stay off the host desktop."
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9c7c746308101794
+  - id: FEAT-VENDOR-CUA-013
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Normalized coordinate space
+    summary: "Emits click, double_click, drag, scroll, type, and key events independent of screen DPI."
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7dee40704743bd1c
+  - id: FEAT-VENDOR-CUA-014
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Region zoom & cropping
+    summary: Magnifies dense UI sub-regions before predicting click targets on small controls or tables.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89d24df951c71d76
+  - id: FEAT-VENDOR-CUA-015
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Browser DOM + vision pairing
+    summary: Combines Playwright browser containers with screenshot feedback across OpenAI CUA sample loops.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94c8a8c808bf33a1
+  - id: FEAT-VENDOR-CUA-016
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Retiring standalone wrappers
+    summary: Market shifted from standalone apps (Project Mariner) to native cloud API tool primitives.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19ca466816654904
+  - id: FEAT-VENDOR-CUA-017
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Token Optimization
+    title: Pixel-first cost trade-off
+    summary: Repeated high-resolution frames burn far more tokens and seconds than structured AccessKit or CDP queries.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8fb4f40917846511
+  - id: FEAT-VENDOR-CUA-018
+    kind: feature
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Establishes clear safety patterns combining container isolation with HITL confirmation ...
+    summary: Establishes clear safety patterns combining container isolation with HITL confirmation checkpoints before irreversible actions.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L178
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d068ea431a62c67
   - id: FEAT-VERCEL-BOARD-001
     kind: feature
     source_slug: vercel-board
@@ -159828,7 +161588,7 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Thread-first multiplayer workspace
-    summary: Replaces a static file-tree layout with live CRDT-backed conversation threads shared by humans and coding agents.
+    summary: Replaces static file trees with live CRDT-backed conversation threads shared by humans and agents.
     origin: dossier
     origin_ref: dossiers/zed-delta/README.md#L39
     sharbh_owner: srx-sandbox
@@ -159848,7 +161608,7 @@ items:
     verdict: Supersede
     domain: VCS and Worktrees
     title: Virtual worktrees
-    summary: Isolates each agent session inside a lightweight repository clone so concurrent threads avoid workspace collisions.
+    summary: Isolates each agent session inside a lightweight repo clone to stop workspace collisions.
     origin: dossier
     origin_ref: dossiers/zed-delta/README.md#L40
     sharbh_owner: srx-sandbox
@@ -159868,7 +161628,7 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: DeltaDB provenance store
-    summary: "Captures micro-operations, edits, and messages between Git commits to link every modified code span back to the exact prompt and reasoning step (\"Agent Blame\")."
+    summary: Logs micro-operations between Git commits to link modified spans to prompts (Agent Blame).
     origin: dossier
     origin_ref: dossiers/zed-delta/README.md#L41
     sharbh_owner: srx-sandbox
@@ -159888,7 +161648,7 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Continuous engineering model
-    summary: Preserves live causal history instead of relying on manual context-handoff notes or static prompt summaries.
+    summary: Preserves live causal history instead of manual context-handoff notes or static summaries.
     origin: dossier
     origin_ref: dossiers/zed-delta/README.md#L42
     sharbh_owner: srx-sandbox
@@ -159908,7 +161668,7 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Git interoperability layer
-    summary: Keeps standard Git repositories readable for teammates outside Delta while storing richer provenance underneath.
+    summary: Keeps standard Git repos readable outside Delta while storing richer provenance separately.
     origin: dossier
     origin_ref: dossiers/zed-delta/README.md#L43
     sharbh_owner: srx-sandbox
@@ -159948,9 +161708,9 @@ items:
     verdict: Supersede
     domain: Editor and UI
     title: Captures sub-commit edit history between Git snapshots while keeping standard Git repos...
-    summary: Captures sub-commit edit history between Git snapshots while keeping standard Git repositories readable.
+    summary: Captures sub-commit edit history between Git snapshots while keeping standard Git repos readable.
     origin: dossier
-    origin_ref: dossiers/zed-delta/README.md#L89
+    origin_ref: dossiers/zed-delta/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -159981,6 +161741,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: b20f4d83b38e0317
+  - id: FEAT-ZED-DELTA-015
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: ACP companion bridge (delta-claude)
+    summary: Connects external Claude Code sessions under AGPL-3.0 copyleft terms.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 850e70ffa2afcc8c
+  - id: FEAT-ZED-DELTA-016
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: Embedded WASM browser tabs
+    summary: Extends standalone gpui desktop chrome with WebAssembly-backed browser views.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66bb2f0143526045
+  - id: FEAT-ZED-DELTA-017
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: Hosted multiplayer sharing
+    summary: Publishes shareable links tied to Zed Industries cloud Terms of Service.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8cbf009de15d74e4
+  - id: FEAT-ZED-DELTA-018
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: Closed DeltaDB risk
+    summary: Remains Proprietary as of December 2026 despite public statements about future open-sourcing.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 994255c74b91ccce
+  - id: FEAT-ZED-DELTA-019
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: Conversation-first bias
+    summary: "Favors chat threads over deterministic debugging, diff triage, or headless CI workflows."
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce072bb9b43b31e7
+  - id: FEAT-ZED-DELTA-020
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: Elevates review from raw unattributed diffs to edit-to-prompt provenance (Agent Blame) ...
+    summary: Elevates review from raw unattributed diffs to edit-to-prompt provenance (Agent Blame) inside live threads.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7acc08c6b9562250
+  - id: FEAT-ZED-DELTA-021
+    kind: feature
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Shows multiplayer humans and ACP agents can co-edit over isolated virtual worktrees.
+    summary: Shows multiplayer humans and ACP agents can co-edit over isolated virtual worktrees.
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L177
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1bba068e1265dd64
   - id: FEAT-ZELLIJ-001
     kind: feature
     source_slug: zellij
@@ -160728,9 +162628,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Directional pane tiling
-    summary: Splits panes horizontally or vertically and navigates/moves focus spatially by direction rather than creation order.
+    summary: Splits panes horizontally or vertically and moves focus spatially instead of by creation order.
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L19
+    origin_ref: dossiers/zenterm/README.md#L41
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160748,9 +162648,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Two hideable shell drawers per tab
-    summary: "Attaches persistent bottom and right-side collapsible shell drawers (keyboard-resizable) to each workspace tab for ad-hoc builds, logs, and git commands."
+    summary: "Attaches collapsible bottom and right shell drawers (keyboard-resizable) for builds, logs, and git."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L20
+    origin_ref: dossiers/zenterm/README.md#L42
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160768,9 +162668,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Hotkey tool floats
-    summary: "Pops configured CLI apps (lazygit, lazydocker, btop, dev servers) as floating overlay cards over the active layout via custom key chords."
+    summary: "Pops lazygit, lazydocker, btop, or dev servers as floating cards via custom key chords."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L21
+    origin_ref: dossiers/zenterm/README.md#L43
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160788,9 +162688,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Directory-bound workspaces
-    summary: Pairs project folders with saved tiling layouts so returning to a repo restores spatial context automatically.
+    summary: Saves tiling layouts per project folder so reopening restores spatial context.
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L22
+    origin_ref: dossiers/zenterm/README.md#L44
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160808,9 +162708,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Bundled zen CLI and agent setup
-    summary: "Ships zen inside the app bundle (linkable at /usr/local/bin/zen), providing zen setup claude, zen setup codex, and skills teaching agents to spawn helper panes and wait on tasks."
+    summary: Ships zen (/usr/local/bin/zen) with zen setup claude and zen setup codex skills.
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L23
+    origin_ref: dossiers/zenterm/README.md#L45
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160828,9 +162728,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Pinned libghostty core
-    summary: "Embeds vendor/ghostty via C ABI for VT parsing, font shaping, and Metal rendering while importing Ghostty theme files for cells and chrome."
+    summary: "Embeds vendor/ghostty via C ABI for VT parsing, font shaping, and Metal rendering."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L24
+    origin_ref: dossiers/zenterm/README.md#L46
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160848,9 +162748,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Zero-telemetry companion suite
-    summary: "Runs account-free locally alongside zen-navigator.nvim and separate companion apps (ZenOcto, ZenReview, ZenLinear)."
+    summary: "Runs locally with zen-navigator.nvim, ZenOcto, ZenReview, and ZenLinear."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L25
+    origin_ref: dossiers/zenterm/README.md#L47
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160868,9 +162768,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: Custom input routing
-    summary: "Intercepts macOS chords cleanly before forwarding remaining sequences to libghostty so layout splits, drawers, and floating cards never collide with shell or tmux bindings."
+    summary: Intercepts macOS chords before forwarding bytes to libghostty so bindings do not collide with tmux.
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L26
+    origin_ref: dossiers/zenterm/README.md#L48
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160910,7 +162810,7 @@ items:
     title: "Thoughtful spatial UX pairing directory-bound directional tiling, two hideable per-tab ..."
     summary: "Thoughtful spatial UX pairing directory-bound directional tiling, two hideable per-tab shell drawers, and hotkey tool floats."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L91
+    origin_ref: dossiers/zenterm/README.md#L178
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160930,7 +162830,7 @@ items:
     title: "Clean Ghostty theme reuse and zero-telemetry local-first CLI setup (zen setup claude, z..."
     summary: "Clean Ghostty theme reuse and zero-telemetry local-first CLI setup (zen setup claude, zen setup codex)."
     origin: dossier
-    origin_ref: dossiers/zenterm/README.md#L92
+    origin_ref: dossiers/zenterm/README.md#L179
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: pending-approval
@@ -160941,6 +162841,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d5442437ebabc09e
+  - id: FEAT-ZENTERM-025
+    kind: feature
+    source_slug: zenterm
+    source_name: ZenTerm
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Persistent layout recall
+    summary: "Serializes tab geometry, drawer heights, and tool-float configs locally with zero cloud account."
+    origin: dossier
+    origin_ref: dossiers/zenterm/README.md#L49
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0def5b6b54c48454
+  - id: FEAT-ZENTERM-026
+    kind: feature
+    source_slug: zenterm
+    source_name: ZenTerm
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: macOS-only Swift/Zig constraint
+    summary: Limits builds to Apple Silicon macOS and pins a minor Zig compiler outside any stable C ABI.
+    origin: dossier
+    origin_ref: dossiers/zenterm/README.md#L50
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eac82b92e445d57d
   - id: FEAT-ZEP-CE-001
     kind: feature
     source_slug: zep-ce
@@ -166241,6 +168181,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 60e64d7b71969b89
+  - id: PAIN-AIKIDO-SECURITY-010
+    kind: pain-point
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Never charge seat-based SaaS fees for local SAST, secret, IaC, or diff checks."
+    summary: "Never charge seat-based SaaS fees for local SAST, secret, IaC, or diff checks."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L191
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06f898843e066012
+  - id: PAIN-AIKIDO-SECURITY-011
+    kind: pain-point
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never flood developers with full-repo backlog alerts during incremental feature work.
+    summary: Never flood developers with full-repo backlog alerts during incremental feature work.
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L192
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b262c99741eff20
+  - id: PAIN-AIKIDO-SECURITY-012
+    kind: pain-point
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never accept AutoFix code changes without local verification receipts.
+    summary: Never accept AutoFix code changes without local verification receipts.
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L193
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81b9aa721214c51d
+  - id: PAIN-AIKIDO-SECURITY-013
+    kind: pain-point
+    source_slug: aikido-security
+    source_name: Aikido Security
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Never split secret and policy rules across separate IDE, CLI, and MCP engines."
+    summary: "Never split secret and policy rules across separate IDE, CLI, and MCP engines."
+    origin: dossier
+    origin_ref: dossiers/aikido-security/README.md#L194
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 989fc8b6a34d2e18
   - id: PAIN-ALACRITTY-001
     kind: pain-point
     source_slug: alacritty
@@ -166950,7 +168970,7 @@ items:
     title: Never enable training on user code or prompts on a default free tier.
     summary: Never enable training on user code or prompts on a default free tier.
     origin: dossier
-    origin_ref: dossiers/android-studio-gemini/README.md#L99
+    origin_ref: dossiers/android-studio-gemini/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -166970,7 +168990,7 @@ items:
     title: Never couple core agent-build-test loops exclusively to one JVM IDE or one vendor model.
     summary: Never couple core agent-build-test loops exclusively to one JVM IDE or one vendor model.
     origin: dossier
-    origin_ref: dossiers/android-studio-gemini/README.md#L100
+    origin_ref: dossiers/android-studio-gemini/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -166990,7 +169010,7 @@ items:
     title: Never trust repository-checked MCP configs without explicit user approval and OS sandbo...
     summary: Never trust repository-checked MCP configs without explicit user approval and OS sandboxing.
     origin: dossier
-    origin_ref: dossiers/android-studio-gemini/README.md#L101
+    origin_ref: dossiers/android-studio-gemini/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -168670,7 +170690,7 @@ items:
     title: "Never commit, bundle, or redistribute copyrighted ASD-STE100 Issue 9 text or official A..."
     summary: "Never commit, bundle, or redistribute copyrighted ASD-STE100 Issue 9 text or official ASD dictionary files."
     origin: dossier
-    origin_ref: dossiers/asd-ste100-linters/README.md#L99
+    origin_ref: dossiers/asd-ste100-linters/README.md#L190
     sharbh_owner: srx-verify
     sharbh_spec: specs/pty.md
     status: approved
@@ -168690,7 +170710,7 @@ items:
     title: "Never add BlueOak-1.0.0 crates (ste_checker) to Sharbh's Cargo.lock allowlist."
     summary: "Never add BlueOak-1.0.0 crates (ste_checker) to Sharbh's Cargo.lock allowlist."
     origin: dossier
-    origin_ref: dossiers/asd-ste100-linters/README.md#L100
+    origin_ref: dossiers/asd-ste100-linters/README.md#L191
     sharbh_owner: srx-verify
     sharbh_spec: specs/pty.md
     status: approved
@@ -168708,9 +170728,9 @@ items:
     verdict: Supersede
     domain: Terminal and Multiplexer
     title: "Never mandate Go binaries, Python regex scripts, or commercial cloud checkers for core ..."
-    summary: "Never mandate Go binaries, Python regex scripts, or commercial cloud checkers for core documentation gates."
+    summary: "Never mandate Go binaries, Python regex scripts, or commercial cloud checkers for core doc gates."
     origin: dossier
-    origin_ref: dossiers/asd-ste100-linters/README.md#L101
+    origin_ref: dossiers/asd-ste100-linters/README.md#L192
     sharbh_owner: srx-verify
     sharbh_spec: specs/pty.md
     status: approved
@@ -175668,9 +177688,9 @@ items:
     verdict: Supersede
     domain: Token Optimization
     title: Never transmit proprietary component libraries or design tokens to mandatory SaaS cloud...
-    summary: Never transmit proprietary component libraries or design tokens to mandatory SaaS clouds for basic design-to-code mapping.
+    summary: Never transmit proprietary component libraries or design tokens to mandatory SaaS clouds for design-to-code mapping.
     origin: dossier
-    origin_ref: dossiers/builder-io/README.md#L99
+    origin_ref: dossiers/builder-io/README.md#L191
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -175690,7 +177710,7 @@ items:
     title: Never require commercial SaaS accounts to sync visual edits into local Git branches.
     summary: Never require commercial SaaS accounts to sync visual edits into local Git branches.
     origin: dossier
-    origin_ref: dossiers/builder-io/README.md#L100
+    origin_ref: dossiers/builder-io/README.md#L192
     sharbh_owner: srx-verify
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -175710,7 +177730,7 @@ items:
     title: "Never bundle Node.js visual-builder toolchains inside Sharbh's MIT pure-Rust core."
     summary: "Never bundle Node.js visual-builder toolchains inside Sharbh's MIT pure-Rust core."
     origin: dossier
-    origin_ref: dossiers/builder-io/README.md#L101
+    origin_ref: dossiers/builder-io/README.md#L193
     sharbh_owner: srx-verify
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -181830,7 +183850,7 @@ items:
     title: Never upload private source trees to proprietary PR-bot clouds by default.
     summary: Never upload private source trees to proprietary PR-bot clouds by default.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L97
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L189
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -181850,7 +183870,7 @@ items:
     title: Never wait for remote forge webhooks when local pre-push review catches defects first.
     summary: Never wait for remote forge webhooks when local pre-push review catches defects first.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L98
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L190
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -181870,7 +183890,7 @@ items:
     title: Never run unauditable closed-source review prompts or copy proprietary bot code.
     summary: Never run unauditable closed-source review prompts or copy proprietary bot code.
     origin: dossier
-    origin_ref: dossiers/closed-pr-review-bots/README.md#L99
+    origin_ref: dossiers/closed-pr-review-bots/README.md#L191
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -188770,7 +190790,7 @@ items:
     title: Never run unisolated LLM-generated Python snippets (CodeAgent) on the host OS.
     summary: Never run unisolated LLM-generated Python snippets (CodeAgent) on the host OS.
     origin: dossier
-    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L99
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -188790,7 +190810,7 @@ items:
     title: "Never require Python or Node.js runtimes inside Sharbh's core agent execution loop."
     summary: "Never require Python or Node.js runtimes inside Sharbh's core agent execution loop."
     origin: dossier
-    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L100
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -188810,7 +190830,7 @@ items:
     title: "Never treat prompt-only guardrails as sufficient enforcement for shell, network, or sec..."
     summary: "Never treat prompt-only guardrails as sufficient enforcement for shell, network, or secret boundaries."
     origin: dossier
-    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L101
+    origin_ref: dossiers/cross-lang-agent-sdks/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -214401,6 +216421,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 9a1bcd0cd9106417
+  - id: PAIN-KODO-016
+    kind: pain-point
+    source_slug: kodo
+    source_name: Kodo (ikamensh/kodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never run Python control planes scraping unstable stdout formats from external vendor C...
+    summary: Never run Python control planes scraping unstable stdout formats from external vendor CLIs.
+    origin: dossier
+    origin_ref: dossiers/kodo/README.md#L189
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4e39bd7ec4368ca
+  - id: PAIN-KODO-017
+    kind: pain-point
+    source_slug: kodo
+    source_name: Kodo (ikamensh/kodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never share filesystems between coding agents and blind acceptance tests.
+    summary: Never share filesystems between coding agents and blind acceptance tests.
+    origin: dossier
+    origin_ref: dossiers/kodo/README.md#L190
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e75b4a3f49a78914
+  - id: PAIN-KODO-018
+    kind: pain-point
+    source_slug: kodo
+    source_name: Kodo (ikamensh/kodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never allow unattended overnight loops without hard spend/doom-loop circuit breakers or...
+    summary: Never allow unattended overnight loops without hard spend/doom-loop circuit breakers or HolisticCheckpoint rollback.
+    origin: dossier
+    origin_ref: dossiers/kodo/README.md#L191
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ddb0fa19b5b36a38
   - id: PAIN-KODO-IDE-001
     kind: pain-point
     source_slug: kodo-ide
@@ -231510,7 +233590,7 @@ items:
     title: Never store plaintext access_token or refresh_token columns inside workspace SQLite files.
     summary: Never store plaintext access_token or refresh_token columns inside workspace SQLite files.
     origin: dossier
-    origin_ref: dossiers/opencode-auth-plugins/README.md#L98
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -231530,7 +233610,7 @@ items:
     title: Never rotate accounts round-robin in ways that invalidate prompt KV-cache prefixes.
     summary: Never rotate accounts round-robin in ways that invalidate prompt KV-cache prefixes.
     origin: dossier
-    origin_ref: dossiers/opencode-auth-plugins/README.md#L99
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -231550,7 +233630,7 @@ items:
     title: Never ship or endorse unofficial IDE OAuth scraping plugins that violate provider terms.
     summary: Never ship or endorse unofficial IDE OAuth scraping plugins that violate provider terms.
     origin: dossier
-    origin_ref: dossiers/opencode-auth-plugins/README.md#L100
+    origin_ref: dossiers/opencode-auth-plugins/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -232081,6 +234161,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 25842c542ce7db9e
+  - id: PAIN-OPENCODE-MOBILE-016
+    kind: pain-point
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Never store plaintext XDG PEM tunnel keys, leak hostnames in CT logs, or depend on Clou..."
+    summary: "Never store plaintext XDG PEM tunnel keys, leak hostnames in CT logs, or depend on Cloudflare/Bun push relays."
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L188
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 87e1a03e16d36452
+  - id: PAIN-OPENCODE-MOBILE-017
+    kind: pain-point
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never use flat bearer passwords lacking per-action Cedar attenuation and instant device...
+    summary: Never use flat bearer passwords lacking per-action Cedar attenuation and instant device revocation.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L189
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31b5ec72a6123b82
+  - id: PAIN-OPENCODE-MOBILE-018
+    kind: pain-point
+    source_slug: opencode-mobile
+    source_name: OpenCode Mobile (anomalyco/opencode-mobile)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Never duplicate non-Rust protocol parsers drifting from srxd wire schemas.
+    summary: Never duplicate non-Rust protocol parsers drifting from srxd wire schemas.
+    origin: dossier
+    origin_ref: dossiers/opencode-mobile/README.md#L190
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5749806a5a5180cb
   - id: PAIN-OPENCODE-PTY-001
     kind: pain-point
     source_slug: opencode-pty
@@ -233461,6 +235601,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: a4edc872147a68fb
+  - id: PAIN-OPENKODO-016
+    kind: pain-point
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never mandate a commercial proxy gateway (api.openkodo.dev) or proprietary ok_live_... ...
+    summary: Never mandate a commercial proxy gateway (api.openkodo.dev) or proprietary ok_live_... keys inside an open ADE.
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L191
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7a927bb129afabc
+  - id: PAIN-OPENKODO-017
+    kind: pain-point
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never inherit forked Electron/web-shell memory bloat or split IPC.
+    summary: Never inherit forked Electron/web-shell memory bloat or split IPC.
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L192
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a1c4083b938a1c9
+  - id: PAIN-OPENKODO-018
+    kind: pain-point
+    source_slug: openkodo
+    source_name: OpenKodo (OpenKodo/openkodo)
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Never route private source code through third-party aggregation proxies when local mode...
+    summary: Never route private source code through third-party aggregation proxies when local models or direct BYOK suffice.
+    origin: dossier
+    origin_ref: dossiers/openkodo/README.md#L193
+    sharbh_owner: srx-oracle
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42f5781af52eb91b
   - id: PAIN-OPENPENCIL-001
     kind: pain-point
     source_slug: openpencil
@@ -235341,6 +237541,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 5463f6e4be1fc96b
+  - id: PAIN-OPENTUNNEL-017
+    kind: pain-point
+    source_slug: opentunnel
+    source_name: OpenTunnel (anomalyco/opentunnel)
+    verdict: Supersede
+    domain: Token Optimization
+    title: Never store plaintext token and private-key.pem files inside XDG directories.
+    summary: Never store plaintext token and private-key.pem files inside XDG directories.
+    origin: dossier
+    origin_ref: dossiers/opentunnel/README.md#L187
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc18137dead732c5
+  - id: PAIN-OPENTUNNEL-018
+    kind: pain-point
+    source_slug: opentunnel
+    source_name: OpenTunnel (anomalyco/opentunnel)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Never delegate Rust CLI pairing commands back to a TypeScript SDK.
+    summary: Never delegate Rust CLI pairing commands back to a TypeScript SDK.
+    origin: dossier
+    origin_ref: dossiers/opentunnel/README.md#L188
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 50822edb7147c1d3
+  - id: PAIN-OPENTUNNEL-019
+    kind: pain-point
+    source_slug: opentunnel
+    source_name: OpenTunnel (anomalyco/opentunnel)
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Never reject socks5:// outbound proxies or expose base hostnames via public CT logs.
+    summary: Never reject socks5:// outbound proxies or expose base hostnames via public CT logs.
+    origin: dossier
+    origin_ref: dossiers/opentunnel/README.md#L189
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ebe05409c03c08c0
   - id: PAIN-OPENWORKER-001
     kind: pain-point
     source_slug: openworker
@@ -251401,6 +253661,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: d070f82637eaca60
+  - id: PAIN-SOCKET-DEV-010
+    kind: pain-point
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Never trust heuristic risk scores alone when host-level install hooks, build.rs, or pro..."
+    summary: "Never trust heuristic risk scores alone when host-level install hooks, build.rs, or proc-macros run unconfined."
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L192
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2deb491dfd0d4004
+  - id: PAIN-SOCKET-DEV-011
+    kind: pain-point
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never grant build scripts default access to network sockets or developer secrets.
+    summary: Never grant build scripts default access to network sockets or developer secrets.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L193
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bbad7c87bcf54783
+  - id: PAIN-SOCKET-DEV-012
+    kind: pain-point
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never require proprietary SaaS firewall terms for local endpoint isolation.
+    summary: Never require proprietary SaaS firewall terms for local endpoint isolation.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L194
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89987bbee4d9f45b
+  - id: PAIN-SOCKET-DEV-013
+    kind: pain-point
+    source_slug: socket-dev
+    source_name: Socket (socket.dev)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never bury policy denials behind noisy multi-screen logs or silent bypass flags.
+    summary: Never bury policy denials behind noisy multi-screen logs or silent bypass flags.
+    origin: dossier
+    origin_ref: dossiers/socket-dev/README.md#L195
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3368e7839cfc733c
   - id: PAIN-SONARQUBE-001
     kind: pain-point
     source_slug: sonarqube
@@ -251508,9 +253848,9 @@ items:
     verdict: Supersede
     domain: Security and Sandboxing
     title: "Never require a JVM server, search cluster, or external database for local quality-gate..."
-    summary: "Never require a JVM server, search cluster, or external database for local quality-gate enforcement."
+    summary: "Never require a JVM server, search cluster, or external database for local quality-gate checks."
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L100
+    origin_ref: dossiers/sonarqube/README.md#L189
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -251550,7 +253890,7 @@ items:
     title: Never trust sonar.host.url or sonar.token directives from untrusted repositories.
     summary: Never trust sonar.host.url or sonar.token directives from untrusted repositories.
     origin: dossier
-    origin_ref: dossiers/sonarqube/README.md#L102
+    origin_ref: dossiers/sonarqube/README.md#L191
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -251581,6 +253921,46 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 4b5b7fc39e539840
+  - id: PAIN-SONARQUBE-010
+    kind: pain-point
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never incorporate LGPL-3.0 SonarQube code or proprietary commercial analyzers into MIT ...
+    summary: Never incorporate LGPL-3.0 SonarQube code or proprietary commercial analyzers into MIT Sharbh crates.
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L190
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81f6d9c03ac140ee
+  - id: PAIN-SONARQUBE-011
+    kind: pain-point
+    source_slug: sonarqube
+    source_name: SonarQube
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Never let file exclusion globs produce a clean verdict without explicit CoverageGap att...
+    summary: Never let file exclusion globs produce a clean verdict without explicit CoverageGap attribution.
+    origin: dossier
+    origin_ref: dossiers/sonarqube/README.md#L192
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fcb021db5fc1222
   - id: PAIN-SPIFFE-SPIRE-001
     kind: pain-point
     source_slug: spiffe-spire
@@ -261750,7 +264130,7 @@ items:
     title: "Never run uncontained screenshot-to-mouse loops directly against the user's live primar..."
     summary: "Never run uncontained screenshot-to-mouse loops directly against the user's live primary desktop."
     origin: dossier
-    origin_ref: dossiers/vendor-cua/README.md#L97
+    origin_ref: dossiers/vendor-cua/README.md#L189
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -261790,7 +264170,7 @@ items:
     title: "Never use slow, expensive pixel clicking where AccessKit, CDP, or CLI APIs already exist."
     summary: "Never use slow, expensive pixel clicking where AccessKit, CDP, or CLI APIs already exist."
     origin: dossier
-    origin_ref: dossiers/vendor-cua/README.md#L99
+    origin_ref: dossiers/vendor-cua/README.md#L191
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -261801,6 +264181,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 21940530e863c7b4
+  - id: PAIN-VENDOR-CUA-011
+    kind: pain-point
+    source_slug: vendor-cua
+    source_name: Anthropic Computer Use / OpenAI CUA
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Never upload unredacted full-screen captures holding unrelated apps or secrets to cloud...
+    summary: Never upload unredacted full-screen captures holding unrelated apps or secrets to cloud APIs by default.
+    origin: dossier
+    origin_ref: dossiers/vendor-cua/README.md#L190
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 20eff237f6bfb595
   - id: PAIN-VERCEL-BOARD-001
     kind: pain-point
     source_slug: vercel-board
@@ -271310,7 +273710,7 @@ items:
     title: "Never include or link AGPL-3.0 companions (delta-claude) inside Sharbh's MIT workspace."
     summary: "Never include or link AGPL-3.0 companions (delta-claude) inside Sharbh's MIT workspace."
     origin: dossier
-    origin_ref: dossiers/zed-delta/README.md#L101
+    origin_ref: dossiers/zed-delta/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -271330,7 +273730,7 @@ items:
     title: "Never replicate unredacted prompts, tokens, or secrets across shared CRDT logs."
     summary: "Never replicate unredacted prompts, tokens, or secrets across shared CRDT logs."
     origin: dossier
-    origin_ref: dossiers/zed-delta/README.md#L102
+    origin_ref: dossiers/zed-delta/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/agent.md
     status: approved
@@ -271341,6 +273741,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 142188a4837be051
+  - id: PAIN-ZED-DELTA-015
+    kind: pain-point
+    source_slug: zed-delta
+    source_name: Zed Delta & DeltaDB
+    verdict: Supersede
+    domain: Editor and UI
+    title: "Never depend on proprietary binaries, closed cloud backends, or unverified open-sourcin..."
+    summary: "Never depend on proprietary binaries, closed cloud backends, or unverified open-sourcing promises for provenance storage."
+    origin: dossier
+    origin_ref: dossiers/zed-delta/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a04f1a4590e92512
   - id: PAIN-ZELLIJ-001
     kind: pain-point
     source_slug: zellij
@@ -271961,6 +274381,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4772d929668a6cb0
+  - id: PAIN-ZENTERM-017
+    kind: pain-point
+    source_slug: zenterm
+    source_name: ZenTerm
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Never accept macOS-only Swift/AppKit lock-in excluding Linux workstations and SSH flows.
+    summary: Never accept macOS-only Swift/AppKit lock-in excluding Linux workstations and SSH flows.
+    origin: dossier
+    origin_ref: dossiers/zenterm/README.md#L189
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fb1a5beefdb9481b
+  - id: PAIN-ZENTERM-018
+    kind: pain-point
+    source_slug: zenterm
+    source_name: ZenTerm
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Never ship fragmented companion apps lacking a single SQLite WAL kernel, checkpoints, o..."
+    summary: "Never ship fragmented companion apps lacking a single SQLite WAL kernel, checkpoints, or policy engine."
+    origin: dossier
+    origin_ref: dossiers/zenterm/README.md#L190
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 455e7b54a1f5b121
+  - id: PAIN-ZENTERM-019
+    kind: pain-point
+    source_slug: zenterm
+    source_name: ZenTerm
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Never require a pinned Zig compiler on the default pure-Rust build path.
+    summary: Never require a pinned Zig compiler on the default pure-Rust build path.
+    origin: dossier
+    origin_ref: dossiers/zenterm/README.md#L191
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8e1ad9cbe0c74b88
   - id: PAIN-ZEP-CE-001
     kind: pain-point
     source_slug: zep-ce
