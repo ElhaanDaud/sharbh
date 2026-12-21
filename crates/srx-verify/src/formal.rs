@@ -18,6 +18,8 @@ pub const TPBT1_PREFIX: &str = "tpbt1_";
 pub const TPBT2_PREFIX: &str = "tpbt2_";
 /// Maximum allowed length for a `tpbt1_` / `tpbt2_` replay token.
 pub const MAX_REPLAY_TOKEN_LEN: usize = 256;
+const MAX_FORMAL_FIELD_BYTES: usize = 256;
+const MAX_FORMAL_PATH_BYTES: usize = 1_024;
 
 /// Returns `true` when `token` is a bounded, well-formed `tpbt1_` or `tpbt2_` replay token.
 pub fn is_valid_tpbt_token(token: &str) -> bool {
@@ -186,16 +188,64 @@ fn validate_eval_utc(eval_utc: &str) -> Result<(), VerifyError> {
     Ok(())
 }
 
+fn validate_formal_text(
+    field: &str,
+    value: &str,
+    max_len: usize,
+    allow_empty: bool,
+) -> Result<(), VerifyError> {
+    if !allow_empty && value.trim().is_empty() {
+        return Err(VerifyError::InvalidInput(format!(
+            "{field} must not be empty"
+        )));
+    }
+    if value.len() > max_len {
+        return Err(VerifyError::InvalidInput(format!(
+            "{field} exceeds {max_len} bytes"
+        )));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(VerifyError::InvalidInput(format!(
+            "{field} must not contain control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn validate_formal_rel_path(path: &str) -> Result<(), VerifyError> {
+    validate_formal_text("Verus target_path", path, MAX_FORMAL_PATH_BYTES, false)?;
+    if path.starts_with('/') || path.starts_with('\\') || path.contains(':') {
+        return Err(VerifyError::InvalidInput(format!(
+            "Verus target_path must be a relative path: {path}"
+        )));
+    }
+    for seg in path.split(['/', '\\']) {
+        if seg == ".." {
+            return Err(VerifyError::InvalidInput(format!(
+                "Verus target_path must not contain parent traversal: {path}"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Evaluates a `tear` / `turmoil` deterministic replay-token run (`V-TEST-09`).
 pub fn evaluate_replay_token_run(
     sample: &ReplayTokenRunSample,
 ) -> Result<VerifyReport, VerifyError> {
     validate_eval_utc(&sample.eval_utc)?;
-    if sample.harness_id.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "replay-token harness_id must not be empty".to_owned(),
-        ));
-    }
+    validate_formal_text(
+        "replay-token harness_id",
+        &sample.harness_id,
+        MAX_FORMAL_FIELD_BYTES,
+        false,
+    )?;
+    validate_formal_text(
+        "replay-token seed_hex",
+        &sample.seed_hex,
+        MAX_FORMAL_FIELD_BYTES,
+        true,
+    )?;
 
     let mut replay_tokens = Vec::new();
     let mut findings = Vec::new();
@@ -316,16 +366,18 @@ pub fn evaluate_smt_policy_proof(
     sample: &SmtPolicyProofSample,
 ) -> Result<VerifyReport, VerifyError> {
     validate_eval_utc(&sample.eval_utc)?;
-    if sample.solver_version.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "SMT solver_version must not be empty".to_owned(),
-        ));
-    }
-    if sample.policy_id.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "SMT policy_id must not be empty".to_owned(),
-        ));
-    }
+    validate_formal_text(
+        "SMT solver_version",
+        &sample.solver_version,
+        MAX_FORMAL_FIELD_BYTES,
+        false,
+    )?;
+    validate_formal_text(
+        "SMT policy_id",
+        &sample.policy_id,
+        MAX_FORMAL_FIELD_BYTES,
+        false,
+    )?;
     if sample.rlimit == 0 {
         return Err(VerifyError::InvalidInput(
             "SMT rlimit must be greater than zero".to_owned(),
@@ -503,16 +555,13 @@ pub fn evaluate_smt_policy_proof(
 /// Evaluates an external `Verus` proof run ensuring `rlimit`/timeout never map to `Verified` (`V-TEST-13`).
 pub fn evaluate_verus_proof(sample: &VerusProofSample) -> Result<VerifyReport, VerifyError> {
     validate_eval_utc(&sample.eval_utc)?;
-    if sample.verus_version.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "Verus verus_version must not be empty".to_owned(),
-        ));
-    }
-    if sample.target_path.trim().is_empty() {
-        return Err(VerifyError::InvalidInput(
-            "Verus target_path must not be empty".to_owned(),
-        ));
-    }
+    validate_formal_text(
+        "Verus verus_version",
+        &sample.verus_version,
+        MAX_FORMAL_FIELD_BYTES,
+        false,
+    )?;
+    validate_formal_rel_path(&sample.target_path)?;
     if sample.rlimit == 0 {
         return Err(VerifyError::InvalidInput(
             "Verus rlimit must be greater than zero".to_owned(),

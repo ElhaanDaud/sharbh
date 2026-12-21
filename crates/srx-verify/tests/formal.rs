@@ -219,3 +219,83 @@ fn v_test_13_verus_proof_never_maps_inconclusive_to_verified() {
     );
     assert_eq!(cache.count().unwrap_or(0), 1);
 }
+
+#[test]
+fn formal_evaluators_reject_control_chars_and_unsafe_verus_paths() {
+    let mut bad_pbt = ReplayTokenRunSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: sample_oid(1),
+        tree_sha384: Sha384Digest([2u8; 48]),
+        eval_utc: "2026-12-21T10:00:00Z".to_owned(),
+        duration_ms: 10,
+        harness_id: "bad\nharness".to_owned(),
+        seed_hex: "00".to_owned(),
+        failure_detected: false,
+        replay_token: None,
+        replay_reproduced_identically: false,
+        fault_summary: String::new(),
+        recorded_ns: 1,
+    };
+    assert!(matches!(
+        evaluate_replay_token_run(&bad_pbt),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    bad_pbt.harness_id = "h".repeat(257);
+    assert!(matches!(
+        evaluate_replay_token_run(&bad_pbt),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let mut bad_smt = SmtPolicyProofSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: sample_oid(2),
+        tree_sha384: Sha384Digest([3u8; 48]),
+        eval_utc: "2026-12-21T10:01:00Z".to_owned(),
+        duration_ms: 10,
+        solver: SmtSolverKind::Cvc5,
+        solver_version: "1.3.1\x1b".to_owned(),
+        rlimit: 100,
+        policy_id: "pol-1".to_owned(),
+        policy_critical_cedar: true,
+        outcome: SmtOutcome::UnsatProven,
+        recorded_ns: 2,
+    };
+    assert!(matches!(
+        evaluate_smt_policy_proof(&bad_smt),
+        Err(VerifyError::InvalidInput(_))
+    ));
+    bad_smt.solver_version = "1.3.1".to_owned();
+    bad_smt.policy_id = "p".repeat(257);
+    assert!(matches!(
+        evaluate_smt_policy_proof(&bad_smt),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let base_verus = VerusProofSample {
+        change_id: ChangeId([3u8; 16]),
+        tree_oid: sample_oid(3),
+        tree_sha384: Sha384Digest([4u8; 48]),
+        eval_utc: "2026-12-21T10:02:00Z".to_owned(),
+        duration_ms: 10,
+        verus_version: "0.2026.12".to_owned(),
+        rlimit: 10,
+        verified_items: 1,
+        failed_items: 0,
+        target_path: "crates/srx-policy/src/lib.rs".to_owned(),
+        outcome: VerusOutcome::Verified,
+        recorded_ns: 3,
+    };
+    for bad_path in [
+        "../secret.rs",
+        "/etc/passwd",
+        "C:secret.rs",
+        "bad\x07path.rs",
+    ] {
+        let mut s = base_verus.clone();
+        s.target_path = bad_path.to_owned();
+        assert!(
+            matches!(evaluate_verus_proof(&s), Err(VerifyError::InvalidInput(_))),
+            "expected InvalidInput for {bad_path:?}"
+        );
+    }
+}

@@ -438,3 +438,70 @@ fn cli_cedar_proof_subcommand_and_self_test() -> Result<(), Box<dyn std::error::
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn cvc5_runner_enforces_exec_bit_arg_cap_and_clean_env() -> Result<(), Box<dyn std::error::Error>> {
+    let dir = temp_dir("hardening")?;
+
+    // 1. Non-executable binary (0o600) rejected.
+    let (noexec_bin, noexec_sha) =
+        write_exec_stub(&dir, "cvc5-noexec", "#!/bin/sh\necho unsat\n", 0o600)?;
+    assert!(matches!(
+        verify_cvc5_binary_pin(&Cvc5BinaryPin {
+            binary_path: noexec_bin,
+            expected_sha256_hex: noexec_sha,
+        }),
+        Err(CedarSmtError::UnsafeBinaryPath(_))
+    ));
+
+    // 2. Oversized extra_args entry (> 256 bytes) rejected.
+    let oversized_arg = "a".repeat(257);
+    assert!(
+        run_cvc5_formal_proof(
+            &Cvc5RunnerConfig {
+                pin: None,
+                timeout_ms: 1_000,
+                extra_args: vec![oversized_arg],
+            },
+            CEDAR_BASELINE_POLICIES_SRC,
+            ChangeId([9u8; 16]),
+            sample_oid(),
+            Sha384Digest([0u8; 48]),
+            "2026-12-21T00:00:00Z",
+            25,
+        )
+        .is_err()
+    );
+
+    // 3. Pinned child runs with cleared environment (HOME and LD_PRELOAD absent).
+    let total = BASELINE_FORBID_INVARIANT_IDS.len() + 1;
+    let mut body = String::from(
+        "#!/bin/sh\ncat >/dev/null\nif [ -n \"${HOME:-}\" ] || [ -n \"${LD_PRELOAD:-}\" ]; then exit 42; fi\n",
+    );
+    for _ in 0..total {
+        body.push_str("echo unsat\n");
+    }
+    let (env_bin, env_sha) = write_exec_stub(&dir, "cvc5-cleanenv", &body, 0o700)?;
+    let out = run_cvc5_formal_proof(
+        &Cvc5RunnerConfig {
+            pin: Some(Cvc5BinaryPin {
+                binary_path: env_bin,
+                expected_sha256_hex: env_sha,
+            }),
+            timeout_ms: 2_000,
+            extra_args: Vec::new(),
+        },
+        CEDAR_BASELINE_POLICIES_SRC,
+        ChangeId([10u8; 16]),
+        sample_oid(),
+        Sha384Digest([0u8; 48]),
+        "2026-12-21T00:00:00Z",
+        26,
+    )?;
+    assert_eq!(out.report.disposition, Disposition::ShipEligible);
+    assert!(out.solver_used);
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

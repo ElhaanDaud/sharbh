@@ -41,6 +41,8 @@ pub const DEFAULT_CVC5_TIMEOUT_MS: u64 = 5_000;
 pub const MAX_CVC5_TIMEOUT_MS: u64 = 30_000;
 /// Maximum extra CLI arguments passed to `cvc5`.
 pub const MAX_CVC5_EXTRA_ARGS: usize = 8;
+/// Maximum byte length of a single extra CLI argument passed to `cvc5`.
+const MAX_CVC5_ARG_BYTES: usize = 256;
 /// Required baseline advice invariant identifier.
 pub const BASELINE_ADVICE_INVARIANT_ID: &str = "inv-5-egress-require-approval";
 
@@ -223,9 +225,15 @@ pub fn verify_cvc5_binary_pin(pin: &Cvc5BinaryPin) -> Result<[u8; 32], CedarSmtE
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        if meta.permissions().mode() & 0o002 != 0 {
+        let mode = meta.permissions().mode();
+        if mode & 0o002 != 0 {
             return Err(CedarSmtError::UnsafeBinaryPath(
                 "cvc5 binary must not be world-writable".to_owned(),
+            ));
+        }
+        if mode & 0o111 == 0 {
+            return Err(CedarSmtError::UnsafeBinaryPath(
+                "cvc5 binary must be executable".to_owned(),
             ));
         }
     }
@@ -236,6 +244,23 @@ pub fn verify_cvc5_binary_pin(pin: &Cvc5BinaryPin) -> Result<[u8; 32], CedarSmtE
     }
 
     let file = File::open(&pin.binary_path).map_err(|e| CedarSmtError::Io(e.to_string()))?;
+    let file_meta = file
+        .metadata()
+        .map_err(|e| CedarSmtError::Io(e.to_string()))?;
+    if !file_meta.file_type().is_file() {
+        return Err(CedarSmtError::UnsafeBinaryPath(
+            "opened cvc5 binary is not a regular file".to_owned(),
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (file_meta.dev(), file_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(CedarSmtError::UnsafeBinaryPath(
+                "cvc5 binary changed between stat and open".to_owned(),
+            ));
+        }
+    }
     let mut reader = file.take(MAX_CVC5_BINARY_BYTES.saturating_add(1));
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 16 * 1024];
@@ -842,11 +867,15 @@ fn run_cvc5_process(
     script: &str,
     timeout_ms: u64,
 ) -> Result<(i32, String), CedarSmtError> {
-    let mut child = Command::new(binary_path)
-        .args(extra_args)
+    let mut cmd = Command::new(binary_path);
+    cmd.args(extra_args)
+        .env_clear()
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    cmd.env("PATH", "/usr/bin:/bin");
+    let mut child = cmd
         .spawn()
         .map_err(|e| CedarSmtError::Io(format!("spawn cvc5 failed: {e}")))?;
 
@@ -891,6 +920,15 @@ fn run_cvc5_process(
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
+                if let Some(h) = writer_handle {
+                    let _ = h.join();
+                }
+                if let Some(h) = stdout_handle {
+                    let _ = h.join();
+                }
+                if let Some(h) = stderr_handle {
+                    let _ = h.join();
+                }
                 return Err(CedarSmtError::Io(e.to_string()));
             }
         }
@@ -1065,11 +1103,11 @@ pub fn run_cvc5_formal_proof(
     if config
         .extra_args
         .iter()
-        .any(|a| a.chars().any(char::is_control))
+        .any(|a| a.len() > MAX_CVC5_ARG_BYTES || a.chars().any(char::is_control))
     {
-        return Err(VerifyError::InvalidInput(
-            "cvc5 extra_args must not contain control characters".to_owned(),
-        ));
+        return Err(VerifyError::InvalidInput(format!(
+            "cvc5 extra_args entries must be <= {MAX_CVC5_ARG_BYTES} bytes without control characters"
+        )));
     }
 
     let started = Instant::now();
