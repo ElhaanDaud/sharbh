@@ -8043,6 +8043,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-voice"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "srx-onnx",
+ "srx-proto",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "srx-web"
 version = "0.0.1"
 dependencies = [

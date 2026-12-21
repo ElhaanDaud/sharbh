@@ -1,0 +1,117 @@
+//! Weight license allowlist, SHA-256 manifest pinning, and offline audio boundary (`FF-107`).
+
+use serde::{Deserialize, Serialize};
+use srx_onnx::{OnnxError, OnnxModelKind, OnnxRuntimeGuard};
+use srx_proto::EgressTier;
+use std::path::Path;
+use thiserror::Error;
+
+/// One companion model file pinned by relative path and SHA-256 digest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceModelArtifact {
+    pub rel_path: String,
+    pub expected_sha256: [u8; 32],
+}
+
+/// Declarative offline manifest for one `srx-voice` ONNX model slot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceModelManifest {
+    pub model_kind: OnnxModelKind,
+    pub license: String,
+    pub attribution: Option<String>,
+    pub artifacts: Vec<VoiceModelArtifact>,
+}
+
+/// Errors emitted by `srx-voice` integrity, lease, G2P, and safety gates.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum VoiceError {
+    #[error("disallowed model weight license: {license}")]
+    DisallowedWeightLicense { license: String },
+    #[error("missing required CC-BY-4.0 attribution for model weights")]
+    MissingAttribution,
+    #[error("audio upload blocked in offline/airgap mode: {detail}")]
+    AirgapAudioUploadBlocked { detail: String },
+    #[error("ONNX integrity verification failed: {0}")]
+    OnnxIntegrity(String),
+    #[error("exclusive ResourceGrant lease required before speech activation")]
+    LeaseRequired,
+    #[error("voice ResourceGrant lease expired")]
+    LeaseExpired,
+    #[error("half-duplex voice ResourceGrant slot is already busy")]
+    LeaseBusy,
+    #[error("invalid voice input: {detail}")]
+    InvalidInput { detail: String },
+    #[error("speaker-ID and voiceprint authentication are banned")]
+    SpeakerIdBanned,
+    #[error("voice action requires explicit human ApprovalReceipt")]
+    ApprovalReceiptRequired,
+    #[error("voice ApprovalReceipt is invalid, denied, expired, or digest-mismatched")]
+    ApprovalReceiptInvalid,
+}
+
+impl From<OnnxError> for VoiceError {
+    fn from(err: OnnxError) -> Self {
+        Self::OnnxIntegrity(err.to_string())
+    }
+}
+
+/// Allows strictly `MIT`, `Apache-2.0`, or attributed `CC-BY-4.0` external weights (`P-01`).
+pub fn validate_weight_license(license: &str, attribution: Option<&str>) -> Result<(), VoiceError> {
+    let trimmed = license.trim();
+    match trimmed {
+        "MIT" | "Apache-2.0" => Ok(()),
+        "CC-BY-4.0" => {
+            if attribution.is_some_and(|a| !a.trim().is_empty()) {
+                Ok(())
+            } else {
+                Err(VoiceError::MissingAttribution)
+            }
+        }
+        other => Err(VoiceError::DisallowedWeightLicense {
+            license: other.to_owned(),
+        }),
+    }
+}
+
+/// Verifies weight license, rejects `ORT_DYLIB_PATH`, checks `0o700` dir mode, and checks SHA-256.
+pub fn verify_voice_manifest(
+    manifest: &VoiceModelManifest,
+    cache_dir: &Path,
+    dir_mode: u32,
+    ort_dylib_env: Option<&str>,
+) -> Result<(), VoiceError> {
+    validate_weight_license(&manifest.license, manifest.attribution.as_deref())?;
+    let guard = OnnxRuntimeGuard::new();
+    guard.validate_no_env_override(ort_dylib_env)?;
+    guard.validate_cache_dir_mode(dir_mode)?;
+    guard.verify_cache_dir(cache_dir)?;
+    if manifest.artifacts.is_empty() {
+        return Err(VoiceError::InvalidInput {
+            detail: "voice manifest must pin at least one artifact".to_owned(),
+        });
+    }
+    for artifact in &manifest.artifacts {
+        let _ = guard.verify_artifact_sha256(
+            cache_dir,
+            &artifact.rel_path,
+            &artifact.expected_sha256,
+        )?;
+    }
+    Ok(())
+}
+
+/// Enforces zero cloud microphone audio uploads across every egress mode (`AirgapLocal` explicit).
+pub fn ensure_offline_audio_boundary(
+    egress: EgressTier,
+    upload_target: Option<&str>,
+) -> Result<(), VoiceError> {
+    if let Some(target) = upload_target
+        && !target.trim().is_empty()
+    {
+        return Err(VoiceError::AirgapAudioUploadBlocked {
+            detail: format!("egress={egress:?} target={target}"),
+        });
+    }
+    Ok(())
+}

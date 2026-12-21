@@ -1,0 +1,29 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Offline local developer voice dictation and TTS over `srx-onnx` (`FF-107`).
+//!
+//! Ships zero `GPL`/`espeak-ng` linkage, zero cloud audio uploads, zeroized PCM
+//! rings, half-duplex `ResourceGrant` leases, and `P-03` `ActionRisk` barriers.
+
+pub mod g2p;
+pub mod manifest;
+pub mod safety;
+pub mod speech;
+pub mod vad;
+
+pub use g2p::{G2pBackend, LoquiCompatibleG2p, MAX_G2P_INPUT_CHARS};
+pub use manifest::{
+    VoiceError, VoiceModelArtifact, VoiceModelManifest, ensure_offline_audio_boundary,
+    validate_weight_license, verify_voice_manifest,
+};
+pub use safety::{VoiceActionVerdict, VoiceTranscriptDraft, evaluate_voice_action_barrier};
+pub use speech::{
+    HalfDuplexLeaseGuard, MAX_STT_AUDIO_SAMPLES, MAX_VOICE_VOCAB_TERMS, OfflineKokoroPipeline,
+    OfflineParakeetPipeline, SttPipeline, TtsPipeline, rerank_transcript_with_vocab,
+};
+pub use vad::{
+    BARGE_IN_ONSET_FRAMES, IDLE_MIC_CLOSE_NS, MAX_PREROLL_SAMPLES, PcmPreRollRing,
+    SileroCompatibleVad, VAD_FRAME_SAMPLES, VOICE_SAMPLE_RATE_HZ, VadEngine, VoiceState,
+    VoiceVadController,
+};

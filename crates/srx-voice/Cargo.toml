@@ -1,0 +1,23 @@
+[package]
+name = "srx-voice"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Offline local developer voice dictation, zero-GPL G2P, half-duplex lease guard, and ActionRisk safety barrier over srx-onnx."
+
+[[bin]]
+name = "srx-voice"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-onnx.workspace = true
+serde = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+zeroize = { workspace = true, features = ["derive"] }

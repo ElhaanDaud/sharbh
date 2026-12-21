@@ -35,6 +35,7 @@ members = [
     "crates/srx-dream",
     "crates/srx-bots",
     "crates/srx-webview",
+    "crates/srx-voice",
 ]
 exclude = [
     "crates/srx-docgen",
