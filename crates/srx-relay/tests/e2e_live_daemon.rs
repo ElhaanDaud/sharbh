@@ -157,7 +157,19 @@ mod unix_e2e_tests {
         run_git(&["config", "user.email", "test@sharbh.dev"]);
         std::fs::write(work_dir.join("README.md"), "sharbh-e2e-base\n")
             .unwrap_or_else(|e| panic!("write README: {e}"));
-        run_git(&["add", "README.md"]);
+        let plan_tasks_dir = work_dir.join("plan").join("tasks");
+        std::fs::create_dir_all(&plan_tasks_dir).unwrap_or_else(|e| panic!("mkdir plan: {e}"));
+        std::fs::write(
+            plan_tasks_dir.join("t-alpha.md"),
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01a293eb-aab7-74c2-b52d-bb1fa1741001\"\nkey = \"t-alpha\"\nkind = \"task\"\ntitle = \"Alpha task\"\nstatus = \"done\"\npriority = \"p0\"\ndepends_on = []\nlabels = [\"e2e\"]\n```\n\n# Alpha\n",
+        )
+        .unwrap_or_else(|e| panic!("write t-alpha: {e}"));
+        std::fs::write(
+            plan_tasks_dir.join("t-beta.md"),
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01a293eb-aab7-74c2-b52d-bb1fa1741002\"\nkey = \"t-beta\"\nkind = \"task\"\ntitle = \"Beta task\"\nstatus = \"todo\"\npriority = \"p1\"\ndepends_on = [\"t-alpha\"]\nlabels = [\"e2e\"]\n```\n\n# Beta\n",
+        )
+        .unwrap_or_else(|e| panic!("write t-beta: {e}"));
+        run_git(&["add", "README.md", "plan"]);
         run_git(&["commit", "-m", "init"]);
 
         let child = Command::new(&srxd_bin)
@@ -212,6 +224,23 @@ mod unix_e2e_tests {
             "status head={s_head}"
         );
         assert!(!s_body.is_empty(), "empty status body");
+
+        // 3b. Live Mermaid plan graph with dependency edges.
+        let (pg_head, pg_body) = http_get(port, "/api/v1/plan/graph", Some(root_token)).await;
+        assert!(
+            pg_head.starts_with("HTTP/1.1 200 OK"),
+            "plan graph head={pg_head} body={pg_body}"
+        );
+        let pg_json: Value =
+            serde_json::from_str(&pg_body).unwrap_or_else(|e| panic!("pg json: {e} {pg_body}"));
+        let mermaid = pg_json["mermaid"].as_str().unwrap_or("");
+        assert!(mermaid.contains("flowchart TD"), "mermaid={mermaid}");
+        assert!(mermaid.contains("n_t_alpha"), "mermaid={mermaid}");
+        assert!(mermaid.contains("n_t_beta"), "mermaid={mermaid}");
+        assert!(
+            mermaid.contains("n_t_alpha --> n_t_beta"),
+            "mermaid={mermaid}"
+        );
 
         // 4. Worktree create, list, and card-state update.
         let (wt_head, wt_body) = http_post(

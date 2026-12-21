@@ -5,12 +5,12 @@ use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
     CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
-    CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq, SessionReadResp,
-    SessionResizeReq, SessionWriteReq, TaskListReq,
+    CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq,
+    SessionReadResp, SessionResizeReq, SessionWriteReq, TaskListReq,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane};
@@ -390,6 +390,24 @@ async fn handle_client(
         return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
     }
 
+    if req.method == "GET" && req.path == "/api/v1/plan/graph" {
+        return match daemon_rpc(config.state_dir.clone(), CMD_PLAN_GRAPH, Vec::new()).await {
+            Ok(resp_bytes) => {
+                let markdown = String::from_utf8_lossy(&resp_bytes).into_owned();
+                let mermaid = extract_mermaid_fence(&markdown);
+                let payload = serde_json::json!({
+                    "mermaid": mermaid,
+                    "markdown": markdown,
+                });
+                write_json(&mut stream, 200, "OK", &payload, origin.as_deref()).await
+            }
+            Err(err) => {
+                let payload = serde_json::json!({ "error": err.to_string() });
+                write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
+            }
+        };
+    }
+
     let (cmd, payload) = match route_rest(&req) {
         Some(pair) => pair,
         None => {
@@ -412,6 +430,25 @@ async fn handle_client(
             write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
         }
     }
+}
+
+fn extract_mermaid_fence(markdown: &str) -> String {
+    let mut in_fence = false;
+    let mut lines = Vec::new();
+    for line in markdown.lines() {
+        let trimmed = line.trim();
+        if !in_fence {
+            if trimmed.eq_ignore_ascii_case("```mermaid") {
+                in_fence = true;
+            }
+            continue;
+        }
+        if trimmed == "```" {
+            break;
+        }
+        lines.push(line);
+    }
+    lines.join("\n")
 }
 
 fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {

@@ -2280,9 +2280,10 @@ impl DaemonRuntime {
     /// Loads `plan/tasks/*.md` through root-confined `ConfinedDir` and renders Mermaid.
     pub fn render_plan_graph(&self, workspace_root: &Path) -> Result<String, DaemonError> {
         let items = load_confined_plan_items(workspace_root)?;
+        let edges = build_plan_edges(&items);
         let engine = DefaultPlanEngine;
         engine
-            .render_readme_blocks(&items, &[])
+            .render_readme_blocks(&items, &edges)
             .map_err(|e| DaemonError::Io(e.to_string()))
     }
 
