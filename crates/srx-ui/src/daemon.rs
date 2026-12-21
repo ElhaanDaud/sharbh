@@ -4,21 +4,24 @@ use crate::shell::DesktopShell;
 use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
-    ApprovalDecideReq, GateResolveReq, GateResolveResp, LiveSessionInfo, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
-    PairedDeviceRecord, PendingApprovalRecord, PlanProposalApplyRequest, PlanProposalApplyResponse,
-    PlanProposeRequest, PlanProposeResponse, ProtoVersion, RunCreateReq, RunRecord, RunUpdateReq,
-    SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
-    TaskRecord, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    ApprovalDecideReq, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
+    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq,
+    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse, ProtoVersion,
+    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq, SessionWriteReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskRecord,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_PAIR_CREATE,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
+    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
+    CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
     CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, LocalRpcClient, SocketPlane,
     rpc_kind,
 };
@@ -161,6 +164,11 @@ pub enum DesktopLiveAction {
     DispatchWork(WorkDispatchRequest),
     StartLoop(LoopStartRequest),
     SubscribeSwarmEvents(SwarmEventSubscribeRequest),
+    IndexStatus,
+    VerifyStatus,
+    VerifySelfTest,
+    RelayStatus,
+    RelayProbe,
 }
 
 impl DesktopLiveAction {
@@ -173,7 +181,12 @@ impl DesktopLiveAction {
             | Self::QueryMap(_)
             | Self::PlanGraph
             | Self::WorktreeDiff(_)
-            | Self::SubscribeSwarmEvents(_) => false,
+            | Self::SubscribeSwarmEvents(_)
+            | Self::IndexStatus
+            | Self::VerifyStatus
+            | Self::VerifySelfTest
+            | Self::RelayStatus
+            | Self::RelayProbe => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -217,6 +230,11 @@ pub enum DesktopLiveResult {
     WorkDispatched(WorkDispatchResponse),
     LoopStarted(LoopStartResponse),
     SwarmEvents(Vec<SwarmPushEvent>),
+    IndexStatus(IndexStatusResp),
+    VerifyStatus(VerifyStatusResp),
+    VerifySelfTest(VerifySelfTestResp),
+    RelayStatus(RelayStatusResp),
+    RelayProbe(RelayProbeResp),
     Ack,
 }
 
@@ -392,8 +410,8 @@ impl DesktopDaemonClient {
                 &req,
             )?)),
             DesktopLiveAction::SubscribeSwarmEvents(req) => {
-                let body = serde_json::to_vec(&req)
-                    .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+                let body =
+                    serde_json::to_vec(&req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
                 let _ack = client
                     .call_raw(rpc_kind::SWARM_EVENT_SUBSCRIBE, body)
                     .map_err(|e| SurfaceError::Platform(e.to_string()))?;
@@ -421,6 +439,26 @@ impl DesktopDaemonClient {
                 }
                 Ok(DesktopLiveResult::SwarmEvents(events))
             }
+            DesktopLiveAction::IndexStatus => Ok(DesktopLiveResult::IndexStatus(call_empty(
+                &mut client,
+                CMD_INDEX_STATUS,
+            )?)),
+            DesktopLiveAction::VerifyStatus => Ok(DesktopLiveResult::VerifyStatus(call_empty(
+                &mut client,
+                CMD_VERIFY_STATUS,
+            )?)),
+            DesktopLiveAction::VerifySelfTest => Ok(DesktopLiveResult::VerifySelfTest(call_empty(
+                &mut client,
+                CMD_VERIFY_SELF_TEST,
+            )?)),
+            DesktopLiveAction::RelayStatus => Ok(DesktopLiveResult::RelayStatus(call_empty(
+                &mut client,
+                CMD_RELAY_STATUS,
+            )?)),
+            DesktopLiveAction::RelayProbe => Ok(DesktopLiveResult::RelayProbe(call_empty(
+                &mut client,
+                CMD_RELAY_PROBE,
+            )?)),
         }
     }
 

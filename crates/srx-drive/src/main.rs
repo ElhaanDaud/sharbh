@@ -13,7 +13,7 @@ fn print_help() {
     println!("  srx-drive swatches [--cvd-safe]");
     println!("  srx-drive bench [--frames <N>]");
     println!(
-        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all] [--json]"
+        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|ver-surf-65|all] [--json]"
     );
     println!(
         "  srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
@@ -635,13 +635,99 @@ fn run() -> Result<(), String> {
                         Err("workload ver-surf-32 failed".to_owned())
                     }
                 }
+                "ver-surf-37" => {
+                    let r = runner.run_ver_surf_37().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-37: cycle={} shift_tab={} url_untrusted={} cards={} passed={}",
+                            r.cycle_order_safe,
+                            r.shift_tab_bound_all_modes,
+                            r.untrusted_url_mention_distinct,
+                            r.thread_card_kinds_count,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-37 failed".to_owned())
+                    }
+                }
+                "ver-surf-38" => {
+                    let r = runner.run_ver_surf_38().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-38: word={} line={} hunk={} stale_cancel={} rollback={} corrupt_rej={} passed={}",
+                            r.word_accept_ok,
+                            r.line_accept_ok,
+                            r.hunk_accept_ok,
+                            r.stale_rev_cancelled,
+                            r.checkpoint_rollback_ok,
+                            r.corrupt_checkpoint_rejected,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-38 failed".to_owned())
+                    }
+                }
+                "ver-surf-39" => {
+                    let r = runner.run_ver_surf_39().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-39: buckets={} nav_bf={} nav_trunc={} nav_cap={} cas_rej={} passed={}",
+                            r.walkthrough_buckets_ok,
+                            r.nav_back_forward_ok,
+                            r.nav_branch_truncate_ok,
+                            r.nav_bounded_cap_ok,
+                            r.cas_stale_rev_rejected,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-39 failed".to_owned())
+                    }
+                }
+                "ver-surf-65" => {
+                    let r = runner.run_ver_surf_65().map_err(|e| e.to_string())?;
+                    if json {
+                        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+                    } else {
+                        println!(
+                            "srx-drive ver-surf-65: mdm_lock={} fallback={} alias={} cvd_preset={} capsules={} bytes={} budget={} passed={}",
+                            r.mdm_lock_wins,
+                            r.unknown_slug_fallback_ok,
+                            r.deprecated_alias_flagged,
+                            r.cvd_preset_enabled,
+                            r.safety_capsules_count,
+                            r.static_table_bytes,
+                            r.static_budget_ok,
+                            r.passed
+                        );
+                    }
+                    if r.passed {
+                        Ok(())
+                    } else {
+                        Err("workload ver-surf-65 failed".to_owned())
+                    }
+                }
                 "all" => {
                     let r = runner.run_workloads_all().map_err(|e| e.to_string())?;
                     if json {
                         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
                     } else {
                         println!(
-                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_07={} ver_surf_19={} ver_surf_20={} ver_surf_21={} ver_surf_22={} ver_surf_23={} ver_surf_27={} ver_surf_28={} ver_surf_29={} ver_surf_30={} ver_surf_31={} ver_surf_32={} ver_surf_33={} ver_surf_34={} ver_surf_36={} ver_surf_44={} ver_surf_49={} ver_surf_55={} ver_surf_58={} ver_surf_60={} ver_surf_62={} all_passed={}",
+                            "srx-drive workloads: w1={} w2={} w3={} w4={} ver_surf_07={} ver_surf_19={} ver_surf_20={} ver_surf_21={} ver_surf_22={} ver_surf_23={} ver_surf_27={} ver_surf_28={} ver_surf_29={} ver_surf_30={} ver_surf_31={} ver_surf_32={} ver_surf_33={} ver_surf_34={} ver_surf_36={} ver_surf_37={} ver_surf_38={} ver_surf_39={} ver_surf_44={} ver_surf_49={} ver_surf_55={} ver_surf_58={} ver_surf_60={} ver_surf_62={} ver_surf_65={} all_passed={}",
                             r.w1.passed,
                             r.w2.passed,
                             r.w3.passed,
@@ -661,12 +747,16 @@ fn run() -> Result<(), String> {
                             r.ver_surf_33.passed,
                             r.ver_surf_34.passed,
                             r.ver_surf_36.passed,
+                            r.ver_surf_37.passed,
+                            r.ver_surf_38.passed,
+                            r.ver_surf_39.passed,
                             r.ver_surf_44.passed,
                             r.ver_surf_49.passed,
                             r.ver_surf_55.passed,
                             r.ver_surf_58.passed,
                             r.ver_surf_60.passed,
                             r.ver_surf_62.passed,
+                            r.ver_surf_65.passed,
                             r.all_passed
                         );
                     }
@@ -677,7 +767,7 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-07|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-44|ver-surf-49|ver-surf-55|ver-surf-58|ver-surf-60|ver-surf-62|ver-surf-65|all)"
                 )),
             }
         }

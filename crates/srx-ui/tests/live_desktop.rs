@@ -3,17 +3,20 @@ mod unix_desktop_tests {
     use srx_icons::theme::ThemeId;
     use srx_kit::SurfaceError;
     use srx_proto::{
-        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-        CMD_PING, CMD_PLAN_GRAPH, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+        ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_INDEX_STATUS,
+        CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
+        CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
         CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-        CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-        CMD_WORKTREE_UPDATE_CARD, ContentDigest, FrameFlags, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
+        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, ContentDigest,
+        EgressTier, FrameFlags, IndexStatusResp, KIND_CLIENT_HELLO, KIND_SERVER_HELLO,
         LiveSessionInfo, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq,
         PairedDeviceRecord, PendingApprovalRecord, PlanItemId, PlanKind, PlanOp,
         PlanProposalApplyResponse, PlanProposalBatch, PlanProposalEntry, PlanProposeRequest,
-        PlanProposeResponse, ProtoVersion, RpcEnvelope, RunCreateReq, RunRecord, RunUpdateReq,
-        ServerHello, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-        SessionWriteReq, SocketPlane, StreamSeqTracker, WorktreeCardState, WorktreeCardUpdateReq,
+        PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RpcEnvelope,
+        RunCreateReq, RunRecord, RunUpdateReq, ServerHello, SessionKillReq, SessionReadReq,
+        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, StreamSeqTracker,
+        VerifySelfTestResp, VerifyStatusResp, WorktreeCardState, WorktreeCardUpdateReq,
         WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
         read_wire_frame, rpc_kind, write_wire_frame,
     };
@@ -408,6 +411,43 @@ flowchart TD
                                 };
                                 serde_json::to_vec(&ap).unwrap_or_default()
                             }
+                            CMD_INDEX_STATUS => serde_json::to_vec(&IndexStatusResp {
+                                worker_found: true,
+                                db_present: true,
+                                chunks: 128,
+                                vecs: 64,
+                                status_line: "index ready".to_owned(),
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_STATUS => serde_json::to_vec(&VerifyStatusResp {
+                                worker_found: true,
+                                worker_version: Some("0.0.1".to_owned()),
+                                cache_db_present: true,
+                                advisory_db_present: true,
+                            })
+                            .unwrap_or_default(),
+                            CMD_VERIFY_SELF_TEST => serde_json::to_vec(&VerifySelfTestResp {
+                                ok: true,
+                                worker_found: true,
+                                summary: "verify self-test ok".to_owned(),
+                                elapsed_ms: 12,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_STATUS => serde_json::to_vec(&RelayStatusResp {
+                                worker_found: true,
+                                worker_version: Some("0.0.1".to_owned()),
+                                egress_tier: EgressTier::AirgapLocal,
+                                relay_allowed: false,
+                                paired_devices: 1,
+                            })
+                            .unwrap_or_default(),
+                            CMD_RELAY_PROBE => serde_json::to_vec(&RelayProbeResp {
+                                ok: true,
+                                worker_found: true,
+                                egress_tier: EgressTier::AirgapLocal,
+                                summary: "airgap local only".to_owned(),
+                            })
+                            .unwrap_or_default(),
                             CMD_PAIR_CREATE => {
                                 let req: PairCreateReq = serde_json::from_slice(&env.body_bytes)
                                     .unwrap_or(PairCreateReq {
@@ -1344,6 +1384,48 @@ flowchart TD
 
         let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
         assert_eq!(kiosk.load_plan_graph(), Ok(3));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_polls_worker_diagnostics_and_probes_over_live_ipc() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gwd");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Report);
+
+        assert!(view.refresh_worker_diagnostics().is_ok());
+        assert_eq!(view.last_index_status.as_ref().map(|r| r.chunks), Some(128));
+        assert_eq!(
+            view.last_verify_status
+                .as_ref()
+                .map(|r| r.advisory_db_present),
+            Some(true)
+        );
+        assert_eq!(
+            view.last_relay_status.as_ref().map(|r| r.paired_devices),
+            Some(1)
+        );
+
+        let st = view
+            .run_verify_self_test()
+            .unwrap_or_else(|e| panic!("verify self-test: {e}"));
+        assert!(st.ok);
+        let probe = view
+            .run_relay_probe()
+            .unwrap_or_else(|e| panic!("relay probe: {e}"));
+        assert!(probe.ok);
+        assert_eq!(probe.egress_tier, EgressTier::AirgapLocal);
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert!(kiosk.refresh_worker_diagnostics().is_ok());
+        assert!(kiosk.run_verify_self_test().is_ok());
+        assert!(kiosk.run_relay_probe().is_ok());
 
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -4,27 +4,33 @@ use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images};
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
 use srx_editor::{
-    BufferRev, ByteOffset, CharOffset, DefaultModalEngine, FenwickHeightIndex, HeightIndex,
-    ImePreedit, KeymapMode, ModalEngine, RopeBuffer, TextBuffer, TextEdit, TokenQuality, TokenSpan,
-    TokenStore, VimSubMode, score_fuzzy,
+    BufferError, BufferRev, ByteOffset, CharOffset, DefaultModalEngine, FenwickHeightIndex,
+    GhostPredictionState, HeightIndex, ImePreedit, KeymapMode, ModalEngine, PartialAcceptKind,
+    RopeBuffer, TextBuffer, TextEdit, TokenQuality, TokenSpan, TokenStore, VimSubMode,
+    accept_prediction_partial, score_fuzzy,
 };
-use srx_icons::theme::{ThemeId, spec_for};
+use srx_icons::theme::{
+    ResolveInput, SAFETY_CAPSULES, STATIC_TABLE_BYTES, ThemeId, ThemeResolver, ThemeSource,
+    spec_for,
+};
 use srx_icons::{
     ColorToken, DefaultIconRegistry, IconRegistry, Rgb, ThemeVariant, contrast_ratio,
     meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
 };
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ContextAuditSnapshot, ContextSegment,
-    ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController,
-    DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_WIDGET_FRAME_BYTES,
-    MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppHost, McpAppManifest, McpAppUri,
-    MermaidThemeTokens, NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier, PaneId,
-    PaneKind, PartRegion, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
-    ResourceMetricKind, ResourceSparkline, ReviewHunkEntry, StreamLayoutBudget, SurfaceError,
-    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView,
-    UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS,
-    WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect,
-    resolve_tab, sanitize_mermaid_block,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ComposerCycleMode, ContextAuditSnapshot,
+    ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost,
+    DiffReviewController, DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver,
+    MAX_NAV_HISTORY_ENTRIES, MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC,
+    MIN_MERMAID_CONTRAST_PCT, McpAppHost, McpAppManifest, McpAppUri, MentionKind,
+    MermaidThemeTokens, NavHistory, NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier,
+    PaneId, PaneKind, PartRegion, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
+    ResourceMetricKind, ResourceSparkline, ReviewFindingCard, ReviewHunkEntry,
+    ReviewWalkthroughModel, StreamLayoutBudget, SurfaceError, TabArbitrationPolicy, TabOwner,
+    ThreadCardKind, ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore,
+    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
+    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect, resolve_tab,
+    sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
@@ -329,7 +335,53 @@ pub struct VerSurf31Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
+/// Result of `VER-SURF-37` (safe composer cycle, `Shift+Tab`, untrusted `@url`, and thread card kinds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf37Report {
+    pub cycle_order_safe: bool,
+    pub shift_tab_bound_all_modes: bool,
+    pub untrusted_url_mention_distinct: bool,
+    pub thread_card_kinds_count: usize,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-38` (`Zeta2` partial accept, stale `BufferRev` cancel, and BLAKE3 checkpoint rollback).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf38Report {
+    pub word_accept_ok: bool,
+    pub line_accept_ok: bool,
+    pub hunk_accept_ok: bool,
+    pub stale_rev_cancelled: bool,
+    pub checkpoint_rollback_ok: bool,
+    pub corrupt_checkpoint_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-39` (walkthrough buckets, bounded `NavHistory`, and `BufferRev` CAS check).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf39Report {
+    pub walkthrough_buckets_ok: bool,
+    pub nav_back_forward_ok: bool,
+    pub nav_branch_truncate_ok: bool,
+    pub nav_bounded_cap_ok: bool,
+    pub cas_stale_rev_rejected: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-65` (`ThemeResolver` MDM lock, fallback, deprecated alias, CVD preset, and static table budget).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf65Report {
+    pub mdm_lock_wins: bool,
+    pub unknown_slug_fallback_ok: bool,
+    pub deprecated_alias_flagged: bool,
+    pub cvd_preset_enabled: bool,
+    pub safety_capsules_count: usize,
+    pub static_table_bytes: usize,
+    pub static_budget_ok: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `44`, `49`, `55`, `58`, `60`, `62`, `65`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -351,6 +403,9 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_33: VerSurf33Report,
     pub ver_surf_34: VerSurf34Report,
     pub ver_surf_36: VerSurf36Report,
+    pub ver_surf_37: VerSurf37Report,
+    pub ver_surf_38: VerSurf38Report,
+    pub ver_surf_39: VerSurf39Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
     #[serde(default)]
@@ -358,6 +413,7 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_58: VerSurf58Report,
     pub ver_surf_60: VerSurf60Report,
     pub ver_surf_62: VerSurf62Report,
+    pub ver_surf_65: VerSurf65Report,
     pub all_passed: bool,
 }
 
@@ -2045,7 +2101,250 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `44`, `49`, `55`, `58`, `60`, `62`).
+    /// Runs `VER-SURF-37`: safe composer cycling, `Shift+Tab` binding, untrusted `@url`, and thread card discriminators.
+    pub fn run_ver_surf_37(&self) -> Result<VerSurf37Report, DriveError> {
+        let m0 = ComposerCycleMode::Manual;
+        let m1 = m0.next();
+        let m2 = m1.next();
+        let m3 = m2.next();
+        let cycle_order_safe = m1 == ComposerCycleMode::PairXp
+            && m2 == ComposerCycleMode::PlanOnly
+            && m3 == ComposerCycleMode::Manual;
+
+        let resolver = KeybindingResolver::with_defaults();
+        let flags = BTreeSet::new();
+        let shift_tab_bound_all_modes = [KeymapMode::Cua, KeymapMode::Vim, KeymapMode::Helix]
+            .into_iter()
+            .all(|mode| {
+                resolver.resolve("Shift+Tab", mode, &flags) == Some("composer.cycle_safe_mode")
+            });
+
+        let untrusted_url_mention_distinct = MentionKind::UrlUntrusted != MentionKind::File
+            && MentionKind::UrlUntrusted != MentionKind::Rule;
+        let cards = [
+            ThreadCardKind::Prompt,
+            ThreadCardKind::ToolCall,
+            ThreadCardKind::CommandBlock,
+            ThreadCardKind::DiffSummary,
+            ThreadCardKind::Approval,
+            ThreadCardKind::Handoff,
+        ];
+        let thread_card_kinds_count = cards.len();
+        let passed = cycle_order_safe
+            && shift_tab_bound_all_modes
+            && untrusted_url_mention_distinct
+            && thread_card_kinds_count == 6;
+        Ok(VerSurf37Report {
+            cycle_order_safe,
+            shift_tab_bound_all_modes,
+            untrusted_url_mention_distinct,
+            thread_card_kinds_count,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-38`: `Zeta2` partial accept, stale `BufferRev` cancellation, and BLAKE3 checkpoint rollback.
+    pub fn run_ver_surf_38(&self) -> Result<VerSurf38Report, DriveError> {
+        let pred = GhostPredictionState {
+            target_line: 0,
+            suggestion: "let alpha = 1;\nlet beta = 2;\n".to_owned(),
+            buffer_rev: BufferRev(7),
+        };
+        let word_accept_ok = matches!(
+            accept_prediction_partial(&pred, BufferRev(7), PartialAcceptKind::Word),
+            Some((tok, Some(_))) if tok == "let"
+        );
+        let line_accept_ok = matches!(
+            accept_prediction_partial(&pred, BufferRev(7), PartialAcceptKind::Line),
+            Some((line, Some(rest))) if line == "let alpha = 1;\n" && rest.target_line == 1
+        );
+        let hunk_accept_ok = matches!(
+            accept_prediction_partial(&pred, BufferRev(7), PartialAcceptKind::Hunk),
+            Some((full, None)) if full == pred.suggestion
+        );
+        let stale_rev_cancelled =
+            accept_prediction_partial(&pred, BufferRev(8), PartialAcceptKind::Word).is_none();
+
+        let mut buf = RopeBuffer::from_str("original\n");
+        let mut cp = buf
+            .checkpoint()
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let rev0 = buf.rev();
+        let _rev1 = buf
+            .apply_batch(
+                rev0,
+                &[TextEdit {
+                    range: ByteOffset(0)..ByteOffset(8),
+                    replacement: "changed".to_owned(),
+                }],
+            )
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let _rev2 = buf
+            .restore_checkpoint(&cp)
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let restored = buf
+            .slice_utf8(ByteOffset(0)..buf.len_bytes())
+            .map_err(|e| DriveError::Surface(e.to_string()))?;
+        let checkpoint_rollback_ok = restored == "original\n";
+
+        cp.content_digest[0] ^= 0xFF;
+        let corrupt_checkpoint_rejected = matches!(
+            buf.restore_checkpoint(&cp),
+            Err(BufferError::CorruptCheckpoint)
+        );
+
+        let passed = word_accept_ok
+            && line_accept_ok
+            && hunk_accept_ok
+            && stale_rev_cancelled
+            && checkpoint_rollback_ok
+            && corrupt_checkpoint_rejected;
+        Ok(VerSurf38Report {
+            word_accept_ok,
+            line_accept_ok,
+            hunk_accept_ok,
+            stale_rev_cancelled,
+            checkpoint_rollback_ok,
+            corrupt_checkpoint_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-39`: walkthrough Bucket D/N stops, bounded `NavHistory`, and `BufferRev` CAS check.
+    pub fn run_ver_surf_39(&self) -> Result<VerSurf39Report, DriveError> {
+        let model = ReviewWalkthroughModel {
+            stops: vec![
+                ReviewFindingCard {
+                    finding_id: [1u8; 16],
+                    path: "src/a.rs".to_owned(),
+                    line: 10,
+                    summary: "lint finding".to_owned(),
+                    deterministic: true,
+                },
+                ReviewFindingCard {
+                    finding_id: [2u8; 16],
+                    path: "src/b.rs".to_owned(),
+                    line: 20,
+                    summary: "semantic note".to_owned(),
+                    deterministic: false,
+                },
+            ],
+            active_stop: 0,
+            narration_only: false,
+        };
+        let det_count = model.stops.iter().filter(|s| s.deterministic).count();
+        let nondet_count = model.stops.iter().filter(|s| !s.deterministic).count();
+        let walkthrough_buckets_ok = det_count == 1 && nondet_count == 1 && !model.narration_only;
+
+        let mut nav = NavHistory::default();
+        nav.push("a");
+        nav.push("b");
+        nav.push("c");
+        let nav_back_forward_ok = nav.back() == Some("b")
+            && nav.back() == Some("a")
+            && nav.back().is_none()
+            && nav.forward() == Some("b");
+
+        nav.push("d");
+        let nav_branch_truncate_ok = nav.forward().is_none()
+            && nav.entries == vec!["a".to_owned(), "b".to_owned(), "d".to_owned()];
+
+        for idx in 0..(MAX_NAV_HISTORY_ENTRIES + 32) {
+            nav.push(format!("loc-{idx}"));
+        }
+        let nav_bounded_cap_ok = nav.entries.len() == MAX_NAV_HISTORY_ENTRIES;
+
+        let mut buf = RopeBuffer::from_str("abc\n");
+        let cas_stale_rev_rejected = matches!(
+            buf.apply_batch(BufferRev(999), &[]),
+            Err(BufferError::RevisionMismatch { .. })
+        );
+
+        let passed = walkthrough_buckets_ok
+            && nav_back_forward_ok
+            && nav_branch_truncate_ok
+            && nav_bounded_cap_ok
+            && cas_stale_rev_rejected;
+        Ok(VerSurf39Report {
+            walkthrough_buckets_ok,
+            nav_back_forward_ok,
+            nav_branch_truncate_ok,
+            nav_bounded_cap_ok,
+            cas_stale_rev_rejected,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-65`: `ThemeResolver` MDM lock precedence, fallback reason, deprecated alias flag, CVD preset, and static footprint budget.
+    pub fn run_ver_surf_65(&self) -> Result<VerSurf65Report, DriveError> {
+        let base = ResolveInput {
+            org_mdm_locked: None,
+            org_mdm_locked_cvd_safe: None,
+            org_mdm_locked_auto_hc: None,
+            os_high_contrast: false,
+            auto_hc: false,
+            cli_theme: None,
+            env_srx_theme: None,
+            user_global: None,
+            org_mdm_default: None,
+            os_prefers_dark: Some(true),
+            explicit_cvd_safe: None,
+        };
+
+        let locked = ThemeResolver::resolve(ResolveInput {
+            org_mdm_locked: Some("shunya-dark"),
+            cli_theme: Some("sharbh-light"),
+            ..base
+        });
+        let mdm_lock_wins =
+            locked.selection.id == ThemeId::ShunyaDark && locked.source == ThemeSource::OrgMdm;
+
+        let fallback = ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some("nonexistent-slug"),
+            os_prefers_dark: Some(false),
+            ..base
+        });
+        let unknown_slug_fallback_ok =
+            fallback.selection.id == ThemeId::SharbhLight && fallback.fallback_reason.is_some();
+
+        let alias = ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some("bhairav"),
+            os_prefers_dark: Some(true),
+            ..base
+        });
+        let deprecated_alias_flagged =
+            alias.selection.id == ThemeId::ShulniDark && alias.deprecated_alias;
+
+        let cvd = ThemeResolver::resolve(ResolveInput {
+            cli_theme: Some("cvd-safe"),
+            os_prefers_dark: Some(true),
+            ..base
+        });
+        let cvd_preset_enabled = cvd.selection.cvd_safe;
+
+        let safety_capsules_count = SAFETY_CAPSULES.len();
+        let static_table_bytes = STATIC_TABLE_BYTES;
+        let static_budget_ok = static_table_bytes < 20_480;
+
+        let passed = mdm_lock_wins
+            && unknown_slug_fallback_ok
+            && deprecated_alias_flagged
+            && cvd_preset_enabled
+            && safety_capsules_count == 4
+            && static_budget_ok;
+        Ok(VerSurf65Report {
+            mdm_lock_wins,
+            unknown_slug_fallback_ok,
+            deprecated_alias_flagged,
+            cvd_preset_enabled,
+            safety_capsules_count,
+            static_table_bytes,
+            static_budget_ok,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `44`, `49`, `55`, `58`, `60`, `62`, `65`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -2066,12 +2365,16 @@ impl DriveRunner {
         let ver_surf_33 = self.run_ver_surf_33()?;
         let ver_surf_34 = self.run_ver_surf_34()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
+        let ver_surf_37 = self.run_ver_surf_37()?;
+        let ver_surf_38 = self.run_ver_surf_38()?;
+        let ver_surf_39 = self.run_ver_surf_39()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
         let ver_surf_62 = self.run_ver_surf_62()?;
+        let ver_surf_65 = self.run_ver_surf_65()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
@@ -2091,12 +2394,16 @@ impl DriveRunner {
             && ver_surf_33.passed
             && ver_surf_34.passed
             && ver_surf_36.passed
+            && ver_surf_37.passed
+            && ver_surf_38.passed
+            && ver_surf_39.passed
             && ver_surf_44.passed
             && ver_surf_49.passed
             && ver_surf_55.passed
             && ver_surf_58.passed
             && ver_surf_60.passed
-            && ver_surf_62.passed;
+            && ver_surf_62.passed
+            && ver_surf_65.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
@@ -2117,12 +2424,16 @@ impl DriveRunner {
             ver_surf_33,
             ver_surf_34,
             ver_surf_36,
+            ver_surf_37,
+            ver_surf_38,
+            ver_surf_39,
             ver_surf_44,
             ver_surf_49,
             ver_surf_55,
             ver_surf_58,
             ver_surf_60,
             ver_surf_62,
+            ver_surf_65,
             all_passed,
         })
     }

@@ -322,6 +322,31 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_32.major_mismatch_rejected);
     assert!(suite.ver_surf_32.shm_rebind_ok);
     assert!(suite.ver_surf_32.torn_seqlock_rejected);
+    assert!(suite.ver_surf_37.passed);
+    assert!(suite.ver_surf_37.cycle_order_safe);
+    assert!(suite.ver_surf_37.shift_tab_bound_all_modes);
+    assert!(suite.ver_surf_37.untrusted_url_mention_distinct);
+    assert_eq!(suite.ver_surf_37.thread_card_kinds_count, 6);
+    assert!(suite.ver_surf_38.passed);
+    assert!(suite.ver_surf_38.word_accept_ok);
+    assert!(suite.ver_surf_38.line_accept_ok);
+    assert!(suite.ver_surf_38.hunk_accept_ok);
+    assert!(suite.ver_surf_38.stale_rev_cancelled);
+    assert!(suite.ver_surf_38.checkpoint_rollback_ok);
+    assert!(suite.ver_surf_38.corrupt_checkpoint_rejected);
+    assert!(suite.ver_surf_39.passed);
+    assert!(suite.ver_surf_39.walkthrough_buckets_ok);
+    assert!(suite.ver_surf_39.nav_back_forward_ok);
+    assert!(suite.ver_surf_39.nav_branch_truncate_ok);
+    assert!(suite.ver_surf_39.nav_bounded_cap_ok);
+    assert!(suite.ver_surf_39.cas_stale_rev_rejected);
+    assert!(suite.ver_surf_65.passed);
+    assert!(suite.ver_surf_65.mdm_lock_wins);
+    assert!(suite.ver_surf_65.unknown_slug_fallback_ok);
+    assert!(suite.ver_surf_65.deprecated_alias_flagged);
+    assert!(suite.ver_surf_65.cvd_preset_enabled);
+    assert_eq!(suite.ver_surf_65.safety_capsules_count, 4);
+    assert!(suite.ver_surf_65.static_budget_ok);
     assert!(suite.all_passed);
 }
 

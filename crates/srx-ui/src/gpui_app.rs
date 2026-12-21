@@ -22,13 +22,14 @@ use srx_kit::{
     parse_swarm_slash_command,
 };
 use srx_proto::{
-    ApprovalDecideReq, ChangeId, LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest,
-    MapRpcResponse, PairCreateReq, PairRevokeReq, PlanProposalApplyResponse, PlanProposeRequest,
-    ProtoVersion, ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq,
-    RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq,
-    SurfaceKind, WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
-    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeRemoveReq,
+    ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
+    LoopStartResponse, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
+    PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp,
+    ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord,
+    RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
+    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -317,6 +318,11 @@ pub struct SharbhDesktopView {
     pub plan_mermaid: Option<String>,
     pub plan_layout: Option<PlanDagLayout>,
     pub plan_direction_lr: bool,
+    pub last_index_status: Option<IndexStatusResp>,
+    pub last_verify_status: Option<VerifyStatusResp>,
+    pub last_verify_self_test: Option<VerifySelfTestResp>,
+    pub last_relay_status: Option<RelayStatusResp>,
+    pub last_relay_probe: Option<RelayProbeResp>,
     pub active_report_draft: Option<ReportDraft>,
     pub active_report_validation: Option<ReportValidationResult>,
     pub workspace: WorkspaceWorkbenchState,
@@ -408,6 +414,11 @@ impl SharbhDesktopView {
             plan_mermaid: None,
             plan_layout: None,
             plan_direction_lr: false,
+            last_index_status: None,
+            last_verify_status: None,
+            last_verify_self_test: None,
+            last_relay_status: None,
+            last_relay_probe: None,
             active_report_draft: None,
             active_report_validation: None,
             workspace,
@@ -1413,6 +1424,93 @@ impl SharbhDesktopView {
             report.bytes_written, report.pruned_files
         );
         Ok(report)
+    }
+
+    /// Queries read-only status from `srx-index`, `srx-verify`, and `srx-relay` via `srxd`.
+    pub fn refresh_worker_diagnostics(&mut self) -> Result<(), SurfaceError> {
+        let index = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::IndexStatus)?
+        {
+            DesktopLiveResult::IndexStatus(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        let verify = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::VerifyStatus)?
+        {
+            DesktopLiveResult::VerifyStatus(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        let relay = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::RelayStatus)?
+        {
+            DesktopLiveResult::RelayStatus(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        self.status_message = format!(
+            "Workers: index={} chunks, verify_found={}, relay_paired={}.",
+            index.chunks, verify.worker_found, relay.paired_devices
+        );
+        self.last_index_status = Some(index);
+        self.last_verify_status = Some(verify);
+        self.last_relay_status = Some(relay);
+        Ok(())
+    }
+
+    /// Runs the read-only `srx-verify` self-test RPC via `srxd`.
+    pub fn run_verify_self_test(&mut self) -> Result<VerifySelfTestResp, SurfaceError> {
+        let resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::VerifySelfTest)?
+        {
+            DesktopLiveResult::VerifySelfTest(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        self.status_message = format!(
+            "Verify self-test: ok={} ({} ms) {}",
+            resp.ok, resp.elapsed_ms, resp.summary
+        );
+        self.last_verify_self_test = Some(resp.clone());
+        Ok(resp)
+    }
+
+    /// Runs the read-only `srx-relay` probe RPC via `srxd`.
+    pub fn run_relay_probe(&mut self) -> Result<RelayProbeResp, SurfaceError> {
+        let resp = match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::RelayProbe)?
+        {
+            DesktopLiveResult::RelayProbe(resp) => resp,
+            _ => {
+                return Err(SurfaceError::Platform(
+                    "unexpected daemon response".to_owned(),
+                ));
+            }
+        };
+        self.status_message = format!(
+            "Relay probe: ok={} tier={:?} {}",
+            resp.ok, resp.egress_tier, resp.summary
+        );
+        self.last_relay_probe = Some(resp.clone());
+        Ok(resp)
     }
 
     /// Rescans the bound workspace directory and updates the status footer.
@@ -4532,6 +4630,151 @@ impl SharbhDesktopView {
                 .child("No active report draft. Click Draft Diagnostic Report to preview scrubbed metadata."),
         };
 
+        let worker_controls = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(
+                div()
+                    .id("btn-worker-diag")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.refresh_worker_diagnostics();
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Refresh Workers"),
+            )
+            .child(
+                div()
+                    .id("btn-verify-self-test")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.run_verify_self_test().map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Verify Self-Test"),
+            )
+            .child(
+                div()
+                    .id("btn-relay-probe")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.run_relay_probe().map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Probe Relay"),
+            );
+
+        let mut workers_panel = div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_3()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+        let any_worker = self.last_index_status.is_some()
+            || self.last_verify_status.is_some()
+            || self.last_verify_self_test.is_some()
+            || self.last_relay_status.is_some()
+            || self.last_relay_probe.is_some();
+        if !any_worker {
+            workers_panel = workers_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No worker diagnostics loaded yet. Click Refresh Workers."),
+            );
+        } else {
+            if let Some(idx) = &self.last_index_status {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "srx-index: found={} db={} chunks={} vecs={} ({})",
+                            idx.worker_found, idx.db_present, idx.chunks, idx.vecs, idx.status_line
+                        )),
+                );
+            }
+            if let Some(ver) = &self.last_verify_status {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "srx-verify: found={} cache_db={} advisory_db={}",
+                            ver.worker_found, ver.cache_db_present, ver.advisory_db_present
+                        )),
+                );
+            }
+            if let Some(st) = &self.last_verify_self_test {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "verify self-test: ok={} ({} ms) {}",
+                            st.ok, st.elapsed_ms, st.summary
+                        )),
+                );
+            }
+            if let Some(rel) = &self.last_relay_status {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "srx-relay: found={} tier={:?} allowed={} paired={}",
+                            rel.worker_found,
+                            rel.egress_tier,
+                            rel.relay_allowed,
+                            rel.paired_devices
+                        )),
+                );
+            }
+            if let Some(probe) = &self.last_relay_probe {
+                workers_panel = workers_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "relay probe: ok={} tier={:?} {}",
+                            probe.ok, probe.egress_tier, probe.summary
+                        )),
+                );
+            }
+        }
+
         div()
             .flex()
             .flex_col()
@@ -4539,6 +4782,8 @@ impl SharbhDesktopView {
             .gap_3()
             .child(controls)
             .child(preview)
+            .child(worker_controls)
+            .child(workers_panel)
     }
 
     fn render_footer(&self) -> impl IntoElement {
