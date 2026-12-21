@@ -408,9 +408,11 @@ struct RoadmapScreen: View {
                 if !store.swarmEvents.isEmpty {
                     Section("Live Swarm Events (\(store.swarmEvents.count))") {
                         ForEach(Array(store.swarmEvents.suffix(6).enumerated()), id: \.offset) { _, event in
-                            Text(event.isPlanEvent ? "[plan] \(event.kind)" : event.kind)
+                            let label = event.isPlanEvent ? "[plan] \(event.kind)" : event.kind
+                            let foreground: Color = event.isPlanEvent ? Color(srxHex: palette.primaryHex) : Color.secondary
+                            Text(label)
                                 .font(.system(.caption, design: .monospaced))
-                                .foregroundStyle(event.isPlanEvent ? Color(srxHex: palette.primaryHex) : Color.secondary)
+                                .foregroundStyle(foreground)
                         }
                     }
                 }
