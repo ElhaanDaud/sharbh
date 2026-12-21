@@ -10,7 +10,7 @@ use crate::learn::{
     render_home_micro_playground, render_learn_hub, render_persona_track, render_play_hub,
 };
 use crate::markdown::{html_escape, render_markdown_doc};
-use crate::theme::icon;
+use crate::theme::{THEME_FAMILIES, icon};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -377,43 +377,55 @@ fn page_shell(
     let short_sha: String = git_sha.chars().take(7).collect();
     let canonical = resolver.canonical(route);
 
-    let theme_radios = "\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
+    let mut theme_radios = String::from(
+        "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-parchment\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-twilight\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-oled\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-hc-dark\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-hc-light\">\
-<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\
-<input class=\"theme-radio\" type=\"checkbox\" id=\"no-aura\">\n";
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">",
+    );
+    for (idx, &(radio_id, _, _, _, _, _)) in THEME_FAMILIES.iter().enumerate() {
+        let chk = if idx == 0 { " checked" } else { "" };
+        theme_radios.push_str(&format!(
+            "<input class=\"theme-radio\" type=\"radio\" name=\"srx-family\" id=\"{radio_id}\"{chk}>"
+        ));
+    }
+    theme_radios.push_str(
+        "<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\
+<input class=\"theme-radio\" type=\"checkbox\" id=\"no-aura\">\n",
+    );
 
     let mut embers = String::new();
     for _ in 0..14 {
         embers.push_str("<span class=\"ember\" aria-hidden=\"true\"></span>");
     }
 
+    let mut fam_opts = String::new();
+    for &(radio_id, slug, name, subtitle, _, _) in THEME_FAMILIES {
+        fam_opts.push_str(&format!(
+            "<label class=\"theme-opt\" for=\"{radio_id}\" title=\"{subtitle}\"><span class=\"theme-dot theme-dot--{slug}\"></span><span>{name}</span></label>"
+        ));
+    }
     let theme_drawer = format!(
         "<div id=\"theme-drawer\" class=\"theme-drawer\" popover=\"auto\">\
 <div class=\"pop-head\"><strong>{} Theme Studio</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"theme-drawer\" popovertargetaction=\"hide\">Esc</button></div>\
-<label class=\"theme-opt\" for=\"theme-auto\"><span class=\"theme-dot theme-dot--auto\"></span>Auto (System)</label>\
-<label class=\"theme-opt\" for=\"theme-obsidian\"><span class=\"theme-dot theme-dot--obsidian\"></span>Black Titanium</label>\
-<label class=\"theme-opt\" for=\"theme-light\"><span class=\"theme-dot theme-dot--light\"></span>Alabaster Light</label>\
-<label class=\"theme-opt\" for=\"theme-parchment\"><span class=\"theme-dot theme-dot--parchment\"></span>Parchment</label>\
-<label class=\"theme-opt\" for=\"theme-twilight\"><span class=\"theme-dot theme-dot--twilight\"></span>Twilight</label>\
-<label class=\"theme-opt\" for=\"theme-oled\"><span class=\"theme-dot theme-dot--oled\"></span>OLED Black</label>\
-<label class=\"theme-opt\" for=\"theme-hc-dark\"><span class=\"theme-dot theme-dot--hc-dark\"></span>HC Dark</label>\
-<label class=\"theme-opt\" for=\"theme-hc-light\"><span class=\"theme-dot theme-dot--hc-light\"></span>HC Light</label>\
+<div class=\"theme-mode-row\">\
+<label class=\"theme-opt\" for=\"theme-light\">{} Day</label>\
+<label class=\"theme-opt\" for=\"theme-auto\">{} Auto</label>\
+<label class=\"theme-opt\" for=\"theme-obsidian\">{} Night</label>\
+</div>\
+<div class=\"theme-section-lbl\">10 Trinity Families + HC</div>\
+<div class=\"theme-fam-grid\">{fam_opts}</div>\
 <div class=\"theme-divider\">\
 <label class=\"theme-opt\" for=\"cvd-safe\">{} CVD-Safe Overlay</label>\
 <label class=\"theme-opt\" for=\"no-aura\">{} Pause Ambient Embers</label>\
 </div>\
-<p class=\"muted\">Follows system by default · 0 B JS</p>\
+<p class=\"muted\">11 families · 44 live states · 0 B JS</p>\
 </div>\n",
         icon("palette"),
+        icon("sun"),
+        icon("sun-moon"),
+        icon("moon"),
         icon("shield"),
-        icon("sun-moon")
+        icon("sparkles")
     );
 
     let qj_links: Vec<(&str, String, &str)> = vec![
@@ -2294,12 +2306,22 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
 <input class=\"filter-input\" type=\"checkbox\" id=\"brand-preview-light\">\
 <label class=\"btn\" for=\"brand-preview-light\">Toggle Light / Dark Card Preview</label>\
 <div class=\"brand-preview-box\"><strong>Sharbh Preview Card</strong><p>Primary CTA contrast passes WCAG AA/AAA in both modes.</p><span class=\"preview-cta\">Explore Tools</span></div>\n\
-<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Token</th><th>CSS Variable</th><th>Dark</th><th>Light</th><th>Role</th></tr></thead><tbody>\n",
+<h2>Live 10-Family Trinity Switcher</h2>\n\
+<p class=\"muted\">Click any family card below to preview it live across this page, then toggle Day, Auto, or Night in the header.</p>\n\
+<div class=\"grid grid-4\">\n",
         icon("palette"),
         resolver.href(&format!("{}/design-system/", p.guides)),
         icon("arrow-right"),
         resolver.href(&format!("{}/iconography/", p.guides)),
         icon("arrow-right")
+    );
+    for &(radio_id, slug, name, subtitle, _, _) in THEME_FAMILIES {
+        s.push_str(&format!(
+            "<label class=\"card family-card\" for=\"{radio_id}\"><span class=\"family-card-head\"><span class=\"theme-dot theme-dot--{slug}\"></span><span>{name}</span></span><span class=\"family-card-sub\">{subtitle}</span></label>\n"
+        ));
+    }
+    s.push_str(
+        "</div>\n<h2>Core Token Table</h2>\n<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Token</th><th>CSS Variable</th><th>Dark</th><th>Light</th><th>Role</th></tr></thead><tbody>\n",
     );
     for (name, var, dc, dark, lc, light, role) in tokens {
         s.push_str(&format!(

@@ -1,10 +1,103 @@
 use crate::error::SiteError;
-use srx_docgen::tokens::{BrandTokens, ThemeResolved};
+use srx_docgen::tokens::{BrandTokens, Rgb8, ThemeResolved};
 use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 pub const SITE_CSS: &str = include_str!("../assets/tokens.css");
+
+/// Canonical 11-family Sharbh Trinity registry:
+/// `(radio_id, family_slug, display_name, subtitle, dark_slug, light_slug)`.
+pub const THEME_FAMILIES: &[(&str, &str, &str, &str, &str, &str)] = &[
+    (
+        "fam-sharbh",
+        "sharbh",
+        "Sharbh",
+        "Sovereign Forge",
+        "sharbh-dark",
+        "sharbh-light",
+    ),
+    (
+        "theme-parchment",
+        "patra",
+        "Patra",
+        "Archival Folio",
+        "patra-dark",
+        "patra-light",
+    ),
+    (
+        "theme-twilight",
+        "sandhya",
+        "Sandhya",
+        "Astral Twilight",
+        "sandhya-dark",
+        "sandhya-light",
+    ),
+    (
+        "theme-oled",
+        "shunya",
+        "Shunya",
+        "Zero Emission (OLED / E-Ink)",
+        "shunya-dark",
+        "shunya-light",
+    ),
+    (
+        "fam-sutra",
+        "sutra",
+        "Sutra",
+        "Monastic Olive-Stone",
+        "sutra-dark",
+        "sutra-light",
+    ),
+    (
+        "fam-aranya",
+        "aranya",
+        "Aranya",
+        "Botanical Canopy",
+        "aranya-dark",
+        "aranya-light",
+    ),
+    (
+        "fam-nalanda",
+        "nalanda",
+        "Nalanda",
+        "Fired Terracotta",
+        "nalanda-dark",
+        "nalanda-light",
+    ),
+    (
+        "fam-yantra",
+        "yantra",
+        "Yantra",
+        "Verdigris Blueprint",
+        "yantra-dark",
+        "yantra-light",
+    ),
+    (
+        "fam-shulni",
+        "shulni",
+        "Shulni",
+        "Ash-Violet & Sindoor",
+        "shulni-dark",
+        "shulni-light",
+    ),
+    (
+        "fam-prangri",
+        "prangri",
+        "Prangri",
+        "Sovereign Crest",
+        "prangri-dark",
+        "prangri-light",
+    ),
+    (
+        "fam-hc",
+        "hc",
+        "High Contrast",
+        "WCAG AAA Baselines",
+        "hc-dark",
+        "hc-light",
+    ),
+];
 
 pub fn write_theme_and_assets(
     repo_root: &Path,
@@ -108,74 +201,275 @@ fn collect_html_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(
     Ok(())
 }
 
+fn rgba(rgb: Rgb8, alpha: &str) -> String {
+    format!("rgba({}, {}, {}, {alpha})", rgb.r, rgb.g, rgb.b)
+}
+
 fn emit_dynamic_token_css(bt: &BrandTokens) -> String {
-    let mut out =
-        String::from("/* --- Dynamic syntax & CVD tokens from brand/tokens.toml --- */\n");
-    let theme_map: &[(&str, &str, &str)] = &[
-        ("sharbh-dark", ":root", ":root:has(#cvd-safe:checked)"),
-        (
-            "sharbh-light",
-            ":root:has(#theme-light:checked)",
-            ":root:has(#theme-light:checked):has(#cvd-safe:checked)",
-        ),
-        (
-            "patra-light",
-            ":root:has(#theme-parchment:checked)",
-            ":root:has(#theme-parchment:checked):has(#cvd-safe:checked)",
-        ),
-        (
-            "sandhya-dark",
-            ":root:has(#theme-twilight:checked)",
-            ":root:has(#theme-twilight:checked):has(#cvd-safe:checked)",
-        ),
-        (
-            "shunya-dark",
-            ":root:has(#theme-oled:checked)",
-            ":root:has(#theme-oled:checked):has(#cvd-safe:checked)",
-        ),
-        (
-            "hc-dark",
-            ":root:has(#theme-hc-dark:checked)",
-            ":root:has(#theme-hc-dark:checked):has(#cvd-safe:checked)",
-        ),
-        (
-            "hc-light",
-            ":root:has(#theme-hc-light:checked)",
-            ":root:has(#theme-hc-light:checked):has(#cvd-safe:checked)",
-        ),
-    ];
-    for (slug, selector, _) in theme_map {
-        if let Some(theme) = bt.themes.get(*slug) {
-            emit_syntax_block(&mut out, selector, theme);
-        }
+    let mut out = String::from(
+        "/* --- Dynamic 10-family Trinity chrome, syntax & CVD tokens from brand/tokens.toml --- */\n",
+    );
+    let mut auto_light_body = String::new();
+
+    // 1. Default Sharbh family: tokens.css holds hand-tuned Black Titanium / Alabaster Light chrome;
+    //    emit syntax + diff tokens for dark, explicit light, and system-auto light.
+    if let Some(theme) = bt.themes.get("sharbh-dark") {
+        emit_syntax_block(&mut out, ":root", theme);
     }
-    for (slug, _, cvd_sel) in theme_map {
-        if let Some(theme) = bt.themes.get(*slug) {
-            emit_cvd_block(&mut out, cvd_sel, theme);
-        }
-    }
-    if let Some(light) = bt.themes.get("light") {
-        let mut auto_body = String::new();
+    if let Some(theme) = bt.themes.get("sharbh-light") {
+        emit_syntax_block(&mut out, ":root:has(#theme-light:checked)", theme);
         emit_syntax_block(
-            &mut auto_body,
+            &mut auto_light_body,
             "  :root:has(#theme-auto:checked), :root:not(:has(.theme-radio))",
-            light,
+            theme,
+        );
+    }
+
+    // 2. Non-default Trinity families + High Contrast: chrome + syntax + diff for dark and light.
+    let mut swatch_dots = String::new();
+    for &(radio_id, family_slug, _, _, dark_slug, light_slug) in &THEME_FAMILIES[1..] {
+        let is_hc = family_slug == "hc";
+        let is_flat = family_slug == "shunya";
+        if let Some(dark) = bt.themes.get(dark_slug) {
+            let sel = format!(":root:has(#{radio_id}:checked)");
+            emit_chrome_block(&mut out, &sel, dark, is_hc, is_flat);
+            if let (Some(canvas), Some(accent)) = (
+                dark.chrome.get("bg_canvas"),
+                dark.chrome.get("accent_primary"),
+            ) {
+                swatch_dots.push_str(&format!(
+                    ".theme-dot--{family_slug} {{ background: linear-gradient(135deg, {} 50%, {} 50%); }}\n",
+                    canvas.rgb.to_hex(),
+                    accent.rgb.to_hex()
+                ));
+            }
+        }
+        if let Some(light) = bt.themes.get(light_slug) {
+            let explicit_sel = format!(":root:has(#{radio_id}:checked):has(#theme-light:checked)");
+            emit_chrome_block(&mut out, &explicit_sel, light, is_hc, is_flat);
+            let auto_sel = format!("  :root:has(#{radio_id}:checked):has(#theme-auto:checked)");
+            emit_chrome_block(&mut auto_light_body, &auto_sel, light, is_hc, is_flat);
+        }
+    }
+
+    // 3. CVD overrides for all 11 families x 2 polarities.
+    if let Some(theme) = bt.themes.get("sharbh-dark") {
+        emit_cvd_block(&mut out, ":root:has(#cvd-safe:checked)", theme);
+    }
+    if let Some(theme) = bt.themes.get("sharbh-light") {
+        emit_cvd_block(
+            &mut out,
+            ":root:has(#theme-light:checked):has(#cvd-safe:checked)",
+            theme,
         );
         emit_cvd_block(
-            &mut auto_body,
+            &mut auto_light_body,
             "  :root:has(#theme-auto:checked):has(#cvd-safe:checked)",
-            light,
+            theme,
         );
-        if !auto_body.is_empty() {
-            out.push_str("@media (prefers-color-scheme: light) {\n");
-            out.push_str(&auto_body);
-            out.push_str("}\n");
+    }
+    for &(radio_id, _, _, _, dark_slug, light_slug) in &THEME_FAMILIES[1..] {
+        if let Some(dark) = bt.themes.get(dark_slug) {
+            let sel = format!(":root:has(#{radio_id}:checked):has(#cvd-safe:checked)");
+            emit_cvd_block(&mut out, &sel, dark);
         }
+        if let Some(light) = bt.themes.get(light_slug) {
+            let explicit_sel = format!(
+                ":root:has(#{radio_id}:checked):has(#theme-light:checked):has(#cvd-safe:checked)"
+            );
+            emit_cvd_block(&mut out, &explicit_sel, light);
+            let auto_sel = format!(
+                "  :root:has(#{radio_id}:checked):has(#theme-auto:checked):has(#cvd-safe:checked)"
+            );
+            emit_cvd_block(&mut auto_light_body, &auto_sel, light);
+        }
+    }
+
+    if !auto_light_body.is_empty() {
+        out.push_str("@media (prefers-color-scheme: light) {\n");
+        out.push_str(&auto_light_body);
+        out.push_str("}\n");
+    }
+    if !swatch_dots.is_empty() {
+        out.push_str(&swatch_dots);
     }
     out
 }
 
+fn emit_chrome_block(
+    out: &mut String,
+    selector: &str,
+    theme: &ThemeResolved,
+    is_hc: bool,
+    is_flat: bool,
+) {
+    let c = &theme.chrome;
+    let is_light = theme.polarity == "light";
+    let mut body = String::new();
+    body.push_str(if is_light {
+        "  color-scheme: light;\n"
+    } else {
+        "  color-scheme: dark;\n"
+    });
+    if let Some(v) = c.get("bg_canvas") {
+        body.push_str(&format!("  --srx-bg: {};\n", v.rgb.to_hex()));
+        body.push_str(&format!(
+            "  --srx-header-bg: {};\n",
+            if is_hc {
+                v.rgb.to_hex()
+            } else if is_light {
+                rgba(v.rgb, "0.88")
+            } else {
+                rgba(v.rgb, "0.86")
+            }
+        ));
+    }
+    if is_light {
+        if let Some(v) = c.get("bg_recessed") {
+            let h = v.rgb.to_hex();
+            body.push_str(&format!("  --srx-band: {h};\n  --srx-panel: {h};\n"));
+        }
+        if let Some(v) = c.get("bg_elevated") {
+            body.push_str(&format!("  --srx-elevated: {};\n", v.rgb.to_hex()));
+        }
+        if let Some(v) = c.get("bg_overlay") {
+            body.push_str(&format!("  --srx-overlay: {};\n", v.rgb.to_hex()));
+        }
+    } else {
+        if let Some(v) = c.get("bg_recessed") {
+            body.push_str(&format!("  --srx-band: {};\n", v.rgb.to_hex()));
+        }
+        if let Some(v) = c.get("bg_elevated") {
+            body.push_str(&format!("  --srx-panel: {};\n", v.rgb.to_hex()));
+        }
+        if let Some(v) = c.get("bg_overlay") {
+            body.push_str(&format!("  --srx-elevated: {};\n", v.rgb.to_hex()));
+        }
+        if let Some(v) = c.get("bg_hover") {
+            body.push_str(&format!("  --srx-overlay: {};\n", v.rgb.to_hex()));
+        }
+    }
+    if let Some(v) = c.get("fg_primary") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!("  --srx-ink: {h};\n  --srx-cta-bg: {h};\n"));
+    }
+    if let Some(v) = c.get("fg_secondary") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!(
+            "  --srx-prose: {h};\n  --srx-cta-hover: {h};\n  --srx-gradient-mid: {h};\n"
+        ));
+    }
+    if let Some(v) = c.get("fg_muted") {
+        body.push_str(&format!("  --srx-muted: {};\n", v.rgb.to_hex()));
+    }
+    if let Some(v) = c.get("fg_inverse") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!("  --srx-cta-ink: {h};\n  --srx-info-ink: {h};\n"));
+    }
+    if is_hc {
+        if let Some(v) = c.get("border_default") {
+            body.push_str(&format!("  --srx-border: {};\n", v.rgb.to_hex()));
+        }
+        let strong = if is_light {
+            c.get("fg_primary")
+        } else {
+            c.get("focus_ring")
+        };
+        if let Some(v) = strong {
+            body.push_str(&format!("  --srx-border-strong: {};\n", v.rgb.to_hex()));
+        }
+        body.push_str("  --srx-aura-1: transparent;\n  --srx-aura-2: transparent;\n");
+    } else if let Some(v) = c.get("border_subtle") {
+        body.push_str(&format!("  --srx-border: {};\n", rgba(v.rgb, "0.28")));
+    }
+    if let Some(v) = c.get("accent_primary") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!(
+            "  --srx-accent: {h};\n  --srx-accent-hi: {h};\n  --srx-accent-deep: {h};\n"
+        ));
+        body.push_str(&format!(
+            "  --srx-accent-soft: {};\n  --srx-accent-glow: {};\n",
+            rgba(v.rgb, "0.13"),
+            rgba(v.rgb, "0.22")
+        ));
+        if !is_hc {
+            body.push_str(&format!(
+                "  --srx-border-strong: {};\n  --srx-aura-1: {};\n",
+                rgba(v.rgb, "0.44"),
+                rgba(v.rgb, if is_light { "0.10" } else { "0.14" })
+            ));
+        }
+    }
+    if let Some(v) = c.get("accent_on_primary") {
+        body.push_str(&format!("  --srx-accent-ink: {};\n", v.rgb.to_hex()));
+    }
+    if let Some(v) = c.get("focus_ring") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!("  --srx-focus: {h};\n"));
+        if !is_light {
+            body.push_str(&format!("  --srx-link-hover: {h};\n"));
+        }
+    }
+    if is_light && let Some(v) = c.get("fg_primary") {
+        body.push_str(&format!("  --srx-link-hover: {};\n", v.rgb.to_hex()));
+    }
+    if let Some(v) = c.get("status_pass") {
+        body.push_str(&format!(
+            "  --srx-ok: {};\n  --srx-ok-soft: {};\n",
+            v.rgb.to_hex(),
+            rgba(v.rgb, "0.12")
+        ));
+    }
+    if let Some(v) = c.get("status_warn") {
+        body.push_str(&format!(
+            "  --srx-warn: {};\n  --srx-warn-soft: {};\n",
+            v.rgb.to_hex(),
+            rgba(v.rgb, "0.12")
+        ));
+    }
+    if let Some(v) = c.get("status_fail") {
+        body.push_str(&format!(
+            "  --srx-danger: {};\n  --srx-danger-soft: {};\n",
+            v.rgb.to_hex(),
+            rgba(v.rgb, "0.12")
+        ));
+    }
+    if let Some(v) = c.get("status_info") {
+        let h = v.rgb.to_hex();
+        body.push_str(&format!(
+            "  --srx-info: {h};\n  --srx-link: {h};\n  --srx-info-soft: {};\n",
+            rgba(v.rgb, "0.12")
+        ));
+        if !is_hc {
+            body.push_str(&format!("  --srx-aura-2: {};\n", rgba(v.rgb, "0.08")));
+        }
+    }
+    if is_flat || is_hc {
+        body.push_str(
+            "  --srx-shadow-lg: 0 0 0 1px var(--srx-border);\n  --srx-shadow-md: 0 0 0 1px var(--srx-border);\n  --srx-shadow-glow: 0 0 0 1px var(--srx-border-strong);\n",
+        );
+    } else if is_light {
+        body.push_str(
+            "  --srx-shadow-lg: 0 24px 60px -28px rgba(0, 0, 0, 0.18), 0 0 0 1px var(--srx-border);\n  --srx-shadow-md: 0 12px 28px -18px rgba(0, 0, 0, 0.14);\n  --srx-shadow-glow: 0 0 0 1px var(--srx-border-strong), 0 16px 36px -22px var(--srx-accent-glow);\n",
+        );
+    } else {
+        body.push_str(
+            "  --srx-shadow-lg: 0 24px 64px -24px rgba(0, 0, 0, 0.82), 0 0 0 1px var(--srx-border);\n  --srx-shadow-md: 0 12px 32px -16px rgba(0, 0, 0, 0.72);\n  --srx-shadow-glow: 0 0 0 1px var(--srx-border-strong), 0 18px 44px -20px var(--srx-accent-glow);\n",
+        );
+    }
+    emit_syntax_vars(&mut body, theme);
+    out.push_str(&format!("{selector} {{\n{body}}}\n"));
+}
+
 fn emit_syntax_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
+    let mut body = String::new();
+    emit_syntax_vars(&mut body, theme);
+    if !body.is_empty() {
+        out.push_str(&format!("{selector} {{\n{body}}}\n"));
+    }
+}
+
+fn emit_syntax_vars(body: &mut String, theme: &ThemeResolved) {
     let pairs: &[(&str, &str)] = &[
         ("keyword", "--srx-syn-kw"),
         ("type", "--srx-syn-ty"),
@@ -187,7 +481,6 @@ fn emit_syntax_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
         ("property", "--srx-syn-prop"),
         ("operator", "--srx-syn-op"),
     ];
-    let mut body = String::new();
     for (key, var) in pairs {
         if let Some(c) = theme.syntax.get(*key) {
             body.push_str(&format!("  {var}: {};\n", c.rgb.to_hex()));
@@ -198,9 +491,6 @@ fn emit_syntax_block(out: &mut String, selector: &str, theme: &ThemeResolved) {
     }
     if let Some(c) = theme.diff.get("del_fg") {
         body.push_str(&format!("  --srx-diff-del: {};\n", c.rgb.to_hex()));
-    }
-    if !body.is_empty() {
-        out.push_str(&format!("{selector} {{\n{body}}}\n"));
     }
 }
 

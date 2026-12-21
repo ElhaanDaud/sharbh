@@ -378,9 +378,20 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         ":root:has(#theme-auto:checked)",
         ":root:not(:has(.theme-radio))",
         ".mode-switch",
+        ":root:has(#fam-shulni:checked)",
+        ":root:has(#fam-shulni:checked):has(#theme-light:checked)",
+        ":root:has(#fam-prangri:checked)",
     ] {
         assert!(css.contains(needle), "site.css missing '{needle}'");
     }
+    let auto_pos = css
+        .rfind("@media (prefers-color-scheme: light)")
+        .unwrap_or_else(|| panic!("missing auto-light @media block in site.css"));
+    let auto_slice = &css[auto_pos..];
+    assert!(
+        auto_slice.contains("--srx-syn-kw:"),
+        "auto-light @media block missing sharbh-light syntax tokens"
+    );
 
     let web_home = fs::read_to_string(web_out.join("index.html"))
         .unwrap_or_else(|e| panic!("read web home failed: {e}"));
@@ -405,6 +416,14 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(web_home.contains("prangri-hero.jpg"));
     assert!(web_home.contains("shulni-hero.jpg"));
     assert!(web_home.contains("hero.jpg"));
+    for needle in [
+        "id=\"fam-sharbh\" checked",
+        "id=\"fam-shulni\"",
+        "id=\"fam-prangri\"",
+        "id=\"fam-hc\"",
+    ] {
+        assert!(web_home.contains(needle), "web home missing '{needle}'");
+    }
     let web_brand = fs::read_to_string(web_out.join("brand/index.html"))
         .unwrap_or_else(|e| panic!("read web brand failed: {e}"));
     for asset in [
@@ -453,6 +472,14 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(gh_home.contains("prangri-hero.jpg"));
     assert!(gh_home.contains("shulni-hero.jpg"));
     assert!(gh_home.contains("hero.jpg"));
+    for needle in [
+        "id=\"fam-sharbh\" checked",
+        "id=\"fam-shulni\"",
+        "id=\"fam-prangri\"",
+        "id=\"fam-hc\"",
+    ] {
+        assert!(gh_home.contains(needle), "gh home missing '{needle}'");
+    }
 
     // Assert zero nested <svg> tags across generated HTML.
     let mut tree = Vec::new();
