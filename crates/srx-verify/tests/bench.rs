@@ -414,7 +414,17 @@ fn miri_cli_evaluates_stacked_borrows_and_audits_leaf_crates() {
         "audit failed: stdout={audit_json} stderr={}",
         String::from_utf8_lossy(&audit_out.stderr)
     );
-    assert!(audit_json.contains("\"crates_checked\":5"));
+    let audit_report: srx_verify::UnsafeSafetyAuditReport = serde_json::from_str(&audit_json)
+        .unwrap_or_else(|e| panic!("parse audit json: {e}: {audit_json}"));
+    assert_eq!(
+        audit_report.crates_checked,
+        srx_verify::ALLOWED_UNSAFE_LEAF_CRATES.len()
+    );
+    assert!(
+        audit_report.findings.is_empty(),
+        "unexpected findings: {:?}",
+        audit_report.findings
+    );
 }
 
 #[test]
