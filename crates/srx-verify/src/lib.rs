@@ -11,6 +11,7 @@ pub mod lattice;
 pub mod quality;
 pub mod replay;
 pub mod sarif;
+pub mod sbom;
 pub mod types;
 
 pub use advisory::{
@@ -52,6 +53,14 @@ pub use sarif::{
     FindingLocation, IncidentAlert, MAX_INCIDENT_PAYLOAD_BYTES, MAX_SARIF_BYTES, MAX_SARIF_RESULTS,
     MAX_SARIF_RUNS, MAX_SARIF_URI_BYTES, SarifFinding, SarifIngestReport, ingest_incident_alert,
     ingest_sarif_bytes,
+};
+pub use sbom::{
+    ALLOWED_BASE_SPDX, CYCLONEDX_BOM_FORMAT, CYCLONEDX_SPEC_VERSION, CycloneDxBom,
+    CycloneDxComponent, CycloneDxExternalRef, CycloneDxHash, CycloneDxLicense, CycloneDxMetadata,
+    CycloneDxProperty, CycloneDxRootComponent, FORBIDDEN_BINARY_SYMBOLS,
+    FORBIDDEN_BUNDLED_COMPONENTS, SymbolAuditReport, audit_non_cargo_components,
+    audit_spdx_expression, audit_symbol_table, generate_cyclonedx_16_sbom,
+    generate_cyclonedx_16_sbom_json,
 };
 pub use types::{
     AssertionBalanceGate, AttestationRecord, CacheKey, DeferredEntry, DiffScopeCeiling,

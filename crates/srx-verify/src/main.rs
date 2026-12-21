@@ -14,12 +14,13 @@ use srx_proto::{
 use srx_sys::ConfinedDir;
 use srx_verify::{
     AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
-    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, NonceReplayStore,
-    RawTurnInput, ReachabilityGap, ReachabilityState, SteLintBackend, SupplyChainError,
-    SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyReport,
-    decode_base64_strict, encode_base64, evaluate_assertion_balance, evaluate_diff_scope,
-    evaluate_new_code_gate, evaluate_sca_reachability, evaluate_suppression_event,
-    export_offline_proof_bundle, ingest_incident_alert, ingest_sarif_bytes,
+    DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, NonCargoComponent,
+    NonceReplayStore, RawTurnInput, ReachabilityGap, ReachabilityState, SteLintBackend,
+    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
+    VerifierBackend, VerifyReport, audit_spdx_expression, audit_symbol_table, decode_base64_strict,
+    encode_base64, evaluate_assertion_balance, evaluate_diff_scope, evaluate_new_code_gate,
+    evaluate_sca_reachability, evaluate_suppression_event, export_offline_proof_bundle,
+    generate_cyclonedx_16_sbom_json, ingest_incident_alert, ingest_sarif_bytes,
     normalized_code_token_hash, record_replay_tape, replay_tape_offline, scan_secrets_lane0,
     sign_suppression_event, verify_offline_proof_bundle,
 };
@@ -250,6 +251,35 @@ fn run_appsec_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_sbom_self_test() -> Result<(), String> {
+    let comp = NonCargoComponent {
+        name: "sqlite-vec".to_owned(),
+        version: "0.1.6".to_owned(),
+        spdx_license: "MIT".to_owned(),
+        artifact_sha256: [7u8; 32],
+        origin: "https://github.com/asg017/sqlite-vec".to_owned(),
+        forbidden_symbols_checked: true,
+    };
+    let json = generate_cyclonedx_16_sbom_json(env!("CARGO_PKG_VERSION"), &[comp])
+        .map_err(|e| format!("sbom export failed: {e}"))?;
+    if !String::from_utf8_lossy(&json).contains(r#""specVersion":"1.6""#) {
+        return Err("sbom self-test missing specVersion 1.6".to_owned());
+    }
+    if !matches!(
+        audit_spdx_expression("evil-lib", "GPL-3.0-only"),
+        Err(SupplyChainError::ForbiddenLicense(_))
+    ) {
+        return Err("sbom spdx self-test did not block GPL-3.0-only".to_owned());
+    }
+    if !matches!(
+        audit_symbol_table("00000000 T _espeak_Initialize\n"),
+        Err(SupplyChainError::ForbiddenLicense(_))
+    ) {
+        return Err("sbom symbol audit self-test did not block _espeak_Initialize".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -288,8 +318,9 @@ fn run_self_test() -> Result<String, String> {
 
     run_dsse_self_test()?;
     run_appsec_self_test()?;
+    run_sbom_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass"
             .to_owned(),
     )
 }
