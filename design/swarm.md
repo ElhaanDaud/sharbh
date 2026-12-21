@@ -410,7 +410,7 @@ File-level plans for `v0.2.0` wait until `v0.1.0` ships and `--council` benchmar
 
 ## Future Improvements
 
-* **Operations Research Swarm Intelligence (`F1`, post-`v0.2.0` telemetry-gated):** Defer five primitives until `v0.2.0` telemetry shows a bottleneck. Candidates include bounded MMAS stigmergy (`H = 50`, `rho = 0.2`, `[0.05, 1.0]`), RCPSP glob-lock scheduling (`PlanPriority`), and `--council` Round 2 Quorum Sensing. They also include Tabu memory (`worktree_tree_oid`, `diff_hunk_fingerprint`) and cold-boundary `[0, 1]`-normalized `UCB1` routing.
+* **Operations Research Swarm Intelligence (`F1`, opt-in in `srx-kernel`, telemetry-gated wiring):** Pure-Rust module `crates/srx-kernel/src/swarm.rs` implements six opt-in primitives behind `SwarmOrConfig { enabled: false }`. Primitives cover bounded MMAS stigmergy (`H = 50`, `rho = 0.2`, `[0.05, 1.0]`), RCPSP glob-lock scheduling (`PlanPriority`), and quorum sensing. They also cover Tabu memory (`worktree_tree_oid`, `diff_hunk_fingerprint`), `AirgapLocal`-filtered `UCB1` routing, and ABC budget allocation (`30%` reserve). Runtime wiring into `/work`, `/loop`, and `--council` remains deferred until post-`v0.2.0` telemetry shows a need.
 * **Empirical `--council` evaluation harness:** Compare two-stage blind-only `/hyperplan` against opt-in `--council` on defect recall per dollar before any default change.
 * **`OpenCode` pre-tool hook adapter:** Add native OpenCode hook generation in `crates/srx-flow/src/doors.rs` beyond prompt guidance.
 * **Collaborative `/hyperplan` board (`v0.3.0`):** Layer multi-user sharded `loro` CRDT proposals over `plan/` after `v0.3.0` CRDT unification ships.
