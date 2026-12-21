@@ -396,3 +396,338 @@ pub fn step(x: U32) -> U32 ! {Timer} {
     }
     Ok(())
 }
+
+fn host_cc() -> &'static str {
+    if Command::new("clang").arg("--version").output().is_ok() {
+        "clang"
+    } else {
+        "cc"
+    }
+}
+
+fn compile_link_and_run_c11(
+    label: &str,
+    sn_src: &str,
+    driver_c: &str,
+) -> Result<std::process::Output, String> {
+    let module = check_source(&format!("{label}.sn"), sn_src)
+        .map_err(|e| format!("{label} check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, label).map_err(|e| format!("{label} emit failed: {e:?}"))?;
+
+    let dir = temp_dir(label);
+    let out_dir = dir.join("out");
+    let abi_dir = dir.join("abi");
+    write_artifacts(&artifacts, &out_dir, &abi_dir, label)?;
+
+    let driver_path = out_dir.join("driver.c");
+    fs::write(&driver_path, driver_c).map_err(|e| format!("failed writing driver.c: {e}"))?;
+
+    let bin_path = out_dir.join(format!("{label}_bin"));
+    let cc = host_cc();
+    let compile = Command::new(cc)
+        .args([
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&abi_dir)
+        .arg(out_dir.join(format!("{label}.c")))
+        .arg(&driver_path)
+        .arg("-o")
+        .arg(&bin_path)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !compile.status.success() {
+        let stderr = String::from_utf8_lossy(&compile.stderr);
+        let c_dump = artifacts.c_source;
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling {label}:\n{stderr}\n--- C ---\n{c_dump}"));
+    }
+
+    let run = Command::new(&bin_path)
+        .output()
+        .map_err(|e| format!("failed executing {label}_bin: {e}"))?;
+    let _ = fs::remove_dir_all(&dir);
+    Ok(run)
+}
+
+#[test]
+fn emitted_c11_executes_arithmetic_control_flow_structs_and_match_under_ubsan() -> Result<(), String>
+{
+    let sn_src = "\
+pub enum Mode {
+    Idle,
+    Active,
+    Fault,
+}
+
+pub struct Pair {
+    left: U64,
+    right: U64,
+}
+
+extern fn bump() -> Bool ! {Io}
+
+pub fn arith(acc: U64, frame: U64) -> U64 ! {} {
+    let sum = acc + frame
+    let diff = sum - 3
+    let prod = diff * 2
+    let quot = prod / 4
+    let quot = quot + helper_after(10)
+    quot
+}
+
+pub fn wrap_add(a: U64, b: U64) -> U64 ! {} {
+    a + b
+}
+
+pub fn cmp_lt(a: U64, b: U64) -> Bool ! {} {
+    a < b
+}
+
+pub fn short_and(flag: Bool) -> Bool ! {Io} {
+    flag && bump()
+}
+
+pub fn short_or(flag: Bool) -> Bool ! {Io} {
+    flag || bump()
+}
+
+pub fn choose(flag: Bool, a: U64, b: U64) -> U64 ! {} {
+    let res = if flag {
+        a + 10
+    } else {
+        b + 20
+    }
+    res
+}
+
+pub fn match_int(code: U64) -> U64 ! {} {
+    match code {
+        0 => 100,
+        1 => 200,
+        _ => 999,
+    }
+}
+
+pub fn match_mode(m: U64) -> U64 ! {} {
+    match m {
+        Idle => 1,
+        Active => 2,
+        Fault => 3,
+        _ => 0,
+    }
+}
+
+pub fn make_and_sum(x: U64, y: U64) -> U64 ! {} {
+    let p = Pair { left: x, right: y }
+    sum_pair(p)
+}
+
+pub fn sum_pair(p: Pair) -> U64 ! {} {
+    p.left + p.right
+}
+
+fn helper_after(v: U64) -> U64 ! {} {
+    v * 3
+}
+";
+
+    let ast = parse_module("exec_all.sn", sn_src).map_err(|e| format!("{e:?}"))?;
+    let once = format_module(&ast);
+    let ast2 = parse_module("exec_all.sn", &once).map_err(|e| format!("{e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "match int formatter round-trip");
+
+    let driver_c = r#"
+#include "exec_all.h"
+#include <stdint.h>
+#include <stdio.h>
+
+static uint64_t g_bumps = 0u;
+
+uint8_t bump(void) {
+    g_bumps += 1u;
+    return 1u;
+}
+
+int main(void) {
+    /* ((10 + 5) - 3) * 2 / 4 + (10 * 3) = 6 + 30 = 36 */
+    if (sn_arith(10u, 5u) != 36u) { fprintf(stderr, "arith failed\n"); return 1; }
+
+    /* Modular U64 wrap-around without UBSan trap. */
+    if (sn_wrap_add(UINT64_MAX, 1u) != 0u) { fprintf(stderr, "wrap_add failed\n"); return 2; }
+    if (sn_wrap_add(UINT64_MAX, 5u) != 4u) { fprintf(stderr, "wrap_add 5 failed\n"); return 3; }
+
+    if (sn_cmp_lt(2u, 5u) != 1u || sn_cmp_lt(5u, 2u) != 0u) {
+        fprintf(stderr, "cmp_lt failed\n"); return 4;
+    }
+
+    /* Short-circuit && and || must not invoke bump() when decided by LHS. */
+    g_bumps = 0u;
+    if (sn_short_and(0u) != 0u || g_bumps != 0u) { fprintf(stderr, "short_and false\n"); return 5; }
+    if (sn_short_and(1u) != 1u || g_bumps != 1u) { fprintf(stderr, "short_and true\n"); return 6; }
+    g_bumps = 0u;
+    if (sn_short_or(1u) != 1u || g_bumps != 0u) { fprintf(stderr, "short_or true\n"); return 7; }
+    if (sn_short_or(0u) != 1u || g_bumps != 1u) { fprintf(stderr, "short_or false\n"); return 8; }
+
+    if (sn_choose(1u, 5u, 7u) != 15u || sn_choose(0u, 5u, 7u) != 27u) {
+        fprintf(stderr, "choose failed\n"); return 9;
+    }
+
+    if (sn_match_int(0u) != 100u || sn_match_int(1u) != 200u || sn_match_int(42u) != 999u) {
+        fprintf(stderr, "match_int failed\n"); return 10;
+    }
+
+    if (sn_match_mode(SRX_MODE_IDLE) != 1u
+        || sn_match_mode(SRX_MODE_ACTIVE) != 2u
+        || sn_match_mode(SRX_MODE_FAULT) != 3u
+        || sn_match_mode(99u) != 0u) {
+        fprintf(stderr, "match_mode failed\n"); return 11;
+    }
+
+    if (sn_make_and_sum(19u, 23u) != 42u) {
+        fprintf(stderr, "make_and_sum failed\n"); return 12;
+    }
+    srx_Pair_t pair = { 100u, 234u };
+    if (sn_sum_pair(pair) != 334u) {
+        fprintf(stderr, "sum_pair ABI failed\n"); return 13;
+    }
+    return 0;
+}
+"#;
+
+    let run = compile_link_and_run_c11("exec_all", sn_src, driver_c)?;
+    assert!(
+        run.status.success(),
+        "exec_all binary failed ({:?}): stderr={}",
+        run.status.code(),
+        String::from_utf8_lossy(&run.stderr)
+    );
+    Ok(())
+}
+
+#[test]
+fn phase3_probes_link_and_execute_with_mock_externs_under_ubsan() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+
+    let blood_sn = fs::read_to_string(manifest_dir.join("probes/blood/main.sn"))
+        .map_err(|e| format!("failed reading blood probe: {e}"))?;
+    let blood_driver = r#"
+#include "blood_exec.h"
+#include <stdint.h>
+#include <stdio.h>
+
+static uint64_t g_emitted = 0u;
+static uint64_t g_ticks = 0u;
+
+void io_emit(uint64_t value) { g_emitted = value; }
+uint64_t timer_tick(void) { g_ticks += 1u; return 10u; }
+
+int main(void) {
+    /* t0 = 10; mixed = 5 + 10 + 1 = 16; out = 16 + 10 + 1 = 27 */
+    uint64_t out = sn_dispatch_batch(4u, 5u);
+    if (out != 27u || g_emitted != 27u || g_ticks != 1u) {
+        fprintf(stderr, "blood mismatch: out=%llu emit=%llu ticks=%llu\n",
+                (unsigned long long)out,
+                (unsigned long long)g_emitted,
+                (unsigned long long)g_ticks);
+        return 1;
+    }
+    return 0;
+}
+"#;
+    let blood_run = compile_link_and_run_c11("blood_exec", &blood_sn, blood_driver)?;
+    assert!(
+        blood_run.status.success(),
+        "blood_exec failed ({:?}): {}",
+        blood_run.status.code(),
+        String::from_utf8_lossy(&blood_run.stderr)
+    );
+
+    let sbc_sn = fs::read_to_string(manifest_dir.join("probes/sbc/main.sn"))
+        .map_err(|e| format!("failed reading sbc probe: {e}"))?;
+    let sbc_driver = r#"
+#include "sbc_exec.h"
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t g_w = 0u;
+static uint32_t g_h = 0u;
+
+void drm_present_rect(uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    (void)x;
+    (void)y;
+    g_w = width;
+    g_h = height;
+}
+
+uint32_t drm_probe_plane(void) { return 42u; }
+
+int main(void) {
+    if (sn_sbc_select_format() != 42u) {
+        fprintf(stderr, "sbc_select_format failed\n");
+        return 1;
+    }
+    uint32_t next_seq = sn_sbc_step(7u, 6u);
+    if (next_seq != 8u || g_w != 48u || g_h != 16u) {
+        fprintf(stderr, "sbc_step mismatch: seq=%u w=%u h=%u\n", next_seq, g_w, g_h);
+        return 2;
+    }
+    return 0;
+}
+"#;
+    let sbc_run = compile_link_and_run_c11("sbc_exec", &sbc_sn, sbc_driver)?;
+    assert!(
+        sbc_run.status.success(),
+        "sbc_exec failed ({:?}): {}",
+        sbc_run.status.code(),
+        String::from_utf8_lossy(&sbc_run.stderr)
+    );
+
+    let rp_sn = fs::read_to_string(manifest_dir.join("probes/rp2350/main.sn"))
+        .map_err(|e| format!("failed reading rp2350 probe: {e}"))?;
+    let rp_driver = r#"
+#include "rp2350_exec.h"
+#include <stdint.h>
+#include <stdio.h>
+
+static uint32_t g_seq = 0u;
+static uint64_t g_payload = 0u;
+static uint32_t g_wfe = 0u;
+
+uint64_t spsc_pop(void) { return g_payload; }
+uint8_t spsc_push(uint32_t seq, uint64_t payload) {
+    g_seq = seq;
+    g_payload = payload;
+    return 1u;
+}
+void wfe_tick(void) { g_wfe += 1u; }
+
+int main(void) {
+    uint8_t ok = sn_core0_step(9u, 123456u);
+    if (ok != 1u || g_seq != 9u || g_payload != 123456u || g_wfe != 1u) {
+        fprintf(stderr, "core0_step mismatch\n");
+        return 1;
+    }
+    if (sn_core1_drain(1u) != 123456u) {
+        fprintf(stderr, "core1_drain mismatch\n");
+        return 2;
+    }
+    return 0;
+}
+"#;
+    let rp_run = compile_link_and_run_c11("rp2350_exec", &rp_sn, rp_driver)?;
+    assert!(
+        rp_run.status.success(),
+        "rp2350_exec failed ({:?}): {}",
+        rp_run.status.code(),
+        String::from_utf8_lossy(&rp_run.stderr)
+    );
+
+    Ok(())
+}

@@ -1216,7 +1216,21 @@ impl<'a> Parser<'a> {
                 self.expect_tok(&TokKind::LBrace)?;
                 let mut arms = Vec::new();
                 while !matches!(self.peek().kind, TokKind::RBrace | TokKind::Eof) {
-                    let (pat, _) = self.expect_ident()?;
+                    let pat_tok = self.bump();
+                    let pat = match pat_tok.kind {
+                        TokKind::Ident(s) => s,
+                        TokKind::Int(n) => n.to_string(),
+                        other => {
+                            return Err(diag(
+                                "SYN_PATTERN",
+                                self.file,
+                                pat_tok.span,
+                                "",
+                                &format!("Expected match pattern identifier or integer literal, found {other:?}."),
+                                FixKind::Mechanical,
+                            ));
+                        }
+                    };
                     self.expect_tok(&TokKind::FatArrow)?;
                     let val = self.parse_expr(0)?;
                     arms.push((pat, val));

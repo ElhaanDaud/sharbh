@@ -217,6 +217,32 @@ pub struct FrameLayout {
     pub live_offsets: Vec<(String, usize)>,
 }
 
+/// Lowered `extern fn` descriptor for C11 prototype emission.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExternIr {
+    pub name: String,
+    pub params: Vec<(String, IrTy)>,
+    pub ret_ty: IrTy,
+    pub effects: EffectSet,
+}
+
+/// Lowered enum descriptor for C11 tag constant emission.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnumIr {
+    pub is_pub: bool,
+    pub name: String,
+    pub variants: Vec<String>,
+}
+
+/// Lowered module constant descriptor.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConstIr {
+    pub is_pub: bool,
+    pub name: String,
+    pub ty: IrTy,
+    pub value: Expr,
+}
+
 /// Lowered function IR with deterministic hashes and memoized SCC summary.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FnIr {
@@ -231,6 +257,7 @@ pub struct FnIr {
     pub inferred_effects: EffectSet,
     pub instrs: Vec<Instr>,
     pub terminator: Terminator,
+    pub body: Vec<Stmt>,
     pub frame_layout: FrameLayout,
     pub span: Span,
     pub body_hash: String,
@@ -246,6 +273,9 @@ pub struct ModuleIr {
     pub module_path: String,
     pub source_hash: String,
     pub structs: Vec<StructIr>,
+    pub enums: Vec<EnumIr>,
+    pub consts: Vec<ConstIr>,
+    pub externs: Vec<ExternIr>,
     pub functions: Vec<FnIr>,
     pub extern_effects: BTreeMap<String, EffectSet>,
     pub dep_edges: Vec<(String, String)>,
@@ -284,9 +314,42 @@ fn make_diag(
 pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Vec<Diagnostic>> {
     let mut errs = Vec::new();
     let mut extern_effects = BTreeMap::new();
+    let mut externs = Vec::new();
     for ex in &module.externs {
-        extern_effects.insert(ex.name.clone(), EffectSet::from_slice(&ex.effects));
+        let eff = EffectSet::from_slice(&ex.effects);
+        extern_effects.insert(ex.name.clone(), eff);
+        externs.push(ExternIr {
+            name: ex.name.clone(),
+            params: ex
+                .params
+                .iter()
+                .map(|p| (p.name.clone(), IrTy::from_surface(&p.ty)))
+                .collect(),
+            ret_ty: IrTy::from_surface(&ex.ret_ty),
+            effects: eff,
+        });
     }
+
+    let enums: Vec<EnumIr> = module
+        .enums
+        .iter()
+        .map(|en| EnumIr {
+            is_pub: en.is_pub,
+            name: en.name.clone(),
+            variants: en.variants.iter().map(|v| v.name.clone()).collect(),
+        })
+        .collect();
+
+    let consts: Vec<ConstIr> = module
+        .consts
+        .iter()
+        .map(|c| ConstIr {
+            is_pub: c.is_pub,
+            name: c.name.clone(),
+            ty: IrTy::from_surface(&c.ty),
+            value: c.value.clone(),
+        })
+        .collect();
 
     let mut structs = Vec::new();
     for s in &module.structs {
@@ -507,6 +570,7 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
             inferred_effects: inferred,
             instrs,
             terminator,
+            body: f.body.clone(),
             frame_layout: FrameLayout {
                 frame_bytes,
                 align: 8,
@@ -578,6 +642,9 @@ pub fn lower_and_check(module: &Module, raw_source: &str) -> Result<ModuleIr, Ve
         module_path: module.file.clone(),
         source_hash: sha256_hex(raw_source.as_bytes()),
         structs,
+        enums,
+        consts,
+        externs,
         functions,
         extern_effects,
         dep_edges,
