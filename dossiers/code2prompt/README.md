@@ -63,6 +63,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v4.2.0` (`pushed 2026-12-11`, `7,792` stars, `MIT`):** Ships Rust CLI, library crate, `PyO3` Python SDK bindings, and built-in MCP server combining `.gitignore` globbing, `tree-sitter` extraction, `tiktoken` counting (`8k`/`128k`/`200k+`), Handlebars `.hbs` templates, and Git diff/log packing.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Flag / Template / Binding | Default / Options | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Scope filters** | `--include`, `--exclude` | Honors `.gitignore` plus custom globs | `.srx/` scoped index filters |
+| **Token check** | `--tokens` (`tiktoken`) | Counts against `8k`, `128k`, `200k+` windows | `models.dev` live budgeter |
+| **Git context** | `--diff`, `--git-log` | Embeds staged diffs or branch logs | Live `gix` tail-zone deltas |
+| **Templates** | `--template <file.hbs>`, `{{input:variable_name}}` | Interactive Handlebars prompt templates | Prefix-cache-safe prompt zones |
+| **SDK & MCP** | Rust crate, `PyO3` bindings, built-in MCP | Exposes extraction to external hosts | Native `srx-index` + `CAS` spans |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Filter repo tree:** Developer sets `--include` and `--exclude` globs alongside `.gitignore` to drop lockfiles and build artifacts.
+2. **Render template:** CLI injects source, `tree-sitter` symbols, and `--diff` or `--git-log` into a `.hbs` Handlebars template.
+3. **Verify token budget:** `tiktoken` counts exact tokens for `8k`, `128k`, or `200k+` target windows before output.
+4. **Export or serve:** Output routes to clipboard, file, `PyO3`, or built-in MCP for one-shot review tasks.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v4.2.0` carries `7,792` GitHub stars with active commits pushed `2026-12-11`.
@@ -78,6 +105,72 @@ flowchart LR
 * **No lossless CAS span recovery:** Excluded or truncated files require re-running traversal instead of fetching exact byte ranges via `read_cas_span`.
 * **No KV-cache prefix stabilization:** Volatile timestamps, diffs, and headers inside `.hbs` templates can invalidate server-side prompt cache prefixes.
 * **No secret redaction by default:** Bulk packing a repository risks leaking `.env`, credentials, or private tokens unless users carefully maintain exclude globs.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Fast `MIT` pure-Rust walker (`v4.2.0`, `7,792` stars) with `tree-sitter`, `tiktoken`, and `.hbs` templates.
+  * Multi-interface reach: CLI, Rust crate, `PyO3` Python SDK, and built-in MCP server.
+  * Embeds `--diff` and `--git-log` cleanly for repeatable review and commit-message prompts.
+* **Weaknesses**
+  * One-shot static export model drifts stale immediately after the next file save.
+  * All-or-nothing file inclusion lacks progressive AST skeleton degradation under tight budgets.
+  * No default-on secret redaction; relies on manual exclude globs to avoid leaking `.env` files.
+* **Opportunities**
+  * Sharbh assembles dynamic prompts in `srx-agent` with progressive `tree-sitter` degradation.
+  * Pins static repo rules inside cached prefixes and scrubs secrets automatically before egress.
+* **Threats**
+  * Volatile timestamps or diffs placed at the top of `.hbs` templates bust KV-cache prefixes.
+  * Missing `CAS` span recovery forces full re-traversal whenever a file is truncated.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `Code2Prompt` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious repo supplies hostile `.hbs` template | Alters prompt framing or injects text | `TrustRank` tags + immutable host prompt frame |
+| **Tampering** | Crafted glob or `.gitignore` override exposes hidden file | Sensitive file enters packed prompt | Host-enforced deny list inside `srx-sandbox` (`ADR-0007`) |
+| **Repudiation** | Clipboard dump drops commit hash or tool provenance | Unclear snapshot state during review | `ChangeId` + `CAS` digest in `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | Bulk pack omits secret scan and exports `.env` keys | API tokens leak into cloud chat UI | Default-on secret redaction + host proxy (`ADR-0007`) |
+| **Denial of Service** | Broad glob packs huge generated assets into memory | Slow run or context window overflow | Progressive AST degradation + `srx-index` (`ADR-0003`) |
+| **Elevation of Privilege** | Built-in MCP server reads outside target workspace | Unauthorized local file disclosure | `Cedar`-scoped workspace reads (`ADR-0007`) |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Code2Prompt` (`v4.2.0`) | Sharbh (`srx-agent` + `srx-index`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `MIT` (Rust + `PyO3` + MCP) | `MIT` pure-Rust core | Auditable `MIT` |
+| **Pricing / TCO** | Free CLI; full-pack token repack cost | Free native; cache-safe delta prompts | Lower token spend |
+| **Idle RSS / Footprint** | One-shot Rust binary (`Unmeasured`) | Shared persistent `srx-index` daemon | Single AST cache |
+| **Offline / Air-Gap** | 100% offline local traversal | 100% offline live index + `CAS` | `AirgapLocal` default |
+| **Secret Redaction** | None by default (manual globs only) | Default-on pre-egress secret scrubbing | Zero secret leaks |
+| **Budget Degradation** | Include or drop whole file | Full source to AST signature to `CAS` | Smooth degradation |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **One-shot review engineer:** Packs diffs and logs into repeatable prompts; switching to `srx-agent` keeps speed with zero manual copy-paste friction.
+* **Security engineer:** Prevents accidental `.env` or key export; moving to default-on redaction eliminates exclude-glob drift friction.
+* **Multi-turn agent team:** Avoids busting provider KV caches; prefix-stable prompt zones cut repeated token cost lock-in.
+* **Tight-context operator:** Fits large repos into small local windows; AST degradation and `read_cas_span` cut truncation rework friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Secret `.env` leaked** | Missing exclude glob during bulk pack | Live keys pasted into external LLM | Critical | Default-on pre-egress secret scrubbing (`ADR-0007`) |
+| **KV-cache prefix bust** | Diff/timestamp inserted near top of `.hbs` | Repeated full-input billing spike | Medium | Static prefix zone + tail-zone live diffs |
+| **All-or-nothing drop** | Large file exceeds `--tokens` budget | Agent misses required type signatures | Medium | Progressive `tree-sitter` skeleton degradation |
+| **Stale snapshot edit** | One-shot file lags live working tree | Patches fail against edited code | Medium | Live `srx-index` + `gix` diffs (`ADR-0003`) |
+| **No byte-range recovery** | Truncated file requires full re-pack | Extra latency and manual reruns | Low | On-demand `read_cas_span` over `CAS` |
 
 ---
 
@@ -110,6 +203,9 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0003: Search and Indexing Architecture](../../adr/0003-search.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [Sharbh Kernel Specification](../../specs/kernel.md)
 * [Token Optimization Feature Spec](../../features/tokens.md)
 * [Feature Matrix](../../features/matrix.md)
 * [Repomix Dossier](../repomix/README.md)

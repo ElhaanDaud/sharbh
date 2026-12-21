@@ -69,6 +69,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`runner/v0.7.1` (`pushed 2026-12-20`, `10,606` stars, `Apache-2.0` core + `/ee/LICENSE`):** Separately tags isolated Docker agent runners alongside the Go pipeline control plane and TypeScript web dashboard for backlog-to-PR workflows, approval gates, and CI feedback loops.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Component / Path | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Core engine** | Go control plane + TS web UI | Runs declarative backlog-to-PR graphs | Local-first `srx-kernel.db` |
+| **Runner workers** | Docker runner (`runner/v0.7.1`) | Runs isolated jobs and opens PRs | CoW worktrees + `srx-sandbox` |
+| **Trigger nodes** | Webhooks, labels, schedules, PR reviews | Dispatches pipeline jobs on events | `srx-flow` event triggers |
+| **Enterprise split** | `/ee/LICENSE` (SPDX `NOASSERTION`) | Gates RBAC, SSO, and compliance | Single `MIT` core (zero `/ee/`) |
+| **Approval gates** | Web UI manual pause steps | Blocks risky stage transitions | Cryptographic `srx-audit.db` gates |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Intake backlog:** Pipeline listens to GitHub Issues, labels, or webhooks and runs a scoring/planning step.
+2. **Dispatch Docker worker:** Control plane launches `runner/v0.7.1` on an isolated branch to author code and push commits.
+3. **Iterate on CI:** Test failures, lint errors, and review notes loop back into the runner until checks turn green.
+4. **Approve and merge:** Operator clears web UI approval gates before merging review-ready pull requests.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `10,606` GitHub stars, release `runner/v0.7.1`, pushed `2026-12-20`, SPDX `NOASSERTION` (`superplanehq/superplane`, `Apache-2.0` core + `/ee/LICENSE`).
@@ -85,6 +112,72 @@ flowchart LR
 * **Missing local `Cedar` and blind holdouts:** Lacks per-tool taint policies, `ScopedReverseProxy` secret isolation, and `srx-oracle` hidden holdout separation.
 * **Docker runner overhead:** Spawning full container workers per backlog issue adds image-pull and cold-start cost over CoW worktrees.
 * **Limited surface reach:** Ships web dashboard only — no native TUI, GPU desktop, biometric mobile approvals, or TV wallboard.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * High adoption (`10,606` stars, `runner/v0.7.1`) automating backlog intake, CI repair, and PR loops.
+  * Decouples isolated Docker agent runners from the central Go workflow server.
+  * Captures stage timestamps, runner logs, and approval decisions across multi-repo graphs.
+* **Weaknesses**
+  * Open-core `/ee/LICENSE` split (`NOASSERTION`) restricts RBAC, SSO, and governance outside `Apache-2.0`.
+  * Web-only control plane lacks native TUI, GPU desktop, mobile biometrics, and TV wallboards.
+  * Spawning Docker runners per issue adds image-pull latency and cold-start cost over CoW worktrees.
+* **Opportunities**
+  * Sharbh ships orchestration, approvals, `ForgeProvider`, and `Refinery` under one `MIT` core.
+  * Connects all six surfaces offline via `srx-kernel.db`, signed Git COBs, and `loro` CRDTs.
+* **Threats**
+  * Missing local `Cedar` taint rules and `srx-oracle` blind holdouts weaken PR verification.
+  * Server-first architecture detaches automation from local editors, PTYs, and stacked diffs.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `SuperPlane` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged issue webhook or PR event triggers runner | Unauthorized branch edits or CI cost | Signed `srx-flow` events + host auth (`ADR-0001`) |
+| **Tampering** | Compromised Docker runner alters PR checks | Unverified code lands in main branch | `srx-oracle` blind holdouts + `srx-audit.db` (`specs/kernel.md`) |
+| **Repudiation** | Enterprise audit gated behind `/ee/` license | Core installs lack signed approval chains | Built-in `MIT` `in-toto`/`DSSE` receipts |
+| **Information Disclosure** | Runner container holds broad SCM or CI tokens | Secret leak across untrusted repo build | Zero-custody proxy injection (`ADR-0007`) |
+| **Denial of Service** | Image pulls and CI repair loops exhaust cluster | Slow PR turnaround and high infra spend | Instant CoW worktrees + `$50` budget breakers |
+| **Elevation of Privilege** | Backlog issue text steers runner with write rights | Indirect prompt-injection repo takeover | `TrustRank` taint tags + `Cedar` gates (`ADR-0007`) |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `SuperPlane` (`runner/v0.7.1`) | Sharbh (`srx-kernel` + `Refinery`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `Apache-2.0` core + proprietary `/ee/LICENSE` | `MIT` single core (zero `/ee/` split) | Auditable `MIT` |
+| **Pricing / TCO** | Free core + Docker/server + `/ee/` fees | Free local-first; zero governance fee | Zero `/ee/` tax |
+| **Idle RSS / Footprint** | Go server + web + Docker runners (`Unmeasured`) | Local `srxd` + CoW worktrees | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Server + Docker registry oriented | Full offline `srx-kernel.db` + CRDTs | `AirgapLocal` default |
+| **Surface Parity** | Web dashboard + runner CLI only | CLI, TUI, Desktop, Web, Mobile, Tablet, TV | Six-surface parity |
+| **Verification Gate** | CI checks + manual web approval | `srx-oracle` blind holdouts + `DSSE` | Cryptographic proof |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **DevOps platform team:** Automates backlog-to-PR pipelines without glue scripts; switching to Sharbh eliminates `/ee/` licensing friction.
+* **Security and compliance team:** Requires full audit trails without paid enterprise tiers; moving to `MIT` `srx-audit.db` removes `/ee/` lock-in.
+* **Solo or laptop engineer:** Avoids running Docker servers for local tasks; CoW worktrees cut cold-start and ops friction.
+* **Terminal-first engineer:** Approves runs from SSH TUIs or mobile; migration to Sharbh removes web-only surface friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **Open-core license block** | `/ee/LICENSE` path pulled into `MIT` build | Legal contamination inside core repo | Critical | Clean-room single `MIT` implementation (`ADR-0002`) |
+| **Webhook prompt injection** | Hostile GitHub issue enters scoring agent | Runner executes unintended repo edits | High | `TrustRank` taint tags + `Cedar` gates (`ADR-0007`) |
+| **Docker cold-start drag** | Fresh container pulled per small issue | Slow issue-to-PR feedback loop | Medium | APFS/Btrfs/ReFS CoW worktrees in `srx-vcs` |
+| **Blind self-test pass** | Runner passes only its own edited tests | Regressions reach human review | High | Isolated `srx-oracle` holdout verification |
+| **Server-local disconnect** | Web dashboard detached from local PTY | Slow interactive debugging of failures | Low | Single `srxd` driving TUI/GPU/Web (`ADR-0001`) |
 
 ---
 
@@ -110,12 +203,17 @@ flowchart LR
 ## Primary Sources
 
 * [superplanehq/superplane GitHub repository](https://github.com/superplanehq/superplane)
+* [SuperPlane Releases (runner/v0.7.1)](https://github.com/superplanehq/superplane/releases)
 * [SuperPlane official site](https://superplane.com/)
 
 ---
 
 ## Cross-References
 
+* [ADR-0001: Cross-Platform UI Architecture](../../adr/0001-ui.md)
+* [ADR-0002: Local-First CRDT Collaboration](../../adr/0002-crdt.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [Sharbh Kernel Specification](../../specs/kernel.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)

@@ -51,6 +51,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v0.47.2` (`pushed 2026-12-20`, `9,496` stars, `MIT`):** Maintains `tokio` async traits across `20+` LLM providers (`CompletionModel`, `EmbeddingModel`), compile-time typed `serde`/`schemars` tool loops, pluggable `VectorStoreIndex` crates (`Qdrant`, `MongoDB`, `Neo4j`, `LanceDB`), and selective `wasm32` compilation.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Trait / Crate / Pattern | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| **Model traits** | `CompletionModel`, `EmbeddingModel` | Abstracts `20+` providers over `tokio` | Purpose-built `srx-llm` traits |
+| **Typed tools** | `serde` + `schemars` tool structs | Compile-time validated tool schemas | `llguidance` + `Cedar`-gated tools |
+| **Vector RAG** | `VectorStoreIndex` adapters | Connects `Qdrant`, `MongoDB`, `Neo4j`, `LanceDB` | Embedded `SQLite FTS5` + `sqlite-vec` |
+| **Credentials** | `std::env` provider keys in process | Shared process with tool execution | Host-only proxy injection (`ADR-0007`) |
+| **Portability** | Native Rust + selective `wasm32` | Zero Python/GIL runtime needed | Pure-Rust `srx-agent` core |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Compose agent:** Rust developer wires a provider adapter, preamble, context source, and `serde`/`schemars` tools via `rig-core`.
+2. **Attach RAG store:** Caller enables optional `VectorStoreIndex` feature crates (`Qdrant`, `LanceDB`, or in-memory).
+3. **Run tool loop:** `tokio` streams completions, deserializes tool calls, executes Rust handlers, and sends follow-up prompts.
+4. **Upgrade friction:** Tracking fast `0.x` releases (`v0.47.2`) forces recurring trait migrations across downstream callers.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `9,496` GitHub stars (`0xPlaygrounds/rig`, release `v0.47.2`, pushed `2026-12-20`).
@@ -73,6 +100,72 @@ flowchart LR
 * **Library-only scope:** Missing CoW Git worktrees, `ChangeId` provenance, `HolisticCheckpoint` manifests, `srx-pty` daemons, and Refinery merge queues.
 * **No cache-affinity auth pool:** Lacks sticky prefix pinning, single-flight OAuth refresh, and automatic `429`/`529` multi-account failover (`srx-llm`).
 * **External vector-store orientation:** Favors remote RAG connectors over Sharbh's embedded `SQLite FTS5` + `sqlite-vec` + `SCIP` graph.
+
+---
+
+## SWOT Analysis
+
+* **Strengths**
+  * Idiomatic `MIT` Rust agent SDK (`v0.47.2`, `9,496` stars) with `20+` LLM provider adapters.
+  * Compile-time typed `serde`/`schemars` tool definitions caught by `rustc`.
+  * Zero-Python portability including selective `wasm32` edge and browser targets.
+* **Weaknesses**
+  * Zero built-in OS sandbox, `Cedar` policy gate, or `TrustRank` taint enforcement.
+  * Provider keys commonly sit in `std::env` inside the same process as tool handlers.
+  * Rapid `0.x` trait churn forces repeated caller refactors; enlarges `Cargo.lock` with RAG features.
+* **Opportunities**
+  * Sharbh owns minimal, stable `srx-llm` and `srx-agent` traits tuned for ADE workloads.
+  * Adds sticky KV-cache pooling, single-flight OAuth, `5` SQLite circuit breakers, and `llguidance`.
+* **Threats**
+  * External `VectorStoreIndex` focus pushes teams toward separate DB daemons instead of SQLite.
+  * Unwrapped tool handlers expose full host permissions to prompt-injected tool calls.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat in `Rig` | Impact | Sharbh Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Compromised provider endpoint mimics OpenAI API | Intercepts prompts and tool schemas | Pinned TLS allowlist inside `srx-llm` (`ADR-0011`) |
+| **Tampering** | Prompt injection alters typed tool argument values | Destructive file or DB handler call | `TrustRank` + `Cedar` policy gates (`ADR-0007`) |
+| **Repudiation** | Library loop drops durable commit/action provenance | Hard to trace autonomous changes | `srx-audit.db` tied to `ChangeId` (`specs/kernel.md`) |
+| **Information Disclosure** | Tool handler reads `std::env` API keys directly | Secret leaks via tool stdout or prompt | Zero-secret worker env + host proxy (`ADR-0007`) |
+| **Denial of Service** | Unbounded multi-turn loop drains API credits | Sudden invoice spike or hung task | 5 SQLite circuit breakers (`$50` default cap) |
+| **Elevation of Privilege** | In-process Rust tool runs with full host rights | Host compromise on malicious input | Default-deny `srx-sandbox` isolation |
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Rig` (`v0.47.2`) | Sharbh (`srx-llm` + `srx-agent`) | Sharbh Target |
+| :--- | :--- | :--- | :--- |
+| **License** | `MIT` Rust library SDK | `MIT` pure-Rust full ADE core | Auditable `MIT` |
+| **Pricing / TCO** | Free crate; high `0.x` refactor maintenance | Free core; stable internal traits | Zero churn tax |
+| **Idle RSS / Footprint** | Minimal Rust crate (`Unmeasured` w/ RAG) | Pure-Rust `srx-agent` worker | `<40 MB` idle RSS |
+| **Offline / Air-Gap** | Needs local HTTP server adapter | Native local `srx-llm` + `SQLite` | `AirgapLocal` default |
+| **Secret Isolation** | `std::env` keys inside tool process | Host-only proxy credential injection | Zero key exposure |
+| **ADE Completeness** | Library only (no worktrees / queue) | Task DAG, CoW, `Refinery`, `srx-index` | Full runtime |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Rust ADE engineer:** Avoids Python/GIL runtimes; using internal `srx-llm` traits avoids `0.47.x` breaking-change friction.
+* **Security engineer:** Keeps API keys out of tool processes; moving to host proxy injection removes `std::env` leak friction.
+* **Solo developer:** Skips running `Qdrant`/`Neo4j`/`MongoDB`; embedded `SQLite FTS5` + `sqlite-vec` eliminates DB-ops lock-in.
+* **Platform team:** Adds KV-cache affinity and `429`/`529` failover; switching to `srx-llm` removes custom wrapper friction.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| :--- | :--- | :--- | :--- | :--- |
+| **In-process API key leak** | Tool reads `std::env` key inside same proc | Live provider key exfiltrated | Critical | Zero-secret worker + host egress proxy (`ADR-0007`) |
+| **Trait-churn build break** | `0.x` minor bump changes core signatures | Workspace upgrades stall | Medium | Owned stable internal traits in `srx-llm` |
+| **Unbounded tool loop** | Missing step/cost circuit breakers | Runaway token bill | High | 5 persistent SQLite circuit breakers (`specs/kernel.md`) |
+| **Heavy feature bloat** | Broad RAG/provider crates enabled | Slow builds and large `Cargo.lock` | Low | Minimal feature set + `SQLite` `srx-index` (`ADR-0003`) |
+| **Unsandboxed tool action** | Host-level Rust handler lacks confinement | File loss from prompt injection | Critical | Default-deny `srx-sandbox` + `Cedar` gates |
 
 ---
 
@@ -100,6 +193,7 @@ flowchart LR
 ## Primary Sources
 
 * [0xPlaygrounds/rig Repository (`MIT`)](https://github.com/0xPlaygrounds/rig)
+* [0xPlaygrounds/rig Releases (v0.47.2)](https://github.com/0xPlaygrounds/rig/releases)
 * [Rig Official Site](https://rig.rs)
 * [adk-rust Dossier](../adk-rust/README.md)
 
@@ -107,6 +201,10 @@ flowchart LR
 
 ## Cross-References
 
+* [ADR-0003: Search and Indexing Architecture](../../adr/0003-search.md)
+* [ADR-0007: Sandbox and Isolation Policy](../../adr/0007-sandbox.md)
+* [ADR-0011: Local Inference Engine Strategy](../../adr/0011-inference.md)
+* [Sharbh Kernel Specification](../../specs/kernel.md)
 * [adk-rust Dossier](../adk-rust/README.md)
 * [Kalosm Dossier](../kalosm/README.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 8B)
