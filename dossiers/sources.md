@@ -141,6 +141,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `jdxcode/rtx` | [mise](./mise/README.md) | Transferred and renamed to `jdx/mise` (verified 2026-12-21) |
 | `VikParuchuri/marker` | [marker](./marker/README.md) | Transferred to `datalab-to/marker` (verified 2026-12-21) |
 | `debanjum/khoj` | [khoj](./khoj/README.md) | Transferred to `khoj-ai/khoj` (verified 2026-12-21) |
+| `charliermarsh/ruff` | [ruff](./ruff/README.md) | Transferred to `astral-sh/ruff` (verified 2026-12-21) |
+| `Boshen/oxc` | [oxc](./oxc/README.md) | Transferred to `oxc-project/oxc` (verified 2026-12-21) |
 
 ---
 

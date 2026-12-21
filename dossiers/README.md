@@ -141,6 +141,7 @@
 | tmux & TUI Mux Cluster (39 repos) | [tmux-mux](./tmux-mux/README.md) | Mixed open-source *(grouped cluster)* | **Supersede** |
 | OpenRig | [openrig](./openrig/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Kaku | [kaku](./kaku/README.md) | Open-source, **MIT** | **Supersede** |
+| Atuin | [atuin](./atuin/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
@@ -432,6 +433,7 @@
 | mlx-lm | [mlx-lm](./mlx-lm/README.md) | **MIT** | **Interop** |
 | vLLM | [vllm](./vllm/README.md) | **Apache-2.0** | **Interop** |
 | LM Studio | [lm-studio](./lm-studio/README.md) | **Proprietary** (free workplace) | **Interop** |
+| SGLang | [sglang](./sglang/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 8B. Rust Agent SDKs & Cross-Language Frameworks
 
@@ -558,6 +560,7 @@
 | Helicone | [helicone](./helicone/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Ragas | [ragas](./ragas/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | MLflow | [mlflow](./mlflow/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| mcpo | [mcpo](./mcpo/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -580,6 +583,7 @@
 | Qdrant | [qdrant](./qdrant/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Chroma | [chroma](./chroma/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | LanceDB | [lancedb](./lancedb/README.md) | Open-source, **Apache-2.0** *(embedded OSS)* | **Interop** |
+| Milvus | [milvus](./milvus/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -636,6 +640,7 @@
 | CI Agent Actions Cluster (15 repos) | [ci-agent-runners](./ci-agent-runners/README.md) | Mixed open-source *(grouped cluster)* | **Interop** |
 | GitHub Agentic Workflows | [gh-aw](./gh-aw/README.md) | Open-source, **MIT** | **Interop** |
 | mise | [mise](./mise/README.md) | Open-source, **MIT** | **Interop** |
+| uv | [uv](./uv/README.md) | Open-source, **Dual `Apache-2.0 OR MIT`** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -674,6 +679,9 @@
 | Creusot / Rocq (ex-Coq) | [creusot-rocq](./creusot-rocq/README.md) | **`LGPL-2.1`** *(Creusot's Why3 = LGPL-2.1)* | **Disqualified** |
 | CBMC | [cbmc](./cbmc/README.md) | **`BSD-4-Clause`** (advertising clause) | **Disqualified** |
 | CodeQL | [codeql](./codeql/README.md) | Queries **MIT**; **CLI/engine Proprietary** | **Disqualified** |
+| Ruff | [ruff](./ruff/README.md) | Open-source, **MIT** | **Interop** |
+| Oxc | [oxc](./oxc/README.md) | Open-source, **MIT** | **Interop** |
+| Biome | [biome](./biome/README.md) | Open-source, **Dual `Apache-2.0 OR MIT`** | **Interop** |
 
 ### 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
 

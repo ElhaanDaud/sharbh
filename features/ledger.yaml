@@ -540,6 +540,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.4.0
     last_polled_at: 2026-12-20
+  - slug: atuin
+    name: Atuin
+    track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/atuin/README.md
+    local_checkout: null
+    upstream_repo: atuinsh/atuin
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: atuin-desktop
     name: Atuin Desktop (atuinsh/desktop)
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -717,6 +729,18 @@ sources:
     local_checkout: null
     upstream_repo: null
     poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: biome
+    name: Biome
+    track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
+    verdict: Interop
+    license: "Open-source, Dual Apache-2.0 OR MIT (LICENSE-APACHE, LICENSE-MIT)"
+    dossier_path: dossiers/biome/README.md
+    local_checkout: null
+    upstream_repo: biomejs/biome
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -3816,6 +3840,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: mcpo
+    name: mcpo
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/mcpo/README.md
+    local_checkout: null
+    upstream_repo: open-webui/mcpo
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: mem0
     name: Mem0 (mem0ai/mem0)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -3872,6 +3908,18 @@ sources:
     dossier_path: dossiers/microsandbox/README.md
     local_checkout: null
     upstream_repo: superradcompany/microsandbox
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: milvus
+    name: Milvus
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/milvus/README.md
+    local_checkout: null
+    upstream_repo: milvus-io/milvus
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -4824,6 +4872,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: oxc
+    name: Oxc
+    track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/oxc/README.md
+    local_checkout: null
+    upstream_repo: oxc-project/oxc
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: parakeet-tdt-0-6b-onnx
     name: Parakeet TDT 0.6B ONNX
     track: "Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)"
@@ -5328,6 +5388,18 @@ sources:
     last_checked_ref: null
     last_release_tag: dev-1.4.1-rc.736
     last_polled_at: 2026-12-20
+  - slug: ruff
+    name: Ruff
+    track: "Section 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/ruff/README.md
+    local_checkout: null
+    upstream_repo: astral-sh/ruff
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: rust-cli-agents
     name: Rust and Lightweight CLI Coding Agents
     track: Section 4. CLI Coding Agents and Single-Binary Harnesses
@@ -5505,6 +5577,18 @@ sources:
     local_checkout: null
     upstream_repo: oraios/serena
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: sglang
+    name: SGLang
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/sglang/README.md
+    local_checkout: null
+    upstream_repo: sgl-project/sglang
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6144,6 +6228,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.1.939-beta
     last_polled_at: 2026-12-20
+  - slug: uv
+    name: uv
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Interop
+    license: "Open-source, Dual Apache-2.0 OR MIT (LICENSE-APACHE, LICENSE-MIT)"
+    dossier_path: dossiers/uv/README.md
+    local_checkout: null
+    upstream_repo: astral-sh/uv
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: v0-bolt-lovable
     name: v0 / Bolt.new / Lovable
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -21649,6 +21745,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c8209889765563db
+  - id: FEAT-ATUIN-001
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Unified shell + agent session history
+    summary: Bridges interactive shell commands (Ctrl+R) and Atuin Threads so humans and agents share searchable execution context.
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L39
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aade954256b596e3
+  - id: FEAT-ATUIN-002
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Local-first SQLite ledger
+    summary: "Persists timestamp, duration, exit code, working directory, hostname, username, and session ID offline in SQLite with zero account requirement."
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L40
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4be0f8984420f3ce
+  - id: FEAT-ATUIN-003
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Optional E2E-encrypted sync
+    summary: Replicates shell and thread history across developer machines without exposing plaintext commands to the sync relay.
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L41
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47731301a0d084e7
+  - id: FEAT-ATUIN-004
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Built-in MCP recall server
+    summary: "Exposes past commands and agent transcripts to claude-code, codex, and other MCP clients so agents reuse solved workflows instead of guessing."
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L42
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b53154277d4fb55
+  - id: FEAT-ATUIN-005
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Cross-shell hooks (bash, zsh, fish)"
+    summary: Captures interactive commands via shell integration installed by atuin setup alongside atuin resume session recall.
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L43
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8fb857a3e0574f73
+  - id: FEAT-ATUIN-006
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Why Sharbh supersedes it
+    summary: "Sharbh unifies terminal history, coding-agent transcripts, cryptographic audit receipts (srx-audit.db), srx-mcp recall, and iroh E2E sync natively inside srxd without shell hook..."
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L44
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f70eeca958cf0c84
+  - id: FEAT-ATUIN-007
+    kind: feature
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Proved that uniting human shell history (Ctrl+R) and coding-agent session recall (Atuin...
+    summary: "Proved that uniting human shell history (Ctrl+R) and coding-agent session recall (Atuin Threads, atuin resume, built-in MCP server) over offline-first SQLite with E2E-encrypted ..."
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L155
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f24454e002211d5
   - id: FEAT-ATUIN-DESKTOP-001
     kind: feature
     source_slug: atuin-desktop
@@ -26849,6 +27085,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bfbe00605a2aa9d8
+  - id: FEAT-BIOME-001
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Unified web toolchain
+    summary: "Combines formatter and linter for JavaScript, TypeScript, JSX, JSON, and CSS inside one fast pure-Rust binary replacing Prettier + ESLint pairs."
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3669e9550ab322a6
+  - id: FEAT-BIOME-002
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Dual CLI and LSP interface
+    summary: Runs identically in headless CI (biome) and interactive editors via its built-in Rust Language Server Protocol daemon.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23e5b8661be9f8b6
+  - id: FEAT-BIOME-003
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Open VSX distribution
+    summary: "Lets non-Microsoft editors (VSCodium, open-source IDEs) install first-party extensions without proprietary marketplace lock-in."
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 77826414a42cc3b4
+  - id: FEAT-BIOME-004
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Snapshot-tested rule suite
+    summary: Backs diagnostics and formatting stability with insta.yaml snapshot testing and dedicated e2e-tests/.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc742add809dcb2e
+  - id: FEAT-BIOME-005
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Plugin extensibility (plugins/)
+    summary: Allows repositories to extend rules declaratively while retaining centralized .biome.json configuration.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 230eeba3e194a421
+  - id: FEAT-BIOME-006
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps its core editor independent of language-specific web linters, invoking biome CLI/LSP optionally inside srx-sandbox on web repositories configured with .biome.json /..."
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 621bc3c549ea275b
+  - id: FEAT-BIOME-007
+    kind: feature
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Provides a mature 2.x unified Rust web toolchain (26,444 stars, dual Apache-2.0 OR MIT,..."
+    summary: "Provides a mature 2.x unified Rust web toolchain (26,444 stars, dual Apache-2.0 OR MIT, 593 open issues) spanning JS, TS, JSX, JSON, and CSS with built-in LSP, Open VSX support,..."
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L154
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d5e4d1cfb41c90f
   - id: FEAT-BLOOD-001
     kind: feature
     source_slug: blood
@@ -63796,7 +64172,7 @@ items:
     verdict: Interop
     domain: Skills and Specs
     title: Contract verification
-    summary: Checks declared preconditions and postconditions prior to codegen.
+    summary: Checks declared preconditions and postconditions before codegen.
     origin: dossier
     origin_ref: dossiers/edict/README.md#L43
     sharbh_owner: srx-wasm
@@ -110509,6 +110885,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c408eae73e972308
+  - id: FEAT-MCPO-001
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: MCP-to-OpenAPI translation
+    summary: "Wraps stdio, SSE, or Streamable HTTP MCP servers and exposes every tool as a plain REST endpoint with auto-generated OpenAPI schemas and live /docs."
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5cfd755af42c3ac0
+  - id: FEAT-MCPO-002
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Zero-glue interoperability
+    summary: "Enables browser apps, remote services, and OpenAPI-only clients (including older Open WebUI integrations) to invoke local stdio MCP tools cleanly."
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b48418959bd3bbbb
+  - id: FEAT-MCPO-003
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-server multiplexing
+    summary: Aggregates several MCP servers behind one HTTP listener using Claude Desktop-compatible --config JSON files.
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7aedd8836d160b56
+  - id: FEAT-MCPO-004
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Token Optimization
+    title: Header forwarding for remote MCPs
+    summary: "Passes upstream bearer tokens via --header '{\"Authorization\": \"Bearer token\"}' when fronting authenticated SSE or Streamable HTTP servers."
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8e143769940795da
+  - id: FEAT-MCPO-005
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Non-root container packaging
+    summary: Publishes ghcr.io/open-webui/mcpo:main running as a non-root user with --api-key gating.
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4e0b380639026867
+  - id: FEAT-MCPO-006
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes it
+    summary: "Pure-Rust srx-mcp inside srxd handles stdio, Streamable HTTP, and optional OpenAPI bridging natively with zero Python 3.11+ shim overhead, backed by Cedar policy gates and ByoPr..."
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L44
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f0bc4806b9b7ff4
+  - id: FEAT-MCPO-007
+    kind: feature
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Solves the stdio-to-HTTP gap cleanly (4,449 stars, MIT, 15 open issues, v0.0.23) with a..."
+    summary: "Solves the stdio-to-HTTP gap cleanly (4,449 stars, MIT, 15 open issues, v0.0.23) with auto-generated OpenAPI /docs, Claude Desktop --config reuse, 127.0.0.1 defaults, and non-ro..."
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L155
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 529bdb2ae255e40b
   - id: FEAT-MEM0-001
     kind: feature
     source_slug: mem0
@@ -112449,6 +112965,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8bbf5f61c52bd32c
+  - id: FEAT-MILVUS-001
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Billion-scale distributed ANN search
+    summary: Separates stateless query/index/data coordinators in Go over Kubernetes so clusters scale horizontally across tens of thousands of QPS on billions of vectors.
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce2302408d7eb026
+  - id: FEAT-MILVUS-002
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Go + C++ hybrid architecture
+    summary: "Pairs Go cloud-native control-plane logic (cmd/, configs/) with C++ CPU/GPU hardware-accelerated ANN kernels (HNSW, DiskANN, FAISS)."
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c6609b455cf1b03b
+  - id: FEAT-MILVUS-003
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Real-time streaming ingestion
+    summary: "Supports live streaming vector updates alongside unstructured text, image, and multimodal search workloads."
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4230653bdc082e08
+  - id: FEAT-MILVUS-004
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Standalone and Milvus Lite modes
+    summary: "Lowers dev friction via single-node Docker (docker-compose.yml, milvusdb/milvus) and Python Milvus Lite quickstarts."
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 029a977bf6978563
+  - id: FEAT-MILVUS-005
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Kubernetes-native deployments
+    summary: Ships deployments/ manifests and UPDATE_MILVUS_API.md targeting enterprise cloud-native infrastructure.
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6f8857ef152f8d0
+  - id: FEAT-MILVUS-006
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: Massive Go/C++/Kubernetes vector clusters have no place inside a lightweight desktop ADE; Sharbh defaults to embedded SQLite in srx-memory and lets enterprise teams query existi...
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a850fee0782ecb1
+  - id: FEAT-MILVUS-007
+    kind: feature
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Leads cloud-native billion-vector search (46,923 stars, 4,380 forks, Apache-2.0, v3.0.8..."
+    summary: "Leads cloud-native billion-vector search (46,923 stars, 4,380 forks, Apache-2.0, v3.0.8) with Go/C++ CPU/GPU acceleration (HNSW, DiskANN, FAISS), K8s-native horizontal scaling, ..."
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L154
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5804a077a83f1c54
   - id: FEAT-MIMO-CODE-001
     kind: feature
     source_slug: mimo-code
@@ -138589,6 +139245,146 @@ items:
     approved_at: 2026-12-20
     decision_note: "Approved clean-room MIT pure-Rust concept from Disqualified dossier; zero code, prompt, or schema reuse."
     fingerprint: 9f4b36dec2b48b78
+  - id: FEAT-OXC-001
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Modular JS/TS compiler primitives
+    summary: "Splits parser, transformer (TypeScript/JSX/modern JS), minifier, and oxc_resolver into composable Rust crates inside crates/."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0e9d740b8433a32e
+  - id: FEAT-OXC-002
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: oxlint high-speed linter
+    summary: "Delivers fast Rust-native JavaScript/TypeScript linting (oxlint_v1.99.0) replacing slow Node-based ESLint hot paths at Shopify, Preact, ByteDance, and Shopee."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: de1ada756990ab56
+  - id: FEAT-OXC-003
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: oxfmt code formatter
+    summary: Provides matching fast Rust formatting (oxfmtrc.jsonc) paired with oxlintrc.json inside one unified repo.
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 99b239e8acae9dda
+  - id: FEAT-OXC-004
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Standardized module resolver (oxc_resolver)
+    summary: "Powers module resolution across Rolldown, Nova, swc-node, and knip via both Rust and napi/ bindings."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8db6b26e2578f9f8
+  - id: FEAT-OXC-005
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Supply-chain discipline
+    summary: "Enforces dependency checks via deny.toml, THIRD-PARTY-LICENSE, Cross.toml, and ARCHITECTURE.md."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d0c1610d2ea9bd1
+  - id: FEAT-OXC-006
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps its core editor and runtime pure Rust/Shulni without JS toolchain bloat, while invoking oxlint/oxfmt optionally inside srx-sandbox as fast Interop gates when agents..."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b37e1c04806ac73
+  - id: FEAT-OXC-007
+    kind: feature
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Delivers a modular, MIT-licensed pure-Rust JS/TS compiler and lint stack (23,956 stars,..."
+    summary: "Delivers a modular, MIT-licensed pure-Rust JS/TS compiler and lint stack (23,956 stars, oxlint_v1.99.0) powering Rolldown, Nuxt, Shopify, Preact, and ByteDance with deny.toml hy..."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L154
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1be68eed6dd84e4
   - id: FEAT-PARAKEET-TDT-0-6B-ONNX-001
     kind: feature
     source_slug: parakeet-tdt-0-6b-onnx
@@ -152829,6 +153625,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 670f4ab307c784f0
+  - id: FEAT-RUFF-001
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Orders-of-magnitude Rust speed (10–100x)
+    summary: "Parses, lints, and formats entire Python repositories (including CPython) drastically faster than Python-based Flake8 and Black pipelines."
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fcd8fbc4d1a5d1f9
+  - id: FEAT-RUFF-002
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Unified 900+ rule engine
+    summary: "Replaces a dozen separate Python plugins (isort, pydocstyle, pyupgrade, autoflake, flake8-bugbear) behind one coherent configuration in pyproject.toml."
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0ceb9c737db812a7
+  - id: FEAT-RUFF-003
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Built-in incremental caching
+    summary: Avoids re-analyzing unchanged files across rapid edit-lint-fix loops during agentic coding sessions.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 02565b020166db28
+  - id: FEAT-RUFF-004
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Deterministic auto-fix support
+    summary: Applies safe AST-aware rewrites automatically (such as removing unused imports and sorting imports) before final patch review.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec834a6e6778922b
+  - id: FEAT-RUFF-005
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Hierarchical monorepo config
+    summary: Cascades rules across nested pyproject.toml files without forcing duplicated linter configs per package.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aa517422420527b0
+  - id: FEAT-RUFF-006
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps its own Rust/Shulni verification native and zero-Python, while invoking ruff optionally inside srx-sandbox as the fastest Interop check/format gate when agents edit..."
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0335aef864bed324
+  - id: FEAT-RUFF-007
+    kind: feature
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Replaced a fragmented Python tool stack (52,112 stars, MIT, 0.17.8) with one fuzz-teste..."
+    summary: "Replaced a fragmented Python tool stack (52,112 stars, MIT, 0.17.8) with one fuzz-tested pure-Rust binary covering 900+ lint rules, formatting, incremental caching, monorepo con..."
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L155
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f97b2d42169ecb0
   - id: FEAT-RUST-CLI-AGENTS-001
     kind: feature
     source_slug: rust-cli-agents
@@ -157449,6 +158385,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 17d83acb3050bb35
+  - id: FEAT-SGLANG-001
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Agentic and RL-rollout serving
+    summary: "Optimizes high-throughput serving for agentic coding workloads, large-scale inference, and reinforcement-learning rollouts alongside vision-language models."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9f8e39ca6d461ff0
+  - id: FEAT-SGLANG-002
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multimodal diffusion engine
+    summary: "Bundles SGLang Diffusion (docs.sglang.io/docs/sglang-diffusion) for image, video, audio, and action generation inside one repo."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 133cfeacb9772480
+  - id: FEAT-SGLANG-003
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Hybrid Python + Rust router stack
+    summary: "Combines Python GPU kernels/execution (python/) with Rust request routing (rust/, sgl-router/) and gRPC/Protobuf definitions (proto/)."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2906b23caf28f0a2
+  - id: FEAT-SGLANG-004
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Containerized distribution
+    summary: Ships lmsysorg/sglang:latest on Docker Hub matching tested CUDA 13.4 dependencies to avoid PyPI PyTorch wheel mismatch.
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b7d290ffda2eaff6
+  - id: FEAT-SGLANG-005
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Cross-vendor hardware reach
+    summary: "Targets NVIDIA Blackwell/Hopper/Ampere/Jetson, AMD Instinct MI300X–MI355X, Google TPUs, NPUs, CPUs, and Apple Silicon."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 483aff7d53cde5ec
+  - id: FEAT-SGLANG-006
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: "Heavy CUDA/PyTorch serving stacks belong on LAN/cluster GPUs, not inside a lightweight desktop ADE binary; Sharbh connects srx-llm optionally to an existing SGLang OpenAI-compat..."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 11f7c60f65984163
+  - id: FEAT-SGLANG-007
+    kind: feature
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached v1.0.0 (40,078 stars, 11,823 forks, Apache-2.0) as a premier cluster serving en..."
+    summary: "Reached v1.0.0 (40,078 stars, 11,823 forks, Apache-2.0) as a premier cluster serving engine uniting LLM/VLM/RL workloads, SGLang Diffusion, a Rust sgl-router, and broad NVIDIA/A..."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L154
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 76a6e491f842c96e
   - id: FEAT-SHANNON-001
     kind: feature
     source_slug: shannon
@@ -175269,6 +176345,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e1f57c56db8aab13
+  - id: FEAT-UV-001
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Unified Python toolchain (10–100x faster)
+    summary: "Consolidates pip, pip-tools, pipx, poetry, pyenv, twine, and virtualenv into one zero-Python Rust binary."
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e80735e5d6f072f2
+  - id: FEAT-UV-002
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Universal lockfiles (uv.lock)
+    summary: Resolves cross-platform dependency graphs deterministically with Cargo-style workspace support for multi-package Python monorepos.
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eb1a0ebf0423c36d
+  - id: FEAT-UV-003
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Inline script metadata execution
+    summary: Runs standalone scripts with declared inline dependencies in ephemeral isolated environments without polluting global Python installs.
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f9756f9ec18b907
+  - id: FEAT-UV-004
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Managed Python version installer
+    summary: "Downloads, pins, and manages Python interpreter versions per project (.python-versions) with no pre-installed Python or Rust required."
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62d8545f4c71072d
+  - id: FEAT-UV-005
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Global deduplicated cache
+    summary: Shares unpacked wheels across virtual environments using OS copy-on-write/hardlinks to slash disk footprint and warm-cache install times.
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91b4c758c045b1b3
+  - id: FEAT-UV-006
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps its own runtime and automation 100% pure Rust (cargo xtask, zero Python); when Sharbh engineers external Python repositories, invoking uv optionally inside srx-sand..."
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1dff8e78fd2140a
+  - id: FEAT-UV-007
+    kind: feature
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Transformed Python tooling (93,586 stars, dual Apache-2.0 OR MIT, 0.14.0) by replacing ..."
+    summary: "Transformed Python tooling (93,586 stars, dual Apache-2.0 OR MIT, 0.14.0) by replacing pip, poetry, pyenv, pipx, and virtualenv with one blazingly fast pure-Rust CLI, universal ..."
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L155
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 93b5b8aa27f1325b
   - id: FEAT-V0-BOLT-LOVABLE-001
     kind: feature
     source_slug: v0-bolt-lovable
@@ -199049,6 +200265,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1a6a7dcc30d3f39d
+  - id: PAIN-ATUIN-001
+    kind: pain-point
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: "Sidecar shell-hook fragility across bash, zsh, and fish startup scripts."
+    summary: "Sidecar shell-hook fragility across bash, zsh, and fish startup scripts."
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L165
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c2da4daa6fbed030
+  - id: PAIN-ATUIN-002
+    kind: pain-point
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: curl / sh quickstart installers.
+    summary: curl / sh quickstart installers.
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L166
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98a0c05606d799e6
+  - id: PAIN-ATUIN-003
+    kind: pain-point
+    source_slug: atuin
+    source_name: Atuin
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Risk of storing unredacted shell secrets inside plaintext local SQLite tables.
+    summary: Risk of storing unredacted shell secrets inside plaintext local SQLite tables.
+    origin: dossier
+    origin_ref: dossiers/atuin/README.md#L167
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d6bacea64c6dc12
   - id: PAIN-ATUIN-DESKTOP-001
     kind: pain-point
     source_slug: atuin-desktop
@@ -202329,6 +203605,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 747816cca3f766ef
+  - id: PAIN-BIOME-001
+    kind: pain-point
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Coupling core ADE builds to language-specific web linter crates.
+    summary: Coupling core ADE builds to language-specific web linter crates.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L164
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 86c15674982bed04
+  - id: PAIN-BIOME-002
+    kind: pain-point
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Executing untrusted repository plugins/ outside OS sandbox boundaries.
+    summary: Executing untrusted repository plugins/ outside OS sandbox boundaries.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40b29f9a629ebe96
+  - id: PAIN-BIOME-003
+    kind: pain-point
+    source_slug: biome
+    source_name: Biome
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Running unpinned npx/npm wrappers automatically on cloned repos.
+    summary: Running unpinned npx/npm wrappers automatically on cloned repos.
+    origin: dossier
+    origin_ref: dossiers/biome/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3efe163ba043de7f
   - id: PAIN-BLOOD-001
     kind: pain-point
     source_slug: blood
@@ -256949,6 +258285,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4fee7e00ab6047bc
+  - id: PAIN-MCPO-001
+    kind: pain-point
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Python 3.11+ runtime sidecars solely to bridge MCP transports.
+    summary: Python 3.11+ runtime sidecars solely to bridge MCP transports.
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b5d80dc2bb08f12
+  - id: PAIN-MCPO-002
+    kind: pain-point
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Passing API keys and Authorization headers directly as process CLI arguments.
+    summary: Passing API keys and Authorization headers directly as process CLI arguments.
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ee1c699f8450bb7
+  - id: PAIN-MCPO-003
+    kind: pain-point
+    source_slug: mcpo
+    source_name: mcpo
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Network-exposing bare host stdio MCP servers without per-tool sandboxing.
+    summary: Network-exposing bare host stdio MCP servers without per-tool sandboxing.
+    origin: dossier
+    origin_ref: dossiers/mcpo/README.md#L167
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09fed0ce341e16ab
   - id: PAIN-MEM0-001
     kind: pain-point
     source_slug: mem0
@@ -258109,6 +259505,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fc2315e383949b33
+  - id: PAIN-MILVUS-001
+    kind: pain-point
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Requiring Kubernetes, Docker Compose, or C++ ANN server stacks for single-developer loc..."
+    summary: "Requiring Kubernetes, Docker Compose, or C++ ANN server stacks for single-developer local workspaces."
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L164
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bdea5e964941096
+  - id: PAIN-MILVUS-002
+    kind: pain-point
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Broad operational patch surface across distributed Go/C++/etcd components.
+    summary: Broad operational patch surface across distributed Go/C++/etcd components.
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L165
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 11567238db51360a
+  - id: PAIN-MILVUS-003
+    kind: pain-point
+    source_slug: milvus
+    source_name: Milvus
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Plaintext or over-privileged cluster credentials outside the OS keyring.
+    summary: Plaintext or over-privileged cluster credentials outside the OS keyring.
+    origin: dossier
+    origin_ref: dossiers/milvus/README.md#L166
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f98e14b10342b160
   - id: PAIN-MIMO-CODE-001
     kind: pain-point
     source_slug: mimo-code
@@ -274729,6 +276185,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: d6f92b7ea70a1226
+  - id: PAIN-OXC-001
+    kind: pain-point
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Running unpinned npx ...@latest downloads against untrusted repositories.
+    summary: Running unpinned npx ...@latest downloads against untrusted repositories.
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L164
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c85fc6df4f0ea0a1
+  - id: PAIN-OXC-002
+    kind: pain-point
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Coupling Sharbh's minimal core binary to fast-moving JS/TS compiler crate churn."
+    summary: "Coupling Sharbh's minimal core binary to fast-moving JS/TS compiler crate churn."
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31e908ad05c28744
+  - id: PAIN-OXC-003
+    kind: pain-point
+    source_slug: oxc
+    source_name: Oxc
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Executing JS config wrappers outside OS sandbox boundaries.
+    summary: Executing JS config wrappers outside OS sandbox boundaries.
+    origin: dossier
+    origin_ref: dossiers/oxc/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b69bbd62fc7b131
   - id: PAIN-PARAKEET-TDT-0-6B-ONNX-001
     kind: pain-point
     source_slug: parakeet-tdt-0-6b-onnx
@@ -283989,6 +285505,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 2a638822d48b4db3
+  - id: PAIN-RUFF-001
+    kind: pain-point
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Silently applying --unsafe-fixes rewrites during autonomous agent loops.
+    summary: Silently applying --unsafe-fixes rewrites during autonomous agent loops.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec5611bc1d4c3042
+  - id: PAIN-RUFF-002
+    kind: pain-point
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Trusting unpinned PATH binaries without workspace scoping.
+    summary: Trusting unpinned PATH binaries without workspace scoping.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2937acfe20dcc58a
+  - id: PAIN-RUFF-003
+    kind: pain-point
+    source_slug: ruff
+    source_name: Ruff
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Bundling language-specific linter crates into the minimal core ADE binary.
+    summary: Bundling language-specific linter crates into the minimal core ADE binary.
+    origin: dossier
+    origin_ref: dossiers/ruff/README.md#L167
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 576f1f3518177c4c
   - id: PAIN-RUST-CLI-AGENTS-001
     kind: pain-point
     source_slug: rust-cli-agents
@@ -287029,6 +288605,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 1cc6e7ce5de0b167
+  - id: PAIN-SGLANG-001
+    kind: pain-point
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-gigabyte CUDA/PyTorch container overhead on developer laptops.
+    summary: Multi-gigabyte CUDA/PyTorch container overhead on developer laptops.
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L164
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6fc7c525d3fbef46
+  - id: PAIN-SGLANG-002
+    kind: pain-point
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "CUDA 13.2 vs 13.4 wheel skew and 9,489-issue churn inside the core ADE runtime."
+    summary: "CUDA 13.2 vs 13.4 wheel skew and 9,489-issue churn inside the core ADE runtime."
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L165
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 517402c473b5be13
+  - id: PAIN-SGLANG-003
+    kind: pain-point
+    source_slug: sglang
+    source_name: SGLang
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unauthenticated or unencrypted LAN inference traffic.
+    summary: Unauthenticated or unencrypted LAN inference traffic.
+    origin: dossier
+    origin_ref: dossiers/sglang/README.md#L166
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8ff5a5f7c35eaeef
   - id: PAIN-SHANNON-001
     kind: pain-point
     source_slug: shannon
@@ -299509,6 +301145,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: c7147afd5bf2f516
+  - id: PAIN-UV-001
+    kind: pain-point
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Requiring Python packaging runtimes inside Sharbh's own core build or ADE runtime."
+    summary: "Requiring Python packaging runtimes inside Sharbh's own core build or ADE runtime."
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L165
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e890ff7999ca9174
+  - id: PAIN-UV-002
+    kind: pain-point
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Running unisolated sdist build scripts or curl / sh / irm / iex installers outside trus...
+    summary: Running unisolated sdist build scripts or curl / sh / irm / iex installers outside trust gates.
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L166
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e0823138c8829a4d
+  - id: PAIN-UV-003
+    kind: pain-point
+    source_slug: uv
+    source_name: uv
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Ambient PyPI credentials exposed to build-backend subprocesses.
+    summary: Ambient PyPI credentials exposed to build-backend subprocesses.
+    origin: dossier
+    origin_ref: dossiers/uv/README.md#L167
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d454a79c9ae8751
   - id: PAIN-V0-BOLT-LOVABLE-001
     kind: pain-point
     source_slug: v0-bolt-lovable

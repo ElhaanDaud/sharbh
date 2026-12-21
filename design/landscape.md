@@ -85,6 +85,7 @@
 | **tmux & TUI Mux Cluster (39 repos)** (`tmux-mux`) | Mixed open-source *(grouped cluster)* | Rust, Go, TS (`tmux` / PTY) | Covers `agent-deck`, `agent-manager`, `ccmanager`, `amux`, `repomon`, `calyx`, `roamgate`, `aoe`, `tuios`, and 30 peers. | **Supersede** | Replace nested `tmux` wrappers with crash-isolated `srx-pty`, Attention Inbox, and unified `srx top` (see [tmux-mux](../dossiers/tmux-mux/README.md)). |
 | **OpenRig** (`openrig`) | Open-source, **Apache-2.0** | TypeScript (`npm` CLI, `tmux`) | YAML-defined lead-and-worker teams inside persistent `tmux` sessions (`9,135` stars). | **Supersede** | Replace `tmux` scraping with `srx-pty`, `srx-kernel` DAG, and `HEAD`-pinned `.srx/config.toml` (see [openrig](../dossiers/openrig/README.md)). |
 | **Kaku** (`tw93/Kaku`) | Open-source, **MIT** | Rust (WezTerm/Metal fork), Lua, zsh | Zero-config macOS WezTerm preset with splits, `Yazi`/`Lazygit` shortcuts, `kaku ai`, `kaku chat`, `kaku remote`, and agent attention alerts (`6,315` stars). | **Supersede** | Replace macOS-only WezTerm/Lua shell with 3-OS `gpui`, `Ratatui` TUI, `<15 MB` `srx-pty` daemon, `iroh` E2EE attach, and `INV-SURF-24` link safety (see [kaku](../dossiers/kaku/README.md)). |
+| **Atuin** (`atuin`) | Open-source, **MIT** | Rust CLI + SQLite + MCP | Searchable shell history and Atuin Threads agent recall with E2E-encrypted sync (`33,070` stars). | **Supersede** | Unify PTY/agent history, secret scrubbing, and `iroh` sync natively inside `srxd` and `srx-audit.db` (see [atuin](../dossiers/atuin/README.md)). |
 
 ---
 
@@ -392,6 +393,7 @@
 | **`mlx-lm`** | **MIT** | Python + Apple MLX | Apple Silicon unified-memory inference using Apple Silicon unified-memory bandwidth. | **Interop** | Auto-discovered optional localhost OpenAI-compatible HTTP endpoint on Apple Silicon. |
 | **vLLM** | **Apache-2.0** | Python + CUDA | Multi-GPU LAN PagedAttention serving. | **Interop** | Optional LAN/cluster OpenAI-compatible HTTP endpoint. |
 | **LM Studio** | **Proprietary** (free workplace) | Closed GUI + `llama.cpp`/MLX | Desktop model manager and local HTTP server. | **Interop** | Auto-discovered optional localhost OpenAI-compatible HTTP endpoint. |
+| **SGLang** (`sglang`) | Open-source, **Apache-2.0** | Python + CUDA `13.4` + Rust `sgl-router` | High-throughput LLM/VLM/RL and Diffusion serving (`v1.0.0`, `40,078` stars). | **Interop** | Optional TLS LAN/cluster OpenAI-compatible target behind `srx-llm` (see [sglang](../dossiers/sglang/README.md)). |
 
 ### 8B. Rust Agent SDKs & Cross-Language Frameworks
 
@@ -520,6 +522,7 @@
 | **Helicone** (`helicone`) | Open-source, **Apache-2.0** | TypeScript + ClickHouse + Docker | `100+`-model AI Gateway with fallbacks, prompt versioning, session traces, and PostHog export (`6,324` stars). | **Interop** | Optional external enterprise gateway/trace sink; keep local-first SQLite + `OTLP` default (see [helicone](../dossiers/helicone/README.md)). |
 | **Ragas** (`ragas`) | Open-source, **Apache-2.0** | Python library + `quickstart` CLI | RAG evaluation toolkit with Aspect Critique, traditional metrics, and synthetic test generation (`16,657` stars). | **Interop** | Optional CI eval target scoring scrubbed SQLite FTS5/`sqlite-vec` retrieval traces (see [ragas](../dossiers/ragas/README.md)). |
 | **MLflow** (`mlflow`) | Open-source, **Apache-2.0** | Python server + React UI + Docker/K8s | Open-source AI engineering platform with GenAI tracing, evaluation, prompt registry, and AI Gateway (`29,320` stars). | **Interop** | Optional outbound `OTLP` trace sink for enterprise MLflow servers; local `srx-audit.db` stays primary (see [mlflow](../dossiers/mlflow/README.md)). |
+| **mcpo** (`mcpo`) | Open-source, **MIT** | Python `3.11+` + Docker | MCP-to-OpenAPI HTTP proxy with `/docs` and `--config` multiplexing (`4,449` stars). | **Supersede** | Build native pure-Rust `srx-mcp` with `Cedar` gates and keyring auth (see [mcpo](../dossiers/mcpo/README.md)). |
 
 ---
 
@@ -544,6 +547,7 @@
 | **Qdrant** (`qdrant`) | Open-source, **Apache-2.0** | Rust server (OpenAPI 3.0 + gRPC) | High-scale vector database with HNSW, payload filtering, quantization, sharding, and `qdrant/skills` (`36,128` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS/OpenAPI `Interop` to existing Qdrant clusters (see [qdrant](../dossiers/qdrant/README.md)). |
 | **Chroma** (`chroma`) | Open-source, **Apache-2.0** | Rust core + Python/JS/Go SDKs | 4-function developer AI search API with `where`/`$contains` filters and serverless Chroma Cloud (`29,927` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS `Interop` to existing Chroma instances (see [chroma](../dossiers/chroma/README.md)). |
 | **LanceDB** (`lancedb`) | Open-source, **Apache-2.0** *(embedded OSS)* | Rust (`Lance` format) + Py/JS/Java SDKs | Zero-daemon embedded multimodal lakehouse with vector/FTS/SQL search and `deny.toml` hygiene (`12,119` stars). | **Interop** | Keep core lightweight on SQLite; optional `Interop` adapter for multimodal `Lance` tables (see [lancedb](../dossiers/lancedb/README.md)). |
+| **Milvus** (`milvus`) | Open-source, **Apache-2.0** | Go + C++ + K8s / Docker | Billion-scale distributed vector DB (`HNSW`/`DiskANN`/`FAISS`, `v3.0.8`, `46,923` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS `Interop` to Milvus/Zilliz clusters (see [milvus](../dossiers/milvus/README.md)). |
 
 ---
 
@@ -603,6 +607,7 @@
 | **`bacon`** (`Canop/bacon`) | **AGPL-3.0** | Rust TUI | Continuous `cargo check` watcher. | **Disqualified** | AGPL-3.0 copyleft; replaced by native `cargo check --message-format=json` watcher. |
 | **GitHub Agentic Workflows (`gh-aw`)** (`gh-aw`) | Open-source, **MIT** | Go compiler -> GitHub Actions YAML | Read-only-by-default Markdown workflows writing solely through sanitized `safe-outputs`. | **Interop** | Adopt read-only proposer + deterministic `SafeOutput` split for `local_automations` and `srx-bots` (see [gh-aw](../dossiers/gh-aw/README.md)). |
 | **mise** (`mise`) | Open-source, **MIT** | Pure-Rust CLI (`mise.toml`) | Polyglot dev tools, env vars, task runner, `.signpath` signing, and per-host mirror creds (`37,266` stars). | **Interop** | Keep Sharbh automation in `cargo xtask`; optional sandboxed `mise` resolver without auto-trust (see [mise](../dossiers/mise/README.md)). |
+| **uv** (`uv`) | Open-source, **Dual `Apache-2.0 OR MIT`** | Pure-Rust CLI (`uv.lock`) | Fast Python package, version, script, and workspace manager (`93,586` stars). | **Interop** | Keep Sharbh Python-free; preferred sandboxed `Interop` resolver for external Python repos (see [uv](../dossiers/uv/README.md)). |
 | **CI Agent Actions Cluster (15 repos)** (`ci-agent-runners`) | Mixed open-source *(grouped cluster)* | GitHub Actions / AWS Lambda | Covers `claude-code-action`, `codex-action`, `run-gemini-cli`, and `remote-swe-agents`. | **Interop** | Optional external CI targets; Sharbh runs local/cluster `srx-verify` lanes (see [ci-agent-runners](../dossiers/ci-agent-runners/README.md)). |
 
 ---
@@ -646,6 +651,9 @@
 | **Creusot / Rocq (ex-Coq)** | **`LGPL-2.1`** *(Creusot's Why3 = LGPL-2.1)* | Rust + OCaml/Why3; OCaml (Rocq 9.x) | Deductive verification / interactive theorem proving. | **Disqualified** | LGPL-2.1 copyleft fails permissive allowlist (covered by MIT Verus and Apache-2.0 Lean 4). |
 | **CBMC** (`diffblue/cbmc`) | **`BSD-4-Clause`** (advertising clause) | C++ (CPROVER) | Direct C/C++ bounded model checking. | **Disqualified** | BSD-4-Clause advertising clause fails strict allowlist (external only via user-installed Kani). |
 | **CodeQL** (`github/codeql`) | Queries **MIT**; **CLI/engine Proprietary** | QL + closed engine | Free automated CI/CD applies only to OSI-approved OSS repos hosted on GitHub.com (commercial/private repos require GitHub Advanced Security). | **Disqualified** | Restricted license blocks unrestricted private local scans. |
+| **Ruff** (`ruff`) | Open-source, **MIT** | Pure-Rust CLI / LSP | Fast Python linter/formatter (`900+` rules, `fuzz/` tested, `52,112` stars). | **Interop** | Optional sandboxed Python check/format gate blocking `--unsafe-fixes` (see [ruff](../dossiers/ruff/README.md)). |
+| **Oxc** (`oxc`) | Open-source, **MIT** | Pure-Rust crates + `napi/` | JS/TS compiler stack (`oxlint_v1.99.0`, `oxfmt`, `oxc_resolver`, `23,956` stars). | **Interop** | Optional pinned JS/TS verification gate inside `srx-sandbox` (see [oxc](../dossiers/oxc/README.md)). |
+| **Biome** (`biome`) | Open-source, **Dual `Apache-2.0 OR MIT`** | Pure-Rust CLI + LSP | Unified JS/TS/JSX/JSON/CSS formatter/linter with Open VSX (`26,444` stars). | **Interop** | Optional sandboxed web gate respecting repo `.biome.json` (see [biome](../dossiers/biome/README.md)). |
 
 ---
 
