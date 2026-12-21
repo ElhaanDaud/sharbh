@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 14 | **Tasks:** 34 (`25` done, `0` in progress, `0` in review, `0` blocked, `9` todo, `0` backlog, `0` cancelled)
+* **Epics:** 14 | **Tasks:** 34 (`26` done, `0` in progress, `0` in review, `0` blocked, `8` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) (`p1`, Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing)
 <!-- srx:plan:end:summary -->
 
@@ -32,7 +32,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `1/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `done` | `p1` | `v0.2.0` | `4/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
-| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `1/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
+| [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `2/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `todo` | `p2` | `v0.4.0` | `0/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `todo` | `p2` | `v0.4.0` | `1/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
 | [`e-v04-voice-computer`](./epics/e-v04-voice-computer.md) | `todo` | `p2` | `v0.4.0` | `0/2` | Local Voice Dictation and Three-OS Computer Use (srx-voice, srx-computer) |
@@ -75,7 +75,7 @@ flowchart TD
     n_t_v02_index_vault_graph["[DONE] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
     n_t_v02_schema_v2_loop["[DONE] Migrate srx-kernel.db to user_version 2 with unified /loop and u"]
     n_t_v03_schema_v3_sync["[DONE] Migrate srx-kernel.db to user_version 3 with sync_queue table"]
-    n_t_v03_web_tv_parity["[TODO] Complete srx-web wasm32 client and 10-foot TV focus parity"]
+    n_t_v03_web_tv_parity["[DONE] Complete srx-web wasm32 client and 10-foot TV focus parity"]
     n_t_v04_schema_v4_mdm["[DONE] Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
@@ -154,8 +154,8 @@ flowchart TD
 | [`t-crate-srx-remote`](./tasks/t-crate-srx-remote.md) | `todo` (ready) | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and federated dispatch |
 | [`t-crate-srx-voice`](./tasks/t-crate-srx-voice.md) | `todo` (ready) | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-voice local dictation and TTS over srx-onnx |
 | [`t-crate-srx-wasm-wit`](./tasks/t-crate-srx-wasm-wit.md) | `todo` (ready) | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-wasm and srx-wit WASI 0.3 plugin host and Codemode chaining |
-| [`t-v03-web-tv-parity`](./tasks/t-v03-web-tv-parity.md) | `todo` (ready) | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync, t-v02-editor-plan-ui | Complete srx-web wasm32 client and 10-foot TV focus parity |
 | [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `done` | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
 | [`t-v03-schema-v3-sync`](./tasks/t-v03-schema-v3-sync.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v02-schema-v2-loop | Migrate srx-kernel.db to user_version 3 with sync_queue table |
+| [`t-v03-web-tv-parity`](./tasks/t-v03-web-tv-parity.md) | `done` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync, t-v02-editor-plan-ui | Complete srx-web wasm32 client and 10-foot TV focus parity |
 | [`t-v04-schema-v4-mdm`](./tasks/t-v04-schema-v4-mdm.md) | `done` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v03-schema-v3-sync | Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive, and updater |
 <!-- srx:plan:end:kanban -->
