@@ -268,7 +268,7 @@ jobs:
             exit 1
           fi
           TREE_LOCAL_INFER="$(cargo tree -p srx-llm --features local-infer)"
-          if echo "$TREE_LOCAL_INFER" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|ort|reqwest|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|native-tls|rustls|aws-lc-rs|tantivy|duckdb|libduckdb-sys|wasmtime|argon2|onig|onig_sys|srx-store|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
+          if echo "$TREE_LOCAL_INFER" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|ort|reqwest|hf-hub|mistral\.rs|mistralrs|mistralrs-core|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|native-tls|rustls|aws-lc-rs|tantivy|duckdb|libduckdb-sys|wasmtime|argon2|onig|onig_sys|srx-store|rusqlite|srxd)([^[:alnum:]_-]|$)'; then
             echo "Forbidden crate detected in srx-llm (--features local-infer)"
             exit 1
           fi
