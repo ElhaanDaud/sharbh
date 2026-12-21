@@ -1,0 +1,30 @@
+[package]
+name = "srx-dream"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Offline self-refine worker backed by Bucket D verification and isolated oracle receipts (FF-040)."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "srx-dream"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto.workspace = true
+srx-policy.workspace = true
+srx-verify.workspace = true
+srx-oracle.workspace = true
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+thiserror = { workspace = true, features = ["std"] }
+uuid.workspace = true

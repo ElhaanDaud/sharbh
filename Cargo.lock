@@ -7587,6 +7587,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-dream"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-oracle",
+ "srx-policy",
+ "srx-proto",
+ "srx-verify",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "srx-drive"
 version = "0.0.1"
 dependencies = [

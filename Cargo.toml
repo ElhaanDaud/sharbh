@@ -32,6 +32,7 @@ members = [
     "crates/srx-onnx",
     "crates/srx-index",
     "crates/srx-web",
+    "crates/srx-dream",
 ]
 exclude = [
     "crates/srx-docgen",
