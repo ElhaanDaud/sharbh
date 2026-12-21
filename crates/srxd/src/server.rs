@@ -1,16 +1,21 @@
 //! Async Unix domain socket IPC server serving `client.sock` and `admin.sock` (`0o600`).
 
+#[cfg(unix)]
 use crate::{DaemonError, DaemonRuntime};
+#[cfg(unix)]
 use srx_proto::{
     ClientHello, FrameFlags, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LocalIpcTransport,
     PeerEvidence, Ready, RpcEnvelope, RpcErrorPayload, SocketPlane, StreamSeqTracker,
     UnixUdsTransport, read_wire_frame, write_wire_frame,
 };
+#[cfg(unix)]
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
+#[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
+#[cfg(unix)]
 use tokio::sync::Notify;
 
 /// Maximum concurrent client and admin IPC connections accepted by `srxd`.

@@ -7,6 +7,7 @@ use srxd::{DaemonConfig, DaemonRuntime};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+#[cfg(unix)]
 use tokio::sync::Notify;
 
 #[tokio::main(flavor = "current_thread")]

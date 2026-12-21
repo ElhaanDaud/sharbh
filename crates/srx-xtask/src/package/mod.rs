@@ -600,6 +600,12 @@ pub fn run_cargo_build_profile(
         }
         CargoBuilder::Xwin => {
             cmd.args(["xwin", "build"]);
+            if target == Some("aarch64-pc-windows-msvc") {
+                // psm skips -xassembler-with-cpp under clang-cl, and cargo-xwin's clang sysroot
+                // shadows arm_neon.h with MSVC struct intrinsics incompatible with blake3_neon.c.
+                cmd.args(["--cross-compiler", "clang"]);
+                cmd.env("CARGO_FEATURE_NO_NEON", "1");
+            }
         }
     }
     if profile == "release" {

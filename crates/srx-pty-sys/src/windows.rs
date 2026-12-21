@@ -90,11 +90,10 @@ impl SpawnedPty {
                 CloseHandle(job);
             }
         }
-        if !self.hpc.is_null() {
-            let raw_hpc = self.hpc as usize;
-            self.hpc = std::ptr::null_mut();
+        if self.hpc != 0 {
+            let hpc = self.hpc;
+            self.hpc = 0;
             let _ = std::thread::spawn(move || {
-                let hpc = raw_hpc as HPCON;
                 #[allow(unsafe_code)]
                 // SAFETY: Closing `HPCON` on a dedicated worker avoids draining deadlocks.
                 unsafe {
@@ -168,7 +167,7 @@ pub fn create_conpty_handle(
         X: i16::try_from(cols).unwrap_or(i16::MAX),
         Y: i16::try_from(rows).unwrap_or(i16::MAX),
     };
-    let mut hpc: HPCON = std::ptr::null_mut();
+    let mut hpc: HPCON = 0;
     let hr = {
         #[allow(unsafe_code)]
         // SAFETY: Pipe handles and `hpc` output pointer are valid for the duration of the call.
@@ -176,7 +175,7 @@ pub fn create_conpty_handle(
             CreatePseudoConsole(size, input_read, output_write, 0, &mut hpc)
         }
     };
-    if hr != 0 || hpc.is_null() {
+    if hr != 0 || hpc == 0 {
         return Err(PtySysError::Io(format!(
             "CreatePseudoConsole failed: 0x{hr:x}"
         )));

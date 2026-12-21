@@ -101,18 +101,22 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
     reset_dir(&arm_dir)?;
     reset_dir(&x64_dir)?;
 
-    let (arm_bins, x64_bins) = if arm_tar.is_file() && x64_tar.is_file() {
+    let bins = available_bundle_bins(repo_root);
+    let arm_target_dir = target_bin_dir(repo_root, "aarch64-apple-darwin", &opts.profile);
+    let x64_target_dir = target_bin_dir(repo_root, "x86_64-apple-darwin", &opts.profile);
+    let has_target_bins = bins
+        .iter()
+        .all(|b| arm_target_dir.join(b).is_file() && x64_target_dir.join(b).is_file());
+
+    let (arm_bins, x64_bins) = if has_target_bins {
+        (arm_target_dir, x64_target_dir)
+    } else if arm_tar.is_file() && x64_tar.is_file() {
         extract_tar_gz(&arm_tar, &arm_dir)?;
         extract_tar_gz(&x64_tar, &x64_dir)?;
         (arm_dir.clone(), x64_dir.clone())
     } else {
-        (
-            target_bin_dir(repo_root, "aarch64-apple-darwin", &opts.profile),
-            target_bin_dir(repo_root, "x86_64-apple-darwin", &opts.profile),
-        )
+        (arm_target_dir, x64_target_dir)
     };
-
-    let bins = available_bundle_bins(repo_root);
     let stage = work.join("stage");
     let uni_cli_stage = work.join("cli-stage");
     let payload_bin = stage.join("bin");
