@@ -579,6 +579,23 @@ pub struct PlanListResponse {
     pub diagnostics: Vec<PlanDiagnostic>,
 }
 
+/// Request payload for `rpc_kind::PLAN_GET` (`0x0131`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanGetRequest {
+    pub key: String,
+}
+
+/// Live RPC response for `rpc_kind::PLAN_GET` (`0x0131`) with bounded Markdown body.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PlanGetResponse {
+    pub item: PlanListItem,
+    pub body_markdown: String,
+    #[serde(default)]
+    pub truncated: bool,
+}
+
 /// Key-based mutation request for `rpc_kind::PLAN_MUTATE` (`0x0132`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
@@ -617,6 +634,22 @@ pub enum PlanMutationOp {
         #[serde(default)]
         expected_blake3_hex: Option<String>,
     },
+    UpdateTask {
+        key: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        priority: Option<String>,
+        #[serde(default)]
+        body_markdown: Option<String>,
+        #[serde(default)]
+        expected_blake3_hex: Option<String>,
+    },
+    DeleteTask {
+        key: String,
+        #[serde(default)]
+        expected_blake3_hex: Option<String>,
+    },
 }
 
 /// Live RPC response for `rpc_kind::PLAN_MUTATE` (`0x0132`).
@@ -626,4 +659,6 @@ pub struct PlanMutationResponse {
     pub item: PlanListItem,
     pub diagnostics: Vec<PlanDiagnostic>,
     pub readme_synced: bool,
+    #[serde(default)]
+    pub deleted: bool,
 }

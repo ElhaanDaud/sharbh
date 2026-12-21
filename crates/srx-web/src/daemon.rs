@@ -540,6 +540,76 @@ fn validate_plan_mutation_op(op: &PlanMutationOp) -> Result<(), WebError> {
             }
             Ok(())
         }
+        PlanMutationOp::UpdateTask {
+            key,
+            title,
+            priority,
+            body_markdown,
+            expected_blake3_hex,
+        } => {
+            if !is_valid_plan_key(key) {
+                return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+            }
+            if title.is_none() && priority.is_none() && body_markdown.is_none() {
+                return Err(WebError::BadRequest(
+                    "UpdateTask requires title, priority, or body_markdown.".to_owned(),
+                ));
+            }
+            if let Some(t) = title.as_deref() {
+                if t.trim().is_empty() || t.len() > 256 || t.chars().any(char::is_control) {
+                    return Err(WebError::BadRequest(
+                        "Invalid plan title: must be 1..=256 bytes with no control characters."
+                            .to_owned(),
+                    ));
+                }
+                if matcher.scan(t.as_bytes()) != srx_policy::ScrubStatus::Clean {
+                    return Err(WebError::BadRequest(
+                        "Secret detected in plan title; mutation refused.".to_owned(),
+                    ));
+                }
+            }
+            if let Some(p) = priority.as_deref()
+                && !matches!(p, "p0" | "p1" | "p2" | "p3")
+            {
+                return Err(WebError::BadRequest(format!(
+                    "Invalid plan priority '{p}'. Expected p0, p1, p2, or p3."
+                )));
+            }
+            if let Some(body) = body_markdown.as_deref() {
+                const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
+                if body.len() > MAX_PLAN_BODY_BYTES
+                    || body
+                        .chars()
+                        .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                {
+                    return Err(WebError::BadRequest(
+                        "Invalid body_markdown: max 32 KiB with no unsafe control chars."
+                            .to_owned(),
+                    ));
+                }
+                if matcher.scan(body.as_bytes()) != srx_policy::ScrubStatus::Clean {
+                    return Err(WebError::BadRequest(
+                        "Secret detected in body_markdown; mutation refused.".to_owned(),
+                    ));
+                }
+            }
+            if let Some(hex) = expected_blake3_hex.as_deref() {
+                validate_blake3_hex(hex)?;
+            }
+            Ok(())
+        }
+        PlanMutationOp::DeleteTask {
+            key,
+            expected_blake3_hex,
+        } => {
+            if !is_valid_plan_key(key) {
+                return Err(WebError::BadRequest(format!("Invalid plan key '{key}'.")));
+            }
+            if let Some(hex) = expected_blake3_hex.as_deref() {
+                validate_blake3_hex(hex)?;
+            }
+            Ok(())
+        }
     }
 }
 
@@ -1478,6 +1548,43 @@ mod tests {
                 expected_blake3_hex: Some("not-hex".to_owned()),
             })
             .is_err()
+        );
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::UpdateTask {
+                key: "t-a".to_owned(),
+                title: None,
+                priority: None,
+                body_markdown: None,
+                expected_blake3_hex: None,
+            })
+            .is_err()
+        );
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::UpdateTask {
+                key: "t-a".to_owned(),
+                title: Some("Updated".to_owned()),
+                priority: Some("p1".to_owned()),
+                body_markdown: Some("# Body\nClean text.".to_owned()),
+                expected_blake3_hex: None,
+            })
+            .is_ok()
+        );
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::UpdateTask {
+                key: "t-a".to_owned(),
+                title: None,
+                priority: None,
+                body_markdown: Some("leak=sk-1234567890abcdefghijklmnop".to_owned()),
+                expected_blake3_hex: None,
+            })
+            .is_err()
+        );
+        assert!(
+            validate_plan_mutation_op(&PlanMutationOp::DeleteTask {
+                key: "t-a".to_owned(),
+                expected_blake3_hex: None,
+            })
+            .is_ok()
         );
     }
 

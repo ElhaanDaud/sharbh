@@ -1597,3 +1597,139 @@ impl DefaultPlanEngine {
         Ok(batch)
     }
 }
+
+/// Extracts and caps the Markdown body after the `<!-- srx:plan:meta -->` TOML fence.
+pub fn extract_plan_body_markdown(
+    raw_doc: &[u8],
+    max_bytes: usize,
+) -> Result<(String, bool), KernelError> {
+    let (_toml_start, fence_start, _is_crlf) = find_meta_block(raw_doc)?;
+    let body_start = match next_raw_line(raw_doc, fence_start) {
+        Some((_closing_fence, after_fence)) => after_fence,
+        None => raw_doc.len(),
+    };
+    let text = std::str::from_utf8(&raw_doc[body_start..])
+        .map_err(|e| KernelError::PlanInvalid(format!("non-utf8 plan body: {e}")))?;
+    let trimmed = text.trim_start_matches(['\r', '\n']);
+    if trimmed.len() <= max_bytes {
+        return Ok((trimmed.to_owned(), false));
+    }
+    let mut end = max_bytes;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    Ok((trimmed[..end].to_owned(), true))
+}
+
+/// Edits `title`, `priority`, and/or Markdown body while preserving line endings and digest checks.
+pub fn apply_task_edit(
+    raw_doc: &[u8],
+    expected_blake3: Option<ContentDigest>,
+    title: Option<&str>,
+    priority: Option<PlanPriority>,
+    body_markdown: Option<&str>,
+) -> Result<Vec<u8>, KernelError> {
+    if let Some(expected) = expected_blake3 {
+        let actual = ContentDigest::compute(raw_doc);
+        if actual != expected {
+            return Err(KernelError::PlanInvalid(
+                "stale expected_blake3 digest".into(),
+            ));
+        }
+    }
+    let (toml_start, fence_start, is_crlf) = find_meta_block(raw_doc)?;
+    let toml_text = std::str::from_utf8(&raw_doc[toml_start..fence_start])
+        .map_err(|e| KernelError::PlanInvalid(format!("non-utf8 metadata: {e}")))?;
+    let mut doc: toml_edit::DocumentMut = toml_text
+        .parse()
+        .map_err(|e| KernelError::PlanInvalid(format!("toml_edit parse failed: {e}")))?;
+
+    if let Some(new_title) = title {
+        doc["title"] = toml_edit::value(new_title);
+    }
+    if let Some(new_priority) = priority {
+        doc["priority"] = toml_edit::value(plan_priority_str(new_priority));
+    }
+
+    let mut patched = doc.to_string();
+    let eol = if is_crlf { "\r\n" } else { "\n" };
+    if is_crlf {
+        patched = patched.replace("\r\n", "\n").replace('\n', "\r\n");
+    }
+
+    let body_start = match next_raw_line(raw_doc, fence_start) {
+        Some((_closing_fence, after_fence)) => after_fence,
+        None => raw_doc.len(),
+    };
+    let mut out = Vec::with_capacity(raw_doc.len() + body_markdown.map_or(0, str::len) + 64);
+    out.extend_from_slice(&raw_doc[..toml_start]);
+    out.extend_from_slice(patched.as_bytes());
+    if let Some(body) = body_markdown {
+        let normalized = body
+            .replace("\r\n", "\n")
+            .trim_matches('\n')
+            .replace('\n', eol);
+        out.extend_from_slice(&raw_doc[fence_start..body_start]);
+        out.extend_from_slice(eol.as_bytes());
+        out.extend_from_slice(normalized.as_bytes());
+        out.extend_from_slice(eol.as_bytes());
+    } else {
+        out.extend_from_slice(&raw_doc[fence_start..]);
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod plan_edit_tests {
+    use super::*;
+
+    #[test]
+    fn extract_and_apply_task_edit_preserves_crlf_and_checks_digest() {
+        let raw_lf = b"<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01a293eb-aab7-74c2-b52d-bb1fa1741001\"\nkey = \"t-edit\"\nkind = \"task\"\ntitle = \"Old\"\nstatus = \"todo\"\npriority = \"p2\"\ndepends_on = []\nlabels = []\n```\n\n# Old Heading\nBody line.\n";
+        let (body, trunc) = extract_plan_body_markdown(raw_lf, 1024)
+            .unwrap_or_else(|e| panic!("extract failed: {e}"));
+        assert!(!trunc);
+        assert!(body.starts_with("# Old Heading"));
+
+        let (short, trunc_short) = extract_plan_body_markdown(raw_lf, 5)
+            .unwrap_or_else(|e| panic!("short extract failed: {e}"));
+        assert!(trunc_short);
+        assert_eq!(short.len(), 5);
+
+        let digest = ContentDigest::compute(raw_lf);
+        let edited = apply_task_edit(
+            raw_lf,
+            Some(digest),
+            Some("New Title"),
+            Some(PlanPriority::P0),
+            Some("# New\nUpdated body."),
+        )
+        .unwrap_or_else(|e| panic!("edit failed: {e}"));
+        let edited_str = std::str::from_utf8(&edited).unwrap_or("");
+        assert!(edited_str.contains("title = \"New Title\""));
+        assert!(edited_str.contains("priority = \"p0\""));
+        assert!(edited_str.contains("# New\nUpdated body."));
+
+        let stale = apply_task_edit(
+            raw_lf,
+            Some(ContentDigest([0u8; 32])),
+            Some("Nope"),
+            None,
+            None,
+        );
+        assert!(stale.is_err());
+
+        let raw_crlf = String::from_utf8_lossy(raw_lf).replace('\n', "\r\n");
+        let edited_crlf = apply_task_edit(
+            raw_crlf.as_bytes(),
+            None,
+            Some("CRLF Title"),
+            None,
+            Some("# CRLF\r\nLine 2"),
+        )
+        .unwrap_or_else(|e| panic!("crlf edit failed: {e}"));
+        let crlf_str = std::str::from_utf8(&edited_crlf).unwrap_or("");
+        assert!(crlf_str.contains("title = \"CRLF Title\"\r\n"));
+        assert!(crlf_str.contains("# CRLF\r\nLine 2\r\n"));
+    }
+}

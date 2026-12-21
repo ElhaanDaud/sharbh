@@ -327,7 +327,35 @@ mod unix_e2e_tests {
             "pg2={pg2_body}"
         );
 
-        // Paired TV kiosk token can read /api/v1/plan/items but gets 403 on mutate.
+        let (upd_head, upd_body) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            root_token,
+            &serde_json::json!({
+                "op": "update_task",
+                "key": "t-gamma",
+                "title": "Gamma Edited",
+                "priority": "p0",
+                "body_markdown": "## Gamma\nEdited body.",
+            })
+            .to_string(),
+        )
+        .await;
+        assert!(
+            upd_head.starts_with("HTTP/1.1 200 OK"),
+            "plan update_task head={upd_head} body={upd_body}"
+        );
+        assert!(upd_body.contains("Gamma Edited"), "body={upd_body}");
+
+        let (get_head, get_body) =
+            http_get(port, "/api/v1/plan/item?key=t-gamma", Some(root_token)).await;
+        assert!(
+            get_head.starts_with("HTTP/1.1 200 OK"),
+            "plan item head={get_head} body={get_body}"
+        );
+        assert!(get_body.contains("Edited body."), "body={get_body}");
+
+        // Paired TV kiosk token can read /api/v1/plan/items & /item but gets 403 on mutate/delete.
         let (tv_head, tv_body) = http_post(
             port,
             "/api/v1/pairs",
@@ -346,6 +374,22 @@ mod unix_e2e_tests {
         assert!(
             tk_get.starts_with("HTTP/1.1 200 OK"),
             "kiosk GET items={tk_get}"
+        );
+        let (tk_item, _) = http_get(port, "/api/v1/plan/item?key=t-gamma", Some(tv_token)).await;
+        assert!(
+            tk_item.starts_with("HTTP/1.1 200 OK"),
+            "kiosk GET item={tk_item}"
+        );
+        let (tk_del, _) = http_post(
+            port,
+            "/api/v1/plan/mutate",
+            tv_token,
+            r#"{"op":"delete_task","key":"t-gamma"}"#,
+        )
+        .await;
+        assert!(
+            tk_del.starts_with("HTTP/1.1 403 Forbidden"),
+            "kiosk DELETE mutate={tk_del}"
         );
         let (tk_post, _) = http_post(
             port,

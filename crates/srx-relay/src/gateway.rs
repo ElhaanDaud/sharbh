@@ -10,9 +10,9 @@ use srx_proto::{
     CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
     CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, SessionReadReq,
-    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent,
-    TaskListReq, rpc_kind,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq, PairedDeviceRecord, PlanGetRequest,
+    SessionReadReq, SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmEventSubscribeRequest,
+    SwarmPushEvent, TaskListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane};
@@ -493,6 +493,11 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/api/v1/status") => Some((CMD_PING, Vec::new())),
         ("GET", "/api/v1/plan/items") => Some((rpc_kind::PLAN_LIST, Vec::new())),
+        ("GET", "/api/v1/plan/item") => {
+            let key = req.query.get("key")?.clone();
+            let bytes = serde_json::to_vec(&PlanGetRequest { key }).ok()?;
+            Some((rpc_kind::PLAN_GET, bytes))
+        }
         ("POST", "/api/v1/plan/mutate") => Some((rpc_kind::PLAN_MUTATE, req.body.clone())),
         ("GET", "/api/v1/worktrees") => Some((CMD_WORKTREE_LIST, Vec::new())),
         ("POST", "/api/v1/worktrees") => Some((CMD_WORKTREE_CREATE, req.body.clone())),

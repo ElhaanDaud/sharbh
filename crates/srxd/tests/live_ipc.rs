@@ -2216,4 +2216,211 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_plan_get_update_and_delete_with_dependent_and_secret_guards() {
+        use srx_proto::{
+            PlanGetRequest, PlanGetResponse, PlanMutationOp, PlanMutationResponse,
+            SwarmEventSubscribeRequest, SwarmPushEvent, rpc_kind,
+        };
+
+        let state_dir = temp_dir("pgud-s");
+        let work_dir = temp_dir("pgud-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let work_dir_t = work_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut sub_client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect sub: {e}"));
+            let _ = sub_client
+                .call_raw(
+                    rpc_kind::SWARM_EVENT_SUBSCRIBE,
+                    serde_json::to_vec(&SwarmEventSubscribeRequest {
+                        run_id: None,
+                        max_events: 16,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("subscribe: {e}"));
+            let _ = sub_client.set_read_timeout(Some(Duration::from_millis(500)));
+
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            for op in [
+                PlanMutationOp::CreateTask {
+                    key: "t-parent".to_owned(),
+                    title: "Parent task".to_owned(),
+                    kind: None,
+                    status: None,
+                    priority: Some("p1".to_owned()),
+                    epic: None,
+                    depends_on: Vec::new(),
+                    labels: Vec::new(),
+                },
+                PlanMutationOp::CreateTask {
+                    key: "t-child".to_owned(),
+                    title: "Child task".to_owned(),
+                    kind: None,
+                    status: None,
+                    priority: Some("p2".to_owned()),
+                    epic: None,
+                    depends_on: vec!["t-parent".to_owned()],
+                    labels: Vec::new(),
+                },
+            ] {
+                let _ = client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&op).unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("create: {e}"));
+            }
+
+            // UpdateTask updates title, priority, and Markdown body.
+            let upd: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::UpdateTask {
+                            key: "t-parent".to_owned(),
+                            title: Some("Parent Updated".to_owned()),
+                            priority: Some("p0".to_owned()),
+                            body_markdown: Some("# Details\nLive preview line.".to_owned()),
+                            expected_blake3_hex: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("update: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode upd: {e}"));
+            assert!(!upd.deleted);
+            assert_eq!(upd.item.title, "Parent Updated");
+            assert_eq!(upd.item.priority, "p0");
+
+            // PLAN_GET returns updated item and body markdown.
+            let got: PlanGetResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_GET,
+                        serde_json::to_vec(&PlanGetRequest {
+                            key: "t-parent".to_owned(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("plan get: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode get: {e}"));
+            assert_eq!(got.item.key, "t-parent");
+            assert!(got.body_markdown.contains("Live preview line."));
+            assert!(!got.truncated);
+
+            // Inject secret into task file body on disk; PLAN_GET must redact it.
+            let parent_path = work_dir_t.join("plan/tasks/t-parent.md");
+            let mut content = std::fs::read_to_string(&parent_path).unwrap_or_default();
+            content.push_str("\nleaked=sk-1234567890abcdefghijklmnop\n");
+            std::fs::write(&parent_path, content).unwrap_or_else(|e| panic!("write: {e}"));
+            let got_redacted: PlanGetResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_GET,
+                        serde_json::to_vec(&PlanGetRequest {
+                            key: "t-parent".to_owned(),
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("plan get redacted: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode redacted: {e}"));
+            assert!(!got_redacted.body_markdown.contains("sk-1234567890"));
+
+            // DeleteTask refuses while t-child depends on t-parent.
+            let blocked_del = client.call_raw(
+                rpc_kind::PLAN_MUTATE,
+                serde_json::to_vec(&PlanMutationOp::DeleteTask {
+                    key: "t-parent".to_owned(),
+                    expected_blake3_hex: None,
+                })
+                .unwrap_or_default(),
+            );
+            assert!(
+                blocked_del.is_err(),
+                "expected delete refusal when depended on"
+            );
+
+            // Remove dependency, then delete t-parent cleanly.
+            let _ = client
+                .call_raw(
+                    rpc_kind::PLAN_MUTATE,
+                    serde_json::to_vec(&PlanMutationOp::RemoveDep {
+                        key: "t-child".to_owned(),
+                        blocker_key: "t-parent".to_owned(),
+                        expected_blake3_hex: None,
+                    })
+                    .unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("rm dep: {e}"));
+
+            let del: PlanMutationResponse = serde_json::from_slice(
+                &client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&PlanMutationOp::DeleteTask {
+                            key: "t-parent".to_owned(),
+                            expected_blake3_hex: None,
+                        })
+                        .unwrap_or_default(),
+                    )
+                    .unwrap_or_else(|e| panic!("delete: {e}")),
+            )
+            .unwrap_or_else(|e| panic!("decode del: {e}"));
+            assert!(del.deleted);
+            assert!(!parent_path.exists());
+
+            let mut events = Vec::new();
+            while events.len() < 5 {
+                match sub_client.try_recv_push() {
+                    Ok(Some((_hdr, env))) if env.kind == rpc_kind::SWARM_EVENT_PUSH => {
+                        if let Ok(ev) = serde_json::from_slice::<SwarmPushEvent>(&env.body_bytes) {
+                            events.push(ev);
+                        }
+                    }
+                    Ok(Some(_)) => continue,
+                    Ok(None) => break,
+                    Err(_) => break,
+                }
+            }
+            assert!(events.iter().any(|e| e.kind == "plan_task_updated"));
+            assert!(events.iter().any(|e| e.kind == "plan_task_deleted"));
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

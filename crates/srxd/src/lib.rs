@@ -18,10 +18,11 @@ use srx_kernel::{
     OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker, ResourcePriority,
     ResourceRequest, SecurityAxes, Sha256Digest, Sha384Digest, SwarmComputeReceiptInput,
     SwarmVerifyReceiptInput, TaskId, WORK_ATTEMPT_CAP, WorkDagPlanner, WorkerId,
-    apply_key_dep_edit, build_plan_edges, canonicalize_json_str, classify_pressure,
-    compute_work_concurrency_cap, is_valid_plan_key, parse_plan_kind_str, parse_plan_priority_str,
-    parse_plan_status_str, plan_kind_str, plan_priority_str, plan_status_str,
-    set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
+    apply_key_dep_edit, apply_task_edit, build_plan_edges, canonicalize_json_str,
+    classify_pressure, compute_work_concurrency_cap, extract_plan_body_markdown, is_valid_plan_key,
+    parse_plan_kind_str, parse_plan_priority_str, parse_plan_status_str, plan_kind_str,
+    plan_priority_str, plan_status_str, set_llm_engine_in_toml, sync_readme_guarded_blocks, to_jcs,
+    toml_to_jcs,
 };
 use srx_policy::{
     CedarPolicyEngine, LinearSecretMatcher, PolicyDecision, PolicyEngine, PolicyRequest,
@@ -36,18 +37,19 @@ use srx_proto::{
     GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, HyperplanWorkerRequest,
     HyperplanWorkerResponse, LlmEngineMode, LoopStartRequest, LoopStartResponse,
     LoopTickWorkerRequest, LoopTickWorkerResponse, MailboxCheckReq, MailboxSendReq, MapRpcNode,
-    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary,
-    PlanKind, PlanListItem, PlanListResponse, PlanMutationOp, PlanMutationResponse, PlanOp,
-    PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
-    PlanProposalConflict, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse,
-    PlanScalarField, PlanStatus, ProtoVersion, Ready, ResetQuarantineRequest, ResourceGrantDto,
-    ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, RunUpdateReq, SandboxTier,
-    ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
-    SessionWriteReq, SocketPlane, SwarmPushEvent, TaskCreateReq, TaskListReq, TaskUpdateReq,
-    WorkDispatchRequest, WorkDispatchResponse, WorkTaskExecutionDto, WorkTaskSpec,
-    WorkWaveWorkerRequest, WorkWaveWorkerResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
-    WorktreeStatusReq, decode_ext_tlv, rpc_kind,
+    MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse,
+    PlanItemId, PlanItemSummary, PlanKind, PlanListItem, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, PlanOp, PlanPriority, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
+    PlanProposeRequest, PlanProposeResponse, PlanScalarField, PlanStatus, ProtoVersion, Ready,
+    ResetQuarantineRequest, ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope,
+    RunCreateReq, RunUpdateReq, SandboxTier, ServerHello, SessionId, SessionKillReq,
+    SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane,
+    SwarmPushEvent, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkDispatchRequest,
+    WorkDispatchResponse, WorkTaskExecutionDto, WorkTaskSpec, WorkWaveWorkerRequest,
+    WorkWaveWorkerResponse, WorkerDoneReq, WorkerHealthDto, WorkerStartReq, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq, WorktreeStatusReq, decode_ext_tlv,
+    rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -605,6 +607,13 @@ impl DaemonRuntime {
                 Ok((b"{\"revoked\":true}".to_vec(), false))
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
+            rpc_kind::PLAN_GET => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLAN_GET));
+                }
+                let req: PlanGetRequest = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plan_get(&req)?)
+            }
             rpc_kind::PLAN_MUTATE => {
                 if plane == SocketPlane::Worker {
                     return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLAN_MUTATE));
@@ -1094,7 +1103,10 @@ impl DaemonRuntime {
             PlanMutationOp::SetStatus { .. } => "set_status",
             PlanMutationOp::AddDep { .. } => "add_dep",
             PlanMutationOp::RemoveDep { .. } => "remove_dep",
+            PlanMutationOp::UpdateTask { .. } => "update_task",
+            PlanMutationOp::DeleteTask { .. } => "delete_task",
         };
+        let mut deleted_snapshot: Option<PlanListItem> = None;
         let target_key = match op {
             PlanMutationOp::CreateTask {
                 key,
@@ -1309,6 +1321,120 @@ impl DaemonRuntime {
                 atomic_write_bytes(&dest, &patched)?;
                 key.clone()
             }
+            PlanMutationOp::UpdateTask {
+                key,
+                title,
+                priority,
+                body_markdown,
+                expected_blake3_hex,
+            } => {
+                if !is_valid_plan_key(key) {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Invalid plan key `{key}`."
+                    )));
+                }
+                if title.is_none() && priority.is_none() && body_markdown.is_none() {
+                    return Err(DaemonError::BadRequest(
+                        "UpdateTask requires at least one of title, priority, or body_markdown."
+                            .to_owned(),
+                    ));
+                }
+                if let Some(t) = title.as_deref() {
+                    validate_clean_str(t, "title", MAX_TITLE_BYTES)?;
+                }
+                let parsed_priority = match priority.as_deref() {
+                    Some(p) => Some(
+                        parse_plan_priority_str(p)
+                            .map_err(|e| DaemonError::BadRequest(e.to_string()))?,
+                    ),
+                    None => None,
+                };
+                if let Some(body) = body_markdown.as_deref() {
+                    const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
+                    if body.len() > MAX_PLAN_BODY_BYTES
+                        || body
+                            .chars()
+                            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                    {
+                        return Err(DaemonError::BadRequest(
+                            "Invalid body_markdown: max 32 KiB with no unsafe control chars."
+                                .to_owned(),
+                        ));
+                    }
+                    if secret_matcher.scan(body.as_bytes()) != ScrubStatus::Clean {
+                        return Err(DaemonError::BadRequest(
+                            "Secret detected in body_markdown; mutation refused.".to_owned(),
+                        ));
+                    }
+                }
+                if !existing.iter().any(|i| &i.key == key) {
+                    return Err(DaemonError::BadRequest(format!("Task `{key}` not found.")));
+                }
+                let root = ConfinedDir::open(&self.config.workspace_root)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let rel = format!("plan/tasks/{key}.md");
+                let raw = NativeFs
+                    .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+                    .map_err(|e| DaemonError::Io(e.to_string()))?;
+                let expected = match expected_blake3_hex.as_deref() {
+                    Some(hex) => Some(srx_proto::ContentDigest(decode_hex_32(hex)?)),
+                    None => None,
+                };
+                let patched = apply_task_edit(
+                    &raw,
+                    expected,
+                    title.as_deref().map(str::trim),
+                    parsed_priority,
+                    body_markdown.as_deref(),
+                )
+                .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let dest = tasks_dir.join(format!("{key}.md"));
+                atomic_write_bytes(&dest, &patched)?;
+                key.clone()
+            }
+            PlanMutationOp::DeleteTask {
+                key,
+                expected_blake3_hex,
+            } => {
+                if !is_valid_plan_key(key) {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Invalid plan key `{key}`."
+                    )));
+                }
+                let Some(target) = existing.iter().find(|i| &i.key == key) else {
+                    return Err(DaemonError::BadRequest(format!("Task `{key}` not found.")));
+                };
+                let dependents: Vec<&str> = existing
+                    .iter()
+                    .filter(|i| i.key != *key && i.depends_on.iter().any(|d| d == key))
+                    .map(|i| i.key.as_str())
+                    .collect();
+                if !dependents.is_empty() {
+                    return Err(DaemonError::BadRequest(format!(
+                        "Task `{key}` is depended on by {}; remove dependencies first.",
+                        dependents.join(", ")
+                    )));
+                }
+                let dest = tasks_dir.join(format!("{key}.md"));
+                reject_symlink_path(&dest)?;
+                if let Some(hex) = expected_blake3_hex.as_deref() {
+                    let root = ConfinedDir::open(&self.config.workspace_root)
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                    let rel = format!("plan/tasks/{key}.md");
+                    let raw = NativeFs
+                        .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                    let expected = srx_proto::ContentDigest(decode_hex_32(hex)?);
+                    if srx_proto::ContentDigest::compute(&raw) != expected {
+                        return Err(DaemonError::BadRequest(
+                            "stale expected_blake3 digest".to_owned(),
+                        ));
+                    }
+                }
+                deleted_snapshot = Some(plan_summary_to_list_item(target));
+                std::fs::remove_file(&dest).map_err(|e| DaemonError::Io(e.to_string()))?;
+                key.clone()
+            }
         };
 
         let mut updated_items = load_confined_plan_items(&self.config.workspace_root)?;
@@ -1367,27 +1493,45 @@ impl DaemonRuntime {
                 .map_err(|e| DaemonError::Store(e.to_string()))?;
         }
 
-        let item = updated_items
-            .iter()
-            .find(|i| i.key == target_key)
-            .map(plan_summary_to_list_item)
-            .ok_or_else(|| DaemonError::Io("mutated task missing after reload".to_owned()))?;
-        let (event_kind, event_summary) = match op {
+        let deleted = deleted_snapshot.is_some();
+        let item = match deleted_snapshot {
+            Some(snap) => snap,
+            None => updated_items
+                .iter()
+                .find(|i| i.key == target_key)
+                .map(plan_summary_to_list_item)
+                .ok_or_else(|| DaemonError::Io("mutated task missing after reload".to_owned()))?,
+        };
+        let (event_kind, event_summary, event_status) = match op {
             PlanMutationOp::CreateTask { .. } => (
                 "plan_task_created",
                 format!("Created task {} ({})", item.key, item.title),
+                item.status.clone(),
             ),
             PlanMutationOp::SetStatus { .. } => (
                 "plan_status_changed",
                 format!("Set {} status to {}", item.key, item.status),
+                item.status.clone(),
             ),
             PlanMutationOp::AddDep { blocker_key, .. } => (
                 "plan_dep_added",
                 format!("Added dep {blocker_key} -> {}", item.key),
+                item.status.clone(),
             ),
             PlanMutationOp::RemoveDep { blocker_key, .. } => (
                 "plan_dep_removed",
                 format!("Removed dep {blocker_key} -> {}", item.key),
+                item.status.clone(),
+            ),
+            PlanMutationOp::UpdateTask { .. } => (
+                "plan_task_updated",
+                format!("Updated task {} ({})", item.key, item.title),
+                item.status.clone(),
+            ),
+            PlanMutationOp::DeleteTask { .. } => (
+                "plan_task_deleted",
+                format!("Deleted task {}", item.key),
+                "deleted".to_owned(),
             ),
         };
         self.publish_swarm_event(SwarmPushEvent {
@@ -1398,7 +1542,7 @@ impl DaemonRuntime {
             wave_index: 0,
             generation: 0,
             attempt: 0,
-            status: item.status.clone(),
+            status: event_status,
             exit_code: None,
             summary: event_summary,
             timestamp_ns: SystemClock.now_ns(),
@@ -1407,6 +1551,47 @@ impl DaemonRuntime {
             item,
             diagnostics,
             readme_synced,
+            deleted,
+        })
+    }
+
+    /// Handles `rpc_kind::PLAN_GET` (`0x0131`) with symlink confinement and secret redaction.
+    pub fn handle_plan_get(&self, req: &PlanGetRequest) -> Result<PlanGetResponse, DaemonError> {
+        const MAX_PLAN_BODY_BYTES: usize = 32 * 1024;
+        if !is_valid_plan_key(&req.key) {
+            return Err(DaemonError::BadRequest(format!(
+                "Invalid plan key `{}`.",
+                req.key
+            )));
+        }
+        let plan_dir = self.config.workspace_root.join("plan");
+        let tasks_dir = plan_dir.join("tasks");
+        let task_path = tasks_dir.join(format!("{}.md", req.key));
+        reject_symlink_path(&plan_dir)?;
+        reject_symlink_path(&tasks_dir)?;
+        reject_symlink_path(&task_path)?;
+        if !task_path.is_file() {
+            return Err(DaemonError::BadRequest(format!(
+                "Task `{}` not found.",
+                req.key
+            )));
+        }
+        let root = ConfinedDir::open(&self.config.workspace_root)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let rel = format!("plan/tasks/{}.md", req.key);
+        let raw = NativeFs
+            .read_capped_under(&root, &rel, srx_kernel::MAX_PLAN_DOC_BYTES as u64)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let summary = DefaultPlanEngine
+            .parse_meta_slice(&req.key, &raw)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        let (raw_body, truncated) = extract_plan_body_markdown(&raw, MAX_PLAN_BODY_BYTES)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        let (body_markdown, _) = LinearSecretMatcher::new().redact(&raw_body);
+        Ok(PlanGetResponse {
+            item: plan_summary_to_list_item(&summary),
+            body_markdown,
+            truncated,
         })
     }
 

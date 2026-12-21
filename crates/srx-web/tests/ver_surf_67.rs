@@ -2554,11 +2554,21 @@ fn plan_mutate_routes_enforce_operator_role_zero_js_and_audit() {
                                 expected_blake3_hex: None,
                             },
                         );
-                        let (key, status) = match op {
-                            PlanMutationOp::CreateTask { key, .. } => (key, "todo".to_owned()),
-                            PlanMutationOp::SetStatus { key, status, .. } => (key, status),
+                        let (key, status, deleted) = match op {
+                            PlanMutationOp::CreateTask { key, .. } => {
+                                (key, "todo".to_owned(), false)
+                            }
+                            PlanMutationOp::SetStatus { key, status, .. } => (key, status, false),
                             PlanMutationOp::AddDep { key, .. }
-                            | PlanMutationOp::RemoveDep { key, .. } => (key, "todo".to_owned()),
+                            | PlanMutationOp::RemoveDep { key, .. } => {
+                                (key, "todo".to_owned(), false)
+                            }
+                            PlanMutationOp::UpdateTask { key, .. } => {
+                                (key, "todo".to_owned(), false)
+                            }
+                            PlanMutationOp::DeleteTask { key, .. } => {
+                                (key, "deleted".to_owned(), true)
+                            }
                         };
                         serde_json::to_vec(&PlanMutationResponse {
                             item: PlanListItem {
@@ -2574,6 +2584,7 @@ fn plan_mutate_routes_enforce_operator_role_zero_js_and_audit() {
                             },
                             diagnostics: Vec::new(),
                             readme_synced: true,
+                            deleted,
                         })
                         .unwrap_or_default()
                     }
