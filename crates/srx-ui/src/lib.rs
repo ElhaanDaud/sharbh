@@ -33,9 +33,9 @@ pub use shm::{
     VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, ViewportSnapshot, encode_viewport_frame,
 };
 pub use srx_kit::{
-    FocusRegionRing, LiveRegionAnnouncement, LiveRegionPoliteness, PartFlushReport, PartRegion,
-    PartViewHost, PlanProposalReviewModel, RenderBudget, RovingTabIndex, SlashDispatchEnvelope,
-    ThrottledA11yAdapter,
+    A11yLatencyBudget, A11yLatencyReport, FocusRegionRing, LiveRegionAnnouncement,
+    LiveRegionPoliteness, PartFlushReport, PartRegion, PartViewHost, PlanProposalReviewModel,
+    RenderBudget, RovingTabIndex, SlashDispatchEnvelope, ThrottledA11yAdapter,
 };
 pub use state::{
     SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,

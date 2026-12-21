@@ -1252,3 +1252,58 @@ fn preview_confined_handles_markdown_mermaid_raw_fallback_png_and_pdf() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn def005_desktop_shell_a11y_latency_gate_and_zero_webview_deps() {
+    use srx_kit::{A11yLatencyBudget, A11ySemanticBlock, LiveRegionPoliteness};
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    for i in 0..400u64 {
+        shell.enqueue_a11y_stream_block(A11ySemanticBlock {
+            id: i,
+            role: "log".to_owned(),
+            label: "pty".to_owned(),
+            osc133_zone: Some('C'),
+            osc7501_state: None,
+            collapsed: false,
+        });
+        let _ = shell.flush_a11y_stream_if_due(i * 4);
+    }
+    let _ = shell
+        .cycle_focus_landmark(false)
+        .unwrap_or_else(|e| panic!("cycle focus: {e}"));
+    let seq = shell.announce_live_region(LiveRegionPoliteness::Assertive, "Build failed");
+    assert!(seq.is_some());
+
+    let report = shell.evaluate_a11y_latency_gate(&A11yLatencyBudget::default());
+    assert!(report.passed, "expected a11y gate pass: {report:?}");
+    assert!(report.flushed_batches >= 10);
+    assert_eq!(report.immediate_focus_flushes, 1);
+    assert_eq!(report.immediate_live_flushes, 1);
+
+    // Fail closed when interactive flush latency exceeds budget.
+    shell.record_a11y_interactive_flush_us(2_000);
+    let breached = shell.evaluate_a11y_latency_gate(&A11yLatencyBudget::default());
+    assert!(!breached.passed);
+
+    // Zero libwebkit/libgtk/WebView2 dependencies inside crates/srx-ui/Cargo.toml.
+    let manifest = include_str!("../Cargo.toml").to_ascii_lowercase();
+    for banned in [
+        "libwebkit",
+        "webkit2gtk",
+        "libgtk",
+        "gtk4-sys",
+        "wry",
+        "tao",
+        "webview2",
+    ] {
+        assert!(
+            !manifest.contains(banned),
+            "srx-ui/Cargo.toml must not reference {banned}"
+        );
+    }
+}

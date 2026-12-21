@@ -4,6 +4,7 @@ use crate::{
     DiffScopeMode, DpadDir, PaneId, PaneKind, PartRegion, SurfaceError, WebRenderBackend,
     WorkspaceMode,
 };
+use serde::{Deserialize, Serialize};
 use srx_editor::KeymapMode;
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -17,6 +18,16 @@ pub const MAX_LIVE_ANNOUNCEMENTS: usize = 64;
 pub const MAX_LIVE_REGION_RAW_BYTES: usize = 8_192;
 /// Maximum length in bytes of a sanitized live-region announcement.
 pub const MAX_LIVE_REGION_BYTES: usize = 512;
+/// Minimum normative streaming `AccessKit` commit interval (`15 Hz` ceiling).
+pub const A11Y_MIN_INTERVAL_MS: u64 = 66;
+/// Maximum normative streaming `AccessKit` commit interval (`10 Hz` floor).
+pub const A11Y_MAX_INTERVAL_MS: u64 = 100;
+/// Minimum normative streaming `AccessKit` batch rate in Hz (`INV-SURF-12`).
+pub const A11Y_MIN_STREAM_HZ: f64 = 10.0;
+/// Maximum normative streaming `AccessKit` batch rate in Hz (`66 ms` => `15.15 Hz`).
+pub const A11Y_MAX_STREAM_HZ: f64 = 15.2;
+/// Maximum allowed wall-clock duration for an interactive focus or assertive flush (`1 ms`).
+pub const A11Y_MAX_INTERACTIVE_FLUSH_US: u64 = 1_000;
 const MAX_CONTEXT_EXPR_DEPTH: usize = 64;
 
 /// Overlay layer kinds managed by [`OverlayDispatcher`] (`VER-SURF-27`).
@@ -495,11 +506,54 @@ fn collapse_live_region_whitespace(redacted: &str) -> String {
     capped.to_owned()
 }
 
+/// Budget enforced by [`ThrottledA11yAdapter::evaluate_latency_gate`] (`INV-SURF-12`, `DEF-005`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct A11yLatencyBudget {
+    pub min_interval_ms: u64,
+    pub max_interval_ms: u64,
+    pub max_interactive_flush_us: u64,
+    pub min_stream_batches: u64,
+    pub require_immediate_focus: bool,
+}
+
+impl Default for A11yLatencyBudget {
+    fn default() -> Self {
+        Self {
+            min_interval_ms: A11Y_MIN_INTERVAL_MS,
+            max_interval_ms: A11Y_MAX_INTERVAL_MS,
+            max_interactive_flush_us: A11Y_MAX_INTERACTIVE_FLUSH_US,
+            min_stream_batches: 1,
+            require_immediate_focus: true,
+        }
+    }
+}
+
+/// Evaluation report emitted by [`ThrottledA11yAdapter::evaluate_latency_gate`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct A11yLatencyReport {
+    pub min_commit_interval_ms: u64,
+    pub observed_min_interval_ms: Option<u64>,
+    pub observed_max_interval_ms: Option<u64>,
+    pub observed_stream_hz: f64,
+    pub flushed_batches: u64,
+    pub dropped_stream_blocks: u64,
+    pub immediate_focus_flushes: u64,
+    pub immediate_live_flushes: u64,
+    pub max_interactive_flush_us: u64,
+    pub passed: bool,
+    pub failure_reason: Option<String>,
+}
+
 /// Default coalescing `AccessKit` adapter (`INV-SURF-12`, `VER-SURF-06`).
 #[derive(Debug)]
 pub struct ThrottledA11yAdapter {
     min_interval_ms: u64,
+    first_flush_ms: Option<u64>,
     last_flush_ms: Option<u64>,
+    observed_min_interval_ms: Option<u64>,
+    observed_max_interval_ms: Option<u64>,
+    dropped_stream_blocks: u64,
+    max_interactive_flush_us: u64,
     pending: VecDeque<A11ySemanticBlock>,
     live_announcements: VecDeque<LiveRegionAnnouncement>,
     next_live_seq: u64,
@@ -519,8 +573,13 @@ impl ThrottledA11yAdapter {
     /// Creates an adapter clamped inside the normative `66..=100 ms` range.
     pub fn new(interval_ms: u64) -> Self {
         Self {
-            min_interval_ms: interval_ms.clamp(66, 100),
+            min_interval_ms: interval_ms.clamp(A11Y_MIN_INTERVAL_MS, A11Y_MAX_INTERVAL_MS),
+            first_flush_ms: None,
             last_flush_ms: None,
+            observed_min_interval_ms: None,
+            observed_max_interval_ms: None,
+            dropped_stream_blocks: 0,
+            max_interactive_flush_us: 0,
             pending: VecDeque::new(),
             live_announcements: VecDeque::new(),
             next_live_seq: 1,
@@ -528,6 +587,84 @@ impl ThrottledA11yAdapter {
             flushed_batches: 0,
             immediate_focus_flushes: 0,
             immediate_live_flushes: 0,
+        }
+    }
+
+    /// Records the observed wall-clock duration in microseconds for an interactive flush.
+    pub fn record_interactive_flush_us(&mut self, elapsed_us: u64) {
+        if elapsed_us > self.max_interactive_flush_us {
+            self.max_interactive_flush_us = elapsed_us;
+        }
+    }
+
+    /// Evaluates streaming cadence and interactive flush latency against `budget`.
+    pub fn evaluate_latency_gate(&self, budget: &A11yLatencyBudget) -> A11yLatencyReport {
+        let observed_stream_hz = match (self.first_flush_ms, self.last_flush_ms) {
+            (Some(first), Some(last)) if self.flushed_batches >= 2 => {
+                let span_ms = last.saturating_sub(first);
+                if span_ms > 0 {
+                    ((self.flushed_batches - 1) as f64) * 1_000.0 / (span_ms as f64)
+                } else {
+                    f64::INFINITY
+                }
+            }
+            _ => 0.0,
+        };
+
+        let failure_reason = if self.min_interval_ms < budget.min_interval_ms
+            || self.min_interval_ms > budget.max_interval_ms
+        {
+            Some(format!(
+                "min_interval_ms={} outside {}..={}",
+                self.min_interval_ms, budget.min_interval_ms, budget.max_interval_ms
+            ))
+        } else if self.flushed_batches < budget.min_stream_batches {
+            Some(format!(
+                "flushed_batches={} below required {}",
+                self.flushed_batches, budget.min_stream_batches
+            ))
+        } else if let Some(min_obs) = self.observed_min_interval_ms
+            && min_obs < budget.min_interval_ms
+        {
+            Some(format!(
+                "observed_min_interval_ms={min_obs} below {}",
+                budget.min_interval_ms
+            ))
+        } else if observed_stream_hz > A11Y_MAX_STREAM_HZ {
+            Some(format!(
+                "observed_stream_hz={observed_stream_hz:.2} exceeds {A11Y_MAX_STREAM_HZ:.2}"
+            ))
+        } else if self.flushed_batches >= 2 && observed_stream_hz < A11Y_MIN_STREAM_HZ {
+            Some(format!(
+                "observed_stream_hz={observed_stream_hz:.2} below {A11Y_MIN_STREAM_HZ:.2}"
+            ))
+        } else if budget.require_immediate_focus && self.immediate_focus_flushes == 0 {
+            Some("missing immediate focus flush".to_owned())
+        } else if self.max_interactive_flush_us > budget.max_interactive_flush_us {
+            Some(format!(
+                "max_interactive_flush_us={} exceeds {}",
+                self.max_interactive_flush_us, budget.max_interactive_flush_us
+            ))
+        } else {
+            None
+        };
+
+        A11yLatencyReport {
+            min_commit_interval_ms: self.min_interval_ms,
+            observed_min_interval_ms: self.observed_min_interval_ms,
+            observed_max_interval_ms: self.observed_max_interval_ms,
+            observed_stream_hz: if observed_stream_hz.is_finite() {
+                observed_stream_hz
+            } else {
+                0.0
+            },
+            flushed_batches: self.flushed_batches,
+            dropped_stream_blocks: self.dropped_stream_blocks,
+            immediate_focus_flushes: self.immediate_focus_flushes,
+            immediate_live_flushes: self.immediate_live_flushes,
+            max_interactive_flush_us: self.max_interactive_flush_us,
+            passed: failure_reason.is_none(),
+            failure_reason,
         }
     }
 
@@ -589,6 +726,7 @@ impl A11yAdapter for ThrottledA11yAdapter {
     fn enqueue_semantic_block(&mut self, block: A11ySemanticBlock) {
         if self.pending.len() >= MAX_PENDING_A11Y_BLOCKS {
             let _ = self.pending.pop_front();
+            self.dropped_stream_blocks = self.dropped_stream_blocks.saturating_add(1);
         }
         self.pending.push_back(block);
     }
@@ -602,6 +740,19 @@ impl A11yAdapter for ThrottledA11yAdapter {
             Some(prev) => now_ms.saturating_sub(prev) >= self.min_interval_ms,
         };
         if due {
+            if let Some(prev) = self.last_flush_ms {
+                let delta = now_ms.saturating_sub(prev);
+                self.observed_min_interval_ms = Some(
+                    self.observed_min_interval_ms
+                        .map_or(delta, |cur| cur.min(delta)),
+                );
+                self.observed_max_interval_ms = Some(
+                    self.observed_max_interval_ms
+                        .map_or(delta, |cur| cur.max(delta)),
+                );
+            } else {
+                self.first_flush_ms = Some(now_ms);
+            }
             self.pending.clear();
             self.last_flush_ms = Some(now_ms);
             self.flushed_batches = self.flushed_batches.saturating_add(1);

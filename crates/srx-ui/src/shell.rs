@@ -395,7 +395,10 @@ impl DesktopShell {
         }
         let next = self.focus_ring.cycle(reverse);
         if let Some(region) = next {
+            let started = std::time::Instant::now();
             self.a11y.flush_focus_change(region.node_id());
+            let elapsed_us = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+            self.a11y.record_interactive_flush_us(elapsed_us);
         }
         Ok(next)
     }
@@ -406,7 +409,36 @@ impl DesktopShell {
         politeness: LiveRegionPoliteness,
         raw: &str,
     ) -> Option<u64> {
-        self.a11y.announce_live_region(politeness, raw)
+        let started = (politeness == LiveRegionPoliteness::Assertive).then(std::time::Instant::now);
+        let seq = self.a11y.announce_live_region(politeness, raw);
+        if let Some(t0) = started {
+            let elapsed_us = t0.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
+            self.a11y.record_interactive_flush_us(elapsed_us);
+        }
+        seq
+    }
+
+    /// Enqueues a streaming `AccessKit` semantic block onto the shell adapter (`INV-SURF-12`).
+    pub fn enqueue_a11y_stream_block(&mut self, block: srx_kit::A11ySemanticBlock) {
+        self.a11y.enqueue_semantic_block(block);
+    }
+
+    /// Flushes queued streaming `AccessKit` blocks when the `10–15 Hz` interval has elapsed.
+    pub fn flush_a11y_stream_if_due(&mut self, now_ms: u64) -> bool {
+        self.a11y.flush_if_due(now_ms)
+    }
+
+    /// Records an observed interactive `AccessKit` flush duration in microseconds.
+    pub fn record_a11y_interactive_flush_us(&mut self, elapsed_us: u64) {
+        self.a11y.record_interactive_flush_us(elapsed_us);
+    }
+
+    /// Evaluates the shell `AccessKit` cadence and interactive flush latency gate (`DEF-005`).
+    pub fn evaluate_a11y_latency_gate(
+        &self,
+        budget: &srx_kit::A11yLatencyBudget,
+    ) -> srx_kit::A11yLatencyReport {
+        self.a11y.evaluate_latency_gate(budget)
     }
 
     /// Returns the high-contrast border token when an HC theme is active.

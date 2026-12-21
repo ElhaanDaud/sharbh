@@ -1197,3 +1197,112 @@ fn ff068_live_region_sanitization_ansi_secret_bidi_caps_and_focus_trap() {
     overlays.push(OverlayKind::Modal);
     assert!(overlays.has_focus_trap());
 }
+
+#[test]
+fn def005_a11y_latency_gate_enforces_cadence_and_interactive_flush() {
+    use srx_kit::{
+        A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MIN_INTERVAL_MS, A11yAdapter,
+        A11yLatencyBudget, A11ySemanticBlock, ThrottledA11yAdapter,
+    };
+
+    let budget = A11yLatencyBudget::default();
+    assert_eq!(budget.min_interval_ms, A11Y_MIN_INTERVAL_MS);
+    assert_eq!(budget.max_interval_ms, A11Y_MAX_INTERVAL_MS);
+    assert_eq!(
+        budget.max_interactive_flush_us,
+        A11Y_MAX_INTERACTIVE_FLUSH_US
+    );
+
+    // Passing case: 80 ms cadence (12.5 Hz) with immediate focus flush.
+    let mut ok = ThrottledA11yAdapter::new(80);
+    for tick in 0..5u64 {
+        ok.enqueue_semantic_block(A11ySemanticBlock {
+            id: tick,
+            role: "log".to_owned(),
+            label: "stream".to_owned(),
+            osc133_zone: Some('C'),
+            osc7501_state: None,
+            collapsed: false,
+        });
+        assert!(ok.flush_if_due(tick * 80));
+    }
+    ok.flush_focus_change(42);
+    ok.record_interactive_flush_us(120);
+    let pass_report = ok.evaluate_latency_gate(&budget);
+    assert!(pass_report.passed, "expected pass: {pass_report:?}");
+    assert_eq!(pass_report.flushed_batches, 5);
+    assert_eq!(pass_report.observed_min_interval_ms, Some(80));
+    assert!((pass_report.observed_stream_hz - 12.5).abs() < 0.1);
+
+    // Fail closed when interactive flush latency breaches 1,000 us.
+    ok.record_interactive_flush_us(A11Y_MAX_INTERACTIVE_FLUSH_US + 1);
+    let slow_focus = ok.evaluate_latency_gate(&budget);
+    assert!(!slow_focus.passed);
+    assert!(
+        slow_focus
+            .failure_reason
+            .as_deref()
+            .is_some_and(|r| r.contains("max_interactive_flush_us"))
+    );
+
+    // Fail closed when streaming cadence falls below 10 Hz.
+    let mut slow_stream = ThrottledA11yAdapter::new(100);
+    for tick in 0..3u64 {
+        slow_stream.enqueue_semantic_block(A11ySemanticBlock {
+            id: tick,
+            role: "log".to_owned(),
+            label: "stream".to_owned(),
+            osc133_zone: Some('C'),
+            osc7501_state: None,
+            collapsed: false,
+        });
+        assert!(slow_stream.flush_if_due(tick * 250));
+    }
+    slow_stream.flush_focus_change(1);
+    let slow_rate = slow_stream.evaluate_latency_gate(&budget);
+    assert!(!slow_rate.passed);
+    assert!(
+        slow_rate
+            .failure_reason
+            .as_deref()
+            .is_some_and(|r| r.contains("observed_stream_hz"))
+    );
+
+    // Fail closed when immediate focus flush is missing.
+    let mut no_focus = ThrottledA11yAdapter::new(80);
+    no_focus.enqueue_semantic_block(A11ySemanticBlock {
+        id: 1,
+        role: "log".to_owned(),
+        label: "stream".to_owned(),
+        osc133_zone: Some('A'),
+        osc7501_state: None,
+        collapsed: false,
+    });
+    assert!(no_focus.flush_if_due(0));
+    let missing_focus = no_focus.evaluate_latency_gate(&budget);
+    assert!(!missing_focus.passed);
+    assert!(
+        missing_focus
+            .failure_reason
+            .as_deref()
+            .is_some_and(|r| r.contains("focus flush"))
+    );
+
+    // Queue overflow counts dropped stream blocks deterministically.
+    let mut overflow = ThrottledA11yAdapter::new(80);
+    for i in 0..1_030u64 {
+        overflow.enqueue_semantic_block(A11ySemanticBlock {
+            id: i,
+            role: "log".to_owned(),
+            label: "burst".to_owned(),
+            osc133_zone: Some('C'),
+            osc7501_state: None,
+            collapsed: false,
+        });
+    }
+    assert!(overflow.flush_if_due(0));
+    overflow.flush_focus_change(9);
+    let overflow_report = overflow.evaluate_latency_gate(&budget);
+    assert!(overflow_report.passed);
+    assert_eq!(overflow_report.dropped_stream_blocks, 6);
+}
