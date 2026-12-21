@@ -59,6 +59,10 @@ enum Commands {
         json: bool,
         #[arg(long)]
         sarif: bool,
+        #[arg(long)]
+        verify_local: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
     },
     /// Manage the local resident srxd daemon.
     Daemon {
@@ -207,6 +211,98 @@ enum Commands {
     Web {
         #[command(subcommand)]
         action: WebAction,
+    },
+    /// Import or inspect local GGUF model weights via srxd.
+    Model {
+        #[command(subcommand)]
+        action: ModelAction,
+    },
+    /// Inspect local-first routing decisions via srxd.
+    Route {
+        #[command(subcommand)]
+        action: RouteAction,
+    },
+    /// Inspect and control the local LLM inference supervisor.
+    Llm {
+        #[command(subcommand)]
+        action: LlmAction,
+    },
+    /// Run local 16 GiB inference verification benchmark inside the repository.
+    Bench {
+        #[arg(long)]
+        verify_16gb: bool,
+        #[arg(long, default_value = "llama-server")]
+        engine: String,
+        #[arg(long)]
+        model: Option<PathBuf>,
+        #[arg(long)]
+        worker_bin: Option<PathBuf>,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long, default_value_t = 1800)]
+        duration_secs: u64,
+        #[arg(long)]
+        corpus: Option<PathBuf>,
+        #[arg(long, default_value_t = true)]
+        with_cargo_check: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum ModelAction {
+    /// Import a local .gguf file into the CAS weight directory.
+    Import {
+        path: PathBuf,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RouteAction {
+    /// Explain how srxd routes one intent and egress tier.
+    Explain {
+        #[arg(long)]
+        intent: String,
+        #[arg(long)]
+        egress: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum LlmAction {
+    /// Query current LLM supervisor status.
+    Status {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Roll the LLM engine mode back to Interop via admin.sock.
+    Rollback {
+        #[arg(long)]
+        to_interop: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Clear quarantine state for one worker or account UUID via admin.sock.
+    ResetQuarantine {
+        #[arg(long)]
+        worker: Option<String>,
+        #[arg(long)]
+        account: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -500,9 +596,18 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         repo_hint,
     );
     match cli.command {
-        Commands::Doctor { json, sarif } => {
-            cmd_doctor(json, sarif, &theme_ctx)?;
-            Ok(ExitCode::SUCCESS)
+        Commands::Doctor {
+            json,
+            sarif,
+            verify_local,
+            state_dir,
+        } => {
+            if verify_local {
+                Ok(cmd_doctor_verify_local(state_dir, json))
+            } else {
+                cmd_doctor(json, sarif, &theme_ctx)?;
+                Ok(ExitCode::SUCCESS)
+            }
         }
         Commands::Daemon { action } => {
             cmd_daemon(action)?;
@@ -623,6 +728,28 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             "/map", state_dir, false, dry_run, json, epic, budget, max_rounds, &topic,
         ),
         Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
+        Commands::Model { action } => Ok(cmd_model(action)),
+        Commands::Route { action } => Ok(cmd_route(action)),
+        Commands::Llm { action } => Ok(cmd_llm(action)),
+        Commands::Bench {
+            verify_16gb,
+            engine,
+            model,
+            worker_bin,
+            endpoint,
+            duration_secs,
+            corpus,
+            with_cargo_check,
+        } => Ok(cmd_bench(
+            verify_16gb,
+            &engine,
+            model,
+            worker_bin,
+            endpoint,
+            duration_secs,
+            corpus,
+            with_cargo_check,
+        )),
     }
 }
 
@@ -1891,10 +2018,341 @@ fn parse_sandbox(raw: &str) -> Result<SandboxTier, String> {
 
 pub(crate) fn parse_egress(raw: &str) -> Result<EgressTier, String> {
     match raw {
-        "AirgapLocal" => Ok(EgressTier::AirgapLocal),
-        "LanVpnMesh" => Ok(EgressTier::LanVpnMesh),
-        "InternetRelay" => Ok(EgressTier::InternetRelay),
+        "AirgapLocal" | "airgap-local" | "airgap_local" | "airgap" => Ok(EgressTier::AirgapLocal),
+        "LanVpnMesh" | "lan-vpn-mesh" | "lan_vpn_mesh" | "lan" => Ok(EgressTier::LanVpnMesh),
+        "InternetRelay" | "internet-relay" | "internet_relay" | "internet" => {
+            Ok(EgressTier::InternetRelay)
+        }
         other => Err(format!("unknown egress tier: {other}")),
+    }
+}
+
+pub(crate) fn parse_intent(raw: &str) -> Result<srx_proto::ModelIntent, String> {
+    match raw.to_ascii_lowercase().as_str() {
+        "quick" => Ok(srx_proto::ModelIntent::Quick),
+        "standard" => Ok(srx_proto::ModelIntent::Standard),
+        "deep" => Ok(srx_proto::ModelIntent::Deep),
+        "verify" => Ok(srx_proto::ModelIntent::Verify),
+        "local-private" | "local_private" => Ok(srx_proto::ModelIntent::LocalPrivate),
+        "edit-predict" | "edit_predict" => Ok(srx_proto::ModelIntent::EditPredict),
+        other => Err(format!("unknown intent: {other}")),
+    }
+}
+
+pub(crate) fn exit_code_for_error_code(code: Option<&str>) -> ExitCode {
+    match code {
+        Some("airgap_blocked" | "policy_denied" | "unauthorized_plane") => ExitCode::from(2),
+        Some("insufficient_memory" | "prompt_too_large" | "weight_digest_mismatch") => {
+            ExitCode::from(3)
+        }
+        _ => ExitCode::from(1),
+    }
+}
+
+fn emit_rpc_error(err: &client::RpcClientError) -> ExitCode {
+    eprintln!("ERROR: {err}");
+    exit_code_for_error_code(err.code.as_deref())
+}
+
+fn cmd_doctor_verify_local(state_dir: Option<PathBuf>, json: bool) -> ExitCode {
+    let dir = state_dir.unwrap_or_else(default_state_dir);
+    let resp: srx_proto::DoctorLocalResponse = match client::rpc_call_empty_structured(
+        &dir,
+        srx_proto::SocketPlane::Client,
+        srx_proto::rpc_kind::CMD_LLM_DOCTOR_LOCAL,
+    ) {
+        Ok(r) => r,
+        Err(err) => return emit_rpc_error(&err),
+    };
+    if json {
+        match serde_json::to_string_pretty(&resp) {
+            Ok(s) => println!("{s}"),
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                return ExitCode::from(1);
+            }
+        }
+    } else {
+        println!(
+            "local total_mib={} available_mib={} cas_models={} engines={}",
+            resp.total_mib,
+            resp.available_mib,
+            resp.cas_model_count,
+            if resp.discovered_engines.is_empty() {
+                "none".to_owned()
+            } else {
+                resp.discovered_engines.join(",")
+            }
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_model(action: ModelAction) -> ExitCode {
+    match action {
+        ModelAction::Import {
+            path,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = srx_proto::ModelImportRequest {
+                source_path: path.display().to_string(),
+            };
+            let resp: srx_proto::ModelImportResponse = match client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::CMD_LLM_MODEL_IMPORT,
+                &req,
+            ) {
+                Ok(r) => r,
+                Err(err) => return emit_rpc_error(&err),
+            };
+            if json {
+                match serde_json::to_string_pretty(&resp) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("ERROR: {e}");
+                        return ExitCode::from(1);
+                    }
+                }
+            } else {
+                println!(
+                    "imported sha256={} bytes={} estimated_mib={}",
+                    resp.sha256, resp.bytes, resp.estimated_mib
+                );
+            }
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+fn cmd_route(action: RouteAction) -> ExitCode {
+    match action {
+        RouteAction::Explain {
+            intent,
+            egress,
+            state_dir,
+            json,
+        } => {
+            let intent_val = match parse_intent(&intent) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("ERROR: {e}");
+                    return ExitCode::from(1);
+                }
+            };
+            let egress_val = match parse_egress(&egress) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("ERROR: {e}");
+                    return ExitCode::from(1);
+                }
+            };
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = srx_proto::RouteExplainRequest {
+                intent: intent_val,
+                egress_tier: egress_val,
+            };
+            let resp: srx_proto::RouteExplainResponse = match client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::CMD_LLM_ROUTE_EXPLAIN,
+                &req,
+            ) {
+                Ok(r) => r,
+                Err(err) => return emit_rpc_error(&err),
+            };
+            if json {
+                match serde_json::to_string_pretty(&resp) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("ERROR: {e}");
+                        return ExitCode::from(1);
+                    }
+                }
+            } else {
+                println!("decision={} reason={}", resp.decision, resp.reason);
+            }
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+fn cmd_llm(action: LlmAction) -> ExitCode {
+    match action {
+        LlmAction::Status { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: srx_proto::LlmStatusResponse = match client::rpc_call_empty_structured(
+                &dir,
+                srx_proto::SocketPlane::Client,
+                srx_proto::rpc_kind::CMD_LLM_STATUS,
+            ) {
+                Ok(r) => r,
+                Err(err) => return emit_rpc_error(&err),
+            };
+            if json {
+                match serde_json::to_string_pretty(&resp) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("ERROR: {e}");
+                        return ExitCode::from(1);
+                    }
+                }
+            } else {
+                println!(
+                    "mode={} local_infer={} active_engine={} active_grants={}",
+                    resp.mode,
+                    resp.local_infer,
+                    resp.active_engine.as_deref().unwrap_or("none"),
+                    resp.active_grants
+                );
+            }
+            ExitCode::SUCCESS
+        }
+        LlmAction::Rollback {
+            to_interop,
+            state_dir,
+            json,
+        } => {
+            if !to_interop {
+                eprintln!("ERROR: pass --to-interop");
+                return ExitCode::from(1);
+            }
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = srx_proto::RollbackRequest {
+                target: srx_proto::LlmEngineMode::Interop,
+            };
+            let resp: serde_json::Value = match client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Admin,
+                srx_proto::rpc_kind::CMD_LLM_ROLLBACK,
+                &req,
+            ) {
+                Ok(r) => r,
+                Err(err) => return emit_rpc_error(&err),
+            };
+            let _ = print_or_json(&resp, json, "rolled back to interop");
+            ExitCode::SUCCESS
+        }
+        LlmAction::ResetQuarantine {
+            worker,
+            account,
+            state_dir,
+            json,
+        } => {
+            if worker.is_none() && account.is_none() {
+                eprintln!("ERROR: specify --worker <uuid> or --account <uuid>");
+                return ExitCode::from(1);
+            }
+            let worker_id = match worker {
+                Some(ref raw) => match uuid::Uuid::parse_str(raw) {
+                    Ok(u) => Some(*u.as_bytes()),
+                    Err(e) => {
+                        eprintln!("ERROR: invalid --worker uuid '{raw}': {e}");
+                        return ExitCode::from(1);
+                    }
+                },
+                None => None,
+            };
+            let account_id = match account {
+                Some(ref raw) => match uuid::Uuid::parse_str(raw) {
+                    Ok(u) => Some(*u.as_bytes()),
+                    Err(e) => {
+                        eprintln!("ERROR: invalid --account uuid '{raw}': {e}");
+                        return ExitCode::from(1);
+                    }
+                },
+                None => None,
+            };
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = srx_proto::ResetQuarantineRequest {
+                worker_id,
+                account_id,
+            };
+            let resp: serde_json::Value = match client::rpc_call_structured(
+                &dir,
+                srx_proto::SocketPlane::Admin,
+                srx_proto::rpc_kind::CMD_LLM_RESET_QUARANTINE,
+                &req,
+            ) {
+                Ok(r) => r,
+                Err(err) => return emit_rpc_error(&err),
+            };
+            let _ = print_or_json(&resp, json, "quarantine reset requested");
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+fn find_repo_root(start: &Path) -> Option<PathBuf> {
+    let mut cur = start;
+    loop {
+        if cur.join("Cargo.toml").is_file() && cur.join("crates/srx-xtask/Cargo.toml").is_file() {
+            return Some(cur.to_path_buf());
+        }
+        cur = cur.parent()?;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cmd_bench(
+    verify_16gb: bool,
+    engine: &str,
+    model: Option<PathBuf>,
+    worker_bin: Option<PathBuf>,
+    endpoint: Option<String>,
+    duration_secs: u64,
+    corpus: Option<PathBuf>,
+    with_cargo_check: bool,
+) -> ExitCode {
+    if !verify_16gb {
+        eprintln!("ERROR: pass --verify-16gb");
+        return ExitCode::from(1);
+    }
+    let cwd = match std::env::current_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: cannot resolve current directory: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(repo_root) = find_repo_root(&cwd) else {
+        eprintln!(
+            "ERROR: `srx bench --verify-16gb` must run inside the Sharbh repository (run `cargo xtask bench local-16gb` from the repo root)"
+        );
+        return ExitCode::from(1);
+    };
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.current_dir(&repo_root)
+        .args(["xtask", "bench", "local-16gb"])
+        .args(["--engine", engine])
+        .args(["--duration-secs", &duration_secs.to_string()]);
+    if let Some(m) = model {
+        cmd.arg("--model").arg(m);
+    }
+    if let Some(w) = worker_bin {
+        cmd.arg("--worker-bin").arg(w);
+    }
+    if let Some(ep) = endpoint {
+        cmd.args(["--endpoint", &ep]);
+    }
+    if let Some(c) = corpus {
+        cmd.arg("--corpus").arg(c);
+    }
+    if with_cargo_check {
+        cmd.arg("--with-cargo-check");
+    }
+    match cmd.status() {
+        Ok(status) => match status.code() {
+            Some(0) => ExitCode::SUCCESS,
+            Some(code) => ExitCode::from(code.clamp(1, 255) as u8),
+            None => ExitCode::from(1),
+        },
+        Err(e) => {
+            eprintln!("ERROR: failed to launch `cargo xtask bench local-16gb`: {e}");
+            ExitCode::from(1)
+        }
     }
 }
 
@@ -1922,4 +2380,34 @@ pub(crate) fn print_or_json(
         println!("{human}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // T-INF-21: Structured exit code mapping and kebab-case egress parsing.
+    #[test]
+    fn cli_exit_codes() {
+        assert_eq!(exit_code_for_error_code(Some("airgap_blocked")), ExitCode::from(2));
+        assert_eq!(exit_code_for_error_code(Some("policy_denied")), ExitCode::from(2));
+        assert_eq!(exit_code_for_error_code(Some("unauthorized_plane")), ExitCode::from(2));
+        assert_eq!(
+            exit_code_for_error_code(Some("insufficient_memory")),
+            ExitCode::from(3)
+        );
+        assert_eq!(exit_code_for_error_code(Some("prompt_too_large")), ExitCode::from(3));
+        assert_eq!(
+            exit_code_for_error_code(Some("weight_digest_mismatch")),
+            ExitCode::from(3)
+        );
+        assert_eq!(exit_code_for_error_code(Some("bad_request")), ExitCode::from(1));
+        assert_eq!(exit_code_for_error_code(Some("llm_unavailable")), ExitCode::from(1));
+        assert_eq!(exit_code_for_error_code(None), ExitCode::from(1));
+
+        assert_eq!(parse_egress("airgap-local").ok(), Some(EgressTier::AirgapLocal));
+        assert_eq!(parse_egress("lan-vpn-mesh").ok(), Some(EgressTier::LanVpnMesh));
+        assert_eq!(parse_egress("internet-relay").ok(), Some(EgressTier::InternetRelay));
+        assert_eq!(parse_egress("AirgapLocal").ok(), Some(EgressTier::AirgapLocal));
+    }
 }

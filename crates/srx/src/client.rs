@@ -3,10 +3,124 @@
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 #[cfg(unix)]
-use srx_proto::{CMD_PING, LocalRpcClient, SocketPlane};
+use srx_proto::{CMD_PING, ErrorPayload, LocalRpcClient, ProtoError, SocketPlane};
+use std::fmt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
+
+/// Structured RPC error preserving `ErrorPayload.code` for CLI exit-code mapping.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RpcClientError {
+    pub code: Option<String>,
+    pub message: String,
+}
+
+impl fmt::Display for RpcClientError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match &self.code {
+            Some(c) => write!(f, "{c}: {}", self.message),
+            None => write!(f, "{}", self.message),
+        }
+    }
+}
+
+fn parse_proto_error(err: ProtoError) -> RpcClientError {
+    if let ProtoError::Io(ref raw) = err
+        && let Ok(payload) = serde_json::from_str::<ErrorPayload>(raw)
+    {
+        return RpcClientError {
+            code: Some(payload.code),
+            message: payload.message,
+        };
+    }
+    RpcClientError {
+        code: None,
+        message: err.to_string(),
+    }
+}
+
+/// Sends a typed JSON RPC request and preserves structured [`ErrorPayload`] codes.
+#[cfg(unix)]
+pub fn rpc_call_structured<Req: Serialize, Resp: DeserializeOwned>(
+    state_dir: &Path,
+    plane: SocketPlane,
+    kind: u16,
+    req: &Req,
+) -> Result<Resp, RpcClientError> {
+    let sock = match plane {
+        SocketPlane::Admin => state_dir.join("admin.sock"),
+        _ => state_dir.join("client.sock"),
+    };
+    let mut client = LocalRpcClient::connect(&sock, plane).map_err(|e| RpcClientError {
+        code: None,
+        message: format!(
+            "cannot connect to srxd at {} ({e}); run `srx daemon start`",
+            sock.display()
+        ),
+    })?;
+    let body = serde_json::to_vec(req).map_err(|e| RpcClientError {
+        code: Some("bad_request".to_owned()),
+        message: e.to_string(),
+    })?;
+    let resp_bytes = client.call_raw(kind, body).map_err(parse_proto_error)?;
+    serde_json::from_slice(&resp_bytes).map_err(|e| RpcClientError {
+        code: None,
+        message: format!("invalid srxd response JSON: {e}"),
+    })
+}
+
+/// Sends an empty-body RPC request and preserves structured [`ErrorPayload`] codes.
+#[cfg(unix)]
+pub fn rpc_call_empty_structured<Resp: DeserializeOwned>(
+    state_dir: &Path,
+    plane: SocketPlane,
+    kind: u16,
+) -> Result<Resp, RpcClientError> {
+    let sock = match plane {
+        SocketPlane::Admin => state_dir.join("admin.sock"),
+        _ => state_dir.join("client.sock"),
+    };
+    let mut client = LocalRpcClient::connect(&sock, plane).map_err(|e| RpcClientError {
+        code: None,
+        message: format!(
+            "cannot connect to srxd at {} ({e}); run `srx daemon start`",
+            sock.display()
+        ),
+    })?;
+    let resp_bytes = client
+        .call_raw(kind, Vec::new())
+        .map_err(parse_proto_error)?;
+    serde_json::from_slice(&resp_bytes).map_err(|e| RpcClientError {
+        code: None,
+        message: format!("invalid srxd response JSON: {e}"),
+    })
+}
+
+#[cfg(not(unix))]
+pub fn rpc_call_structured<Req: Serialize, Resp: DeserializeOwned>(
+    _state_dir: &Path,
+    _plane: srx_proto::SocketPlane,
+    _kind: u16,
+    _req: &Req,
+) -> Result<Resp, RpcClientError> {
+    Err(RpcClientError {
+        code: None,
+        message: "live Windows Named Pipe client lands in Phase 1B".to_owned(),
+    })
+}
+
+#[cfg(not(unix))]
+pub fn rpc_call_empty_structured<Resp: DeserializeOwned>(
+    _state_dir: &Path,
+    _plane: srx_proto::SocketPlane,
+    _kind: u16,
+) -> Result<Resp, RpcClientError> {
+    Err(RpcClientError {
+        code: None,
+        message: "live Windows Named Pipe client lands in Phase 1B".to_owned(),
+    })
+}
 
 /// Sends a typed JSON RPC request to `srxd`'s `client.sock` or `admin.sock`.
 #[cfg(unix)]
