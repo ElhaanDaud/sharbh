@@ -113,6 +113,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Scale-adaptive agile loop, open `Agent Skills` format (`v7.2.1`), `bmad` coordinator, layered `TOML` overrides (`_bmad/custom/`), epic sharding, and `57,047` stars.
+* **Weaknesses:** **SPDX `NOASSERTION` watch-item** (`MIT` + "BMad" trademark notice); multi-persona prompt token tax; `Node.js` `npx` installer friction; advisory-only checklists.
+* **Opportunities:** Imports compatible Markdown/`TOML` presets cleanly into concise typed Task DAG stages and continuous `egm-drift-report` checks ([ADR-0006](../../adr/0006-transport.md), [ADR-0007](../../adr/0007-sandbox.md)).
+* **Threats:** Heavy multi-persona workflows bloat routine bugfix costs and risk trademark conflicts if presets reuse the protected "BMad" name.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | BMAD-Method (`v7.2.1`) | Sharbh `srx-flow` Task DAG |
+| --- | --- | --- |
+| Primary license | `MIT` + trademark (`NOASSERTION`) | Clean-room `MIT` core |
+| Idle footprint | `Node.js` `npx` installer + prose | Pure-Rust `srx` binary |
+| Stage model | Multi-persona role-play prompts | Concise typed DAG stages (`ADR-0006`) |
+| Config layering | `_bmad/custom/` `TOML` overrides | Typed `.srx/config.toml` layers |
+| QA enforcement | Advisory Markdown checklists | `srx-oracle` + `egm-drift-report` |
+| Execution sandbox | None (host agent only) | `Cedar` + OS sandbox (`ADR-0007`) |
+
+* **Operational TCO:** Replacing verbose multi-persona role-play chains with typed DAG stages cuts prompt token spend on everyday fixes.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Agile delivery team:** Wants structured `Clarify -> Plan -> Build & Verify -> Learn` stages scaling from prototypes to large repos.
+* **Customizing engineer:** Wants layered `TOML` overrides (`_bmad/custom/`) that survive upstream updates cleanly.
+* **Compliance engineer:** Wants trademark-clean `MIT` workflows without unpinned `npx` installers.
+* **Switching costs:** Low; Sharbh's pure-Rust importer reads compatible Markdown/`TOML` presets into `.srx/` with zero trademark or installer lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in BMAD-Method (`v7.2.1`) | Mitigation in Sharbh (`srx-flow` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Derivative preset infringes "BMad" mark | Clean Sharbh preset naming; zero mark reuse |
+| **Tampering** | Advisory checklist marked pass without tests | Require `srx-oracle` receipts on DAG edges |
+| **Repudiation** | Missing audit trail of persona handoffs | Log stage transitions in `srx-audit.db` |
+| **Information Disclosure** | `npx` JS installer pulls unvetted packages | Pure-Rust `CAS`-tracked importer (`ADR-0006`) |
+| **Denial of Service** | Persona-theater chains multiply token burn | Adaptive typed DAG sizing for small tasks |
+| **Elevation of Privilege** | Template skill asks host agent for unsafe ops | Enforce `Cedar` policy above all skill prose |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Heavy PRD forced on small fix | Slow turnaround and token waste | Low | Cost/stage alert | Route single-file edits through direct mode |
+| Static checklist drifts from code | Stale QA sign-off | Medium | `egm-drift-report` check | Bind specs continuously to live symbols |
+| Unpinned `npx` scaffold update | Unexpected repo template churn | Medium | Hash / lock mismatch | Pin imported templates via `CAS` hashes |
+| Trademark reuse in preset | Legal / branding conflict | High | SPDX / legal review | Keep Sharbh branding strictly independent |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -121,9 +178,9 @@ flowchart LR
 * Sharding large epics into focused files cuts context overload during implementation.
 
 ### How Sharbh Outperforms or Uses It
-* **Opt-in pure-Rust template importer:** Imports compatible Markdown/`TOML` workflow presets into `.srx/` and Sharbh's Task DAG IR under `CAS` hash tracking—zero Node.js `npx` installer required.
+* **Opt-in pure-Rust template importer:** Imports compatible Markdown/`TOML` workflow presets into `.srx/` and Sharbh's Task DAG IR under `CAS` hash tracking—zero Node.js `npx` installer required ([ADR-0006](../../adr/0006-transport.md)).
 * **Typed DAG stages replacing persona theater:** Replaces verbose role-play prompts with concise typed stages (`Discover -> Spec -> Shard -> Implement -> Verify`), using fresh-context adversarial review passes and `srx-oracle` objective verification.
-* **Live doc-to-code drift detection:** Replaces static QA checklists with continuous symbol-linked drift checks (`egm-drift-report`) inside `srx-verify`.
+* **Live doc-to-code drift detection:** Replaces static QA checklists with continuous symbol-linked drift checks (`egm-drift-report`) inside `srx-verify` ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Clean branding boundary:** Never ships built-in Sharbh presets under the "BMad" trademark.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

@@ -109,6 +109,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean brownfield `ADDED`/`MODIFIED`/`REMOVED` delta-spec model, `v2.4` `preset` sharing, `openspec view` terminal dashboard, multi-editor skills, `MIT`, and `77,450` stars (`v2.4.1`).
+* **Weaknesses:** Relies on manual archival discipline; lacks AST/symbol grounding; flat `tasks.md` cannot lock parallel worktrees; requires `Node.js`/npm CLI.
+* **Opportunities:** VCS-coupled delta folding inside Refinery and `ChangeId` provenance eliminate stale unarchived specs ([ADR-0002](../../adr/0002-crdt.md), [ADR-0006](../../adr/0006-transport.md)).
+* **Threats:** External `openspec store` checkouts split planning history away from atomic code commits inside target repos.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | OpenSpec (`v2.4.1`) | Sharbh `srx-flow` + Refinery |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Idle footprint | `Node.js` CLI (`@fission-ai/openspec`) | Pure-Rust `srx` binary |
+| Delta archival | Manual `openspec archive` | Atomic Refinery merge fold (`ADR-0002`) |
+| Drift detection | Markdown prose only | `srx-index` symbols + `egm-drift-report` |
+| Parallel execution | External `openspec store` checkout | CoW worktrees + SQLite leases |
+| Task enforcement | Prompt `tasks.md` checklist | Compiled Task DAG + `srx-oracle` |
+
+* **Operational TCO:** Folding specs atomically on merge removes manual reconciliation work and cuts stale-spec bugs across parallel branches.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Brownfield engineer:** Wants compact delta proposals (`proposal.md`, `specs/`, `design.md`, `tasks.md`) instead of rewriting giant system specs.
+* **Team lead:** Wants shared schemas (`preset`) folded atomically when pull requests land or revert.
+* **Parallel agent operator:** Wants isolated spec state that stays tied to exact code commits and test receipts.
+* **Switching costs:** Low; Sharbh's native Rust importer parses `openspec/` folders cleanly with zero `Node.js` lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in OpenSpec (`v2.4.1`) | Mitigation in Sharbh (`srx-flow` / `ADR-0002`) |
+| --- | --- | --- |
+| **Spoofing** | External `store` checkout diverges from repo tip | Bind spec state to `ChangeId` inside target repo |
+| **Tampering** | Code merges while delta spec stays unarchived | Atomic Refinery fold commits code and spec together |
+| **Repudiation** | Missing proof linking clause to test receipt | Attach `srx-oracle` receipt hashes to `ChangeId` |
+| **Information Disclosure** | Global `npm` CLI widens JS dependency surface | Pure-Rust zero-Node importer (`ADR-0006`) |
+| **Denial of Service** | Parallel delta conflicts stall manual archival | CoW worktree isolation + sequential Refinery |
+| **Elevation of Privilege** | Unchecked `tasks.md` marks unverified work done | Enforce oracle and policy checks before fold |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Merged PR forgets `openspec archive` | Canonical spec drifts from code | High | `egm-drift-report` mismatch | Fold deltas atomically in Refinery (`ADR-0002`) |
+| Refactor renames referenced API | Silent prose clause rot | Medium | Symbol lookup miss | Bind clauses to `srx-index` symbols |
+| Parallel branches edit same delta | Merge conflict during archival | Medium | Git conflict on `specs/` | Sequential Refinery landing queue |
+| `store` checkout lags code revert | Ghost requirement remains | Medium | `ChangeId` mismatch | Revert delta and code in same transaction |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -117,8 +174,8 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native Rust importer + atomic Refinery folding (`Supersede`):** Parses `proposal.md`, `spec.md` deltas, and `tasks.md` natively inside Sharbh's `MIT` core—zero Node/npm dependency.
-* **VCS-coupled archival:** Ties delta-spec folding directly to **Refinery** merges and immutable `ChangeId` provenance—if code lands, the spec folds in the same transaction; if reverted, canonical specs remain clean.
+* **Native Rust importer + atomic Refinery folding (`Supersede`):** Parses `proposal.md`, `spec.md` deltas, and `tasks.md` natively inside Sharbh's `MIT` core—zero Node/npm dependency ([ADR-0006](../../adr/0006-transport.md)).
+* **VCS-coupled archival:** Ties delta-spec folding directly to **Refinery** merges and immutable `ChangeId` provenance—if code lands, the spec folds in the same transaction; if reverted, canonical specs remain clean ([ADR-0002](../../adr/0002-crdt.md)).
 * **Symbol-grounded drift checks:** Binds requirement IDs to `srx-oracle` holdout tests and `srx-index` symbols so `egm-drift-report` flags unimplemented clauses immediately.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

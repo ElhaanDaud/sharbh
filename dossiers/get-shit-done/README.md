@@ -112,6 +112,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Validated thin-orchestrator + fresh subagent waves, `<30%` context-fill target, `2–3`-task atomic plans, readable `.planning/` files, `MIT`, and `64,033` stars (`v1.42.3`).
+* **Weaknesses:** **Original repo `ARCHIVED` `2026-05-31`** (governance moved to `open-gsd/gsd-core`); concurrent `STATE.md` write races; shared checkout hazards; fragile LLM-parsed YAML.
+* **Opportunities:** Compiles `.planning/` wave semantics cleanly onto transactional SQLite Task DAG IR and CoW worktrees ([ADR-0006](../../adr/0006-transport.md), [specs/kernel.md](../../specs/kernel.md)).
+* **Threats:** Teams pinning the archived `gsd-build/get-shit-done` repo receive zero security or compatibility fixes after `2026-05-31`.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | GSD (`v1.42.3`, `ARCHIVED`) | Sharbh `srx-kernel` Task DAG |
+| --- | --- | --- |
+| Primary license | `MIT` (archived; see `gsd-core`) | Active `MIT` core |
+| Idle footprint | Markdown + `npx` harness | Single pure-Rust `srxd` (`<50 MB`) |
+| Scheduler state | Flat `.planning/STATE.md` | Transactional `srx-kernel.db` (`specs/kernel.md`) |
+| Parallel isolation | Shared working directory | CoW `clonefile` / `FICLONE` worktrees |
+| Verification gate | Prompt `verify` step | Blinded `srx-oracle` airlock |
+| Sizing flexibility | Full multi-file ceremony | Adaptive single-hunk vs. wave mode |
+
+* **Operational TCO:** Moving off archived Markdown scheduling removes concurrent counter races and avoids multi-file ceremony on tiny fixes.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Solo engineer:** Wants fresh-context workers capped under `30%` fill so quality never degrades mid-milestone.
+* **Parallel swarm team:** Wants transactional wave scheduling without workers overwriting `STATE.md` counters.
+* **Maintainer:** Wants an actively maintained runtime rather than an archived repository from `2026-05-31`.
+* **Switching costs:** Low; Sharbh's legacy importer ingests `.planning/` folders cleanly while skipping heavy ceremony on small edits.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in GSD (`v1.42.3`) | Mitigation in Sharbh (`srx-kernel`) |
+| --- | --- | --- |
+| **Spoofing** | Stale archived `npx` ref pulls unexpected fork | Pin active verified `srx` releases |
+| **Tampering** | Parallel workers overwrite `STATE.md` counters | ACID SQLite transactions (`specs/kernel.md`) |
+| **Repudiation** | Missing tamper-proof wave completion ledger | Signed receipts in `srx-audit.db` |
+| **Information Disclosure** | Shared tree leaks context across wave tasks | Isolated CoW worktrees + `read_first` slices |
+| **Denial of Service** | LLM-parsed YAML creates dependency cycles | Typed Task DAG validator + cycle reject |
+| **Elevation of Privilege** | Executor runs `verify` checks on own diff | Blinded `srx-oracle` `AuditorView` split |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Archived repo receives zero fixes | Aging prompt/harness breakage | Medium | Repo `ARCHIVED` status | Use active `srx-kernel` (or `open-gsd/gsd-core`) |
+| Concurrent `STATE.md` race | Lost task progress or double run | High | Counter / file conflict | `idempotency_key` + single-lease SQLite |
+| Shared checkout collision | Corrupted edits across wave | High | Git dirty-tree conflict | Per-task CoW worktrees (`specs/kernel.md`) |
+| Broken YAML `depends_on` | Deadlocked wave graph | Medium | Parser / DAG error | Compiled typed Task DAG IR (`ADR-0006`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -119,8 +176,8 @@ flowchart LR
 * Human-readable `.planning/` files aid onboarding and cross-session handoffs.
 
 ### How Sharbh Outperforms or Uses It
-* **Compiled Rust Task DAG IR:** Replaces LLM-parsed Markdown with transactional SQLite tables in `srx-kernel.db` (`idempotency_key`, `request_sha256`, `UNIQUE WHERE released_at IS NULL` file leases).
-* **True CoW parallel waves:** Dispatches independent wave nodes inside isolated `APFS clonefile` / Linux `FICLONE` worktrees with fresh `<30%`-context micro-workers fed `read_first` slices from `srx-index`.
+* **Compiled Rust Task DAG IR:** Replaces LLM-parsed Markdown with transactional SQLite tables in `srx-kernel.db` (`idempotency_key`, `request_sha256`, `UNIQUE WHERE released_at IS NULL` file leases, [specs/kernel.md](../../specs/kernel.md)).
+* **True CoW parallel waves:** Dispatches independent wave nodes inside isolated `APFS clonefile` / Linux `FICLONE` worktrees with fresh `<30%`-context micro-workers fed `read_first` slices from `srx-index` ([ADR-0006](../../adr/0006-transport.md)).
 * **Blind holdout checks:** Runs goal-backward `verify` gates inside `srx-oracle` (`AuthorView`/`AuditorView` separation) so executors cannot game tests.
 * **Legacy importer and adaptive sizing:** Imports `.planning/` directories cleanly and skips multi-file ceremony for single-hunk edits.
 

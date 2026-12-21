@@ -104,6 +104,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Zero-dependency static Rust binary, `60–90%` claimed raw stdout reduction at `10–25 ms`, multi-client `PreToolUse` hooks, `tee` recovery, `Apache-2.0` core, and `90,432` stars (`v1.4.0`).
+* **Weaknesses:** Lossy truncation forces slow rebuilds when diagnostic lines vanish; shell-only focus ignores MCP JSON/prompts; closed `RTK Pro` governance split; separate `rtk-proxy` trust boundary.
+* **Opportunities:** Integrates command reduction natively on `OSC 133` PTY blocks backed by lossless `srx-cas` recovery ([ADR-0003](../../adr/0003-search.md), [ADR-0006](../../adr/0006-transport.md)).
+* **Threats:** Separate API proxy daemons widen secret exposure when credentials pass outside a single host egress proxy.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | RTK (`v1.4.0`) | Sharbh `srx-pty` + `srx-cas` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` + closed `RTK Pro` | Full `MIT` core |
+| Idle footprint | Static Rust binary + `rtk-proxy` | In-daemon `srx-pty` (`<15 MB` base) |
+| Raw output recovery | `tee` file path fallback | Always-on `CAS` + `read_cas_span` |
+| Scope | Shell stdout/stderr + proxy | Shell, MCP JSON, `FTS5`, KV prefix |
+| Governance layer | Commercial `RTK Pro` | Built-in `MIT` `Cedar` engine |
+| Rewrite hook path | `PreToolUse` alias hacks | Typed `OSC 133` block reducers |
+
+* **Operational TCO:** Lossless `CAS` span recovery eliminates costly rebuild retries triggered by lossy truncation while unifying governance under `MIT`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Token-conscious engineer:** Wants noisy `cargo test`, `pytest`, and `git status` outputs shrunk without losing failing trace lines.
+* **Platform team:** Wants team token-savings audits and policy governance without buying a separate closed `RTK Pro` tier.
+* **Security engineer:** Wants one credential-injecting egress proxy rather than routing keys through extra wrapper daemons.
+* **Switching costs:** Low; migrating off `rtk` removes `PreToolUse` rewrite hooks and `~/.config/rtk/config.toml` in favor of built-in `srx` reducers.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in RTK (`v1.4.0`) | Mitigation in Sharbh (`srx-pty` / `srx-cas`) |
+| --- | --- | --- |
+| **Spoofing** | Quoted pipeline or direct `exec` bypasses hook | Reduce typed `OSC 133` blocks inside `srx-pty` |
+| **Tampering** | Lossy truncation hides real compiler error | Store full raw bytes immutably in `srx-cas` |
+| **Repudiation** | Missing link between summary and raw output | Content-address every reduced span in `srx-audit.db` |
+| **Information Disclosure** | Separate `rtk-proxy` exposes provider keys | Single host egress proxy (`ByoProxyInjected`) |
+| **Denial of Service** | Dropped clues force repeated full builds | Instant `read_cas_span` slice retrieval |
+| **Elevation of Privilege** | Commercial proxy splits policy enforcement | Enforce unified `Cedar` rules in `srxd` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Failure line truncated | Agent reruns slow build | Medium | Retry loop / missing trace | Keep raw output in `srx-cas` (`read_cas_span`) |
+| Nested shell bypasses hook | Full noisy dump floods prompt | Low | Token spike alert | Apply reducers directly on `OSC 133` PTY streams |
+| Separate `rtk-proxy` leak | API key exposure | High | Proxy audit check | Keep single host egress proxy (`ADR-0006`) |
+| Unrecognized tool format | Output passes unfiltered | Low | Savings report miss | Fall back cleanly to `FTS5`/`BM25` (`ADR-0003`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -111,10 +168,10 @@ flowchart LR
 * Practical `PreToolUse` automation, `rtk init`, `rtk gain --history`, and `tee` raw-recovery patterns for terminal-heavy coding agents.
 
 ### How Sharbh Outperforms or Uses It
-* **Native `OSC 133` PTY reducers:** Applies deterministic pure-Rust shell, JSON, and AST reducers directly on typed `OSC 133` blocks inside `srx-pty` and `srx-agent` — zero shell-alias hacks.
+* **Native `OSC 133` PTY reducers:** Applies deterministic pure-Rust shell, JSON, and AST reducers directly on typed `OSC 133` blocks inside `srx-pty` and `srx-agent` — zero shell-alias hacks ([ADR-0003](../../adr/0003-search.md)).
 * **Always-on lossless `CAS`:** Streams full raw stdout and stderr into `srx-cas`; agents fetch exact missing lines via `read_cas_span` instead of rerunning slow builds.
 * **Full-stack token engine:** Combines command filtering with SQLite `FTS5`/`BM25` slicing, KV-cache prefix pinning, `<1k`-token minimal prompts, and `SKILL.md` stubs.
-* **Single egress and policy plane:** Replaces separate `rtk-proxy` and `RTK Pro` governance with Sharbh's `AgentPolicyGate`, `Cedar` rules, and host credential-injecting egress proxy.
+* **Single egress and policy plane:** Replaces separate `rtk-proxy` and `RTK Pro` governance with Sharbh's `AgentPolicyGate`, `Cedar` rules, and host credential-injecting egress proxy ([ADR-0006](../../adr/0006-transport.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 * No lossy command truncation lacking mandatory lossless `CAS` recovery.

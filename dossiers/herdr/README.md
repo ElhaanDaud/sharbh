@@ -103,6 +103,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Persistent Rust `herdr-core` daemon, clear `working`/`blocked`/`idle` agent states, agent-native socket API, multi-host SSH views, active **Sheprd**/`herdr-reviewr` ecosystem, `Apache-2.0`, and `55,973` stars (`v0.9.5`).
+* **Weaknesses:** Fragmented across separate repos (`herdr`, `herdr-app`, **Sheprd**, plugins); weak socket `Cedar`/sandbox isolation; missing IDE editor, CoW VCS, and Web/Mobile/Tablet/TV clients.
+* **Opportunities:** Unifies daemon, `Ratatui` TUI, `gpui` Desktop, inline review, and `OSC 7501` states inside one hardened `MIT` workspace ([ADR-0001](../../adr/0001-ui.md), [ADR-0005](../../adr/0005-vt.md)).
+* **Threats:** Unrestricted pane-to-pane socket control lets a compromised agent spawn or steer peer panes unchecked.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Herdr (`v0.9.5`) | Sharbh `srx-pty` + `srx-ui` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` | Clean-room `MIT` core |
+| Idle footprint | Rust `herdr-core` (`unmeasured`) | Target `<15 MB` `srx-pty` base |
+| Repo structure | Split daemon / app / Sheprd / plugins | Single unified Rust workspace |
+| Socket auth | Local socket API (no `Cedar`) | Partitioned UDS + `Cedar` (`ADR-0007`) |
+| Diff review | External `herdr-reviewr` plugin | Built-in `srx-vcs` + inline review |
+| Surface reach | CLI, TUI, companion Desktop | All 6 surfaces incl. Web/Mobile/TV |
+
+* **Operational TCO:** Shipping daemon, TUI, Desktop, and review together eliminates cross-repo release skew and plugin version drift.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **SSH multiplexer engineer:** Wants persistent local and remote agent panes marked clearly as `working`, `blocked`, or `idle`.
+* **Desktop operator:** Wants a fast GPUI workspace with integrated diff comments instead of juggling separate repos (`Sheprd`, `herdr-reviewr`).
+* **Security engineer:** Wants capability-scoped socket APIs and OS sandboxes wrapping every spawned agent pane.
+* **Switching costs:** Low; migrating from Herdr keeps Rust performance and tmux-style navigation while gaining built-in diffs, sandboxing, and mobile steering.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Herdr (`v0.9.5`) | Mitigation in Sharbh (`srx-pty` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Local peer sends prompts to agent socket unchecked | Partitioned UDS + `SO_PEERCRED` + cap token |
+| **Tampering** | Compromised pane steers peer pane freely | Default-deny `Cedar` spawn/send policies |
+| **Repudiation** | Ad-hoc socket prompts lack signed history | Log pane spawns and prompts in `srx-audit.db` |
+| **Information Disclosure** | Peer pane reads output from another workspace | Per-pane OS sandbox + scoped handles |
+| **Denial of Service** | Unbounded pane spawning exhausts host RAM | `srx-pty` leases + worker quotas (`ADR-0005`) |
+| **Elevation of Privilege** | Agent-native socket spawns unconfined shell | Enforce `Cedar` + Seatbelt / Landlock |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Companion repo version skew | `Sheprd` or plugin breaks on upgrade | Medium | Socket API mismatch | Unified workspace + N-1 `proto_minor` |
+| Unrestricted socket spawn | Rogue agent forks many panes | High | Quota / `Cedar` alert | Partitioned UDS + spawn policy gate |
+| Missing editor/VCS core | Constant app switching | Low | Terminal-only workflow | Native `srx-editor` + `srx-vcs` (`ADR-0001`) |
+| Dropped SSH link | Lost live terminal view | Low | Reconnect event | Persistent `srx-pty` actor + replay |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Herdr Effective Today
@@ -113,8 +170,8 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Single `MIT` stack across six surfaces:** Sharbh ships one Rust workspace (`srxd`, `srx`, `srx-ui`) for CLI, TUI, Desktop, Web, Mobile, Tablet, and TV.
-* **Hardened crash-isolated PTY daemon:** `srx-pty` (`<15 MB` base RSS) enforces default-deny `Cedar` policies, seccomp or Seatbelt sandboxes, and signed IPC sockets.
+* **Single `MIT` stack across six surfaces:** Sharbh ships one Rust workspace (`srxd`, `srx`, `srx-ui`) for CLI, TUI, Desktop, Web, Mobile, Tablet, and TV ([ADR-0001](../../adr/0001-ui.md)).
+* **Hardened crash-isolated PTY daemon:** `srx-pty` (`<15 MB` base RSS) enforces default-deny `Cedar` policies, seccomp or Seatbelt sandboxes, and signed IPC sockets ([ADR-0005](../../adr/0005-vt.md), [ADR-0007](../../adr/0007-sandbox.md)).
 * **Built-in review and VCS stack:** `srx-vcs` provides CoW worktrees and `ChangeId` stacked diffs. Native inline review replaces add-on plugins such as `herdr-reviewr`.
 * **Typed orchestration DAG:** `srx-kernel` tracks structured Task DAG IR, budgets, approvals, and blind `srx-oracle` checks instead of ad-hoc socket text prompts.
 

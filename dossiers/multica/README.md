@@ -104,6 +104,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clean managed task-board abstraction, Go control-plane backend, headless `--remote` SSH onboarding, compounding skills loop, and `61,007` stars (`v0.17.0`).
+* **Weaknesses:** **SPDX `NOASSERTION` watch-item** (custom `# Multica License` addendum on `Apache-2.0`); server-first web model; `curl | bash` install docs; no local OS sandbox or CoW worktrees.
+* **Opportunities:** Clean-room `MIT` task assignment and verified skill promotion (`TrustRank` + `VerifyLane::Lane0`) deliver local-first reliability ([ADR-0006](../../adr/0006-transport.md), [specs/kernel.md](../../specs/kernel.md)).
+* **Threats:** Compounding unverified skills reused across tasks risk spreading poisoned heuristics or stale instructions fleet-wide.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Multica (`v0.17.0`) | Sharbh `srxd` + `srx-kernel` |
+| --- | --- | --- |
+| Primary license | `Apache-2.0` + `# Multica License` (`NOASSERTION`) | Clean-room `MIT` core |
+| Idle footprint | Go server + polling `multica daemon` (`unmeasured`) | Single `srxd` (`<15 MB` base RSS) |
+| Sync & offline | Central web control plane | Local-first SQLite + signed Git COBs |
+| Skill promotion | Unverified compounding skills | `srx-dream` + `TrustRank` + `Lane0` |
+| Local sandbox | None (host CLI execution) | `Cedar` + OS sandbox (`ADR-0007`) |
+| Surface reach | Web + partial CLI | All 6 surfaces incl. TUI & Desktop |
+
+* **Compliance and ops TCO:** Clean `MIT` licensing avoids custom-addendum legal review while local-first storage eliminates central server ops for solo/air-gapped teams.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Engineering manager / team:** Wants a shared board assigning work to local agents across machines with progress visibility.
+* **Headless SSH operator:** Wants one-command remote pairing (`--remote`) without opening a local desktop browser.
+* **Compliance engineer:** Wants clean `MIT` tooling free of custom `# Multica License` addenda and `curl | bash` installs.
+* **Switching costs:** Low; Sharbh delivers board-based dispatch and passkey pairing with zero SaaS lock-in or custom license migration hurdles.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Multica (`v0.17.0`) | Mitigation in Sharbh (`srx-kernel` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Stolen PAT token claims remote daemon jobs | Passkey-bound `iroh` QUIC peer identity |
+| **Tampering** | Poisoned compounding skill alters future runs | Gate skills with `TrustRank` + `Lane0` checks |
+| **Repudiation** | Flat `~/.multica/daemon.log` lacks integrity | Append-only `blake3` `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | Server-first board stores task data remotely | Local-first encrypted Git/CRDT storage |
+| **Denial of Service** | Unbounded polling daemon or CLI loop | Single-writer `srxd` DAG + circuit breakers |
+| **Elevation of Privilege** | Discovered CLIs run unsandboxed on host | `Cedar` + OS confinement (`ADR-0007`) |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Custom addendum contaminates core | `MIT` license allowlist breach | High | SPDX `NOASSERTION` audit | Strict clean-room study; zero copy |
+| Poisoned skill spreads across tasks | Repeated flawed agent actions | High | `TrustRank` / `Lane0` gate fail | Require verification before promotion |
+| `curl | bash` installer compromised | Supply-chain host breach | High | Missing SBOM/checksum | Ship signed reproducible binaries |
+| Central server unreachable offline | Worker polling stalls | Medium | Network timeout | Local-first `srx-kernel.db` (`specs/kernel.md`) |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Multica Effective Today
@@ -114,9 +171,9 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **MIT clean-room runtime:** Delivers full task assignment, dispatch, and skill curation under pure `MIT` licensing with zero custom addenda.
-* **Local-first Git + `loro` sync:** Stores boards, specs, and docs in local `srx-kernel.db` and signed Git COBs without requiring SaaS servers.
-* **Verified skill promotion:** Gates learned heuristics through `srx-dream`, `TrustRank`, and `VerifyLane::Lane0` checks before reuse.
+* **MIT clean-room runtime:** Delivers full task assignment, dispatch, and skill curation under pure `MIT` licensing with zero custom addenda ([ADR-0006](../../adr/0006-transport.md)).
+* **Local-first Git + `loro` sync:** Stores boards, specs, and docs in local `srx-kernel.db` and signed Git COBs without requiring SaaS servers ([specs/kernel.md](../../specs/kernel.md)).
+* **Verified skill promotion:** Gates learned heuristics through `srx-dream`, `TrustRank`, and `VerifyLane::Lane0` checks before reuse ([ADR-0007](../../adr/0007-sandbox.md)).
 * **Six-surface reach:** Ships native CLI, TUI, `gpui` Desktop, Web, Mobile, Tablet, and TV clients.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
