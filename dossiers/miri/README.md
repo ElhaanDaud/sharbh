@@ -68,6 +68,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`pushed 2026-12-19`):** Official `rust-lang/miri` holds `6,834` GitHub stars under dual `MIT` or `Apache-2.0` Rust project terms (SPDX reports `Apache-2.0`).
+* **Shadow-memory UB detection:** Executes unit and property tests on MIR catching OOB accesses, use-after-free, uninitialized reads, invalid discriminants, alignment faults, leaks, and data races.
+* **Stacked & Tree Borrows:** Keeps Stacked Borrows as default and offers `-Zmiri-tree-borrows` (~54% fewer false positives in cited evaluations) as an advisory model.
+* **Strict provenance and determinism:** Tracks integer-pointer allocation IDs and adds `-Zmiri-seed=<n>` / `-Zmiri-preemption-rate=<p>` for reproducible concurrency interleavings.
+* **Sandboxed default execution:** Blocks arbitrary host syscalls, filesystem writes, and network calls unless `-Zmiri-disable-isolation` is explicitly enabled.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `MIRIFLAGS` / `-Zmiri-tree-borrows` | Env / CLI | Selects experimental Tree Borrows aliasing state machine. | Logged as advisory signal alongside default Stacked Borrows. |
+| `-Zmiri-seed=<n>` / `-Zmiri-preemption-rate` | Determinism | Reproduces thread interleavings across CI runs. | Used in `srx-verify` Tier 1 leaf-crate concurrency checks. |
+| `-Zmiri-strict-provenance` | Provenance | Rejects invalid integer-to-pointer cast provenance loss. | Enabled on `unsafe` queue and FFI leaf crates in CI. |
+| `-Zmiri-symbolic-alignment-check` | Alignment | Catches coincidental allocator alignment bugs on `x86_64`. | Prevents hidden ARM64/strict-target alignment faults. |
+| `-Zmiri-disable-isolation` | Escape hatch | Allows host syscalls/FFI when testing external stubs. | Disallowed by default; skipped FFI never marks verified. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Isolate `unsafe` leaf crates:** Sharbh concentrates `unsafe` code inside small leaf crates (platform FFI, ring buffers, lock-free queues) so MIR interpretation stays fast.
+2. **Install matched nightly lane:** Dedicated CI jobs run `rustup +nightly component add miri` without touching Sharbh's stable production `cargo build` (`1.100.x`, MSRV `1.92.0+`).
+3. **Run dual aliasing checks:** Execute unit and `proptest` suites under default Stacked Borrows and log advisory `-Zmiri-tree-borrows` results into `VerificationEnvelope`.
+4. **Cover FFI boundaries separately:** Pair Miri with `cargo-fuzz` (ASan/TSan over C/C++ FFI) and optional `Verus` or `Kani` proofs so skipped FFI never hides UB.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `6,834` GitHub stars, pushed `2026-12-19`, SPDX license `Apache-2.0` (`rust-lang/miri`).
@@ -83,6 +114,61 @@ flowchart LR
 * **Nightly coupling risk:** Depends on a pinned nightly `rustc` release whose internal MIR representation changes frequently.
 * **Experimental Tree Borrows:** `-Zmiri-tree-borrows` is not yet Rust's finalized aliasing specification, so passing Tree Borrows alone does not guarantee permanent soundness.
 * **CI wall-clock cost:** Running `cargo miri` across full workspaces hits timeouts and encourages developers to skip checks.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Authoritative `rust-lang` UB detector (`6,834` stars), dual `MIT`/`Apache-2.0`, offline `rustup` install, strict provenance, and seeded deterministic concurrency checks.
+* **Weaknesses:** Dynamic path coverage only, C/C++ FFI blind spot (`libz3`, `libonnxruntime`, syscalls), nightly `rustc` MIR coupling, and slow workspace-wide execution.
+* **Opportunities:** Gives Sharbh fast Tier 1 UB auditing over isolated `unsafe` leaf crates while keeping stable builds untouched.
+* **Threats:** Skipping C-FFI boundaries silently creates false safety confidence, and scattering `unsafe` into `srxd`/UI triggers slow timeouts that tempt developers to skip Miri.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Skipped/stubbed FFI paths can masquerade as fully verified runs. | Record explicit FFI-stub caveats inside `VerificationEnvelope`. |
+| Tampering | Memory UB (`UAF`/aliasing) silently corrupts buffers in release builds. | Run Stacked Borrows + advisory Tree Borrows on every leaf crate. |
+| Repudiation | Local manual `miri` runs omit seed and nightly toolchain metadata. | Hash `-Zmiri-seed`, nightly date, and flags inside `srx-audit.db`. |
+| Information Disclosure | `-Zmiri-disable-isolation` lets buggy tests read host files or env. | Keep isolation enabled by default inside `srx-verify` CI lanes. |
+| Denial of Service | Running Miri across full workspaces stalls CI past timeout limits. | Scope Miri strictly to small isolated `unsafe` leaf crates. |
+| Elevation of Privilege | Mixing nightly `rustc` driver internals into stable `srxd` builds. | Invoke `cargo +nightly miri` strictly out-of-process in Tier 1 CI. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Miri (`rust-lang/miri`) | ASan / TSan (`cargo-fuzz`) | Sharbh Tiered (`Miri` + `fuzz` + `Verus`) |
+| --- | --- | --- | --- |
+| License | `MIT` / `Apache-2.0` | `MIT` / `Apache-2.0` | Core `MIT` (out-of-process CI) |
+| Aliasing / provenance | Stacked & Tree Borrows | Not modeled at byte level | Full provenance + native sanitizers |
+| C/C++ FFI coverage | Blind (requires stubs) | Full native sanitizer reach | Paired `Miri` + ASan/TSan fuzzing |
+| Toolchain requirement | Pinned nightly `rustup` | Nightly fuzz lane only | Stable `1.100.x` production builds |
+| Air-gap / offline mode | Fully offline via `rustup` | Fully offline after install | Fully offline CI verification |
+| Operating cost / TCO | Slow on huge crates | Moderate fuzz CPU cost | Fast via isolated `unsafe` leaf crates |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **`unsafe` Rust engineer:** Needs immediate detection of subtle provenance, alignment, and aliasing UB invisible to native sanitizers.
+* **CI operator:** Needs deterministic concurrency seeds (`-Zmiri-seed`) and fast runtimes scoped strictly to leaf crates.
+* **Security team:** Needs honest separation between Miri-verified safe Rust and stubbed C-FFI boundaries inside `VerificationEnvelope`.
+* **Switching friction and migration:** Running Miri in a dedicated nightly CI lane adopts UB detection with zero disruption to stable `cargo build`.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| False UB-free claim | C-FFI calls stubbed out during Miri test | Native FFI UB ships undetected | Critical | Pair Miri with `cargo-fuzz` ASan/TSan and mark stubs explicitly. |
+| Nightly break noise | Upstream MIR change breaks pinned CI lane | Stalled PR checks across repo | Medium | Pin nightly date in CI lane; isolate from stable `cargo build`. |
+| Unchecked `unsafe` sprawl | `unsafe` blocks spread into `srxd`/UI crates | Miri runs time out and get skipped | High | Restrict `unsafe` to small Miri-tested leaf crates only. |
+| Hardware-masked alignment | Bug passes accidentally on `x86_64` heap | Crash or UB on strict ARM64 hosts | High | Enable `-Zmiri-symbolic-alignment-check` in Tier 1 CI runs. |
 
 ---
 
@@ -118,4 +204,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 14)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Shulini ADR](../../adr/0009-shulini.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

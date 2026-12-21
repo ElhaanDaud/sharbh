@@ -67,11 +67,42 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`pushed 2026-01-27`, `ARCHIVED`):** `bytedance/UI-TARS` holds `11,716` GitHub stars under `Apache-2.0` as a read-only model research repo.
+* **Three model generations:** Evolved `UI-TARS` -> `UI-TARS-1.5` -> `UI-TARS-2` with System-2 reasoning traces and end-to-end RL across desktop, mobile, and game environments.
+* **Successor repo split:** Active desktop computer-use code moved to `bytedance/UI-TARS-desktop` (Electron), while web-only automation points toward `Midscene.js`.
+* **DOM-free pixel grounding:** Maps raw screenshots straight to normalized clicks, drags, scrolls, hotkeys, and mobile gestures without accessibility trees.
+* **Open-weight serving:** Ships `Apache-2.0` checkpoints deployable offline on OpenAI-compatible servers (`vLLM`, `SGLang`, `Ollama`, `llama-server`).
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| OpenAI-compatible VLM API | Serving | Serves checkpoints via `vLLM`, `SGLang`, `Ollama`, or `llama-server`. | Optional external fallback endpoint registered with Resource Lease Broker. |
+| Coordinate scaling | Prompting | Model versions expect distinct resolution normalization factors. | Validate DPI and multi-monitor scaling before sending clicks. |
+| Screen Recording / Accessibility | OS perms | macOS grants (or X11/Wayland input bridges) enable GUI control. | Never granted autonomously; requires explicit user + `srx-sandbox` approval. |
+| `UI-TARS-desktop` | Successor | Active Electron desktop computer-use harness repo. | External reference only; zero Electron bundled in Sharbh. |
+| Semantic tree priority | Strategy | Operates purely on pixels for canvas or legacy apps. | Sharbh tries `AccessKit` and Playwright DOM before pixel VLM fallback. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Serve open-weight VLM:** Operators deploy `Apache-2.0` checkpoints externally on `vLLM`, `Ollama`, or `llama-server` registered with Sharbh's Resource Lease Broker.
+2. **Prefer semantic trees first:** Automated QA runs fast deterministic `AccessKit` or Playwright DOM selectors before invoking slow screenshot loops.
+3. **Fallback on opaque canvases:** When testing canvas apps or legacy GUIs without DOM trees, Sharbh queries the external VLM for normalized target coordinates.
+4. **Gate every input action:** Explicit `srx-sandbox` and user approvals guard Screen Recording/Accessibility actions against screenshot prompt injection.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `11,716` GitHub stars, pushed `2026-01-27`, status `ARCHIVED`, license `Apache-2.0`.
 * **Hardware requirement:** Local 7B+ VLM weights consume substantial VRAM or Apple Silicon unified memory, plus per-frame vision-encoder latency.
-* **Benchmark note:** Sharbh does not reproduce upstream GUI benchmark claims locally; published UI-TARS paper scores live on arXiv (`2501.12326`) rather than inside this repository.
+* **Benchmark note:** Sharbh does not reproduce upstream GUI benchmark claims locally; published UI-TARS paper scores live on [arXiv:2501.12326](https://arxiv.org/abs/2501.12326) rather than inside this repository.
 
 ---
 
@@ -82,6 +113,61 @@ flowchart LR
 * **High OS privilege blast radius:** Pixel-driven mouse/keyboard control bypasses fine-grained API auth and requires Screen Recording plus Accessibility privileges; prompt injection inside a screenshot can hijack desktop actions.
 * **Slower and less deterministic than accessibility trees:** Screenshot inference takes seconds per step and drifts under theme/DPI changes compared to `AccessKit` or Playwright DOM selectors.
 * **Coordinate-scaling fragility:** Misconfigured DPI or multi-monitor offsets cause unintended clicks across unrelated windows.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** `Apache-2.0` open-weight VLM (`11,716` stars), cloud-free local hosting, DOM-free grounding for canvas/legacy apps, and unified cross-OS action syntax.
+* **Weaknesses:** Archived since `2026-01-27`, heavy Electron successor (`UI-TARS-desktop`) and 7B+ VRAM load, slow per-frame latency, and DPI coordinate drift.
+* **Opportunities:** Gives Sharbh a local visual-QA fallback for opaque canvases after deterministic `AccessKit` and Playwright checks.
+* **Threats:** Prompt injection embedded inside screenshots hijacks unrestricted OS input, and archived dependencies miss future security fixes.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Malicious UI overlays imitate trusted dialogs in screenshots. | Require explicit user approval before OS-level click or keystroke actions. |
+| Tampering | Prompt injection inside rendered screenshots redirects clicks. | Gate all synthetic input behind `srx-sandbox` and human confirmation. |
+| Repudiation | Pixel-driven loops leave weak audit links between actions and diffs. | Log screenshot hashes, coordinates, and approvals in `srx-audit.db`. |
+| Information Disclosure | Full-screen captures expose unrelated open windows or secrets. | Scope capture tightly to target app windows on offline local VLM only. |
+| Denial of Service | Multi-GB 7B+ VLM weights contend with coding LLMs for GPU VRAM. | Coordinate VRAM via Resource Lease Broker; prefer `AccessKit` first. |
+| Elevation of Privilege | macOS Accessibility/Screen Recording grants give broad host control. | Never grant unrestricted OS input to autonomous visual loops. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | UI-TARS (`Apache-2.0`, archived) | Proprietary Computer-Use APIs | Sharbh (`AccessKit` + Optional VLM) |
+| --- | --- | --- | --- |
+| License | `Apache-2.0` (archived `2026-01-27`) | Proprietary SaaS | Core `MIT` (external VLM `Interop`) |
+| Grounding method | Pixel-only VLM screenshots | Cloud pixel VLM loops | Semantic tree first, VLM fallback |
+| Local footprint | Heavy 7B+ VRAM + Electron harness | Cloud-only | Zero bundled Electron/VLM weights |
+| Air-gap / offline mode | Offline via `vLLM`/`llama-server` | No offline mode | Fully offline with local VLM sidecar |
+| Reliability / speed | Seconds/step; DPI/theme sensitive | High RTT + API limits | Fast deterministic `AccessKit`/DOM |
+| Operating cost / TCO | Local GPU VRAM + successor tracking | High per-image API pricing | Low cost; VLM only on canvas fallback |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Visual QA engineer:** Needs cloud-free regression checks on canvas apps, games, and legacy GUIs lacking accessibility trees.
+* **Security team:** Needs Screen Recording and Accessibility actions strictly gated behind human approvals to block screenshot injection.
+* **Local-first developer:** Needs fast deterministic `AccessKit`/DOM testing first so GPU VRAM stays free for coding models.
+* **Switching friction and migration:** Serving `UI-TARS` over standard OpenAI-compatible HTTP lets teams swap in newer successor VLMs with zero IDE rewrite.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Screenshot prompt hijack | Untrusted text inside image instructs VLM | Malicious click or command injection | Critical | Require explicit user + `srx-sandbox` approval per input action. |
+| Off-target click drift | DPI or multi-monitor scaling mismatch | Wrong window or button clicked | High | Validate resolution scaling and scope capture to single target window. |
+| Unpatched archived stack | Relying on read-only `bytedance/UI-TARS` | Stale scripts and missing fixes | Medium | Track active successors (`UI-TARS-desktop`, `Midscene.js`) explicitly. |
+| VRAM contention crash | 7B+ VLM runs alongside local coding LLM | OOM or severe laptop stalling | High | Broker GPU memory through `srx-kernel` Resource Lease Broker. |
 
 ---
 
@@ -116,4 +202,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 8C, Section 17.2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [UI ADR](../../adr/0001-ui.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Inference ADR](../../adr/0011-inference.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

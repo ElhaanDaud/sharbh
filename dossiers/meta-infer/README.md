@@ -69,6 +69,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v1.3.0`, pushed `2026-12-18`):** Upstream `meta/infer` (formerly `facebook/infer`) holds `15,797` GitHub stars under the permissive `MIT` license.
+* **`Pulse` consolidation (`v1.2.0+`):** Replaced legacy `Biabduction` and retired `Quandary` taint checking with `Pulse` over-approximate joins and value-origin diagnostics.
+* **`v1.3.0` frontend refresh:** Added Clang/LLVM 21 updates alongside `folly`/atomics support for C, C++, Java, and Objective-C plus experimental Swift/Python/Rust (`Charon`) frontends.
+* **Multi-checker suite:** Ships `RacerD` (data races/lock order), Starvation (UI-thread deadlocks), and `TOPL` (custom temporal API state machines) over shared `SIL`.
+* **Differential PR CI:** Compares base and head summary reports via `infer reportdiff` exporting JSON and `SARIF` findings.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Interop Boundary |
+| --- | --- | --- | --- |
+| `--pulse-only` / `--racerd-only` | CLI checker | Selects individual compositional `SIL` analysis engines. | Invoked out-of-process in `srx-verify` for C/C++/Java/Obj-C repos. |
+| `--starvation-only` / `--topl` | CLI checker | Enables deadlock and custom state-machine rules. | Optional CI checks on companion FFI or mobile subdirs. |
+| `--sarif` | Output flag | Emits `SARIF` diagnostics for code-scanning tools. | Ingested cleanly into Sharbh triage panes and audit DB. |
+| `--compilation-database` | Capture | Reads `compile_commands.json` or wraps `make`/`cmake`/`bazel`. | Keep capture flags accurate so recall never drops silently. |
+| `infer reportdiff` | PR CI mode | Diffs current vs. previous summary reports. | Reports only newly introduced PR defects without backlog noise. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Discover prebuilt binary:** `srx doctor` detects a user-installed prebuilt `infer` tarball or Homebrew package (zero OCaml/`opam` bundled in Sharbh).
+2. **Capture companion build:** For C, C++, Java, or Objective-C targets (or FFI subdirs), run `infer capture` against `compile_commands.json` or build wrappers.
+3. **Analyze differentially:** Execute `infer analyze` (`--pulse-only`, `--racerd-only`, `--sarif`) and `infer reportdiff` against the base branch summary.
+4. **Keep Rust native in Sharbh:** Rust crates run `clippy`, `Miri`, `proptest`, `cargo-fuzz`, `bolero`/`turmoil`, and optional `Verus` instead of Infer's experimental `Charon` frontend.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `15,797` GitHub stars, release `v1.3.0`, pushed `2026-12-18`, license `MIT`.
@@ -84,6 +115,61 @@ flowchart LR
 * **Bounded abstract summaries:** `Pulse` excels at scalable bug finding rather than proving complete functional `requires`/`ensures` specifications like `Verus` or `Dafny`.
 * **Build-system coupling:** Accurate C/C++ capture requires intercepting compiler flags cleanly via `compile_commands.json` or build wrappers; missed flags degrade recall silently.
 * **Legacy checker migrations:** Pipelines referencing removed `Biabduction` or `Quandary` flags must update configurations for `Pulse`-based releases.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Permissive `MIT` license (`15,797` stars at `v1.3.0`), mature compositional scaling (`Pulse`, `RacerD`, Starvation) on large C/C++/Java/Obj-C repos, and PR `reportdiff`.
+* **Weaknesses:** Experimental Rust `Charon` frontend hits missing `models.sil` crashes in `v1.3.0`, heavy OCaml/`opam`/LLVM 21 source build, and build-capture sensitivity.
+* **Opportunities:** Complements Sharbh's Rust verification stack cleanly when inspecting companion C/C++ FFI subdirectories or mobile Java/Obj-C repos.
+* **Threats:** Migrating legacy `Biabduction`/`Quandary` configs silently breaks CI, and relying on experimental `Charon` creates unstable Rust safety gates.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Unverified third-party prebuilt tarballs risk binary substitution. | Discover trusted Homebrew or pinned official binaries via `srx doctor`. |
+| Tampering | Missed compiler flags in `compile_commands.json` degrade defect recall. | Verify capture completeness and log exact flags in `srx-audit.db`. |
+| Repudiation | Standalone CI report files detach from base/head commit hashes. | Bind `infer reportdiff` `SARIF` outputs to immutable `ChangeId`s. |
+| Information Disclosure | External CI farms analyzing C/C++ sources expose private code. | Run `infer` locally offline inside self-hosted `srx-verify` workers. |
+| Denial of Service | Unbounded inter-procedural capture slows large monorepo CI runs. | Use differential `reportdiff` and checker flags (`--pulse-only`). |
+| Elevation of Privilege | Build-wrapper capture invokes arbitrary repo `Makefile`/`cmake` code. | Confine `infer capture` inside scoped `srx-sandbox` profiles. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Meta Infer (`v1.3.0`) | Commercial `CodeQL` / SAST | Sharbh (`srx-verify` + `Infer` `Interop`) |
+| --- | --- | --- | --- |
+| License | `MIT` (zero commercial limits) | Proprietary CLI / SaaS terms | Core `MIT` (external binary `Interop`) |
+| Target languages | C / C++ / Java / Obj-C mature | Broad polyglot | Rust native + `Infer` for C/C++/Java |
+| Scaling model | Compositional `SIL` summaries | Whole-DB query evaluation | Fast PR `reportdiff` + cached Rust checks |
+| Build / local footprint | Prebuilt tarball (OCaml source) | Large DB + CLI install | Zero OCaml/`opam`/LLVM bundled in `srxd` |
+| Air-gap / offline mode | Fully offline CLI | Offline with downloaded packs | Fully offline local CI |
+| Operating cost / TCO | Free OSS; capture maintenance | Enterprise seat/CI pricing | Low cost; right checker per language |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **C/C++/FFI engineer:** Needs scalable null-deref, leak, and data-race detection across companion native code without commercial license locks.
+* **Mobile Java / Obj-C team:** Needs differential PR reporting (`reportdiff`) isolating newly introduced bugs from legacy backlogs.
+* **Rust systems developer:** Needs stable `Miri`/`clippy`/`Verus` gates instead of wrestling experimental `Charon` `models.sil` failures.
+* **Switching friction and migration:** Reusing existing `compile_commands.json` and `--sarif` outputs connects Infer cleanly with zero build-system rewrite.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Unstable Rust gate | Using experimental `Charon` on `v1.3.0` | `models.sil` crash blocks CI | High | Route Rust crates to `Miri`/`clippy`/`Verus`; restrict Infer to C/C++/Java. |
+| Silent recall drop | Incomplete `compile_commands.json` flags | Memory or race bugs go unreported | High | Validate capture logs and track file coverage inside `srx-verify`. |
+| Legacy config breakage | CI still invokes removed `Biabduction`/`Quandary` | Failed or skipped security checks | Medium | Pin `v1.3.0` checker flags (`--pulse-only`, `--racerd-only`). |
+| Build archive bloat | Bundling OCaml/`opam`/LLVM 21 in desktop zip | Huge downloads and maintenance cost | Medium | Discover user-installed `infer` externally via `srx doctor`. |
 
 ---
 
@@ -117,4 +203,7 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 14)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Verify Specification](../../specs/verify.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
