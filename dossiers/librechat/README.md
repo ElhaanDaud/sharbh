@@ -1,0 +1,190 @@
+# LibreChat
+
+* **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
+* **Source / Distribution:** [LibreChat-AI/LibreChat](https://github.com/LibreChat-AI/LibreChat) *(transferred from `danny-avila/LibreChat`; `librechat.ai`)*
+* **Access & License:** Open-source, **MIT**
+* **Language / Stack:** **TypeScript / Node.js / Bun** (`api/`, `client/`, `config/`, `bun.lock`, `Dockerfile.multi`, `deploy-compose.langfuse-fanout.yml`)
+* **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **LibreChat** (`LibreChat-AI/LibreChat`)
+<!-- srx:research:start -->
+* **Verified Snapshot:** repo `LibreChat-AI/LibreChat` | SPDX `MIT` | release `v0.8.9` | stars `48,436` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+<!-- srx:research:end -->
+
+---
+
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Partial | Docker Compose, Bun/Node server scripts, and `config/` administration helpers. |
+| **TUI** | None | Web-first platform; no terminal UI. |
+| **Desktop GUI** | None | Self-hosted browser application (`Dockerfile.multi`, Railway/Sealos templates). |
+| **IDE** | None | Experimental BYOM adds per-chat workspaces and PR tracking inside the web UI. |
+| **Web** | Full | Complete multi-user web platform with RTL layouts, themes, passkeys, voice, and `MCP Apps`. |
+| **Mobile** | None | Responsive browser UI; no native mobile app documented in root README. |
+| **Tablet** | None | Browser UI only. |
+| **TV** | None | No 10-foot wallboard display. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **Bun and Node tooling:** Ships `.bun-version`, `bun.lock`, `.nvmrc`, `Dockerfile`, and `Dockerfile.multi`.
+* **Langfuse observability fan-out:** Includes root `deploy-compose.langfuse-fanout.yml` and Langfuse prompt catalog integration.
+* **Agent guidance files:** Maintains `.claude/`, `.codex/`, `.devcontainer/`, `AGENTS.md`, `CONTEXT.md`, and `.oss-scanner/`.
+
+---
+
+## Core Concepts and Technical Mechanisms
+
+* **Unified self-hosted `MIT` AI platform:** Connects OpenAI, Claude, Gemini, DeepSeek, and local models with strict `MIT` licensing (contrasting with `open-webui` and `dify`).
+* **Full agentic feature suite (`v0.8.9`):** Ships Agents, resumable background Subagents, inline Ask User prompts, Background Responses, `MCP`, `MCP Apps`, deferred Tool Search, Skills, Artifacts, Code Interpreter, Memory, Chat Projects, Scheduled Chats, and Slack Agent Channels.
+* **Security-conscious web controls:** Adds passkey authentication, clearer tool approval UX, multi-user isolation, and Node.js security updates.
+* **Experimental BYOM and SDK-backed Agents:** Explores enrolling personal machines, selecting per-chat workspaces, copying attachments, and tracking pull requests.
+
+```mermaid
+flowchart LR
+    Users["Multi-User Browser (Passkeys + Themes)"] --> Api["LibreChat API (TS / Node / Bun)"]
+    Api --> Agents["Agents + Subagents + Background Responses"]
+    Api --> Tools["MCP + MCP Apps + Deferred Tool Search + Skills"]
+    Api --> Byom["Experimental BYOM Workspaces + Slack Channels"]
+```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **`v0.8.9` (`pushed 2026-12-21`, `48,435` stars, `9,991` forks, `MIT`):** Landmark release adding Chat Projects, passkeys, Slack Agent Channels (beta), Background Responses, SDK-backed Agents, `MCP Apps`, deferred Tool Search, Langfuse prompt catalog, experimental BYOM workspaces/PR tracking, inline Ask User prompts, resumable Subagents, and Read Aloud.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+* **Configuration directory:** Organizes deployment settings inside `config/`, `.env.example`, and `UPGRADING.md`.
+* **App layout:** Splits backend in `api/` and frontend in `client/`, with multi-stage `Dockerfile.multi` and `deploy-compose.langfuse-fanout.yml`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Deploy self-hosted server:** Operator launches LibreChat via `Dockerfile.multi`, Docker Compose, Railway, or Sealos.
+2. **Configure auth and providers:** Team enables passkeys, connects OpenAI/Claude/Gemini/DeepSeek/Ollama, and attaches `MCP` servers.
+3. **Create Chat Projects and Agents:** Engineers configure shared instructions, reference files, Skills, deferred Tool Search, and Langfuse prompts.
+4. **Run background and BYOM flows:** Users trigger resumable Subagents, approve inline tool prompts, and manage experimental personal-machine workspaces.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (TypeScript/Node/Bun web server plus multi-service compose stack).
+* **GitHub traction:** `48,435` stars, `9,991` forks, and `1,033` open issues on `LibreChat-AI/LibreChat` (`MIT`), tag `v0.8.9`.
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Strong `MIT` posture vs peers:** Clean `MIT` license avoids the custom legal restrictions found in `open-webui` and `dify`.
+* **Web/multi-tenant attack surface:** Hosting Code Interpreter, BYOM machine enrollment, and Slack channels requires strict per-user sandboxing and `Cedar`-style policy checks.
+* **CVEs and advisories:** No specific CVE IDs cited in README excerpt (`v0.8.9` notes Node.js security updates and stronger auth/file/tool safeguards).
+* **User pain points:** `1,033` open issues; heavy multi-service compose setup; BYOM and SDK-backed Agents remain highly experimental.
+
+---
+
+## Architectural Trade-offs and Limitations
+
+* **Self-hosted web monolith vs six-surface Rust ADE:** Optimized as a multi-user browser chat platform rather than a low-RSS native CLI/TUI/GUI/editor/mobile ADE.
+* **Node/Bun/Docker stack vs static binary:** Higher memory usage and upgrade churn (`UPGRADING.md`) than pure-Rust `srx`/`srxd`.
+* **Experimental coding primitives:** BYOM workspaces and PR tracking lack OS CoW worktrees, `SCIP`/`LSP` indexing, and `Refinery` merge queues.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Clean `MIT` license (`48,435` stars), remarkably complete `v0.8.9` feature set (`MCP Apps`, deferred Tool Search, passkeys, resumable Subagents, Background Responses), and active daily commits.
+* **Weaknesses:** Heavy Node/Bun/Docker stack, `1,033` open issues, and highly experimental BYOM coding workspaces.
+* **Opportunities:** Validates deferred Tool Search, Background Responses, inline Ask User cards, and resumable Subagents inside Sharbh's pure-Rust ADE.
+* **Threats:** Native pure-Rust multi-surface ADEs beat browser monoliths on latency, idle RSS, and OS-enforced sandboxing for developer workflows.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | LibreChat (`v0.8.9`) | Sharbh `srx` Target |
+| --- | --- | --- |
+| Primary license | `MIT` | Clean-room `MIT` core |
+| Runtime stack | TypeScript / Node / Bun + Docker | Pure-Rust `srx` / `srxd` |
+| Tool scaling | Deferred Tool Search + `MCP Apps` | Lazy `MCP` + `WASI 0.3` stubs |
+| Subagent lifecycle | Resumable background Subagents | CoW worktrees + `Refinery` (`ADR-0005`) |
+| Auth / approvals | Passkeys + inline tool approvals | OS keyring + `ByoProxyInjected` + `Cedar` |
+| Coding surface | Experimental BYOM web workspaces | Native editor, `LSP`, `SCIP`, 6 surfaces |
+
+* **Operational TCO:** Moving LibreChat's best UX concepts into native Rust eliminates Node/Bun/Docker overhead and graduates experimental workspaces into deterministic CoW worktrees.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Platform engineer:** Wants an `MIT`-licensed multi-provider platform featuring `MCP Apps`, deferred Tool Search, and passkey security.
+* **Team operator:** Wants Background Responses and resumable Subagents that survive dropped browser or SSH connections.
+* **Developer team:** Wants true coding-ADE primitives (editor, `SCIP`, CoW worktrees, `Refinery`) beyond browser chat with experimental BYOM.
+* **Switching costs:** Low; `MCP` configs, Markdown Skills, and OpenAI-compatible provider entries map cleanly into `.srx/`.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in LibreChat (`v0.8.9`) | Mitigation in Sharbh (`srx` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Slack channel webhook spoofs user approval | Signed IPC + verified channel tokens |
+| **Tampering** | Code Interpreter or BYOM agent alters host files | CoW worktrees + `Landlock`/`Seatbelt` |
+| **Repudiation** | Background jobs span web/compose logs | Append-only `srx-audit.db` wave receipts |
+| **Information Disclosure** | Multi-tenant server env leaks provider keys | Host-side `ByoProxyInjected` keyring proxy |
+| **Denial of Service** | Unbounded background Subagents drain quotas | Hard budget and step circuit breakers |
+| **Elevation of Privilege** | Broad host tools exposed to SDK-backed Agents | Per-session `Cedar` grants (`CMD_MCP_CALL`) |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Experimental BYOM exposes host machine | Unintended file/shell edits | High | Trust gate check | Enforce `Landlock`/`Seatbelt` + CoW defaults |
+| Large backlog (`1,033` open issues) hides bugs | Delayed security/UX fixes | Medium | Release audit | Keep minimal pure-Rust workspace |
+| Node/Bun dependency CVE | Web server compromise | High | Dependency scan | Ship static pure-Rust `srx` binary |
+| Dropped chat connection loses agent progress | Wasted compute and context | Medium | Session checkpoint | Persist resumable runs in `srxd` SQLite |
+
+---
+
+## How Sharbh Surpasses or Uses This
+
+### What Makes LibreChat Effective Today
+
+* Stands out as the premier `MIT`-licensed self-hosted AI platform (`48,435` stars, `v0.8.9`), combining passkeys, `MCP Apps`, deferred Tool Search, Background Responses, resumable Subagents, and Slack approvals.
+
+### How Sharbh Outperforms or Uses It
+
+* **Zero-Docker pure-Rust core:** Eliminates Node/Bun/compose weight while retaining deferred tool discovery, Background Responses, and resumable Subagents in `srxd`.
+* **Production CoW coding control plane:** Graduates experimental BYOM workspace concepts into full OS CoW worktrees, `SCIP`/`LSP` indexing, and the `Refinery` merge queue (`ADR-0005`).
+* **Hardened local-first defaults:** Pairs `ByoProxyInjected` keyring auth with `Landlock`/`Seatbelt`/`Cedar` sandboxing across all six surfaces (`ADR-0007`).
+
+### Structural Weaknesses Sharbh Refuses to Inherit
+
+* Heavy TypeScript, Node/Bun, and multi-container Docker deployment baselines.
+* `1,033`-issue monolithic web app coupling chat UI polish with runtime execution.
+* Experimental un-sandboxed personal-machine enrollment without CoW worktrees.
+
+---
+
+## Primary Sources
+
+* [LibreChat-AI/LibreChat Repository (MIT)](https://github.com/LibreChat-AI/LibreChat)
+* [LibreChat Official Site (librechat.ai)](https://librechat.ai/)
+
+---
+
+## Cross-References
+
+* [Open WebUI Dossier](../open-webui/README.md)
+* [Dify Dossier](../dify/README.md)
+* [AnythingLLM Dossier](../anything-llm/README.md)
+* [ADE Landscape Matrix](../../design/landscape.md) (Section 2)
+* [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Design Directory Index](../README.md)
