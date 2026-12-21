@@ -1884,6 +1884,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: dyad
+    name: Dyad
+    track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
+    verdict: Disqualified
+    license: "Split: Apache-2.0 outside src/pro/; FSL-1.1-Apache-2.0 inside src/pro/ *(GitHub API returns NOASSERTION; CLA.md requi..."
+    dossier_path: dossiers/dyad/README.md
+    local_checkout: null
+    upstream_repo: dyad-sh/dyad
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: e2b
     name: E2B
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -2049,6 +2061,18 @@ sources:
     local_checkout: null
     upstream_repo: anush008/fastembed-rs
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: fastmcp
+    name: FastMCP
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/fastmcp/README.md
+    local_checkout: null
+    upstream_repo: PrefectHQ/fastmcp
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -2376,6 +2400,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: github-mcp-server
+    name: GitHub MCP Server
+    track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/github-mcp-server/README.md
+    local_checkout: null
+    upstream_repo: github/github-mcp-server
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: github-spec-kit
     name: GitHub Spec Kit
     track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
@@ -2388,6 +2424,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v1.5.1
     last_polled_at: 2026-12-20
+  - slug: gitingest
+    name: Gitingest
+    track: "Section 7. Agent Skills, Spec-Driven Methodologies & Planning Harnesses"
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/gitingest/README.md
+    local_checkout: null
+    upstream_repo: coderamp-labs/gitingest
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: gitkraken-kepler
     name: GitKraken Kepler
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -3372,6 +3420,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: mcp-inspector
+    name: MCP Inspector
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 *(transitioning from MIT; GitHub API returns NOASSERTION)"
+    dossier_path: dossiers/mcp-inspector/README.md
+    local_checkout: null
+    upstream_repo: modelcontextprotocol/inspector
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: mem0
     name: Mem0 (mem0ai/mem0)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -3537,6 +3597,18 @@ sources:
     local_checkout: null
     upstream_repo: moonbitlang/moonbit-docs
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: moshi
+    name: Moshi (Kyutai)
+    track: "Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)"
+    verdict: Foundation
+    license: "Open-source, Apache-2.0 *(dual LICENSE-APACHE and LICENSE-MIT for code; external model weights downloaded from Huggin..."
+    dossier_path: dossiers/moshi/README.md
+    local_checkout: null
+    upstream_repo: kyutai-labs/moshi
+    poll_tier: tier3-foundation
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -4812,6 +4884,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: screenpipe
+    name: Screenpipe
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Disqualified
+    license: "Source-available, Screenpipe Commercial License *(Copyright Negentropy Labs, Inc.; All rights reserved; GitHub API re..."
+    dossier_path: dossiers/screenpipe/README.md
+    local_checkout: null
+    upstream_repo: screenpipe/screenpipe
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: screenshot-to-code
     name: screenshot-to-code
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -5208,6 +5292,18 @@ sources:
     last_checked_ref: null
     last_release_tag: desktop-canary
     last_polled_at: 2026-12-20
+  - slug: swe-bench
+    name: SWE-bench
+    track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/swe-bench/README.md
+    local_checkout: null
+    upstream_repo: SWE-bench/SWE-bench
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: swe-smith
     name: SWE-smith (SWE-bench/SWE-smith)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -60041,6 +60137,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b0492af102127b29
+  - id: FEAT-DYAD-001
+    kind: feature
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Local-first AI app builder
+    summary: "Runs directly on a developer's macOS or Windows machine as an alternative to cloud builders like v0, Lovable, Replit, and Bolt."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L39
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: da39faf130942d62
+  - id: FEAT-DYAD-002
+    kind: feature
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Zero-signup BYO-key model
+    summary: "Uses user-supplied API keys for OpenAI, Anthropic, Gemini, DeepSeek, Qwen, and local Ollama without mandatory account lock-in."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L40
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f980d99052391d07
+  - id: FEAT-DYAD-003
+    kind: feature
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Open-core src/pro/ split
+    summary: Separates community Apache-2.0 app-builder scaffolding from fair-source FSL-1.1-Apache-2.0 Pro features in one monorepo.
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L41
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 91918ed6ae0deb93
+  - id: FEAT-DYAD-004
+    kind: feature
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Disqualification boundary
+    summary: "Sharbh disqualifies dyad from code, prompt, template, or schema reuse because src/pro/ carries the excluded FSL-1.1-Apache-2.0 license."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L42
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64c62216157c8ed8
+  - id: FEAT-DYAD-005
+    kind: feature
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: "Proves strong developer demand (22,650 stars in 20 months) for a zero-signup, BYO-key l..."
+    summary: "Proves strong developer demand (22,650 stars in 20 months) for a zero-signup, BYO-key local desktop alternative to hosted builders like v0, Lovable, Bolt, and Replit."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L162
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 200ee6d544c85837
   - id: FEAT-E2B-001
     kind: feature
     source_slug: e2b
@@ -64881,6 +65077,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 5efeb2aa19c21515
+  - id: FEAT-FASTMCP-001
+    kind: feature
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Three-pillar MCP application framework
+    summary: "Unifies Servers (tools, resources, prompts), Apps (interactive UIs rendered inside conversations), and Clients (transport negotiation, auth, protocol lifecycle)."
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: specs/agent.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e9c711c835560463
+  - id: FEAT-FASTMCP-002
+    kind: feature
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Decorator-driven schema synthesis
+    summary: Declaring @mcp.tool on a typed Python function auto-generates JSON Schema validation and tool documentation.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78370f6c836e3721
+  - id: FEAT-FASTMCP-003
+    kind: feature
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Built-in conformance suite
+    summary: Ships conformance/ tests to validate protocol compliance across transports and releases.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 464d5d868473a637
+  - id: FEAT-FASTMCP-004
+    kind: feature
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Optional external Interop target
+    summary: "Third-party FastMCP servers communicate over standard MCP, letting Sharbh consume them cleanly without bundling Python into srx."
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f54ed80402892d92
+  - id: FEAT-FASTMCP-005
+    kind: feature
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Makes MCP server, client, and MCP Apps authoring remarkably fast (29,073 stars, Apache-..."
+    summary: "Makes MCP server, client, and MCP Apps authoring remarkably fast (29,073 stars, Apache-2.0) through @mcp.tool decorators, automatic schema validation, modular subpackages, and c..."
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L163
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b4edc5cf050e816
   - id: FEAT-FIEND-001
     kind: feature
     source_slug: fiend
@@ -74741,6 +75037,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f62afe8eb4ac6299
+  - id: FEAT-GITHUB-MCP-SERVER-001
+    kind: feature
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Official GitHub platform MCP bridge
+    summary: "Exposes repositories, files, commits, issues, PRs, Actions workflows, Dependabot alerts, and discussions through MCP."
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L39
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2d36f4f21596f687
+  - id: FEAT-GITHUB-MCP-SERVER-002
+    kind: feature
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Dual hosted and local deployment
+    summary: Offers both a GitHub-hosted remote HTTP MCP server and a local Go binary / Docker image.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L40
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b34af856af1d29b
+  - id: FEAT-GITHUB-MCP-SERVER-003
+    kind: feature
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: CI/CD and security intelligence
+    summary: "Lets agents inspect GitHub Actions failures, manage releases, triage security alerts, and review Dependabot findings."
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L41
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f154c1e9075ccf88
+  - id: FEAT-GITHUB-MCP-SERVER-004
+    kind: feature
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Optional external Interop target
+    summary: Sharbh never embeds Go runtime dependencies; Sharbh invokes github-mcp-server externally over MCP when GitHub forge access is enabled.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L42
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 890f93daf3bd9d22
+  - id: FEAT-GITHUB-MCP-SERVER-005
+    kind: feature
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: "Delivers official, MIT-licensed GitHub forge coverage (35,448 stars, v2.4.1) across rep..."
+    summary: "Delivers official, MIT-licensed GitHub forge coverage (35,448 stars, v2.4.1) across repositories, PRs, Actions CI/CD, Dependabot alerts, and discussions in both hosted HTTP and ..."
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L163
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9db35e8e378c1159
   - id: FEAT-GITHUB-SPEC-KIT-001
     kind: feature
     source_slug: github-spec-kit
@@ -74981,6 +75377,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: bddd8d99840afda6
+  - id: FEAT-GITINGEST-001
+    kind: feature
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Single-text repository digest
+    summary: Flattens any Git repository URL or local folder into one LLM-friendly text extract.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 123d88d26d7962ee
+  - id: FEAT-GITINGEST-002
+    kind: feature
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Token Optimization
+    title: Summary statistics
+    summary: "Computes directory tree layout, extract byte size, and estimated token count alongside file contents."
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L40
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d3cbdf16bd8eac0
+  - id: FEAT-GITINGEST-003
+    kind: feature
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Dual CLI and library mode
+    summary: Works both as a quick shell command and an importable Python 3.8+ library.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95dcc0bf73fb3dc8
+  - id: FEAT-GITINGEST-004
+    kind: feature
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Web-first onboarding
+    summary: Lowers friction to zero with hosted gitingest.com and browser extensions.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 908107b9cb336722
+  - id: FEAT-GITINGEST-005
+    kind: feature
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Token Optimization
+    title: "Achieved 16,392 stars (MIT) by making repository-to-prompt extraction effortless (hub t..."
+    summary: "Achieved 16,392 stars (MIT) by making repository-to-prompt extraction effortless (hub to ingest URL swap, tree + size + token summary, and 18 open issues)."
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L161
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e80ab281ff773cc
   - id: FEAT-GITKRAKEN-KEPLER-001
     kind: feature
     source_slug: gitkraken-kepler
@@ -103881,6 +104377,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 08f14df4ba6f770d
+  - id: FEAT-MCP-INSPECTOR-001
+    kind: feature
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Deterministic MCP server debugger
+    summary: "Official tool for inspecting tools, resources, prompts, OAuth flows, and transports against live MCP servers."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: specs/agent.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 835fd9a8811d9439
+  - id: FEAT-MCP-INSPECTOR-002
+    kind: feature
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Multi-surface test harness
+    summary: "Combines a browser SPA, CI-friendly --cli mode, Ink --tui, and persistent mcpdo connection daemon in one npm package."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L40
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a4f13271b4868f9
+  - id: FEAT-MCP-INSPECTOR-003
+    kind: feature
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Shared @inspector/core alias
+    summary: Declares core runtime dependencies once at the repo root while isolating UI stack packages inside clients/*.
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L41
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 36a15a893835afb6
+  - id: FEAT-MCP-INSPECTOR-004
+    kind: feature
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Built-in conformance assets
+    summary: "Includes specification/, test-servers/, skills/, and docs/secret-storage.md / docs/v1-to-v2-migration.md."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L42
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b92e15b5a081c5e
+  - id: FEAT-MCP-INSPECTOR-005
+    kind: feature
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Sets the gold standard (11,534 stars, 2.20.0) for deterministic MCP server testing acro..."
+    summary: "Sets the gold standard (11,534 stars, 2.20.0) for deterministic MCP server testing across Web, --cli, --tui, and the persistent mcpdo connection daemon while documenting headles..."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L163
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c408eae73e972308
   - id: FEAT-MEM0-001
     kind: feature
     source_slug: mem0
@@ -108661,6 +109257,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d0665b8e80d45d29
+  - id: FEAT-MOSHI-001
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Full-duplex dual-stream dialogue
+    summary: Models two simultaneous audio streams (user speaking and Moshi speaking) with zero turn-taking half-duplex delay.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L38
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 23b1a0870c6a3632
+  - id: FEAT-MOSHI-002
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Token Optimization
+    title: Inner monologue text prediction
+    summary: "Predicts text tokens aligned with its own speech alongside audio streams, improving accuracy and factual grounding."
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L39
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38f9e756ed66499e
+  - id: FEAT-MOSHI-003
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Temporal + Depth Transformer
+    summary: Pairs a 7B-parameter Temporal Transformer with a smaller Depth Transformer modeling inter-codebook dependencies per time step.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L40
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 190cfcea93599761
+  - id: FEAT-MOSHI-004
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Mimi streaming neural audio codec
+    summary: "Compresses 24 kHz audio down to 12.5 Hz at 1.1 kbps with 80 ms frame latency (rustymimi in Rust), outperforming non-streaming 50 Hz / 4 kbps codecs."
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L41
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 13ab90d502dc709c
+  - id: FEAT-MOSHI-005
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Low-latency budget
+    summary: Reports 160 ms theoretical latency (80 ms Mimi frame plus 80 ms acoustic delay) and 200 ms practical end-to-end latency on an L4 GPU.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L42
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e9e59e6dc05de48
+  - id: FEAT-MOSHI-006
+    kind: feature
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Delivers rare permissive dual-licensed (Apache-2.0/MIT) full-duplex voice technology (1...
+    summary: "Delivers rare permissive dual-licensed (Apache-2.0/MIT) full-duplex voice technology (11,732 stars) with a production Rust stack (rustymimi), 80 ms 1.1 kbps Mimi streaming codec..."
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L164
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d4a755a07fc97bd
   - id: FEAT-MPROCS-001
     kind: feature
     source_slug: mprocs
@@ -146841,6 +147557,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: c5fc3d7dfe520060
+  - id: FEAT-SCREENPIPE-001
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Continuous local capture (*YC S26*)
+    summary: Records screen activity and audio locally on-device with natural-language search over history.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L38
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 670d45d55cd9d44c
+  - id: FEAT-SCREENPIPE-002
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Four-stage workflow discovery loop
+    summary: "Captures work, discovers recurring steps and exceptions linked back to source recordings, lets humans review and agree acceptance checks, and runs reviewed workflows anywhere."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f92a66f6c328ec28
+  - id: FEAT-SCREENPIPE-003
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Agent handoff surfaces
+    summary: "Exports reviewed workflows to external agents (including Hermes and OpenClaw) via MCP, REST API, SDK, or pipes."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b196dc883dd595f4
+  - id: FEAT-SCREENPIPE-004
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Local-first default with optional cloud paths
+    summary: "Keeps capture history on-device by default while offering separate cloud AI, sync, and managed team storage paths."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c1af024519c5e7a
+  - id: FEAT-SCREENPIPE-005
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Disqualification boundary
+    summary: Sharbh disqualifies screenpipe strictly because LICENSE.md is a source-available commercial license with all rights reserved.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3e30471c9b5773be
+  - id: FEAT-SCREENPIPE-006
+    kind: feature
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: "Articulates a crisp capture, discover, review, run anywhere loop (22,829 stars, YC S26)..."
+    summary: "Articulates a crisp capture, discover, review, run anywhere loop (22,829 stars, YC S26) linking discovered recurring workflows back to concrete source evidence and handing them ..."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L161
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 495853af8abf19e0
   - id: FEAT-SCREENSHOT-TO-CODE-001
     kind: feature
     source_slug: screenshot-to-code
@@ -157821,6 +158657,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a01faeaeba108a38
+  - id: FEAT-SWE-BENCH-001
+    kind: feature
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Real-world GitHub issue grading
+    summary: "Supplies a real repository snapshot and issue description, asking a model or agent to generate a patch that passes unit tests."
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L39
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0370e7877e9eef1f
+  - id: FEAT-SWE-BENCH-002
+    kind: feature
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Reproducible Docker isolation
+    summary: Executes every candidate patch inside a pinned container environment so host OS drift does not taint scores.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L40
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c5cadc3a852a009b
+  - id: FEAT-SWE-BENCH-003
+    kind: feature
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Verified human-curated subset
+    summary: SWE-bench Verified filters 500 problems confirmed solvable by human software engineers with OpenAI Preparedness.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L41
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 062a08296d3e263c
+  - id: FEAT-SWE-BENCH-004
+    kind: feature
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multimodal v2 visual evaluation
+    summary: Expands grading to 480 open-source frontend/visual engineering tasks released 2026-09-01.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6a398b6d030fb8b3
+  - id: FEAT-SWE-BENCH-005
+    kind: feature
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Established the canonical open-source (MIT, 6,354 stars, v5.0.1) issue-resolution bench..."
+    summary: "Established the canonical open-source (MIT, 6,354 stars, v5.0.1) issue-resolution benchmark grounded in the ICLR 2024 SWE-bench paper and the ICLR 2025 SWE-bench Multimodal pape..."
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L163
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cdc9d4a2863c455b
   - id: FEAT-SWE-SMITH-001
     kind: feature
     source_slug: swe-smith
@@ -215881,6 +216817,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 911c9a940663894c
+  - id: PAIN-DYAD-001
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Open-core fair-source split
+    summary: Mixing Apache-2.0 and FSL-1.1-Apache-2.0 inside one repository complicates clean-room verification and commercial redistribution.
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L95
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 80ed8b233da24968
+  - id: PAIN-DYAD-002
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: Frontend web-builder niche
+    summary: "Focuses on React/Next.js app scaffolding rather than polyglot systems development, SCIP/LSP graphs, or Refinery merge queues."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L96
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c681b6932d89c7c0
+  - id: PAIN-DYAD-003
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: TypeScript desktop shell
+    summary: "Higher memory footprint and narrower OS reach than Sharbh's pure-Rust, six-surface architecture."
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L97
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a9ad5d0962f79d5
+  - id: PAIN-DYAD-004
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Mixed Apache-2.0 and excluded FSL-1.1-Apache-2.0 licensing inside one repository.
+    summary: Mixed Apache-2.0 and excluded FSL-1.1-Apache-2.0 licensing inside one repository.
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L172
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25b3c3498e7e8b35
+  - id: PAIN-DYAD-005
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: Surfaces and Packaging
+    title: Contributor license agreement (CLA.md) friction for open-source contributors.
+    summary: Contributor license agreement (CLA.md) friction for open-source contributors.
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L173
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 532b45ae01194e4f
+  - id: PAIN-DYAD-006
+    kind: pain-point
+    source_slug: dyad
+    source_name: Dyad
+    verdict: Disqualified
+    domain: VCS and Worktrees
+    title: macOS/Windows-centric TypeScript desktop shell lacking native multi-agent CoW worktrees.
+    summary: macOS/Windows-centric TypeScript desktop shell lacking native multi-agent CoW worktrees.
+    origin: dossier
+    origin_ref: dossiers/dyad/README.md#L174
+    sharbh_owner: srx-design
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cb0498e35bc8bb44
   - id: PAIN-E2B-001
     kind: pain-point
     source_slug: e2b
@@ -218901,6 +219957,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 73a22acb7e3e0512
+  - id: PAIN-FASTMCP-001
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Python/TS ecosystem vs pure-Rust core
+    summary: "Ideal for third-party authors building Python tools, yet incompatible as Sharbh's primary in-process Rust runtime."
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L96
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 069722c009642529
+  - id: PAIN-FASTMCP-002
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: External process boundary
+    summary: "Treating FastMCP servers strictly as Interop targets preserves Sharbh's low-RSS pure-Rust rmcp / srx-mcp core."
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L97
+    sharbh_owner: srx-mcp
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 156d6aa20eb1eb98
+  - id: PAIN-FASTMCP-003
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Framework churn
+    summary: Moving from v1 (in official SDK) through standalone v4 requires host conformance checks against the active MCP spec.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L98
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0325ab942efc54c6
+  - id: PAIN-FASTMCP-004
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Python and Node.js runtime baselines inside the core ADE daemon.
+    summary: Python and Node.js runtime baselines inside the core ADE daemon.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L173
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: edba0ca681002d1e
+  - id: PAIN-FASTMCP-005
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Un-sandboxed local stdio subprocesses with ambient access to host environment variables.
+    summary: Un-sandboxed local stdio subprocesses with ambient access to host environment variables.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L174
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1df145b0585feb35
+  - id: PAIN-FASTMCP-006
+    kind: pain-point
+    source_slug: fastmcp
+    source_name: FastMCP
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Un-gated rendering of interactive third-party MCP Apps UIs.
+    summary: Un-gated rendering of interactive third-party MCP Apps UIs.
+    origin: dossier
+    origin_ref: dossiers/fastmcp/README.md#L175
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 616e1e66fbca251d
   - id: PAIN-FIEND-001
     kind: pain-point
     source_slug: fiend
@@ -224941,6 +226117,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: b90075082f694cc0
+  - id: PAIN-GITHUB-MCP-SERVER-001
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: GitHub-specific external target
+    summary: "Built strictly for GitHub's forge APIs, not local Git/VCS operations or other forges."
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L96
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3491f998ba35c4b5
+  - id: PAIN-GITHUB-MCP-SERVER-002
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Go runtime outside Rust core
+    summary: Shipping a Go binary inside Sharbh would violate pure-Rust core posture; keeping it as external MCP Interop is clean.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L97
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f85ca874d641aec0
+  - id: PAIN-GITHUB-MCP-SERVER-003
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Host-enforced policy need
+    summary: Tool-level safety depends on the calling MCP host (srxd Cedar grants and taint tracking).
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c8a7124ea40ee65a
+  - id: PAIN-GITHUB-MCP-SERVER-004
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Over-broad GitHub PAT usage in plaintext client configuration files.
+    summary: Over-broad GitHub PAT usage in plaintext client configuration files.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L173
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 661b157032795495
+  - id: PAIN-GITHUB-MCP-SERVER-005
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Direct execution of mutating PR/issue/CI tools without explicit per-tool policy grants.
+    summary: Direct execution of mutating PR/issue/CI tools without explicit per-tool policy grants.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L174
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 83ef32b02a00d247
+  - id: PAIN-GITHUB-MCP-SERVER-006
+    kind: pain-point
+    source_slug: github-mcp-server
+    source_name: GitHub MCP Server
+    verdict: Interop
+    domain: Collaboration and CRDT
+    title: Mandatory dependency on hosted remote HTTP endpoints for core repository work.
+    summary: Mandatory dependency on hosted remote HTTP endpoints for core repository work.
+    origin: dossier
+    origin_ref: dossiers/github-mcp-server/README.md#L175
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 71510a0fd340dfff
   - id: PAIN-GITHUB-SPEC-KIT-001
     kind: pain-point
     source_slug: github-spec-kit
@@ -225081,6 +226377,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Addressed in dossier mitigation section.
     fingerprint: 8dda0f4054864be0
+  - id: PAIN-GITINGEST-001
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Token Optimization
+    title: Flat file concatenation vs semantic index
+    summary: "Dumping raw files works for small repos, yet blows context windows on monorepos where SCIP/Tree-sitter signatures save massive tokens."
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L94
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42ff21fd88aef68c
+  - id: PAIN-GITINGEST-002
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Hosted URL swap vs local-first custody
+    summary: "Sending private code or PATs through a web service violates Sharbh's local-first default."
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L95
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b00b34505d0bb3ac
+  - id: PAIN-GITINGEST-003
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Python CLI vs Rust native
+    summary: Sharbh already needs fast incremental repository slicing inside srx without Python startup overhead.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L96
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 449bc681cd75ea08
+  - id: PAIN-GITINGEST-004
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Hosted web-service PAT handling for private repositories.
+    summary: Hosted web-service PAT handling for private repositories.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L171
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd9885f2fdf228ea
+  - id: PAIN-GITINGEST-005
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Token Optimization
+    title: Flat full-file text dumps that waste prompt tokens on large codebases.
+    summary: Flat full-file text dumps that waste prompt tokens on large codebases.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L172
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29d71975b34d5412
+  - id: PAIN-GITINGEST-006
+    kind: pain-point
+    source_slug: gitingest
+    source_name: Gitingest
+    verdict: Supersede
+    domain: Skills and Specs
+    title: Un-scrubbed extracts lacking commit SHA provenance and secret detection.
+    summary: Un-scrubbed extracts lacking commit SHA provenance and secret detection.
+    origin: dossier
+    origin_ref: dossiers/gitingest/README.md#L173
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b75852cb836e2284
   - id: PAIN-GITKRAKEN-KEPLER-001
     kind: pain-point
     source_slug: gitkraken-kepler
@@ -244361,6 +245777,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 56a733466a2f61ad
+  - id: PAIN-MCP-INSPECTOR-001
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Node/npm runtime weight vs static Rust
+    summary: Running npx with patched Node 22/24/26 plus Vite/React/Ink is far heavier than embedding MCP inspection inside srx mcp.
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cdca3b4b446a3a48
+  - id: PAIN-MCP-INSPECTOR-002
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Fail-open secret fallback
+    summary: "Falling back to unencrypted JSON files violates Sharbh's fail-closed ADR-0007 security posture."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L97
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 839fd8584c9042a8
+  - id: PAIN-MCP-INSPECTOR-003
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Standalone debugger vs integrated ADE
+    summary: "Lacks unified Cedar grant testing, srx-audit.db wave receipts, and native CoW worktree isolation."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L98
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6be97232865c1748
+  - id: PAIN-MCP-INSPECTOR-004
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Fail-open unencrypted JSON secret fallback in headless environments.
+    summary: Fail-open unencrypted JSON secret fallback in headless environments.
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L173
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54c43c07d4cc64e7
+  - id: PAIN-MCP-INSPECTOR-005
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: "Heavy Node.js, Vite, React, Mantine, and Ink runtime dependencies."
+    summary: "Heavy Node.js, Vite, React, Mantine, and Ink runtime dependencies."
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L174
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7a8e189c0add188d
+  - id: PAIN-MCP-INSPECTOR-006
+    kind: pain-point
+    source_slug: mcp-inspector
+    source_name: MCP Inspector
+    verdict: Supersede
+    domain: Verification and Oracle
+    title: Separate non-workspace node_modules installs across four client surfaces.
+    summary: Separate non-workspace node_modules installs across four client surfaces.
+    origin: dossier
+    origin_ref: dossiers/mcp-inspector/README.md#L175
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4fee7e00ab6047bc
   - id: PAIN-MEM0-001
     kind: pain-point
     source_slug: mem0
@@ -247561,6 +249097,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fdc4f51275b82127
+  - id: PAIN-MOSHI-001
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Heavy 7B model vs lightweight dictation
+    summary: Full-duplex 7B spoken dialogue far exceeds the footprint of lightweight local VAD/ASR (Silero VAD + Parakeet / whisper-rs).
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L97
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a3b43649154f889
+  - id: PAIN-MOSHI-002
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Rust codec gem (rustymimi)
+    summary: The streaming 80 ms Rust Mimi codec stands out independently as a clean Foundation building block for srx-voice.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L98
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 41d68a212a1434be
+  - id: PAIN-MOSHI-003
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: External weights kept out of Git
+    summary: Sharbh never commits model weights into the repository; users download verified weights explicitly at runtime.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L99
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 690f4e0801b850fb
+  - id: PAIN-MOSHI-004
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Python/PyTorch research dependencies inside production binaries.
+    summary: Python/PyTorch research dependencies inside production binaries.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L174
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6f35a699e2ffb76d
+  - id: PAIN-MOSHI-005
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Heavy 7B VRAM baselines imposed on low-memory laptops.
+    summary: Heavy 7B VRAM baselines imposed on low-memory laptops.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L175
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4fa847c870372e44
+  - id: PAIN-MOSHI-006
+    kind: pain-point
+    source_slug: moshi
+    source_name: Moshi (Kyutai)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Un-gated execution of spoken commands without visual blast-radius confirmation.
+    summary: Un-gated execution of spoken commands without visual blast-radius confirmation.
+    origin: dossier
+    origin_ref: dossiers/moshi/README.md#L176
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 719bc4b9cb9f1b5e
   - id: PAIN-MPROCS-001
     kind: pain-point
     source_slug: mprocs
@@ -271721,6 +273377,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 89226ffe9ce597f7
+  - id: PAIN-SCREENPIPE-001
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: All-rights-reserved Rust code
+    summary: "Despite strong Rust engineering, the commercial license bars reuse inside Sharbh's MIT workspace."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L94
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1b18c99ce23421b
+  - id: PAIN-SCREENPIPE-002
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Always-on recording vs explicit ADE context
+    summary: "Continuous screen/audio capture creates heavy privacy, storage, and CPU/battery costs compared to structured Git/terminal/editor event logs."
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L95
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d2dbe4a07308d689
+  - id: PAIN-SCREENPIPE-003
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Unbounded PII exposure
+    summary: Broad OS-wide capture raises enterprise compliance barriers that scoped workspace observability avoids.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L96
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ee665031bbb9c505
+  - id: PAIN-SCREENPIPE-004
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: All-rights-reserved source-available Screenpipe Commercial License.
+    summary: All-rights-reserved source-available Screenpipe Commercial License.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L171
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c83bdcf12a424797
+  - id: PAIN-SCREENPIPE-005
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Always-on screen and audio recording that risks capturing secrets and personal communic...
+    summary: Always-on screen and audio recording that risks capturing secrets and personal communications.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L172
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 462fe51eca2d95bb
+  - id: PAIN-SCREENPIPE-006
+    kind: pain-point
+    source_slug: screenpipe
+    source_name: Screenpipe
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Optional cloud sync and managed team storage paths sitting adjacent to high-sensitivity...
+    summary: Optional cloud sync and managed team storage paths sitting adjacent to high-sensitivity local history.
+    origin: dossier
+    origin_ref: dossiers/screenpipe/README.md#L173
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1dc851a1f511fc4c
   - id: PAIN-SCREENSHOT-TO-CODE-001
     kind: pain-point
     source_slug: screenshot-to-code
@@ -279481,6 +281257,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 3e298d61b1fe5e09
+  - id: PAIN-SWE-BENCH-001
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: External eval harness vs ADE runtime
+    summary: SWE-bench grades patch outcomes; it is never embedded inside srx or srxd production binaries.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L96
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8785e5b0a41a5b66
+  - id: PAIN-SWE-BENCH-002
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Costly Docker matrix
+    summary: "Running 500–480 containerized tests locally takes substantial disk and compute, motivating optional Modal or CI dispatch."
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L97
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c286c138582f39ef
+  - id: PAIN-SWE-BENCH-003
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Single-metric blind spot
+    summary: "Patch pass rate misses security hygiene, idle RSS, UX latency, and multi-agent merge quality."
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L98
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 180fc847055e5285
+  - id: PAIN-SWE-BENCH-004
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Single-number leaderboard fixation ignoring cost, latency, RSS, and security posture."
+    summary: "Single-number leaderboard fixation ignoring cost, latency, RSS, and security posture."
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L173
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 495e11f6c201ea63
+  - id: PAIN-SWE-BENCH-005
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Un-isolated or secret-bearing containers executing untrusted LLM-generated patches.
+    summary: Un-isolated or secret-bearing containers executing untrusted LLM-generated patches.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L174
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db9fbd0cca57dd07
+  - id: PAIN-SWE-BENCH-006
+    kind: pain-point
+    source_slug: swe-bench
+    source_name: SWE-bench
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Heavy Python and Docker dependencies bundled into the primary developer IDE runtime.
+    summary: Heavy Python and Docker dependencies bundled into the primary developer IDE runtime.
+    origin: dossier
+    origin_ref: dossiers/swe-bench/README.md#L175
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62330af9ad03719c
   - id: PAIN-SWE-SMITH-001
     kind: pain-point
     source_slug: swe-smith

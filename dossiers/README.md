@@ -405,6 +405,7 @@
 | Skill & Template Catalogs Cluster (9 repos) | [skill-catalogs](./skill-catalogs/README.md) | Mixed *(grouped cluster)* | **Interop** |
 | LeanCTX | [lean-ctx](./lean-ctx/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Claude Plugins Official | [claude-plugins-official](./claude-plugins-official/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Gitingest | [gitingest](./gitingest/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 8A. Local LLM Inference Engines
 
@@ -472,6 +473,8 @@
 | LongHorizon-Harness | [longhorizon-harness](./longhorizon-harness/README.md) | Open-source, **MIT** | **Supersede** |
 | Agent Duel | [agent-duel](./agent-duel/README.md) | Open-source, **AGPL-3.0-or-later** *(clean-room)* | **Supersede** |
 | Agentless | [agentless](./agentless/README.md) | Open-source, **MIT** | **Supersede** |
+| Screenpipe | [screenpipe](./screenpipe/README.md) | Source-available, **Screenpipe Commercial License** *(all rights reserved)* | **Disqualified** |
+| SWE-bench | [swe-bench](./swe-bench/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -514,6 +517,8 @@
 | abtop | [abtop](./abtop/README.md) | Open-source, **MIT** | **Supersede** |
 | TokenEconomizer | [tokeneconomizer](./tokeneconomizer/README.md) | Open-source, **MIT** | **Supersede** |
 | Composio | [composio](./composio/README.md) | Open-source, **MIT** *(hosted SaaS plane)* | **Interop** |
+| MCP Inspector | [mcp-inspector](./mcp-inspector/README.md) | Open-source, **Apache-2.0** *(transitioning from MIT)* | **Supersede** |
+| FastMCP | [fastmcp](./fastmcp/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -563,6 +568,7 @@
 | Onlook | [onlook](./onlook/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Impeccable | [impeccable](./impeccable/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | screenshot-to-code | [screenshot-to-code](./screenshot-to-code/README.md) | Open-source, **MIT** | **Supersede** |
+| Dyad | [dyad](./dyad/README.md) | Split: **Apache-2.0** + `src/pro/` **FSL-1.1-Apache-2.0** | **Disqualified** |
 
 ### 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 
@@ -602,6 +608,7 @@
 | Wispr Flow / Talon Voice / Superwhisper | [wispr-flow-talon-superwhisper](./wispr-flow-talon-superwhisper/README.md) | **Proprietary** SaaS / EULA | **Supersede** |
 | LiveKit Agents | [livekit-agents](./livekit-agents/README.md) | Core **Apache-2.0**; **turn-detection weights restricted** (LiveKit Model License: LiveKit Agents framework only) | **Interop** |
 | Piper TTS | [piper-tts](./piper-tts/README.md) | **`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived) | **Disqualified** |
+| Moshi (Kyutai) | [moshi](./moshi/README.md) | Open-source, **Apache-2.0** *(dual MIT; external HF weights)* | **Foundation** |
 
 ### 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
 
@@ -676,6 +683,7 @@
 | Worktrunk | [worktrunk](./worktrunk/README.md) | Open-source, **MIT OR Apache-2.0** | **Supersede** |
 | foremerge | [foremerge](./foremerge/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Vercel Board | [vercel-board](./vercel-board/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| GitHub MCP Server | [github-mcp-server](./github-mcp-server/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum
 

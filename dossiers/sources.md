@@ -118,6 +118,10 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `1ay1/agentty` | [xibe](./xibe/README.md) | Renamed to `xibe-ai/xibe` (verified 2026-12-21) |
 | `ErikBjare/gptme` | [gptme](./gptme/README.md) | Transferred to `gptme/gptme` (verified 2026-12-21) |
 | `mozilla-ai/tinyagent` | [any-agent](./any-agent/README.md) | Graduated minimal successor package referenced in `any-agent` dossier |
+| `mediar-ai/screenpipe` | [screenpipe](./screenpipe/README.md) | Transferred to `screenpipe/screenpipe` (verified 2026-12-21) |
+| `jlowin/fastmcp` | [fastmcp](./fastmcp/README.md) | Transferred to `PrefectHQ/fastmcp` (verified 2026-12-21) |
+| `cyclotruc/gitingest` | [gitingest](./gitingest/README.md) | Transferred to `coderamp-labs/gitingest` (verified 2026-12-21) |
+| `princeton-nlp/SWE-bench` | [swe-bench](./swe-bench/README.md) | Transferred to `SWE-bench/SWE-bench` (verified 2026-12-21) |
 
 ---
 
