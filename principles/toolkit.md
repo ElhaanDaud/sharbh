@@ -23,7 +23,7 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-editor`, `srx-icons`, `srx-tui`, `srx-kit`, `srx-ui`, `srx-drive`, `srx-mobile`, plus planned `srx-web` (`v0.3.0`).
+* **Owned crates (`>= 2`):** `srx-editor`, `srx-icons`, `srx-tui`, `srx-kit`, `srx-ui`, `srx-drive`, `srx-mobile`, and `srx-web`.
 * **Current bindings (non-normative):** Patched `gpui` (`Apache-2.0`, checked-in `scene.h` with `size_of`/`offset_of!` ABI checks removing `cbindgen`) + `srx-grid` on desktop; `ratatui` on TUI; semantic DOM + `Canvas2D` + direct `web-sys` WebGPU `GlyphGrid` on `srx-web` (`<= 2.0 MiB` gzip cap per [design/renderer.md](../design/renderer.md)); pure `extern "C"` shims on `srx-mobile`.
 * **Excluded Track B adapter:** `srx-sbc` (`SRX_GUI_BACKEND=gpui|srx-sbc`) reuses `srx-kit` `StranglerSeam` for `512 MiB` SBC and `RP2350` targets outside the `44`-crate Track A freeze under [ADR-0009](../adr/0009-shulini.md) (`G14` stop-loss trigger).
 * **Out-of-scope / owned elsewhere:** Font/SPDX policy lives in `P-01`; global RSS targets live in `P-07`; WCAG/`cvd_safe`/`AccessKit` ergonomics live in `P-14`.
@@ -34,7 +34,8 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 | :--- | :--- | :--- |
 | SPDX and `unknown-git` allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
 | `srx-editor` buffer, diff, and `TokenStore` tests | Live | `crates/srx-editor/` unit tests |
-| Headless `StranglerSeam`, SHM, and 7-theme swatches | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/drive.rs` (`ci.yml`) |
+| Headless `StranglerSeam`, SHM, `VER-SURF-30/33/34`, and 22-theme swatches | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/drive.rs` (`ci.yml`) |
+| `srx-web` origin-isolated loopback workspace (`VER-SURF-67`) | Live | `crates/srx-web/tests/ver_surf_67.rs` |
 | Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Deferred (`DEF-005`) | `srx-drive` real-GPU host benchmarks |
 | `W5` single-bundle Web size and failover check | Planned (`v0.3.0`) | `crates/srx-xtask/src/package/web.rs` |
 

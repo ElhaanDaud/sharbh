@@ -39,7 +39,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | Zero `onig`, `openssl-sys`, and `native-tls` | Live | `deny.toml` and `cargo tree` `K-INV-15` wall (`ci.yml`) |
 | `srx-llm` `.no_auth()` and loopback SSRF policy | Live | `crates/srx-llm/` and `crates/srx-sandbox/tests/sandbox.rs` |
 | `srx-onnx` integrity guard and offline fallback | Live | `crates/srx-onnx/tests/onnx.rs` and `K-INV-15` wall (`ci.yml`) |
-| `V-LLM-12` Two-Tier Residency broker tests | Planned (`v0.2.0+`) | `srx-llm` `--features local-infer` + `ResourceLeaseBroker` |
+| `V-LLM-12` Two-Tier Residency and VRAM unload tests | Live | `crates/srx-llm/tests/llm.rs` (`v_llm_05_and_12_vram_unload_and_16gb_residency`) |
 | `DistillationRecord` scrub and `sigstore` eval gate | Planned (`v0.4.0`) | `srx-telemetry` + `srx-verify` (`design/sharbh.md`) |
 
 ## 4. Refused Anti-Patterns
