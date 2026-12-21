@@ -56,6 +56,10 @@ flowchart LR
 * **Tiered scan depth:** Runs `quick` (PR-diff scoped), `standard`, or `deep` multi-agent explorations controlled by `--scan-mode`.
 * **CI workflow integration:** Runs headless (`-n`) inside GitHub Actions or container runners, emitting `SARIF 2.1.0`, JSON, CSV, and Markdown reports.
 * **Optional cloud offload:** Connects the open-source CLI to `usestrix.com` for managed sandboxes, scheduling, and dashboards.
+* **Model env routing:** Configures `STRIX_LLM` (`provider/model-name`) and `LLM_API_KEY` across `OpenAI`, `Anthropic`, `Vertex/Gemini`, `Bedrock`, `Ollama`, and `vLLM`.
+* **Headless PR-diff mode:** Passes `-n` in CI pipelines to run non-interactively against scoped code changes.
+* **Report export suite:** Writes structured `SARIF 2.1.0`, `JSON`, `CSV`, and `Markdown` files for `srx-audit.db` ingestion.
+* **Native Rust PoC alternative:** Pairs `ast-grep-core` (`Tier 0`) and `cargo-fuzz`/`bolero` (`Tier 1`) without requiring Python or Docker inside `srxd`.
 
 ---
 
@@ -109,6 +113,63 @@ flowchart LR
 * **Dangerous dynamic execution:** Live exploit payloads need strict network and filesystem isolation to avoid touching host services.
 * **Open-core split:** Open-source core is `Apache-2.0`; managed `usestrix.com` cloud control plane is proprietary.
 * **Environment fidelity gaps:** Complex cloud IAM, hardware devices, or SaaS dependencies often fail to boot inside local Docker sandboxes.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` core (`v1.8.1`, `81,249` stars), PoC-gated dynamic pentesting cutting static SAST noise, Kali Docker sandbox (`nmap`, `sqlmap`, `nuclei`), and `SARIF 2.1.0` output. |
+| **Weaknesses** | Heavy Python + Docker/Kali footprint, dangerous dynamic exploit risk if misconfigured, `LiteLLM`-style `STRIX_LLM` boundary, and proprietary `usestrix.com` cloud split. |
+| **Opportunities** | Discover user-installed `strix` via `srx doctor` as optional out-of-process `Interop` inside Tier 1 microVM / Tier 2 `Landlock` `srx-sandbox`, ingesting `SARIF 2.1.0` into `srx-audit.db`. |
+| **Threats** | Passing `LLM_API_KEY` directly into untrusted exploit containers leaks secrets; misconfigured Docker networking exposes developer LAN services to active payloads. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Strix` (`v1.8.1`)** | `Apache-2.0` CLI + proprietary `usestrix.com` (`Undisclosed` price) | Dynamic PoC-gated pentesting across dirs, repos, URLs, and OpenAPI specs. | Heavy Python + Kali Docker images; `LiteLLM` coupling note. |
+| **`Sharbh` native lanes** | `MIT` (`$0` core software) | Deterministic `ast-grep-core` (`Tier 0`) + `cargo-fuzz`/`bolero` (`Tier 1`). | Focuses on workspace/Rust fuzzing rather than Kali network suites. |
+| **Pure-static SAST scanners** | Mixed OSS/commercial (`Undisclosed` parity) | Fast CI static checks with zero exploit execution. | Higher false-positive noise without runtime PoCs. |
+
+* **Operational TCO:** CLI core is free (`Apache-2.0`); managed `usestrix.com` pricing is `Undisclosed`. Exact Python + Docker overhead and PoC recall vs. `cargo-fuzz`/`bolero` remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **AppSec / Pentest Engineer Persona:** Runs `strix --target ./app --scan-mode quick -n` to confirm runtime PoCs before filing tickets.
+* **CI Security Maintainer:** Consumes `SARIF 2.1.0` outputs inside PR workflows while keeping target artifacts local via `Airgap-Local`.
+* **Rust Systems Developer:** Runs native `cargo-fuzz`/`bolero` crash reproducers inside `Tier 1` without Python/Docker overhead.
+* **Switching costs:** Low for `SARIF 2.1.0`, `JSON`, `CSV`, and `Markdown` consumers; moderate when unwinding `usestrix.com` dashboards or `STRIX_LLM` configs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Strix` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue target or proxy intercepts exploit validation traffic. | Run scans strictly inside Tier 1 microVM / Tier 2 `Landlock` `srx-sandbox`. |
+| **Tampering** | Dynamic `nmap`/`sqlmap`/`nuclei` payloads mutate shared host or LAN resources. | Enforce `Airgap-Local` egress or allowlisted loopback target only. |
+| **Repudiation** | Ephemeral PoC outputs lose link to commit and test provenance. | Ingest confirmed `SARIF 2.1.0` findings and patch proposals into `srx-audit.db`. |
+| **Information Disclosure** | Passing `LLM_API_KEY` into exploit containers exposes keys to hostile targets. | Never inject host credentials into untrusted exploit containers; proxy externally. |
+| **Denial of Service** | Runaway Kali Docker scans starve editors and live PTYs of CPU/RAM. | Bound sandbox CPU/RAM and lifetime centrally via `ResourceLeaseBroker`. |
+| **Elevation of Privilege** | Container escape or unsafe Docker socket mount compromises the host OS. | Isolate inside Tier 1 microVM or unprivileged `Landlock` namespace; never mount host sockets. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Active payload hits developer LAN** | High | Medium | Sandbox network deny log | Force `Airgap-Local` or allowlisted loopback target inside `srx-sandbox`. |
+| **`LLM_API_KEY` exposed inside target container** | High | Medium | Secret/env audit | Keep API keys outside exploit containers behind host egress proxy. |
+| **False-negative on IAM/hardware-dependent app** | Medium | High | Boot/environment error | Document container fidelity gaps; pair with staging/remote checks. |
+| **Runaway scan starves IDE memory** | Medium | Medium | `ResourceLeaseBroker` alert | Enforce CPU, RAM, and wall-clock lease caps per scan. |
+| **Disqualified `LiteLLM` coupling leaks into core** | High | Low | Dependency / import audit | Keep `strix` strictly optional out-of-process `Interop`; use pure-Rust `srx-llm`. |
 
 ---
 

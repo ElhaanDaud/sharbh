@@ -18,14 +18,14 @@ Daytona launched as an open-source self-hosted development environment manager b
 
 * **June 2026 closed-source pivot:** Froze and archived `daytonaio/daytona` (`v0.190.0`, pushed `2026-07-24`) while moving active server development to a private proprietary repository.
 * **Stated pivot rationale:** Cited AI-assisted vulnerability scanning risks against public open-source isolation code as the driver for closing the server runtime.
-* **Daytona 2.0 microVM shift:** Transitioned managed sandboxes from legacy container-centric workspaces toward `Firecracker`/gVisor-backed microVM isolation.
-* **Permissive client SDKs:** Continues distributing `Apache-2.0` client SDKs (Python, TypeScript, Go) targeting the proprietary remote control plane.
-* **Breaking `0.x` to `2.0` SDK migration:** Teams pinned to legacy open-source `0.x` SDK APIs had to rewrite callers or freeze self-hosted branches when moving to Daytona 2.0.
-* **Elastic agent sandboxes:** Provisioned ephemeral remote execution environments with snapshot/restore, file APIs, and command streaming for untrusted LLM code.
-* **Legacy Codespaces-style workspace model:** Original `v0.x` CLI managed Docker/devcontainer workspaces across SSH targets and cloud providers.
+* **Daytona 2.0 microVM shift:** Transitioned managed sandboxes from legacy container-centric workspaces toward `Firecracker`/`gVisor`-backed microVM isolation.
+* **Permissive client SDKs:** Continues distributing `Apache-2.0` client SDKs (`Python`, `TypeScript`, `Go`) targeting the proprietary remote control plane.
+* **Breaking `0.x` to `2.0` SDK migration:** Teams pinned to legacy open-source `0.x` SDK APIs had to rewrite callers or freeze self-hosted branches when moving to `Daytona 2.0`.
+* **Elastic agent sandboxes:** Provisioned ephemeral remote execution environments with snapshot/restore, file APIs, and command streaming for untrusted `LLM` code.
+* **Legacy Codespaces-style workspace model:** Original `v0.x` CLI managed `Docker`/`devcontainer` workspaces across `SSH` targets and cloud providers.
 * **Control-plane separation:** Separates developer-facing SDK APIs from closed-source hypervisor scheduling, billing, and multi-tenant networking.
 * **Managed enterprise SaaS:** Targets teams offloading microVM patching, image caching, and egress enforcement to a commercial vendor.
-* **Local self-hosting deprecation:** Dropped parity guarantees for local-first macOS and Linux self-hosted server deployments after archival.
+* **Local self-hosting deprecation:** Dropped parity guarantees for local-first `macOS` and `Linux` self-hosted server deployments after archival.
 
 ---
 
@@ -104,6 +104,63 @@ flowchart LR
 * **Breaking SDK transition:** Migration from `0.x` self-hosted workflows to Daytona 2.0 broke automation scripts and removed offline self-host parity.
 * **Zero auditability on v2 hypervisor layer:** Enterprise security teams cannot inspect Daytona 2.0's closed server source or scheduling isolation internals.
 * **Cloud egress dependency:** Running tests inside Daytona 2.0 requires streaming code and build artifacts to a third-party SaaS platform.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Permissive `Apache-2.0` Python/TS/Go client SDKs, `Firecracker`/gVisor microVM shift in Daytona 2.0, snapshot/restore APIs, and `71,096` historical stars (`v0.190.0`). |
+| **Weaknesses** | June 2026 closed-source pivot archived `daytonaio/daytona` (`pushed 2026-07-24`), dropped self-hosted parity, broke `0.x` to `2.0` SDK callers, and offers zero server auditability. |
+| **Opportunities** | Treat Daytona strictly as an opt-in remote `SandboxProvider` (`Interop`) while defaulting local isolation to open `landlock`, `seccompiler`, `Firecracker`, and `apple/containerization`. |
+| **Threats** | Operators running archived `v0.190.0` receive `0` security patches; proprietary v2 control planes expose governance and cloud-egress lock-in risks. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Daytona 2.0` (SaaS)** | Proprietary server + `Apache-2.0` SDKs (pricing `Undisclosed` in dossier) | Teams paying for managed remote `Firecracker`/gVisor microVMs. | Closed control plane and mandatory cloud egress. |
+| **`daytonaio/daytona` (`v0.190.0`)** | `Apache-2.0` (archived `2026-07-24`) | Historical self-hosted Docker/devcontainer CLI. | Frozen (`0` security patches); unsuitable for production. |
+| **`Sharbh` local sandboxes** | `MIT` + open OS primitives (`$0` software) | `landlock`, `seccompiler`, `Firecracker`, `apple/containerization` offline. | Local hardware cost instead of recurring SaaS rent. |
+
+* **Operational TCO:** SDKs are free (`Apache-2.0`); Daytona 2.0 SaaS pricing and reproducible cold-start/RSS benchmarks remain `Undisclosed` or `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Cloud Sandbox Operator Persona:** Allocates ephemeral remote `Firecracker`/gVisor microVMs via `DAYTONA_API_KEY` and Python/TS/Go SDKs.
+* **Legacy Self-Hosted Team:** Migrates off archived `v0.190.0` servers to maintained open `landlock`/`seccompiler`/`Firecracker` isolation before unpatched CVEs accumulate.
+* **Sharbh User with Existing Account:** Selects Daytona optionally through `SandboxProvider` without rewriting `srx-kernel.db` Task DAGs.
+* **Switching costs:** Low inside Sharbh because `SandboxProvider` abstracts local and remote backends; high for legacy `0.x` self-host callers rewriting to `2.0` APIs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Daytona` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Stolen `DAYTONA_API_KEY` or forged `DAYTONA_API_URL` targets rogue cloud hosts. | Seal keys in host secret proxies and verify target URLs explicitly. |
+| **Tampering** | Archived `v0.190.0` server lacks patches for isolation or daemon exploits. | Block legacy archived self-host binaries; default to maintained open primitives. |
+| **Repudiation** | Closed Daytona 2.0 scheduler hides internal isolation decisions from auditors. | Record task execution and sandbox metadata locally inside `srx-audit.db`. |
+| **Information Disclosure** | Remote microVMs stream private code and build artifacts to third-party SaaS. | Keep default runs local-first (`Airgap-Local`); make remote `Interop` strictly opt-in. |
+| **Denial of Service** | Vendor pricing/pivot changes or SaaS outage halts dependent CI runners. | Maintain full local `Firecracker` / `landlock` / `apple/containerization` fallback. |
+| **Elevation of Privilege** | Unpatched escape in frozen `v0.190.0` Docker daemon compromises host machines. | Refuse archived server binaries in production; isolate locally with open microVMs. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unpatched exploit in archived `v0.190.0` server** | High | High | Archival / dependency check | Never deploy frozen `v0.190.0`; use maintained local open primitives. |
+| **Breaking `0.x` to `2.0` SDK rewrite** | Medium | High | API version mismatch | Isolate callers behind Sharbh's `SandboxProvider` trait. |
+| **Governance rug-pull / vendor lock-in** | High | Medium | License change watch | Keep core ADE tied strictly to open OS primitives and `MIT` crates. |
+| **Cloud egress conflict with private repo policy** | High | Medium | `Airgap-Local` policy check | Disable remote `SandboxProvider` unless explicitly opted in. |
+| **Zero auditability on closed v2 hypervisor** | Medium | High | Security review finding | Offer auditable local `Firecracker` / `landlock` defaults. |
 
 ---
 

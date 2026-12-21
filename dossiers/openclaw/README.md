@@ -38,6 +38,12 @@
 * **Chat-channel WebSocket gateway:** Bridges Slack, Discord, Telegram, and WhatsApp into MCP servers, skill playbooks, and coding-agent backends on port `18789`.
 * **Local vs. remote gateway modes:** `mode = "local"` binds strictly to `127.0.0.1`; `mode = "remote"` enforces token auth across Tailscale or Teleport links.
 * **Multi-surface dashboard and tray:** Combines Vite/Solid Control Web UI, native `ClawX` desktop tray, and iOS/Android companion apps.
+* **Strict Zod JSON5 config:** Reads `~/.openclaw/openclaw.json` and stops startup immediately if unknown or misspelled keys appear.
+* **Automation CLI flags:** Supports `--json` parseable output, `--profile <name>` state isolation, and `--dry-run` simulation.
+* **Live config patching:** Runs `openclaw config set` and `patch` to update running gateways per `gateway.reload.mode`.
+* **Channel CLI lifecycle:** Manages `Telegram`, `WhatsApp`, `Discord`, and `Slack` via `openclaw channels add` and `status --probe`.
+* **Isolated workspace root:** Stores agent files under `agents.defaults.workspace` (`~/.openclaw/workspace`).
+* **Untrusted `Interop` boundary:** Sharbh tags inbound chat messages via `TrustRank × ActionRisk` and badges outbound posts `Non-Reversible`.
 
 ```mermaid
 flowchart LR
@@ -96,6 +102,63 @@ flowchart LR
 
 * **Expanded prompt-injection and network attack surface:** Exposing coding agents directly to external messaging webhooks, group chats, and untrusted user input invites privilege escalation if coupled closely to the local host kernel.
 * **Node.js runtime and non-reversible side effects:** External chat messages sent by an agent cannot be rolled back by Git or SQLite checkpoints; adds a Node.js service process outside core coding workflows.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` (`v2026.12.16`, `396,484` stars), strict Zod-validated JSON5 config, multi-channel WebSocket gateway (`Slack`, `Discord`, `Telegram`, `WhatsApp`), `ClawX` tray, and mobile apps. |
+| **Weaknesses** | Large prompt-injection surface from external group chats/webhooks, `Non-Reversible` outbound messages, and extra Node.js runtime outside local coding loops. |
+| **Opportunities** | Connect strictly as an optional out-of-process `Interop` trigger behind `TrustRank × ActionRisk` and `HolisticCheckpoint` warnings while using `iroh` QUIC P2P + MLS natively for mobile approvals. |
+| **Threats** | Coupling group-chat webhooks directly into local kernels risks remote privilege escalation and unrecoverable outbound spam. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`OpenClaw` (`v2026.12.16`)** | `MIT` (`$0` OSS Node.js gateway) | Multi-channel chat gateway (`Slack`, `Discord`, `Telegram`, `WhatsApp`) on port `18789`. | External JS runtime and high chat prompt-injection risk. |
+| **`Sharbh srx-collab` (`iroh` + MLS)** | `MIT` (`$0` core software) | Direct E2E encrypted human-to-ADE mobile approvals with zero third-party chat servers. | Native Sharbh peer transport rather than public chat bots. |
+| **Custom Webhook Bots** | Varies (`Undisclosed` build cost) | Minimal single-channel integrations. | Lack strict Zod config validation and `ClawX` / web dashboards. |
+
+* **Operational TCO:** Software is free (`MIT`); hosting depends on `Tailscale`/`Teleport` or local machines. Node.js gateway + Vite/Solid UI idle RSS vs. `<50 MB` `srxd` remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Remote Team Operator Persona:** Dispatches tasks and checks alerts from `Slack`, `Discord`, `Telegram`, or `WhatsApp` via `openclaw channels add`.
+* **Mobile Companion User:** Steers active gateway sessions from `iOS`/`Android` apps or `ClawX` desktop tray over `Tailscale`/`Teleport`.
+* **Security Architect:** Keeps `OpenClaw` strictly outside `srxd` and routes direct human approvals over `iroh` QUIC P2P + MLS.
+* **Switching costs:** Low for optional webhook triggers; moderate when retiring channel playbooks in favor of direct `srx-collab` mobile approvals.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `OpenClaw` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged chat message or stolen `remote` mode token triggers gateway jobs. | Keep `OpenClaw` out-of-process and enforce `iroh` QUIC + MLS auth natively. |
+| **Tampering** | Indirect prompt injection inside group chats alters privileged agent prompts. | Tag inbound payloads `min(source_ranks)` with `TrustRank × ActionRisk` non-amplification. |
+| **Repudiation** | Rapid chat-driven mutations lose clear local approval attribution. | Require explicit human gate approvals recorded inside `srx-audit.db`. |
+| **Information Disclosure** | Agent leaks local repo secrets back into shared team chat channels. | Run zero-secret worker sandboxes and redact all outbound payloads. |
+| **Denial of Service** | Flood of external group-chat mentions saturates Node.js gateway queues. | Rate-limit external `Interop` triggers independently from `srxd`. |
+| **Elevation of Privilege** | Untrusted chat sender invokes mutating or `Tier 3` host tools. | Block mutating actions from untrusted chat ranks without human/`Cedar` gating. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Prompt injection from external group chat** | High | High | `TrustRank` policy deny log | Enforce explicit human gate before privileged prompt entry. |
+| **Unwanted `Non-Reversible` outbound message** | High | Medium | Action-badge prompt | Badge outbound messages `Non-Reversible` before `HolisticCheckpoint` restore. |
+| **Misconfigured Zod key halts gateway boot** | Low | Medium | `openclaw config validate` | Validate configs cleanly before launching optional `Interop`. |
+| **Unauthenticated remote port `18789` exposure** | High | Low | Network / bind audit | Enforce `mode = "local"` (`127.0.0.1`) or authenticated `Tailscale`/`Teleport`. |
+| **Node.js gateway adds idle RAM overhead** | Low | Medium | OS RSS check | Keep `OpenClaw` optional and off by default outside `srxd`. |
 
 ---
 

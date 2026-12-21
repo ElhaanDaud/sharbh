@@ -24338,7 +24338,7 @@ items:
     title: Permissive MIT license and clean hybrid DOM-index + screenshot representation cutting c...
     summary: Permissive MIT license and clean hybrid DOM-index + screenshot representation cutting coordinate errors.
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L110
+    origin_ref: dossiers/browser-use/README.md#L174
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -24358,7 +24358,7 @@ items:
     title: "Rapid open-source velocity (123,942 stars) with flexible local/CDP attachment."
     summary: "Rapid open-source velocity (123,942 stars) with flexible local/CDP attachment."
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L111
+    origin_ref: dossiers/browser-use/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -24369,6 +24369,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: af4ddcb89ce86fef
+  - id: FEAT-BROWSER-USE-012
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Cloud auth controls
+    summary: Reads BROWSER_USE_API_KEY for optional Browser Use Cloud and bu-4.0 gateway sessions (denied under AirgapLocal).
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1b878bbfeb77079e
+  - id: FEAT-BROWSER-USE-013
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Profile persistence
+    summary: "Configures BrowserProfile, profile, and cloud_profile_id for reusable state; Sharbh forces disposable profiles (FF-QA-001)."
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 464659d2055deb65
+  - id: FEAT-BROWSER-USE-014
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Headless execution flag
+    summary: Defaults to headless=True (--headless) and isolated user_data_dir directories for CI QA.
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cc8f0d1b48a507ae
+  - id: FEAT-BROWSER-USE-015
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: CDP URL attachment
+    summary: "Connects via cdp_url (--remote-debugging-port=9222), avoiding personal authenticated browser profiles."
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b07beceabd52e1a8
+  - id: FEAT-BROWSER-USE-016
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-provider vision hooks
+    summary: "Swaps across OpenAI, Anthropic, Google, and local OpenAI-compatible vision endpoints."
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 569cc9ee7fe8d02d
+  - id: FEAT-BROWSER-USE-017
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Human anti-bot boundary
+    summary: Never invokes stealth or CAPTCHA bypass features; pauses gated pages for direct human interaction.
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5530a85ebcb4e35b
+  - id: FEAT-BROWSER-USE-018
+    kind: feature
+    source_slug: browser-use
+    source_name: Browser-Use (browser-use/browser-use)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Untrusted web taint
+    summary: Marks DOM and screenshot text UntrustedExternal before srx-verify and AgentPolicyGate evaluation.
+    origin: dossier
+    origin_ref: dossiers/browser-use/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fd4e98603c64954f
   - id: FEAT-BUBBLEWRAP-001
     kind: feature
     source_slug: bubblewrap
@@ -45978,7 +46118,7 @@ items:
     title: Offers permissive Apache-2.0 client SDKs for teams already paying for managed remote Fi...
     summary: Offers permissive Apache-2.0 client SDKs for teams already paying for managed remote Firecracker/gVisor microVMs.
     origin: dossier
-    origin_ref: dossiers/daytona/README.md#L114
+    origin_ref: dossiers/daytona/README.md#L171
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: deferred
@@ -102918,7 +103058,7 @@ items:
     title: Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed ...
     summary: Bridges popular team chat platforms cleanly to MCP/skill endpoints via an MIT-licensed WebSocket gateway.
     origin: dossier
-    origin_ref: dossiers/openclaw/README.md#L105
+    origin_ref: dossiers/openclaw/README.md#L168
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: deferred
@@ -103089,6 +103229,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1d77fc9afdc04699
+  - id: FEAT-OPENCLAW-015
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Strict Zod JSON5 config
+    summary: Reads ~/.openclaw/openclaw.json and stops startup immediately if unknown or misspelled keys appear.
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L41
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dbbf366fb425a561
+  - id: FEAT-OPENCLAW-016
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Automation CLI flags
+    summary: "Supports --json parseable output, --profile <name> state isolation, and --dry-run simulation."
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L42
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e011e999b16b7b72
+  - id: FEAT-OPENCLAW-017
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Live config patching
+    summary: Runs openclaw config set and patch to update running gateways per gateway.reload.mode.
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L43
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1a078f704e1df3ea
+  - id: FEAT-OPENCLAW-018
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Channel CLI lifecycle
+    summary: "Manages Telegram, WhatsApp, Discord, and Slack via openclaw channels add and status --probe."
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L44
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d02bfe5b439b5e9
+  - id: FEAT-OPENCLAW-019
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Isolated workspace root
+    summary: Stores agent files under agents.defaults.workspace (~/.openclaw/workspace).
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L45
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 669f1796bc1d8a56
+  - id: FEAT-OPENCLAW-020
+    kind: feature
+    source_slug: openclaw
+    source_name: OpenClaw (openclaw/openclaw)
+    verdict: Interop
+    domain: Multi-Agent Orchestration
+    title: Untrusted Interop boundary
+    summary: Sharbh tags inbound chat messages via TrustRank × ActionRisk and badges outbound posts Non-Reversible.
+    origin: dossier
+    origin_ref: dossiers/openclaw/README.md#L46
+    sharbh_owner: srx-collab
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a844aa0a1632af7
   - id: FEAT-OPENCODE-001
     kind: feature
     source_slug: opencode
@@ -134958,7 +135218,7 @@ items:
     title: Enforces a clear empirical gate
     summary: findings carry concrete PoC reproduction steps rather than speculative LLM claims.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L118
+    origin_ref: dossiers/strix/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -135178,7 +135438,7 @@ items:
     title: Open-source Apache-2.0 core emits machine-readable SARIF 2.1.0 results runnable outside...
     summary: Open-source Apache-2.0 core emits machine-readable SARIF 2.1.0 results runnable outside proprietary SaaS platforms.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L119
+    origin_ref: dossiers/strix/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -135189,6 +135449,86 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b4cda3c50635ade0
+  - id: FEAT-STRIX-016
+    kind: feature
+    source_slug: strix
+    source_name: Strix
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Model env routing
+    summary: "Configures STRIX_LLM (provider/model-name) and LLM_API_KEY across OpenAI, Anthropic, Vertex/Gemini, Bedrock, Ollama, and vLLM."
+    origin: dossier
+    origin_ref: dossiers/strix/README.md#L59
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: efd23ed3c4a48eb3
+  - id: FEAT-STRIX-017
+    kind: feature
+    source_slug: strix
+    source_name: Strix
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Headless PR-diff mode
+    summary: Passes -n in CI pipelines to run non-interactively against scoped code changes.
+    origin: dossier
+    origin_ref: dossiers/strix/README.md#L60
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ccd89354fe764cae
+  - id: FEAT-STRIX-018
+    kind: feature
+    source_slug: strix
+    source_name: Strix
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Report export suite
+    summary: "Writes structured SARIF 2.1.0, JSON, CSV, and Markdown files for srx-audit.db ingestion."
+    origin: dossier
+    origin_ref: dossiers/strix/README.md#L61
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8bf23b174dd22047
+  - id: FEAT-STRIX-019
+    kind: feature
+    source_slug: strix
+    source_name: Strix
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Native Rust PoC alternative
+    summary: Pairs ast-grep-core (Tier 0) and cargo-fuzz/bolero (Tier 1) without requiring Python or Docker inside srxd.
+    origin: dossier
+    origin_ref: dossiers/strix/README.md#L62
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4d9fc2cf5f3007a5
   - id: FEAT-STROBE-001
     kind: feature
     source_slug: strobe
@@ -170298,7 +170638,7 @@ items:
     title: Python runtime dependency
     summary: "Cannot embed natively inside Sharbh's single-binary MIT Rust daemon."
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L100
+    origin_ref: dossiers/browser-use/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -170318,7 +170658,7 @@ items:
     title: Non-deterministic agent loop
     summary: Slower and less repeatable than deterministic Playwright E2E specs for CI regression gates.
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L101
+    origin_ref: dossiers/browser-use/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -170338,7 +170678,7 @@ items:
     title: Missing IDE/VCS integration
     summary: No native ChangeId provenance or Refinery merge-queue coupling.
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L102
+    origin_ref: dossiers/browser-use/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -170358,7 +170698,7 @@ items:
     title: "Never bundle Python or Chromium inside Sharbh's core MIT daemon binary."
     summary: "Never bundle Python or Chromium inside Sharbh's core MIT daemon binary."
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L121
+    origin_ref: dossiers/browser-use/README.md#L185
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -170378,7 +170718,7 @@ items:
     title: Never attach autonomous agents to personal authenticated browser profiles by default.
     summary: Never attach autonomous agents to personal authenticated browser profiles by default.
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L122
+    origin_ref: dossiers/browser-use/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -170398,7 +170738,7 @@ items:
     title: Never bypass CAPTCHAs or bot checks automatically.
     summary: Never bypass CAPTCHAs or bot checks automatically.
     origin: dossier
-    origin_ref: dossiers/browser-use/README.md#L123
+    origin_ref: dossiers/browser-use/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/verify.md
     status: approved
@@ -186278,7 +186618,7 @@ items:
     title: "Embedding archived, unpatched server binaries (daytonaio/daytona)."
     summary: "Embedding archived, unpatched server binaries (daytonaio/daytona)."
     origin: dossier
-    origin_ref: dossiers/daytona/README.md#L124
+    origin_ref: dossiers/daytona/README.md#L181
     sharbh_owner: srx-kernel
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -186298,7 +186638,7 @@ items:
     title: Coupling default local developer isolation to a closed-source SaaS control plane.
     summary: Coupling default local developer isolation to a closed-source SaaS control plane.
     origin: dossier
-    origin_ref: dossiers/daytona/README.md#L125
+    origin_ref: dossiers/daytona/README.md#L182
     sharbh_owner: srx-kernel
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -226158,7 +226498,7 @@ items:
     title: Coupling external messaging webhooks directly into the trusted local orchestration kernel.
     summary: Coupling external messaging webhooks directly into the trusted local orchestration kernel.
     origin: dossier
-    origin_ref: dossiers/openclaw/README.md#L113
+    origin_ref: dossiers/openclaw/README.md#L176
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: approved
@@ -226178,7 +226518,7 @@ items:
     title: Allowing unverified chat messages to trigger mutating or Tier 3 agent actions without e...
     summary: Allowing unverified chat messages to trigger mutating or Tier 3 agent actions without explicit human/Cedar gating.
     origin: dossier
-    origin_ref: dossiers/openclaw/README.md#L114
+    origin_ref: dossiers/openclaw/README.md#L177
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: approved
@@ -226238,7 +226578,7 @@ items:
     title: Expanded prompt-injection and network attack surface
     summary: "Exposing coding agents directly to external messaging webhooks, group chats, and untrusted user input invites privilege escalation if coupled closely to the local host kernel."
     origin: dossier
-    origin_ref: dossiers/openclaw/README.md#L97
+    origin_ref: dossiers/openclaw/README.md#L103
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: pending-approval
@@ -226258,7 +226598,7 @@ items:
     title: Node.js runtime and non-reversible side effects
     summary: External chat messages sent by an agent cannot be rolled back by Git or SQLite checkpoints; adds a Node.js service process outside core coding workflows.
     origin: dossier
-    origin_ref: dossiers/openclaw/README.md#L98
+    origin_ref: dossiers/openclaw/README.md#L104
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: pending-approval
@@ -248518,7 +248858,7 @@ items:
     title: Python + Docker runtime footprint
     summary: "Requires external Python tooling, container daemons, and large Kali images — unfit for <50 MB idle srxd."
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L108
+    origin_ref: dossiers/strix/README.md#L112
     sharbh_owner: srxd
     sharbh_spec: ""
     status: approved
@@ -248538,7 +248878,7 @@ items:
     title: Dangerous dynamic execution
     summary: Live exploit payloads need strict network and filesystem isolation to avoid touching host services.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L109
+    origin_ref: dossiers/strix/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -248558,7 +248898,7 @@ items:
     title: Open-core split
     summary: Open-source core is Apache-2.0; managed usestrix.com cloud control plane is proprietary.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L110
+    origin_ref: dossiers/strix/README.md#L114
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -248578,7 +248918,7 @@ items:
     title: Environment fidelity gaps
     summary: "Complex cloud IAM, hardware devices, or SaaS dependencies often fail to boot inside local Docker sandboxes."
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L111
+    origin_ref: dossiers/strix/README.md#L115
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -248658,7 +248998,7 @@ items:
     title: No dynamic exploit scripts executed directly on the host OS or with inherited host cred...
     summary: No dynamic exploit scripts executed directly on the host OS or with inherited host credentials/sockets.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L127
+    origin_ref: dossiers/strix/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -248678,7 +249018,7 @@ items:
     title: No dependence on usestrix.com or managed cloud SaaS for solo local verification.
     summary: No dependence on usestrix.com or managed cloud SaaS for solo local verification.
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L128
+    origin_ref: dossiers/strix/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -248698,7 +249038,7 @@ items:
     title: "No Python + Docker orchestration required in Sharbh's core ADE runtime."
     summary: "No Python + Docker orchestration required in Sharbh's core ADE runtime."
     origin: dossier
-    origin_ref: dossiers/strix/README.md#L129
+    origin_ref: dossiers/strix/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval

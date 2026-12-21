@@ -39,6 +39,13 @@
 * **Autonomous goal-to-action browser loop:** Accepts open-ended natural-language goals, reads current DOM/screenshot state, plans clicks/typing/tab switches, and self-corrects across multi-page journeys.
 * **Hybrid DOM-badge + screenshot representation:** Cuts pixel hallucination by pairing structured element IDs with visual screenshots only when needed.
 * **Session reuse over CDP:** Attaches cleanly to local Chromium instances or remote CDP endpoints via Playwright.
+* **Cloud auth controls:** Reads `BROWSER_USE_API_KEY` for optional `Browser Use Cloud` and `bu-4.0` gateway sessions (denied under `AirgapLocal`).
+* **Profile persistence:** Configures `BrowserProfile`, `profile`, and `cloud_profile_id` for reusable state; Sharbh forces disposable profiles (`FF-QA-001`).
+* **Headless execution flag:** Defaults to `headless=True` (`--headless`) and isolated `user_data_dir` directories for CI QA.
+* **CDP URL attachment:** Connects via `cdp_url` (`--remote-debugging-port=9222`), avoiding personal authenticated browser profiles.
+* **Multi-provider vision hooks:** Swaps across `OpenAI`, `Anthropic`, `Google`, and local OpenAI-compatible vision endpoints.
+* **Human anti-bot boundary:** Never invokes stealth or CAPTCHA bypass features; pauses gated pages for direct human interaction.
+* **Untrusted web taint:** Marks `DOM` and screenshot text `UntrustedExternal` before `srx-verify` and `AgentPolicyGate` evaluation.
 
 ```mermaid
 flowchart LR
@@ -100,6 +107,63 @@ flowchart LR
 * **Python runtime dependency:** Cannot embed natively inside Sharbh's single-binary `MIT` Rust daemon.
 * **Non-deterministic agent loop:** Slower and less repeatable than deterministic Playwright E2E specs for CI regression gates.
 * **Missing IDE/VCS integration:** No native `ChangeId` provenance or Refinery merge-queue coupling.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `MIT` core (`1.0.12`, `123,942` stars), indexed DOM overlay badges + optional screenshots, multi-provider vision hooks, and Playwright/CDP attachment. |
+| **Weaknesses** | Heavy Python + Playwright + Chromium footprint outside `<50 MB` Rust `srxd`, non-deterministic loops vs. Playwright E2E, and commercial `Browser Use Cloud` split. |
+| **Opportunities** | Invoke user-installed `browser-use` strictly out-of-process in disposable sandbox profiles (`FF-QA-001`) while prioritizing deterministic Playwright/CDP assertions in `srx-verify`. |
+| **Threats** | Indirect prompt injection from untrusted DOM text risks cookie theft; attaching personal authenticated browser profiles exposes SSO/banking sessions. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`browser-use` (`1.0.12`)** | `MIT` core + commercial Cloud SaaS (`Undisclosed` price in dossier) | Exploratory multi-step autonomous browser QA with vision models. | Non-deterministic loops and heavy Python/Chromium RAM. |
+| **`Playwright` / `CDP` (direct)** | Permissive OSS (`$0` software) | Repeatable CI regression gates and traces inside `srx-verify`. | Requires deterministic specs rather than free-form prompts. |
+| **Cloud Stealth Browsers** | Proprietary SaaS (`Undisclosed` price) | Hosted parallel replay sessions. | Denied under `AirgapLocal`; anti-bot bypass excluded by policy. |
+
+* **Operational TCO:** Core library is free (`MIT`); cloud pricing and peak Python/Playwright/Chromium RSS remain `Undisclosed` or `Unmeasured` inside Sharbh CI.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **QA Automation Engineer Persona:** Uses indexed DOM badges and screenshots for exploratory web verification over `--headless` disposable profiles.
+* **CI Maintainer:** Prefers deterministic Playwright/CDP assertions and `chrome-devtools-mcp` traces for repeatable merge gates.
+* **Security-Conscious Developer:** Runs `browser-use` only as out-of-process `Interop` inside `srx-sandbox` with `UntrustedExternal` taint tags.
+* **Switching costs:** Low for Playwright/CDP targets; moderate when converting exploratory agent goals into deterministic regression suites.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `browser-use` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Phishing page mimics trusted login portal inside automated session. | Pause on login or CAPTCHA walls for direct human review (`ADR-0008`). |
+| **Tampering** | Hidden DOM text injects prompts steering clicks or form submissions. | Tag all page text `UntrustedExternal` and gate actions via `AgentPolicyGate`. |
+| **Repudiation** | Non-deterministic agent runs complicate reproducible bug evidence. | Prioritize deterministic Playwright/CDP traces inside `srx-verify`. |
+| **Information Disclosure** | Attaching personal `cdp_url` profiles exposes cookies and enterprise SSO tokens. | Enforce disposable ephemeral `user_data_dir` profiles with zero credential mounts (`FF-QA-001`). |
+| **Denial of Service** | Heavy Chromium + Python processes exhaust laptop RAM or stall in retry loops. | Isolate out-of-process with timeouts outside `<50 MB` `srxd` (`ADR-0001`). |
+| **Elevation of Privilege** | Compromised web payload attempts local escape via unisolated browser hooks. | Run strictly inside `srx-sandbox` and `Cedar` policies (`ADR-0006`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Prompt injection via untrusted DOM content** | High | High | `UntrustedExternal` policy check | Deny credential mounts and gate actions through `AgentPolicyGate`. |
+| **Personal session cookie exposure via `cdp_url`** | High | Medium | Profile-path policy check | Mandate disposable `--headless` ephemeral directories (`FF-QA-001`). |
+| **Flaky non-deterministic CI test run** | Medium | High | Repeat-run variance | Prefer deterministic Playwright/CDP specs for CI merge gates. |
+| **CAPTCHA / bot-check block on target site** | Low | Medium | Page challenge detection | Pause cleanly for human interaction; never invoke bypass tools. |
+| **Python / Chromium RAM spike on local host** | Medium | Medium | OS RSS monitor | Keep outside core `srxd` and bound lifetime under `srx-sandbox`. |
 
 ---
 
