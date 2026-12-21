@@ -90,12 +90,12 @@ Clone the repository and use the live research catalog, normative specs, documen
 | :--- | :--- |
 | [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
 | [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
-| [540-Tool ADE Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
+| [548-Tool ADE Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
 | [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
-| [187 Verified Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
+| [188 Verified Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
 | [10 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
 | [15 Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
-| [12 Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers (`ADR-0001`–`ADR-0012`). |
+| [13 Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers (`ADR-0001`–`ADR-0013`). |
 
 ```bash
 git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
@@ -223,7 +223,7 @@ Full budget details live in [design/architecture.md](./design/architecture.md).
 </details>
 
 <details>
-<summary><strong>Accepted Architecture Decisions (12 ADRs)</strong></summary>
+<summary><strong>Accepted Architecture Decisions (13 ADRs)</strong></summary>
 
 Each external library sits behind a first-party Sharbh trait in [adr/README.md](./adr/README.md):
 
@@ -241,6 +241,7 @@ Each external library sits behind a first-party Sharbh trait in [adr/README.md](
 | [ADR-0010](./adr/0010-pqc.md) | `ring` + `libcrux-ml-kem` + `srx-pqc-sys` | Hybrid PQC TLS 1.3 (`X25519MLKEM768`) and external `-fno-lto` archive. |
 | [ADR-0011](./adr/0011-inference.md) | Local-first hybrid LLM routing | `srxd`-owned leases, Phase 1 `Interop`, gated Phase 2 `srx-llm-local`. |
 | [ADR-0012](./adr/0012-font.md) | Zero-dependency `srx-font` (`MIT`) | Clean-room `Normal`, `Mono`, and `Symbols` Nerd Font TTFs and patcher. |
+| [ADR-0013](./adr/0013-arcade.md) | Zero-dependency WebGL2 `srx-arcade` (`MIT`) | Procedural 3D developer arcade (`srx-arcade`, `srx-arcade-sys`) behind a route-scoped CSP airlock. |
 
 </details>
 
@@ -313,7 +314,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 | [specs/README.md](./specs/README.md) | Ten normative Rust crate specifications, workspace DAG, and config map. |
 | [design/architecture.md](./design/architecture.md) | Master system architecture, CUJs, alternatives, NFRs, and file-by-file plan. |
 | [features/matrix.md](./features/matrix.md) | Cross-ADE feature matrix, token-overhead matrix, and auth-rotation matrix. |
-| [adr/README.md](./adr/README.md) | Twelve accepted Architecture Decision Records and exit triggers. |
+| [adr/README.md](./adr/README.md) | Thirteen accepted Architecture Decision Records and exit triggers. |
 | [AGENTS.md](./AGENTS.md) | Clean-room rules, license allowlist, Mermaid standard, and ASD-STE100 rules. |
 
 <details>
