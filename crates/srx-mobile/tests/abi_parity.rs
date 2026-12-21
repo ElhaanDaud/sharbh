@@ -9,47 +9,66 @@ fn repo_root() -> PathBuf {
         .unwrap_or_else(|| panic!("cannot locate workspace root"))
 }
 
+const FROZEN_SYMBOLS: [&str; 8] = [
+    "srx_abi_version",
+    "srx_mobile_create",
+    "srx_mobile_destroy",
+    "srx_mobile_send_frame",
+    "srx_mobile_poll_event",
+    "srx_mobile_lifecycle",
+    "srx_mobile_last_error",
+    "srx_mobile_free_buf",
+];
+
 #[test]
-fn flutter_ffi_binds_all_eight_frozen_c_abi_symbols() {
+fn native_shells_bind_all_eight_frozen_c_abi_symbols() {
     let root = repo_root();
     let header_path = root.join("crates/srx-mobile/include/srx_mobile.h");
-    let dart_path = root.join("app/lib/ffi/mobile.dart");
+    let apple_header_path = root.join("app/apple/Sources/CSrxMobile/include/srx_mobile.h");
+    let swift_bridge_path = root.join("app/apple/Sources/SrxMobileKit/Bridge.swift");
+    let jni_c_path = root.join("app/android/app/src/main/cpp/srx_jni.c");
+    let kt_bridge_path =
+        root.join("app/android/app/src/main/kotlin/dev/sharbh/app/ffi/SrxMobileBridge.kt");
+
     let header =
         std::fs::read_to_string(&header_path).unwrap_or_else(|e| panic!("read header: {e}"));
-    let dart = std::fs::read_to_string(&dart_path).unwrap_or_else(|e| panic!("read dart: {e}"));
+    let apple_header = std::fs::read_to_string(&apple_header_path)
+        .unwrap_or_else(|e| panic!("read apple header: {e}"));
+    assert_eq!(
+        header, apple_header,
+        "app/apple/Sources/CSrxMobile/include/srx_mobile.h must match crates/srx-mobile/include/srx_mobile.h byte-for-byte"
+    );
 
-    const SYMBOLS: [&str; 8] = [
-        "srx_abi_version",
-        "srx_mobile_create",
-        "srx_mobile_destroy",
-        "srx_mobile_send_frame",
-        "srx_mobile_poll_event",
-        "srx_mobile_lifecycle",
-        "srx_mobile_last_error",
-        "srx_mobile_free_buf",
-    ];
-    for sym in SYMBOLS {
+    let swift_bridge = std::fs::read_to_string(&swift_bridge_path)
+        .unwrap_or_else(|e| panic!("read Bridge.swift: {e}"));
+    let jni_c =
+        std::fs::read_to_string(&jni_c_path).unwrap_or_else(|e| panic!("read srx_jni.c: {e}"));
+    let kt_bridge = std::fs::read_to_string(&kt_bridge_path)
+        .unwrap_or_else(|e| panic!("read SrxMobileBridge.kt: {e}"));
+
+    for sym in FROZEN_SYMBOLS {
         assert!(
             header.contains(sym),
             "symbol {sym} missing from srx_mobile.h"
         );
         assert!(
-            dart.contains(&format!("'{sym}'")),
-            "symbol {sym} missing from app/lib/ffi/mobile.dart"
+            swift_bridge.contains(sym),
+            "symbol {sym} missing from app/apple/Sources/SrxMobileKit/Bridge.swift"
+        );
+        assert!(
+            jni_c.contains(sym),
+            "symbol {sym} missing from app/android/app/src/main/cpp/srx_jni.c"
+        );
+        assert!(
+            kt_bridge.contains(sym),
+            "symbol {sym} missing from app/android/app/src/main/kotlin/dev/sharbh/app/ffi/SrxMobileBridge.kt"
         );
     }
 }
 
-#[test]
-fn flutter_gateway_routes_match_srx_relay_verbatim() {
-    let root = repo_root();
-    let dart_path = root.join("app/lib/net/gateway.dart");
-    let relay_path = root.join("crates/srx-relay/src/gateway.rs");
-    let dart = std::fs::read_to_string(&dart_path).unwrap_or_else(|e| panic!("read dart: {e}"));
-    let relay = std::fs::read_to_string(&relay_path).unwrap_or_else(|e| panic!("read relay: {e}"));
-
+fn extract_api_routes(source: &str) -> BTreeSet<String> {
     let mut routes = BTreeSet::new();
-    let mut rest = dart.as_str();
+    let mut rest = source;
     while let Some(pos) = rest.find("/api/v1/") {
         let slice = &rest[pos..];
         let end = slice
@@ -61,27 +80,52 @@ fn flutter_gateway_routes_match_srx_relay_verbatim() {
         }
         rest = &slice[end..];
     }
+    routes
+}
 
-    assert!(
-        routes.len() >= 20,
-        "expected >= 20 gateway routes, found {}",
-        routes.len()
-    );
-    for route in routes {
+#[test]
+fn native_gateway_routes_match_srx_relay_verbatim() {
+    let root = repo_root();
+    let swift_path = root.join("app/apple/Sources/SrxMobileKit/Gateway.swift");
+    let kt_path = root.join("app/android/app/src/main/kotlin/dev/sharbh/app/net/GatewayClient.kt");
+    let relay_path = root.join("crates/srx-relay/src/gateway.rs");
+
+    let swift =
+        std::fs::read_to_string(&swift_path).unwrap_or_else(|e| panic!("read Gateway.swift: {e}"));
+    let kt =
+        std::fs::read_to_string(&kt_path).unwrap_or_else(|e| panic!("read GatewayClient.kt: {e}"));
+    let relay = std::fs::read_to_string(&relay_path).unwrap_or_else(|e| panic!("read relay: {e}"));
+
+    for (label, src) in [
+        ("Gateway.swift", swift.as_str()),
+        ("GatewayClient.kt", kt.as_str()),
+    ] {
+        let routes = extract_api_routes(src);
         assert!(
-            relay.contains(&format!("\"{route}\"")),
-            "route {route} in app/lib/net/gateway.dart missing from crates/srx-relay/src/gateway.rs"
+            routes.len() >= 20,
+            "expected >= 20 gateway routes in {label}, found {}",
+            routes.len()
         );
+        for route in routes {
+            assert!(
+                relay.contains(&format!("\"{route}\"")),
+                "route {route} in {label} missing from crates/srx-relay/src/gateway.rs"
+            );
+        }
     }
 }
 
 #[test]
-fn flutter_themes_match_all_22_schema_v2_slugs() {
+fn native_themes_match_all_22_schema_v2_slugs() {
     let root = repo_root();
     let tokens_rs = std::fs::read_to_string(root.join("brand/generated/tokens.rs"))
         .unwrap_or_else(|e| panic!("read brand/generated/tokens.rs: {e}"));
-    let dart_tokens = std::fs::read_to_string(root.join("app/lib/theme/tokens.dart"))
-        .unwrap_or_else(|e| panic!("read app/lib/theme/tokens.dart: {e}"));
+    let swift_tokens = std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Themes.swift"))
+        .unwrap_or_else(|e| panic!("read Themes.swift: {e}"));
+    let kt_tokens = std::fs::read_to_string(
+        root.join("app/android/app/src/main/kotlin/dev/sharbh/app/theme/Tokens.kt"),
+    )
+    .unwrap_or_else(|e| panic!("read Tokens.kt: {e}"));
 
     let theme_id_pos = tokens_rs
         .find("pub enum ThemeId")
@@ -111,34 +155,57 @@ fn flutter_themes_match_all_22_schema_v2_slugs() {
     );
     for slug in slugs {
         assert!(
-            dart_tokens.contains(&format!("'{slug}'")),
-            "theme slug '{slug}' missing from app/lib/theme/tokens.dart"
+            swift_tokens.contains(&format!("\"{slug}\"")),
+            "theme slug '{slug}' missing from app/apple/Sources/SrxMobileKit/Themes.swift"
+        );
+        assert!(
+            kt_tokens.contains(&format!("\"{slug}\"")),
+            "theme slug '{slug}' missing from app/android/app/src/main/kotlin/dev/sharbh/app/theme/Tokens.kt"
         );
     }
 }
 
 #[test]
-fn flutter_platform_channels_and_manifests_are_present_and_hardened() {
+fn native_security_and_manifests_are_present_and_hardened() {
     let root = repo_root();
-    let channels = std::fs::read_to_string(root.join("app/lib/platform/channels.dart"))
-        .unwrap_or_else(|e| panic!("read channels.dart: {e}"));
-    for required in [
-        "srx.sharbh.dev/keystore",
-        "srx.sharbh.dev/push",
-        "storeToken",
-        "readToken",
-        "deleteToken",
-        "signChallenge",
-        "attestDevice",
-        "registerPushToken",
-        "decryptPushPayload",
+
+    // Confirm Flutter artifacts were removed from app/.
+    for forbidden in [
+        "app/pubspec.yaml",
+        "app/analysis_options.yaml",
+        "app/lib",
+        "app/test",
+        "app/web",
+        "app/ios",
     ] {
         assert!(
-            channels.contains(required),
-            "missing '{required}' in app/lib/platform/channels.dart"
+            !root.join(forbidden).exists(),
+            "forbidden Flutter path still exists: {forbidden}"
         );
     }
 
+    // Apple manifests and security hooks.
+    let apple_plist = std::fs::read_to_string(root.join("app/apple/Info.plist"))
+        .unwrap_or_else(|e| panic!("read app/apple/Info.plist: {e}"));
+    assert!(apple_plist.contains("NSFaceIDUsageDescription"));
+    assert!(!apple_plist.contains("FLUTTER_"));
+
+    let nse_plist = std::fs::read_to_string(root.join("app/apple/NSEInfo.plist"))
+        .unwrap_or_else(|e| panic!("read app/apple/NSEInfo.plist: {e}"));
+    assert!(nse_plist.contains("com.apple.usernotifications.service"));
+
+    let apple_sec = std::fs::read_to_string(root.join("app/apple/Sources/SrxMobileKit/Security.swift"))
+        .unwrap_or_else(|e| panic!("read Security.swift: {e}"));
+    assert!(apple_sec.contains("kSecAttrTokenIDSecureEnclave"));
+    assert!(apple_sec.contains("LAContext"));
+
+    let nse_swift = std::fs::read_to_string(
+        root.join("app/apple/Sources/SrxNotificationService/NotificationService.swift"),
+    )
+    .unwrap_or_else(|e| panic!("read NotificationService.swift: {e}"));
+    assert!(nse_swift.contains("UNNotificationServiceExtension"));
+
+    // Android manifests and security hooks.
     let gradle = std::fs::read_to_string(root.join("app/android/app/build.gradle.kts"))
         .unwrap_or_else(|e| panic!("read build.gradle.kts: {e}"));
     for required in [
@@ -152,26 +219,24 @@ fn flutter_platform_channels_and_manifests_are_present_and_hardened() {
             "missing '{required}' in app/android/app/build.gradle.kts"
         );
     }
+    assert!(
+        !gradle.to_lowercase().contains("flutter"),
+        "build.gradle.kts must not reference Flutter"
+    );
 
     let android_manifest =
         std::fs::read_to_string(root.join("app/android/app/src/main/AndroidManifest.xml"))
             .unwrap_or_else(|e| panic!("read AndroidManifest.xml: {e}"));
     assert!(android_manifest.contains("android.software.leanback"));
     assert!(android_manifest.contains("android:usesCleartextTraffic=\"false\""));
+    assert!(!android_manifest.contains("flutterEmbedding"));
 
-    let ios_bridge = std::fs::read_to_string(root.join("app/ios/Runner/SrxMobileBridge.h"))
-        .unwrap_or_else(|e| panic!("read SrxMobileBridge.h: {e}"));
-    assert!(ios_bridge.contains("#include \"srx_mobile.h\""));
-
-    let web_index = std::fs::read_to_string(root.join("app/web/index.html"))
-        .unwrap_or_else(|e| panic!("read web/index.html: {e}"));
-    assert!(web_index.contains("Content-Security-Policy"));
-
-    let web_manifest = std::fs::read_to_string(root.join("app/web/manifest.json"))
-        .unwrap_or_else(|e| panic!("read web/manifest.json: {e}"));
-    let parsed: serde_json::Value = serde_json::from_str(&web_manifest)
-        .unwrap_or_else(|e| panic!("invalid app/web/manifest.json: {e}"));
-    assert_eq!(parsed["name"].as_str(), Some("Sharbh"));
+    let android_sec = std::fs::read_to_string(
+        root.join("app/android/app/src/main/kotlin/dev/sharbh/app/security/HardwareSecurity.kt"),
+    )
+    .unwrap_or_else(|e| panic!("read HardwareSecurity.kt: {e}"));
+    assert!(android_sec.contains("StrongBox"));
+    assert!(android_sec.contains("BiometricPrompt"));
 }
 
 #[test]
@@ -180,18 +245,7 @@ fn srx_mobile_cdylib_exports_only_the_eight_frozen_symbols() {
     let ffi_rs = std::fs::read_to_string(root.join("crates/srx-mobile/src/ffi.rs"))
         .unwrap_or_else(|e| panic!("read ffi.rs: {e}"));
 
-    let expected: BTreeSet<&str> = [
-        "srx_abi_version",
-        "srx_mobile_create",
-        "srx_mobile_destroy",
-        "srx_mobile_send_frame",
-        "srx_mobile_poll_event",
-        "srx_mobile_lifecycle",
-        "srx_mobile_last_error",
-        "srx_mobile_free_buf",
-    ]
-    .into_iter()
-    .collect();
+    let expected: BTreeSet<&str> = FROZEN_SYMBOLS.into_iter().collect();
 
     let mut found = BTreeSet::new();
     for line in ffi_rs.lines() {

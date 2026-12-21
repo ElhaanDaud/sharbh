@@ -1,0 +1,156 @@
+package dev.sharbh.app.security
+
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Hardware-backed Android Keystore / StrongBox P-256 and `BiometricPrompt` guard. */
+object HardwareSecurity {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val DEVICE_KEY_ALIAS = "dev.sharbh.app.device.p256"
+    private const val TOKEN_KEY_ALIAS = "dev.sharbh.app.token.aes"
+    private const val MAX_PUSH_BOX_BYTES = 2_600
+
+    /** Signs a pairing challenge with a StrongBox-backed P-256 key (TEE fallback). */
+    fun signChallenge(challenge: ByteArray): ByteArray {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val entry = (ks.getEntry(DEVICE_KEY_ALIAS, null) as? KeyStore.PrivateKeyEntry)
+            ?: generateDeviceKey()
+        val sig = Signature.getInstance("SHA256withECDSA")
+        sig.initSign(entry.privateKey)
+        sig.update(challenge)
+        return sig.sign()
+    }
+
+    /** Encrypts a gateway bearer token using a hardware-protected AES-GCM Keystore key. */
+    fun encryptToken(plaintext: String): String {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateTokenKey())
+        val ct = cipher.doFinal(plaintext.toByteArray(Charsets.UTF_8))
+        val ivB64 = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+        val ctB64 = Base64.encodeToString(ct, Base64.NO_WRAP)
+        return "$ivB64:$ctB64"
+    }
+
+    /** Decrypts a token sealed by [encryptToken]. */
+    fun decryptToken(sealed: String): String? {
+        val parts = sealed.split(':')
+        if (parts.size != 2) return null
+        val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+        val ct = Base64.decode(parts[1], Base64.NO_WRAP)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateTokenKey(), GCMParameterSpec(128, iv))
+        return String(cipher.doFinal(ct), Charsets.UTF_8)
+    }
+
+    /** Prompts the user for biometric confirmation before `Non-Reversible` approvals. */
+    fun promptBiometric(
+        activity: FragmentActivity,
+        title: String = "Approve Sharbh Action",
+        subtitle: String = "Verify identity to authorize protected action",
+        onResult: (Boolean, String?) -> Unit,
+    ) {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG
+        val manager = BiometricManager.from(activity)
+        if (manager.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
+            onResult(false, "Biometric authentication unavailable")
+            return
+        }
+        val executor = ContextCompat.getMainExecutor(activity)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onResult(true, null)
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onResult(false, errString.toString())
+                }
+
+                override fun onAuthenticationFailed() {
+                    onResult(false, "Biometric check failed")
+                }
+            },
+        )
+        val info = BiometricPrompt.PromptInfo.Builder()
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .setNegativeButtonText("Cancel")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(info)
+    }
+
+    /** Validates an FCM encrypted push box ceiling without persisting payload bytes. */
+    fun summarizePushBox(payload: ByteArray): String {
+        return if (payload.isNotEmpty() && payload.size <= MAX_PUSH_BOX_BYTES) {
+            "Protected Sharbh action awaiting review"
+        } else {
+            "Sharbh update available"
+        }
+    }
+
+    private fun generateDeviceKey(): KeyStore.PrivateKeyEntry {
+        val kpg = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_EC, ANDROID_KEYSTORE)
+        val builder = KeyGenParameterSpec.Builder(
+            DEVICE_KEY_ALIAS,
+            KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
+        )
+            .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+            .setDigests(KeyProperties.DIGEST_SHA256)
+            .setUserAuthenticationRequired(true)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { builder.setIsStrongBoxBacked(true) }
+        }
+        try {
+            kpg.initialize(builder.build())
+            kpg.generateKeyPair()
+        } catch (_: Exception) {
+            // Fall back to TEE-backed key when StrongBox chip is unavailable.
+            val teeBuilder = KeyGenParameterSpec.Builder(
+                DEVICE_KEY_ALIAS,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
+            )
+                .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
+                .setDigests(KeyProperties.DIGEST_SHA256)
+                .setUserAuthenticationRequired(true)
+            kpg.initialize(teeBuilder.build())
+            kpg.generateKeyPair()
+        }
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return ks.getEntry(DEVICE_KEY_ALIAS, null) as KeyStore.PrivateKeyEntry
+    }
+
+    private fun getOrCreateTokenKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        (ks.getKey(TOKEN_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        gen.init(
+            KeyGenParameterSpec.Builder(
+                TOKEN_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+}

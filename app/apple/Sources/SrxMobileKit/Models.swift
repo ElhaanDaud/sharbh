@@ -1,0 +1,424 @@
+import Foundation
+
+/// Git worktree record returned by `srx-relay gateway`.
+public struct WorktreeRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let slug: String
+    public let branch: String
+    public let path: String
+    public let baseRef: String
+    public let cardState: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, slug, branch, path
+        case baseRef = "base_ref"
+        case cardState = "card_state"
+    }
+
+    public init(id: String, slug: String, branch: String, path: String, baseRef: String = "HEAD", cardState: String = "todo") {
+        self.id = id
+        self.slug = slug
+        self.branch = branch
+        self.path = path
+        self.baseRef = baseRef
+        self.cardState = cardState
+    }
+}
+
+/// Orchestration run record.
+public struct RunRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let name: String
+    public let maxDepth: Int
+    public let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case id, name, status
+        case maxDepth = "max_depth"
+    }
+
+    public init(id: String, name: String, maxDepth: Int = 4, status: String = "active") {
+        self.id = id
+        self.name = name
+        self.maxDepth = maxDepth
+        self.status = status
+    }
+}
+
+/// Orchestration task record.
+public struct TaskRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let runId: String
+    public let title: String
+    public let status: String
+    public let note: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, status, note
+        case runId = "run_id"
+    }
+}
+
+/// Live PTY session metadata.
+public struct LiveSessionInfo: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { sessionId }
+    public let sessionId: String
+    public let program: String
+    public let cwd: String
+    public let pid: Int
+    public let cols: Int
+    public let rows: Int
+    public let alive: Bool
+    public let exitCode: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case program, cwd, pid, cols, rows, alive
+        case sessionId = "session_id"
+        case exitCode = "exit_code"
+    }
+}
+
+/// Pending Cedar policy approval request.
+public struct PendingApprovalRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let scope: String
+    public let status: String
+    public let sessionId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, scope, status
+        case sessionId = "session_id"
+    }
+}
+
+/// Interactive human gate record.
+public struct GateRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let runId: String
+    public let question: String
+    public let options: [String]
+    public let status: String
+    public let decision: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, question, options, status, decision
+        case runId = "run_id"
+    }
+}
+
+/// Paired companion device entry.
+public struct PairedDeviceRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let surface: String
+    public let ticketCode: String
+    public let revoked: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, surface, revoked
+        case ticketCode = "ticket_code"
+    }
+}
+
+/// Bounded unified Git diff response.
+public struct WorktreeDiffResp: Codable, Equatable, Sendable {
+    public let worktreeId: String
+    public let diffUtf8: String
+    public let truncated: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case truncated
+        case worktreeId = "worktree_id"
+        case diffUtf8 = "diff_utf8"
+    }
+}
+
+/// Parsed Mermaid DAG node.
+public struct PlanDagNode: Identifiable, Equatable, Sendable {
+    public let id: String
+    public let label: String
+    public let status: String
+    public let layer: Int
+    public let order: Int
+}
+
+/// Parsed Mermaid DAG edge.
+public struct PlanDagEdge: Equatable, Sendable {
+    public let from: String
+    public let to: String
+    public let cycleConflict: Bool
+}
+
+/// Bounded layered DAG parsed from sanitized Mermaid flowchart text.
+public struct PlanDagGraph: Equatable, Sendable {
+    public let nodes: [PlanDagNode]
+    public let edges: [PlanDagEdge]
+    public let cycleEdges: Int
+    public let sanitizedMermaid: String
+    public let autoCollapsed: Bool
+}
+
+/// Sanitized Mermaid `plan/` dependency graph response.
+public struct PlanGraphResp: Codable, Equatable, Sendable {
+    public static let maxNodes = 250
+    public static let maxBytes = 32 * 1024
+
+    public let mermaid: String
+    public let markdown: String
+
+    public init(mermaid: String, markdown: String = "") {
+        self.mermaid = mermaid
+        self.markdown = markdown
+    }
+
+    /// Strips unsafe Mermaid directives and produces a bounded layered DAG.
+    public func parseDag() -> PlanDagGraph {
+        let source = mermaid.isEmpty ? markdown : mermaid
+        let stripped = Self.stripFence(source)
+        let bounded = String(stripped.utf8.prefix(Self.maxBytes).compactMap { UnicodeScalar($0) }.map(Character.init))
+
+        var safeLines: [String] = []
+        for line in bounded.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if Self.isDangerousLine(trimmed) {
+                continue
+            }
+            safeLines.append(line)
+        }
+
+        var nodeIds: [String] = []
+        var labels: [String: String] = [:]
+        var statuses: [String: String] = [:]
+        var rawEdges: [(String, String)] = []
+
+        func upsert(_ id: String, label: String?, status: String?) {
+            if labels[id] == nil {
+                guard nodeIds.count < Self.maxNodes else { return }
+                nodeIds.append(id)
+                labels[id] = label ?? id
+                statuses[id] = status ?? "todo"
+            } else {
+                if let label { labels[id] = label }
+                if let status { statuses[id] = status }
+            }
+        }
+
+        for rawLine in safeLines {
+            let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
+            let lower = trimmed.lowercased()
+            if trimmed.isEmpty
+                || trimmed.hasPrefix("%%")
+                || lower.hasPrefix("flowchart ")
+                || lower == "flowchart"
+                || lower.hasPrefix("graph ")
+                || lower == "graph"
+                || lower.hasPrefix("subgraph ")
+                || lower == "end"
+            {
+                continue
+            }
+
+            if let arrowRange = trimmed.range(of: "-->") ?? trimmed.range(of: "-.->") {
+                let left = String(trimmed[..<arrowRange.lowerBound]).trimmingCharacters(in: .whitespaces)
+                var right = String(trimmed[arrowRange.upperBound...]).trimmingCharacters(in: .whitespaces)
+                if right.hasPrefix("|"), let endPipe = right.dropFirst().firstIndex(of: "|") {
+                    right = String(right[right.index(after: endPipe)...]).trimmingCharacters(in: .whitespaces)
+                }
+                if let lhs = Self.parseNodeToken(left), let rhs = Self.parseNodeToken(right) {
+                    upsert(lhs.id, label: lhs.label, status: lhs.status)
+                    upsert(rhs.id, label: rhs.label, status: rhs.status)
+                    if labels[lhs.id] != nil && labels[rhs.id] != nil {
+                        rawEdges.append((lhs.id, rhs.id))
+                    }
+                }
+            } else if let solo = Self.parseNodeToken(trimmed) {
+                upsert(solo.id, label: solo.label, status: solo.status)
+            }
+        }
+
+        // Compute layers with cycle detection via Kahn's algorithm.
+        var indegree: [String: Int] = [:]
+        var outgoing: [String: [String]] = [:]
+        for id in nodeIds {
+            indegree[id] = 0
+            outgoing[id] = []
+        }
+        for (from, to) in rawEdges {
+            outgoing[from, default: []].append(to)
+            indegree[to, default: 0] += 1
+        }
+        var layer: [String: Int] = [:]
+        var queue = nodeIds.filter { (indegree[$0] ?? 0) == 0 }
+        var visited = Set<String>()
+        var cursor = 0
+        while cursor < queue.count {
+            let current = queue[cursor]
+            cursor += 1
+            visited.insert(current)
+            let nextLayer = (layer[current] ?? 0) + 1
+            for dst in outgoing[current] ?? [] {
+                layer[dst] = max(layer[dst] ?? 0, nextLayer)
+                let updated = (indegree[dst] ?? 1) - 1
+                indegree[dst] = updated
+                if updated == 0 {
+                    queue.append(dst)
+                }
+            }
+        }
+
+        var cycleCount = 0
+        let edges: [PlanDagEdge] = rawEdges.map { from, to in
+            let isCycle = !visited.contains(from) || !visited.contains(to)
+            if isCycle { cycleCount += 1 }
+            return PlanDagEdge(from: from, to: to, cycleConflict: isCycle)
+        }
+
+        var layerCounts: [Int: Int] = [:]
+        let nodes: [PlanDagNode] = nodeIds.map { id in
+            let lyr = layer[id] ?? 0
+            let ord = layerCounts[lyr] ?? 0
+            layerCounts[lyr] = ord + 1
+            return PlanDagNode(
+                id: id,
+                label: labels[id] ?? id,
+                status: statuses[id] ?? "todo",
+                layer: lyr,
+                order: ord
+            )
+        }
+
+        return PlanDagGraph(
+            nodes: nodes,
+            edges: edges,
+            cycleEdges: cycleCount,
+            sanitizedMermaid: safeLines.joined(separator: "\n"),
+            autoCollapsed: nodes.count > 40
+        )
+    }
+
+    private static func stripFence(_ source: String) -> String {
+        if let start = source.range(of: "```mermaid") {
+            let after = source[start.upperBound...]
+            if let end = after.range(of: "```") {
+                return String(after[..<end.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return source
+    }
+
+    private static func isDangerousLine(_ trimmed: String) -> Bool {
+        let lower = trimmed.lowercased()
+        return lower.hasPrefix("click ")
+            || lower.contains("javascript:")
+            || lower.contains("href=")
+            || lower.contains("<script")
+            || lower.contains("<")
+            || lower.contains(">") && !lower.contains("-->") && !lower.contains("-.->")
+            || lower.hasPrefix("style ")
+            || lower.hasPrefix("classdef ")
+            || lower.hasPrefix("linkstyle ")
+    }
+
+    private static func parseNodeToken(_ token: String) -> (id: String, label: String?, status: String?)? {
+        var idPart = token
+        var rawLabel: String?
+        if let brk = token.firstIndex(of: "[") {
+            idPart = String(token[..<brk])
+            var inner = String(token[token.index(after: brk)...])
+            if inner.hasSuffix("]") { inner.removeLast() }
+            inner = inner.trimmingCharacters(in: .whitespaces)
+            if inner.hasPrefix("\"") && inner.hasSuffix("\"") && inner.count >= 2 {
+                inner.removeFirst()
+                inner.removeLast()
+            }
+            rawLabel = inner
+        } else if let paren = token.firstIndex(of: "(") {
+            idPart = String(token[..<paren])
+            var inner = String(token[token.index(after: paren)...])
+            if inner.hasSuffix(")") { inner.removeLast() }
+            inner = inner.trimmingCharacters(in: .whitespaces)
+            if inner.hasPrefix("\"") && inner.hasSuffix("\"") && inner.count >= 2 {
+                inner.removeFirst()
+                inner.removeLast()
+            }
+            rawLabel = inner
+        }
+
+        let id = idPart.trimmingCharacters(in: .whitespaces)
+        guard !id.isEmpty, id.range(of: "^[A-Za-z0-9_-]+$", options: .regularExpression) != nil else {
+            return nil
+        }
+        guard let trimmedLabel = rawLabel?.trimmingCharacters(in: .whitespaces) else {
+            return (id, nil, nil)
+        }
+        if trimmedLabel.hasPrefix("["), let endTag = trimmedLabel.firstIndex(of: "]") {
+            let status = String(trimmedLabel[trimmedLabel.index(after: trimmedLabel.startIndex)..<endTag])
+                .trimmingCharacters(in: .whitespaces)
+                .lowercased()
+            let label = String(trimmedLabel[trimmedLabel.index(after: endTag)...])
+                .trimmingCharacters(in: .whitespaces)
+            return (id, label.isEmpty ? trimmedLabel : label, status)
+        }
+        return (id, trimmedLabel, "todo")
+    }
+}
+
+/// One structured item inside `plan/tasks/*.md`.
+public struct PlanListItem: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { key }
+    public let key: String
+    public let kind: String
+    public let title: String
+    public let status: String
+    public let priority: String
+    public let epic: String?
+    public let dependsOn: [String]
+    public let labels: [String]
+    public let contentBlake3Hex: String
+
+    enum CodingKeys: String, CodingKey {
+        case key, kind, title, status, priority, epic, labels
+        case dependsOn = "depends_on"
+        case contentBlake3Hex = "content_blake3_hex"
+    }
+}
+
+/// Response from `GET /api/v1/plan/items`.
+public struct PlanListResp: Codable, Equatable, Sendable {
+    public let items: [PlanListItem]
+}
+
+/// Response from `POST /api/v1/plan/mutate`.
+public struct PlanMutationResp: Codable, Equatable, Sendable {
+    public let item: PlanListItem
+    public let readmeSynced: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case item
+        case readmeSynced = "readme_synced"
+    }
+}
+
+/// Live snapshot delivered over `/api/v1/events/sse`.
+public struct GatewaySnapshot: Codable, Equatable, Sendable {
+    public let worktrees: [WorktreeRecord]
+    public let runs: [RunRecord]
+    public let sessions: [LiveSessionInfo]
+    public let approvals: [PendingApprovalRecord]
+
+    public var pendingApprovalCount: Int {
+        approvals.filter { $0.status == "pending" }.count
+    }
+
+    public init(
+        worktrees: [WorktreeRecord] = [],
+        runs: [RunRecord] = [],
+        sessions: [LiveSessionInfo] = [],
+        approvals: [PendingApprovalRecord] = []
+    ) {
+        self.worktrees = worktrees
+        self.runs = runs
+        self.sessions = sessions
+        self.approvals = approvals
+    }
+}

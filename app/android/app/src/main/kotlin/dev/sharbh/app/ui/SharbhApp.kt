@@ -1,0 +1,256 @@
+package dev.sharbh.app.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.sharbh.app.net.GatewayClient
+import dev.sharbh.app.net.LiveSessionInfo
+import dev.sharbh.app.net.PendingApprovalRecord
+import dev.sharbh.app.net.RunRecord
+import dev.sharbh.app.net.WorktreeRecord
+import dev.sharbh.app.theme.SrxPalette
+import dev.sharbh.app.theme.SrxThemeId
+
+@Composable
+fun SharbhApp(
+    client: GatewayClient,
+    worktrees: List<WorktreeRecord>,
+    runs: List<RunRecord>,
+    sessions: List<LiveSessionInfo>,
+    approvals: List<PendingApprovalRecord>,
+    daemonConnected: Boolean,
+    onApproveBiometric: (String, Boolean) -> Unit,
+) {
+    var themeId by remember { mutableStateOf(SrxThemeId.SHARBH_DARK) }
+    var cvdSafe by remember { mutableStateOf(false) }
+    var selectedTab by remember { mutableIntStateOf(0) }
+    val labels = listOf("Board", "Terminal", "Diff", "Roadmap", "Approvals", "Pair")
+
+    MaterialTheme(colorScheme = SrxPalette.colorScheme(themeId, cvdSafe)) {
+        if (client.tvKiosk) {
+            TvWallboardScreen(worktrees, runs, approvals, daemonConnected)
+            return@MaterialTheme
+        }
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val isWide = maxWidth >= 600.dp
+            val content: @Composable (Modifier) -> Unit = { mod ->
+                when (selectedTab) {
+                    0 -> BoardScreen(mod, worktrees, runs)
+                    1 -> TerminalScreen(mod, sessions)
+                    2 -> DiffScreen(mod, worktrees)
+                    3 -> RoadmapScreen(mod)
+                    4 -> ApprovalsScreen(mod, approvals, onApproveBiometric)
+                    else -> PairScreen(mod, client, themeId, cvdSafe, { themeId = it }, { cvdSafe = it })
+                }
+            }
+            if (isWide) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    NavigationRail {
+                        labels.forEachIndexed { idx, label ->
+                            NavigationRailItem(
+                                selected = selectedTab == idx,
+                                onClick = { selectedTab = idx },
+                                icon = { Text(label.take(1)) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                    content(Modifier.weight(1f).fillMaxSize())
+                }
+            } else {
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar {
+                            labels.forEachIndexed { idx, label ->
+                                NavigationBarItem(
+                                    selected = selectedTab == idx,
+                                    onClick = { selectedTab = idx },
+                                    icon = { Text(label.take(1)) },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                    },
+                ) { padding ->
+                    content(Modifier.padding(padding).fillMaxSize())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TvWallboardScreen(
+    worktrees: List<WorktreeRecord>,
+    runs: List<RunRecord>,
+    approvals: List<PendingApprovalRecord>,
+    connected: Boolean,
+) {
+    // Enforce >= 5% overscan safe area margin for 10-foot Android TV displays.
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 48.dp, vertical = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Text("Sharbh Wallboard", fontSize = 40.sp)
+            Spacer(Modifier.weight(1f))
+            Text(if (connected) "LIVE" else "STALE", fontSize = 24.sp)
+        }
+        Text(
+            "Read-only kiosk. Protected approvals require companion biometric confirmation.",
+            fontSize = 24.sp,
+        )
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            WallboardCard(Modifier.weight(1f), "Worktrees (${worktrees.size})", worktrees.map { "${it.slug} [${it.cardState}]" })
+            WallboardCard(Modifier.weight(1f), "Runs (${runs.size})", runs.map { "${it.name} (${it.status})" })
+            WallboardCard(Modifier.weight(1f), "Approvals (${approvals.size})", approvals.map { "${it.title} [${it.status}]" })
+        }
+    }
+}
+
+@Composable
+private fun WallboardCard(modifier: Modifier, title: String, lines: List<String>) {
+    Card(modifier = modifier) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, fontSize = 28.sp)
+            lines.take(6).forEach { Text(it, fontSize = 24.sp) }
+        }
+    }
+}
+
+@Composable
+private fun BoardScreen(modifier: Modifier, worktrees: List<WorktreeRecord>, runs: List<RunRecord>) {
+    LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Worktrees (${worktrees.size})", style = MaterialTheme.typography.titleLarge) }
+        items(worktrees) { wt ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(wt.slug, style = MaterialTheme.typography.titleMedium)
+                    Text("${wt.branch} · ${wt.cardState}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item { Text("Runs (${runs.size})", style = MaterialTheme.typography.titleLarge) }
+        items(runs) { run ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(run.name, style = MaterialTheme.typography.titleMedium)
+                    Text("Status: ${run.status}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalScreen(modifier: Modifier, sessions: List<LiveSessionInfo>) {
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Terminal Sessions (${sessions.size})", style = MaterialTheme.typography.titleLarge)
+        sessions.forEach { s ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "${s.program} (pid ${s.pid}) · ${if (s.alive) "alive" else "exited"}",
+                    modifier = Modifier.padding(12.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffScreen(modifier: Modifier, worktrees: List<WorktreeRecord>) {
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Worktree Diffs", style = MaterialTheme.typography.titleLarge)
+        Text("Select one of ${worktrees.size} worktrees to inspect unified diffs.")
+    }
+}
+
+@Composable
+private fun RoadmapScreen(modifier: Modifier) {
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Roadmap DAG", style = MaterialTheme.typography.titleLarge)
+        Text("Bounded Mermaid dependency graph synced from /api/v1/plan/graph.")
+    }
+}
+
+@Composable
+private fun ApprovalsScreen(
+    modifier: Modifier,
+    approvals: List<PendingApprovalRecord>,
+    onApproveBiometric: (String, Boolean) -> Unit,
+) {
+    LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item { Text("Cedar Approvals (${approvals.size})", style = MaterialTheme.typography.titleLarge) }
+        items(approvals) { ap ->
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ap.title, style = MaterialTheme.typography.titleMedium)
+                    Text("Scope: ${ap.scope} · ${ap.status}", style = MaterialTheme.typography.bodySmall)
+                    if (ap.status == "pending") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { onApproveBiometric(ap.id, true) }) { Text("Approve") }
+                            OutlinedButton(onClick = { onApproveBiometric(ap.id, false) }) { Text("Deny") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PairScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+    themeId: SrxThemeId,
+    cvdSafe: Boolean,
+    onThemeChange: (SrxThemeId) -> Unit,
+    onCvdChange: (Boolean) -> Unit,
+) {
+    var url by remember { mutableStateOf(client.baseUrl) }
+    Column(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Pairing & Appearance", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(value = url, onValueChange = { url = it; client.baseUrl = it }, label = { Text("Gateway URL") })
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Theme: ${themeId.slug}")
+            Button(onClick = {
+                val next = SrxThemeId.entries[(themeId.ordinal + 1) % SrxThemeId.entries.size]
+                onThemeChange(next)
+            }) { Text("Cycle Theme") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("CVD-Safe Mode")
+            Switch(checked = cvdSafe, onCheckedChange = onCvdChange)
+        }
+    }
+}

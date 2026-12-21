@@ -516,8 +516,14 @@ fn cmd_version_sync(repo_root: &Path, args: &[String]) -> Result<(), String> {
             let rel = m.strip_prefix(repo_root).unwrap_or(m);
             println!("  - {}", rel.display());
         }
-        if repo_root.join("app/pubspec.yaml").is_file() {
-            println!("  - app/pubspec.yaml");
+        for rel in [
+            "app/apple/Info.plist",
+            "app/apple/NSEInfo.plist",
+            "app/android/app/build.gradle.kts",
+        ] {
+            if repo_root.join(rel).is_file() {
+                println!("  - {rel}");
+            }
         }
         if repo_root
             .join("shulni/crates/srx-sn/wave1/lint/runtime.c")
@@ -683,16 +689,33 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
         }
     }
 
-    let pubspec = repo_root.join("app/pubspec.yaml");
-    if pubspec.is_file() {
-        let text = fs::read_to_string(&pubspec)
-            .map_err(|e| format!("Cannot read app/pubspec.yaml: {e}"))?;
-        match parse_pubspec_version(&text) {
+    for rel in ["app/apple/Info.plist", "app/apple/NSEInfo.plist"] {
+        let plist = repo_root.join(rel);
+        if plist.is_file() {
+            let text = fs::read_to_string(&plist)
+                .map_err(|e| format!("Cannot read {rel}: {e}"))?;
+            match parse_plist_short_version(&text) {
+                Some(found) if found == expected => {}
+                Some(found) => errors.push(format!(
+                    "{rel} CFBundleShortVersionString '{found}' does not match VERSION '{expected}'."
+                )),
+                None => errors.push(format!("{rel} missing CFBundleShortVersionString.")),
+            }
+        }
+    }
+
+    let gradle = repo_root.join("app/android/app/build.gradle.kts");
+    if gradle.is_file() {
+        let text = fs::read_to_string(&gradle)
+            .map_err(|e| format!("Cannot read app/android/app/build.gradle.kts: {e}"))?;
+        match parse_gradle_version_name(&text) {
             Some(found) if found == expected => {}
             Some(found) => errors.push(format!(
-                "app/pubspec.yaml version '{found}' does not match VERSION '{expected}'."
+                "app/android/app/build.gradle.kts versionName '{found}' does not match VERSION '{expected}'."
             )),
-            None => errors.push("app/pubspec.yaml missing top-level version field.".to_owned()),
+            None => errors.push(
+                "app/android/app/build.gradle.kts missing versionName field.".to_owned(),
+            ),
         }
     }
 
@@ -723,13 +746,26 @@ pub fn check_version_consistency(repo_root: &Path) -> Result<Vec<String>, String
 }
 
 fn sync_extra_version_files(repo_root: &Path, version: &str) -> Result<(), String> {
-    let pubspec = repo_root.join("app/pubspec.yaml");
-    if pubspec.is_file() {
-        let old = fs::read_to_string(&pubspec)
-            .map_err(|e| format!("Cannot read app/pubspec.yaml: {e}"))?;
-        let new = update_pubspec_yaml(&old, version)?;
+    for rel in ["app/apple/Info.plist", "app/apple/NSEInfo.plist"] {
+        let plist = repo_root.join(rel);
+        if plist.is_file() {
+            let old = fs::read_to_string(&plist)
+                .map_err(|e| format!("Cannot read {rel}: {e}"))?;
+            let new = update_plist_short_version(&old, version)?;
+            if new != old {
+                fs::write(&plist, new).map_err(|e| format!("Cannot write {rel}: {e}"))?;
+            }
+        }
+    }
+
+    let gradle = repo_root.join("app/android/app/build.gradle.kts");
+    if gradle.is_file() {
+        let old = fs::read_to_string(&gradle)
+            .map_err(|e| format!("Cannot read app/android/app/build.gradle.kts: {e}"))?;
+        let new = update_gradle_version_name(&old, version)?;
         if new != old {
-            fs::write(&pubspec, new).map_err(|e| format!("Cannot write app/pubspec.yaml: {e}"))?;
+            fs::write(&gradle, new)
+                .map_err(|e| format!("Cannot write app/android/app/build.gradle.kts: {e}"))?;
         }
     }
 
@@ -747,13 +783,63 @@ fn sync_extra_version_files(repo_root: &Path, version: &str) -> Result<(), Strin
     Ok(())
 }
 
-fn parse_pubspec_version(text: &str) -> Option<&str> {
+fn parse_plist_short_version(text: &str) -> Option<&str> {
+    let mut saw_key = false;
     for line in text.lines() {
-        if line.starts_with(' ') || line.starts_with('\t') {
-            continue;
+        let trimmed = line.trim();
+        if saw_key {
+            if let Some(rest) = trimmed.strip_prefix("<string>")
+                && let Some(val) = rest.strip_suffix("</string>")
+            {
+                return Some(val.trim());
+            }
+            return None;
         }
-        if let Some(rest) = line.strip_prefix("version:") {
-            let val = rest.trim().trim_matches('"').trim_matches('\'');
+        if trimmed == "<key>CFBundleShortVersionString</key>" {
+            saw_key = true;
+        }
+    }
+    None
+}
+
+pub fn update_plist_short_version(text: &str, new_version: &str) -> Result<String, String> {
+    let mut out = Vec::new();
+    let mut saw_key = false;
+    let mut updated = false;
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if saw_key && !updated {
+            if trimmed.starts_with("<string>") && trimmed.ends_with("</string>") {
+                let indent_len = line.len().saturating_sub(line.trim_start().len());
+                let indent = &line[..indent_len];
+                out.push(format!("{indent}<string>{new_version}</string>"));
+                updated = true;
+                saw_key = false;
+                continue;
+            }
+            saw_key = false;
+        }
+        if trimmed == "<key>CFBundleShortVersionString</key>" {
+            saw_key = true;
+        }
+        out.push(line.to_owned());
+    }
+    if !updated {
+        return Err("Info.plist missing CFBundleShortVersionString value.".to_owned());
+    }
+    let mut joined = out.join("\n");
+    if text.ends_with('\n') {
+        joined.push('\n');
+    }
+    Ok(joined)
+}
+
+fn parse_gradle_version_name(text: &str) -> Option<&str> {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if let Some(rest) = trimmed.strip_prefix("versionName") {
+            let rhs = rest.trim().strip_prefix('=')?.trim();
+            let val = rhs.strip_prefix('"')?.strip_suffix('"')?;
             if !val.is_empty() {
                 return Some(val);
             }
@@ -762,23 +848,25 @@ fn parse_pubspec_version(text: &str) -> Option<&str> {
     None
 }
 
-pub fn update_pubspec_yaml(text: &str, new_version: &str) -> Result<String, String> {
+pub fn update_gradle_version_name(text: &str, new_version: &str) -> Result<String, String> {
     let mut out = Vec::new();
     let mut updated = false;
     for line in text.lines() {
+        let trimmed = line.trim();
         if !updated
-            && !line.starts_with(' ')
-            && !line.starts_with('\t')
-            && line.starts_with("version:")
+            && let Some(rest) = trimmed.strip_prefix("versionName")
+            && rest.trim().starts_with('=')
         {
-            out.push(format!("version: {new_version}"));
+            let indent_len = line.len().saturating_sub(line.trim_start().len());
+            let indent = &line[..indent_len];
+            out.push(format!("{indent}versionName = \"{new_version}\""));
             updated = true;
             continue;
         }
         out.push(line.to_owned());
     }
     if !updated {
-        return Err("pubspec.yaml missing top-level version field.".to_owned());
+        return Err("build.gradle.kts missing versionName field.".to_owned());
     }
     let mut joined = out.join("\n");
     if text.ends_with('\n') {
@@ -2007,8 +2095,14 @@ fn cmd_prepare(repo_root: &Path, args: &[String]) -> Result<(), String> {
             let rel = m.strip_prefix(repo_root).unwrap_or(m);
             println!("  - {}", rel.display());
         }
-        if repo_root.join("app/pubspec.yaml").is_file() {
-            println!("  - app/pubspec.yaml");
+        for rel in [
+            "app/apple/Info.plist",
+            "app/apple/NSEInfo.plist",
+            "app/android/app/build.gradle.kts",
+        ] {
+            if repo_root.join(rel).is_file() {
+                println!("  - {rel}");
+            }
         }
         if repo_root
             .join("shulni/crates/srx-sn/wave1/lint/runtime.c")

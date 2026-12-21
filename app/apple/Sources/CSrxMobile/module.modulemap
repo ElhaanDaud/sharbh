@@ -1,0 +1,4 @@
+module CSrxMobile {
+    header "include/srx_mobile.h"
+    export *
+}

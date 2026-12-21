@@ -625,14 +625,14 @@ mod unix_e2e_tests {
         assert!(hdr.contains(&expected_accept), "ws missing accept in {hdr}");
 
         let mut frame_buf = acc[header_end + 4..].to_vec();
-        let cmd_frame = encode_masked_text_frame(b"echo SHARBH_E2E_FLUTTER_OK\n");
+        let cmd_frame = encode_masked_text_frame(b"echo SHARBH_E2E_MOBILE_OK\n");
         ws.write_all(&cmd_frame)
             .await
             .unwrap_or_else(|e| panic!("ws send cmd: {e}"));
 
         let mut transcript = decode_server_ws_frames(&mut frame_buf);
         let ws_deadline = Instant::now() + Duration::from_secs(5);
-        while !transcript.contains("SHARBH_E2E_FLUTTER_OK") && Instant::now() < ws_deadline {
+        while !transcript.contains("SHARBH_E2E_MOBILE_OK") && Instant::now() < ws_deadline {
             match tokio::time::timeout(Duration::from_millis(500), ws.read(&mut ws_buf)).await {
                 Ok(Ok(n)) if n > 0 => {
                     frame_buf.extend_from_slice(&ws_buf[..n]);
@@ -644,7 +644,7 @@ mod unix_e2e_tests {
             }
         }
         assert!(
-            transcript.contains("SHARBH_E2E_FLUTTER_OK"),
+            transcript.contains("SHARBH_E2E_MOBILE_OK"),
             "expected PTY output over WebSocket, got: {transcript:?}"
         );
         drop(ws);

@@ -1,0 +1,378 @@
+import SrxMobileKit
+import SwiftUI
+
+struct BoardScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+    let onInspectDiff: (String) -> Void
+
+    @State private var newSlug = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Worktrees (\(store.worktrees.count))") {
+                    if store.worktrees.isEmpty {
+                        Text("No active worktrees.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.worktrees) { wt in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(wt.slug).font(.headline)
+                                    Text("\(wt.branch) · \(wt.cardState)")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Button("Diff") { onInspectDiff(wt.id) }
+                                    .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        HStack {
+                            TextField("New worktree slug", text: $newSlug)
+                            Button("Create") {
+                                let slug = newSlug.trimmingCharacters(in: .whitespaces)
+                                guard !slug.isEmpty else { return }
+                                Task {
+                                    _ = try? await store.client.createWorktree(slug: slug)
+                                    newSlug = ""
+                                    await store.refresh()
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                }
+                Section("Runs (\(store.runs.count))") {
+                    ForEach(store.runs) { run in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(run.name).font(.headline)
+                            Text("Status: \(run.status) · max depth \(run.maxDepth)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Board")
+            .toolbar {
+                Button {
+                    Task { await store.refresh() }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+            }
+        }
+    }
+}
+
+struct TerminalScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var selectedId: String?
+    @State private var commandInput = ""
+    @State private var outputBuffer = ""
+    @State private var activeSocket: TerminalSocket?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                HStack {
+                    Picker("Session", selection: $selectedId) {
+                        Text("Select session").tag(String?.none)
+                        ForEach(store.sessions) { session in
+                            Text("\(session.program) (\(session.pid))")
+                                .tag(String?.some(session.sessionId))
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        Button("Spawn") {
+                            Task {
+                                if let spawned = try? await store.client.spawnSession() {
+                                    selectedId = spawned.sessionId
+                                    await store.refresh()
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                .padding(.horizontal)
+
+                ScrollView {
+                    Text(outputBuffer.isEmpty ? "Attach to a live PTY session." : outputBuffer)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .background(Color(srxHex: palette.surfaceHex))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal)
+
+                if !store.client.tvKiosk {
+                    HStack {
+                        TextField("Send command", text: $commandInput)
+                            .textFieldStyle(.roundedBorder)
+                        Button("Send") {
+                            let line = commandInput + "\n"
+                            commandInput = ""
+                            Task {
+                                if let socket = activeSocket {
+                                    try? await socket.sendInput(line)
+                                } else if let id = selectedId {
+                                    try? await store.client.writeSession(sessionId: id, dataUtf8: line)
+                                }
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding([.horizontal, .bottom])
+                }
+            }
+            .navigationTitle("Terminal")
+            .onChange(of: selectedId) { _, next in
+                activeSocket?.close()
+                activeSocket = nil
+                outputBuffer = ""
+                guard let id = next, let socket = try? store.client.connectTerminalWs(sessionId: id) else {
+                    return
+                }
+                activeSocket = socket
+                Task {
+                    for try await chunk in socket.outputStream() {
+                        outputBuffer.append(chunk)
+                    }
+                }
+            }
+            .onDisappear {
+                activeSocket?.close()
+            }
+        }
+    }
+}
+
+struct DiffScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var diffText = ""
+    @State private var truncated = false
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 12) {
+                Picker("Worktree", selection: $store.selectedDiffWorktreeId) {
+                    Text("Select worktree").tag(String?.none)
+                    ForEach(store.worktrees) { wt in
+                        Text(wt.slug).tag(String?.some(wt.id))
+                    }
+                }
+                .padding(.horizontal)
+
+                ScrollView {
+                    Text(diffText.isEmpty ? "Select a worktree to inspect its unified diff." : diffText)
+                        .font(.system(.caption, design: .monospaced))
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                }
+                .background(Color(srxHex: palette.surfaceHex))
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal)
+
+                if truncated {
+                    Text("Diff truncated to bounded ceiling.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.bottom)
+            .navigationTitle("Diff")
+            .task(id: store.selectedDiffWorktreeId) {
+                guard let id = store.selectedDiffWorktreeId else {
+                    diffText = ""
+                    return
+                }
+                if let resp = try? await store.client.worktreeDiff(id: id) {
+                    diffText = resp.diffUtf8
+                    truncated = resp.truncated
+                }
+            }
+        }
+    }
+}
+
+struct RoadmapScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var items: [PlanListItem] = []
+    @State private var cycleEdges = 0
+    @State private var newKey = ""
+    @State private var newTitle = ""
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if cycleEdges > 0 {
+                    Section {
+                        Text("Detected \(cycleEdges) dependency cycle edge(s).")
+                            .foregroundStyle(Color(srxHex: palette.errorHex))
+                    }
+                }
+                Section("Plan Tasks (\(items.count))") {
+                    ForEach(items) { item in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(item.key) · \(item.title)").font(.headline)
+                            Text("Status: \(item.status) · Priority: \(item.priority)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if !store.client.tvKiosk {
+                    Section("Create Task") {
+                        TextField("Task key (e.g. T-100)", text: $newKey)
+                        TextField("Task title", text: $newTitle)
+                        Button("Add Task") {
+                            Task {
+                                _ = try? await store.client.createPlanTask(key: newKey, title: newTitle)
+                                newKey = ""
+                                newTitle = ""
+                                await loadRoadmap()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+            }
+            .navigationTitle("Roadmap")
+            .task { await loadRoadmap() }
+        }
+    }
+
+    private func loadRoadmap() async {
+        if let list = try? await store.client.listPlanItems() {
+            items = list.items
+        }
+        if let graph = try? await store.client.planGraph() {
+            cycleEdges = graph.parseDag().cycleEdges
+        }
+    }
+}
+
+struct ApprovalsScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Cedar Approvals (\(store.approvals.count))") {
+                    if store.approvals.isEmpty {
+                        Text("No pending approvals.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.approvals) { approval in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(approval.title).font(.headline)
+                                Text("Scope: \(approval.scope) · \(approval.status)")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                                if !store.client.tvKiosk && approval.status == "pending" {
+                                    HStack {
+                                        Button("Approve (Biometric)") {
+                                            Task { await store.decideApproval(id: approval.id, allow: true) }
+                                        }
+                                        .buttonStyle(.borderedProminent)
+                                        Button("Deny", role: .destructive) {
+                                            Task { await store.decideApproval(id: approval.id, allow: false) }
+                                        }
+                                        .buttonStyle(.bordered)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Section("Gates (\(store.gates.count))") {
+                    ForEach(store.gates) { gate in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(gate.question).font(.headline)
+                            Text("Status: \(gate.status)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Approvals")
+        }
+    }
+}
+
+struct PairScreen: View {
+    @ObservedObject var store: SharbhStore
+    let palette: SrxThemeColors
+
+    @State private var gatewayUrl = ""
+    @State private var token = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Daemon Connection") {
+                    Text(store.daemonConnected ? "Connected" : "Disconnected")
+                        .foregroundStyle(store.daemonConnected ? Color(srxHex: palette.secondaryHex) : Color(srxHex: palette.errorHex))
+                    TextField("Gateway URL", text: $gatewayUrl)
+                    SecureField("Bearer token (stored in Keychain)", text: $token)
+                    Button("Connect & Save to Keychain") {
+                        Task {
+                            await store.updateConnection(baseUrl: gatewayUrl, token: token, persistInKeychain: true)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+
+                Section("Appearance (22 Schema v2 Themes)") {
+                    Picker("Theme", selection: $store.themeId) {
+                        ForEach(SrxThemeId.allCases) { theme in
+                            Text(theme.slug).tag(theme)
+                        }
+                    }
+                    Toggle("CVD-Safe Signal Colors", isOn: $store.cvdSafe)
+                }
+
+                Section("Paired Devices (\(store.pairs.count))") {
+                    ForEach(store.pairs) { pair in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(pair.surface).font(.headline)
+                                Text(pair.revoked ? "Revoked" : "Active")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !pair.revoked && !store.client.tvKiosk {
+                                Button("Revoke", role: .destructive) {
+                                    Task {
+                                        try? await store.client.revokePair(deviceId: pair.id)
+                                        await store.refresh()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Pair")
+            .onAppear {
+                gatewayUrl = store.client.baseUrl
+                token = store.client.token
+            }
+        }
+    }
+}

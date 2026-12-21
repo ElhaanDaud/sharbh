@@ -9,7 +9,8 @@ use srx_xtask::release::{
     BumpKind, ReleasePhase, USABLE_ADE_CORE_CRATES, USABLE_ADE_CORE_TASKS,
     USABLE_ADE_GA_EXTRA_TASKS, bump_semver, check_usable_ade_gate, check_version_consistency,
     cut_changelog_release, parse_semver, release_phase, update_c_version_macro,
-    update_pubspec_yaml, update_root_cargo_toml, update_standalone_cargo_toml,
+    update_gradle_version_name, update_plist_short_version, update_root_cargo_toml,
+    update_standalone_cargo_toml,
 };
 use srx_xtask::sha256::sha256_hex;
 use srx_xtask::validate;
@@ -564,10 +565,19 @@ fn version_check_catches_workspace_and_lockfile_drift() {
         dir.join("plan/README.md"),
         "# Plan\n\n* **Version:** `0.1.0-alpha.1`\n",
     );
-    let _ = fs::create_dir_all(dir.join("app"));
+    let _ = fs::create_dir_all(dir.join("app/apple"));
     let _ = fs::write(
-        dir.join("app/pubspec.yaml"),
-        "name: srx_app\nversion: 0.6.0\n",
+        dir.join("app/apple/Info.plist"),
+        "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.6.0</string>\n</dict>\n",
+    );
+    let _ = fs::write(
+        dir.join("app/apple/NSEInfo.plist"),
+        "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.6.1</string>\n</dict>\n",
+    );
+    let _ = fs::create_dir_all(dir.join("app/android/app"));
+    let _ = fs::write(
+        dir.join("app/android/app/build.gradle.kts"),
+        "android {\n    defaultConfig {\n        versionName = \"0.6.2\"\n    }\n}\n",
     );
     let _ = fs::create_dir_all(dir.join("shulni/crates/srx-sn/wave1/lint"));
     let _ = fs::write(
@@ -584,7 +594,9 @@ fn version_check_catches_workspace_and_lockfile_drift() {
         "crates/srx-tool/Cargo.toml version '0.4.0'",
         "crates/srx-tool/Cargo.lock package 'srx-tool' version '0.5.0'",
         "plan/README.md header Version",
-        "app/pubspec.yaml version '0.6.0'",
+        "app/apple/Info.plist CFBundleShortVersionString '0.6.0'",
+        "app/apple/NSEInfo.plist CFBundleShortVersionString '0.6.1'",
+        "app/android/app/build.gradle.kts versionName '0.6.2'",
         "SRX_LINT_VERSION '0.7.0'",
     ] {
         assert!(
@@ -594,8 +606,16 @@ fn version_check_catches_workspace_and_lockfile_drift() {
     }
 
     assert_eq!(
-        update_pubspec_yaml("name: srx_app\nversion: 0.6.0\n", "0.0.1").as_deref(),
-        Ok("name: srx_app\nversion: 0.0.1\n")
+        update_plist_short_version(
+            "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.6.0</string>\n</dict>\n",
+            "0.0.1"
+        )
+        .as_deref(),
+        Ok("<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1</string>\n</dict>\n")
+    );
+    assert_eq!(
+        update_gradle_version_name("        versionName = \"0.6.2\"\n", "0.0.1").as_deref(),
+        Ok("        versionName = \"0.0.1\"\n")
     );
     assert_eq!(
         update_c_version_macro(

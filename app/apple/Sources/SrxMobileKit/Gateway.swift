@@ -1,0 +1,448 @@
+import Foundation
+
+/// Errors thrown by `GatewayClient`.
+public enum GatewayError: Error, LocalizedError, Equatable, Sendable {
+    case readOnlyTvKiosk
+    case invalidUrl(String)
+    case httpStatus(Int, String)
+    case invalidResponse
+
+    public var errorDescription: String? {
+        switch self {
+        case .readOnlyTvKiosk:
+            return "TV kiosk mode is read-only"
+        case .invalidUrl(let raw):
+            return "Invalid gateway URL: \(raw)"
+        case .httpStatus(let code, let body):
+            return "Gateway request failed (\(code)): \(body)"
+        case .invalidResponse:
+            return "Gateway returned an invalid response"
+        }
+    }
+}
+
+/// Live handle wrapping an authenticated WebSocket PTY stream.
+public final class TerminalSocket: @unchecked Sendable {
+    private let task: URLSessionWebSocketTask
+
+    init(task: URLSessionWebSocketTask) {
+        self.task = task
+        self.task.resume()
+    }
+
+    public func outputStream() -> AsyncThrowingStream<String, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    while true {
+                        let message = try await task.receive()
+                        switch message {
+                        case .string(let text):
+                            continuation.yield(text)
+                        case .data(let data):
+                            continuation.yield(String(decoding: data, as: UTF8.self))
+                        @unknown default:
+                            break
+                        }
+                    }
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    public func sendInput(_ data: String) async throws {
+        try await task.send(.string(data))
+    }
+
+    public func sendResize(cols: Int, rows: Int) async throws {
+        let payload = try JSONSerialization.data(withJSONObject: ["type": "resize", "cols": cols, "rows": rows])
+        try await task.send(.string(String(decoding: payload, as: UTF8.self)))
+    }
+
+    public func close() {
+        task.cancel(with: .normalClosure, reason: nil)
+    }
+}
+
+/// Authenticated REST, SSE, and WebSocket client for `srx-relay gateway`.
+public final class GatewayClient: @unchecked Sendable {
+    public var baseUrl: String
+    public var token: String
+    public var tvKiosk: Bool
+
+    private let session: URLSession
+    private let decoder = JSONDecoder()
+
+    public init(
+        baseUrl: String,
+        token: String,
+        tvKiosk: Bool = false,
+        session: URLSession = .shared
+    ) {
+        self.baseUrl = baseUrl
+        self.token = token
+        self.tvKiosk = tvKiosk
+        self.session = session
+    }
+
+    private var cleanBase: String {
+        baseUrl.hasSuffix("/") ? String(baseUrl.dropLast()) : baseUrl
+    }
+
+    private func ensureWritable() throws {
+        if tvKiosk {
+            throw GatewayError.readOnlyTvKiosk
+        }
+    }
+
+    private func makeUrl(_ path: String, query: [String: String] = [:]) throws -> URL {
+        guard var components = URLComponents(string: "\(cleanBase)\(path)") else {
+            throw GatewayError.invalidUrl("\(cleanBase)\(path)")
+        }
+        if !query.isEmpty {
+            components.queryItems = query.sorted(by: { $0.key < $1.key }).map {
+                URLQueryItem(name: $0.key, value: $0.value)
+            }
+        }
+        guard let url = components.url else {
+            throw GatewayError.invalidUrl("\(cleanBase)\(path)")
+        }
+        return url
+    }
+
+    private func getData(_ path: String, query: [String: String] = [:], auth: Bool = true) async throws -> Data {
+        var request = URLRequest(url: try makeUrl(path, query: query))
+        request.httpMethod = "GET"
+        if auth && !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw GatewayError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw GatewayError.httpStatus(http.statusCode, String(decoding: data, as: UTF8.self))
+        }
+        return data
+    }
+
+    private func postData(_ path: String, body: [String: Any], allowInKiosk: Bool = false) async throws -> Data {
+        if !allowInKiosk {
+            try ensureWritable()
+        }
+        var request = URLRequest(url: try makeUrl(path))
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if !token.isEmpty {
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw GatewayError.invalidResponse
+        }
+        guard (200..<300).contains(http.statusCode) else {
+            throw GatewayError.httpStatus(http.statusCode, String(decoding: data, as: UTF8.self))
+        }
+        return data
+    }
+
+    private func decodeJsonObject(_ data: Data) throws -> [String: Any] {
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw GatewayError.invalidResponse
+        }
+        return obj
+    }
+
+    public func health() async throws -> [String: Any] {
+        try decodeJsonObject(await getData("/api/v1/health", auth: false))
+    }
+
+    public func status() async throws -> [String: Any] {
+        try decodeJsonObject(await getData("/api/v1/status"))
+    }
+
+    public func listWorktrees() async throws -> [WorktreeRecord] {
+        try decoder.decode([WorktreeRecord].self, from: await getData("/api/v1/worktrees"))
+    }
+
+    public func createWorktree(slug: String, branch: String? = nil, baseRef: String? = nil) async throws -> WorktreeRecord {
+        var body: [String: Any] = ["slug": slug, "cow_seed": false]
+        if let branch { body["branch"] = branch }
+        if let baseRef { body["base_ref"] = baseRef }
+        return try decoder.decode(WorktreeRecord.self, from: await postData("/api/v1/worktrees", body: body))
+    }
+
+    public func updateWorktreeCard(id: String, cardState: String) async throws -> WorktreeRecord {
+        try decoder.decode(
+            WorktreeRecord.self,
+            from: await postData("/api/v1/worktrees/card", body: ["id": id, "card_state": cardState])
+        )
+    }
+
+    public func removeWorktree(id: String, force: Bool = false) async throws {
+        _ = try await postData("/api/v1/worktrees/remove", body: ["id": id, "force": force])
+    }
+
+    /// Reads a bounded unified Git diff for one worktree (allowed in TV kiosk mode).
+    public func worktreeDiff(id: String, cached: Bool = false) async throws -> WorktreeDiffResp {
+        try decoder.decode(
+            WorktreeDiffResp.self,
+            from: await postData("/api/v1/worktrees/diff", body: ["id": id, "cached": cached], allowInKiosk: true)
+        )
+    }
+
+    /// Reads the live sanitized Mermaid `plan/` dependency graph (allowed in TV kiosk mode).
+    public func planGraph() async throws -> PlanGraphResp {
+        try decoder.decode(PlanGraphResp.self, from: await getData("/api/v1/plan/graph"))
+    }
+
+    /// Lists structured `plan/tasks/*.md` items (allowed in TV kiosk mode).
+    public func listPlanItems() async throws -> PlanListResp {
+        try decoder.decode(PlanListResp.self, from: await getData("/api/v1/plan/items"))
+    }
+
+    public func createPlanTask(key: String, title: String, priority: String? = nil, dependsOn: [String] = []) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "create_task", "key": key, "title": title]
+        if let priority { body["priority"] = priority }
+        if !dependsOn.isEmpty { body["depends_on"] = dependsOn }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func setPlanTaskStatus(key: String, status: String, expectedBlake3Hex: String? = nil) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "set_status", "key": key, "status": status]
+        if let expectedBlake3Hex { body["expected_blake3_hex"] = expectedBlake3Hex }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func addPlanDependency(key: String, blockerKey: String, expectedBlake3Hex: String? = nil) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "add_dep", "key": key, "blocker_key": blockerKey]
+        if let expectedBlake3Hex { body["expected_blake3_hex"] = expectedBlake3Hex }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func removePlanDependency(key: String, blockerKey: String, expectedBlake3Hex: String? = nil) async throws -> PlanMutationResp {
+        var body: [String: Any] = ["op": "remove_dep", "key": key, "blocker_key": blockerKey]
+        if let expectedBlake3Hex { body["expected_blake3_hex"] = expectedBlake3Hex }
+        return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
+    }
+
+    public func listRuns() async throws -> [RunRecord] {
+        try decoder.decode([RunRecord].self, from: await getData("/api/v1/runs"))
+    }
+
+    public func createRun(name: String, worktreeId: String? = nil, maxDepth: Int = 4) async throws -> RunRecord {
+        var body: [String: Any] = ["name": name, "max_depth": maxDepth]
+        if let worktreeId { body["worktree_id"] = worktreeId }
+        return try decoder.decode(RunRecord.self, from: await postData("/api/v1/runs", body: body))
+    }
+
+    public func updateRun(runId: String, status: String) async throws -> RunRecord {
+        try decoder.decode(RunRecord.self, from: await postData("/api/v1/runs/update", body: ["run_id": runId, "status": status]))
+    }
+
+    public func listTasks(runId: String) async throws -> [TaskRecord] {
+        try decoder.decode([TaskRecord].self, from: await getData("/api/v1/tasks", query: ["run_id": runId]))
+    }
+
+    public func createTask(runId: String, title: String, spec: String = "") async throws -> TaskRecord {
+        try decoder.decode(
+            TaskRecord.self,
+            from: await postData("/api/v1/tasks", body: ["run_id": runId, "title": title, "spec": spec, "depends_on": [String]()])
+        )
+    }
+
+    public func updateTask(taskId: String, status: String, note: String? = nil) async throws -> TaskRecord {
+        var body: [String: Any] = ["task_id": taskId, "status": status]
+        if let note { body["note"] = note }
+        return try decoder.decode(TaskRecord.self, from: await postData("/api/v1/tasks/update", body: body))
+    }
+
+    public func startWorker(runId: String, taskId: String, agent: String) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/workers/start", body: [
+            "run_id": runId,
+            "task_id": taskId,
+            "agent": agent,
+            "command": [String](),
+            "parent_depth": 0,
+        ]))
+    }
+
+    public func finishWorker(taskId: String, dispatchId: String, outcome: String, summary: String) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/workers/done", body: [
+            "task_id": taskId,
+            "dispatch_id": dispatchId,
+            "outcome": outcome,
+            "summary": summary,
+        ]))
+    }
+
+    public func sendInbox(runId: String, sender: String, recipient: String, body: String) async throws {
+        _ = try await postData("/api/v1/inbox/send", body: [
+            "run_id": runId,
+            "sender": sender,
+            "recipient": recipient,
+            "body": body,
+        ])
+    }
+
+    public func checkInbox(runId: String, recipient: String, markRead: Bool = false) async throws -> [[String: Any]] {
+        let data = try await postData("/api/v1/inbox/check", body: [
+            "run_id": runId,
+            "recipient": recipient,
+            "mark_read": markRead,
+        ], allowInKiosk: true)
+        guard let arr = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+            throw GatewayError.invalidResponse
+        }
+        return arr
+    }
+
+    public func listGates(runId: String) async throws -> [GateRecord] {
+        try decoder.decode([GateRecord].self, from: await getData("/api/v1/gates", query: ["run_id": runId]))
+    }
+
+    public func createGate(runId: String, question: String, options: [String]) async throws -> GateRecord {
+        try decoder.decode(GateRecord.self, from: await postData("/api/v1/gates", body: [
+            "run_id": runId,
+            "question": question,
+            "options": options,
+        ]))
+    }
+
+    public func resolveGate(gateId: String, actor: String = "apple-operator", decision: String) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/gates/resolve", body: [
+            "gate_id": gateId,
+            "actor": actor,
+            "decision": decision,
+        ]))
+    }
+
+    public func listSessions() async throws -> [LiveSessionInfo] {
+        try decoder.decode([LiveSessionInfo].self, from: await getData("/api/v1/sessions"))
+    }
+
+    public func spawnSession(worktreeId: String? = nil, program: String? = nil) async throws -> LiveSessionInfo {
+        var body: [String: Any] = ["args": [String](), "cols": 100, "rows": 30]
+        if let worktreeId { body["worktree_id"] = worktreeId }
+        if let program { body["program"] = program }
+        return try decoder.decode(LiveSessionInfo.self, from: await postData("/api/v1/sessions", body: body))
+    }
+
+    public func writeSession(sessionId: String, dataUtf8: String) async throws {
+        _ = try await postData("/api/v1/sessions/write", body: ["session_id": sessionId, "data_utf8": dataUtf8])
+    }
+
+    public func readSession(sessionId: String, afterSeq: Int = 0) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/sessions/read", body: ["session_id": sessionId, "after_seq": afterSeq], allowInKiosk: true))
+    }
+
+    public func resizeSession(sessionId: String, cols: Int, rows: Int) async throws {
+        _ = try await postData("/api/v1/sessions/resize", body: ["session_id": sessionId, "cols": cols, "rows": rows])
+    }
+
+    public func killSession(sessionId: String) async throws {
+        _ = try await postData("/api/v1/sessions/kill", body: ["session_id": sessionId])
+    }
+
+    public func listApprovals() async throws -> [PendingApprovalRecord] {
+        try decoder.decode([PendingApprovalRecord].self, from: await getData("/api/v1/approvals"))
+    }
+
+    public func decideApproval(approvalId: String, allow: Bool, actor: String = "apple-operator") async throws -> PendingApprovalRecord {
+        try decoder.decode(PendingApprovalRecord.self, from: await postData("/api/v1/approvals/decide", body: [
+            "approval_id": approvalId,
+            "allow": allow,
+            "actor": actor,
+        ]))
+    }
+
+    public func listPairs() async throws -> [PairedDeviceRecord] {
+        try decoder.decode([PairedDeviceRecord].self, from: await getData("/api/v1/pairs"))
+    }
+
+    public func createPair(surface: String, ttlSecs: Int = 120) async throws -> PairedDeviceRecord {
+        try decoder.decode(PairedDeviceRecord.self, from: await postData("/api/v1/pairs", body: [
+            "surface": surface,
+            "ttl_secs": ttlSecs,
+        ]))
+    }
+
+    public func revokePair(deviceId: String) async throws {
+        _ = try await postData("/api/v1/pairs/revoke", body: ["device_id": deviceId])
+    }
+
+    /// Parses one raw SSE block into a `GatewaySnapshot` when `event: snapshot`.
+    public static func parseSseSnapshotBlock(_ block: String) -> GatewaySnapshot? {
+        var eventName: String?
+        var dataLines: [String] = []
+        for rawLine in block.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            if line.hasPrefix("event:") {
+                eventName = line.dropFirst(6).trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                dataLines.append(line.dropFirst(5).trimmingCharacters(in: .whitespaces))
+            }
+        }
+        guard eventName == "snapshot", !dataLines.isEmpty else {
+            return nil
+        }
+        let json = dataLines.joined(separator: "\n")
+        return try? JSONDecoder().decode(GatewaySnapshot.self, from: Data(json.utf8))
+    }
+
+    /// Streams live daemon snapshots from `/api/v1/events/sse`.
+    public func connectSse() -> AsyncThrowingStream<GatewaySnapshot, Error> {
+        AsyncThrowingStream { continuation in
+            Task {
+                do {
+                    let query = token.isEmpty ? [:] : ["token": token]
+                    let url = try makeUrl("/api/v1/events/sse", query: query)
+                    let (bytes, response) = try await session.bytes(from: url)
+                    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+                        let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+                        throw GatewayError.httpStatus(code, "SSE connect failed")
+                    }
+                    var blockLines: [String] = []
+                    for try await line in bytes.lines {
+                        if line.isEmpty {
+                            let block = blockLines.joined(separator: "\n")
+                            blockLines.removeAll(keepingCapacity: true)
+                            if let snap = Self.parseSseSnapshotBlock(block) {
+                                continuation.yield(snap)
+                            }
+                        } else {
+                            blockLines.append(line)
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Opens a bidirectional RFC 6455 WebSocket stream to one live PTY session.
+    public func connectTerminalWs(sessionId: String) throws -> TerminalSocket {
+        let wsBase = cleanBase
+            .replacingOccurrences(of: "https://", with: "wss://")
+            .replacingOccurrences(of: "http://", with: "ws://")
+        var query = ["id": sessionId]
+        if !token.isEmpty {
+            query["token"] = token
+        }
+        guard var components = URLComponents(string: "\(wsBase)/api/v1/sessions/ws") else {
+            throw GatewayError.invalidUrl("\(wsBase)/api/v1/sessions/ws")
+        }
+        components.queryItems = query.sorted(by: { $0.key < $1.key }).map {
+            URLQueryItem(name: $0.key, value: $0.value)
+        }
+        guard let url = components.url else {
+            throw GatewayError.invalidUrl("\(wsBase)/api/v1/sessions/ws")
+        }
+        return TerminalSocket(task: session.webSocketTask(with: url))
+    }
+}

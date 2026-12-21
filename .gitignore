@@ -43,3 +43,9 @@ rustc-ice-*.txt
 
 # Generated static portal and packaging outputs
 /dist/
+
+# Native mobile shell build outputs
+app/apple/.build/
+app/android/.gradle/
+app/android/build/
+app/android/app/build/

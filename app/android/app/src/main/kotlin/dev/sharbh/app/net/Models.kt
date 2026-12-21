@@ -1,0 +1,442 @@
+package dev.sharbh.app.net
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class WorktreeRecord(
+    val id: String,
+    val slug: String,
+    val branch: String,
+    val path: String,
+    val baseRef: String = "HEAD",
+    val cardState: String = "todo",
+) {
+    companion object {
+        fun fromJson(json: JSONObject): WorktreeRecord = WorktreeRecord(
+            id = json.optString("id"),
+            slug = json.optString("slug"),
+            branch = json.optString("branch"),
+            path = json.optString("path"),
+            baseRef = json.optString("base_ref", "HEAD"),
+            cardState = json.optString("card_state", "todo"),
+        )
+    }
+}
+
+data class RunRecord(
+    val id: String,
+    val name: String,
+    val maxDepth: Int = 4,
+    val status: String = "active",
+) {
+    companion object {
+        fun fromJson(json: JSONObject): RunRecord = RunRecord(
+            id = json.optString("id"),
+            name = json.optString("name"),
+            maxDepth = json.optInt("max_depth", 4),
+            status = json.optString("status", "active"),
+        )
+    }
+}
+
+data class TaskRecord(
+    val id: String,
+    val runId: String,
+    val title: String,
+    val status: String,
+    val note: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): TaskRecord = TaskRecord(
+            id = json.optString("id"),
+            runId = json.optString("run_id"),
+            title = json.optString("title"),
+            status = json.optString("status", "pending"),
+            note = if (json.isNull("note")) null else json.optString("note"),
+        )
+    }
+}
+
+data class LiveSessionInfo(
+    val sessionId: String,
+    val program: String,
+    val cwd: String,
+    val pid: Int,
+    val cols: Int,
+    val rows: Int,
+    val alive: Boolean,
+    val exitCode: Int? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): LiveSessionInfo = LiveSessionInfo(
+            sessionId = json.optString("session_id"),
+            program = json.optString("program", "/bin/sh"),
+            cwd = json.optString("cwd"),
+            pid = json.optInt("pid", 0),
+            cols = json.optInt("cols", 80),
+            rows = json.optInt("rows", 24),
+            alive = json.optBoolean("alive", false),
+            exitCode = if (json.isNull("exit_code")) null else json.optInt("exit_code"),
+        )
+    }
+}
+
+data class PendingApprovalRecord(
+    val id: String,
+    val title: String,
+    val scope: String,
+    val status: String,
+    val sessionId: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PendingApprovalRecord = PendingApprovalRecord(
+            id = json.optString("id"),
+            title = json.optString("title"),
+            scope = json.optString("scope"),
+            status = json.optString("status", "pending"),
+            sessionId = if (json.isNull("session_id")) null else json.optString("session_id"),
+        )
+    }
+}
+
+data class GateRecord(
+    val id: String,
+    val runId: String,
+    val question: String,
+    val options: List<String>,
+    val status: String,
+    val decision: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): GateRecord {
+            val arr = json.optJSONArray("options") ?: JSONArray()
+            val opts = (0 until arr.length()).map { arr.optString(it) }
+            return GateRecord(
+                id = json.optString("id"),
+                runId = json.optString("run_id"),
+                question = json.optString("question"),
+                options = opts,
+                status = json.optString("status", "open"),
+                decision = if (json.isNull("decision")) null else json.optString("decision"),
+            )
+        }
+    }
+}
+
+data class PairedDeviceRecord(
+    val id: String,
+    val surface: String,
+    val ticketCode: String,
+    val revoked: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PairedDeviceRecord = PairedDeviceRecord(
+            id = json.optString("id"),
+            surface = json.optString("surface", "mobile"),
+            ticketCode = json.optString("ticket_code"),
+            revoked = json.optBoolean("revoked", false),
+        )
+    }
+}
+
+data class WorktreeDiffResp(
+    val worktreeId: String,
+    val diffUtf8: String,
+    val truncated: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): WorktreeDiffResp = WorktreeDiffResp(
+            worktreeId = json.optString("worktree_id"),
+            diffUtf8 = json.optString("diff_utf8"),
+            truncated = json.optBoolean("truncated", false),
+        )
+    }
+}
+
+data class PlanListItem(
+    val key: String,
+    val kind: String,
+    val title: String,
+    val status: String,
+    val priority: String,
+    val epic: String? = null,
+    val dependsOn: List<String> = emptyList(),
+    val labels: List<String> = emptyList(),
+    val contentBlake3Hex: String = "",
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PlanListItem {
+            val deps = json.optJSONArray("depends_on") ?: JSONArray()
+            val lbls = json.optJSONArray("labels") ?: JSONArray()
+            return PlanListItem(
+                key = json.optString("key"),
+                kind = json.optString("kind", "task"),
+                title = json.optString("title"),
+                status = json.optString("status", "todo"),
+                priority = json.optString("priority", "p2"),
+                epic = if (json.isNull("epic")) null else json.optString("epic"),
+                dependsOn = (0 until deps.length()).map { deps.optString(it) },
+                labels = (0 until lbls.length()).map { lbls.optString(it) },
+                contentBlake3Hex = json.optString("content_blake3_hex"),
+            )
+        }
+    }
+}
+
+data class PlanListResp(
+    val items: List<PlanListItem> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PlanListResp {
+            val arr = json.optJSONArray("items") ?: JSONArray()
+            return PlanListResp(
+                items = (0 until arr.length()).mapNotNull { idx ->
+                    arr.optJSONObject(idx)?.let(PlanListItem::fromJson)
+                },
+            )
+        }
+    }
+}
+
+data class PlanMutationResp(
+    val item: PlanListItem,
+    val readmeSynced: Boolean = false,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): PlanMutationResp = PlanMutationResp(
+            item = PlanListItem.fromJson(json.optJSONObject("item") ?: JSONObject()),
+            readmeSynced = json.optBoolean("readme_synced", false),
+        )
+    }
+}
+
+data class PlanDagNode(
+    val id: String,
+    val label: String,
+    val status: String,
+    val layer: Int,
+    val order: Int,
+)
+
+data class PlanDagEdge(
+    val from: String,
+    val to: String,
+    val cycleConflict: Boolean = false,
+)
+
+data class PlanDagGraph(
+    val nodes: List<PlanDagNode>,
+    val edges: List<PlanDagEdge>,
+    val cycleEdges: Int,
+    val sanitizedMermaid: String,
+    val autoCollapsed: Boolean,
+)
+
+data class PlanGraphResp(
+    val mermaid: String,
+    val markdown: String = "",
+) {
+    companion object {
+        const val MAX_NODES = 250
+        const val MAX_BYTES = 32 * 1024
+        private val VALID_ID = Regex("^[A-Za-z0-9_-]+$")
+
+        fun fromJson(json: JSONObject): PlanGraphResp = PlanGraphResp(
+            mermaid = json.optString("mermaid"),
+            markdown = json.optString("markdown"),
+        )
+    }
+
+    fun parseDag(): PlanDagGraph {
+        val raw = if (mermaid.isNotEmpty()) mermaid else markdown
+        val stripped = stripFence(raw)
+        val bounded = if (stripped.length > MAX_BYTES) stripped.substring(0, MAX_BYTES) else stripped
+        val safeLines = mutableListOf<String>()
+        for (line in bounded.split('\n')) {
+            val trimmed = line.trim()
+            if (isDangerousLine(trimmed)) continue
+            safeLines.add(line)
+        }
+
+        val nodeIds = mutableListOf<String>()
+        val labels = mutableMapOf<String, String>()
+        val statuses = mutableMapOf<String, String>()
+        val rawEdges = mutableListOf<Pair<String, String>>()
+
+        fun upsert(id: String, label: String?, status: String?) {
+            if (!labels.containsKey(id)) {
+                if (nodeIds.size >= MAX_NODES) return
+                nodeIds.add(id)
+                labels[id] = label ?: id
+                statuses[id] = status ?: "todo"
+            } else {
+                if (label != null) labels[id] = label
+                if (status != null) statuses[id] = status
+            }
+        }
+
+        for (rawLine in safeLines) {
+            val trimmed = rawLine.trim()
+            val lower = trimmed.lowercase()
+            if (trimmed.isEmpty() ||
+                trimmed.startsWith("%%") ||
+                lower.startsWith("flowchart ") ||
+                lower == "flowchart" ||
+                lower.startsWith("graph ") ||
+                lower == "graph" ||
+                lower.startsWith("subgraph ") ||
+                lower == "end"
+            ) {
+                continue
+            }
+            val arrow = when {
+                trimmed.contains("-->") -> "-->"
+                trimmed.contains("-.->") -> "-.->"
+                else -> null
+            }
+            if (arrow != null) {
+                val idx = trimmed.indexOf(arrow)
+                val left = trimmed.substring(0, idx).trim()
+                var right = trimmed.substring(idx + arrow.length).trim()
+                if (right.startsWith("|")) {
+                    val endPipe = right.indexOf('|', 1)
+                    if (endPipe > 0) right = right.substring(endPipe + 1).trim()
+                }
+                val lhs = parseNodeToken(left)
+                val rhs = parseNodeToken(right)
+                if (lhs != null && rhs != null) {
+                    upsert(lhs.first, lhs.second, lhs.third)
+                    upsert(rhs.first, rhs.second, rhs.third)
+                    if (labels.containsKey(lhs.first) && labels.containsKey(rhs.first)) {
+                        rawEdges.add(lhs.first to rhs.first)
+                    }
+                }
+            } else {
+                val solo = parseNodeToken(trimmed)
+                if (solo != null) {
+                    upsert(solo.first, solo.second, solo.third)
+                }
+            }
+        }
+
+        val indegree = nodeIds.associateWith { 0 }.toMutableMap()
+        val outgoing = nodeIds.associateWith { mutableListOf<String>() }.toMutableMap()
+        for ((from, to) in rawEdges) {
+            outgoing[from]?.add(to)
+            indegree[to] = (indegree[to] ?: 0) + 1
+        }
+        val layer = mutableMapOf<String, Int>()
+        val queue = ArrayDeque(nodeIds.filter { (indegree[it] ?: 0) == 0 })
+        val visited = mutableSetOf<String>()
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            visited.add(current)
+            val nextLayer = (layer[current] ?: 0) + 1
+            for (dst in outgoing[current].orEmpty()) {
+                layer[dst] = maxOf(layer[dst] ?: 0, nextLayer)
+                val updated = (indegree[dst] ?: 1) - 1
+                indegree[dst] = updated
+                if (updated == 0) queue.addLast(dst)
+            }
+        }
+
+        var cycleCount = 0
+        val edges = rawEdges.map { (from, to) ->
+            val cycle = !visited.contains(from) || !visited.contains(to)
+            if (cycle) cycleCount++
+            PlanDagEdge(from, to, cycle)
+        }
+        val layerCounts = mutableMapOf<Int, Int>()
+        val nodes = nodeIds.map { id ->
+            val lyr = layer[id] ?: 0
+            val ord = layerCounts[lyr] ?: 0
+            layerCounts[lyr] = ord + 1
+            PlanDagNode(id, labels[id] ?: id, statuses[id] ?: "todo", lyr, ord)
+        }
+        return PlanDagGraph(
+            nodes = nodes,
+            edges = edges,
+            cycleEdges = cycleCount,
+            sanitizedMermaid = safeLines.joinToString("\n"),
+            autoCollapsed = nodes.size > 40,
+        )
+    }
+
+    private fun stripFence(source: String): String {
+        val marker = "```mermaid"
+        val start = source.indexOf(marker)
+        if (start < 0) return source
+        val after = source.substring(start + marker.length)
+        val end = after.indexOf("```")
+        return if (end >= 0) after.substring(0, end).trim() else source
+    }
+
+    private fun isDangerousLine(trimmed: String): Boolean {
+        val lower = trimmed.lowercase()
+        return lower.startsWith("click ") ||
+            lower.contains("javascript:") ||
+            lower.contains("href=") ||
+            lower.contains("<script") ||
+            lower.contains("<") ||
+            (lower.contains(">") && !lower.contains("-->") && !lower.contains("-.->")) ||
+            lower.startsWith("style ") ||
+            lower.startsWith("classdef ") ||
+            lower.startsWith("linkstyle ")
+    }
+
+    private fun parseNodeToken(token: String): Triple<String, String?, String?>? {
+        var idPart = token
+        var rawLabel: String? = null
+        val brk = token.indexOf('[')
+        val paren = token.indexOf('(')
+        if (brk >= 0) {
+            idPart = token.substring(0, brk)
+            var inner = token.substring(brk + 1)
+            if (inner.endsWith("]")) inner = inner.dropLast(1)
+            inner = inner.trim().removeSurrounding("\"")
+            rawLabel = inner
+        } else if (paren >= 0) {
+            idPart = token.substring(0, paren)
+            var inner = token.substring(paren + 1)
+            if (inner.endsWith(")")) inner = inner.dropLast(1)
+            inner = inner.trim().removeSurrounding("\"")
+            rawLabel = inner
+        }
+        val id = idPart.trim()
+        if (id.isEmpty() || !VALID_ID.matches(id)) return null
+        val trimmedLabel = rawLabel?.trim() ?: return Triple(id, null, null)
+        if (trimmedLabel.startsWith("[")) {
+            val endTag = trimmedLabel.indexOf(']')
+            if (endTag > 1) {
+                val status = trimmedLabel.substring(1, endTag).trim().lowercase()
+                val label = trimmedLabel.substring(endTag + 1).trim()
+                return Triple(id, if (label.isEmpty()) trimmedLabel else label, status)
+            }
+        }
+        return Triple(id, trimmedLabel, "todo")
+    }
+}
+
+data class GatewaySnapshot(
+    val worktrees: List<WorktreeRecord> = emptyList(),
+    val runs: List<RunRecord> = emptyList(),
+    val sessions: List<LiveSessionInfo> = emptyList(),
+    val approvals: List<PendingApprovalRecord> = emptyList(),
+) {
+    val pendingApprovalCount: Int
+        get() = approvals.count { it.status == "pending" }
+
+    companion object {
+        fun fromJson(json: JSONObject): GatewaySnapshot = GatewaySnapshot(
+            worktrees = jsonArrayObjects(json.optJSONArray("worktrees"), WorktreeRecord::fromJson),
+            runs = jsonArrayObjects(json.optJSONArray("runs"), RunRecord::fromJson),
+            sessions = jsonArrayObjects(json.optJSONArray("sessions"), LiveSessionInfo::fromJson),
+            approvals = jsonArrayObjects(json.optJSONArray("approvals"), PendingApprovalRecord::fromJson),
+        )
+
+        private fun <T> jsonArrayObjects(arr: JSONArray?, mapper: (JSONObject) -> T): List<T> {
+            if (arr == null) return emptyList()
+            return (0 until arr.length()).mapNotNull { idx -> arr.optJSONObject(idx)?.let(mapper) }
+        }
+    }
+}

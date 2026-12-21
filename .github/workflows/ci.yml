@@ -438,36 +438,32 @@ jobs:
           command-arguments: ""
           manifest-path: shulni/crates/srx-sn/Cargo.toml
 
-  flutter-web-and-analyze:
-    name: flutter-web-and-analyze
+  android-native-check:
+    name: android-native-check
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Flutter SDK
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: "3.27.x"
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Analyze, test, and build Flutter Web bundle
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd app
-          flutter pub get
-          flutter analyze --fatal-infos
-          flutter test
-          flutter build web --release
-          if [ -f build/web/main.dart.js ]; then
-            GZIP_BYTES="$(gzip -c build/web/main.dart.js | wc -c)"
-            echo "Flutter Web main.dart.js gzip bytes: $GZIP_BYTES"
-            if [ "$GZIP_BYTES" -gt 4194304 ]; then
-              echo "Flutter Web bundle exceeds 4.0 MiB gzip budget (ADR-0001)"
-              exit 1
-            fi
-          fi
+      - name: Run native mobile C-ABI and parity checks
+        run: cargo test -p srx-mobile --test abi_parity
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Run Android Kotlin unit tests
+        run: gradle -p app/android :app:testDebugUnitTest
 
   flutter-live-gateway-e2e:
     name: flutter-live-gateway-e2e
@@ -593,17 +589,9 @@ jobs:
             -output /tmp/SrxMobile.xcframework
           rm -rf /tmp/SrxMobile.xcframework
 
-      - name: Install Flutter SDK
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: "3.27.x"
-
-      - name: Analyze and test Flutter client on macOS
+      - name: Build host srx-mobile staticlib and run Swift tests
         shell: bash
         run: |
           set -euo pipefail
-          cd app
-          flutter pub get
-          flutter analyze --fatal-infos
-          flutter test
+          cargo build --release -p srx-mobile
+          swift test --package-path app/apple

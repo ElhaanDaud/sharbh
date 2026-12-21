@@ -1,4 +1,4 @@
-//! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway that connects Flutter clients to `srxd`.
+//! Authenticated HTTP/1.1, SSE, and RFC 6455 WebSocket gateway that connects mobile and web clients to `srxd`.
 
 use crate::RelayError;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
@@ -58,7 +58,7 @@ const DAEMON_RPC_TIMEOUT: Duration = Duration::from_secs(10);
 const WS_REAUTH_TICKS: u64 = 375;
 const WS_GUID: &str = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 
-/// Configuration for the Flutter client HTTP/SSE/WebSocket gateway.
+/// Configuration for the mobile and web client HTTP/SSE/WebSocket gateway.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GatewayConfig {
     pub listen_addr: String,

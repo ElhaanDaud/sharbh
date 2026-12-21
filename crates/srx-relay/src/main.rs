@@ -17,7 +17,7 @@ use tokio::net::TcpListener;
 use tokio::sync::Notify;
 
 fn print_help() {
-    println!("srx-relay - Blind-TLS SNI relay, push-box hub, and Flutter client gateway");
+    println!("srx-relay - Blind-TLS SNI relay, push-box hub, and mobile/web client gateway");
     println!();
     println!("USAGE:");
     println!("  srx-relay serve [--config <path>] [--dry-run]");
