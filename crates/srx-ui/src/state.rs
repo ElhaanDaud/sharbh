@@ -2,10 +2,38 @@
 
 use srx_kit::{MAX_UI_STATE_BYTES, SrxCapRing, SurfaceError, UiStateStore};
 use std::fs::{self, OpenOptions};
-use std::io::{ErrorKind, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(0);
 
@@ -35,6 +63,13 @@ fn rotate_to_backup(
     expected_repo_hash: [u8; 32],
 ) -> Result<UiStateLoadOutcome, SurfaceError> {
     let bak = backup_path_for(path);
+    if let Ok(bak_meta) = fs::symlink_metadata(&bak)
+        && bak_meta.file_type().is_symlink()
+    {
+        return Err(SurfaceError::Platform(
+            "refusing symlink ui-state backup target".to_owned(),
+        ));
+    }
     fs::rename(path, &bak).map_err(|e| {
         SurfaceError::Platform(format!(
             "failed rotating ui-state '{}' to '{}': {e}",
@@ -76,18 +111,47 @@ pub fn load_or_rotate_ui_state_file(
             )));
         }
     };
-    if meta.file_type().is_symlink() {
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err(SurfaceError::Platform(
-            "refusing symlink ui-state file".to_owned(),
+            "refusing symlink or non-regular ui-state file".to_owned(),
         ));
     }
     if meta.len() > MAX_UI_STATE_BYTES as u64 {
         return rotate_to_backup(path, expected_repo_hash);
     }
 
-    let bytes = fs::read(path).map_err(|e| {
-        SurfaceError::Platform(format!("failed reading ui-state '{}': {e}", path.display()))
+    let file = {
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(UNIX_O_NOFOLLOW);
+        }
+        opts.open(path).map_err(|e| {
+            SurfaceError::Platform(format!("failed opening ui-state '{}': {e}", path.display()))
+        })?
+    };
+    let open_meta = file.metadata().map_err(|e| {
+        SurfaceError::Platform(format!(
+            "failed stating open ui-state '{}': {e}",
+            path.display()
+        ))
     })?;
+    if !open_meta.file_type().is_file() {
+        return Err(SurfaceError::Platform(
+            "refusing non-regular ui-state file".to_owned(),
+        ));
+    }
+    let mut bytes = Vec::with_capacity(open_meta.len().min(MAX_UI_STATE_BYTES as u64) as usize);
+    file.take((MAX_UI_STATE_BYTES as u64).saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| {
+            SurfaceError::Platform(format!("failed reading ui-state '{}': {e}", path.display()))
+        })?;
+    if bytes.len() > MAX_UI_STATE_BYTES {
+        return rotate_to_backup(path, expected_repo_hash);
+    }
     let Ok(state) = UiStateStore::decode_bounded(&bytes) else {
         return rotate_to_backup(path, expected_repo_hash);
     };
@@ -138,17 +202,21 @@ pub fn save_ui_state_file(path: &Path, state: &UiStateStore) -> Result<(), Surfa
     }
 
     let tmp_path = temp_path_for(path);
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp_path)
-        .map_err(|e| {
+    let mut file = {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+        }
+        opts.open(&tmp_path).map_err(|e| {
             SurfaceError::Platform(format!(
                 "failed opening temp ui-state '{}': {e}",
                 tmp_path.display()
             ))
-        })?;
+        })?
+    };
 
     #[cfg(unix)]
     {
@@ -262,17 +330,21 @@ pub fn flush_srxcap_to_dir(
     }
 
     let tmp_path = temp_path_for(&target);
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&tmp_path)
-        .map_err(|e| {
+    let mut file = {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+        }
+        opts.open(&tmp_path).map_err(|e| {
             SurfaceError::Platform(format!(
                 "failed opening temp .srxcap '{}': {e}",
                 tmp_path.display()
             ))
-        })?;
+        })?
+    };
 
     #[cfg(unix)]
     {

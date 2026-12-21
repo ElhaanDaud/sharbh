@@ -1,10 +1,13 @@
 //! Desktop security guards: deep links, drop/paste, OSC 8 links, preview URLs, and safe previews.
 
+use crate::workspace::{is_bidi_override, is_sensitive_search_path};
 use srx_kit::{SurfaceError, sanitize_mermaid_block};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 
 /// Maximum accepted `sharbh://v1/` deep link length (`INV-GUI-01`).
 pub const MAX_DEEP_LINK_BYTES: usize = 2048;
+/// Maximum accepted dropped or pasted file path length.
+pub const MAX_DROPPED_PATH_BYTES: usize = 1_024;
 /// Minimum dwell interval between accepted deep links in milliseconds (`INV-GUI-01`).
 pub const DEEP_LINK_MIN_DWELL_MS: u64 = 500;
 /// Maximum dropped or pasted image byte size (`10 MiB`, `VER-SURF-59`).
@@ -42,9 +45,9 @@ impl DeepLinkGuard {
                 url: "deep link exceeds 2048 B cap".to_owned(),
             });
         }
-        if raw.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        if raw.chars().any(|c| c.is_control() || is_bidi_override(c)) {
             return Err(SurfaceError::PreviewHostBlocked {
-                url: "deep link contains control bytes".to_owned(),
+                url: "deep link contains control or BiDi characters".to_owned(),
             });
         }
         if let Some(prev) = self.last_accepted_ms
@@ -120,9 +123,12 @@ impl DropPasteGuard {
 
     /// Validates a dropped file path and blocks sensitive dotfiles (`.env`, `.ssh`, `.git`) and traversal.
     pub fn validate_path(&self, path: &str) -> Result<DropPastePayload, SurfaceError> {
-        if path.is_empty() || path.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        if path.is_empty()
+            || path.len() > MAX_DROPPED_PATH_BYTES
+            || path.chars().any(|c| c.is_control() || is_bidi_override(c))
+        {
             return Err(SurfaceError::Platform(
-                "dropped path empty or contains control bytes".to_owned(),
+                "dropped path empty, oversized, or contains control/BiDi characters".to_owned(),
             ));
         }
         for name in path.split(['/', '\\']) {
@@ -131,6 +137,11 @@ impl DropPasteGuard {
                     "dotfile or traversal drop blocked: {name}"
                 )));
             }
+        }
+        if is_sensitive_search_path(path) {
+            return Err(SurfaceError::Platform(format!(
+                "sensitive path drop blocked: {path}"
+            )));
         }
         Ok(DropPastePayload::Path(path.to_owned()))
     }

@@ -10,7 +10,7 @@ use srx_editor::{
 };
 use srx_kit::SurfaceError;
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -39,13 +39,96 @@ pub const MAX_WORKSPACE_SEARCH_FILE_BYTES: u64 = 2 * 1024 * 1024;
 pub const MAX_WORKSPACE_SEARCH_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 /// Maximum matches retained per file by [`WorkspaceWorkbenchState::search_workspace`].
 pub const MAX_WORKSPACE_SEARCH_MATCHES_PER_FILE: usize = 25;
+/// Maximum byte length of a confined relative workspace path.
+pub const MAX_WORKSPACE_PATH_BYTES: usize = 1_024;
+/// Maximum byte length of a workspace search query.
+pub const MAX_WORKSPACE_SEARCH_QUERY_BYTES: usize = 512;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+pub(crate) fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn is_sensitive_segment(lower: &str) -> bool {
+    matches!(
+        lower,
+        ".git"
+            | ".srx"
+            | ".ssh"
+            | ".aws"
+            | ".gnupg"
+            | ".env"
+            | "id_rsa"
+            | "id_ed25519"
+            | "id_ecdsa"
+            | "id_dsa"
+            | "authorized_keys"
+            | ".npmrc"
+            | ".netrc"
+            | "_netrc"
+            | ".pgpass"
+            | ".pypirc"
+            | ".git-credentials"
+            | ".my.cnf"
+            | ".vault-token"
+            | ".htpasswd"
+            | ".pip.conf"
+            | ".mcp.json"
+            | "credentials"
+            | "credentials.json"
+            | "master.key"
+            | "terraform.tfstate"
+            | "shadow"
+            | "secrets"
+    ) || lower.starts_with(".env.")
+        || lower.starts_with("secrets.")
+        || lower.ends_with(".env")
+        || lower.ends_with(".pem")
+        || lower.ends_with(".key")
+        || lower.ends_with(".p8")
+        || lower.ends_with(".jwk")
+        || lower.ends_with(".p12")
+        || lower.ends_with(".pfx")
+        || lower.ends_with(".kdbx")
+        || lower.ends_with(".jks")
+        || lower.ends_with(".keystore")
+}
 
 /// Returns `true` for sensitive paths excluded from UI workspace search results.
 pub fn is_sensitive_search_path(rel_path: &str) -> bool {
-    rel_path.split(['/', '\\']).any(|seg| {
-        let lower = seg.to_ascii_lowercase();
-        lower == ".git" || lower == ".srx" || lower == ".env" || lower.starts_with(".env.")
-    })
+    rel_path
+        .split(['/', '\\'])
+        .any(|seg| is_sensitive_segment(&seg.to_ascii_lowercase()))
 }
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -107,30 +190,42 @@ pub fn classify_extension(rel_path: &str) -> FilePreviewKind {
 
 /// Returns `true` when `rel_path` targets a path protected from desktop editor writes.
 pub fn is_protected_write_path(rel_path: &str) -> bool {
-    let trimmed = rel_path.trim_start_matches("./");
-    trimmed == "Cargo.toml"
-        || trimmed == "deny.toml"
-        || trimmed == ".srx"
-        || trimmed.starts_with(".srx/")
-        || trimmed == ".git"
-        || trimmed.starts_with(".git/")
-        || trimmed == ".github/workflows"
-        || trimmed.starts_with(".github/workflows/")
+    let slash = rel_path.replace('\\', "/");
+    let mut trimmed = slash.as_str();
+    while let Some(rest) = trimmed.strip_prefix("./") {
+        trimmed = rest;
+    }
+    if trimmed.split('/').any(|seg| seg == "..") {
+        return true;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    lower == "cargo.toml"
+        || lower == "deny.toml"
+        || lower == ".srx"
+        || lower.starts_with(".srx/")
+        || lower == ".git"
+        || lower.starts_with(".git/")
+        || lower == ".github/workflows"
+        || lower.starts_with(".github/workflows/")
+        || lower == ".githooks"
+        || lower.starts_with(".githooks/")
 }
 
 fn is_forbidden_component(name: &str) -> bool {
-    name == ".." || name == ".git" || name == ".ssh" || name == ".env" || name.starts_with(".env.")
+    name == ".." || is_sensitive_segment(&name.to_ascii_lowercase())
 }
 
 fn is_skipped_scan_dir(name: &str) -> bool {
-    matches!(name, ".git" | "target" | "node_modules" | ".srx" | ".ssh")
-        || is_forbidden_component(name)
+    matches!(name, "target" | "node_modules") || is_forbidden_component(name)
 }
 
 /// Resolves `rel_path` safely inside `root`, rejecting traversal, sensitive names, and symlinks.
 pub fn resolve_confined_path(root: &Path, rel_path: &str) -> Result<PathBuf, SurfaceError> {
     if rel_path.is_empty()
-        || rel_path.bytes().any(|b| b < 0x20 || b == 0x7F)
+        || rel_path.len() > MAX_WORKSPACE_PATH_BYTES
+        || rel_path
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
         || rel_path.starts_with('/')
         || rel_path.contains('\\')
     {
@@ -215,9 +310,32 @@ fn read_capped_regular_file(
             meta.len()
         )));
     }
-    let file = File::open(path)
-        .map_err(|e| SurfaceError::Platform(format!("cannot open '{label}': {e}")))?;
-    let mut bytes = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
+    let file = {
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(UNIX_O_NOFOLLOW);
+        }
+        opts.open(path)
+            .map_err(|e| SurfaceError::Platform(format!("cannot open '{label}': {e}")))?
+    };
+    let open_meta = file
+        .metadata()
+        .map_err(|e| SurfaceError::Platform(format!("cannot stat open '{label}': {e}")))?;
+    if !open_meta.file_type().is_file() {
+        return Err(SurfaceError::Platform(format!(
+            "opened target is not a regular file: {label}"
+        )));
+    }
+    if open_meta.len() > max_bytes {
+        return Err(SurfaceError::Platform(format!(
+            "file exceeds {max_bytes} B limit: {label} ({} B)",
+            open_meta.len()
+        )));
+    }
+    let mut bytes = Vec::with_capacity(open_meta.len().min(64 * 1024) as usize);
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(|e| SurfaceError::Platform(format!("cannot read '{label}': {e}")))?;
@@ -580,7 +698,14 @@ impl EditorDocument {
         let tmp_path = parent.join(tmp_name);
 
         let write_res = (|| -> Result<(), std::io::Error> {
-            let mut file = File::create(&tmp_path)?;
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.custom_flags(UNIX_O_NOFOLLOW);
+            }
+            let mut file = opts.open(&tmp_path)?;
             file.write_all(&bytes)?;
             file.sync_all()?;
             drop(file);
@@ -749,6 +874,11 @@ impl WorkspaceWorkbenchState {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if self.workspace_search_query.len() > MAX_WORKSPACE_SEARCH_QUERY_BYTES {
+                return Err(SurfaceError::Platform(format!(
+                    "workspace search query exceeds {MAX_WORKSPACE_SEARCH_QUERY_BYTES} B limit"
+                )));
+            }
             let mut query = SearchQuery::literal(self.workspace_search_query.clone());
             query.case_sensitive = self.workspace_search_case_sensitive;
             query.max_results = MAX_WORKSPACE_SEARCH_MATCHES;
@@ -764,10 +894,16 @@ impl WorkspaceWorkbenchState {
             };
             let report = search_workspace_fs(root, &config)
                 .map_err(|e| SurfaceError::Platform(format!("workspace search failed: {e}")))?;
+            let matcher = LinearSecretMatcher::default();
             let mut filtered: Vec<WorkspaceSearchMatch> = report
                 .matches
                 .into_iter()
                 .filter(|m| !is_sensitive_search_path(&m.rel_path))
+                .map(|mut m| {
+                    let (redacted, _) = matcher.redact(&m.preview);
+                    m.preview = redacted;
+                    m
+                })
                 .collect();
             let exceeded_cap = filtered.len() > MAX_WORKSPACE_SEARCH_MATCHES;
             if exceeded_cap {
