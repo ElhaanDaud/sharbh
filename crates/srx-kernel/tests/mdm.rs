@@ -322,3 +322,63 @@ fn mdm_ed25519_pin_accepts_raw_and_hex_and_rejects_tamper_missing_or_wrong_key()
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn mdm_rejects_grandparent_symlink_world_writable_parent_and_orphan_signature() {
+    let dir = make_temp_dir("ancestors");
+
+    #[cfg(unix)]
+    {
+        let real_root = dir.join("real");
+        let sub = real_root.join("sub");
+        std::fs::create_dir_all(&sub).unwrap_or_else(|e| panic!("mkdir sub: {e}"));
+        let policy = sub.join("policy.json");
+        std::fs::write(&policy, r#"{}"#).unwrap_or_else(|e| panic!("write policy: {e}"));
+        let uid = file_uid_and_set_mode(&policy, 0o600);
+        let gp_link = dir.join("gp-link");
+        std::os::unix::fs::symlink(&real_root, &gp_link)
+            .unwrap_or_else(|e| panic!("symlink gp: {e}"));
+        let gp_loader =
+            FsMdmPolicyLoader::new(gp_link.join("sub/policy.json")).with_required_uid(uid);
+        assert!(matches!(
+            gp_loader.load_org_policy(),
+            Err(KernelError::PolicyDenied(_))
+        ));
+
+        let ww_dir = dir.join("ww");
+        std::fs::create_dir_all(&ww_dir).unwrap_or_else(|e| panic!("mkdir ww: {e}"));
+        let ww_policy = ww_dir.join("policy.json");
+        std::fs::write(&ww_policy, r#"{}"#).unwrap_or_else(|e| panic!("write ww policy: {e}"));
+        file_uid_and_set_mode(&ww_policy, 0o600);
+        file_uid_and_set_mode(&ww_dir, 0o777);
+        let ww_loader = FsMdmPolicyLoader::new(&ww_policy).with_required_uid(uid);
+        assert!(matches!(
+            ww_loader.load_org_policy(),
+            Err(KernelError::PolicyDenied(_))
+        ));
+        file_uid_and_set_mode(&ww_dir, 0o700);
+    }
+
+    // Orphan signature present while policy file is absent must fail closed.
+    let sk = SigningKey::from_bytes(&[0x55u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+    let orphan_sig = dir.join("orphan.sig");
+    let sig = sign_mdm_policy_payload(br#"{}"#, &sk);
+    std::fs::write(&orphan_sig, sig).unwrap_or_else(|e| panic!("write orphan sig: {e}"));
+    #[cfg(unix)]
+    let orphan_loader = {
+        let uid = file_uid_and_set_mode(&orphan_sig, 0o600);
+        FsMdmPolicyLoader::new(dir.join("absent-policy.json"))
+            .with_ed25519_pin(&orphan_sig, pk)
+            .with_required_uid(uid)
+    };
+    #[cfg(not(unix))]
+    let orphan_loader =
+        FsMdmPolicyLoader::new(dir.join("absent-policy.json")).with_ed25519_pin(&orphan_sig, pk);
+    assert!(matches!(
+        orphan_loader.load_org_policy(),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

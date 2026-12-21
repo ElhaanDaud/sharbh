@@ -43,6 +43,30 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+/// Platform `O_NONBLOCK` flag so FIFOs never block `open_mdm_nofollow`.
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 /// Returns the default OS root-owned `OrgMdm` policy path.
 pub fn default_os_mdm_path() -> &'static Path {
     #[cfg(target_os = "macos")]
@@ -144,13 +168,16 @@ fn validate_mdm_path(path: &Path, label: &str) -> Result<(), KernelError> {
             "{label} path must not contain parent traversal"
         )));
     }
-    if let Some(parent) = path.parent()
-        && let Ok(meta) = std::fs::symlink_metadata(parent)
-        && meta.file_type().is_symlink()
-    {
-        return Err(KernelError::PolicyDenied(format!(
-            "{label} parent directory must not be a symlink"
-        )));
+    let mut anc = path.parent();
+    while let Some(dir) = anc {
+        if let Ok(meta) = std::fs::symlink_metadata(dir)
+            && meta.file_type().is_symlink()
+        {
+            return Err(KernelError::PolicyDenied(format!(
+                "{label} ancestor directory must not be a symlink"
+            )));
+        }
+        anc = dir.parent();
     }
     Ok(())
 }
@@ -159,9 +186,9 @@ fn open_mdm_nofollow(path: &Path, label: &str) -> Result<Option<File>, KernelErr
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
-    if UNIX_O_NOFOLLOW != 0 {
+    {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     match opts.open(path) {
         Ok(file) => Ok(Some(file)),
@@ -204,6 +231,30 @@ fn read_confined_mdm_file(
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
+        if let Some(parent) = path.parent() {
+            let parent_meta = std::fs::symlink_metadata(parent).map_err(|e| {
+                KernelError::PolicyDenied(format!("failed to stat {label} parent: {e}"))
+            })?;
+            if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+                return Err(KernelError::PolicyDenied(format!(
+                    "{label} parent must be a regular directory"
+                )));
+            }
+            if (parent_meta.mode() & 0o002) != 0 {
+                return Err(KernelError::PolicyDenied(format!(
+                    "{label} parent mode {:04o} must not be world writable",
+                    parent_meta.mode() & 0o7777
+                )));
+            }
+            if let Some(expected_uid) = required_uid
+                && parent_meta.uid() != expected_uid
+            {
+                return Err(KernelError::PolicyDenied(format!(
+                    "{label} parent owner uid {} does not match required uid {expected_uid}",
+                    parent_meta.uid()
+                )));
+            }
+        }
         if let Some(expected_uid) = required_uid
             && meta.uid() != expected_uid
         {
@@ -290,6 +341,14 @@ impl MdmPolicyLoader for FsMdmPolicyLoader {
             "org mdm policy",
         )?
         else {
+            if let (Some(sig_path), Some(_)) = (&self.sig_path, &self.pinned_verifying_key) {
+                validate_mdm_path(sig_path, "org mdm signature")?;
+                if std::fs::symlink_metadata(sig_path).is_ok() {
+                    return Err(KernelError::PolicyDenied(
+                        "org mdm policy missing while signature file exists".to_owned(),
+                    ));
+                }
+            }
             return Ok(None);
         };
 
