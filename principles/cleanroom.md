@@ -37,6 +37,7 @@ Sharbh ships core software under a single permissive license (`MIT`) and builds 
 | `Miri` unsafe-boundary and `SAFETY:` contract checks | Live | `.github/workflows/miri.yml`, `srx-verify miri` (`V-TEST-10`), and `--audit-safety` in `.github/workflows/ci.yml` |
 | Non-Cargo SBOM and symbol audit | Live | `crates/srx-verify/tests/sbom.rs` and `srx-verify --self-test` (`CycloneDX 1.6`, [specs/verify.md](../specs/verify.md)) |
 | Workspace `CycloneDX 1.6` SBOM, `about.toml` SPDX audit, and offline `DSSE` release attestation | Live | `about.toml`, `cargo xtask release attest`, `srx-verify attest`, and `crates/srx-verify/tests/sbom.rs` |
+| Clean-room `MIT` Nerd Font compiler and opt-in PUA profile gate (`ADR-0012`) | Live | `crates/srx-font/`, `cargo xtask font check`, and [adr/0012-font.md](../adr/0012-font.md) |
 
 ## 4. Refused Anti-Patterns
 
