@@ -12,45 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-SWE-smith (`SWE-bench/SWE-smith`, NeurIPS 2025 spotlight) is an automated "SWE-gym" pipeline that builds scalable Docker execution environments and synthesizes **50,000+ verifiable software-engineering tasks** by injecting bugs into real repositories and validating them against existing unit tests.
-
-* **Automated bug-injection factory:** Generates synthetic issue instances via LLM code rewrites, procedural AST mutations, and historical patch combinations—removing reliance on scarce human-curated PRs.
-* **Test-harness filtering:** Executes each target repo's test suite automatically and keeps only bugs that fail at least one existing unit test (ensuring concrete verifiable oracle checks).
-* **Reusable `RepoProfiles` Docker images:** Replaces one-image-per-task bloat with shared repository-level Docker profiles (`RepoProfiles`) that spawn isolated tasks rapidly.
-* **Large-scale multi-repo coverage:** Ships verified environments across `128+` popular open-source repositories spanning multiple ecosystems.
-* **Synthetic task corpus (`50k+`):** Released over `52,000+` executable bug-fix task instances under `MIT` for SFT, RL, and regression evaluation.
-* **`SWE-agent-LM-32B` reference model:** Fine-tuned `Qwen 2.5 Coder 32B` solely on SWE-smith trajectories to reach strong open-weights SWE-bench Verified performance.
-* **Decoupled training & eval integration:** Connects directly to `SWE-agent`, `Harbor`, and `Terminal-Bench` harness runners for repeatable benchmark sweeps.
-* **Reproducible container isolation:** Executes untrusted bug patches strictly inside ephemeral Docker sandboxes so failing mutations never pollute host disks.
-* **Open `MIT` toolkit + dataset:** Permits unrestricted research, CI regression testing, and enterprise custom-repo task synthesis.
-* **Offline CI orientation:** Targets batch benchmark farms and LoRA training pipelines rather than interactive developer laptops.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary | Python CLI scripts orchestrating `RepoProfiles`, bug injection, and test validation. |
-| TUI | Not shipped | Standard CLI/batch logging only. |
-| Desktop GUI | Not shipped | No desktop app. |
-| IDE | Not shipped | No editor extension. |
-| Web | Dataset hub | Static project/dataset hosting (Hugging Face / SWE-bench); no hosted IDE. |
-| Mobile | Not shipped | No mobile client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | Python CLI scripts manage `RepoProfiles`, bug injection, and test validation. |
+| **TUI** | None | Standard CLI and batch logs only. |
+| **Desktop GUI** | None | No desktop app. |
+| **IDE** | None | No editor extension. |
+| **Web** | Partial | Static project and dataset hosting (Hugging Face / SWE-bench); no hosted IDE. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet interface. |
+| **TV** | None | No TV interface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Container dependency:** Requires a local or remote Docker daemon to build `RepoProfiles` and execute test-suite filters safely.
-* **LLM provider keys:** LLM-rewrite bug injection strategies read standard API keys (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or local OpenAI-compatible URLs).
-* **Companion harnesses:** Frequently paired with `SWE-agent`, `Harbor`, and `Terminal-Bench` for scoring agent trajectories.
+* **Container dependency:** Needs a local or remote Docker daemon to build `RepoProfiles` and run test filters safely.
+* **LLM provider keys:** LLM-rewrite bug injection reads `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, or local OpenAI-compatible URLs.
+* **Companion harnesses:** Pairs with `SWE-agent`, `Harbor`, and `Terminal-Bench` for scoring agent trajectories.
+* **Dataset export format:** Publishes `52,000+` executable bug-fix instances under `MIT` for SFT, RL, and regression evaluation.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+SWE-smith (`v0.0.6`, NeurIPS 2025 spotlight) is an `MIT` automated pipeline that builds shared `Docker` environments and synthesizes `52,000+` verifiable software-engineering tasks by injecting bugs into real repositories.
+
+* **Bug-injection factory:** Creates synthetic issues via `LLM` rewrites, procedural `AST` mutations, and historical patch mixes without waiting on human PRs.
+* **Test-harness filtering:** Runs each repo's test suite and keeps only bugs that fail at least one unit test as a verifiable oracle.
+* **Shared `RepoProfiles` images:** Replaces one-image-per-task bloat with reusable repository `Docker` profiles that spawn isolated tasks fast.
+* **Multi-repo coverage (`128+`):** Ships verified execution environments across `128+` open-source repositories in multiple ecosystems.
+* **Synthetic corpus (`52,000+`):** Releases `52,000+` executable bug-fix instances under `MIT` for SFT, RL, and regression evaluation.
+* **`SWE-agent-LM-32B` model:** Fine-tuned `Qwen 2.5 Coder 32B` solely on SWE-smith trajectories to hit `40.2%` Pass@1 on `SWE-bench Verified`.
+* **Harness decoupling:** Plugs into `SWE-agent`, `Harbor`, and `Terminal-Bench` runners for repeatable benchmark sweeps.
+* **Ephemeral `Docker` isolation:** Runs untrusted patches inside disposable containers so failing mutations never pollute host disks.
+* **Open `MIT` toolkit:** Permits unrestricted research, CI regression tests, and custom enterprise repo task synthesis.
+* **Batch CI focus:** Targets benchmark farms and `LoRA` training pipelines rather than interactive developer laptops.
 
 ```mermaid
 flowchart LR
@@ -64,21 +61,117 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Dataset scale:** Covers `128+` repositories and `52,000+` verified synthetic bug-fix task instances (NeurIPS 2025 spotlight paper).
-* **Reference model score:** `SWE-agent-LM-32B` (fine-tuned `Qwen 2.5 Coder 32B` on SWE-smith data) achieved **`40.2%` Pass@1** on SWE-bench Verified.
-* **Repository baseline:** Release `v0.0.6` carries `852` GitHub stars with active commits pushed `2026-12-14` (`unmeasured` disk/runtime delta on Sharbh's own Rust crate suite).
+* **NeurIPS 2025 spotlight publication:** Introduced `RepoProfiles` and `52,000+` verified synthetic bug-fix tasks across `128+` repos ([arXiv:2504.21798](https://arxiv.org/abs/2504.21798)).
+* **`v0.0.6` (`852` stars, pushed `2026-12-14`):** Active `MIT` release supporting `Harbor` and `Terminal-Bench` integration.
+* **Sharbh intake status (verified `2026-12-20`):** Permanent offline CI eval and training **`Interop`** kept outside desktop installers.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Massive Docker & disk footprint:** Pulling and building `128+` repository images consumes tens to hundreds of gigabytes—completely unsuitable for desktop IDE bundling.
-* **Python + Docker build farm dependency:** Requires Python environments and privileged container daemons far outside Sharbh's `<50 MB` pure-Rust `srxd`.
-* **Synthetic bug realism gap:** Procedural or LLM-injected mutations sometimes skew simpler or more localized than multi-file human architectural PRs.
-* **API cost to synthesize new repos:** Running LLM-based bug generation over private enterprise repositories burns significant inference tokens before training starts.
-* **Slow CI wall-clock time:** Executing full test suites across thousands of synthetic bugs requires parallel cluster runners.
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `RepoProfiles` | Docker | Shared per-repo image cache | CI benchmark farm only |
+| `OPENAI_API_KEY` / base URL | Env var | Drives LLM-rewrite bug injection | Never stored in guest runs |
+| `Harbor` / `Terminal-Bench` | Harness | Scores agent task trajectories | Offline `srx-agent` eval |
+| Fail-to-pass filter | Validation | Keeps bugs failing `1+` unit tests | Mirrored in `srx-oracle` |
+| `MIT` dataset license | Legal | Permits research & CI reuse | Tracked in eval SBOM |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select target repos:** CI team picks `RepoProfiles` across `128+` repositories on a dedicated benchmark runner.
+2. **Synthesize bug corpus:** Batch job injects `AST` or `LLM` mutations and filters for `1+` failing unit tests.
+3. **Evaluate `srx-agent`:** `Harbor` executes `srx-agent` against selected tasks to detect regression drops.
+4. **Train local `LoRA` adapters:** Teams pair corpus data with Sharbh's taint-scrubbed `JSONL` distillation traces.
+5. **Keep laptops clean:** Desktop ADE installs carry zero `Python` dataset scripts or `Docker` image farms.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Dataset scale:** Covers `128+` repositories and `52,000+` verified synthetic bug-fix task instances (NeurIPS 2025 spotlight paper).
+* **Reference model score:** `SWE-agent-LM-32B` (fine-tuned `Qwen 2.5 Coder 32B` on SWE-smith data) reached `40.2%` Pass@1 on SWE-bench Verified.
+* **Repository baseline:** Release `v0.0.6` carries `852` GitHub stars with active commits pushed `2026-12-14` (`Unmeasured` disk/runtime delta on Sharbh's Rust crate suite).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Massive `Docker` disk footprint:** Building `128+` repo images consumes tens to hundreds of gigabytes, unsuitable for desktop bundling.
+* **`Python` + `Docker` farm cost:** Needs privileged container daemons far outside Sharbh's `<50 MB` pure-Rust `srxd`.
+* **Synthetic realism gap:** Procedural or `LLM`-injected bugs can skew simpler than multi-file human architectural PRs.
+* **Synthesis token cost:** Running `LLM` bug injection on private enterprise repos spends substantial API budget before training begins.
+* **Slow CI wall-clock:** Running full test suites across thousands of synthetic bugs demands parallel cluster runners.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.0.6` as of `2026-12-20`; privileged `Docker` daemon access stays the key operational risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Open `MIT` toolkit (`852` stars, `v0.0.6`); `52,000+` verifiable tasks; `128+` `RepoProfiles`; proven `40.2%` Pass@1 `32B` fine-tune. |
+| **Weaknesses** | Huge `Docker` disk footprint; privileged daemon dependency; synthetic bug simplicity bias; high `LLM` synthesis cost. |
+| **Opportunities** | Benchmark `srx-agent` regressions offline via `Harbor` and refine local `LoRA` adapters (`FF-EVL-001`). |
+| **Threats** | Overfitting agent prompts to synthetic bugs rather than blind real-world PR acceptance suites. |
+
+### Strategic Takeaways
+
+* **SO:** Run SWE-smith offline beside `Harbor` and `Terminal-Bench` to track `srx-agent` regressions (`FF-EVL-001`).
+* **WO:** Reuse the fail-to-pass concept inside `srx-oracle` over lightweight local `CoW` worktrees (`ADR-0001`, `ADR-0002`).
+* **ST:** Pair synthetic suites with blind real-PR holdouts and taint-scrubbed distillation traces (`ADR-0005`, `ADR-0007`).
+* **WT:** Never bundle `Docker` build farms or `Python` synthesis scripts in desktop ADE installers (`ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `SWE-smith` (`MIT` `Interop`) | Hand-Curated Benchmarks | `Sharbh srx-oracle` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` (`$0` + compute/LLM) | High human labeling cost | `MIT` core (`$0`) | Open eval |
+| **Idle Footprint** | `10s-100s GB` `Docker` farm | Small test suites | Zero daemon, `CoW` worktree | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Needs pre-pulled images | Full offline | Full `AirgapLocal` default | Local-first |
+| **Task Realism** | Synthetic (`AST` / `LLM`) | High real-PR fidelity | Real blind PR holdouts | Ground truth |
+| **Sharbh Status** | Offline CI `Interop` | Companion eval target | Built-in local verifier | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Eval Engineer** | Measure agent regressions at scale. | Scarce human-curated PR bugs. | Zero; invoke offline in CI. | `Harbor` + SWE-smith lane. |
+| **ML Fine-Tuner** | Train small local coding models. | Few executable trajectory sets. | Low; `MIT` task format. | Taint-scrubbed `JSONL` mix. |
+| **Solo Developer** | Verify real PR edits fast. | `Docker` farm breaks laptop UX. | Zero; run `srx-oracle` local. | Fast `CoW` worktree oracle. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Forged dataset file alters scores. | Dataset checksums / HF pins. | Pin task SHA inside CI manifest. |
+| **Tampering** | Patch modifies test suite to pass. | Ephemeral container isolation. | Separate test files inside `srx-oracle`. |
+| **Repudiation** | Disputed benchmark regression run. | Harness trajectory logs. | Record corpus hash in CI receipt. |
+| **Information Disclosure** | Private repo leaks during `LLM` inject. | Local OpenAI-compat option. | Keep private repos off external APIs. |
+| **Denial of Service** | Runaway test loop fills CI disk. | Container timeouts / quotas. | Cap worker runtime and disk use. |
+| **Elevation of Privilege** | Guest escapes privileged `Docker`. | Ephemeral runner isolation. | Use rootless/microVM CI hosts. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **CI disk exhaustion (`128+` images)** | High | High | Halted eval pipeline | Disk alert | Prune unused `RepoProfiles` images. |
+| **Synthetic overfitting bias** | High | Medium | Inflated eval score | Real-PR holdout check | Pair with `SWE-bench` / blind PRs. |
+| **Runaway `LLM` synthesis bill** | Medium | Medium | Budget overrun | Token cost alert | Prefer `AST` mutation or local model. |
+| **Flaky unit-test oracle** | Medium | High | Noisy regression signal | Repeated seed test | Quarantine unstable task instances. |
+| **Privileged `Docker` exposure** | Critical | Low | CI runner compromise | Runner sandbox audit | Run evals in isolated CI workers. |
 
 ---
 
@@ -86,18 +179,18 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Proven `MIT` source of `52,000+` verifiable, test-filtered bug-fix tasks that unlocked reproducible open-weight coding-agent fine-tuning (`40.2%` Pass@1 on `32B`).
+* Proven `MIT` source of `52,000+` verifiable, test-filtered bug-fix tasks enabling open-weight coding-agent fine-tuning (`40.2%` Pass@1 on `32B`).
 
 ### How Sharbh Outperforms or Uses It
 
-* **External CI eval & training `Interop`:** Runs offline beside `Harbor` and `Terminal-Bench` to benchmark `srx-agent` regressions and validate custom local LoRA adapters built from Sharbh's taint-scrubbed JSONL distillation traces.
-* **Zero runtime footprint:** Keeps Python scripts and Docker image farms strictly outside Sharbh's desktop installs and Cargo graph.
-* **Local Rust oracle alignment:** Reuses the exact fail-to-pass verification concept inside `srx-oracle` over lightweight local CoW worktrees without needing a Docker farm per task.
+* **External CI eval and training `Interop`:** Runs offline beside `Harbor` and `Terminal-Bench` to benchmark `srx-agent` regressions and validate local `LoRA` adapters from taint-scrubbed `JSONL` traces (`ADR-0001`, `ADR-0006`, `FF-EVL-001`).
+* **Zero runtime footprint:** Keeps `Python` scripts and `Docker` image farms strictly outside Sharbh's desktop installs and Cargo graph (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Local Rust oracle alignment:** Reuses the fail-to-pass verification model inside `srx-oracle` over lightweight local `CoW` worktrees without a `Docker` farm per task (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Bundling Docker build farms or Python dataset generators inside desktop ADE installers.
-* Treating synthetic bug mutations as a substitute for full blind holdout acceptance suites on real PRs.
+* Bundling `Docker` build farms or `Python` dataset generators inside desktop ADE installers.
+* Treating synthetic bug mutations as a replacement for blind holdout acceptance suites on real PRs.
 
 ---
 

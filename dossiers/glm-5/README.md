@@ -16,30 +16,38 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Indirect | Consumed through OpenAI/Anthropic-compatible CLI harnesses and community ACP adapters. |
-| **TUI** | Indirect | Accessible via terminal coding agents (`OpenCode`, `srx-agent`) targeting Z.ai APIs or local servers. |
-| **Desktop GUI** | None | Foundation model family and API rather than a standalone desktop ADE. |
-| **IDE** | Indirect | Wired into IDE extensions via compatible chat/tool endpoints and ACP. |
-| **Web** | Partial | Hosted chat and developer API console available on `z.ai`. |
-| **Mobile** | None | API access only. |
-| **Tablet** | None | API access only. |
+| **CLI** | Indirect | Called through OpenAI/Anthropic-compatible CLI harnesses and community `ACP` adapters. |
+| **TUI** | Indirect | Reached through terminal coding agents (`OpenCode`, `srx-agent`) over Z.ai `API`s or local servers. |
+| **Desktop GUI** | None | Foundation model family and `API` rather than a standalone desktop ADE. |
+| **IDE** | Indirect | Wired into IDE extensions through compatible chat/tool endpoints and `ACP`. |
+| **Web** | Partial | Hosted chat and developer `API` console on `z.ai`. |
+| **Mobile** | None | `API` access only. |
+| **Tablet** | None | `API` access only. |
 | **TV** | None | Not applicable. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Sparse MoE scaling (`GLM-5` -> `GLM-5.2/5.3`):** Base GLM-5 pairs `~744B` total / `40B` active parameters with `DeepSeek Sparse Attention (DSA)` and a `200k` context window; GLM-5.2+ variants extend to a `1,000,000`-token (`1M`) context window with `IndexShare` sparse indexer reuse.
-* **Speculative decoding hooks:** Multi-Token Prediction (`MTP`) layers accelerate token generation during serving.
-* **Training infrastructure note:** Trained on `~23T-30T+` tokens using asynchronous RL (`slime`), including domestic accelerator stacks (Huawei Ascend / MindSpore) alongside standard serving pipelines.
-* **Checkpoint license check:** Verify each specific Hugging Face checkpoint (`GLM-5`, `5.2`, `5.3`) carries `MIT` before automated inclusion in non-Cargo SBOM inventories.
+* **Sparse MoE scaling (`GLM-5` -> `GLM-5.2/5.3`):** Base `GLM-5` pairs `~744B` total / `40B` active parameters with `DeepSeek Sparse Attention (DSA)` and a `200k` context window; `GLM-5.2+` variants extend to `1,000,000` (`1M`) tokens with `IndexShare` reuse.
+* **Speculative decoding hooks:** Multi-Token Prediction (`MTP`) layers speed up token generation during serving.
+* **Training infrastructure note:** Trained on `~23T-30T+` tokens with asynchronous RL (`slime`), including Huawei Ascend / MindSpore stacks beside standard serving pipelines.
+* **Checkpoint license check:** Verify each Hugging Face checkpoint (`GLM-5`, `5.2`, `5.3`) carries `MIT` before inclusion in non-Cargo SBOM inventories.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **Long-horizon agentic MoE:** Targets multi-step systems engineering, tool calling, terminal navigation, and long-horizon reasoning tasks at open-weight `MIT` terms.
-* **DeepSeek Sparse Attention + `IndexShare`:** Reuses sparse attention indexers across layers to slash per-token FLOPs at long `200k-1M` context lengths.
-* **Standard wire compatibility:** Serves through drop-in OpenAI-compatible and Anthropic-compatible inference endpoints (local vLLM/SGLang or remote Z.ai APIs).
-* **Asynchronous RL post-training (`slime`):** Improves reliability on long tool-call chains and iterative software verification loops.
+`zai-org/GLM-5` is an `MIT` open-weight sparse Mixture-of-Experts model family (`~744B` total / `40B` active parameters) built for long-horizon agentic coding and tool calls across `200k` to `1M` token contexts.
+
+* **Long-horizon agentic `MoE`:** Activates `40B` parameters per token from `~744B` total (`~750B` on `GLM-5.2/5.3`) for systems coding and multi-step tool chains.
+* **`DeepSeek Sparse Attention` (`DSA`):** Limits attention computation to selected tokens so long-context inference stays tractable.
+* **`IndexShare` indexer reuse:** Shares sparse attention indexers across layers in `GLM-5.2+` to cut per-token FLOPs at `1M` context.
+* **Multi-Token Prediction (`MTP`):** Adds speculative decoding heads that raise generation throughput inside serving engines.
+* **Asynchronous `RL` (`slime`):** Post-trains the base checkpoint on long tool-call chains and iterative verification loops.
+* **OpenAI/Anthropic wire parity:** Serves drop-in `/v1/chat/completions` and Anthropic-style endpoints via `vLLM`, `SGLang`, or hosted `z.ai` `API`s.
+* **Community `ACP` adapters:** Connects terminal and editor hosts through external `ACP` bridges without bespoke agent loops.
+* **`MIT` open-weight terms:** Permits self-hosting and SBOM tracking of base `GLM-5` weights, while later checkpoints need per-release SPDX checks.
+* **Cluster VRAM baseline:** Even heavily quantized `~744B` checkpoints exceed `16-32 GB` developer laptops, requiring multi-GPU servers or remote `API`s.
+* **Long-context taint surface:** `200k-1M` contexts enlarge indirect prompt-injection reach unless paired with deterministic `TrustRank` tracking.
 
 ```mermaid
 flowchart LR
@@ -52,28 +60,116 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`GLM-5` base launch (`MIT` weights):** Released `~744B` total / `40B` active sparse `MoE` with `DSA`, `MTP`, and `200k` context window.
+* **`GLM-5.2` / `GLM-5.3` expansion:** Scaled to `~750B` total / `40B` active and `1M` context via `IndexShare` sparse indexer reuse (verify SPDX per checkpoint).
+* **Sharbh intake status (verified `2026-12-20`):** Permanent optional model/endpoint **`Interop`** consumed via `srx-llm` or external `ACP` adapters.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `OPENAI_BASE_URL` / Anthropic URL | Endpoint | Targets `z.ai`, `vLLM`, or `SGLang` | Routed through `srx-llm` facade |
+| `ZAI` / provider `API` key | Secret | Authenticates hosted `z.ai` traffic | Sealed in `srx-sandbox` proxy |
+| Checkpoint `SPDX` tag | SBOM | Records license per model revision | Verified in Section 17.2 SBOM |
+| Context budget (`200k-1M`) | Serving | Caps KV memory and prompt cost | Bounded by Resource Lease Broker |
+| `TrustRank` metadata | Policy | Marks external tool text tainted | Enforced across long contexts |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Choose endpoint mode:** Team picks self-hosted `vLLM`/`SGLang` (`MIT` weights) or commercial `z.ai` `API` (or smaller local fallback on laptops).
+2. **Verify checkpoint SPDX:** Automated SBOM check confirms exact license before adding weights to cluster registries.
+3. **Route through `srx-llm`:** `srx-agent` stays model-agnostic behind standard OpenAI/Anthropic wire contracts and Resource Lease Broker caps.
+4. **Seal keys and taint inputs:** Host egress proxy injects `API` keys while `TrustRank` labels untrusted context chunks.
+5. **Fallback offline:** Solo laptops switch to smaller local quantized models inside `mistral.rs` when disconnected.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Parameter footprint:** `~744B` total / `40B` active parameters (base `GLM-5`); `~750B` total / `40B` active on `GLM-5.2/5.3` variants with `200k` to `1M` context windows.
+* **Parameter footprint:** `~744B` total / `40B` active parameters (base `GLM-5`); `~750B` total / `40B` active on `GLM-5.2/5.3` with `200k` to `1M` context windows.
 * **Benchmark positioning:** Official Z.ai releases report competitive open-weight scores on `FrontierSWE`, `PostTrainBench`, `Terminal-Bench`, and `Vending Bench 2` (`Unmeasured` independently inside Sharbh CI).
-* **Laptop hardware limit:** Even aggressively quantized `~744B`-class weights far exceed `16-32 GB` developer laptops, making remote self-hosting or API routing mandatory for typical solo hardware.
+* **Laptop hardware limit:** Quantized `~744B` weights far exceed `16-32 GB` developer laptops, making remote self-hosting or `API` routing mandatory for solo hardware.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Per-checkpoint license verification:** Although `GLM-5` weights ship under `MIT`, bundled harness scripts, quantizations, and commercial API terms vary and require explicit SBOM checks per release.
+* **Per-checkpoint license drift:** `GLM-5` weights carry `MIT`, yet bundled scripts, quantizations, and commercial `API` terms differ and need per-release SBOM checks.
 * **Massive serving footprint:** Local self-hosting demands multi-GPU server nodes beyond normal workstation VRAM budgets.
-* **Hosted API data egress:** Commercial Z.ai cloud APIs route prompts and repository code outside the local host; regional data-residency policies apply to enterprise buyers.
-* **Prompt-injection surface:** Long `1M`-token agentic contexts amplify indirect prompt-injection risk unless paired with deterministic `TrustRank` tracking.
+* **Hosted `API` data egress:** Commercial `z.ai` cloud `API`s send prompts and code off-host; regional residency rules govern enterprise adoption.
+* **Long-context prompt injection:** `1M`-token agentic contexts amplify indirect prompt-injection risk without deterministic `TrustRank` tracking.
+* **CVEs and advisories:** Model weights do not carry software NVD CVE IDs; verify `vLLM`/`SGLang`/adapter runtime advisories independently as of `2026-12-20`.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Not laptop-local:** Cannot run natively inside Sharbh's offline single-laptop `mistral.rs` profile without smaller distilled models.
-* **External serving stack:** Self-hosting requires cluster-scale Python/CUDA serving infrastructure outside Sharbh's pure-Rust binary.
-* **Model-vendor independence required:** Agent harness logic must never assume one model family's tool-call formatting quirks.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `MIT` open weights (`~744B/40B` active `MoE`); `DSA`/`IndexShare` for `200k-1M` context; `MTP` decoding; standard OpenAI/Anthropic wire APIs. |
+| **Weaknesses** | Cannot run on `16-32 GB` laptops; requires multi-GPU Python/CUDA serving stack or commercial `API`; regional residency constraints on hosted `z.ai`. |
+| **Opportunities** | Self-hostable frontier-scale open-weight backend behind `srx-llm` for private cluster deployments (`FF-LLM-001`). |
+| **Threats** | License drift on later checkpoints, prompt injection inside `1M`-token contexts, and private code egress to commercial `API`s. |
+
+### Strategic Takeaways
+
+* **SO:** Route `GLM-5` endpoints through `srx-llm` so `srx-agent` gains `MIT` open-weight scale with zero model lock-in (`FF-LLM-001`).
+* **WO:** Keep solo laptops on smaller local `mistral.rs` models so offline coding works without multi-GPU servers (`ADR-0001`, `ADR-0002`).
+* **ST:** Enforce per-checkpoint SBOM SPDX verification, host-proxy key sealing, and `TrustRank` tagging across `1M`-token windows (`ADR-0005`, `ADR-0006`, `ADR-0007`).
+* **WT:** Never hard-code `GLM-5` tool-call quirks inside `srx-agent` or assume `744B` weights fit on a laptop.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `GLM-5` (`MIT` Weights / `Interop`) | Proprietary Frontier `API`s | Local Small `mistral.rs` (`MIT`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` weights (GPU infra) or `z.ai` `API` | Per-token SaaS billing | `MIT` (`$0` local) | Zero vendor lock |
+| **Idle Footprint** | Multi-GPU cluster (`~744B` `MoE`) | Zero local VRAM | Fits `16-32 GB` laptop | Adaptive tiering |
+| **Offline / Air-Gap** | Self-hosted cluster only | Blocked (cloud `API`) | Full `AirgapLocal` | Local-first |
+| **Context Window** | `200k-1M` (`DSA` / `IndexShare`) | `200k-1M` vendor-capped | Smaller local KV cap | Bounded lease |
+| **Sharbh Status** | Optional `srx-llm` `Interop` | Optional BYOK `Interop` | Built-in local path | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Enterprise ML Eng** | Self-host strong coding `MoE` privately. | Multi-GPU stack + license audits. | Low; OpenAI-compat wire `API`. | `srx-llm` + SBOM gate. |
+| **Solo Developer** | Code offline on a `16-32 GB` laptop. | `744B` weights exceed laptop RAM. | Zero; auto-select local model. | Seamless `mistral.rs` tier. |
+| **Security Architect** | Guard `1M`-token agentic prompts. | Long context hides injections. | Low; enforce `TrustRank` + proxy. | Fail-closed egress + taint. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue endpoint impersonates `z.ai` or cluster. | TLS + pinned endpoint config. | Validate endpoint URLs in `srx-llm`. |
+| **Tampering** | Altered HF checkpoint injects backdoor. | SHA digests / SBOM checks. | Pin weight hashes before serving. |
+| **Repudiation** | Disputed model version produced PR patch. | Serving engine request logs. | Record model ID in `VerificationEnvelope`. |
+| **Information Disclosure** | Private source sent to commercial `API`. | Self-hosted cluster option. | Block external egress in `AirgapLocal`. |
+| **Denial of Service** | `1M`-token prompt exhausts GPU KV cache. | `DSA` / `IndexShare` savings. | Enforce Resource Lease Broker caps. |
+| **Elevation of Privilege** | Prompt injection steers tool execution. | None inside raw weights. | Tag external inputs low `TrustRank` + `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unverified checkpoint license drift** | High | Medium | SBOM / compliance failure | SPDX check gate | Block download until license verified. |
+| **Private repo sent to cloud `z.ai`** | High | Medium | IP / residency breach | Egress policy block | Route to self-hosted or local weights. |
+| **`1M`-token injection hijacks tools** | Critical | Medium | Unsafe shell/file edits | `TrustRank` + `Cedar` | Require user approval on tainted calls. |
+| **Multi-GPU serving outage** | Medium | Medium | Remote inference stalls | Endpoint health check | Fallback to BYOK or local `mistral.rs`. |
+| **OOM loading quantized `744B` locally** | Medium | High | Laptop swap / crash | Lease Broker check | Refuse incompatible local weight load. |
 
 ---
 
@@ -81,20 +177,20 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Permissive `MIT` open weights for a frontier-scale tool-calling and reasoning MoE model.
-* Standard OpenAI/Anthropic-compatible wire APIs and `IndexShare` sparse attention for `200k-1M` contexts.
+* Permissive `MIT` open weights for a frontier-scale tool-calling and reasoning `MoE` model.
+* Standard OpenAI/Anthropic-compatible wire `API`s and `IndexShare` sparse attention for `200k-1M` contexts.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional model/adapter `Interop` only:** Consumes GLM-5 endpoints through `srx-llm` (with explicit Resource Lease Broker budgeting for any local quantized derivatives) or optional external ACP adapters behind `AgentPolicyGate` (`ADR-0001`, `ADR-0005`, `FF-LLM-001`).
-* **Non-Cargo SBOM license gating:** Tracks downloaded model-weight SPDX tags explicitly under Sharbh Section 17.2 SBOM verification while keeping `srx-agent` completely model-agnostic (`ADR-0002`, `ADR-0006`).
-* **Fail-closed egress + `TrustRank`:** Keeps API keys sealed inside the `srx-sandbox` host proxy and tags untrusted tool outputs across long `1M`-token contexts (`ADR-0003`, `ADR-0004`, `ADR-0007`, `ADR-0008`).
+* **Optional model/adapter `Interop` only:** Calls `GLM-5` endpoints through `srx-llm` (with Resource Lease Broker budgets for any local quantized derivatives) or external `ACP` adapters behind `AgentPolicyGate` (`ADR-0001`, `ADR-0005`, `FF-LLM-001`).
+* **Non-Cargo SBOM license gating:** Tracks downloaded model-weight SPDX tags under Sharbh Section 17.2 SBOM checks while keeping `srx-agent` model-agnostic (`ADR-0002`, `ADR-0006`).
+* **Fail-closed egress and `TrustRank`:** Seals `API` keys inside the `srx-sandbox` host proxy and tags untrusted tool outputs across `1M`-token contexts (`ADR-0003`, `ADR-0004`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never couple agent orchestration, sandbox policies, or tool schemas to one model family or hosted API.
-* Never ingest unverified model checkpoints into automated pipelines without recording SPDX metadata.
-* Never assume `744B`-parameter weights fit on a standard developer laptop without smaller local fallback models.
+* Never couple agent orchestration, sandbox policies, or tool schemas to one model family or hosted `API`.
+* Never ingest unverified model checkpoints into automated pipelines without SPDX metadata.
+* Never assume `744B`-parameter weights fit on a standard developer laptop without smaller local fallbacks.
 
 ---
 
