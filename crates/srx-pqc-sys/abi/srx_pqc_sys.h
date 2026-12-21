@@ -16,6 +16,14 @@
 #define SRX_MLKEM768_SS_BYTES 32u
 #define SRX_MLKEM768_KEYGEN_SEED_BYTES 64u
 #define SRX_MLKEM768_ENCAP_SEED_BYTES 32u
+#define SRX_MLDSA65_VK_BYTES 1952u
+#define SRX_MLDSA65_SK_BYTES 4032u
+#define SRX_MLDSA65_SIG_BYTES 3309u
+#define SRX_MLDSA65_KEYGEN_SEED_BYTES 32u
+#define SRX_MLDSA65_SIGN_RAND_BYTES 32u
+#define SRX_MLDSA65_MAX_CTX_BYTES 255u
+#define SRX_XWING_COMPONENT_BYTES 32u
+#define SRX_XWING_SS_BYTES 32u
 
 typedef struct srx_pqc_suite_meta {
     uint32_t abi_version;
@@ -48,6 +56,35 @@ uint8_t srx_pqc_mlkem768_decapsulate(
     const uint8_t dk[SRX_MLKEM768_DK_BYTES],
     const uint8_t ct[SRX_MLKEM768_CT_BYTES],
     uint8_t ss_out[SRX_MLKEM768_SS_BYTES]
+);
+uint8_t srx_pqc_mldsa65_keypair(
+    const uint8_t seed32[SRX_MLDSA65_KEYGEN_SEED_BYTES],
+    uint8_t vk_out[SRX_MLDSA65_VK_BYTES],
+    uint8_t sk_out[SRX_MLDSA65_SK_BYTES]
+);
+uint8_t srx_pqc_mldsa65_sign(
+    const uint8_t sk[SRX_MLDSA65_SK_BYTES],
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t *ctx,
+    size_t ctx_len,
+    const uint8_t rand32[SRX_MLDSA65_SIGN_RAND_BYTES],
+    uint8_t sig_out[SRX_MLDSA65_SIG_BYTES]
+);
+uint8_t srx_pqc_mldsa65_verify(
+    const uint8_t vk[SRX_MLDSA65_VK_BYTES],
+    const uint8_t *msg,
+    size_t msg_len,
+    const uint8_t *ctx,
+    size_t ctx_len,
+    const uint8_t sig[SRX_MLDSA65_SIG_BYTES]
+);
+uint8_t srx_pqc_xwing_combine(
+    const uint8_t ss_m[SRX_XWING_COMPONENT_BYTES],
+    const uint8_t ss_x[SRX_XWING_COMPONENT_BYTES],
+    const uint8_t ct_x[SRX_XWING_COMPONENT_BYTES],
+    const uint8_t pk_x[SRX_XWING_COMPONENT_BYTES],
+    uint8_t out[SRX_XWING_SS_BYTES]
 );
 
 #endif /* SRX_PQC_SYS_H */

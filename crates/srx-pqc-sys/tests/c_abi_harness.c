@@ -110,6 +110,60 @@ int main(void) {
         srx_pqc_zeroize(ss_bad, sizeof(ss_bad));
     }
 
+    {
+        uint8_t dsa_seed[SRX_MLDSA65_KEYGEN_SEED_BYTES];
+        uint8_t dsa_rand[SRX_MLDSA65_SIGN_RAND_BYTES];
+        uint8_t vk[SRX_MLDSA65_VK_BYTES];
+        uint8_t sk[SRX_MLDSA65_SK_BYTES];
+        uint8_t sig[SRX_MLDSA65_SIG_BYTES];
+        const uint8_t msg[] = "sharbh-c11-mldsa65";
+        const uint8_t ctx[] = SRX_COMPSIG_MLDSA65_ED25519_LABEL;
+        uint8_t ss_m[SRX_XWING_COMPONENT_BYTES];
+        uint8_t ss_x[SRX_XWING_COMPONENT_BYTES];
+        uint8_t ct_x[SRX_XWING_COMPONENT_BYTES];
+        uint8_t pk_x[SRX_XWING_COMPONENT_BYTES];
+        uint8_t xwing_a[SRX_XWING_SS_BYTES];
+        uint8_t xwing_b[SRX_XWING_SS_BYTES];
+
+        memset(dsa_seed, 0x33, sizeof(dsa_seed));
+        memset(dsa_rand, 0x44, sizeof(dsa_rand));
+        if (srx_pqc_mldsa65_keypair(dsa_seed, vk, sk) != 1u) {
+            fprintf(stderr, "mldsa65 keypair failed\n");
+            return 1;
+        }
+        if (srx_pqc_mldsa65_sign(sk, msg, sizeof(msg) - 1u, ctx, sizeof(ctx) - 1u, dsa_rand, sig) != 1u) {
+            fprintf(stderr, "mldsa65 sign failed\n");
+            return 1;
+        }
+        if (srx_pqc_mldsa65_verify(vk, msg, sizeof(msg) - 1u, ctx, sizeof(ctx) - 1u, sig) != 1u) {
+            fprintf(stderr, "mldsa65 verify failed\n");
+            return 1;
+        }
+        sig[0] ^= 0x01u;
+        if (srx_pqc_mldsa65_verify(vk, msg, sizeof(msg) - 1u, ctx, sizeof(ctx) - 1u, sig) != 0u) {
+            fprintf(stderr, "mldsa65 accepted tampered signature\n");
+            return 1;
+        }
+
+        memset(ss_m, 0x11, sizeof(ss_m));
+        memset(ss_x, 0x22, sizeof(ss_x));
+        memset(ct_x, 0x33, sizeof(ct_x));
+        memset(pk_x, 0x44, sizeof(pk_x));
+        if (srx_pqc_xwing_combine(ss_m, ss_x, ct_x, pk_x, xwing_a) != 1u) {
+            fprintf(stderr, "xwing combine a failed\n");
+            return 1;
+        }
+        ss_m[0] ^= 0x01u;
+        if (srx_pqc_xwing_combine(ss_m, ss_x, ct_x, pk_x, xwing_b) != 1u ||
+            srx_pqc_ct_eq(xwing_a, xwing_b, SRX_XWING_SS_BYTES) != 0u) {
+            fprintf(stderr, "xwing combine sensitivity failed\n");
+            return 1;
+        }
+        srx_pqc_zeroize(sk, sizeof(sk));
+        srx_pqc_zeroize(xwing_a, sizeof(xwing_a));
+        srx_pqc_zeroize(xwing_b, sizeof(xwing_b));
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

@@ -42,6 +42,30 @@ pub const MLKEM768_KEYGEN_SEED_BYTES: usize = 64;
 /// FIPS 203 `ML-KEM-768` encapsulation randomness length in bytes.
 pub const MLKEM768_ENCAP_SEED_BYTES: usize = 32;
 
+/// FIPS 204 `ML-DSA-65` verification (public) key length in bytes.
+pub const MLDSA65_VK_BYTES: usize = 1952;
+
+/// FIPS 204 `ML-DSA-65` signing (private) key length in bytes.
+pub const MLDSA65_SK_BYTES: usize = 4032;
+
+/// FIPS 204 `ML-DSA-65` signature length in bytes.
+pub const MLDSA65_SIG_BYTES: usize = 3309;
+
+/// FIPS 204 `ML-DSA-65` key generation seed length in bytes.
+pub const MLDSA65_KEYGEN_SEED_BYTES: usize = 32;
+
+/// FIPS 204 `ML-DSA-65` signing randomness length in bytes.
+pub const MLDSA65_SIGN_RAND_BYTES: usize = 32;
+
+/// FIPS 204 `ML-DSA-65` maximum context string length in bytes.
+pub const MLDSA65_MAX_CTX_BYTES: usize = 255;
+
+/// `X-Wing` combiner component length in bytes (`ss_M`, `ss_X`, `ct_X`, `pk_X`).
+pub const XWING_COMPONENT_BYTES: usize = 32;
+
+/// `X-Wing` combined shared secret length in bytes.
+pub const XWING_SS_BYTES: usize = 32;
+
 /// C-ABI metadata descriptor matching `srx_pqc_suite_meta_t` in `abi/srx_pqc_sys.h`.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -317,4 +341,272 @@ pub fn mlkem768_decapsulate(
         srx_pqc_mlkem768_decapsulate(dk.as_ptr(), ct.as_ptr(), ss.as_mut_ptr());
     }
     ss
+}
+
+/// Generates a deterministic FIPS 204 `ML-DSA-65` keypair via `libcrux-ml-dsa`.
+///
+/// # Safety
+/// Callers must pass non-null valid pointers for `seed32` (32 B), `vk_out` (1,952 B), and `sk_out` (4,032 B).
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mldsa65_keypair(
+    seed32: *const u8,
+    vk_out: *mut u8,
+    sk_out: *mut u8,
+) -> u8 {
+    if seed32.is_null() || vk_out.is_null() || sk_out.is_null() {
+        return 0;
+    }
+    let mut seed = [0u8; MLDSA65_KEYGEN_SEED_BYTES];
+    // SAFETY: Caller guarantees non-null `seed32` is readable for 32 bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(seed32, seed.as_mut_ptr(), MLDSA65_KEYGEN_SEED_BYTES);
+    }
+    let mut kp = libcrux_ml_dsa::ml_dsa_65::generate_key_pair(seed);
+    zeroize_slice(&mut seed);
+    // SAFETY: Caller guarantees `vk_out` (1,952 B) and `sk_out` (4,032 B) are writable.
+    unsafe {
+        ptr::copy_nonoverlapping(
+            kp.verification_key.as_slice().as_ptr(),
+            vk_out,
+            MLDSA65_VK_BYTES,
+        );
+        ptr::copy_nonoverlapping(kp.signing_key.as_slice().as_ptr(), sk_out, MLDSA65_SK_BYTES);
+    }
+    zeroize_slice(kp.signing_key.as_mut_slice());
+    1
+}
+
+/// Signs `msg` with domain context `ctx` (`<= 255 B`) using FIPS 204 `ML-DSA-65`.
+///
+/// # Safety
+/// Callers must pass non-null `sk` (4,032 B), `rand32` (32 B), and `sig_out` (3,309 B).
+/// `msg` and `ctx` may be null only when their lengths are zero.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mldsa65_sign(
+    sk: *const u8,
+    msg: *const u8,
+    msg_len: usize,
+    ctx: *const u8,
+    ctx_len: usize,
+    rand32: *const u8,
+    sig_out: *mut u8,
+) -> u8 {
+    if sk.is_null()
+        || rand32.is_null()
+        || sig_out.is_null()
+        || (msg.is_null() && msg_len > 0)
+        || (ctx.is_null() && ctx_len > 0)
+        || ctx_len > MLDSA65_MAX_CTX_BYTES
+    {
+        return 0;
+    }
+    let mut sk_arr = [0u8; MLDSA65_SK_BYTES];
+    let mut rand = [0u8; MLDSA65_SIGN_RAND_BYTES];
+    // SAFETY: Pointer lengths match FIPS 204 constants and non-null checks above passed.
+    unsafe {
+        ptr::copy_nonoverlapping(sk, sk_arr.as_mut_ptr(), MLDSA65_SK_BYTES);
+        ptr::copy_nonoverlapping(rand32, rand.as_mut_ptr(), MLDSA65_SIGN_RAND_BYTES);
+    }
+    // SAFETY: Slice pointers are non-null when length > 0; empty slice uses `&[]`.
+    let msg_slice = if msg_len == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(msg, msg_len) }
+    };
+    // SAFETY: Slice pointers are non-null when length > 0; empty slice uses `&[]`.
+    let ctx_slice = if ctx_len == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
+    };
+    let mut signing_key = libcrux_ml_dsa::ml_dsa_65::MLDSA65SigningKey::new(sk_arr);
+    zeroize_slice(&mut sk_arr);
+    let res = libcrux_ml_dsa::ml_dsa_65::sign(&signing_key, msg_slice, ctx_slice, rand);
+    zeroize_slice(&mut rand);
+    zeroize_slice(signing_key.as_mut_slice());
+    match res {
+        Ok(sig) => {
+            // SAFETY: Caller guarantees `sig_out` is writable for 3,309 bytes.
+            unsafe {
+                ptr::copy_nonoverlapping(sig.as_slice().as_ptr(), sig_out, MLDSA65_SIG_BYTES);
+            }
+            1
+        }
+        Err(_) => 0,
+    }
+}
+
+/// Verifies a FIPS 204 `ML-DSA-65` signature over `msg` and domain context `ctx` (`<= 255 B`).
+///
+/// # Safety
+/// Callers must pass non-null `vk` (1,952 B) and `sig` (3,309 B).
+/// `msg` and `ctx` may be null only when their lengths are zero.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mldsa65_verify(
+    vk: *const u8,
+    msg: *const u8,
+    msg_len: usize,
+    ctx: *const u8,
+    ctx_len: usize,
+    sig: *const u8,
+) -> u8 {
+    if vk.is_null()
+        || sig.is_null()
+        || (msg.is_null() && msg_len > 0)
+        || (ctx.is_null() && ctx_len > 0)
+        || ctx_len > MLDSA65_MAX_CTX_BYTES
+    {
+        return 0;
+    }
+    let mut vk_arr = [0u8; MLDSA65_VK_BYTES];
+    let mut sig_arr = [0u8; MLDSA65_SIG_BYTES];
+    // SAFETY: Pointer lengths match FIPS 204 constants and non-null checks above passed.
+    unsafe {
+        ptr::copy_nonoverlapping(vk, vk_arr.as_mut_ptr(), MLDSA65_VK_BYTES);
+        ptr::copy_nonoverlapping(sig, sig_arr.as_mut_ptr(), MLDSA65_SIG_BYTES);
+    }
+    // SAFETY: Slice pointers are non-null when length > 0; empty slice uses `&[]`.
+    let msg_slice = if msg_len == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(msg, msg_len) }
+    };
+    // SAFETY: Slice pointers are non-null when length > 0; empty slice uses `&[]`.
+    let ctx_slice = if ctx_len == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
+    };
+    let vk_val = libcrux_ml_dsa::ml_dsa_65::MLDSA65VerificationKey::new(vk_arr);
+    let sig_val = libcrux_ml_dsa::ml_dsa_65::MLDSA65Signature::new(sig_arr);
+    u8::from(libcrux_ml_dsa::ml_dsa_65::verify(&vk_val, msg_slice, ctx_slice, &sig_val).is_ok())
+}
+
+/// Computes `SHA3-256(ss_M || ss_X || ct_X || pk_X || XWING_LABEL)` per `draft-connolly-cfrg-xwing-kem`.
+///
+/// # Safety
+/// Callers must pass non-null valid 32-byte pointers for `ss_m`, `ss_x`, `ct_x`, `pk_x`, and `out`.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_xwing_combine(
+    ss_m: *const u8,
+    ss_x: *const u8,
+    ct_x: *const u8,
+    pk_x: *const u8,
+    out: *mut u8,
+) -> u8 {
+    if ss_m.is_null() || ss_x.is_null() || ct_x.is_null() || pk_x.is_null() || out.is_null() {
+        return 0;
+    }
+    let mut input = [0u8; 4 * XWING_COMPONENT_BYTES + XWING_LABEL.len()];
+    // SAFETY: Caller guarantees each non-null pointer is valid for 32 readable bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(ss_m, input.as_mut_ptr(), XWING_COMPONENT_BYTES);
+        ptr::copy_nonoverlapping(ss_x, input.as_mut_ptr().add(32), XWING_COMPONENT_BYTES);
+        ptr::copy_nonoverlapping(ct_x, input.as_mut_ptr().add(64), XWING_COMPONENT_BYTES);
+        ptr::copy_nonoverlapping(pk_x, input.as_mut_ptr().add(96), XWING_COMPONENT_BYTES);
+    }
+    input[128..134].copy_from_slice(&XWING_LABEL);
+    let mut digest = libcrux_sha3::sha256(&input);
+    zeroize_slice(&mut input);
+    // SAFETY: Caller guarantees `out` is valid for 32 writable bytes.
+    unsafe {
+        ptr::copy_nonoverlapping(digest.as_ptr(), out, XWING_SS_BYTES);
+    }
+    zeroize_slice(&mut digest);
+    1
+}
+
+/// Safe Rust wrapper for deterministic FIPS 204 `ML-DSA-65` keypair generation.
+#[allow(unsafe_code)]
+pub fn mldsa65_keypair(
+    mut seed32: [u8; MLDSA65_KEYGEN_SEED_BYTES],
+) -> ([u8; MLDSA65_VK_BYTES], [u8; MLDSA65_SK_BYTES]) {
+    let mut vk = [0u8; MLDSA65_VK_BYTES];
+    let mut sk = [0u8; MLDSA65_SK_BYTES];
+    // SAFETY: Fixed-size arrays match the C-ABI buffer lengths exactly.
+    unsafe {
+        srx_pqc_mldsa65_keypair(seed32.as_ptr(), vk.as_mut_ptr(), sk.as_mut_ptr());
+    }
+    zeroize_slice(&mut seed32);
+    (vk, sk)
+}
+
+/// Safe Rust wrapper for FIPS 204 `ML-DSA-65` signing (`None` if `ctx.len() > 255` or sampling fails).
+#[allow(unsafe_code)]
+pub fn mldsa65_sign(
+    sk: &[u8; MLDSA65_SK_BYTES],
+    msg: &[u8],
+    ctx: &[u8],
+    mut rand32: [u8; MLDSA65_SIGN_RAND_BYTES],
+) -> Option<[u8; MLDSA65_SIG_BYTES]> {
+    let mut sig = [0u8; MLDSA65_SIG_BYTES];
+    // SAFETY: Fixed-size arrays and slice references match the C-ABI contract exactly.
+    let rc = unsafe {
+        srx_pqc_mldsa65_sign(
+            sk.as_ptr(),
+            msg.as_ptr(),
+            msg.len(),
+            ctx.as_ptr(),
+            ctx.len(),
+            rand32.as_ptr(),
+            sig.as_mut_ptr(),
+        )
+    };
+    zeroize_slice(&mut rand32);
+    if rc == 1 {
+        Some(sig)
+    } else {
+        None
+    }
+}
+
+/// Safe Rust wrapper for FIPS 204 `ML-DSA-65` signature verification.
+#[allow(unsafe_code)]
+pub fn mldsa65_verify(
+    vk: &[u8; MLDSA65_VK_BYTES],
+    msg: &[u8],
+    ctx: &[u8],
+    sig: &[u8; MLDSA65_SIG_BYTES],
+) -> bool {
+    // SAFETY: Fixed-size arrays and slice references match the C-ABI contract exactly.
+    unsafe {
+        srx_pqc_mldsa65_verify(
+            vk.as_ptr(),
+            msg.as_ptr(),
+            msg.len(),
+            ctx.as_ptr(),
+            ctx.len(),
+            sig.as_ptr(),
+        ) == 1
+    }
+}
+
+/// Safe Rust wrapper for the `X-Wing` `SHA3-256` hybrid combiner (`ADR-0010`).
+#[allow(unsafe_code)]
+pub fn xwing_combine(
+    ss_m: &[u8; XWING_COMPONENT_BYTES],
+    ss_x: &[u8; XWING_COMPONENT_BYTES],
+    ct_x: &[u8; XWING_COMPONENT_BYTES],
+    pk_x: &[u8; XWING_COMPONENT_BYTES],
+) -> [u8; XWING_SS_BYTES] {
+    let mut out = [0u8; XWING_SS_BYTES];
+    // SAFETY: Fixed-size 32-byte references match the C-ABI contract exactly.
+    unsafe {
+        srx_pqc_xwing_combine(
+            ss_m.as_ptr(),
+            ss_x.as_ptr(),
+            ct_x.as_ptr(),
+            pk_x.as_ptr(),
+            out.as_mut_ptr(),
+        );
+    }
+    out
 }

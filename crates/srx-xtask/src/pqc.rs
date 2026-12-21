@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 7] = [
+const REQUIRED_SYMBOLS: [&str; 11] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
@@ -15,6 +15,10 @@ const REQUIRED_SYMBOLS: [&str; 7] = [
     "srx_pqc_mlkem768_keypair",
     "srx_pqc_mlkem768_encapsulate",
     "srx_pqc_mlkem768_decapsulate",
+    "srx_pqc_mldsa65_keypair",
+    "srx_pqc_mldsa65_sign",
+    "srx_pqc_mldsa65_verify",
+    "srx_pqc_xwing_combine",
 ];
 
 fn print_usage() {
@@ -230,6 +234,10 @@ mod tests {
 0000000000000040 T srx_pqc_mlkem768_keypair
 0000000000000050 T srx_pqc_mlkem768_encapsulate
 0000000000000060 T srx_pqc_mlkem768_decapsulate
+0000000000000070 T srx_pqc_mldsa65_keypair
+0000000000000080 T srx_pqc_mldsa65_sign
+0000000000000090 T srx_pqc_mldsa65_verify
+00000000000000a0 T srx_pqc_xwing_combine
 ";
         verify_required_symbols(elf)?;
 
@@ -241,6 +249,10 @@ mod tests {
 0000000000000040 T _srx_pqc_mlkem768_keypair
 0000000000000050 T _srx_pqc_mlkem768_encapsulate
 0000000000000060 T _srx_pqc_mlkem768_decapsulate
+0000000000000070 T _srx_pqc_mldsa65_keypair
+0000000000000080 T _srx_pqc_mldsa65_sign
+0000000000000090 T _srx_pqc_mldsa65_verify
+00000000000000a0 T _srx_pqc_xwing_combine
 ";
         verify_required_symbols(macho)?;
 

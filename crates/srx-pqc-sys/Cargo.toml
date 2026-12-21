@@ -12,6 +12,8 @@ crate-type = ["rlib", "staticlib"]
 
 [dependencies]
 libcrux-ml-kem = { version = "0.0.12", default-features = false, features = ["mlkem768"] }
+libcrux-ml-dsa = { version = "0.0.12", default-features = false, features = ["mldsa65"] }
+libcrux-sha3 = { version = "0.0.12", default-features = false }
 
 [profile.release]
 lto = false

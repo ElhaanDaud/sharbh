@@ -1,10 +1,11 @@
 use srx_pqc_sys::{
-    COMPSIG_MLDSA65_ED25519_LABEL, MLKEM768_CT_BYTES, MLKEM768_DK_BYTES, MLKEM768_EK_BYTES,
-    MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES, MLKEM768_SS_BYTES,
-    OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
+    COMPSIG_MLDSA65_ED25519_LABEL, MLDSA65_KEYGEN_SEED_BYTES, MLDSA65_SIG_BYTES,
+    MLDSA65_SIGN_RAND_BYTES, MLDSA65_SK_BYTES, MLDSA65_VK_BYTES, MLKEM768_CT_BYTES,
+    MLKEM768_DK_BYTES, MLKEM768_EK_BYTES, MLKEM768_ENCAP_SEED_BYTES, MLKEM768_KEYGEN_SEED_BYTES,
+    MLKEM768_SS_BYTES, OID_MLDSA65_ED25519_SHA512, SRX_PQC_ABI_VERSION, SrxPqcSuiteMeta,
     X25519MLKEM768_CLIENT_SHARE_BYTES, X25519MLKEM768_SERVER_SHARE_BYTES, XWING_LABEL,
-    ct_eq_slices, mlkem768_decapsulate, mlkem768_encapsulate, mlkem768_keypair, suite_metadata,
-    zeroize_slice,
+    ct_eq_slices, mldsa65_keypair, mldsa65_sign, mldsa65_verify, mlkem768_decapsulate,
+    mlkem768_encapsulate, mlkem768_keypair, suite_metadata, xwing_combine, zeroize_slice,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -133,4 +134,69 @@ fn g17_1_mlkem768_deterministic_roundtrip_implicit_reject_and_bad_ek() {
         let s2 = mlkem768_decapsulate(&dk, &c);
         assert!(ct_eq_slices(&s1, &s2));
     }
+}
+
+#[test]
+fn g17_1_mldsa65_sign_verify_context_and_tamper_reject() {
+    let seed32 = [0x33u8; MLDSA65_KEYGEN_SEED_BYTES];
+    let rand32 = [0x44u8; MLDSA65_SIGN_RAND_BYTES];
+    let (vk, sk) = mldsa65_keypair(seed32);
+    assert_eq!(vk.len(), MLDSA65_VK_BYTES);
+    assert_eq!(sk.len(), MLDSA65_SK_BYTES);
+
+    let msg = b"sharbh-v2-release-manifest";
+    let ctx = COMPSIG_MLDSA65_ED25519_LABEL.as_bytes();
+    let Some(sig) = mldsa65_sign(&sk, msg, ctx, rand32) else {
+        panic!("expected valid ML-DSA-65 signature");
+    };
+    assert_eq!(sig.len(), MLDSA65_SIG_BYTES);
+    assert!(mldsa65_verify(&vk, msg, ctx, &sig));
+
+    // Reject tampered message, tampered signature, and mismatched context.
+    assert!(!mldsa65_verify(&vk, b"sharbh-v2-release-manifesT", ctx, &sig));
+    let mut bad_sig = sig;
+    bad_sig[0] ^= 0x01;
+    assert!(!mldsa65_verify(&vk, msg, ctx, &bad_sig));
+    assert!(!mldsa65_verify(&vk, msg, b"wrong-ctx", &sig));
+
+    // Reject oversized context (> 255 bytes).
+    let long_ctx = [0xAAu8; 256];
+    assert!(mldsa65_sign(&sk, msg, &long_ctx, rand32).is_none());
+    assert!(!mldsa65_verify(&vk, msg, &long_ctx, &sig));
+
+    // Empty message and empty context sign and verify cleanly.
+    let Some(empty_sig) = mldsa65_sign(&sk, &[], &[], rand32) else {
+        panic!("expected valid empty-message ML-DSA-65 signature");
+    };
+    assert!(mldsa65_verify(&vk, &[], &[], &empty_sig));
+}
+
+#[test]
+fn g17_1_xwing_combiner_matches_draft_label_and_sensitivity() {
+    let mut ss_m = [0x11u8; 32];
+    let mut ss_x = [0x22u8; 32];
+    let mut ct_x = [0x33u8; 32];
+    let mut pk_x = [0x44u8; 32];
+
+    let got = xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x);
+    let mut expected_input = Vec::with_capacity(134);
+    expected_input.extend_from_slice(&ss_m);
+    expected_input.extend_from_slice(&ss_x);
+    expected_input.extend_from_slice(&ct_x);
+    expected_input.extend_from_slice(&pk_x);
+    expected_input.extend_from_slice(b"\\.//^\\");
+    let expected = libcrux_sha3::sha256(&expected_input);
+    assert!(ct_eq_slices(&got, &expected));
+
+    ss_m[0] ^= 0x01;
+    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    ss_m[0] ^= 0x01;
+    ss_x[0] ^= 0x01;
+    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    ss_x[0] ^= 0x01;
+    ct_x[0] ^= 0x01;
+    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
+    ct_x[0] ^= 0x01;
+    pk_x[0] ^= 0x01;
+    assert!(!ct_eq_slices(&got, &xwing_combine(&ss_m, &ss_x, &ct_x, &pk_x)));
 }
