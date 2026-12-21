@@ -63,6 +63,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Worktree wrapper CLIs (`workz`, `gwm-cli`)** | Added single-binary Rust setup hooks, cache links, and port isolation per worktree. | Reduced manual `git worktree` friction for parallel agents. |
+| **Conflict & symbol locks (`clash`, `wit`, `aisync`)** | Added dry-run merge guards, function-level locks, and exit-code `3` duplicate-claim checks. | Caught colliding parallel edits before merge time. |
+| **Branch-scoped graphs & buses (`rem-graph`, `Cotal`, `Loom`)** | Paired per-branch `Tree-sitter` SQLite graphs with `NATS`/`ClickHouse` messaging backends. | Separated parallel branch context at high external-backend cost. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Primitive | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Worktree setup hooks | Repo-local | Symlinks caches, copies `.env`, and allocates per-worktree ports (`workz`, `gwm-cli`). |
+| Branch-scoped SQLite path | Per-branch | Isolates `Tree-sitter` symbol graphs per branch (`rem-graph`, `carryctx`). |
+| Exit code `3` claim guard | CLI protocol | Signals duplicate file claim conflicts across workers (`aisync`). |
+| External broker endpoints | Optional infra | Configures `NATS JetStream` (`Cotal`) or `ClickHouse` (`Loom`) servers. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Provision worktree:** Developer runs `workz` or `gwm-cli` to add a worktree, copy `.env`, and assign isolated ports.
+2. **Acquire symbol/file lock:** Parallel agents register claims via `wit`, `aisync`, or `rem-graph` MCP calls.
+3. **Check dry-run merges:** `clash` runs periodic merge-tree checks across active branches to flag conflicts early.
+4. **Exchange peer context:** Agents publish status or decisions over SQLite, P2P, `NATS`, or `ClickHouse` backends.
+5. **Reconcile manually:** Team cleans orphaned `.git/worktrees` locks and `.env` copies after crashes.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Worktree provisioning speed:** Full `git worktree add` without OS copy-on-write reflinks (`APFS` clonefile / `Btrfs` / `XFS`) duplicates build artifacts and slows spin-up (`Unmeasured` against `srx-vcs` CoW leases).
@@ -89,6 +120,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Fast single-binary Rust worktree tools (`rem-graph`, `clash`, `workz`, `gwm-cli`, `carryctx`); function-level conflict checks (`wit`); E2EE peer idea (`Reason Network`). |
+| **Weaknesses** | Fragmented 11-tool stitching; `.env` secret duplication across worktrees; `O(N^2)` merge-tree polling; heavy `NATS`/`ClickHouse` backends; unverified licenses; no OS sandbox. |
+| **Opportunities** | Unifying CoW worktrees, port/DB leases, symbol locks, and `iroh` P2P inside `srxd` removes five separate CLI tools. |
+| **Threats** | Integrated pure-Rust kernels (`srx-vcs` + `srx-env` + `srx-index` + `srx-sync`) replace stitched point utilities completely. |
+
+### Strategic Takeaways
+
+* Combine CoW worktrees (`APFS clonefile`/`FICLONE`), automatic port/DB leases (`srx-env`), and symbol-level locks (`srx-index`) inside one `srxd` daemon.
+* Eliminate external `NATS` and `ClickHouse` servers in favor of single-writer SQLite and `iroh` P2P.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Stitched plumbing (`11` repos)** | `MIT`, `Apache-2.0`, unverified entries | Multiple Rust CLIs + optional `NATS`/`ClickHouse` (`Unmeasured` RSS) | High ops & integration cost; non-CoW disk duplication |
+| **Raw `git worktree` scripts** | `GPL-2.0` CLI + shell scripts | Slow disk copies; zero symbol locks or port leases | Manual `.env` leak and stale-lock toil |
+| **Sharbh (`srx-vcs` + `srx-env` + `srx-index`)** | Pure-Rust **`MIT`** unified kernel | CoW reflinks + single SQLite + `iroh`; full `Airgap-Local` | Zero license cost; zero external broker ops |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Parallel agent operator** | Run many agents without port clashes, DB clashes, or duplicate file edits. | Low switching cost: replace `workz`+`clash`+`wit` with `srx-vcs` + `srx-env`. |
+| **Monorepo systems dev** | Keep branch-isolated code graphs fresh without clobbering one index. | Easy migration to `srx-index` immutable `base_tree_oid` + delta graphs. |
+| **Offline / solo engineer** | Coordinate agents and checkpoints without deploying `NATS` or `ClickHouse`. | Strong pull to embedded SQLite + `iroh` inside `srxd`. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Plumbing Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Unauthenticated local message buses allow forged peer messages. | Authenticate peers via `SO_PEERCRED` sockets and `iroh` Ed25519 IDs. |
+| **Tampering** | Advisory function locks cannot stop out-of-band shell edits. | Enforce brokered claims and CoW worktrees inside `srx-sandbox`. |
+| **Repudiation** | Stale or crashed lock logs lose who edited conflicting spans. | Key edits and claims on immutable `ChangeId` in `srx-audit.db`. |
+| **Information Disclosure** | `.env` copy helpers duplicate secrets across temporary worktrees. | Never copy `.env` secrets; inject via `srx-sandbox` egress proxy. |
+| **Denial of Service** | `O(N^2)` merge-tree polling and non-CoW copies fill CPU and disk. | Use CoW reflinks and incremental `ChangeId` conflict checks. |
+| **Elevation of Privilege** | Worktree isolation alone allows malicious commands to hit host OS. | Pair every worktree with `Cedar` + `Landlock`/`seccomp`/Seatbelt. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Temporary worktree retains `.env` secrets** | High | High | Worktree cleanup audit | Inject secrets via host egress proxy; zero `.env` copying. |
+| **Crash leaves orphaned lock / worktree** | Medium | High | Lease expiry check | Use transactional WAL leases inside `srx-kernel.db`. |
+| **Advisory lock bypassed by shell edit** | High | Medium | Conflict check | Enforce sandboxed writes + `Refinery` merge gate. |
+| **Unverified-license daemon enters core** | Critical | Low | `cargo-deny` / audit | Study concepts clean-room; keep core 100% allowlisted `MIT`. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today
@@ -99,10 +190,10 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces Them in Pure Rust
 
-* **CoW worktrees in `srx-vcs`:** Sharbh uses `APFS clonefile` and Linux `FICLONE` with `gix` and `jj` `ChangeId` records for instant, low-disk isolation.
-* **Integrated environment leases:** `srx-env` isolates ports, local DB schemas, and service handles automatically per worktree without external scripts.
-* **Symbol-level lease broker:** `srx-index` pairs branch-isolated Tree-sitter and SCIP graphs with live symbol-level conflict warnings inside `srxd`.
-* **Built-in P2P and SQLite context:** `srx-sync` uses `iroh` encrypted peer links and local SQLite checkpoints with zero ClickHouse or NATS setup.
+* **CoW worktrees in `srx-vcs`:** Sharbh uses `APFS clonefile` and Linux `FICLONE` with `gix` and `jj` `ChangeId` records for instant, low-disk isolation (`ADR-0003`, `FF-VCS-001`).
+* **Integrated environment leases:** `srx-env` isolates ports, local DB schemas, and service handles automatically per worktree without external scripts (`ADR-0002`, `ADR-0004`).
+* **Symbol-level lease broker:** `srx-index` pairs branch-isolated Tree-sitter and SCIP graphs with live symbol-level conflict warnings inside `srxd` (`ADR-0001`, `ADR-0005`).
+* **Built-in P2P and SQLite context:** `srx-sync` uses `iroh` encrypted peer links and local SQLite checkpoints with zero ClickHouse or NATS setup (`ADR-0006`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

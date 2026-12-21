@@ -169,6 +169,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Loop & Kanban wave (`ralph-*`, `LoopTroop`, `automaker`, `cyrus`)** | Turned tracker tickets into fresh-context retry loops over Git worktrees. | Validated task-to-PR loops while inflating retry token burn. |
+| **Evidence & anti-tamper wave (`YYLO`, `no_human`, `Delegatus`, `nightshift`)** | Added blind review stages, tamper guards blocking test deletion, and merge receipts. | Shaped Sharbh's `srx-oracle` and `Refinery` design directly. |
+| **Huge assistant/swarm wave (`nanobot` `50,878` stars, `QwenPaw`, `OpenMausBot`, `picoclaw`)** | Scaled personal/team multi-bot workspaces (`114` total repos in cluster). | Highlighted massive demand for governed durable agent teams. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Artifact | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Issue-tracker webhook / poll config | Orchestrator | Watches `GitHub Issues`, `Linear`, or `Jira` for runnable tasks (`open-swe`, `cyrus`). |
+| Retry & budget caps (`paperclip`, `MartinLoop`) | Loop runner | Limits spend and retry iterations (absent in many basic loops). |
+| Role/skill YAML or Markdown | Repo / team | Defines supervisor/worker/reviewer roles (`skillfold`, `agent-runbook`, `sub-agents-skills`). |
+| **Unified config schema** | Cluster-wide | All `114` repositories ship divergent task and swarm schemas. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Ingest ticket or goal:** Coordinator reads a Kanban card, issue, or Markdown plan into the swarm queue.
+2. **Fan out workers:** Orchestrator creates worktrees, `tmux` panes, or containers and dispatches specialist CLIs.
+3. **Run retry/review loops:** Fresh-context reviewers (`Delegatus`, `no_human`, `Bello`) check candidate outputs.
+4. **Emit draft PRs:** Passing loops open draft PRs or await human sign-off on local web/TUI boards.
+5. **Reconcile conflicts:** Without a sequential `Refinery` queue, concurrent branches collide during manual merges.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster breadth:** `114` cataloged repositories make fleet swarms the single largest emerging category in Sharbh's landscape tracking.
@@ -196,6 +227,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Massive ecosystem validation (`114` repos); fresh-context build/refute loops (`Delegatus`, `no_human`); file-claim checks (`Concord MCP`); receipt-backed queues (`YYLO`, `nightshift`). |
+| **Weaknesses** | Unbounded retry token burn; race-prone JSON/Markdown boards; unsandboxed `tmux` subprocesses; `O(N^2)` merge collisions without `Refinery`; `25/46` initial entries lacked SPDX. |
+| **Opportunities** | Combining SQLite single-lease DAGs, 5 persistent circuit breakers, `srx-oracle` blind holdouts, and `Refinery` captures the best of 114 tools safely. |
+| **Threats** | Purpose-built pure-Rust ADE kernels (`srx-orchestrate` + `srx-oracle` + `Refinery`) supersede loose `tmux`/script swarms completely. |
+
+### Strategic Takeaways
+
+* Enforce single-lease SQLite claiming, 5 spend circuit breakers, anti-tamper `srx-oracle` holdouts, and sequential `Refinery` merge queues natively.
+* Ban loose JSON/Markdown task boards and unsandboxed `tmux` swarm hierarchies from core Sharbh workflows.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Fleet swarm cluster (`114` repos)** | `MIT`, `Apache-2.0`, `NOASSERTION`, unstated | Mixed Electron/Node/Python/`tmux` (`Unmeasured` RSS) | High runaway retry token cost & merge-conflict toil |
+| **Single-loop CLI scripts** | Mixed OSS | Low upfront setup; zero governance | Overnight spend blowups & weak evidence integrity |
+| **Sharbh (`srx-orchestrate` + `Refinery`)** | Pure-Rust **`MIT`** durable DAG | `<50 MB` `srxd` + Resource Lease Broker; full `Airgap-Local` | Zero license cost; hard budget caps & verified merges |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Solo studio founder** | Delegate parallel backlog cards while capping overnight token spend. | Low switching cost: express goals in `srx-orchestrate` Task DAG IR. |
+| **Tech lead / reviewer** | Stop agents from deleting tests or self-certifying broken PRs. | Strong pull toward `srx-oracle` blind holdouts + `Refinery` receipts. |
+| **Platform / SRE owner** | Prevent `N` parallel agents and builds from OOM-crashing `16 GB` laptops. | Immediate win adopting `srxd` Resource Lease Broker + CoW worktrees. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Fleet Swarm Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Plain-text agent-to-agent mailboxes lack peer authentication. | Authenticate IPC via `SO_PEERCRED` sockets and `iroh` node IDs. |
+| **Tampering** | Workers delete or weaken tests to pass self-reported loops. | Enforce blind `srx-oracle` holdouts and anti-tamper guards. |
+| **Repudiation** | Loose task boards lose who claimed or merged failing diffs. | Store `UNIQUE` leases and receipts in `srx-kernel.db` + `srx-audit.db`. |
+| **Information Disclosure** | Swarm chat relays (`Telegram`/`Slack`/Nostr) expose private code. | Run local-first `Airgap-Local` with zero-SaaS `iroh` E2EE. |
+| **Denial of Service** | Unbounded `Ralph` retry loops drain API credits and laptop RAM. | Enforce 5 SQLite circuit breakers + Resource Lease Broker. |
+| **Elevation of Privilege** | Plain `tmux` swarm panes inherit full host OS permissions. | Confine every worker inside `srx-sandbox` + `Cedar` policies. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unbounded retry loop drains budget** | Critical | High | Spend circuit breaker | Enforce 5 persistent SQLite circuit breakers in `srx-kernel`. |
+| **Two workers claim same ticket at once** | High | High | Lease conflict | Use `UNIQUE WHERE released_at IS NULL` in SQLite WAL. |
+| **Parallel branches collide on `main`** | High | High | Combined rehearsal | Gate merges sequentially through `Refinery` queue. |
+| **Agent deletes tests to turn CI green** | Critical | Medium | Holdout / diff check | Block net test drops via `srx-oracle` anti-tamper gates. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -206,11 +297,11 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **First-party `srx-orchestrate` DAG:** Executes durable task graphs in pure `MIT` Rust with crash recovery, spend caps, and zero script overhead.
-* **Anti-tamper `srx-oracle` gate:** Pairs every task with blind holdout tests, fresh-context critique, and hard blocks on net test reductions.
-* **Native file claims and Refinery queue:** Prevents edit collisions across CoW worktrees and merges verified stacks deterministically.
-* **Cross-vendor limit failover:** Adapts `Sno Station` style handoffs natively over `ACP v2` with signed `ChangeId` receipts.
-* **One daemon across six surfaces:** Exposes fleet boards, approvals, and receipts on CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV.
+* **First-party `srx-orchestrate` DAG:** Executes durable task graphs in pure `MIT` Rust with crash recovery, spend caps, and zero script overhead (`ADR-0001`, `ADR-0002`, `FF-AGT-003`).
+* **Anti-tamper `srx-oracle` gate:** Pairs every task with blind holdout tests, fresh-context critique, and hard blocks on net test reductions (`ADR-0004`, `ADR-0007`).
+* **Native file claims and Refinery queue:** Prevents edit collisions across CoW worktrees and merges verified stacks deterministically (`ADR-0003`, `ADR-0008`).
+* **Cross-vendor limit failover:** Adapts `Sno Station` style handoffs natively over `ACP v2` with signed `ChangeId` receipts (`ADR-0005`).
+* **One daemon across six surfaces:** Exposes fleet boards, approvals, and receipts on CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV (`ADR-0006`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

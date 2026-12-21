@@ -38,6 +38,14 @@
 
 This cluster groups four runtime guardrails that block unsafe tool calls before execution. Their interception models guide Sharbh's native `srx-sandbox` and `Cedar` policy engine.
 
+* **Pre-tool JSON hook:** `cc-safety-net` inspects shell calls inside `PreToolUse` callbacks and blocks destructive `Git` or filesystem commands.
+* **Secret-read interception:** `cc-safety-net` and `Prismor` screen tool inputs and block access to local credential paths or token leaks.
+* **TDD sequence gate:** `tdd-guard` checks repository test state before file edits and stops changes without a prior failing test.
+* **Fail-closed verdict model:** `superagent` returns `allow`, `deny`, or `escalate` outcomes for each intercepted tool invocation.
+* **Audit log emission:** `superagent` records policy verdicts and host command metadata to support post-run review.
+* **Regex bypass gap:** String-matched command filters miss indirect wrappers such as `sh -c`, `python -c`, and nested subshells.
+* **Host confinement gap:** Hook callbacks evaluate arguments before execution, yet approved commands still run outside an OS sandbox like `Landlock` or `Seatbelt`.
+
 ```mermaid
 flowchart LR
     Agent["Coding Agent Tool Call"] --> Hook["Pre-Execution Hook (TS / Python)"]
@@ -56,6 +64,37 @@ flowchart LR
 | **tdd-guard** | `nizos/tdd-guard` | `MIT` | TypeScript | Watches file edits through hooks and blocks changes that break TDD order. | `awesome-claude-code.md`, `topic-agentic-coding.json` |
 | **Prismor** | `prismorsec/prismor` | Unstated | Policy Hook | Evaluates each tool call against policy and hides secrets from model context. | `awesome-agent-orchestrators.md` |
 | **superagent** | `sanflow10/superagent` | `MIT` | Python | Applies fail-closed allow, deny, or escalate verdicts with an OS sandbox log. | `topic-agent-orchestrator.json` |
+
+---
+
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **CLI PreToolUse hook wave (`cc-safety-net`)** | Registered JSON hooks blocking destructive Git commands and secret reads. | Proved pre-execution denial catches common agent mistakes early. |
+| **Process invariant guard (`tdd-guard`)** | Blocked file writes unless a failing test existed first. | Automated red-green-refactor order via CLI callbacks. |
+| **Policy firewall wave (`Prismor`, `superagent`)** | Added allow/deny/escalate verdicts and secret hiding in TS/Python middleware. | Mapped cleanly onto human-in-the-loop approval queues. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Hook File | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `.claude/settings.json` / `.codex/hooks.json` | Repo / user | Registers PreToolUse hook scripts per vendor CLI. |
+| Destructive command rules (`cc-safety-net`) | Hook config | Regex rules blocking `rm -rf`, `git push --force`, `git reset --hard`. |
+| TDD hook toggle (`tdd-guard`) | Hook config | Enforces failing-test-first sequencing on file writes. |
+| Verdict modes (`superagent`) | Policy config | Returns `APPROVE`, `REJECT`, or `ESCALATE` decisions. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install hook scripts:** Operator registers TypeScript or Python PreToolUse hooks in vendor-specific JSON files.
+2. **Intercept tool call:** Coding agent emits a shell or file-write call routed through the callback script.
+3. **Evaluate rule checks:** Guard checks regex blocklists, TDD state, or secret patterns before execution.
+4. **Allow, block, or escalate:** Hook returns pass/fail JSON or prompts the developer to approve.
+5. **Accept host gap:** Approved commands still run on the unsandboxed host shell without OS confinement.
 
 ---
 
@@ -86,6 +125,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Stops destructive Git commands and secret reads early (`cc-safety-net`); enforces TDD order (`tdd-guard`); models 3-way verdicts (`superagent`). |
+| **Weaknesses** | User-space JS/Python hooks bypassable by subshells/scripts; fail-open crash risk; tens-to-hundreds ms startup per call; untrusted repo override risk; no OS sandbox. |
+| **Opportunities** | Replacing regex callbacks with microsecond in-process `Cedar` + OS confinement closes every bypass gap permanently. |
+| **Threats** | Kernel-backed `srx-sandbox` (`Landlock`/`seccomp`/Seatbelt) renders user-space regex hooks obsolete. |
+
+### Strategic Takeaways
+
+* Promote `APPROVE`/`REJECT`/`ESCALATE` verdicts and TDD checks natively into `srx-sandbox` + `srx-verify` behind microsecond `Cedar` evaluation.
+* Lock user/org policies strictly above repo files so untrusted repos cannot disable guardrails.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Guardrail cluster (`4` repos)** | `MIT` + unstated (TS/Python) | Node/Python startup per tool call (`Unmeasured` ms); offline local | Zero license fee; high bypass/maintenance cost |
+| **Vendor CLI built-in hooks** | Proprietary/per-CLI | Tied to `.claude/settings.json` / `.codex/hooks.json` | Fragmented per-vendor policy drift |
+| **Sharbh (`srx-sandbox` + `Cedar`)** | Pure-Rust **`MIT`** kernel gate | Microsecond in-process `Cedar` + OS confinement; full `Airgap-Local` | Zero license cost; one fail-closed policy plane |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Solo agent operator** | Prevent accidental `rm -rf` or force-push disasters during fast loops. | Low switching cost: adopt default `Cedar` rules in `srx-sandbox`. |
+| **TDD-focused engineer** | Keep agents writing failing tests before changing implementation files. | Easy migration from `tdd-guard` hooks to `srx-verify` TDD gates. |
+| **Security architect** | Guarantee untrusted scripts cannot bypass regex filters or fail open. | Strong push off user-space hooks to `Landlock`/`seccomp`/Seatbelt. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Guardrails Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Obfuscated aliases, subshells, or `sh -c` evade regex command guards. | Enforce syscall-level `Landlock`/`seccomp`/Seatbelt in `srx-sandbox`. |
+| **Tampering** | Repo-checked hook configs disable guardrails silently. | Pin user/org `Cedar` policies above untrusted repo configs. |
+| **Repudiation** | Ad-hoc hook stdout lacks cryptographically signed verdicts. | Record signed policy decisions and waivers in `srx-audit.db`. |
+| **Information Disclosure** | Raw secrets live in model context except partially in `Prismor`. | Strip secrets from child envs; inject inside host egress proxy. |
+| **Denial of Service** | Spawning Node/Python per call adds latency or crashes fail-open. | Evaluate typed `Cedar` rules in-process in microseconds, fail-closed. |
+| **Elevation of Privilege** | Approved calls run on an unsandboxed host shell with full rights. | Confine every approved call inside `srx-sandbox` boundaries. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hook crashes and fails open to shell** | Critical | Medium | Exit-code monitor | Enforce fail-closed in-process `Cedar` evaluation in `srxd`. |
+| **`python -c` bypasses regex command block** | Critical | High | Syscall block | Enforce OS-level `Landlock`/`seccomp`/Seatbelt isolation. |
+| **Untrusted repo overrides safety hooks** | High | Medium | Precedence audit | Lock user/org policy precedence strictly above repo files. |
+| **Rigid TDD hook blocks config refactor** | Low | High | Friction / override | Support scoped `Cedar` exceptions with `ChangeId` receipts. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -96,11 +195,11 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Kernel-level `srx-sandbox`:** Enforces file, process, and network policy via OS primitives (`Seatbelt`, `Landlock`, `seccomp`), not regex hooks.
-* **Zero-trust `Cedar` engine:** Evaluates typed allow, deny, and escalate rules in microseconds with zero Node or Python startup cost.
-* **Fail-closed config precedence:** Locks user and org policy above repository files so untrusted repos cannot disable safety gates.
-* **Secret proxy isolation:** Keeps API tokens outside model context and injects short-lived credentials only at approved egress hops.
-* **Integrated TDD and oracle gates:** Enforces test-first checks and anti-tamper rules inside `srx-verify` across every worker surface.
+* **Kernel-level `srx-sandbox`:** Enforces file, process, and network policy via OS primitives (`Seatbelt`, `Landlock`, `seccomp`), not regex hooks (`ADR-0004`, `ADR-0007`, `FF-SEC-001`).
+* **Zero-trust `Cedar` engine:** Evaluates typed allow, deny, and escalate rules in microseconds with zero Node or Python startup cost (`ADR-0002`, `ADR-0005`).
+* **Fail-closed config precedence:** Locks user and org policy above repository files so untrusted repos cannot disable safety gates (`ADR-0001`).
+* **Secret proxy isolation:** Keeps API tokens outside model context and injects short-lived credentials only at approved egress hops (`ADR-0006`).
+* **Integrated TDD and oracle gates:** Enforces test-first checks and anti-tamper rules inside `srx-verify` across every worker surface (`ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

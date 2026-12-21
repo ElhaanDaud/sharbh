@@ -159,6 +159,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Desktop worktree hubs (`Arbor`, `CodexMonitor`, `jean`, `bb`)** | Bound one linked Git worktree per agent session with terminals and diffs (`bb` `6,912` stars). | Established worktree-per-agent as the dominant ADE pattern. |
+| **Mobile & chat bridges (`Superagent`, `wmux`, `Afar`, `Octopus`)** | Added iOS/Android companions, notch approvals (`Perch`), and Telegram/Slack relays. | Proved demand for away-from-desk supervision and approvals. |
+| **Voice, screen & multiplayer (`Freefall`, `Opensky`, `qm`)** | Scaled community interest (`Freefall` `34,555` stars, `qm` `16,686` stars) in voice and multiplayer workspaces. | Expanded ADE expectations beyond solo terminal tabs. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Subsystem | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Worktree base dir & cleanup hooks | App-local | Creates linked Git worktrees per session; rarely uses CoW reflinks. |
+| Multi-account OAuth caches | User-local | Switches personal/work CLI credentials (`Yardlet`, `MultiCC`); often unencrypted. |
+| Chat/mobile relay tokens | Bot / Web | Connects `Telegram`, `Discord`, `Slack`, or QR web relays (`takopi`, `IM.codes`). |
+| **Unified config schema** | Cluster-wide | All `107` repositories define separate settings and keymaps. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Create worktree session:** Developer launches a task in a linked Git worktree with embedded terminal and diff view.
+2. **Switch accounts on rate limit:** Operator swaps credentials (`Yardlet`, `Moonfold`, `Friday`) when hitting quota caps.
+3. **Approve from phone/chat:** Companion app or bot relays permission prompts and diffs away from the workstation.
+4. **Launch local services:** Helper (`lpm`) boots dev servers or previews alongside active worktrees.
+5. **Merge manually via PR:** Human inspects diffs and resolves conflicts because most hubs omit `Refinery` merge queues.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster scale:** `107` tracked repositories confirm worktree-per-agent isolation as the dominant desktop ADE paradigm.
@@ -186,6 +217,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | One-key notch approvals (`Perch`), limit handoffs (`Moonfold`, `Friday`, `Yardlet`), E2EE zero-account bridges (`Afar`, `Octopus`), and huge community momentum (`107` repos). |
+| **Weaknesses** | Electron/Node RAM bloat across over half the cluster; non-CoW disk duplication; third-party chat relays leaking diffs; plaintext OAuth caches; missing OS sandboxes; `25` entries with license gaps. |
+| **Opportunities** | Combining instant CoW worktrees, zero-SaaS `iroh` P2P mobile approvals, and `Cedar` policies fulfills all 107 repos' UX goals in one daemon. |
+| **Threats** | Native pure-Rust `srx-ui` + `srx-vcs` + `srx-relay` supersedes fragmented Electron hubs on RAM, privacy, and security. |
+
+### Strategic Takeaways
+
+* Pair instant `APFS clonefile`/`FICLONE` CoW worktrees (`srx-vcs`) with `iroh` E2EE QR pairing across Web, Mobile, Tablet, and TV.
+* Replace third-party Telegram/Slack diff relays and plaintext account switchers with OS-keyring custody and `Cedar` holds.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Worktree ADE cluster (`107` repos)** | `MIT`, `Apache-2.0`, `NOASSERTION`, unstated | >50% Electron/Node (`Unmeasured` RSS); non-CoW disk bloat | Zero license fee; high RAM/disk & chat-relay leak cost |
+| **Single-vendor desktop ADEs** | Proprietary SaaS/desktop | Vendor cloud relays & account locks | Monthly seat fees & vendor lock-in |
+| **Sharbh (`srx-vcs` + `srx-ui` + `srx-relay`)** | Pure-Rust **`MIT`** 6-surface ADE | `<50 MB` `srxd` + CoW reflinks; full `Airgap-Local` + `iroh` | Zero license cost; zero SaaS relay dependency |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Multi-worktree developer** | Run parallel agent branches cleanly without clobbering files or ports. | Low switching cost: switch linked Git checkouts to `srx-vcs` CoW worktrees. |
+| **Mobile-supervising builder** | Approve blocked prompts and inspect diffs from phone or notch fast. | Strong pull off Telegram/Slack bots to E2EE `iroh` QR pairing. |
+| **Security / enterprise lead** | Keep private diffs and OAuth tokens off third-party chat servers. | High churn off chat relays and plaintext caches to OS keyring + `Cedar`. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Worktree ADE Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Third-party chat relays lack per-device hardware revocation. | Authenticate paired devices via `iroh` Ed25519 + `Srx::Peer`. |
+| **Tampering** | Raw agent exit codes get confused with passing verification. | Separate exit codes from `srx-oracle` signed receipts (`iCode Workbench` lesson). |
+| **Repudiation** | Ad-hoc hub approvals leave zero signed `ChangeId` records. | Log approvals, diffs, and verdicts inside `srx-audit.db`. |
+| **Information Disclosure** | Telegram/Discord/Slack bots transmit diffs; plaintext OAuth caches leak. | Eliminate chat SaaS relays; seal tokens inside OS keyring. |
+| **Denial of Service** | Electron hubs + non-CoW `target/` copies exhaust RAM and disk. | Use native `srx-ui` + CoW reflinks + Resource Lease Broker. |
+| **Elevation of Privilege** | Desktop wrappers spawn child CLIs with full host user privileges. | Confine every worktree inside `srx-sandbox` + `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Chat bot leaks private diff externally** | Critical | High | Egress audit | Use direct `iroh` E2EE relay; zero Telegram/Slack diff posting. |
+| **Plaintext OAuth token cache stolen** | Critical | Medium | Storage scan | Seal all tokens inside OS keyring + host egress proxy. |
+| **Non-CoW worktrees fill laptop SSD** | Medium | High | Disk monitor | Use `APFS clonefile` / Linux `FICLONE` reflinks in `srx-vcs`. |
+| **Unverified-license dependency enters core** | Critical | Low | `cargo-deny` / audit | Study cluster concepts clean-room; compile allowlisted `MIT` only. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -196,11 +287,11 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Instant CoW worktrees:** Uses `APFS clonefile` and Linux `FICLONE` snapshots tied to `jj` `ChangeId` revisions inside `srx-vcs`.
-* **Built-in `iroh` P2P remote control:** Replaces fragile Telegram relays with end-to-end encrypted QR pairing across Web, Mobile, Tablet, and TV.
-* **Zero Electron bloat:** Delivers native `MIT` Rust UI backed by `<15 MB` base RSS `srxd` and crash-isolated `srx-pty` sessions.
-* **Native policy and limit failover:** Enforces `Cedar` holds on risky calls and swaps providers smoothly while preserving worktree state.
-* **Integrated verification gate:** Separates agent exit codes from human and `srx-oracle` sign-off (`iCode Workbench` lesson) with signed receipts.
+* **Instant CoW worktrees:** Uses `APFS clonefile` and Linux `FICLONE` snapshots tied to `jj` `ChangeId` revisions inside `srx-vcs` (`ADR-0003`, `FF-VCS-001`).
+* **Built-in `iroh` P2P remote control:** Replaces fragile Telegram relays with end-to-end encrypted QR pairing across Web, Mobile, Tablet, and TV (`ADR-0001`, `ADR-0006`).
+* **Zero Electron bloat:** Delivers native `MIT` Rust UI backed by `<15 MB` base RSS `srxd` and crash-isolated `srx-pty` sessions (`ADR-0005`).
+* **Native policy and limit failover:** Enforces `Cedar` holds on risky calls and swaps providers smoothly while preserving worktree state (`ADR-0004`, `ADR-0007`).
+* **Integrated verification gate:** Separates agent exit codes from human and `srx-oracle` sign-off (`iCode Workbench` lesson) with signed receipts (`ADR-0002`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

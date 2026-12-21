@@ -64,6 +64,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **JSONL burn-rate monitors (`ccusage`, Usage Monitor)** | Parsed local transcripts into daily/monthly spend and cap exhaustion forecasts. | Gave early visibility into rolling vendor quotas. |
+| **Semantic & multi-harness routers (`Weave Router`, `HarnessRouter`)** | Proxied multi-provider APIs (`6,523` / `4,708` stars, `Apache-2.0`) behind unified endpoints. | Validated cost-aware model selection across harnesses. |
+| **Governed gateways & mailboxes (`Gram`, `Cyclops`, `aGiTrack`)** | Added virtual-key budgets, FIFO composer guards, and per-turn Git cost logs. | Highlighted need for unified in-daemon routing, IPC, and ledgers. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Artifact | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Local `.env` / JSON proxy keys | Sidecar config | Plaintext provider credentials common in standalone routers. |
+| Localhost proxy / admin port | Network bind | Exposes routing or dashboard HTTP APIs (needs auth + TLS). |
+| JSONL transcript paths | User-local | Read by `ccusage` / Usage Monitor; brittle across CLI updates. |
+| Virtual-key budgets / rules | Gateway config | Enforces per-task cost caps and tool allowlists (`Unified AI System`, `Gram`). |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch sidecar router:** Operator starts `Weave Router`, `HarnessRouter`, or `claude-code-router` on localhost.
+2. **Attach agents or `tmux`:** CLIs point API base URLs to the local proxy; `Cyclops` routes messages via FIFO mailboxes.
+3. **Monitor burn rate:** Developer watches `ccusage` or Usage Monitor TUIs for cap exhaustion warnings.
+4. **Enforce tool rules:** Optional MCP gateway (`Gram`) checks allowlists outside the OS sandbox.
+5. **Audit per-turn cost:** `aGiTrack` or gateway logs record prompt, model, and token spend post-hoc.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Quota prediction accuracy:** Transcript-scraping monitors approximate vendor rolling rate limits but drift whenever providers alter hidden billing weights (`Unmeasured`).
@@ -90,6 +121,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Strong router adoption (`Weave Router` `6,523` stars, `HarnessRouter` `4,708` stars); FIFO composer guards (`Cyclops`); quota forecasts (`ccusage`); per-turn Git cost logs (`aGiTrack`). |
+| **Weaknesses** | Extra proxy hops/ports/TLS; plaintext sidecar keys; brittle JSONL transcript scraping; stateless routers bust `80-90%` KV-cache discounts; unverified licenses. |
+| **Opportunities** | Embedding routing, live token ledgers, FIFO IPC, and `Cedar` gates inside `srxd` removes every sidecar hop and scrape hack. |
+| **Threats** | In-process pure-Rust `srx-route` + `srx-ledger` + `srx-ipc` beats multi-process Go/Python/TS proxies on latency, security, and cache hits. |
+
+### Strategic Takeaways
+
+* Integrate routing (`srx-route`), live turn ledgers (`srx-ledger`), `Cedar` MCP gates (`srx-policy`), and typed FIFO IPC (`srx-ipc`) directly inside `srxd`.
+* Default to sticky prefix pinning so cost-aware routing never throws away `80-90%` prompt KV-cache discounts.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Ops/router cluster (`11` repos)** | `Apache-2.0`, `MIT`, unverified entries | Multiple Go/Python/TS proxy processes (`Unmeasured` RSS) | High sidecar ops, TLS & cache-miss token cost |
+| **Hosted LLM gateways** | Mixed OSS/SaaS | External cloud relay hops | Privacy egress risk & recurring SaaS fees |
+| **Sharbh (`srx-route` + `srx-ledger`)** | Pure-Rust **`MIT`** in-daemon stack | Zero extra proxy hop inside `<50 MB` `srxd`; full `Airgap-Local` | Zero license cost; sticky cache pinning cuts spend |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Cost-conscious team lead** | Forecast quota exhaustion and route simple turns to cheaper/local models. | Low switching cost: use `srx-route` intent ladders + `srx-ledger` live budgets. |
+| **Swarm operator** | Send inter-agent messages without corrupting an active human composer. | Immediate upgrade from `tmux` FIFO hacks to typed `srx-ipc` mailboxes. |
+| **Security engineer** | Remove plaintext sidecar `.env` keys and unauthenticated localhost ports. | High pull off sidecar proxies to OS-keyring + `SO_PEERCRED` sockets. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Ops/Router Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Unauthenticated localhost proxy/mailbox ports allow local SSRF. | Use `SO_PEERCRED`-verified Unix domain sockets inside `srxd`. |
+| **Tampering** | `tmux` keystroke injection corrupts active prompts or commands. | Use typed FIFO IPC inside `srx-ipc` with zero screen scraping. |
+| **Repudiation** | Post-hoc JSONL logs miss dropped or failed turn events. | Write hash-chained real-time audit records into `srx-ledger`. |
+| **Information Disclosure** | Plaintext `.env`/JSON sidecar configs leak provider API keys. | Seal keys in OS keyring; inject solely in host egress proxy. |
+| **Denial of Service** | Extra proxy hops add failure modes and stall multi-agent bursts. | Route in-process via `srx-route` with 5 SQLite circuit breakers. |
+| **Elevation of Privilege** | Gateways inspect API JSON while missing local FS/shell calls. | Enforce unified `Cedar` rules across MCP, shell, and file edits. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Provider JSONL change breaks burn monitor** | Medium | High | Parser error | Meter tokens live inside `srx-ledger` in-turn hooks. |
+| **Stateless router busts KV-cache prefix** | Medium | High | Cache-hit drop | Pin sessions by prefix hash inside `srx-route`. |
+| **Plaintext proxy `.env` leaked to child** | Critical | Medium | Secret scanner | Keep all provider keys inside OS keyring + egress proxy. |
+| **Localhost admin port hit via SSRF** | High | Medium | Socket audit | Bind IPC strictly to per-user `SO_PEERCRED` Unix sockets. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today
@@ -100,10 +191,10 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces Them in Pure Rust
 
-* **Native router inside `srx-route`:** Sharbh embeds Anthropic, OpenAI, Gemini, and local model routing directly inside `srxd` with zero extra proxy hop.
-* **Live budget ledger:** `srx-ledger` tracks virtual-key budgets, burn-rate forecasts, and hash-chained audit events in real time for every turn.
-* **Cedar-backed MCP gate:** `srx-policy` enforces identity and per-action rules uniformly across MCP tools, shell calls, and file edits.
-* **Guarded native mailbox:** `srx-ipc` delivers typed FIFO agent messages without tmux keystroke injection or composer races.
+* **Native router inside `srx-route`:** Sharbh embeds Anthropic, OpenAI, Gemini, and local model routing directly inside `srxd` with zero extra proxy hop (`ADR-0001`, `ADR-0005`, `FF-LLM-001`).
+* **Live budget ledger:** `srx-ledger` tracks virtual-key budgets, burn-rate forecasts, and hash-chained audit events in real time for every turn (`ADR-0003`, `ADR-0008`).
+* **Cedar-backed MCP gate:** `srx-policy` enforces identity and per-action rules uniformly across MCP tools, shell calls, and file edits (`ADR-0004`, `ADR-0007`).
+* **Guarded native mailbox:** `srx-ipc` delivers typed FIFO agent messages without tmux keystroke injection or composer races (`ADR-0002`, `ADR-0006`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

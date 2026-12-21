@@ -97,6 +97,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`GPUI` desktop cockpit wave (`Sheprd`, `Krad ADE`, `Pi GPUI`)** | Built zero-Electron native Rust GUIs with splits, worktrees, and session trees. | Validated low-RSS desktop ergonomics in pure Rust. |
+| **Voice & cross-check variants (`FastAF`, `the-pair`, `Zaivern Code`)** | Added local Whisper/Kokoro voice, Mentor/Executor review pairs, and line locks. | Expanded desktop agent UX beyond chat/terminal tabs. |
+| **Tail permissive wave (`MonoCode` `4,495` stars, `Rovai AI`, `Dray`)** | Added multi-CLI session tabs, team rooms, and PR/issue panels (`MIT`/`Apache-2.0`). | Confirmed rapid 2026 shift toward native Rust ADE shells. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Component | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Embedded VT backend (`Ghostty` / `alacritty`) | Build-time | Chooses terminal rendering stack and optional Zig toolchain. |
+| Worktree & CLI harness paths | App-local | Registers external `Claude Code`, `Codex`, `OpenCode`, or `pi` binaries. |
+| Local voice models (`FastAF` / `Dodaios`) | Optional | Configures local `Whisper`, `Kokoro`, or `Ollama` endpoints. |
+| **Unified config schema** | Cluster-wide | All `44` entries define independent settings and keymaps. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch native cockpit:** Developer opens a zero-Electron Rust/`GPUI`/Tauri desktop shell.
+2. **Attach external CLIs:** Operator spawns `Claude Code`, `Codex`, `OpenCode`, or `pi` per worktree tab.
+3. **Monitor & cross-check:** User tracks wait badges, line locks (`Zaivern Code`), or Mentor reviews (`the-pair`).
+4. **Review diffs inline:** Developer approves patches or PRs inside native diff views.
+5. **Handle daemon/OS gaps:** Team works around macOS/Linux gaps, `gpui` API churn, and missing sandboxes.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster breadth:** `44` tracked native desktop ADE repositories reflect strong industry momentum away from Electron wrappers.
@@ -124,6 +155,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Proves zero-Electron native Rust/`GPUI` cockpits work (`MonoCode` `4,495` stars); line locks (`Zaivern Code`), Mentor review (`the-pair`), local voice (`FastAF`). |
+| **Weaknesses** | Most wrap external CLIs instead of owning the agent kernel; macOS-heavy OS gaps; fast `gpui` API churn; missing `Cedar` sandboxes and decoupled daemons; `NOASSERTION`/unstated licenses. |
+| **Opportunities** | Wrapping `gpui` behind a narrow trait atop `srxd` yields cross-OS stability, daemon crash survival, and full `MIT` ownership. |
+| **Threats** | Full-stack pure-Rust `srx-ui` + `srxd` + `srx-agent` + `srx-oracle` supersedes thin CLI-wrapping desktop shells. |
+
+### Strategic Takeaways
+
+* Wrap `gpui` behind a narrow first-party UI trait so upstream churn never cascades into `srx-agent`, `srx-vcs`, or `srxd`.
+* Pair native UI speed with decoupled `srx-pty` survival, `Cedar` sandboxing, and blind `srx-oracle` verification across all six surfaces.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Rust/GPUI cluster (`44` repos)** | `MIT`, `Apache-2.0`, `NOASSERTION`, unstated | Native shells (`Unmeasured` RSS matrix); mostly offline UI | Zero license fee; external CLI & `gpui` churn maintenance |
+| **Electron worktree ADEs** | Mixed OSS/proprietary | High Chromium idle RAM per window | Heavy memory & battery cost |
+| **Sharbh (`srx-ui` + `srxd` + `srx-agent`)** | Pure-Rust **`MIT`** full stack | `<50 MB` `srxd` idle RSS; full `Airgap-Local` + 6 surfaces | Zero license cost; single owned agent & policy kernel |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Native-speed desktop dev** | Supervise parallel coding agents without Electron RAM bloat. | Low switching cost: adopt `srx-ui` backed by `srxd` and CoW worktrees. |
+| **Voice-first builder** | Drive parallel terminals hands-free using local STT/TTS. | Easy move from `FastAF` to unified `srx-voice` (`Whisper`/`Parakeet` + `Kokoro`). |
+| **Cross-OS team lead** | Run identical cockpits on macOS, Linux, Windows, Web, and Mobile. | Strong pull off macOS-only shells to `srx-ui` + `iroh` P2P. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Rust/GPUI ADEs | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Thin wrappers inherit unverified external CLI auth sessions. | Authenticate IPC via `SO_PEERCRED` sockets and OS keyring. |
+| **Tampering** | Advisory line locks lack enforcement against out-of-band edits. | Enforce brokered CoW worktrees and `Refinery` merge gates. |
+| **Repudiation** | Separate cockpit logs lack unified `ChangeId` attestations. | Record edits, reviews, and receipts in `srx-audit.db`. |
+| **Information Disclosure** | External CLIs expose workspace context without egress proxies. | Isolate network access behind `srx-sandbox` egress proxy. |
+| **Denial of Service** | Single-process GPU crashes kill live agent PTY sessions. | Decouple persistent PTYs inside crash-isolated `srx-pty`. |
+| **Elevation of Privilege** | Thin desktop shells leave wrapped CLIs unsandboxed on host. | Confine every worker with `Cedar` + `Landlock`/`seccomp`/Seatbelt. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Upstream `gpui` API break stalls build** | Medium | High | `cargo check` error | Isolate `gpui` behind a narrow first-party UI trait (`ADR-0001`). |
+| **GPU window crash drops live agents** | High | Medium | Session reconnect | Keep live PTYs inside decoupled `srx-pty` / `srxd`. |
+| **Wrapped external CLI lacks OS sandbox** | Critical | High | Policy audit | Run `srx-agent` inside `srx-sandbox` + `Cedar` defaults. |
+| **Non-allowlisted `NOASSERTION` code leaks** | Critical | Low | `cargo-deny` / audit | Study cluster concepts clean-room; compile allowlisted crates only. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -134,11 +225,11 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **First-party full stack:** Sharbh pairs native `MIT` Rust UI with `srx-pty`, `srx-agent`, `srx-editor`, `srx-sandbox`, and `srx-oracle`.
-* **Six-surface reach:** One core daemon serves CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV over `iroh` P2P.
-* **Adversarial verification built in:** Extends `the-pair` style cross-checks with blind holdout tests and `SARIF 2.1.0` receipts.
-* **Zero-config local voice:** Integrates local Whisper or Parakeet STT with Kokoro TTS inside `srx-voice` across desktop and mobile.
-* **Strict license hygiene:** Compiles exclusively against allowlisted permissive crates with no unstated or `NOASSERTION` dependencies.
+* **First-party full stack:** Sharbh pairs native `MIT` Rust UI with `srx-pty`, `srx-agent`, `srx-editor`, `srx-sandbox`, and `srx-oracle` (`ADR-0001`, `ADR-0002`, `FF-UI-001`).
+* **Six-surface reach:** One core daemon serves CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV over `iroh` P2P (`ADR-0005`, `ADR-0006`).
+* **Adversarial verification built in:** Extends `the-pair` style cross-checks with blind holdout tests and `SARIF 2.1.0` receipts (`ADR-0003`, `ADR-0007`).
+* **Zero-config local voice:** Integrates local Whisper or Parakeet STT with Kokoro TTS inside `srx-voice` across desktop and mobile (`ADR-0004`).
+* **Strict license hygiene:** Compiles exclusively against allowlisted permissive crates with no unstated or `NOASSERTION` dependencies (`ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

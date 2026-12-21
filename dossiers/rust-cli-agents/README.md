@@ -66,6 +66,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **Single-binary Rust/Go wave (`Octomind`, `killi`, `localix-cli`)** | Dropped Node.js and Python runtimes for instant cold starts and prompt-cache tuning. | Proved native binaries beat interpreted CLIs for daily loops. |
+| **Local & WASM portability (`albatross`, `nanocode`)** | Routed across Ollama/MLX/`llama.cpp` and exported embeddable `WASM` APIs. | Validated hardware-neutral local/cloud hybrid agents. |
+| **Worktree file leases (`Mercury CLI`)** | Added parallel crewmate worktrees with file leases across `80+` providers. | Highlighted need for collision guards beyond single-agent loops. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Mode | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| Mode flags (interactive / pipe / daemon / `ACP`) | CLI (`Octomind`) | Switches between TTY, CI piping, and WebSocket/`ACP` serving. |
+| Local endpoint URLs | Env / config | Targets `Ollama`, `MLX`, or `llama.cpp` OpenAI-compatible servers (`albatross`). |
+| Provider API keys | Shell env (`.env`) | Commonly read straight from process env (leaks to child builds if unproxied). |
+| **Unified config schema** | Cluster-wide | All `16` CLIs define incompatible flags and config files. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Launch single binary:** Developer runs a native Rust, Go, or Swift CLI inside a project checkout.
+2. **Select local or cloud model:** Operator picks quantized local weights (`Ollama`/`MLX`/`llama.cpp`) or a BYOK endpoint.
+3. **Run compact tool loop:** Agent executes `read`/`edit`/`bash` turns with short prompts tuned for smaller windows.
+4. **Coordinate parallel worktrees:** Advanced tools (`Mercury CLI`) attach file leases across Git worktrees.
+5. **Handle missing sandbox:** User isolates dangerous shell commands externally because CLIs inherit host privileges.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cold-start and idle RSS:** Native Rust/Go binaries launch significantly faster than Python/Node CLIs (`Unmeasured` side-by-side matrix against `srx-agent` `<40 MB` target).
@@ -93,6 +124,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Fast cold starts and tiny RSS (`Octomind`, `killi`, `localix-cli`); local-model tuning (`albatross`); `WASM` embeddability (`nanocode`); file leases (`Mercury CLI`). |
+| **Weaknesses** | Reinvented loops across 16 fragmented CLIs; unsandboxed host `bash`; leaked `.env` keys; single-vendor/OS lock-in (`Grok CLI`, `deeptide`, `killi`); no `srx-oracle` or `Refinery`. |
+| **Opportunities** | Combining tiny Rust startup with built-in `Cedar` sandboxing, CoW worktrees, and `ACP v2` unifies every CLI mode in one binary. |
+| **Threats** | Full ADE kernels (`srx-agent` + `srxd`) outclass standalone CLI loops on safety, provenance, and 6-surface attach. |
+
+### Strategic Takeaways
+
+* Ship one auditable `MIT` Rust `srx-agent` binary covering interactive, pipe, CI, daemon, `ACP v2`, and `WASI 0.3` modes.
+* Keep `GPL-3.0` (`zerostack`) quarantined in `copyleft-audit-tools` with zero code copied.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Lightweight CLIs (`16` repos)** | `MIT`, `Apache-2.0` (`1` excluded `GPL-3.0`) | Tiny native binaries (`Unmeasured` vs. `<40 MB` target); offline via local models | Zero license fee; fragmented configs & missing sandbox risk |
+| **Node / Python CLI agents** | Mixed OSS/proprietary | Slower startup & larger runtime footprint | Higher maintenance & supply-chain cost |
+| **Sharbh (`srx-agent` + `srx-sandbox`)** | Pure-Rust **`MIT`** unified CLI | `<40 MB` idle target; built-in `mistral.rs` + `Airgap-Local` | Zero license cost; unified `Cedar` + `ChangeId` + `Refinery` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Terminal / CI engineer** | Run fast headless coding tasks in pipes and CI without Node/Python. | Low switching cost: invoke `srx-agent` pipe/CI mode with native `ACP v2`. |
+| **Local-LLM developer** | Fit compact system prompts inside quantized local model windows. | Easy shift from `albatross`/`localix-cli` to `srx-llm` local profiles. |
+| **Security-focused team** | Stop shell-executing CLI agents from leaking `.env` keys to builds. | Strong pull off unsandboxed CLIs toward `srx-sandbox` host egress proxy. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Lightweight CLIs | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Local WebSocket/`ACP` endpoints lack strict caller auth. | Authenticate IPC via `SO_PEERCRED` sockets and cap tokens. |
+| **Tampering** | Direct in-place checkout edits leave no atomic rollback path. | Isolate edits in CoW worktrees with `HolisticCheckpoint`. |
+| **Repudiation** | Ad-hoc session logs omit signed `ChangeId` provenance. | Record every mutation and verdict inside `srx-audit.db`. |
+| **Information Disclosure** | `.env` API keys leak into child build processes. | Strip keys from child envs; inject via `srx-sandbox` proxy. |
+| **Denial of Service** | Uncapped tool loops drain local RAM or cloud token quotas. | Enforce Task DAG step caps and 5 SQLite spend breakers. |
+| **Elevation of Privilege** | Direct `bash`/`sh` tool calls run with full host user privileges. | Confine every tool call via `Cedar` + `Landlock`/`seccomp`/Seatbelt. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Child build leaks `.env` API key** | Critical | High | Secret scanner | Use host credential-injecting egress proxy in `srx-sandbox`. |
+| **Direct edit corrupts active checkout** | High | Medium | Test failure | Run tasks in isolated CoW worktrees gated by `Refinery`. |
+| **`GPL-3.0` `zerostack` code copied** | Critical | Low | `cargo-deny` / audit | Keep `zerostack` quarantined in `copyleft-audit-tools`. |
+| **Fragmented CLI flags break CI scripts** | Medium | High | Exit-code mismatch | Standardize on one `srx-agent` CLI + `ACP v2` contract. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -103,10 +194,10 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **Single `MIT` Rust runtime (`srx-agent`):** Ships one auditable binary for CLI, pipe, CI, daemon, `ACP v2`, and `WASI 0.3` modes.
-* **Built-in sandbox and policy:** Wraps every tool call inside `srx-sandbox` (`Cedar` plus OS isolation) with zero extra setup.
-* **Native multi-model router:** Supports local `mistral.rs`, `llama.cpp`, `MLX`, and cloud keys with strict cost caps and secret redaction.
-* **Integrated worktree and oracle loop:** Connects every agent run to CoW worktrees, file-claim locks, `ChangeId` stacks, and `srx-oracle` checks.
+* **Single `MIT` Rust runtime (`srx-agent`):** Ships one auditable binary for CLI, pipe, CI, daemon, `ACP v2`, and `WASI 0.3` modes (`ADR-0001`, `ADR-0002`, `FF-AGT-001`).
+* **Built-in sandbox and policy:** Wraps every tool call inside `srx-sandbox` (`Cedar` plus OS isolation) with zero extra setup (`ADR-0004`, `ADR-0007`).
+* **Native multi-model router:** Supports local `mistral.rs`, `llama.cpp`, `MLX`, and cloud keys with strict cost caps and secret redaction (`ADR-0005`, `ADR-0006`).
+* **Integrated worktree and oracle loop:** Connects every agent run to CoW worktrees, file-claim locks, `ChangeId` stacks, and `srx-oracle` checks (`ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

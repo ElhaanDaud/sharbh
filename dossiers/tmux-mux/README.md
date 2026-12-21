@@ -92,6 +92,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`tmux` supervisor wave (`agent-deck`, `ai-devkit`, `agent-manager`)** | Built live status dashboards (`working`/`blocked`/`idle`) over external `tmux` panes. | Validated fleet attention counters (`ai-devkit` `1,683` stars, `agent-manager` `742` stars). |
+| **Checked-in layout manifests (`summon`, `tmux-ide`)** | Launched repeatable split layouts from `.summon` and `ide.yml` repo files. | Standardized onboarding while adding untrusted-script risk. |
+| **MCP steering & mobile views (`ReevesAgents`, `Codeman`, `Roamgate`)** | Added MCP sibling steering (`411` stars), browser/PWA PTY grids, and phone approvals. | Proved demand for multi-surface attach beyond single terminals. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Manifest | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `.summon` / `ide.yml` | Repo-local | Declares multi-pane split layouts and startup commands (must gate trust). |
+| `tmux` socket / passthrough flags | Host env | Controls escape-sequence, Kitty graphics, and OSC marker forwarding. |
+| MCP steering endpoints (`ReevesAgents`) | Local server | Lets supervisor agents spawn, read, steer, and stop sibling sessions. |
+| **Unified config schema** | Cluster-wide | All `39` tools ship divergent layouts and keymap schemas. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Boot workspace layout:** Developer runs `summon`, `tmux-ide`, or a TUI dashboard to spawn agent panes.
+2. **Watch attention counters:** Operator scans `working`, `blocked`, and `idle` badges across parallel sessions.
+3. **Steer without attaching:** User sends prompts or diff-line comments (`agent-manager`) directly into waiting panes.
+4. **Supervise remotely:** Companion web/PWA/mobile views (`Codeman`, `Roamgate`, `amux`) relay diffs and approvals.
+5. **Manage `tmux` drift:** Team debugs OS `tmux` version skew, dropped OSC markers, and orphaned sockets.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Cluster breadth:** `39` tracked multiplexer repositories (`ai-devkit` `1,683` stars, `agent-manager` `742` stars, `tmux-ide` `587` stars, `ReevesAgents` `411` stars in harvest data).
@@ -119,6 +150,66 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Strong attention counters (`working`/`blocked`/`idle`); detached crash survival; checked-in layouts (`.summon`, `ide.yml`); diff-line comments (`agent-manager`); mobile/PWA views. |
+| **Weaknesses** | Fragile external `tmux` coupling; heuristic prompt scraping errors; zero per-pane OS sandboxing; unauthenticated local sockets; `14/29` initial entries lacked clear SPDX. |
+| **Opportunities** | Native `srx-pty` with `OSC 133`/`7501` and `ACP v2` markers eliminates every `tmux` version-skew and scraping flaw. |
+| **Threats** | Single-daemon pure-Rust `srx-pty` + `srx-ui` projects identical live sessions across CLI, TUI, Desktop, Web, Mobile, Tablet, and TV. |
+
+### Strategic Takeaways
+
+* Replace `tmux` and prompt scraping with `<15 MB` pure-Rust `srx-pty` emitting structured `OSC 133`, `OSC 7501`, and `ACP v2` lifecycle events.
+* Require explicit user trust approval before running commands from checked-in `.summon` / `ide.yml` style layout manifests.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Mux cluster (`39` repos)** | `MIT`, `Apache-2.0`, `NOASSERTION`, unstated | External `tmux` + TS/Go/Rust UI (`Unmeasured` RSS); offline local | Zero license fee; high `tmux` skew & missing sandbox cost |
+| **Standalone `tmux` / `Zellij`** | Permissive OSS | Low TUI overhead; zero built-in agent state or approvals | Extra plugin/bridge scripting overhead |
+| **Sharbh (`srx-pty` + `srx-ui`)** | Pure-Rust **`MIT`** daemon | `<15 MB` base `srx-pty`, zero `tmux`; full `Airgap-Local` + `iroh` | Zero license cost; 6-surface attach + `Cedar` per pane |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Fleet operator** | Spot blocked agents fast across dozens of parallel sessions. | Low switching cost: adopt `OSC 133`/`7501` attention badges in `srx-ui`. |
+| **SSH / remote engineer** | Detach and resume live sessions cleanly across drops and devices. | Strong pull off fragile `tmux` passthrough to `srx-pty` + `iroh`. |
+| **Security-minded team** | Isolate sibling agent panes from SSH agents and host keyrings. | High push off shared `tmux` servers to per-pane `srx-sandbox` + `Cedar`. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Mux Cluster | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Unauthenticated local sockets allow cross-process session hijack. | Authenticate IPC via `SO_PEERCRED` sockets and cap tokens. |
+| **Tampering** | Prompt scraping errors misreport `idle`/`blocked` states silently. | Emit structured `OSC 133`/`7501` + `ACP v2` events in `srx-pty`. |
+| **Repudiation** | Steered `tmux` keystrokes leave zero signed action trail. | Record steered actions and approvals in `srx-audit.db` + `ChangeId`. |
+| **Information Disclosure** | Shared `tmux` server exposes SSH agents and sibling repos to all panes. | Confine every pane in its own CoW worktree + `srx-sandbox`. |
+| **Denial of Service** | Untrusted `.summon`/`ide.yml` scripts or MCP loops flood panes. | Gate layout commands on user trust + `Cedar` quota limits. |
+| **Elevation of Privilege** | One compromised pane reaches all sibling panes and host sockets. | Enforce per-pane `Landlock`/`seccomp`/Seatbelt + `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **OS `tmux` update breaks OSC / Kitty** | Medium | High | Terminal probe | Drop `tmux`; ship self-contained pure-Rust `srx-pty`. |
+| **Spinner change breaks `idle` detector** | Medium | High | False badge alert | Use structured `OSC 133`/`7501` + `ACP v2` signals. |
+| **Checked-in layout runs malicious shell** | Critical | Medium | Trust gate block | Require explicit human confirmation on repo layouts. |
+| **One pane steals another pane's secrets** | Critical | Medium | Sandbox audit | Isolate each pane via `srx-sandbox` + host egress proxy. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today
@@ -129,10 +220,10 @@ flowchart LR
 
 ### How Sharbh Outperforms and Replaces It in Pure Rust
 
-* **First-party `srx-pty` daemon:** Replaces `tmux` with an `MIT` Rust daemon under `15 MB` base RSS and zero external runtime.
-* **Structured lifecycle events:** Tracks exact `OSC 133`, `OSC 7501`, and `ACP v2` state transitions instead of fragile prompt scraping.
-* **CoW worktrees and policy:** Gives each pane an instant CoW checkout inside a fail-closed `Cedar` and OS sandbox.
-* **Unified six-surface attach:** Reaches the same live session from CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV via `iroh` P2P.
+* **First-party `srx-pty` daemon:** Replaces `tmux` with an `MIT` Rust daemon under `15 MB` base RSS and zero external runtime (`ADR-0005`, `FF-TRM-001`).
+* **Structured lifecycle events:** Tracks exact `OSC 133`, `OSC 7501`, and `ACP v2` state transitions instead of fragile prompt scraping (`ADR-0002`, `ADR-0006`).
+* **CoW worktrees and policy:** Gives each pane an instant CoW checkout inside a fail-closed `Cedar` and OS sandbox (`ADR-0003`, `ADR-0004`, `ADR-0007`).
+* **Unified six-surface attach:** Reaches the same live session from CLI, TUI, Desktop GUI, Web, Mobile, Tablet, and TV via `iroh` P2P (`ADR-0001`, `ADR-0008`).
 * **Clean-room license hygiene:** Ships auditable `MIT` Rust code with zero dependency on unstated or custom-licensed repositories.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
