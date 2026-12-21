@@ -252,13 +252,17 @@ Full exit gates and per-crate milestones live in [design/roadmap.md](./design/ro
 ## Why the Name Sharbh?
 
 <p align="center">
-  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with marbled sapphire-blue and golden-ivory body, dual-color wings, Mundamala and Rudraksha garlands, cobra, and trident" width="100%" />
+  <img src="./brand/assets/hero.jpg" alt="Sharbh: Eight-armed, eight-legged winged Sharabheshwara with marbled emerald-green and cosmic sapphire-blue body, twin volcanoes, fiery solar-eclipse halo, centered silver crescent moon, cobra, and winged lion-minotaur guardians" width="100%" />
+</p>
+
+<p align="center">
+  <img src="./brand/assets/face.jpg" alt="Sharbh close-up dark-oil face card portrait in marbled emerald-green and cosmic sapphire-blue with centered silver crescent moon and fiery solar-eclipse halo" width="360" />
 </p>
 
 In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-armed, eight-legged winged form that restrained Narasimha's unchecked fury. Sharbh applies that same discipline to autonomous code agents: fast parallel workers governed by one calm, immutable kernel.
 
 <p align="center">
-  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing Shulni on the viewer-left, Sharbh at the center, and Prangri on the viewer-right" width="100%" />
+  <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
 The **Sharbh Trinity** pairs **Sharbh (`sr` / `srx`, center)** with two private wing repositories: [**Prangri**](https://github.com/SharbhDev/prangri) (`pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://github.com/SharbhDev/shulni) (`sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for X, YouTube, Instagram, Threads, and LinkedIn brand kits.

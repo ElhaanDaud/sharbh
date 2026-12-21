@@ -55,7 +55,7 @@ Sharbh uses non-color visual signals so status badges stay clear for all readers
 
 * Pair every status badge with a crisp icon and explicit text label.
 * Use the seven polarity themes derived from `brand/tokens.toml` and verify contrast floors (`4.5:1` text, `3:1` icons, `7:1` focus rings).
-* Never place text, badges, or gradients on top of `hero.jpg` or `containment.jpg`.
+* Never place text, badges, or gradients on top of `hero.jpg` or `face.jpg`.
 * Use pure Mermaid `flowchart TD` or `flowchart LR` diagrams instead of ASCII art.
 
 Read the full visual rules in [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md).

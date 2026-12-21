@@ -336,7 +336,7 @@ Each surface owns disjoint routes and distinct `<link rel="canonical">` URLs. Al
 ### Accessibility and Rollback
 
 * Enforce [brand/ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) Section 2 dark/light tokens (`>= 4.5:1` text, `>= 3:1` icons, `>= 7:1` focus rings, `prefers-reduced-motion`, `prefers-contrast: more`), pairing every badge with a `Lucide` (`ISC`) icon and text label.
-* Frame dark-only raster banners (`hero.jpg`, `containment.jpg`) in dark containers in light mode; wrap wide tables in `<div class="table-scroll" tabindex="0">` with sticky first column.
+* Frame dark-only raster banners (`hero.jpg`, `face.jpg`) in dark containers in light mode; wrap wide tables in `<div class="table-scroll" tabindex="0">` with sticky first column.
 * Roll back `sharbhdev.github.io/sharbh` by re-running `pages.yml` on the prior passing commit; roll back `sharbh.dev` via Cloudflare Pages deployment rollback or re-running `website.yml` on the prior passing commit.
 
 ---

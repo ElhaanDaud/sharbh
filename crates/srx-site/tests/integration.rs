@@ -449,7 +449,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "trinity-banner.jpg",
         "hero.jpg",
         "emblem.jpg",
-        "containment.jpg",
+        "face.jpg",
         "social-banner.jpg",
     ] {
         assert!(
@@ -530,7 +530,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     assert!(gh_home.contains("heatmap-svg"));
     assert!(gh_home.contains("social-banner.jpg"));
     assert!(gh_home.contains("trinity-banner.jpg"));
-    assert!(gh_home.contains("containment.jpg"));
+    assert!(gh_home.contains("face.jpg"));
     assert!(gh_home.contains("emblem.jpg"));
     assert!(gh_home.contains("hero.jpg"));
     assert!(!gh_home.contains("studio.css"));

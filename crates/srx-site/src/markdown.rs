@@ -551,7 +551,7 @@ pub fn sanitize_href(
 
 pub fn brand_asset_dimensions(file: &str) -> (u32, u32) {
     match file {
-        "containment.jpg" => (1600, 900),
+        "face.jpg" => (864, 1152),
         "trinity-banner.jpg" | "social-banner.jpg" | "hero.jpg" | "prangri-hero.jpg"
         | "shulni-hero.jpg" => (1344, 756),
         "social-preview.png" => (1280, 640),

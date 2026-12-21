@@ -28,21 +28,20 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 | Element | Visual Specification | Design Meaning |
 | :--- | :--- | :--- |
 | **Lion head and helmet-crown** | Roaring lion head with side tusks (`damstra`), three eyes, and a tall war-crown acting as a helmet (`Kirita-Mukuta`). | Sovereign strength of the immutable `srxd` kernel. |
-| **Crescent moon (`Chandra`)** | Upright glowing silver-white crescent moon anchored on top of the helmet-crown. | Calm precision, observability, and cold verification. |
-| **Ferocious neck cobra (`Naga` / `Vasuki`)** | Dark hooded cobra coiled around the neck and shoulders on all three pillars (`Sharbh`, `Prangri`, `Shulni`). | Guarded trust boundaries and fail-closed security gates. |
-| **Dual-color feathered wings** | Two broad wings (`Prangri` left wing blue-dominant; `Shulni` right wing white-gold-dominant) with layered dual-color feathers. | High-throughput parallel worker execution unifying both paths. |
-| **Eight arms and hands (`Ashtabhuja`)** | Four muscular arms on each side (`8` hands total) on all three pillars, carrying distinct classical and Tantric weapons. | Concurrent control across all planes and orthogonal security axes. |
-| **Lion-centaur lower body (`Ashtapada`)** | Horizontal quadruped lion body with marbled sapphire-blue and golden-ivory coat, `2` grounded hind legs, `6` raised weapon-bearing front lion legs, and one curved tufted tail. | Supernatural speed and grounded native execution across targets. |
-| **Sacred halo (`prabhamandala`)** | Concentric fiery halo behind the helmet-crown. | Single calm, immutable kernel boundary. |
-| **Narasimha motif (optional)** | Roaring lion-headed warrior pinned underfoot in `containment.jpg`. | Unbounded autonomous agents contained inside policy boundaries. |
+| **Crescent moon (`Chandra`)** | Upright glowing silver-white crescent moon anchored on the helmet-crown: viewer-left on `Shulni`, centered atop on `Sharbh`, viewer-right on `Prangri`. | Converging verification across left, center, and right wings. |
+| **Ferocious neck cobra (`Naga` / `Vasuki`)** | Dark hooded cobra coiled around the neck and shoulders on all three pillars (`Sharbh`, `Prangri`, `Shulni`). `Prangri` wears no gold collar below it. | Guarded trust boundaries and fail-closed security gates. |
+| **Emerald and sapphire feathered wings** | Broad feathered wings on all three pillars and their four companions: emerald-green on `Shulni`, emerald left / sapphire right on `Sharbh`, hooked cosmic sapphire-blue on `Prangri`. | High-throughput parallel worker execution across both paths. |
+| **Eight arms and hands (`Ashtabhuja`)** | Four muscular arms on each side (`8` hands total) on all three pillars, fanned radially with zero shaft overlap. | Concurrent control across all planes and orthogonal security axes. |
+| **Lion-centaur lower body (`Ashtapada`)** | Full slightly sideways lion body with marbled emerald-green and cosmic sapphire-blue coat, `2` grounded hind legs, `6` raised weapon-bearing front lion legs, and one curved tufted tail. | Supernatural speed and grounded native execution across targets. |
+| **Sacred halo (`prabhamandala`)** | Blazing solar-eclipse hellfire halo behind `Sharbh` between twin erupting volcanoes. | Single calm, immutable kernel boundary. |
 
 ### 1.1 Sharbh Trinity and Left/Right-Hand Path Iconography
 
 | Pillar & Wing | Tantric Path | Visual Identity & Vestment Rule | Engineering Mapping |
 | :--- | :--- | :--- | :--- |
-| **`Prangri`** (`pg`, Left Wing) | Left-Hand Path (`Vamacara` / `Aghora`) | Wingless cosmic sapphire-blue lion-headed goddess, `8` arms (`Ashtabhuja`), raw bone `Mundamala` skull garland only, `4`-lion bronze chariot over `Nikumbhila` fire-altar. | Misery-first GUI toolkit confronting untrusted OS, UI, clipboard, and webview inputs fail-closed. |
-| **`Shulni`** (`sn` / `.sn`, Right Wing) | Right-Hand Path (`Dakshinacara`) | Wingless warm fair golden-ivory (`Svarna-Gauri`) fierce fang-bared `Ugra-Shulini`, `8` arms (`Ashtabhuja`), `Rudraksha` garland only, leaping mountain lion, circular vermilion `Jvala-Mala` fire ring, `4` warrior maidens. | Static-discipline programming language enforcing types, effects, ownership boundaries, and proofs. |
-| **`Sharbh`** (`sr` / `srx`, Center) | Sovereign Synthesis (`Kampaharesvara`) | Sole winged figure. Marbled cosmic sapphire-blue and warm golden-ivory upper and lower lion-centaur body, both `Mundamala` and `Rudraksha` garlands, `8` upper hands, `8` feline lion legs (`2` grounded hind + `6` raised front). | Immutable `srxd` kernel uniting both wings under graduated containment. |
+| **`Prangri`** (`pg`, Left Wing; viewer-right) | Left-Hand Path (`Vamacara` / `Aghora`) | Airborne cosmic sapphire-blue living-human goddess with hooked midnight-sapphire raptor wings, viewer-right silver crescent moon, helmet-crown, bare-neck cobra, `8` radial arms, single-strand `Mundamala`, zero-side-cloth crimson V-flap, zero animals, burning coastal obsidian fortress and storm-ocean hellfire, `4` winged sapphire-blue companions. | Misery-first GUI toolkit that isolates untrusted OS, UI, clipboard, and webview inputs fail-closed. |
+| **`Shulni`** (`sn` / `.sn`, Right Wing; viewer-left) | Right-Hand Path (`Dakshinacara`) | Airborne emerald-green living-human goddess with emerald feathered eagle wings, viewer-left silver crescent moon, helmet-crown, hooded cobra, `8` radial arms, single-strand `Rudraksha`, zero-side-cloth crimson V-flap, zero animals, shattered sandstone temple canyon and `Jvala-Mala` hellfire, `4` winged emerald-green companions. | Static-discipline programming language that enforces types, effects, ownership boundaries, and proofs. |
+| **`Sharbh`** (`sr` / `srx`, Center) | Sovereign Synthesis (`Kampaharesvara`) | Marbled emerald-green (viewer-left) and cosmic sapphire-blue (viewer-right) winged lion-centaur with full slightly sideways lower body, centered silver crescent moon, helmet-crown, hooded cobra, zero skirt, `8` upper arms, `8` lion legs (`2` grounded hind + `6` raised front weapon-bearing), twin erupting Mount Mandara volcanoes, solar-eclipse halo, and winged lion-minotaur guardians. | Immutable `srxd` kernel that unites both wings under policy gates. |
 
 **Canonical Martial Vestment and QA Rules (All Three Pillars):**
 
@@ -53,12 +52,13 @@ Sharbh derives its visual identity from **Sharabheshwara** (Sharabha), the mytho
 * Equip every pillar with innovative, distinct arsenals across all `8` hands (and `Sharbh`'s `6` raised front lion legs): `Khatvanga`, `Urumi`, `Katar`, `Pata`, `Tomara`, `Bhindipala`, `Musala`, `Pinaka`, `Trishula`, `Parashu`, `Vajra`, `Ankusha`, `Pasha`, `Chakram`, `Khadga`, `Damaru`, and blazing `Kapala`.
 * Pass continuous limb-attachment QA: trace every arm from shoulder through elbow to wrist/hand (`8` arms) and every lion leg from chest or haunch through knee to paw (`8` legs on `Sharbh`), with zero detached forearms, crossing wrists, or floating weapons.
 
-> **Finalized artwork note:** All three individual heroes (`Sharbh v11`, living-human `Prangri`, and `Shulni`) and `trinity-banner.jpg` are finalized. Pillar-specific visual assets and drafts now live inside `./prangri/brand/` (`SharbhDev/prangri`) and `./shulni/brand/` (`SharbhDev/shulni`). Sharbh and shared Trinity drafts remain under `brand/drafts/`.
+> **Finalized artwork note:** All three Trinity v2 heroes (`Sharbh v15`, `Shulni v16`, `Prangri v19`), all three `3:4` hellfire face cards (`brand/assets/face.jpg`), and `trinity-banner.jpg` are finalized. Pillar-specific visual assets and drafts live inside `./prangri/brand/` (`SharbhDev/prangri`) and `./shulni/brand/` (`SharbhDev/shulni`). Sharbh and shared Trinity drafts remain under `brand/drafts/`. Former `containment.jpg` is archived at `brand/drafts/containment_legacy.jpg`.
 
 ### Hard Prohibitions
 
 * Do not depict Sharabheshwara with fewer than eight hands or fewer than eight lion legs in full-body artwork.
-* Do not add wings to standalone `Prangri` or `Shulni` artwork; only `Sharbh` wears wings.
+* Do not add animal mounts, lions, tigers, or chariots to `Prangri` or `Shulni` Trinity v2 hero artwork.
+* Do not add side cloth or hip-wrapping panels to `Prangri`, `Shulni`, or companion crimson front V-flaps; do not add skirts to `Sharbh` or his winged lion-minotaurs.
 * Do not depict Sharabheshwara with a bird head or a bird beak.
 * Do not place text, letters, logos, watermarks, or UI badges inside raster artwork.
 * Do not copy, trace, download, or redistribute third-party copyrighted artwork. Generate original first-party art only.
@@ -93,11 +93,11 @@ Store all `15` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 
 | Asset File | Format and Ratio | Role | Sizing and Clear-Space Rule |
 | :--- | :--- | :--- | :--- |
-| `./assets/hero.jpg` | JPEG, `16:9` | `Sharbh` hero banner (marbled dual-color `8×8` lion-centaur). | Full container width (`100%`). Dark frame only. |
-| `./assets/trinity-banner.jpg` | JPEG, `16:9` | Cosmic wing-manifestation Trinity banner (`Shulni · Sharbh · Prangri`). | Full container width (`100%`). Dark frame only. |
+| `./assets/hero.jpg` | JPEG, `16:9` | `Sharbh` hero banner (marbled emerald/sapphire `8×8` winged lion-centaur amid twin volcanoes). | Full container width (`100%`). Dark frame only. |
+| `./assets/face.jpg` | JPEG, `3:4` | `Sharbh` dark-oil close-up face card portrait. | Centered portrait card (`864×1152`). Dark frame only. |
+| `./assets/trinity-banner.jpg` | JPEG, `16:9` | Converging hellfire Trinity banner (`Shulni · Sharbh · Prangri`). | Full container width (`100%`). Dark frame only. |
 | `./assets/social-banner.jpg` | JPEG, `16:9` | Minimalist triad icon social and OpenGraph banner. | Social card width (`1200×630` safe crop). |
 | `./assets/social-preview.png` | PNG, `1280×640` | GitHub repository social preview card. | Upload in repository social settings. |
-| `./assets/containment.jpg` | JPEG, `16:9` | Control-plane and security documentation banner. | Full container width (`100%`). Depicts Sharabheshwara and Narasimha. |
 | `./assets/emblem.jpg` | JPEG, `1:1` | Detailed `Sharbh` crest artwork and social cards. | Render at `96–160 px` with `20%` obsidian margin. |
 | `./assets/icon.jpg` | JPEG, `1:1` | Sculpted macOS/Linux app icon and README primary mark. | Render at `16`, `32`, `64`, `112`, `128`, and `512 px`. |
 | `./assets/mark.svg` | SVG, `256×256` | Minimalist `Sharbh` geometric vector mark (Trishula, crescent, swept wing blades). | Scale cleanly at `16`, `24`, `32`, `64`, `128`, and `512 px`. |
