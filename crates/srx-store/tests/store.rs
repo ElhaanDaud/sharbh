@@ -702,3 +702,241 @@ fn concurrent_wal_outbox_and_audit_chain_remain_intact() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn v_swm_03_spend_generation_cas_pins_and_audit_receipts() {
+    let dir = std::env::temp_dir().join(format!(
+        "srx-store-swm03-{}-{}",
+        std::process::id(),
+        Uuid::now_v7()
+    ));
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let kernel_path = dir.join("srx-kernel.db");
+    let audit_path = dir.join("srx-audit.db");
+
+    let camp = CampaignId(Uuid::now_v7());
+    let task_id = TaskId(Uuid::now_v7());
+    let run_id = Uuid::now_v7();
+    let change_id = ChangeId([0x42; 16]);
+    let worker_id = WorkerId(Uuid::now_v7());
+    let cp_id = CheckpointId(Uuid::now_v7());
+    let t0 = 10_000_000_000_000_000i64;
+
+    {
+        let kernel = KernelStore::open(&kernel_path).unwrap_or_else(|e| panic!("open k: {e}"));
+        let audit = AuditStore::open(&audit_path, BreakerConfig::default())
+            .unwrap_or_else(|e| panic!("open a: {e}"));
+        assert_eq!(kernel.table_count(), Ok(46));
+        assert_eq!(audit.table_count(), Ok(7));
+        assert_eq!(audit.trigger_count(), Ok(14));
+
+        let plan_node =
+            new_synthetic_plan_node(task_id, camp, change_id, Sha256Digest([0x11; 32]), 3, t0);
+        let _ = kernel
+            .submit_task(
+                &TaskSubmission {
+                    idempotency_key: IdempotencyKey([0x71; 16]),
+                    request_sha256: Sha256Digest([0x72; 32]),
+                    ttl_ns: 60_000_000_000,
+                    node: plan_node,
+                    edges: Vec::new(),
+                },
+                t0,
+            )
+            .unwrap_or_else(|e| panic!("submit plan node: {e}"));
+
+        // Nested lease depth <= 4 allowed; depth 5 rejected.
+        assert!(matches!(
+            kernel.claim_nested_lease(task_id, worker_id, Some(run_id), 5, 10_000, t0),
+            Err(KernelError::PolicyDenied(_))
+        ));
+        let lease = kernel
+            .claim_nested_lease(task_id, worker_id, Some(run_id), 4, 10_000, t0)
+            .unwrap_or_else(|e| panic!("claim depth 4 failed: {e}"));
+        assert!(matches!(
+            kernel.claim_nested_lease(task_id, worker_id, Some(run_id), 1, 10_000, t0 + 1),
+            Err(KernelError::LeaseHeld(_))
+        ));
+        kernel
+            .release_lease(
+                lease.lease_id,
+                lease.fencing_token,
+                NodeState::Ready,
+                t0 + 2,
+            )
+            .unwrap_or_else(|e| panic!("release lease failed: {e}"));
+
+        // Spend reservations survive checkpoint revert.
+        kernel
+            .reserve_spend(
+                "leg-1",
+                "llm",
+                Some(camp),
+                Some(task_id),
+                None,
+                "req-1",
+                "local/qwen",
+                MicroUsd(250_000),
+                t0 + 60_000_000_000,
+                t0,
+            )
+            .unwrap_or_else(|e| panic!("reserve_spend: {e}"));
+        kernel
+            .settle_spend("leg-1", MicroUsd(180_000), false, t0 + 10)
+            .unwrap_or_else(|e| panic!("settle_spend: {e}"));
+
+        let _ = kernel
+            .advance_node_generation(task_id, t0 + 20)
+            .unwrap_or_else(|e| panic!("advance_gen: {e}"));
+        kernel
+            .record_rolling_clean_terminal(camp, task_id, true, t0 + 30)
+            .unwrap_or_else(|e| panic!("rolling_clean: {e}"));
+
+        // CAS pins: one expired (> 7d) and one fresh hyperplan_run pin.
+        let old_run = Uuid::now_v7();
+        let new_run = Uuid::now_v7();
+        kernel
+            .pin_cas_owner(ContentDigest([0x01; 32]), "hyperplan_run", old_run, t0)
+            .unwrap_or_else(|e| panic!("pin old: {e}"));
+        let t_later = t0 + HYPERPLAN_CAS_PIN_TTL_NS + 1_000;
+        kernel
+            .pin_cas_owner(ContentDigest([0x02; 32]), "hyperplan_run", new_run, t_later)
+            .unwrap_or_else(|e| panic!("pin new: {e}"));
+
+        let draft = HolisticCheckpoint {
+            checkpoint_id: cp_id,
+            parent_checkpoint_id: None,
+            campaign_id: camp,
+            change_id,
+            worktree_oid: Oid::from_slice(RepoHashAlgo::Sha256, &[0xBB; 32])
+                .unwrap_or_else(|| panic!("oid")),
+            session_log_offset: ByteOffset(0),
+            sqlite_snapshot_id: "snap-swm03".into(),
+            db_branch: None,
+            effect_class: EffectClass::Reversible,
+            phase: CheckpointPhase::Preparing,
+            created_ns: t_later,
+            updated_ns: t_later,
+        };
+        let _ = kernel
+            .begin_checkpoint(&draft, t_later)
+            .unwrap_or_else(|e| panic!("begin cp: {e}"));
+        let _ = kernel
+            .commit_checkpoint(cp_id, t_later + 1)
+            .unwrap_or_else(|e| panic!("commit cp: {e}"));
+        let _ = kernel
+            .revert_to_checkpoint(cp_id, "sarvex", t_later + 2)
+            .unwrap_or_else(|e| panic!("revert cp: {e}"));
+
+        // run_orphan_gc sweeps only the expired > 7 d hyperplan_run pin.
+        let gc = kernel
+            .run_orphan_gc(t_later + 10)
+            .unwrap_or_else(|e| panic!("orphan gc: {e}"));
+        assert_eq!(gc.removed_cas_blobs, 1);
+        assert_eq!(kernel.unpin_cas_owner("hyperplan_run", new_run), Ok(1));
+
+        // Audit ext_jcs, verify_receipts, and compute_receipts with availability_hold.
+        let _ = audit
+            .append_event_with_ext(
+                &AuditOutboxEntry {
+                    outbox_seq: OutboxSeq(1),
+                    event_id: Uuid::now_v7(),
+                    category: AuditCategory::PolicyDecision,
+                    actor: "srx:agent".into(),
+                    payload_jcs: r#"{"event":"hyperplan_stage2"}"#.into(),
+                    created_ns: t_later,
+                },
+                r#"{"run_id":"r1","stage":"stage2"}"#,
+            )
+            .unwrap_or_else(|e| panic!("append_event_with_ext: {e}"));
+        assert_eq!(audit.verify_chain(1, None), Ok(1));
+
+        let (vseq, _) = audit
+            .record_verify_receipt(&SwarmVerifyReceiptInput {
+                envelope_id: Uuid::now_v7(),
+                change_id,
+                lane: "Lane0".into(),
+                bucket: "Deterministic".into(),
+                evidence_tier: 2,
+                assurance_rank: 1,
+                disposition: 2,
+                status_tag: "Verified".into(),
+                verdict: "Pass".into(),
+                attribution: "srx".into(),
+                read_only_ok: true,
+                pre_tree_sha384: Sha384Digest([0xAA; 48]),
+                post_tree_sha384: Sha384Digest([0xBB; 48]),
+                ext_jcs: r#"{"input_cas_digests":[]}"#.into(),
+                created_ns: t_later,
+            })
+            .unwrap_or_else(|e| panic!("record_verify_receipt: {e}"));
+        assert_eq!(vseq, 1);
+
+        let (cseq, _) = audit
+            .record_compute_receipt(&SwarmComputeReceiptInput {
+                receipt_id: Uuid::now_v7(),
+                idempotency_key: IdempotencyKey([0x91; 16]),
+                leg_id: "scout-ext".into(),
+                request_digest: Sha256Digest([0x12; 32]),
+                change_id,
+                class: "ExternalScout".into(),
+                target_id: "offline".into(),
+                target_kind: "None".into(),
+                platform_os: "macos".into(),
+                platform_arch: "arm64".into(),
+                input_digest: Sha256Digest([0x13; 32]),
+                output_digest: None,
+                exit_code: None,
+                availability_hold: true,
+                duration_ms: 0,
+                llm_ms: 0,
+                remote_compute_ms: 0,
+                queue_ms: 0,
+                human_wait_ms: 0,
+                local_tool_ms: 0,
+                cost_micro_usd: MicroUsd(0),
+                ext_jcs: r#"{"reason":"AirgapLocal"}"#.into(),
+                created_ns: t_later,
+            })
+            .unwrap_or_else(|e| panic!("record_compute_receipt: {e}"));
+        assert_eq!(cseq, 1);
+
+        for attempt in 1..=3 {
+            let st = audit
+                .record_attempt(task_id, Generation(2), t_later + attempt)
+                .unwrap_or_else(|e| panic!("record_attempt {attempt}: {e}"));
+            if attempt == 3 {
+                assert_eq!(st.status, BreakerStatus::Open);
+            }
+        }
+    }
+
+    // Reopen both DBs from disk and confirm persistence across daemon restart and revert.
+    let kernel = KernelStore::open(&kernel_path).unwrap_or_else(|e| panic!("reopen k: {e}"));
+    let audit = AuditStore::open(&audit_path, BreakerConfig::default())
+        .unwrap_or_else(|e| panic!("reopen a: {e}"));
+    assert_eq!(
+        kernel.sum_task_spend_micro_usd(task_id),
+        Ok(MicroUsd(180_000))
+    );
+    let node = kernel
+        .get_node(task_id)
+        .unwrap_or_else(|e| panic!("get_node: {e}"))
+        .unwrap_or_else(|| panic!("node missing"));
+    assert_eq!(node.generation, Generation(2));
+    assert_eq!(node.attempt, 0);
+    assert!(kernel.list_active_resource_grants(t0).is_ok());
+    assert_eq!(audit.table_count(), Ok(7));
+    assert_eq!(audit.trigger_count(), Ok(14));
+    assert_eq!(audit.verify_chain(1, None), Ok(1));
+    assert_eq!(
+        audit.latest_compute_availability_hold(change_id),
+        Ok(Some(true))
+    );
+    assert!(matches!(
+        audit.check_dispatch_allowed(camp, task_id),
+        Err(KernelError::BreakerOpen(BreakerKind::AttemptCap))
+    ));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

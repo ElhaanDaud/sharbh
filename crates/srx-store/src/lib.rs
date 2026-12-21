@@ -10,5 +10,5 @@ mod outbox;
 
 pub use audit_db::AuditStore;
 pub use ddl::{AUDIT_V1_DDL, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION};
-pub use kernel_db::{KernelStore, PlanExecLinkRecord};
+pub use kernel_db::{HYPERPLAN_CAS_PIN_TTL_NS, KernelStore, PlanExecLinkRecord, ResourceGrantRow};
 pub use outbox::SqliteOutboxRelay;

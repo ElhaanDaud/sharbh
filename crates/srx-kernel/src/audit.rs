@@ -166,3 +166,53 @@ pub trait CheckpointCoordinator: Send + Sync {
     ) -> Result<HolisticCheckpoint, KernelError>;
     fn run_orphan_gc(&self, now_ns: i64) -> Result<GcReport, KernelError>;
 }
+
+/// Additive input record for appending a row into `srx-audit.db` `verify_receipts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwarmVerifyReceiptInput {
+    pub envelope_id: Uuid,
+    pub change_id: ChangeId,
+    pub lane: String,
+    pub bucket: String,
+    pub evidence_tier: u8,
+    pub assurance_rank: u8,
+    pub disposition: u8,
+    pub status_tag: String,
+    pub verdict: String,
+    pub attribution: String,
+    pub read_only_ok: bool,
+    pub pre_tree_sha384: crate::Sha384Digest,
+    pub post_tree_sha384: crate::Sha384Digest,
+    pub ext_jcs: String,
+    pub created_ns: i64,
+}
+
+/// Additive input record for appending a row into `srx-audit.db` `compute_receipts`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwarmComputeReceiptInput {
+    pub receipt_id: Uuid,
+    pub idempotency_key: crate::IdempotencyKey,
+    pub leg_id: String,
+    pub request_digest: Sha256Digest,
+    pub change_id: ChangeId,
+    pub class: String,
+    pub target_id: String,
+    pub target_kind: String,
+    pub platform_os: String,
+    pub platform_arch: String,
+    pub input_digest: Sha256Digest,
+    pub output_digest: Option<Sha256Digest>,
+    pub exit_code: Option<i32>,
+    pub availability_hold: bool,
+    pub duration_ms: u64,
+    pub llm_ms: u64,
+    pub remote_compute_ms: u64,
+    pub queue_ms: u64,
+    pub human_wait_ms: u64,
+    pub local_tool_ms: u64,
+    pub cost_micro_usd: crate::MicroUsd,
+    pub ext_jcs: String,
+    pub created_ns: i64,
+}

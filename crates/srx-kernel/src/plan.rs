@@ -3,9 +3,11 @@
 use crate::KernelError;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     ContentDigest, PlanDiagnostic, PlanEdge, PlanItemId, PlanItemSummary, PlanKind, PlanOp,
-    PlanPriority, PlanScalarField, PlanStatus, Sha256Digest,
+    PlanPriority, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry, PlanScalarField,
+    PlanStatus, Sha256Digest,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -1019,5 +1021,471 @@ impl PlanEngine for DefaultPlanEngine {
         out.extend_from_slice(patched.as_bytes());
         out.extend_from_slice(&raw_doc[end..]);
         Ok(out)
+    }
+}
+
+fn segment_pattern_overlap(a: &str, b: &str) -> bool {
+    if a == b || a == "*" || b == "*" {
+        return true;
+    }
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    // Handle prefix/suffix matching around '*' conservatively for static overlap checks.
+    if let (Some(a_pos), None) = (a.find('*'), b.find('*')) {
+        let prefix = &a[..a_pos];
+        let suffix = &a[a_pos + 1..];
+        return b.starts_with(prefix)
+            && b.ends_with(suffix)
+            && b.len() >= prefix.len() + suffix.len();
+    }
+    if let (None, Some(b_pos)) = (a.find('*'), b.find('*')) {
+        let prefix = &b[..b_pos];
+        let suffix = &b[b_pos + 1..];
+        return a.starts_with(prefix)
+            && a.ends_with(suffix)
+            && a.len() >= prefix.len() + suffix.len();
+    }
+    // Both have wildcards: check longest literal prefix/suffix compatibility.
+    if let (Some(ap), Some(bp)) = (a.find('*'), b.find('*')) {
+        let min_p = ap.min(bp);
+        if ab[..min_p] != bb[..min_p] {
+            return false;
+        }
+        let a_suf = &a[a.rfind('*').map_or(a.len(), |i| i + 1)..];
+        let b_suf = &b[b.rfind('*').map_or(b.len(), |i| i + 1)..];
+        let min_s = a_suf.len().min(b_suf.len());
+        return a_suf.as_bytes()[a_suf.len() - min_s..] == b_suf.as_bytes()[b_suf.len() - min_s..];
+    }
+    false
+}
+
+fn glob_segments_overlap(a: &[&str], b: &[&str]) -> bool {
+    let n = a.len();
+    let m = b.len();
+    let mut dp = vec![vec![false; m + 1]; n + 1];
+    dp[n][m] = true;
+    for i in (0..=n).rev() {
+        for j in (0..=m).rev() {
+            if i == n && j == m {
+                continue;
+            }
+            let a_globstar = i < n && a[i] == "**";
+            let b_globstar = j < m && b[j] == "**";
+            let mut hit = false;
+            if a_globstar {
+                hit |= dp[i + 1][j];
+                if j < m {
+                    hit |= dp[i][j + 1];
+                }
+            }
+            if b_globstar {
+                hit |= dp[i][j + 1];
+                if i < n {
+                    hit |= dp[i + 1][j];
+                }
+            }
+            if i < n && j < m && segment_pattern_overlap(a[i], b[j]) {
+                hit |= dp[i + 1][j + 1];
+            }
+            dp[i][j] = hit;
+        }
+    }
+    dp[0][0]
+}
+
+fn globs_overlap(a: &str, b: &str) -> bool {
+    let norm_a = a.trim().trim_start_matches("./");
+    let norm_b = b.trim().trim_start_matches("./");
+    let seg_a: Vec<&str> = norm_a.split('/').filter(|s| !s.is_empty()).collect();
+    let seg_b: Vec<&str> = norm_b.split('/').filter(|s| !s.is_empty()).collect();
+    if seg_a.is_empty() || seg_b.is_empty() {
+        return false;
+    }
+    glob_segments_overlap(&seg_a, &seg_b)
+}
+
+fn is_reachable(start: PlanItemId, goal: PlanItemId, edges: &[PlanEdge]) -> bool {
+    let mut adj: BTreeMap<PlanItemId, Vec<PlanItemId>> = BTreeMap::new();
+    for e in edges {
+        adj.entry(e.from).or_default().push(e.to);
+    }
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![start];
+    while let Some(cur) = stack.pop() {
+        if cur == goal {
+            return true;
+        }
+        if !seen.insert(cur) {
+            continue;
+        }
+        if let Some(nexts) = adj.get(&cur) {
+            for &n in nexts {
+                stack.push(n);
+            }
+        }
+    }
+    false
+}
+
+fn scan_op_secrets(matcher: &LinearSecretMatcher, op: &PlanOp) -> bool {
+    let mut check = |s: &str| matcher.scan(s.as_bytes()) != ScrubStatus::Clean;
+    match op {
+        PlanOp::CreateTask {
+            key,
+            title,
+            epic,
+            depends_on,
+            labels,
+            ..
+        } => {
+            check(key)
+                || check(title)
+                || epic.as_deref().is_some_and(&mut check)
+                || depends_on.iter().any(|d| check(d))
+                || labels.iter().any(|l| check(l))
+        }
+        PlanOp::SetScalarField { value_json, .. } => check(value_json),
+        PlanOp::AddDep { .. } | PlanOp::RemoveDep { .. } => false,
+        PlanOp::PatchBody { body_diff, .. } => check(body_diff),
+    }
+}
+
+fn op_key_hint(op: &PlanOp, id_to_key: &BTreeMap<PlanItemId, String>) -> String {
+    match op {
+        PlanOp::CreateTask { key, .. } => key.clone(),
+        PlanOp::SetScalarField { id, .. }
+        | PlanOp::AddDep { id, .. }
+        | PlanOp::RemoveDep { id, .. }
+        | PlanOp::PatchBody { id, .. } => id_to_key
+            .get(id)
+            .cloned()
+            .unwrap_or_else(|| Uuid::from_bytes(id.0).to_string()),
+    }
+}
+
+impl DefaultPlanEngine {
+    /// Computes the canonical RFC 8785 JCS + BLAKE3 digest for a proposal batch.
+    pub fn compute_bundle_blake3(
+        entries: &[PlanProposalEntry],
+        tainted_sources: &[ContentDigest],
+    ) -> Result<ContentDigest, KernelError> {
+        let jcs = crate::to_jcs(&serde_json::json!({
+            "entries": entries,
+            "tainted_sources": tainted_sources,
+        }))?;
+        Ok(ContentDigest::compute(jcs.as_bytes()))
+    }
+
+    /// Validates a [`PlanProposalBatch`] for stale digest, secrets, DAG cycles,
+    /// unresolved edges, duplicate keys/IDs, and unordered static glob overlaps (`V-SWM-05`).
+    pub fn validate_proposal_batch(
+        &self,
+        batch: &PlanProposalBatch,
+        existing_items: &[PlanItemSummary],
+        proposed_globs: &BTreeMap<String, Vec<String>>,
+    ) -> Result<(), Vec<PlanProposalConflict>> {
+        let mut conflicts = Vec::new();
+        match Self::compute_bundle_blake3(&batch.entries, &batch.tainted_sources) {
+            Ok(expected) if expected != batch.bundle_blake3 => {
+                conflicts.push(PlanProposalConflict {
+                    entry_index: 0,
+                    key_or_path: "bundle_blake3".into(),
+                    code: "PLAN_STALE_BUNDLE".into(),
+                    message: "bundle_blake3 does not match canonical batch digest.".into(),
+                });
+            }
+            Err(e) => {
+                conflicts.push(PlanProposalConflict {
+                    entry_index: 0,
+                    key_or_path: "bundle_blake3".into(),
+                    code: "PLAN_BUNDLE_HASH_ERROR".into(),
+                    message: format!("Failed to hash proposal batch: {e}"),
+                });
+            }
+            Ok(_) => {}
+        }
+
+        let matcher = LinearSecretMatcher::new();
+        let mut merged: Vec<PlanItemSummary> = existing_items.to_vec();
+        let mut id_to_key: BTreeMap<PlanItemId, String> =
+            merged.iter().map(|i| (i.id, i.key.clone())).collect();
+        for entry in &batch.entries {
+            if let PlanOp::CreateTask { id, key, .. } = &entry.op {
+                id_to_key.entry(*id).or_insert_with(|| key.clone());
+            }
+        }
+
+        for (idx, entry) in batch.entries.iter().enumerate() {
+            let entry_index = idx as u32;
+            let key_hint = op_key_hint(&entry.op, &id_to_key);
+            if scan_op_secrets(&matcher, &entry.op) {
+                conflicts.push(PlanProposalConflict {
+                    entry_index,
+                    key_or_path: key_hint.clone(),
+                    code: "PLAN_SECRET_DETECTED".into(),
+                    message: "Secret material detected in proposal entry.".into(),
+                });
+            }
+
+            match &entry.op {
+                PlanOp::CreateTask {
+                    id,
+                    key,
+                    kind,
+                    title,
+                    priority,
+                    epic,
+                    depends_on,
+                    labels,
+                    ..
+                } => {
+                    if !is_valid_plan_key(key) {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key.clone(),
+                            code: "PLAN_INVALID_KEY".into(),
+                            message: format!("Invalid or reserved plan key `{key}`."),
+                        });
+                    }
+                    if title.len() > MAX_TITLE_BYTES {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key.clone(),
+                            code: "PLAN_TITLE_TOO_LONG".into(),
+                            message: "Title exceeds 256 bytes.".into(),
+                        });
+                    }
+                    if labels.len() > MAX_LABELS || labels.iter().any(|l| l.len() > MAX_LABEL_BYTES)
+                    {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key.clone(),
+                            code: "PLAN_LABELS_INVALID".into(),
+                            message: "Labels exceed size cap.".into(),
+                        });
+                    }
+                    if depends_on.len() > MAX_DEPENDS_ON {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key.clone(),
+                            code: "PLAN_DEPENDS_TOO_LONG".into(),
+                            message: "depends_on exceeds cap 64.".into(),
+                        });
+                    }
+                    if let Some(ep) = epic
+                        && !is_valid_plan_key(ep)
+                    {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key.clone(),
+                            code: "PLAN_INVALID_EPIC".into(),
+                            message: format!("Invalid epic key `{ep}`."),
+                        });
+                    }
+                    merged.push(PlanItemSummary {
+                        schema_version: PLAN_BINARY_MAX_SCHEMA,
+                        id: *id,
+                        key: key.clone(),
+                        kind: *kind,
+                        title: title.clone(),
+                        git_status: PlanStatus::Todo,
+                        priority: priority.unwrap_or(PlanPriority::P2),
+                        epic: epic.clone(),
+                        depends_on: depends_on.clone(),
+                        labels: labels.clone(),
+                        frontmatter_sha256: sha256_bytes(key.as_bytes()),
+                        content_blake3: ContentDigest::compute(key.as_bytes()),
+                    });
+                }
+                PlanOp::SetScalarField {
+                    id,
+                    field,
+                    value_json,
+                } => {
+                    let Some(target) = merged.iter_mut().find(|i| i.id == *id) else {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key_hint,
+                            code: "PLAN_TARGET_MISSING".into(),
+                            message: "Target item does not exist.".into(),
+                        });
+                        continue;
+                    };
+                    if let Ok(val) = serde_json::from_str::<serde_json::Value>(value_json) {
+                        match (field, val) {
+                            (PlanScalarField::Title, serde_json::Value::String(s)) => {
+                                target.title = s;
+                            }
+                            (PlanScalarField::Epic, serde_json::Value::String(s)) => {
+                                target.epic = Some(s);
+                            }
+                            (PlanScalarField::Status, serde_json::Value::String(s)) => {
+                                if let Ok(st) = parse_status(&s) {
+                                    target.git_status = st;
+                                } else {
+                                    conflicts.push(PlanProposalConflict {
+                                        entry_index,
+                                        key_or_path: key_hint,
+                                        code: "PLAN_INVALID_STATUS".into(),
+                                        message: format!("Unknown status `{s}`."),
+                                    });
+                                }
+                            }
+                            (PlanScalarField::Priority, serde_json::Value::String(s)) => {
+                                if let Ok(pr) = parse_priority(&s) {
+                                    target.priority = pr;
+                                } else {
+                                    conflicts.push(PlanProposalConflict {
+                                        entry_index,
+                                        key_or_path: key_hint,
+                                        code: "PLAN_INVALID_PRIORITY".into(),
+                                        message: format!("Unknown priority `{s}`."),
+                                    });
+                                }
+                            }
+                            (PlanScalarField::Labels, serde_json::Value::Array(arr)) => {
+                                target.labels = arr
+                                    .into_iter()
+                                    .filter_map(|v| v.as_str().map(str::to_owned))
+                                    .collect();
+                            }
+                            _ => {
+                                conflicts.push(PlanProposalConflict {
+                                    entry_index,
+                                    key_or_path: key_hint,
+                                    code: "PLAN_INVALID_VALUE".into(),
+                                    message: "value_json type does not match PlanScalarField."
+                                        .into(),
+                                });
+                            }
+                        }
+                    } else {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key_hint,
+                            code: "PLAN_INVALID_JSON".into(),
+                            message: "Malformed value_json.".into(),
+                        });
+                    }
+                }
+                PlanOp::AddDep { id, blocker } => {
+                    let Some(blocker_key) = id_to_key.get(blocker).cloned() else {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key_hint,
+                            code: "PLAN_UNRESOLVED_EDGE".into(),
+                            message: "Blocker item does not exist.".into(),
+                        });
+                        continue;
+                    };
+                    if let Some(target) = merged.iter_mut().find(|i| i.id == *id) {
+                        if !target.depends_on.contains(&blocker_key) {
+                            target.depends_on.push(blocker_key);
+                        }
+                    } else {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key_hint,
+                            code: "PLAN_TARGET_MISSING".into(),
+                            message: "Target item does not exist.".into(),
+                        });
+                    }
+                }
+                PlanOp::RemoveDep { id, blocker } => {
+                    if let Some(blocker_key) = id_to_key.get(blocker)
+                        && let Some(target) = merged.iter_mut().find(|i| i.id == *id)
+                    {
+                        target.depends_on.retain(|d| d != blocker_key);
+                    }
+                }
+                PlanOp::PatchBody { id, .. } => {
+                    if !merged.iter().any(|i| i.id == *id) {
+                        conflicts.push(PlanProposalConflict {
+                            entry_index,
+                            key_or_path: key_hint,
+                            code: "PLAN_TARGET_MISSING".into(),
+                            message: "Target item does not exist.".into(),
+                        });
+                    }
+                }
+            }
+        }
+
+        let edges = build_plan_edges(&merged);
+        for diag in self.validate_graph(&merged, &edges) {
+            conflicts.push(PlanProposalConflict {
+                entry_index: 0,
+                key_or_path: diag.key_or_path,
+                code: diag.code,
+                message: diag.message,
+            });
+        }
+
+        let key_to_id: BTreeMap<&str, PlanItemId> =
+            merged.iter().map(|i| (i.key.as_str(), i.id)).collect();
+        let glob_keys: Vec<&String> = proposed_globs.keys().collect();
+        for i in 0..glob_keys.len() {
+            for j in (i + 1)..glob_keys.len() {
+                let k1 = glob_keys[i];
+                let k2 = glob_keys[j];
+                let ordered = match (key_to_id.get(k1.as_str()), key_to_id.get(k2.as_str())) {
+                    (Some(&id1), Some(&id2)) => {
+                        is_reachable(id1, id2, &edges) || is_reachable(id2, id1, &edges)
+                    }
+                    _ => false,
+                };
+                if ordered {
+                    continue;
+                }
+                let g1 = &proposed_globs[k1];
+                let g2 = &proposed_globs[k2];
+                if let Some((p1, p2)) = g1.iter().find_map(|p1| {
+                    g2.iter()
+                        .find(|p2| globs_overlap(p1, p2))
+                        .map(|p2| (p1, p2))
+                }) {
+                    conflicts.push(PlanProposalConflict {
+                        entry_index: 0,
+                        key_or_path: format!("{k1},{k2}"),
+                        code: "PLAN_GLOB_OVERLAP".into(),
+                        message: format!(
+                            "Unordered glob overlap `{p1}` and `{p2}` requires depends_on."
+                        ),
+                    });
+                }
+            }
+        }
+
+        if conflicts.is_empty() {
+            Ok(())
+        } else {
+            Err(conflicts)
+        }
+    }
+
+    /// Recomputes `bundle_blake3` after `select` or `edit` and runs full validation again.
+    pub fn rebuild_after_edit(
+        &self,
+        entries: Vec<PlanProposalEntry>,
+        tainted_sources: Vec<ContentDigest>,
+        existing_items: &[PlanItemSummary],
+        proposed_globs: &BTreeMap<String, Vec<String>>,
+    ) -> Result<PlanProposalBatch, Vec<PlanProposalConflict>> {
+        let bundle_blake3 =
+            Self::compute_bundle_blake3(&entries, &tainted_sources).map_err(|e| {
+                vec![PlanProposalConflict {
+                    entry_index: 0,
+                    key_or_path: "bundle_blake3".into(),
+                    code: "PLAN_BUNDLE_HASH_ERROR".into(),
+                    message: format!("Failed to hash proposal batch: {e}"),
+                }]
+            })?;
+        let batch = PlanProposalBatch {
+            entries,
+            tainted_sources,
+            bundle_blake3,
+        };
+        self.validate_proposal_batch(&batch, existing_items, proposed_globs)?;
+        Ok(batch)
     }
 }

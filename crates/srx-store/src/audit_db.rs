@@ -6,8 +6,9 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use srx_kernel::{
     AuditCategory, AuditEvent, AuditLedger, AuditOutboxEntry, BreakerConfig, BreakerKind,
-    BreakerLedger, BreakerState, BreakerStatus, CampaignId, Generation, KernelError, MicroUsd,
-    Sha256Digest, TaskId, to_jcs,
+    BreakerLedger, BreakerState, BreakerStatus, CampaignId, ChangeId, Generation, KernelError,
+    MicroUsd, Sha256Digest, SwarmComputeReceiptInput, SwarmVerifyReceiptInput, TaskId,
+    canonicalize_json_str, to_jcs,
 };
 use std::path::Path;
 use std::sync::Mutex;
@@ -240,57 +241,48 @@ impl AuditStore {
             updated_ns: now_ns,
         })
     }
-}
 
-fn compute_row_hash(prev_hash: &[u8; 32], row_jcs: &str) -> [u8; 32] {
-    let mut hasher = Sha256::new();
-    hasher.update(prev_hash);
-    hasher.update(row_jcs.as_bytes());
-    let digest = hasher.finalize();
-    let mut out = [0u8; 32];
-    out.copy_from_slice(&digest);
-    out
-}
-
-fn audit_row_jcs(
-    event_id: &Uuid,
-    category: &str,
-    actor: &str,
-    payload_jcs: &str,
-    created_ns: i64,
-) -> Result<String, KernelError> {
-    to_jcs(&json!({
-        "event_id": event_id.to_string(),
-        "category": category,
-        "actor": actor,
-        "payload_jcs": payload_jcs,
-        "created_ns": created_ns
-    }))
-}
-
-type RawAuditRow = (i64, Vec<u8>, String, String, String, Vec<u8>, Vec<u8>, i64);
-
-impl AuditLedger for AuditStore {
-    fn append_idempotent(&self, entry: &AuditOutboxEntry) -> Result<AuditEvent, KernelError> {
+    /// Appends an `audit_events` row carrying canonical `ext_jcs` metadata.
+    pub fn append_event_with_ext(
+        &self,
+        entry: &AuditOutboxEntry,
+        ext_jcs: &str,
+    ) -> Result<AuditEvent, KernelError> {
+        let norm_ext = normalize_ext_jcs(ext_jcs)?;
         let mut conn = self.lock()?;
         let tx = conn
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| KernelError::Storage(format!("begin audit tx failed: {e}")))?;
-        let existing: Option<RawAuditRow> = tx
+        let existing: Option<RawAuditRowWithExt> = tx
             .query_row(
-                "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                "SELECT seq, event_id, category, actor, payload_jcs, ext_jcs, prev_row_hash, row_hash, created_ns
                  FROM audit_events WHERE event_id = ?1",
                 params![entry.event_id.as_bytes().as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?)),
+                |r| {
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                    ))
+                },
             )
             .optional()
             .map_err(|e| KernelError::Storage(format!("lookup audit_event: {e}")))?;
 
-        if let Some((seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns)) = existing {
+        if let Some((seq, eid, cat, actor, payload_jcs, stored_ext, prev_b, row_b, created_ns)) =
+            existing
+        {
             let parsed_cat = parse_audit_category(&cat)?;
             if parsed_cat != entry.category
                 || actor != entry.actor
                 || payload_jcs != entry.payload_jcs
+                || stored_ext != norm_ext
             {
                 return Err(KernelError::Storage(format!(
                     "audit event_id conflict for {}",
@@ -324,23 +316,25 @@ impl AuditLedger for AuditStore {
             .unwrap_or([0u8; 32]);
 
         let cat_str = format!("{:?}", entry.category);
-        let row_jcs = audit_row_jcs(
+        let row_jcs = audit_row_jcs_with_ext(
             &entry.event_id,
             &cat_str,
             &entry.actor,
             &entry.payload_jcs,
+            &norm_ext,
             entry.created_ns,
         )?;
         let row_hash = compute_row_hash(&prev_hash, &row_jcs);
 
         tx.execute(
-            "INSERT INTO audit_events (event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO audit_events (event_id, category, actor, payload_jcs, ext_jcs, prev_row_hash, row_hash, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 entry.event_id.as_bytes().as_slice(),
                 cat_str,
                 entry.actor,
                 entry.payload_jcs,
+                norm_ext,
                 prev_hash.as_slice(),
                 row_hash.as_slice(),
                 entry.created_ns
@@ -361,6 +355,274 @@ impl AuditLedger for AuditStore {
             row_hash: Sha256Digest(row_hash),
             created_ns: entry.created_ns,
         })
+    }
+
+    /// Appends one hash-chained row into `verify_receipts` (zero `ALTER TABLE`).
+    pub fn record_verify_receipt(
+        &self,
+        input: &SwarmVerifyReceiptInput,
+    ) -> Result<(u64, Sha256Digest), KernelError> {
+        let norm_ext = normalize_ext_jcs(&input.ext_jcs)?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin verify_receipt tx: {e}")))?;
+        let prev_hash = tx
+            .query_row(
+                "SELECT row_hash FROM verify_receipts ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("verify_receipts head hash: {e}")))?
+            .map(|b| bytes_to_32(&b))
+            .transpose()?
+            .unwrap_or([0u8; 32]);
+
+        let row_jcs = to_jcs(&json!({
+            "envelope_id": input.envelope_id.to_string(),
+            "change_id": hex_lower(&input.change_id.0),
+            "lane": input.lane,
+            "bucket": input.bucket,
+            "evidence_tier": input.evidence_tier,
+            "assurance_rank": input.assurance_rank,
+            "disposition": input.disposition,
+            "status_tag": input.status_tag,
+            "verdict": input.verdict,
+            "attribution": input.attribution,
+            "read_only_ok": input.read_only_ok,
+            "pre_tree_sha384": hex_lower(&input.pre_tree_sha384.0),
+            "post_tree_sha384": hex_lower(&input.post_tree_sha384.0),
+            "ext_jcs": norm_ext,
+            "created_ns": input.created_ns
+        }))?;
+        let row_hash = compute_row_hash(&prev_hash, &row_jcs);
+
+        tx.execute(
+            "INSERT INTO verify_receipts (
+                envelope_id, change_id, lane, bucket, evidence_tier, assurance_rank, disposition,
+                status_tag, verdict, attribution, read_only_ok, pre_tree_sha384, post_tree_sha384,
+                ext_jcs, prev_row_hash, row_hash, created_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+            params![
+                input.envelope_id.as_bytes().as_slice(),
+                input.change_id.0.as_slice(),
+                input.lane,
+                input.bucket,
+                i64::from(input.evidence_tier),
+                i64::from(input.assurance_rank),
+                i64::from(input.disposition),
+                input.status_tag,
+                input.verdict,
+                input.attribution,
+                i64::from(input.read_only_ok),
+                input.pre_tree_sha384.0.as_slice(),
+                input.post_tree_sha384.0.as_slice(),
+                norm_ext,
+                prev_hash.as_slice(),
+                row_hash.as_slice(),
+                input.created_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert verify_receipt: {e}")))?;
+
+        let seq = tx.last_insert_rowid() as u64;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit verify_receipt tx: {e}")))?;
+        Ok((seq, Sha256Digest(row_hash)))
+    }
+
+    /// Appends one hash-chained row into `compute_receipts` (zero `ALTER TABLE`).
+    pub fn record_compute_receipt(
+        &self,
+        input: &SwarmComputeReceiptInput,
+    ) -> Result<(u64, Sha256Digest), KernelError> {
+        let norm_ext = normalize_ext_jcs(&input.ext_jcs)?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin compute_receipt tx: {e}")))?;
+        let prev_hash = tx
+            .query_row(
+                "SELECT row_hash FROM compute_receipts ORDER BY seq DESC LIMIT 1",
+                [],
+                |r| r.get::<_, Vec<u8>>(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("compute_receipts head hash: {e}")))?
+            .map(|b| bytes_to_32(&b))
+            .transpose()?
+            .unwrap_or([0u8; 32]);
+
+        let row_jcs = to_jcs(&json!({
+            "receipt_id": input.receipt_id.to_string(),
+            "idempotency_key": hex_lower(&input.idempotency_key.0),
+            "leg_id": input.leg_id,
+            "request_digest": hex_lower(&input.request_digest.0),
+            "change_id": hex_lower(&input.change_id.0),
+            "class": input.class,
+            "target_id": input.target_id,
+            "target_kind": input.target_kind,
+            "platform_os": input.platform_os,
+            "platform_arch": input.platform_arch,
+            "input_digest": hex_lower(&input.input_digest.0),
+            "output_digest": input.output_digest.as_ref().map(|d| hex_lower(&d.0)),
+            "exit_code": input.exit_code,
+            "availability_hold": input.availability_hold,
+            "duration_ms": input.duration_ms,
+            "llm_ms": input.llm_ms,
+            "remote_compute_ms": input.remote_compute_ms,
+            "queue_ms": input.queue_ms,
+            "human_wait_ms": input.human_wait_ms,
+            "local_tool_ms": input.local_tool_ms,
+            "cost_micro_usd": input.cost_micro_usd.0,
+            "ext_jcs": norm_ext,
+            "created_ns": input.created_ns
+        }))?;
+        let row_hash = compute_row_hash(&prev_hash, &row_jcs);
+
+        tx.execute(
+            "INSERT INTO compute_receipts (
+                receipt_id, idempotency_key, leg_id, request_digest, change_id, class, target_id,
+                target_kind, platform_os, platform_arch, input_digest, output_digest, exit_code,
+                availability_hold, duration_ms, llm_ms, remote_compute_ms, queue_ms, human_wait_ms,
+                local_tool_ms, cost_micro_usd, ext_jcs, prev_row_hash, row_hash, created_ns
+             ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                ?8, ?9, ?10, ?11, ?12, ?13,
+                ?14, ?15, ?16, ?17, ?18, ?19,
+                ?20, ?21, ?22, ?23, ?24, ?25
+             )",
+            params![
+                input.receipt_id.as_bytes().as_slice(),
+                input.idempotency_key.0.as_slice(),
+                input.leg_id,
+                input.request_digest.0.as_slice(),
+                input.change_id.0.as_slice(),
+                input.class,
+                input.target_id,
+                input.target_kind,
+                input.platform_os,
+                input.platform_arch,
+                input.input_digest.0.as_slice(),
+                input.output_digest.as_ref().map(|d| d.0.as_slice()),
+                input.exit_code.map(i64::from),
+                i64::from(input.availability_hold),
+                input.duration_ms as i64,
+                input.llm_ms as i64,
+                input.remote_compute_ms as i64,
+                input.queue_ms as i64,
+                input.human_wait_ms as i64,
+                input.local_tool_ms as i64,
+                input.cost_micro_usd.0 as i64,
+                norm_ext,
+                prev_hash.as_slice(),
+                row_hash.as_slice(),
+                input.created_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert compute_receipt: {e}")))?;
+
+        let seq = tx.last_insert_rowid() as u64;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit compute_receipt tx: {e}")))?;
+        Ok((seq, Sha256Digest(row_hash)))
+    }
+
+    /// Returns the latest `availability_hold` flag recorded for `change_id`.
+    pub fn latest_compute_availability_hold(
+        &self,
+        change_id: ChangeId,
+    ) -> Result<Option<bool>, KernelError> {
+        let conn = self.lock()?;
+        let val: Option<i64> = conn
+            .query_row(
+                "SELECT availability_hold FROM compute_receipts
+                 WHERE change_id = ?1 ORDER BY seq DESC LIMIT 1",
+                params![change_id.0.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("query availability_hold: {e}")))?;
+        Ok(val.map(|v| v != 0))
+    }
+}
+
+fn compute_row_hash(prev_hash: &[u8; 32], row_jcs: &str) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(prev_hash);
+    hasher.update(row_jcs.as_bytes());
+    let digest = hasher.finalize();
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn hex_lower(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn normalize_ext_jcs(raw: &str) -> Result<String, KernelError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Ok("{}".into());
+    }
+    let canonical = canonicalize_json_str(trimmed)?;
+    if !canonical.starts_with('{') {
+        return Err(KernelError::Storage("ext_jcs must be a JSON object".into()));
+    }
+    Ok(canonical)
+}
+
+fn audit_row_jcs_with_ext(
+    event_id: &Uuid,
+    category: &str,
+    actor: &str,
+    payload_jcs: &str,
+    ext_jcs: &str,
+    created_ns: i64,
+) -> Result<String, KernelError> {
+    if ext_jcs == "{}" {
+        to_jcs(&json!({
+            "event_id": event_id.to_string(),
+            "category": category,
+            "actor": actor,
+            "payload_jcs": payload_jcs,
+            "created_ns": created_ns
+        }))
+    } else {
+        to_jcs(&json!({
+            "event_id": event_id.to_string(),
+            "category": category,
+            "actor": actor,
+            "payload_jcs": payload_jcs,
+            "ext_jcs": ext_jcs,
+            "created_ns": created_ns
+        }))
+    }
+}
+
+type RawAuditRowWithExt = (
+    i64,
+    Vec<u8>,
+    String,
+    String,
+    String,
+    String,
+    Vec<u8>,
+    Vec<u8>,
+    i64,
+);
+
+impl AuditLedger for AuditStore {
+    fn append_idempotent(&self, entry: &AuditOutboxEntry) -> Result<AuditEvent, KernelError> {
+        self.append_event_with_ext(entry, "{}")
     }
 
     fn verify_chain(&self, from_seq: u64, to_seq: Option<u64>) -> Result<u64, KernelError> {
@@ -384,7 +646,7 @@ impl AuditLedger for AuditStore {
         let upper = to_seq.unwrap_or(i64::MAX as u64);
         let mut stmt = conn
             .prepare(
-                "SELECT seq, event_id, category, actor, payload_jcs, prev_row_hash, row_hash, created_ns
+                "SELECT seq, event_id, category, actor, payload_jcs, ext_jcs, prev_row_hash, row_hash, created_ns
                  FROM audit_events WHERE seq >= ?1 AND seq <= ?2 ORDER BY seq ASC",
             )
             .map_err(|e| KernelError::Storage(format!("prepare verify_chain: {e}")))?;
@@ -396,16 +658,17 @@ impl AuditLedger for AuditStore {
                     r.get::<_, String>(2)?,
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
-                    r.get::<_, Vec<u8>>(5)?,
+                    r.get::<_, String>(5)?,
                     r.get::<_, Vec<u8>>(6)?,
-                    r.get::<_, i64>(7)?,
+                    r.get::<_, Vec<u8>>(7)?,
+                    r.get::<_, i64>(8)?,
                 ))
             })
             .map_err(|e| KernelError::Storage(format!("query verify_chain: {e}")))?;
 
         let mut verified = 0u64;
         for (expected_seq, row) in (from_seq.max(1)..).zip(rows) {
-            let (seq, eid, cat, actor, payload_jcs, prev_b, row_b, created_ns) =
+            let (seq, eid, cat, actor, payload_jcs, ext_jcs, prev_b, row_b, created_ns) =
                 row.map_err(|e| KernelError::Storage(format!("read chain row: {e}")))?;
             if seq < 0 || seq as u64 != expected_seq {
                 return Err(KernelError::Storage(format!(
@@ -420,7 +683,14 @@ impl AuditLedger for AuditStore {
                 )));
             }
             let event_id = bytes_to_uuid(&eid)?;
-            let jcs = audit_row_jcs(&event_id, &cat, &actor, &payload_jcs, created_ns)?;
+            let jcs = audit_row_jcs_with_ext(
+                &event_id,
+                &cat,
+                &actor,
+                &payload_jcs,
+                &ext_jcs,
+                created_ns,
+            )?;
             let computed = compute_row_hash(&prev, &jcs);
             if computed != stored {
                 return Err(KernelError::Storage(format!(

@@ -7,15 +7,30 @@ use srx_kernel::{
     AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
     CheckpointPhase, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind, EffectClass, GcReport,
     Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome, KernelError, LeaseId,
-    LeaseRecord, NodeKind, NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry, RepoHashAlgo,
-    ResourcePriority, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore, TaskSubmission,
-    WorkerHealth, WorkerId, WorkerState, apply_worker_crash, has_cycle, to_jcs,
-    validate_workspace_env_ref,
+    LeaseRecord, MicroUsd, NodeKind, NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry,
+    RepoHashAlgo, ResourcePriority, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore,
+    TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
+    apply_worker_crash, has_cycle, to_jcs, validate_workspace_env_ref,
 };
 use srx_proto::{PlanItemId, PlanOverlayMismatch};
 use std::path::Path;
 use std::sync::Mutex;
 use uuid::Uuid;
+
+/// Retention TTL (`7 d`) for `cas_pins` owned by `'hyperplan_run'`.
+pub const HYPERPLAN_CAS_PIN_TTL_NS: i64 = 7 * 24 * 60 * 60 * 1_000_000_000;
+
+/// Active row projected from `resource_grants`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResourceGrantRow {
+    pub grant_id: Uuid,
+    pub holder_id: Uuid,
+    pub effective_priority: u8,
+    pub cpu_rss_bytes: u64,
+    pub gpu_vram_bytes: u64,
+    pub codec_slots: u64,
+    pub expires_ns: i64,
+}
 
 /// Active or historical row linking a durable `plan/` item to an execution task and run.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -387,6 +402,348 @@ impl KernelStore {
         .map_err(|e| KernelError::Storage(format!("query link_state failed: {e}")))
     }
 
+    /// Claims a task lease with optional `parent_dispatch_id` and bounded `nesting_depth <= 4`.
+    pub fn claim_nested_lease(
+        &self,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        parent_dispatch_id: Option<Uuid>,
+        nesting_depth: u8,
+        ttl_ns: i64,
+        now_ns: i64,
+    ) -> Result<LeaseRecord, KernelError> {
+        if nesting_depth > 4 {
+            return Err(KernelError::PolicyDenied(format!(
+                "nesting_depth {nesting_depth} exceeds max 4"
+            )));
+        }
+        self.claim_lease_inner(
+            task_id,
+            worker_id,
+            parent_dispatch_id,
+            nesting_depth,
+            ttl_ns,
+            now_ns,
+        )
+    }
+
+    fn claim_lease_inner(
+        &self,
+        task_id: TaskId,
+        worker_id: WorkerId,
+        parent_dispatch_id: Option<Uuid>,
+        nesting_depth: u8,
+        ttl_ns: i64,
+        now_ns: i64,
+    ) -> Result<LeaseRecord, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction()
+            .map_err(|e| KernelError::Storage(format!("begin claim tx: {e}")))?;
+
+        let wh: Option<(String, i64)> = tx
+            .query_row(
+                "SELECT state, next_eligible_ns FROM worker_health WHERE worker_id = ?1",
+                params![worker_id.0.as_bytes().as_slice()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("check worker_health: {e}")))?;
+        if let Some((state, next_eligible)) = wh
+            && (state == "Quarantined"
+                || state == "Evicted"
+                || (state == "Backoff" && now_ns < next_eligible))
+        {
+            return Err(KernelError::WorkerQuarantined(worker_id, next_eligible));
+        }
+
+        let generation: i64 = tx
+            .query_row(
+                "SELECT generation FROM dag_nodes WHERE task_id = ?1",
+                params![task_id.0.as_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("lookup task for lease: {e}")))?;
+
+        let next_fence: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(fencing_token), 0) + 1 FROM task_leases",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("next fence: {e}")))?;
+
+        let lease_id = LeaseId(Uuid::now_v7());
+        let expires_ns = now_ns.saturating_add(ttl_ns);
+        let insert = tx.execute(
+            "INSERT INTO task_leases (
+                lease_id, task_id, worker_id, parent_dispatch_id, nesting_depth,
+                generation, fencing_token, acquired_ns, expires_ns, heartbeat_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?8)",
+            params![
+                lease_id.0.as_bytes().as_slice(),
+                task_id.0.as_bytes().as_slice(),
+                worker_id.0.as_bytes().as_slice(),
+                parent_dispatch_id
+                    .as_ref()
+                    .map(|id| id.as_bytes().as_slice()),
+                i64::from(nesting_depth),
+                generation,
+                next_fence,
+                now_ns,
+                expires_ns
+            ],
+        );
+        if let Err(err) = insert {
+            if err.to_string().contains("UNIQUE constraint failed") {
+                return Err(KernelError::LeaseHeld(task_id));
+            }
+            return Err(KernelError::Storage(format!("claim_lease insert: {err}")));
+        }
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit claim_lease: {e}")))?;
+        Ok(LeaseRecord {
+            lease_id,
+            task_id,
+            worker_id,
+            generation: Generation(generation as u32),
+            fencing_token: next_fence as u64,
+            acquired_ns: now_ns,
+            expires_ns,
+            heartbeat_ns: now_ns,
+            released_ns: None,
+        })
+    }
+
+    /// Reserves spend in `spend_reservations` (survives checkpoint rollback).
+    #[allow(clippy::too_many_arguments)]
+    pub fn reserve_spend(
+        &self,
+        leg_id: &str,
+        reservation_kind: &str,
+        campaign_id: Option<CampaignId>,
+        task_id: Option<TaskId>,
+        session_id: Option<[u8; 16]>,
+        request_id: &str,
+        target_id: &str,
+        reserved: MicroUsd,
+        expires_ns: i64,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO spend_reservations (
+                leg_id, reservation_kind, campaign_id, task_id, session_id,
+                request_id, target_id, reserved_micro_usd, settled_micro_usd,
+                settled_estimated, state, expires_ns, created_ns, updated_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, NULL, 0, 'reserved', ?9, ?10, ?10)",
+            params![
+                leg_id,
+                reservation_kind,
+                campaign_id.map(|c| c.0.as_bytes().to_vec()),
+                task_id.map(|t| t.0.as_bytes().to_vec()),
+                session_id.as_ref().map(|s| s.as_slice()),
+                request_id,
+                target_id,
+                reserved.0 as i64,
+                expires_ns,
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("reserve_spend failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Settles an active `spend_reservations` leg without deleting historical spend.
+    pub fn settle_spend(
+        &self,
+        leg_id: &str,
+        settled: MicroUsd,
+        settled_estimated: bool,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        let updated = conn
+            .execute(
+                "UPDATE spend_reservations
+                 SET settled_micro_usd = ?1, settled_estimated = ?2, state = 'settled', updated_ns = ?3
+                 WHERE leg_id = ?4 AND state = 'reserved'",
+                params![settled.0 as i64, i64::from(settled_estimated), now_ns, leg_id],
+            )
+            .map_err(|e| KernelError::Storage(format!("settle_spend failed: {e}")))?;
+        if updated == 0 {
+            return Err(KernelError::Storage(format!(
+                "spend reservation `{leg_id}` not found or already finalized"
+            )));
+        }
+        Ok(())
+    }
+
+    /// Sums reserved or settled micro-USD attributed to `task_id`.
+    pub fn sum_task_spend_micro_usd(&self, task_id: TaskId) -> Result<MicroUsd, KernelError> {
+        let conn = self.lock()?;
+        let total: i64 = conn
+            .query_row(
+                "SELECT COALESCE(SUM(COALESCE(settled_micro_usd, reserved_micro_usd)), 0)
+                 FROM spend_reservations
+                 WHERE task_id = ?1 AND state IN ('reserved', 'settled')",
+                params![task_id.0.as_bytes().as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("sum_task_spend failed: {e}")))?;
+        Ok(MicroUsd(total.max(0) as u64))
+    }
+
+    /// Pins a CAS digest for an owner (for example `'hyperplan_run'`).
+    pub fn pin_cas_owner(
+        &self,
+        digest: ContentDigest,
+        owner_kind: &str,
+        owner_id: Uuid,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO cas_pins (digest, owner_kind, owner_id, pinned_ns)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(digest, owner_kind, owner_id) DO UPDATE SET pinned_ns = excluded.pinned_ns",
+            params![
+                digest.0.as_slice(),
+                owner_kind,
+                owner_id.as_bytes().as_slice(),
+                now_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("pin_cas_owner failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Removes all `cas_pins` held by `(owner_kind, owner_id)`.
+    pub fn unpin_cas_owner(&self, owner_kind: &str, owner_id: Uuid) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let removed = conn
+            .execute(
+                "DELETE FROM cas_pins WHERE owner_kind = ?1 AND owner_id = ?2",
+                params![owner_kind, owner_id.as_bytes().as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("unpin_cas_owner failed: {e}")))?;
+        Ok(removed as u64)
+    }
+
+    /// Removes expired `cas_pins` matching `owner_kind` with `pinned_ns <= cutoff_ns`.
+    pub fn sweep_expired_cas_pins(
+        &self,
+        owner_kind: &str,
+        cutoff_ns: i64,
+    ) -> Result<u64, KernelError> {
+        let conn = self.lock()?;
+        let removed = conn
+            .execute(
+                "DELETE FROM cas_pins WHERE owner_kind = ?1 AND pinned_ns <= ?2",
+                params![owner_kind, cutoff_ns],
+            )
+            .map_err(|e| KernelError::Storage(format!("sweep_expired_cas_pins failed: {e}")))?;
+        Ok(removed as u64)
+    }
+
+    /// Upserts one terminal outcome inside `rolling_clean_window`.
+    pub fn record_rolling_clean_terminal(
+        &self,
+        campaign_id: CampaignId,
+        task_id: TaskId,
+        clean: bool,
+        completed_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO rolling_clean_window (campaign_id, task_id, clean, completed_ns)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(campaign_id, task_id) DO UPDATE SET
+                 clean = excluded.clean,
+                 completed_ns = excluded.completed_ns",
+            params![
+                campaign_id.0.as_bytes().as_slice(),
+                task_id.0.as_bytes().as_slice(),
+                i64::from(clean),
+                completed_ns
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("record_rolling_clean_terminal failed: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists unexpired `resource_grants` active at `now_ns`.
+    pub fn list_active_resource_grants(
+        &self,
+        now_ns: i64,
+    ) -> Result<Vec<ResourceGrantRow>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT grant_id, holder_id, effective_priority, cpu_rss_bytes, gpu_vram_bytes, codec_slots, expires_ns
+                 FROM resource_grants WHERE expires_ns > ?1 ORDER BY effective_priority DESC, expires_ns ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare resource_grants: {e}")))?;
+        let rows = stmt
+            .query_map(params![now_ns], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query resource_grants: {e}")))?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (gid, hid, prio, cpu, gpu, slots, exp) =
+                row.map_err(|e| KernelError::Storage(format!("resource_grant row: {e}")))?;
+            out.push(ResourceGrantRow {
+                grant_id: bytes_to_uuid(&gid)?,
+                holder_id: bytes_to_uuid(&hid)?,
+                effective_priority: prio as u8,
+                cpu_rss_bytes: cpu.max(0) as u64,
+                gpu_vram_bytes: gpu.max(0) as u64,
+                codec_slots: slots.max(0) as u64,
+                expires_ns: exp,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Increments `dag_nodes.generation` and resets `attempt = 0` atomically.
+    pub fn advance_node_generation(
+        &self,
+        task_id: TaskId,
+        now_ns: i64,
+    ) -> Result<Generation, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin gen tx: {e}")))?;
+        let mut node = tx
+            .query_row(
+                "SELECT task_id, campaign_id, change_id, kind, state, generation, attempt, rework_of,
+                        max_generations, max_attempts_per_generation, priority, payload_sha256, created_ns, updated_ns
+                 FROM dag_nodes WHERE task_id = ?1",
+                params![task_id.0.as_bytes().as_slice()],
+                row_to_dag_node,
+            )
+            .map_err(|e| KernelError::Storage(format!("lookup dag_node for gen advance: {e}")))??;
+        let next_gen = advance_loop_generation(&mut node, now_ns)?;
+        tx.execute(
+            "UPDATE dag_nodes SET generation = ?1, attempt = 0, updated_ns = ?2 WHERE task_id = ?3",
+            params![next_gen.0 as i64, now_ns, task_id.0.as_bytes().as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("update dag_node generation: {e}")))?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit gen tx: {e}")))?;
+        Ok(next_gen)
+    }
+
     fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, KernelError> {
         self.conn
             .lock()
@@ -677,77 +1034,7 @@ impl TaskLeaseStore for KernelStore {
         ttl_ns: i64,
         now_ns: i64,
     ) -> Result<LeaseRecord, KernelError> {
-        let mut conn = self.lock()?;
-        let tx = conn
-            .transaction()
-            .map_err(|e| KernelError::Storage(format!("begin claim tx: {e}")))?;
-
-        let wh: Option<(String, i64)> = tx
-            .query_row(
-                "SELECT state, next_eligible_ns FROM worker_health WHERE worker_id = ?1",
-                params![worker_id.0.as_bytes().as_slice()],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(|e| KernelError::Storage(format!("check worker_health: {e}")))?;
-        if let Some((state, next_eligible)) = wh
-            && (state == "Quarantined"
-                || state == "Evicted"
-                || (state == "Backoff" && now_ns < next_eligible))
-        {
-            return Err(KernelError::WorkerQuarantined(worker_id, next_eligible));
-        }
-
-        let generation: i64 = tx
-            .query_row(
-                "SELECT generation FROM dag_nodes WHERE task_id = ?1",
-                params![task_id.0.as_bytes().as_slice()],
-                |r| r.get(0),
-            )
-            .map_err(|e| KernelError::Storage(format!("lookup task for lease: {e}")))?;
-
-        let next_fence: i64 = tx
-            .query_row(
-                "SELECT COALESCE(MAX(fencing_token), 0) + 1 FROM task_leases",
-                [],
-                |r| r.get(0),
-            )
-            .map_err(|e| KernelError::Storage(format!("next fence: {e}")))?;
-
-        let lease_id = LeaseId(Uuid::now_v7());
-        let expires_ns = now_ns.saturating_add(ttl_ns);
-        let insert = tx.execute(
-            "INSERT INTO task_leases (lease_id, task_id, worker_id, generation, fencing_token, acquired_ns, expires_ns, heartbeat_ns)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)",
-            params![
-                lease_id.0.as_bytes().as_slice(),
-                task_id.0.as_bytes().as_slice(),
-                worker_id.0.as_bytes().as_slice(),
-                generation,
-                next_fence,
-                now_ns,
-                expires_ns
-            ],
-        );
-        if let Err(err) = insert {
-            if err.to_string().contains("UNIQUE constraint failed") {
-                return Err(KernelError::LeaseHeld(task_id));
-            }
-            return Err(KernelError::Storage(format!("claim_lease insert: {err}")));
-        }
-        tx.commit()
-            .map_err(|e| KernelError::Storage(format!("commit claim_lease: {e}")))?;
-        Ok(LeaseRecord {
-            lease_id,
-            task_id,
-            worker_id,
-            generation: Generation(generation as u32),
-            fencing_token: next_fence as u64,
-            acquired_ns: now_ns,
-            expires_ns,
-            heartbeat_ns: now_ns,
-            released_ns: None,
-        })
+        self.claim_lease_inner(task_id, worker_id, None, 0, ttl_ns, now_ns)
     }
 
     fn renew_lease(
@@ -1201,11 +1488,18 @@ impl CheckpointCoordinator for KernelStore {
                 params![now_ns],
             )
             .map_err(|e| KernelError::Storage(format!("orphan gc update: {e}")))?;
+        let pin_cutoff = now_ns.saturating_sub(HYPERPLAN_CAS_PIN_TTL_NS);
+        let removed_pins = tx
+            .execute(
+                "DELETE FROM cas_pins WHERE owner_kind = 'hyperplan_run' AND pinned_ns <= ?1",
+                params![pin_cutoff],
+            )
+            .map_err(|e| KernelError::Storage(format!("orphan gc cas_pins: {e}")))?;
         let report = GcReport {
             removed_db_branches: 0,
             removed_sqlite_snapshots: cleaned as u64,
             removed_shadow_trees: 0,
-            removed_cas_blobs: 0,
+            removed_cas_blobs: removed_pins as u64,
             marked_degraded: 0,
             skipped_active: 0,
         };
@@ -1213,7 +1507,11 @@ impl CheckpointCoordinator for KernelStore {
             &tx,
             "CheckpointEvent",
             "gc",
-            json!({"event": "orphan_gc", "removed_snapshots": report.removed_sqlite_snapshots}),
+            json!({
+                "event": "orphan_gc",
+                "removed_snapshots": report.removed_sqlite_snapshots,
+                "removed_cas_blobs": report.removed_cas_blobs
+            }),
             now_ns,
         )?;
         tx.commit()

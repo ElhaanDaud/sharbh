@@ -3,6 +3,239 @@
 use crate::{AutonomyMode, ConfigLayer, EgressTier, KernelError, SandboxTier};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// Built-in slash command names that user aliases cannot shadow.
+pub const RESERVED_SWARM_COMMANDS: &[&str] = &[
+    "hyperplan",
+    "brainstorm",
+    "map",
+    "scout",
+    "work",
+    "loop",
+    "goal",
+    "plan",
+    "review",
+    "help",
+    "quit",
+    "exit",
+    "status",
+    "diff",
+    "apply",
+    "discard",
+    "config",
+    "audit",
+    "roles",
+    "presets",
+    "aliases",
+];
+
+const FORBIDDEN_ALIAS_FLAGS: &[&str] = &[
+    "--autonomy",
+    "--sandbox",
+    "--egress",
+    "--tier3-override",
+    "--tier3_override",
+    "--no-verify",
+    "--no-gpg-sign",
+    "--allow-untrusted",
+];
+
+/// Named `ModelIntent` preset profile under `ConfigLayer::UserGlobal`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelPresetProfile {
+    pub primary: String,
+    #[serde(default)]
+    pub rotation: Vec<String>,
+    #[serde(default)]
+    pub max_cost_micro_usd: Option<u64>,
+}
+
+/// Optional disabled-by-default swarm role toggles (`Observer` and `Council`).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SwarmRoleToggles {
+    #[serde(default)]
+    pub observer: bool,
+    #[serde(default)]
+    pub council: bool,
+}
+
+/// User-global swarm configuration (`~/.config/srx/config.toml`).
+#[derive(Debug, Default, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct UserGlobalSwarmConfig {
+    #[serde(default)]
+    pub active_preset: Option<String>,
+    #[serde(default)]
+    pub aliases: BTreeMap<String, String>,
+    #[serde(default)]
+    pub presets: BTreeMap<String, ModelPresetProfile>,
+    #[serde(default)]
+    pub roles: SwarmRoleToggles,
+    #[serde(default)]
+    pub org_locked_aliases: bool,
+}
+
+fn is_valid_alias_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 32 {
+        return false;
+    }
+    bytes[0].is_ascii_lowercase()
+        && bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-' || *b == b'_')
+}
+
+fn is_valid_model_id(model: &str) -> bool {
+    !model.is_empty()
+        && model.len() <= 128
+        && !model.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+fn alias_target_head(expansion: &str) -> Option<&str> {
+    let trimmed = expansion.trim();
+    let rest = trimmed.strip_prefix('/')?;
+    let head = rest.split_whitespace().next()?;
+    if head.is_empty() { None } else { Some(head) }
+}
+
+/// Validates user-global `[aliases]`, `[presets]`, and `[roles]` tables (`V-SWM-06`).
+pub fn validate_user_global_swarm_config(cfg: &UserGlobalSwarmConfig) -> Result<(), KernelError> {
+    for (name, expansion) in &cfg.aliases {
+        if !is_valid_alias_name(name) {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "invalid alias name `{name}`"
+            )));
+        }
+        if RESERVED_SWARM_COMMANDS.contains(&name.as_str()) {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "alias `{name}` shadows reserved command"
+            )));
+        }
+        let trimmed = expansion.trim();
+        if !trimmed.starts_with('/') {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "alias `{name}` must start with `/`"
+            )));
+        }
+        for tok in trimmed.split_whitespace() {
+            let flag = tok.split('=').next().unwrap_or(tok);
+            if FORBIDDEN_ALIAS_FLAGS.contains(&flag) {
+                return Err(KernelError::ConfigWeakenDenied(format!(
+                    "alias `{name}` contains forbidden flag `{flag}`"
+                )));
+            }
+        }
+    }
+
+    // Enforce alias indirection depth <= 1 and zero cycles.
+    for (name, expansion) in &cfg.aliases {
+        let mut hops = 0usize;
+        let mut seen = BTreeSet::new();
+        seen.insert(name.as_str());
+        let mut current = expansion.as_str();
+        while let Some(target) = alias_target_head(current) {
+            let Some(next) = cfg.aliases.get(target) else {
+                break;
+            };
+            if !seen.insert(target) {
+                return Err(KernelError::ConfigWeakenDenied(format!(
+                    "alias cycle involving `{name}` -> `{target}`"
+                )));
+            }
+            hops += 1;
+            if hops > 1 {
+                return Err(KernelError::ConfigWeakenDenied(format!(
+                    "alias `{name}` exceeds max indirection depth 1"
+                )));
+            }
+            current = next.as_str();
+        }
+    }
+
+    for (preset_name, profile) in &cfg.presets {
+        if preset_name.is_empty() || !is_valid_model_id(&profile.primary) {
+            return Err(KernelError::ConfigWeakenDenied(format!(
+                "invalid preset `{preset_name}` primary model"
+            )));
+        }
+        let mut seen = BTreeSet::new();
+        seen.insert(profile.primary.as_str());
+        for rot in &profile.rotation {
+            if !is_valid_model_id(rot) {
+                return Err(KernelError::ConfigWeakenDenied(format!(
+                    "invalid rotation model `{rot}` in preset `{preset_name}`"
+                )));
+            }
+            if !seen.insert(rot.as_str()) {
+                return Err(KernelError::ConfigWeakenDenied(format!(
+                    "duplicate model `{rot}` in preset `{preset_name}`"
+                )));
+            }
+        }
+    }
+
+    if let Some(ref active) = cfg.active_preset
+        && !cfg.presets.contains_key(active)
+    {
+        return Err(KernelError::ConfigWeakenDenied(format!(
+            "active_preset `{active}` is not defined"
+        )));
+    }
+
+    Ok(())
+}
+
+/// Expands a leading `/alias` command using `ConfigLayer::UserGlobal` rules.
+/// Returns `Ok(None)` when the command does not match a configured alias.
+pub fn expand_user_alias(
+    input: &str,
+    cfg: &UserGlobalSwarmConfig,
+    org_mdm_locks_aliases: bool,
+) -> Result<Option<(String, String)>, KernelError> {
+    let trimmed = input.trim();
+    let Some(without_slash) = trimmed.strip_prefix('/') else {
+        return Ok(None);
+    };
+    let mut parts = without_slash.splitn(2, char::is_whitespace);
+    let head = parts.next().unwrap_or("");
+    let rest = parts.next().map(str::trim).unwrap_or("");
+    let Some(raw_target) = cfg.aliases.get(head) else {
+        return Ok(None);
+    };
+    if org_mdm_locks_aliases || cfg.org_locked_aliases {
+        return Err(KernelError::ConfigWeakenDenied(
+            "aliases locked by OrgMdm".into(),
+        ));
+    }
+    validate_user_global_swarm_config(cfg)?;
+
+    let mut expanded = raw_target.trim().to_owned();
+    if let Some(hop_head) = alias_target_head(&expanded)
+        && let Some(hop_target) = cfg.aliases.get(hop_head)
+    {
+        let hop_rest = expanded
+            .trim()
+            .strip_prefix('/')
+            .and_then(|s| s.split_once(char::is_whitespace))
+            .map(|(_, r)| r.trim())
+            .unwrap_or("");
+        expanded = if hop_rest.is_empty() {
+            hop_target.trim().to_owned()
+        } else {
+            format!("{} {hop_rest}", hop_target.trim())
+        };
+    }
+
+    if !rest.is_empty() {
+        expanded.push(' ');
+        expanded.push_str(rest);
+    }
+    Ok(Some((head.to_owned(), expanded)))
+}
 
 /// Effective three-axis control posture resolved across closed `ConfigLayer` precedence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,6 +274,7 @@ pub trait ConfigResolver: Send + Sync {
 }
 
 #[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 struct PartialConfig {
     autonomy: Option<String>,
     sandbox: Option<String>,
@@ -62,6 +296,10 @@ struct PartialConfig {
     icons_mode: Option<String>,
     #[serde(rename = "icons.reduced_motion")]
     icons_reduced_motion: Option<String>,
+    active_preset: Option<serde_json::Value>,
+    aliases: Option<serde_json::Value>,
+    presets: Option<serde_json::Value>,
+    roles: Option<serde_json::Value>,
 }
 
 /// Default tighten-only configuration resolver.
@@ -185,6 +423,18 @@ fn apply_layer(
             return Err(KernelError::ConfigWeakenDenied(
                 "icons.reduced_motion".into(),
             ));
+        }
+        if parsed.active_preset.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("active_preset".into()));
+        }
+        if parsed.aliases.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("aliases".into()));
+        }
+        if parsed.presets.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("presets".into()));
+        }
+        if parsed.roles.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("roles".into()));
         }
     }
 

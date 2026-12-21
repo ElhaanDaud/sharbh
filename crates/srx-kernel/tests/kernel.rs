@@ -639,3 +639,242 @@ fn report_hardening_hex_boundaries_bundle_fields_and_audit_guards() {
         );
     }
 }
+
+#[test]
+fn v_swm_05_plan_proposal_batch_cycles_globs_and_edit_revalidation() {
+    use srx_proto::{PlanKind, PlanPriority, PlanProposalBatch, PlanProposalEntry};
+    use std::collections::BTreeMap;
+
+    let engine = DefaultPlanEngine;
+    let id_a = PlanItemId([0x10; 16]);
+    let id_b = PlanItemId([0x20; 16]);
+
+    // 2-node cycle rejected.
+    let cyclic_entries = vec![
+        PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: id_a,
+                key: "t-a".into(),
+                kind: PlanKind::Task,
+                title: "Task A".into(),
+                priority: Some(PlanPriority::P1),
+                epic: None,
+                depends_on: vec!["t-b".into()],
+                labels: vec![],
+                body_cas: None,
+            },
+        },
+        PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: id_b,
+                key: "t-b".into(),
+                kind: PlanKind::Task,
+                title: "Task B".into(),
+                priority: Some(PlanPriority::P1),
+                epic: None,
+                depends_on: vec!["t-a".into()],
+                labels: vec![],
+                body_cas: None,
+            },
+        },
+    ];
+    let cyclic_hash = DefaultPlanEngine::compute_bundle_blake3(&cyclic_entries, &[])
+        .unwrap_or_else(|e| panic!("hash failed: {e}"));
+    let cyclic_batch = PlanProposalBatch {
+        entries: cyclic_entries.clone(),
+        tainted_sources: vec![],
+        bundle_blake3: cyclic_hash,
+    };
+    let errs = engine
+        .validate_proposal_batch(&cyclic_batch, &[], &BTreeMap::new())
+        .err()
+        .unwrap_or_default();
+    assert!(errs.iter().any(|c| c.code == "PLAN_CYCLE"));
+
+    // Clean ordered batch passes with overlapping globs because t-b depends on t-a.
+    let clean_entries = vec![
+        PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: id_a,
+                key: "t-a".into(),
+                kind: PlanKind::Task,
+                title: "Task A".into(),
+                priority: Some(PlanPriority::P1),
+                epic: None,
+                depends_on: vec![],
+                labels: vec![],
+                body_cas: None,
+            },
+        },
+        PlanProposalEntry {
+            expected_blake3: None,
+            op: PlanOp::CreateTask {
+                id: id_b,
+                key: "t-b".into(),
+                kind: PlanKind::Task,
+                title: "Task B".into(),
+                priority: Some(PlanPriority::P1),
+                epic: None,
+                depends_on: vec!["t-a".into()],
+                labels: vec![],
+                body_cas: None,
+            },
+        },
+    ];
+    let mut globs = BTreeMap::new();
+    globs.insert(
+        "t-a".to_owned(),
+        vec!["crates/srx-kernel/src/*.rs".to_owned()],
+    );
+    globs.insert(
+        "t-b".to_owned(),
+        vec!["crates/srx-kernel/src/plan.rs".to_owned()],
+    );
+    let rebuilt = engine
+        .rebuild_after_edit(clean_entries.clone(), vec![], &[], &globs)
+        .unwrap_or_else(|e| panic!("rebuilt should pass: {e:?}"));
+
+    // Stale bundle_blake3 fails closed.
+    let mut stale = rebuilt.clone();
+    stale.bundle_blake3 = ContentDigest([0x99; 32]);
+    let stale_errs = engine
+        .validate_proposal_batch(&stale, &[], &globs)
+        .err()
+        .unwrap_or_default();
+    assert!(stale_errs.iter().any(|c| c.code == "PLAN_STALE_BUNDLE"));
+
+    // Removing depends_on between overlapping globs triggers PLAN_GLOB_OVERLAP on edit revalidation.
+    let mut unordered = clean_entries.clone();
+    if let PlanOp::CreateTask { depends_on, .. } = &mut unordered[1].op {
+        depends_on.clear();
+    }
+    let glob_errs = engine
+        .rebuild_after_edit(unordered, vec![], &[], &globs)
+        .err()
+        .unwrap_or_default();
+    assert!(glob_errs.iter().any(|c| c.code == "PLAN_GLOB_OVERLAP"));
+
+    // Secret material inside title is rejected by LinearSecretMatcher.
+    let mut leaky = clean_entries;
+    if let PlanOp::CreateTask { title, .. } = &mut leaky[0].op {
+        *title = "Leak ghp_1234567890abcdef123456".into();
+    }
+    let secret_errs = engine
+        .rebuild_after_edit(leaky, vec![], &[], &BTreeMap::new())
+        .err()
+        .unwrap_or_default();
+    assert!(secret_errs.iter().any(|c| c.code == "PLAN_SECRET_DETECTED"));
+
+    // Synthetic NodeKind::Plan node advances generation up to MAX_LOOP_GENERATIONS.
+    let mut node = new_synthetic_plan_node(
+        TaskId(uuid::Uuid::now_v7()),
+        CampaignId(uuid::Uuid::now_v7()),
+        ChangeId([1u8; 16]),
+        Sha256Digest([2u8; 32]),
+        3,
+        10,
+    );
+    assert_eq!(node.kind, NodeKind::Plan);
+    assert_eq!(node.generation, Generation(1));
+    node.attempt = 2;
+    assert_eq!(advance_loop_generation(&mut node, 20), Ok(Generation(2)));
+    assert_eq!(node.attempt, 0);
+    node.generation = Generation(MAX_LOOP_GENERATIONS);
+    assert!(advance_loop_generation(&mut node, 30).is_err());
+}
+
+#[test]
+fn v_swm_06_user_global_config_aliases_presets_and_repo_rejection() {
+    use std::collections::BTreeMap;
+
+    let resolver = DefaultConfigResolver;
+    // Repo layer rejects active_preset, aliases, presets, roles, and unknown fields.
+    for payload in [
+        r#"{"active_preset":"fast"}"#,
+        r#"{"aliases":{"hp":"/hyperplan"}}"#,
+        r#"{"presets":{"fast":{"primary":"local/qwen"}}}"#,
+        r#"{"roles":{"observer":true}}"#,
+        r#"{"unexpected_field":1}"#,
+    ] {
+        assert!(
+            matches!(
+                resolver.resolve(None, None, Some(payload), None, true),
+                Err(KernelError::ConfigWeakenDenied(_))
+            ),
+            "expected ConfigWeakenDenied for {payload}"
+        );
+    }
+
+    // Valid UserGlobal alias expansion works, respects OrgMdm lock, and permits depth == 1.
+    let mut aliases = BTreeMap::new();
+    aliases.insert("hp".to_owned(), "/hyperplan --dry-run".to_owned());
+    aliases.insert("hp2".to_owned(), "/hp --json".to_owned());
+    let mut presets = BTreeMap::new();
+    presets.insert(
+        "local".to_owned(),
+        ModelPresetProfile {
+            primary: "local/qwen3-coder".to_owned(),
+            rotation: vec!["local/llama4".to_owned()],
+            max_cost_micro_usd: Some(0),
+        },
+    );
+    let cfg = UserGlobalSwarmConfig {
+        active_preset: Some("local".to_owned()),
+        aliases,
+        presets,
+        roles: SwarmRoleToggles::default(),
+        org_locked_aliases: false,
+    };
+    assert!(validate_user_global_swarm_config(&cfg).is_ok());
+    assert!(!cfg.roles.observer);
+    assert!(!cfg.roles.council);
+    assert_eq!(
+        expand_user_alias("/hp2 auth", &cfg, false),
+        Ok(Some((
+            "hp2".to_owned(),
+            "/hyperplan --dry-run --json auth".to_owned()
+        )))
+    );
+    assert!(matches!(
+        expand_user_alias("/hp", &cfg, true),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+
+    // Privilege flags in aliases rejected.
+    for bad_flag in [
+        "/hyperplan --sandbox=Tier3WorktreeOnly",
+        "/hyperplan --autonomy DarkFactory",
+        "/hyperplan --egress InternetRelay",
+        "/hyperplan --tier3-override",
+    ] {
+        let mut bad = cfg.clone();
+        bad.aliases.insert("bad".to_owned(), bad_flag.to_owned());
+        assert!(
+            matches!(
+                validate_user_global_swarm_config(&bad),
+                Err(KernelError::ConfigWeakenDenied(_))
+            ),
+            "expected reject for {bad_flag}"
+        );
+    }
+
+    // Reserved command shadowing rejected.
+    let mut reserved = cfg.clone();
+    reserved
+        .aliases
+        .insert("hyperplan".to_owned(), "/map".to_owned());
+    assert!(validate_user_global_swarm_config(&reserved).is_err());
+
+    // Depth > 1 and cycles rejected.
+    let mut deep = cfg.clone();
+    deep.aliases.insert("hp3".to_owned(), "/hp2".to_owned());
+    assert!(validate_user_global_swarm_config(&deep).is_err());
+
+    let mut cyc = cfg.clone();
+    cyc.aliases.insert("a".to_owned(), "/b".to_owned());
+    cyc.aliases.insert("b".to_owned(), "/a".to_owned());
+    assert!(validate_user_global_swarm_config(&cyc).is_err());
+}

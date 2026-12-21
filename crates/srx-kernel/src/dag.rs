@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum NodeKind {
     Plan,
     Edit,
@@ -126,6 +127,53 @@ pub enum KernelError {
     PlanInvalid(String),
     #[error("storage fault: {0}")]
     Storage(String),
+}
+
+/// Hard cap for `/loop` or `/goal` generations persisted on one `DagNode`.
+pub const MAX_LOOP_GENERATIONS: u32 = 50;
+
+/// Constructs a synthetic `NodeKind::Plan` node used for `/hyperplan` or `/loop` runs.
+pub fn new_synthetic_plan_node(
+    task_id: TaskId,
+    campaign_id: CampaignId,
+    change_id: crate::ChangeId,
+    payload_sha256: Sha256Digest,
+    max_attempts_per_generation: u32,
+    now_ns: i64,
+) -> DagNode {
+    DagNode {
+        task_id,
+        campaign_id,
+        change_id,
+        kind: NodeKind::Plan,
+        state: NodeState::Ready,
+        generation: Generation(1),
+        attempt: 0,
+        rework_of: None,
+        rework_policy: ReworkPolicy {
+            max_generations: MAX_LOOP_GENERATIONS,
+            max_attempts_per_generation,
+        },
+        priority: ResourcePriority::Interactive,
+        payload_sha256,
+        created_ns: now_ns,
+        updated_ns: now_ns,
+    }
+}
+
+/// Advances a `DagNode`'s iteration generation and resets its per-generation retry counter.
+pub fn advance_loop_generation(node: &mut DagNode, now_ns: i64) -> Result<Generation, KernelError> {
+    let cap = node.rework_policy.max_generations.min(MAX_LOOP_GENERATIONS);
+    if node.generation.0 >= cap {
+        return Err(KernelError::PlanInvalid(format!(
+            "generation cap {cap} reached for task {:?}",
+            node.task_id
+        )));
+    }
+    node.generation = Generation(node.generation.0.saturating_add(1));
+    node.attempt = 0;
+    node.updated_ns = now_ns;
+    Ok(node.generation)
 }
 
 /// Returns `true` when the directed graph formed by `nodes` and `edges` contains a cycle.
