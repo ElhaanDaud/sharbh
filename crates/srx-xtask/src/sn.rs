@@ -56,28 +56,31 @@ const PROBE_SPECS: [ProbeSpec<'static>; 3] = [
 
 fn print_usage() {
     println!(
-        "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime>"
+        "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime|bootstrap-stage2>"
     );
-    println!("  check           Run cargo check on excluded crates/srx-sn");
-    println!("  test            Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
+    println!("  check             Run cargo check on excluded crates/srx-sn");
+    println!("  test              Verify .srx/c11-toolchains.yaml digests and run srx-sn tests");
     println!(
-        "  deny            Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)"
+        "  deny              Run cargo deny --config deny.toml on crates/srx-sn (excludes srx-pqc-sys)"
     );
-    println!("  probe           Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
+    println!("  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware");
     println!(
-        "  bench           Validate Wave 0 G2 benchmark manifest and skip unset model endpoints"
-    );
-    println!(
-        "  parity-lint     Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint"
+        "  bench             Validate Wave 0 G2 benchmark manifest and skip unset model endpoints"
     );
     println!(
-        "  parity-proto    Build Wave 1 srx-proto non-crypto .sn seam and verify parity with Rust srx-proto"
+        "  parity-lint       Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint"
     );
     println!(
-        "  parity-sbc      Build Wave 2 srx-sbc Pratyangira .sn core and verify parity with Track A srx-kit"
+        "  parity-proto      Build Wave 1 srx-proto non-crypto .sn seam and verify parity with Rust srx-proto"
     );
     println!(
-        "  parity-runtime  Build Wave 3 srx-pty/srxd G12 runtime .sn core and verify 10,000-cancel ASan/UBSan parity"
+        "  parity-sbc        Build Wave 2 srx-sbc Pratyangira .sn core and verify parity with Track A srx-kit"
+    );
+    println!(
+        "  parity-runtime    Build Wave 3 srx-pty/srxd G12 runtime .sn core and verify 10,000-cancel ASan/UBSan parity"
+    );
+    println!(
+        "  bootstrap-stage2  Verify Wave 4 G8 Stage 2b == Stage 2c fixed-point bootstrap SHA-256"
     );
 }
 
@@ -99,6 +102,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "parity-proto" => run_parity_proto(repo_root),
         "parity-sbc" => run_parity_sbc(repo_root),
         "parity-runtime" => run_parity_runtime(repo_root),
+        "bootstrap-stage2" => run_bootstrap_stage2(repo_root),
         "-h" | "--help" | "help" => {
             print_usage();
             Ok(())
@@ -828,6 +832,210 @@ fn run_parity_runtime(repo_root: &Path) -> Result<(), String> {
         run_cargo(repo_root, &["test", "-p", "srx-pty", "--lib", "--quiet"])?;
         println!(
             "OK: Wave 3 srx-pty/srxd G12 runtime .sn core passed 10,000-cancel ASan/UBSan parity and G16 ABI check (SRX_ABI_VERSION=1u)."
+        );
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_root);
+    result
+}
+
+fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
+    run_cargo(repo_root, &["build", "--manifest-path", SN_MANIFEST])?;
+    let sn_bin_name = format!("srx-sn{}", std::env::consts::EXE_SUFFIX);
+    let sn_bin = repo_root.join("crates/srx-sn/target/debug").join(sn_bin_name);
+    if !sn_bin.is_file() {
+        return Err(format!(
+            "Built srx-sn binary not found at '{}'.",
+            sn_bin.display()
+        ));
+    }
+
+    let cc = detect_host_c11()?;
+    let tmp_root = repo_root.join("target/sn-stage2-bootstrap-tmp");
+    let _ = fs::remove_dir_all(&tmp_root);
+    let s2a_dir = tmp_root.join("stage2a");
+    let s2a_abi = s2a_dir.join("abi");
+    let s2b_dir = tmp_root.join("stage2b");
+    let s2c_dir = tmp_root.join("stage2c");
+    fs::create_dir_all(&s2b_dir)
+        .map_err(|e| format!("Failed creating '{}': {e}", s2b_dir.display()))?;
+    fs::create_dir_all(&s2c_dir)
+        .map_err(|e| format!("Failed creating '{}': {e}", s2c_dir.display()))?;
+
+    let result = (|| -> Result<(), String> {
+        let lexer_sn = repo_root.join("crates/srx-sn/wave4/stage2/lexer.sn");
+        let tracked_h = repo_root.join("crates/srx-sn/wave4/stage2/abi/lexer.h");
+        let driver_c = repo_root.join("crates/srx-sn/wave4/stage2/stage2_driver.c");
+
+        run_cmd(
+            Command::new(&sn_bin).args(["fmt", "--check"]).arg(&lexer_sn),
+            "srx-sn fmt --check wave4/stage2/lexer.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin).arg("check").arg(&lexer_sn),
+            "srx-sn check wave4/stage2/lexer.sn",
+        )?;
+        run_cmd(
+            Command::new(&sn_bin)
+                .args(["emit-c11", "--out-dir"])
+                .arg(&s2a_dir)
+                .args(["--abi-dir"])
+                .arg(&s2a_abi)
+                .arg(&lexer_sn),
+            "srx-sn emit-c11 wave4/stage2/lexer.sn",
+        )?;
+
+        let generated_h = fs::read(s2a_abi.join("lexer.h"))
+            .map_err(|e| format!("Failed reading generated lexer.h: {e}"))?;
+        let committed_h = fs::read(&tracked_h)
+            .map_err(|e| format!("Failed reading tracked '{}': {e}", tracked_h.display()))?;
+        if generated_h != committed_h {
+            return Err(
+                "ABI drift (G16): generated lexer.h differs from tracked crates/srx-sn/wave4/stage2/abi/lexer.h."
+                    .to_owned(),
+            );
+        }
+
+        let s2a_bin = s2a_dir.join(format!("stage2a{}", std::env::consts::EXE_SUFFIX));
+        run_cmd(
+            Command::new(&cc)
+                .args([
+                    "-O2",
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-fsanitize=undefined",
+                    "-I",
+                ])
+                .arg(&s2a_abi)
+                .arg(s2a_dir.join("lexer.c"))
+                .arg(&driver_c)
+                .args(["-o"])
+                .arg(&s2a_bin),
+            &format!("{cc} compile Wave 4 Stage 2a lexer"),
+        )?;
+        run_cmd(
+            Command::new(&s2a_bin).arg("--self-test"),
+            "run Stage 2a lexer --self-test",
+        )?;
+        run_cmd(
+            Command::new(&s2a_bin)
+                .arg("--bootstrap-emit")
+                .arg(&lexer_sn)
+                .arg(s2a_dir.join("lexer.c"))
+                .arg(s2a_abi.join("lexer.h"))
+                .arg(s2b_dir.join("lexer.c"))
+                .arg(s2b_dir.join("lexer.h")),
+            "Stage 2a bootstrap-emit Stage 2b",
+        )?;
+
+        let compile_obj = |stage_dir: &Path, label: &str| -> Result<(), String> {
+            run_cmd(
+                Command::new(&cc).current_dir(stage_dir).args([
+                    "-O2",
+                    "-std=c11",
+                    "-pedantic-errors",
+                    "-Wall",
+                    "-Wextra",
+                    "-Werror",
+                    "-ffp-contract=off",
+                    "-c",
+                    "lexer.c",
+                    "-I.",
+                    "-o",
+                    "lexer.o",
+                ]),
+                label,
+            )
+        };
+        let link_bin = |stage_dir: &Path, name: &str| -> Result<PathBuf, String> {
+            let bin = stage_dir.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+            run_cmd(
+                Command::new(&cc)
+                    .current_dir(stage_dir)
+                    .args(["-O2", "-I.", "lexer.o"])
+                    .arg(&driver_c)
+                    .args(["-o"])
+                    .arg(&bin),
+                &format!("{cc} link {name}"),
+            )?;
+            Ok(bin)
+        };
+
+        compile_obj(&s2b_dir, &format!("{cc} compile Stage 2b lexer.o"))?;
+        let s2b_bin = link_bin(&s2b_dir, "stage2b")?;
+
+        run_cmd(
+            Command::new(&s2b_bin)
+                .arg("--bootstrap-emit")
+                .arg(&lexer_sn)
+                .arg(s2b_dir.join("lexer.c"))
+                .arg(s2b_dir.join("lexer.h"))
+                .arg(s2c_dir.join("lexer.c"))
+                .arg(s2c_dir.join("lexer.h")),
+            "Stage 2b bootstrap-emit Stage 2c",
+        )?;
+        compile_obj(&s2c_dir, &format!("{cc} compile Stage 2c lexer.o"))?;
+        let s2c_bin = link_bin(&s2c_dir, "stage2c")?;
+
+        let mut c_sha = String::new();
+        let mut obj_sha = String::new();
+        for name in ["lexer.c", "lexer.h", "lexer.o"] {
+            let b_sha = sha256_file(&s2b_dir.join(name))
+                .map_err(|e| format!("Failed hashing Stage 2b {name}: {e}"))?;
+            let c_file_sha = sha256_file(&s2c_dir.join(name))
+                .map_err(|e| format!("Failed hashing Stage 2c {name}: {e}"))?;
+            if b_sha != c_file_sha {
+                return Err(format!(
+                    "G8 fixed-point mismatch on {name}: Stage2b={b_sha} Stage2c={c_file_sha}"
+                ));
+            }
+            if name == "lexer.c" {
+                c_sha = b_sha;
+            } else if name == "lexer.o" {
+                obj_sha = b_sha;
+            }
+        }
+
+        let corpus = [
+            "crates/srx-sn/probes/blood/main.sn",
+            "crates/srx-sn/probes/sbc/main.sn",
+            "crates/srx-sn/probes/rp2350/main.sn",
+            "crates/srx-sn/wave1/lint/rules.sn",
+            "crates/srx-sn/wave1/proto/proto.sn",
+            "crates/srx-sn/wave2/sbc/sbc.sn",
+            "crates/srx-sn/wave3/runtime/runtime.sn",
+            "crates/srx-sn/wave4/stage2/lexer.sn",
+        ];
+        for rel in corpus {
+            let full = repo_root.join(rel);
+            let out_b = Command::new(&s2b_bin)
+                .arg("--lex")
+                .arg(&full)
+                .output()
+                .map_err(|e| format!("Stage 2b --lex {rel}: {e}"))?;
+            let out_c = Command::new(&s2c_bin)
+                .arg("--lex")
+                .arg(&full)
+                .output()
+                .map_err(|e| format!("Stage 2c --lex {rel}: {e}"))?;
+            if !out_b.status.success() || !out_c.status.success() {
+                return Err(format!("Stage 2 --lex failed on {rel}."));
+            }
+            if out_b.stdout != out_c.stdout {
+                return Err(format!(
+                    "G8 Stage 2b vs Stage 2c lex manifest mismatch on {rel}."
+                ));
+            }
+        }
+
+        println!(
+            "OK: Wave 4 G8 Stage 2 bootstrap fixed-point verified (files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            corpus.len()
         );
         Ok(())
     })();

@@ -449,6 +449,12 @@ struct Tok {
     span: Span,
 }
 
+/// Lexes `src` and returns the total token count (including trailing `Eof`) for Stage 2 parity (`G8`).
+pub fn lex_token_count(file: &str, src: &str) -> Result<usize, Vec<Diagnostic>> {
+    let toks = lex(file, src)?;
+    Ok(toks.len())
+}
+
 fn lex(file: &str, src: &str) -> Result<Vec<Tok>, Vec<Diagnostic>> {
     let bytes = src.as_bytes();
     let mut i = 0usize;

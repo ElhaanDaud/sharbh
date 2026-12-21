@@ -1298,3 +1298,227 @@ pub fn ok_add(a: U64, b: U64) -> U64 ! {} {
     }
     Ok(())
 }
+
+#[test]
+fn wave4_stage2_bootstrap_fixed_point_and_lex_parity() -> Result<(), String> {
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let lexer_sn = manifest_dir.join("wave4/stage2/lexer.sn");
+    let tracked_h_path = manifest_dir.join("wave4/stage2/abi/lexer.h");
+    let driver_c = manifest_dir.join("wave4/stage2/stage2_driver.c");
+
+    let src = fs::read_to_string(&lexer_sn)
+        .map_err(|e| format!("failed reading wave4/stage2/lexer.sn: {e}"))?;
+    let ast = parse_module("lexer.sn", &src).map_err(|e| format!("parse failed: {e:?}"))?;
+    let once = format_module(&ast);
+    assert_eq!(once, src, "wave4/stage2/lexer.sn is not canonically formatted");
+    let ast2 = parse_module("lexer.sn", &once).map_err(|e| format!("reparse failed: {e:?}"))?;
+    assert_eq!(once, format_module(&ast2), "formatter not idempotent");
+
+    let module = check_source("lexer.sn", &src).map_err(|e| format!("check failed: {e:?}"))?;
+    let artifacts = emit_c11(&module, "lexer").map_err(|e| format!("emit_c11 failed: {e:?}"))?;
+    assert!(!artifacts.c_source.contains("setjmp"));
+    assert!(!artifacts.c_source.contains("longjmp"));
+    assert!(artifacts.header_source.contains("#define SRX_ABI_VERSION 1u"));
+
+    let tracked_h = fs::read_to_string(&tracked_h_path)
+        .map_err(|e| format!("failed reading tracked lexer.h: {e}"))?;
+    assert_eq!(
+        artifacts.header_source, tracked_h,
+        "tracked wave4/stage2/abi/lexer.h drifted from emit_c11 output"
+    );
+
+    let dir = temp_dir("wave4-stage2");
+    let s2a_dir = dir.join("stage2a");
+    let s2a_abi = s2a_dir.join("abi");
+    let s2b_dir = dir.join("stage2b");
+    let s2c_dir = dir.join("stage2c");
+    fs::create_dir_all(&s2b_dir).map_err(|e| format!("mkdir stage2b: {e}"))?;
+    fs::create_dir_all(&s2c_dir).map_err(|e| format!("mkdir stage2c: {e}"))?;
+    write_artifacts(&artifacts, &s2a_dir, &s2a_abi, "lexer")?;
+
+    let cc = host_cc();
+    let s2a_bin = s2a_dir.join("stage2a");
+    let c2a = Command::new(cc)
+        .args([
+            "-O2",
+            "-std=c11",
+            "-pedantic-errors",
+            "-Wall",
+            "-Wextra",
+            "-Werror",
+            "-ffp-contract=off",
+            "-fsanitize=undefined",
+            "-I",
+        ])
+        .arg(&s2a_abi)
+        .arg(s2a_dir.join("lexer.c"))
+        .arg(&driver_c)
+        .arg("-o")
+        .arg(&s2a_bin)
+        .output()
+        .map_err(|e| format!("failed spawning {cc}: {e}"))?;
+    if !c2a.status.success() {
+        let stderr = String::from_utf8_lossy(&c2a.stderr);
+        let _ = fs::remove_dir_all(&dir);
+        return Err(format!("{cc} failed compiling stage2a:\n{stderr}"));
+    }
+
+    let st = Command::new(&s2a_bin)
+        .arg("--self-test")
+        .output()
+        .map_err(|e| format!("failed running stage2a --self-test: {e}"))?;
+    assert!(
+        st.status.success(),
+        "stage2a --self-test failed: {}",
+        String::from_utf8_lossy(&st.stderr)
+    );
+
+    let corpus = [
+        "probes/blood/main.sn",
+        "probes/sbc/main.sn",
+        "probes/rp2350/main.sn",
+        "wave1/lint/rules.sn",
+        "wave1/proto/proto.sn",
+        "wave2/sbc/sbc.sn",
+        "wave3/runtime/runtime.sn",
+        "wave4/stage2/lexer.sn",
+    ];
+    for rel in corpus {
+        let full = manifest_dir.join(rel);
+        let text = fs::read_to_string(&full).map_err(|e| format!("read {rel}: {e}"))?;
+        let rust_count = srx_sn::frontend::lex_token_count(rel, &text)
+            .map_err(|e| format!("rust lex {rel}: {e:?}"))?;
+        let out = Command::new(&s2a_bin)
+            .arg("--lex")
+            .arg(&full)
+            .output()
+            .map_err(|e| format!("stage2a --lex {rel}: {e}"))?;
+        assert!(
+            out.status.success(),
+            "stage2a --lex {rel} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let s2_count = stdout
+            .lines()
+            .find_map(|l| l.strip_prefix("token_count: "))
+            .and_then(|v| v.trim().parse::<usize>().ok())
+            .ok_or_else(|| format!("missing token_count for {rel}: {stdout}"))?;
+        assert_eq!(s2_count, rust_count, "token_count mismatch on {rel}");
+    }
+
+    // Bootstrap Stage 2a -> 2b -> 2c and assert bit-identical C, H, and object outputs.
+    let emit_b = Command::new(&s2a_bin)
+        .arg("--bootstrap-emit")
+        .arg(&lexer_sn)
+        .arg(s2a_dir.join("lexer.c"))
+        .arg(s2a_abi.join("lexer.h"))
+        .arg(s2b_dir.join("lexer.c"))
+        .arg(s2b_dir.join("lexer.h"))
+        .output()
+        .map_err(|e| format!("stage2a bootstrap-emit: {e}"))?;
+    assert!(emit_b.status.success(), "stage2a bootstrap-emit failed");
+
+    let compile_obj = |stage_dir: &PathBuf| -> Result<(), String> {
+        let out = Command::new(cc)
+            .current_dir(stage_dir)
+            .args([
+                "-O2",
+                "-std=c11",
+                "-pedantic-errors",
+                "-Wall",
+                "-Wextra",
+                "-Werror",
+                "-ffp-contract=off",
+                "-c",
+                "lexer.c",
+                "-I.",
+                "-o",
+                "lexer.o",
+            ])
+            .output()
+            .map_err(|e| format!("compile obj in {}: {e}", stage_dir.display()))?;
+        if !out.status.success() {
+            return Err(format!(
+                "compile obj failed in {}: {}",
+                stage_dir.display(),
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        Ok(())
+    };
+    let link_stage = |stage_dir: &PathBuf, name: &str| -> Result<PathBuf, String> {
+        let bin = stage_dir.join(name);
+        let out = Command::new(cc)
+            .current_dir(stage_dir)
+            .args(["-O2", "-I.", "lexer.o"])
+            .arg(&driver_c)
+            .arg("-o")
+            .arg(&bin)
+            .output()
+            .map_err(|e| format!("link {name}: {e}"))?;
+        if !out.status.success() {
+            return Err(format!(
+                "link {name} failed: {}",
+                String::from_utf8_lossy(&out.stderr)
+            ));
+        }
+        Ok(bin)
+    };
+
+    compile_obj(&s2b_dir)?;
+    let s2b_bin = link_stage(&s2b_dir, "stage2b")?;
+
+    let emit_c = Command::new(&s2b_bin)
+        .arg("--bootstrap-emit")
+        .arg(&lexer_sn)
+        .arg(s2b_dir.join("lexer.c"))
+        .arg(s2b_dir.join("lexer.h"))
+        .arg(s2c_dir.join("lexer.c"))
+        .arg(s2c_dir.join("lexer.h"))
+        .output()
+        .map_err(|e| format!("stage2b bootstrap-emit: {e}"))?;
+    assert!(emit_c.status.success(), "stage2b bootstrap-emit failed");
+
+    compile_obj(&s2c_dir)?;
+    let s2c_bin = link_stage(&s2c_dir, "stage2c")?;
+
+    for name in ["lexer.c", "lexer.h", "lexer.o"] {
+        let b_bytes = fs::read(s2b_dir.join(name)).map_err(|e| format!("read 2b/{name}: {e}"))?;
+        let c_bytes = fs::read(s2c_dir.join(name)).map_err(|e| format!("read 2c/{name}: {e}"))?;
+        assert_eq!(
+            srx_sn::sha256::sha256_hex(&b_bytes),
+            srx_sn::sha256::sha256_hex(&c_bytes),
+            "G8 fixed-point mismatch on {name}"
+        );
+    }
+
+    let lex_b = Command::new(&s2b_bin)
+        .arg("--lex")
+        .arg(&lexer_sn)
+        .output()
+        .map_err(|e| format!("stage2b --lex: {e}"))?;
+    let lex_c = Command::new(&s2c_bin)
+        .arg("--lex")
+        .arg(&lexer_sn)
+        .output()
+        .map_err(|e| format!("stage2c --lex: {e}"))?;
+    assert!(lex_b.status.success() && lex_c.status.success());
+    assert_eq!(lex_b.stdout, lex_c.stdout);
+
+    let bad_path = dir.join("forbidden.sn");
+    fs::write(&bad_path, "pub fn bad() -> U64 ! {} { async }\n")
+        .map_err(|e| format!("write bad.sn: {e}"))?;
+    let bad_out = Command::new(&s2b_bin)
+        .arg("--lex")
+        .arg(&bad_path)
+        .output()
+        .map_err(|e| format!("stage2b bad.sn: {e}"))?;
+    assert!(
+        !bad_out.status.success(),
+        "stage2b accepted forbidden keyword 'async'"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+    Ok(())
+}
