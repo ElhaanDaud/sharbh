@@ -208,6 +208,8 @@
 | LobeHub | [lobehub](./lobehub/README.md) | Custom source-available, **LobeHub Community License** *(all rights reserved)* | **Disqualified** |
 | AutoGPT | [autogpt](./autogpt/README.md) | Split: **`autogpt_platform/` Polyform Shield License** + outside `MIT` | **Disqualified** |
 | Langflow | [langflow](./langflow/README.md) | Open-source, **MIT** | **Supersede** |
+| Khoj | [khoj](./khoj/README.md) | Open-source copyleft, **`AGPL-3.0`** *(maintenance mode)* | **Disqualified** |
+| Activepieces | [activepieces](./activepieces/README.md) | Split: **`MIT Expat`** + `packages/ee/` proprietary Enterprise | **Disqualified** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -332,6 +334,7 @@
 | Centaur | [centaur](./centaur/README.md) | Open-source, **Apache-2.0 OR MIT** | **Supersede** |
 | Lima | [lima](./lima/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Colima | [colima](./colima/README.md) | Open-source, **MIT** | **Interop** |
+| Podman | [podman](./podman/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
 
@@ -498,6 +501,7 @@
 | RAGFlow | [ragflow](./ragflow/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Docling | [docling](./docling/README.md) | Open-source, **MIT** | **Supersede** |
 | LM Evaluation Harness | [lm-eval-harness](./lm-eval-harness/README.md) | Open-source, **MIT** | **Interop** |
+| Marker | [marker](./marker/README.md) | Split: **Apache-2.0** code / modified **`OpenRAIL-M`** weights | **Supersede** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -568,6 +572,8 @@
 | Drizzle | [drizzle](./drizzle/README.md) | Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)* | **Interop** |
 | Vanna | [vanna](./vanna/README.md) | **MIT** *(archived read-only Mar 29, 2026)* | **Disqualified** |
 | Qdrant | [qdrant](./qdrant/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Chroma | [chroma](./chroma/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| LanceDB | [lancedb](./lancedb/README.md) | Open-source, **Apache-2.0** *(embedded OSS)* | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -623,6 +629,7 @@
 | bacon | [bacon](./bacon/README.md) | **AGPL-3.0** | **Disqualified** |
 | CI Agent Actions Cluster (15 repos) | [ci-agent-runners](./ci-agent-runners/README.md) | Mixed open-source *(grouped cluster)* | **Interop** |
 | GitHub Agentic Workflows | [gh-aw](./gh-aw/README.md) | Open-source, **MIT** | **Interop** |
+| mise | [mise](./mise/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -640,6 +647,7 @@
 | LiveKit Agents | [livekit-agents](./livekit-agents/README.md) | Core **Apache-2.0**; **turn-detection weights restricted** (LiveKit Model License: LiveKit Agents framework only) | **Interop** |
 | Piper TTS | [piper-tts](./piper-tts/README.md) | **`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived) | **Disqualified** |
 | Moshi (Kyutai) | [moshi](./moshi/README.md) | Open-source, **Apache-2.0** *(dual MIT; external HF weights)* | **Foundation** |
+| faster-whisper | [faster-whisper](./faster-whisper/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 14. Formal Verification, Proof Assistants & Static Analysis (Domain F)
 

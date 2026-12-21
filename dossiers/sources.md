@@ -135,6 +135,12 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `logspace-ai/langflow` | [langflow](./langflow/README.md) | Transferred to `langflow-ai/langflow` (verified 2026-12-21) |
 | `hiyouga/LLaMA-Factory` | [llama-factory](./llama-factory/README.md) | Renamed to `hiyouga/LlamaFactory` (verified 2026-12-21) |
 | `DS4SD/docling` | [docling](./docling/README.md) | Transferred to `docling-project/docling` (verified 2026-12-21) |
+| `containers/podman` | [podman](./podman/README.md) | Transferred to `podman-container-tools/podman` (verified 2026-12-21) |
+| `containers/libpod` | [podman](./podman/README.md) | Renamed and transferred to `podman-container-tools/podman` (verified 2026-12-21) |
+| `jdx/rtx` | [mise](./mise/README.md) | Renamed to `jdx/mise` (verified 2026-12-21) |
+| `jdxcode/rtx` | [mise](./mise/README.md) | Transferred and renamed to `jdx/mise` (verified 2026-12-21) |
+| `VikParuchuri/marker` | [marker](./marker/README.md) | Transferred to `datalab-to/marker` (verified 2026-12-21) |
+| `debanjum/khoj` | [khoj](./khoj/README.md) | Transferred to `khoj-ai/khoj` (verified 2026-12-21) |
 
 ---
 

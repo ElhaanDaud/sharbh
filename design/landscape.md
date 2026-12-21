@@ -154,6 +154,8 @@
 | **LobeHub** (`lobehub`) | Custom source-available, **LobeHub Community License** *(all rights reserved)* | TypeScript / Bun / Docker | Proactive team-chat super-agents, Marketplace, Skills, `MCP`, and LobeBase routing (`86,811` stars). | **Disqualified** | Exclude custom license strictly; deliver sandboxed team agents under `MIT` in `srxd` (see [lobehub](../dossiers/lobehub/README.md)). |
 | **AutoGPT** (`autogpt`) | Split: **`autogpt_platform/` Polyform Shield License** + outside `MIT` | Python + Docker | AI Experts coordinator/specialist platform (`Otto`, `local_executor`, `autogpt-platform-beta-v0.12.6`, `188,668` stars). | **Disqualified** | Exclude **Polyform Shield License** strictly; build clean-room `MIT` DAG orchestration in `srx-orch` (see [autogpt](../dossiers/autogpt/README.md)). |
 | **Langflow** (`langflow`) | Open-source, **MIT** | Python `3.11–3.14` + React Flow + Desktop | Visual agent/flow builder with Langflow Desktop, playground, MCP server export, and auth-by-default (`157,412` stars). | **Supersede** | Replace Python/desktop canvas with Git-native declarative DAGs and pure-Rust `srx-mcp` (see [langflow](../dossiers/langflow/README.md)). |
+| **Khoj** (`khoj`) | Open-source copyleft, **`AGPL-3.0`** *(maintenance mode)* | Python + PostgreSQL + Docker | Personal AI second brain with Obsidian/Emacs clients, MCP tools, and redirect to `khoj-ai/pipali` (`38,514` stars). | **Disqualified** | Exclude `AGPL-3.0` maintenance-mode stack; build clean-room `MIT` local knowledge in `srx-memory` (see [khoj](../dossiers/khoj/README.md)). |
+| **Activepieces** (`activepieces`) | Split: **`MIT Expat`** + `packages/ee/` proprietary Enterprise | TypeScript / npm + Docker | Workflow builder exposing `280–400` npm pieces as MCP servers behind `MIT` README badge (`26,233` stars). | **Disqualified** | Exclude proprietary `packages/ee/` split strictly; build uniform `MIT` tool-to-MCP in `srx-mcp` (see [activepieces](../dossiers/activepieces/README.md)). |
 
 ---
 
@@ -284,6 +286,7 @@
 | **Centaur** (`centaur`) | Open-source, **Apache-2.0 OR MIT** | Rust | Multiplayer Rust agent runtime with Slack threads and K8s sandboxes (`1,498` stars). | **Supersede** | Local-first zero-Docker default plus optional `srx-cluster` and `srx-collab` (see [centaur](../dossiers/centaur/README.md)). |
 | **Lima** (`lima`) | Open-source, **Apache-2.0** | Go CLI + Apple `vz` / QEMU | Linux VMs with file sharing, port forwarding, `containerd`/`nerdctl`/`k8s` templates, and CycloneDX SBOMs (`22,695` stars). | **Interop** | Default to native Rust `srx-sandbox`; allow optional external `SandboxProvider` target for existing Lima VMs (see [lima](../dossiers/lima/README.md)). |
 | **Colima** (`colima`) | Open-source, **MIT** | Go CLI over `Lima` | Headless macOS/Linux runtime manager for Docker, `containerd`, `k8s`, and `Incus` with GPU containers (`32,123` stars). | **Interop** | Default to native Rust `srx-sandbox`; allow optional external `SandboxProvider` target for existing `colima` profiles (see [colima](../dossiers/colima/README.md)). |
+| **Podman** (`podman`) | Open-source, **Apache-2.0** | Go CLI (`libpod`) + `Netavark` + `CRIU` | Daemonless rootless OCI container/pod manager with PGP-signed quarterly releases and `THREAT_MODEL.md` (`33,554` stars). | **Interop** | Default to native Rust `srx-sandbox`; optional rootless `podman` `SandboxProvider` target (see [podman](../dossiers/podman/README.md)). |
 
 ---
 
@@ -458,6 +461,7 @@
 | **RAGFlow** (`ragflow`) | Open-source, **Apache-2.0** | Go + Docker + `Dockerfile_tei` | Agent-native context database and retrieval harness with `build_ee.sh` enterprise split (`95,764` stars). | **Supersede** | Embed pure-Rust `srx-index` and `srx-memory` locally with zero Docker stack or enterprise split (see [ragflow](../dossiers/ragflow/README.md)). |
 | **Docling** (`docling`) | Open-source, **MIT** | Python (LF AI & Data) | Multi-format document parser (PDF layout, tables, Office, iWork, audio, LaTeX) into `DoclingDocument` AST (`72,249` stars). | **Supersede** | Build memory-safe pure-Rust parsing in `srx-index` with sandboxed binary workers (see [docling](../dossiers/docling/README.md)). |
 | **LM Evaluation Harness** (`lm-eval-harness`) | Open-source, **MIT** | Python (`torch`-free base + plugins) | Reference few-shot LLM benchmark runner with YAML `--config`, `lm_eval.*` plugins, and `think_end_token` (`14,721` stars). | **Interop** | Optional out-of-process `srx-eval` call against `srx-llm`'s `local-completions` endpoint (see [lm-eval-harness](../dossiers/lm-eval-harness/README.md)). |
+| **Marker** (`marker`) | Split: **Apache-2.0** code / modified **`OpenRAIL-M`** weights | Python + `Indra` ONNX (~29 MB) | High-throughput PDF/Office conversion to Markdown/JSON with page coordinates (`41,308` stars, `MODEL_LICENSE`). | **Supersede** | Refuse `OpenRAIL-M` weight coupling; build `MIT`-clean Rust `srx-index` with span provenance (see [marker](../dossiers/marker/README.md)). |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -532,6 +536,8 @@
 | **Drizzle** | Core ORM **Apache-2.0** *(Drizzle Studio **Proprietary**)* | TS / Node.js | `drizzle-kit` TS-to-SQL deterministic migrations. | **Interop** | CLI interop only; closed Drizzle Studio disqualified. |
 | **Vanna** (`vanna-ai/vanna`) | **MIT** *(archived read-only Mar 29, 2026)* | Python | RAG Text-to-SQL (moved to commercial Vanna Cloud). | **Disqualified** | Archived/unmaintained repository. |
 | **Qdrant** (`qdrant`) | Open-source, **Apache-2.0** | Rust server (OpenAPI 3.0 + gRPC) | High-scale vector database with HNSW, payload filtering, quantization, sharding, and `qdrant/skills` (`36,128` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS/OpenAPI `Interop` to existing Qdrant clusters (see [qdrant](../dossiers/qdrant/README.md)). |
+| **Chroma** (`chroma`) | Open-source, **Apache-2.0** | Rust core + Python/JS/Go SDKs | 4-function developer AI search API with `where`/`$contains` filters and serverless Chroma Cloud (`29,927` stars). | **Interop** | Default to embedded SQLite in `srx-memory`; optional TLS `Interop` to existing Chroma instances (see [chroma](../dossiers/chroma/README.md)). |
+| **LanceDB** (`lancedb`) | Open-source, **Apache-2.0** *(embedded OSS)* | Rust (`Lance` format) + Py/JS/Java SDKs | Zero-daemon embedded multimodal lakehouse with vector/FTS/SQL search and `deny.toml` hygiene (`12,119` stars). | **Interop** | Keep core lightweight on SQLite; optional `Interop` adapter for multimodal `Lance` tables (see [lancedb](../dossiers/lancedb/README.md)). |
 
 ---
 
@@ -590,6 +596,7 @@
 | **Renovate** | **AGPL-3.0** | TypeScript | Automated dependency update bot. | **Disqualified** | AGPL-3.0 copyleft prevents core bundling. |
 | **`bacon`** (`Canop/bacon`) | **AGPL-3.0** | Rust TUI | Continuous `cargo check` watcher. | **Disqualified** | AGPL-3.0 copyleft; replaced by native `cargo check --message-format=json` watcher. |
 | **GitHub Agentic Workflows (`gh-aw`)** (`gh-aw`) | Open-source, **MIT** | Go compiler -> GitHub Actions YAML | Read-only-by-default Markdown workflows writing solely through sanitized `safe-outputs`. | **Interop** | Adopt read-only proposer + deterministic `SafeOutput` split for `local_automations` and `srx-bots` (see [gh-aw](../dossiers/gh-aw/README.md)). |
+| **mise** (`mise`) | Open-source, **MIT** | Pure-Rust CLI (`mise.toml`) | Polyglot dev tools, env vars, task runner, `.signpath` signing, and per-host mirror creds (`37,266` stars). | **Interop** | Keep Sharbh automation in `cargo xtask`; optional sandboxed `mise` resolver without auto-trust (see [mise](../dossiers/mise/README.md)). |
 | **CI Agent Actions Cluster (15 repos)** (`ci-agent-runners`) | Mixed open-source *(grouped cluster)* | GitHub Actions / AWS Lambda | Covers `claude-code-action`, `codex-action`, `run-gemini-cli`, and `remote-swe-agents`. | **Interop** | Optional external CI targets; Sharbh runs local/cluster `srx-verify` lanes (see [ci-agent-runners](../dossiers/ci-agent-runners/README.md)). |
 
 ---
@@ -610,6 +617,7 @@
 | **LiveKit Agents** | Core **Apache-2.0**; **turn-detection weights restricted** (LiveKit Model License: LiveKit Agents framework only) | Python/Node SDK + SFU | Full-duplex WebRTC voice pipeline with semantic turn detection. | **Interop** | Optional remote multi-device WebRTC voice session only; never run restricted turn-detection weights outside LiveKit Agents. |
 | **Piper TTS (`piper1-gpl`)** | **`GPL-3.0-or-later`** (`espeak-ng` GPL-3.0; individual voice models carry dataset-dependent licenses; legacy MIT `rhasspy/piper` archived) | C++/Python ONNX | CPU edge TTS. | **Disqualified** | GPL-3.0-or-later copyleft incompatible with core embedding (superseded by Apache-2.0 Kokoro + permissive G2P). |
 | **Moshi (Kyutai)** (`moshi`) | Open-source, **Apache-2.0** *(dual MIT; external HF weights)* | Rust (`rustymimi`) + MLX + PyTorch | Full-duplex `160-200 ms` dialogue model and `80 ms` / `1.1 kbps` Mimi streaming codec (`11,732` stars). | **Foundation** | Wrap permissive Rust `rustymimi` codec behind `srx-voice` trait with external weights and `Cedar` gates (see [moshi](../dossiers/moshi/README.md)). |
+| **faster-whisper** (`faster-whisper`) | Open-source, **MIT** | Python + `CTranslate2` + `PyAV` | Quantized `int8` Whisper STT (`4x` speedup, bundled FFmpeg wheel via `PyAV`, `27,681` stars). | **Supersede** | Build pure-Rust single-binary STT in `srx-voice` with zero Python/`PyAV` FFmpeg wheels (see [faster-whisper](../dossiers/faster-whisper/README.md)). |
 
 ---
 
