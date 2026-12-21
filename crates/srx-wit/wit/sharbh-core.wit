@@ -1,0 +1,36 @@
+package sharbh:core@1.0.0;
+
+interface blob-store {
+    get-blob: func(digest: list<u8>) -> result<list<u8>, string>;
+    put-blob: func(bytes: list<u8>) -> result<list<u8>, string>;
+}
+
+interface tool-host {
+    invoke-tool: func(tool-name: string, args-json: string) -> result<string, string>;
+}
+
+interface event-stream {
+    emit-event: func(topic: string, payload-json: string) -> result<_, string>;
+}
+
+interface codemode {
+    record step-outcome {
+        step-id: string,
+        output-json: string,
+    }
+
+    run-plan: func(plan-json: string) -> result<list<step-outcome>, string>;
+    resume-checkpoint: func(checkpoint: list<u8>, reply-json: string) -> result<list<step-outcome>, string>;
+}
+
+world plugin {
+    import blob-store;
+    import tool-host;
+    import event-stream;
+    export invoke: func(export-name: string, payload: list<u8>) -> result<list<u8>, string>;
+}
+
+world codemode-runner {
+    import tool-host;
+    export codemode;
+}

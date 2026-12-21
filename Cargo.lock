@@ -7583,6 +7583,7 @@ dependencies = [
  "srx-kernel",
  "srx-policy",
  "srx-proto",
+ "srx-wit",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -8122,6 +8123,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-wasm"
+version = "0.0.1"
+dependencies = [
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-policy",
+ "srx-proto",
+ "srx-wit",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "srx-web"
 version = "0.0.1"
 dependencies = [
@@ -8152,6 +8167,18 @@ dependencies = [
  "thiserror 2.0.21",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "srx-wit"
+version = "0.0.1"
+dependencies = [
+ "ed25519-dalek",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "srx-proto",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

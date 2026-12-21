@@ -1,0 +1,20 @@
+[package]
+name = "srx-wit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Typed WASI 0.3 WIT contracts, signed plugin manifests, capability sets, and Codemode schemas."
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+ed25519-dalek.workspace = true
+sha2 = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["std"] }
+serde_json.workspace = true
+thiserror = { workspace = true, features = ["std"] }

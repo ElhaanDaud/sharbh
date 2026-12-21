@@ -4,6 +4,7 @@
 //! Event-sourced pure-Rust agent loop, CAS checkpoints, hash-anchored edits, and taint lanes.
 
 pub mod cas;
+pub mod codemode;
 pub mod contract;
 pub mod edit;
 pub mod forges;
@@ -21,6 +22,7 @@ pub mod usage;
 pub use cas::{
     CheckpointLedger, DEFAULT_MAX_CAS_BYTES, FileTurnCheckpoint, MemoryCasStore, sha256_blob,
 };
+pub use codemode::AgentCodemodeClient;
 pub use contract::{ContractError, SrxContract, TOOL_ENVELOPE_DELIM, split_tool_envelope};
 pub use edit::{
     EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
