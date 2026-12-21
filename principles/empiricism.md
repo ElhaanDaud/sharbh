@@ -35,6 +35,7 @@ Architectural decisions, performance claims, and feature refusals rely on reprod
 | Cross-repo citation audit (`adr`, `specs`, `features`, `principles`) | Live | `cargo xtask research audit-citations` (`.githooks/pre-commit`, `docs.yml`) |
 | `DEFERRED.md` shrink-only open-row ratchet | Live | `cargo xtask docs deferred-check` (`docs.yml`) |
 | `V-TEST-26` `Bucket D` benchmark evaluators and hook probe | Live | `crates/srx-verify/tests/bench.rs`, `cargo xtask bench hooks`, and `.github/workflows/ci.yml` |
+| `460/460` 17-section strategic build-grade dossiers | Live | `cargo xtask design check --require-frameworks` |
 | External `ADEMark`, `ADE-bench`, and `adebench` `Interop` sweeps | Planned (`v1.0.0`) | Out-of-process CI harness ([specs/verify.md](../specs/verify.md)) |
 
 ## 4. Refused Anti-Patterns

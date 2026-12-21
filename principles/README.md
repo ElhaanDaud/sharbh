@@ -16,7 +16,7 @@ This directory is the single normative constitution of Sharbh. Each principle go
 | Directory or File | Normative Role | What Belongs There |
 | :--- | :--- | :--- |
 | `principles/` | Constitution | Durable invariants, conflict precedence, and verified literature backing. |
-| `adr/` | Technical choices | Library selections, trade-offs, fork paths, and exit triggers (`ADR-0001`–`0008`). |
+| `adr/` | Technical choices | Library selections, trade-offs, fork paths, and exit triggers (`ADR-0001`–`0011`). |
 | `specs/` | Crate contracts | Rust traits, wire frames, SQLite DDL, invariants, and test gates. |
 | `features/` | UX behavior | Subsystem flows, sensible defaults table, freeze ledger, and wishlist. |
 | `AGENTS.md` | Workflow rules | Clean-room rules, Git identity, worktrees, and doc sync commands. |
@@ -82,7 +82,7 @@ flowchart TD
 | **`P-05` vs. `P-08`** | Dual temporal planes: forward-compensating projection undo while accountability ledgers stay monotonic. | Transactional outbox and startup orphan GC. |
 | **`P-06` vs. `P-09`** | Contract-pinned `plan/` dispatch, mechanized `Refinery` gates, and `RollingCleanRate` wave throttle. | Upfront task-contract authoring overhead. |
 | **`P-09` vs. `P-10`** | Cold-context review mandatory only at merge/trust boundaries, sharing read-only `CAS` digests. | Bounded extra token spend at merge gates. |
-| **`P-11` vs. `P-01` and `P-06`** | Stable Rust host; verified external languages out-of-process behind `VerificationEnvelope` cache; guest-only `srx-lang` gate. | IPC/version tracking; transitive cache invalidation. |
+| **`P-11` vs. `P-01` and `P-06`** | Stable Rust host; verified external languages out-of-process behind `VerificationEnvelope` cache; excluded Track B `srx-sn` gate (`ADR-0009`). | IPC/version tracking; transitive cache invalidation. |
 | **`P-12` vs. `P-01` and `P-07`** | `unsafe`-free `srx-kit` `StranglerSeam`; four-step ladder (`gpui` -> fork -> IME spike -> ADR); native Web DOM + direct WebGPU. | Dual Desktop/Web adapters; vendored `scene.h` upkeep. |
 | **`P-13` vs. `P-02`, `P-04`, `P-07`** | Pure-compute workers; Two-Tier Residency on 16 GB; `llguidance` syntax-only post-decode `Cedar` gate; `Bucket D` eval-gated LoRA. | Slot-swap wake latency; more offline escalations. |
 | **`P-12` and `P-13` (UMA)** | `ResourceLeaseBroker` priority (`Interactive > Foreground > Batch`) plus `0 Hz` dormant UI pacing. | Background tuning pauses during active editing. |
