@@ -62,6 +62,44 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **License pivot (May 2025):** Jan relicensed its core repository from `GNU AGPL-3.0` to `Apache-2.0`; GitHub SPDX still reports `NOASSERTION` due to historical and multi-component headers.
+* **`Cortex` removal (`v0.6.6+`):** Releases dropped the legacy `Cortex` (`cortex.cpp` / `nitro`) intermediate daemon and moved to direct native `llama.cpp` execution.
+* **Localhost hardening (`v0.8.8`, pushed `2026-11-23`):** Release `v0.8.8` adds **Trusted Hosts** allowlist validation for the local API server, tighter file/path checks, and external-link sandboxing to the system browser.
+* **Engine auto-updates:** Recent builds download prebuilt `llama.cpp` binaries matched to CPU SIMD instructions and GPU backends (`Metal`, `CUDA`, `Vulkan`).
+* **Release-history note:** Detailed per-patch changelog diffs between `v0.6.6` and `v0.8.8` are unverified in local cache beyond the linked release page.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Setting / Knob | Scope | Effect | Sharbh Mapping (`srx-llm` / `srxd`) |
+| --- | --- | --- | --- |
+| `Trusted Hosts` | Local API server (`v0.8.8`) | Origin allowlist blocking unauthorized browser requests | Fail-closed loopback + cap token (`ADR-0011`) |
+| GPU offload layers | `llama.cpp` launch flag | Controls layers placed in VRAM | Lease Broker VRAM budget (`ADR-0011`) |
+| Context window length | `llama.cpp` launch flag | Sets active token buffer size | `srx-llm` profile manifest |
+| Flash attention | `llama.cpp` launch flag | Toggle attention kernel path | Hardware-fit capability probe |
+| KV-cache quantization | `llama.cpp` launch flag | Cuts KV-cache VRAM usage | Memory-tier auto-selection |
+| GGUF storage path | Desktop data dir | Stores downloaded quantized weights | Checksummed local CAS store |
+| Backend auto-updater | Engine manager | Fetches SIMD/GPU `llama.cpp` build | Pinned SHA-256 + air-gap mirror |
+| External link policy | Tauri shell (`v0.8.8`) | Routes links to system browser | Sandboxed URI opener |
+
+* **Precedence order:** `v0.8.8` `Trusted Hosts` enforcement guards the loopback OpenAI-compatible server before requests reach the direct `llama.cpp` subprocess.
+* **Legacy deprecation:** Retired `cortex.cpp` and `nitro` CLI flags no longer apply on `v0.6.6+`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install and hardware scan:** A developer launches the Tauri desktop shell, which detects CPU SIMD features and GPU backends (`Metal`, `CUDA`, `Vulkan`).
+2. **Engine and model fetch:** Jan downloads a matching prebuilt `llama.cpp` binary and fetches quantized `GGUF` weights with basic RAM/VRAM fit estimates.
+3. **Runtime tuning:** The user adjusts GPU layer offload, context length, flash attention, and KV-cache quantization through UI controls mapped to `llama.cpp` CLI flags.
+4. **Local API exposure:** External tools call the loopback OpenAI-compatible HTTP endpoint, guarded in `v0.8.8` by the `Trusted Hosts` origin allowlist.
+5. **Offline execution:** Inference runs locally without a Jan account or cloud relay, keeping prompts on the machine.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** `v0.8.8` holds `46,763` GitHub stars with active commits pushed `2026-11-23`.
@@ -80,18 +118,76 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Direct `llama.cpp` execution without `Cortex`, cross-platform Tauri shell, `v0.8.8` `Trusted Hosts` guard, offline privacy, and `46,763` GitHub stars.
+* **Weaknesses:** GitHub SPDX `NOASSERTION` watch-item, silent prebuilt binary auto-updates, and standalone consumer chat UI rather than an embeddable Rust crate.
+* **Opportunities:** Confirms direct native engine control beats extra local proxy daemons for Sharbh's `srx-llm` design (`ADR-0011`).
+* **Threats:** Prebuilt binary supply-chain compromise or DNS-rebinding regressions on loopback endpoints threaten local developer hosts.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Jan (`v0.8.8`) | Sharbh `srx-llm` Target |
+| --- | --- | --- |
+| Primary shell | Tauri + Rust + React webview | Headless Rust crate inside `srxd` |
+| Inference path | Direct `llama.cpp` subprocess | `mistral.rs` / `llama.cpp` behind trait |
+| License posture | `Apache-2.0` (SPDX `NOASSERTION`) | Clean-room `MIT` core |
+| Engine updates | Auto-downloaded prebuilt binary | Pinned SHA-256 + air-gap mirror |
+| VRAM coordination | Standalone chat model only | Resource Lease Broker (LLM/voice/embed) |
+| Local API guard | `Trusted Hosts` allowlist (`v0.8.8`) | Partitioned UDS + cap token + `Trusted Hosts` |
+
+* **Operational TCO:** Embedding `srx-llm` removes a duplicate desktop webview, React extension runtime, and separate model updater.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Offline engineer:** Wants private local `GGUF` chat without cloud accounts or complex CLI flag recall.
+* **Local-API integrator:** Wants an OpenAI-compatible localhost server protected from cross-origin browser requests.
+* **Platform security lead:** Wants reproducible, checksum-pinned inference engines with zero silent network downloads.
+* **Switching costs:** Low for model weights because standard `GGUF` files stay reusable; migrating from Jan's desktop GUI to Sharbh requires using `srx` UI surfaces instead of Jan's React plugins.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Jan (`v0.8.8`) | Mitigation in Sharbh (`srx-llm`) |
+| --- | --- | --- |
+| **Spoofing** | Cross-origin browser request hits localhost API | Enforce `Trusted Hosts` plus per-launch capability token |
+| **Tampering** | Unpinned auto-downloaded `llama.cpp` binary | Require pinned SHA-256 verification and offline mirrors |
+| **Repudiation** | Unlogged model download or local API access | Log model fetches and inference leases in `srx-audit.db` (`ADR-0006`) |
+| **Information Disclosure** | File/path traversal or webview link escape | Keep path checks plus kernel sandbox isolation |
+| **Denial of Service** | Unbounded VRAM load stalls voice/build workers | Resource Lease Broker TTL eviction across workers (`ADR-0011`) |
+| **Elevation of Privilege** | Compromised React plugin executes host commands | Drop external webview plugin runtime; isolate tools |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Auto-updater downloads bad binary | Broken inference or supply-chain hit | High | Hash mismatch or launch crash | Disable silent updates; require pinned SHA-256 |
+| Localhost DNS-rebinding attack | Remote site reads local API | High | Invalid `Host` / `Origin` header | `Trusted Hosts` allowlist plus cap token |
+| VRAM oversubscription | GPU OOM crashes session | Medium | Driver allocation failure | Hardware-fit probe plus Lease Broker eviction |
+| Ambiguous relicense file header | License contamination risk | High | SPDX `NOASSERTION` flag | Clean-room boundary; never copy upstream code |
+| Legacy `Cortex` flag usage | Startup config failure | Low | Unknown CLI argument | Keep versioned `srx-llm` config schema |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
 
 * Proves dropping intermediate wrappers (`Cortex`) for direct `llama.cpp` management simplifies local GGUF inference across Metal, CUDA, and Vulkan.
-* `v0.8.8` `Trusted Hosts` validation demonstrates practical localhost security hygiene for local inference servers.
+* `v0.8.8` `Trusted Hosts` validation shows practical localhost security hygiene for local inference servers.
 
 ### How Sharbh Outperforms or Uses It
 
-* **First-party pure-Rust `srx-llm` (`Supersede`):** Implements `models.dev` catalog lookup, checksummed resumable GGUF downloads, hardware-fit checks, and `llama.cpp` / `mistral.rs` lifecycle natively inside Sharbh's `MIT` core—zero Tauri webview or React shell.
+* **First-party pure-Rust `srx-llm` (`Supersede`):** Implements `models.dev` catalog lookup, checksummed resumable GGUF downloads, hardware-fit checks, and `llama.cpp` / `mistral.rs` lifecycle natively inside Sharbh's `MIT` core—zero Tauri webview or React shell ([ADR-0011](../../adr/0011-inference.md)).
 * **Unified Resource Lease Broker:** Coordinates GGUF VRAM allocation jointly with voice, embedding, and build workers using TTL eviction matrices plus `llguidance` tool grammars.
-* **Pinned offline-safe updates:** Never auto-downloads unverified engine binaries silently; enforces pinned SHA-256 hashes and air-gapped local mirrors.
+* **Pinned offline-safe updates:** Never auto-downloads unverified engine binaries silently; enforces pinned SHA-256 hashes and air-gapped local mirrors, with lease audit logs in `srx-audit.db` ([ADR-0006](../../adr/0006-transport.md)).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

@@ -64,6 +64,45 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Flagship release snapshot (`v0.27.0`, pushed `2026-12-20`):** `Yeachan-Heo/oh-my-codex` (`33,965` stars, `MIT`) ports `oh-my-claudecode` harness concepts onto the OpenAI Codex CLI without forking upstream.
+* **Hooks and worktree teams:** Wires `PreToolUse` and `PostToolUse` inside `.codex/hooks.json`, adds `omx tmux-hook`, and spawns `omx team N:executor "<task>"` inside `.omx/team/...` Git worktrees.
+* **Skill pipeline and live HUD:** Chains `$deep-interview`, `$ralplan`, `$ultragoal` or `$team`, `$code-review`, and `$ultraqa` with a live `tmux` HUD and `omx doctor` preflight.
+* **Lifecycle controls:** Ships `omx team status`, `omx team resume`, and `omx team shutdown` for long-running worker waves.
+* **Release-history note:** Detailed per-tag changelog diffs before `v0.27.0` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Command / Path / Env | Purpose | Requirement | Sharbh Mapping (`srx-kernel` / `srx-ui`) |
+| --- | --- | --- | --- |
+| `omx setup` | Scaffolds `AGENTS.md` + hooks | Codex CLI installed | Canonical `.agents/` + `flow agents render` |
+| `omx doctor` | Validates Codex, `tmux`, hooks | Local env | Native `srx` preflight checks |
+| `omx tmux-hook` | Event routing across `tmux` | Active `$TMUX` | In-daemon `srxd` event bus |
+| `omx team N:executor "<task>"` | Spawns parallel worktree team | Active `$TMUX` | CoW worktree fan-out (`ADR-0006`) |
+| `omx team status/resume/shutdown` | Manages worker wave lifecycle | `.omx/team/...` | `srx-kernel.db` single-lease control |
+| `.codex/hooks.json` | `PreToolUse` / `PostToolUse` | Codex CLI | Built-in `srx` policy hooks |
+| `.omx/` directory | Flat-file plans, logs, flags | Local disk | `srx-kernel.db` + `srx-audit.db` (`specs/kernel.md`) |
+| Live HUD | Active roles, phase, counters | `tmux` status bar | Native `srx-ui` / `ratatui` HUD |
+
+* **Mandatory env var:** `omx team` requires `$TMUX` to create isolated executor panes.
+* **Skill progression:** `$deep-interview` feeds `$ralplan`, which feeds `$ultragoal` or `$team`, followed by `$code-review` and `$ultraqa`.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Setup and preflight:** A developer runs `omx setup` to generate `AGENTS.md` and `.codex/hooks.json`, then runs `omx doctor` to confirm `tmux` and Codex wiring.
+2. **Alignment and planning:** Inside `$TMUX`, the user invokes `$deep-interview` and `$ralplan` to lock architecture and trade-offs into `.omx/`.
+3. **Parallel team launch:** `omx team N:executor "<task>"` creates per-worker Git worktrees inside `.omx/team/...` and opens `tmux` panes.
+4. **Live monitoring:** The HUD shows worker roles, active phases, progress counters, and runtime telemetry.
+5. **Wave management:** Operators inspect or control long runs with `omx team status`, `omx team resume`, and `omx team shutdown`.
+6. **Review and QA:** Teams finish with `$code-review` and `$ultraqa`, saving outputs in `.omx/` across restarts.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `v0.27.0` carries `33,965` GitHub stars with daily-active commits pushed `2026-12-20`.
@@ -82,6 +121,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Non-destructive Codex CLI layering, live HUD, staged `$deep-interview`/`$ralplan`/`$team` skills, `omx doctor`, and `33,965` stars (`MIT`).
+* **Weaknesses:** Single-vendor Codex lock-in, mandatory `$TMUX` runtime, flat-file `.omx/` concurrency races, and full Git checkout worktree cost.
+* **Opportunities:** Its HUD, preflight checks, and staged skills map cleanly into `srx-ui`, `ratatui`, and ACID SQLite state (`specs/kernel.md`).
+* **Threats:** Parallel writers mutating flat `.omx/` files risk corrupted state, stale assumptions, or memory poisoning across waves.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | OMX (`v0.27.0`) | Sharbh `srx-kernel` + `srx-ui` Target |
+| --- | --- | --- |
+| Primary runtime | Node.js + `tmux` + Codex CLI | Pure Rust `srxd` + `srx-ui` (`MIT`) |
+| State store | Flat files in `.omx/` | ACID `srx-kernel.db` + `srx-audit.db` |
+| Worktree cost | Standard full Git worktrees | APFS `clonefile` / `FICLONE` CoW |
+| Terminal requirement | Requires active `$TMUX` | Works on CLI, TUI, Desktop, IDE, Web |
+| Memory hygiene | Unfiltered notes in `.omx/` | `TrustRank` + secret scrubbing |
+| Vendor coupling | OpenAI Codex CLI flags/hooks | Multi-provider `srx-llm` (`ADR-0006`) |
+
+* **Operational TCO:** Dropping mandatory `tmux` and flat-file race debugging lowers maintenance across desktop, SSH, and parallel wave setups.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Codex CLI team lead:** Wants parallel worktree workers and a live HUD without maintaining a Codex fork.
+* **Workflow designer:** Wants structured `$deep-interview` to `$ralplan` to `$team` handoffs persisted locally.
+* **Reliability engineer:** Wants atomic single-lease claiming instead of unguarded `.omx/` writes.
+* **Switching costs:** Low; Sharbh imports existing `.omx/` Markdown plans one-way into `.srx/` while removing the `$TMUX` prerequisite.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in OMX (`v0.27.0`) | Mitigation in Sharbh (`srx-kernel`) |
+| --- | --- | --- |
+| **Spoofing** | Stale worker writes over active `.omx/` state | `UNIQUE WHERE released_at IS NULL` single lease |
+| **Tampering** | Concurrent flat-file race corrupts checkpoints | ACID SQLite + `idempotency_key` + `request_sha256` |
+| **Repudiation** | Missing tamper-proof audit trail in `.omx/` | Append-only `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | Secrets copied into persistent `.omx/` notes | Secret scrubbing before memory persistence |
+| **Denial of Service** | Heavy full Git checkouts exhaust disk/IO | APFS `clonefile` / Linux `FICLONE` CoW clones |
+| **Elevation of Privilege** | Poisoned worker note steers later waves | `TrustRank` tagging + `Cedar` policy gating |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Missing `$TMUX` session | `omx team` refuses to launch | Low | `omx doctor` check fails | Native `srx-pty` and `srx-ui` multiplexing |
+| `.omx/` concurrent write race | Lost checkpoint or corrupt log | High | Parse error on resume | Transactional SQLite WAL (`srx-kernel.db`) |
+| Memory poisoning across waves | Stale/injected instruction reused | High | `TrustRank` untrusted flag | `TrustRank` quarantine + secret scrubbing |
+| Full worktree IO bottleneck | Slow multi-worker startup | Medium | High clone wall-time | CoW `clonefile` / `FICLONE` worktrees |
+| Codex CLI hook schema drift | `.codex/hooks.json` stops firing | Medium | Preflight hook error | First-party `srx` hooks + multi-provider routing |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -90,8 +187,8 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Native pure-Rust HUD & `.srx/` kernel (`Supersede`):** Streams typed `AdeSpanEvent` and worker-lease updates straight from `srxd` and `srx-kernel.db` into `srx-ui` and `ratatui` under `MIT`—zero Node.js polling or mandatory `tmux`.
-* **Transactional ACID separation:** Splits mutable DAG state (`srx-kernel.db`) from append-only audit/breaker ledgers (`srx-audit.db`) with `idempotency_key` + `request_sha256` and `UNIQUE WHERE released_at IS NULL` single-lease claiming.
+* **Native pure-Rust HUD & `.srx/` kernel (`Supersede`):** Streams typed `AdeSpanEvent` and worker-lease updates straight from `srxd` and `srx-kernel.db` into `srx-ui` and `ratatui` under `MIT`—zero Node.js polling or mandatory `tmux` ([ADR-0001](../../adr/0001-ui.md), [ADR-0006](../../adr/0006-transport.md)).
+* **Transactional ACID separation:** Splits mutable DAG state (`srx-kernel.db`) from append-only audit/breaker ledgers (`srx-audit.db`) with `idempotency_key` + `request_sha256` and `UNIQUE WHERE released_at IS NULL` single-lease claiming ([specs/kernel.md](../../specs/kernel.md)).
 * **`TrustRank` + CoW worktrees + importer:** Tags persisted memory with `TrustRank`, accelerates parallel branches via APFS `clonefile` / Linux `FICLONE`, and imports existing `.omx/` plans one-way into `.srx/`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

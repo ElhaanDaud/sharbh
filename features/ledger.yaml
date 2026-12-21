@@ -10698,7 +10698,7 @@ items:
     title: "Clean Apache-2.0 Rust (~94%) SQLite blackboard separating *Backlog*, *Planning*, *Runni..."
     summary: "Clean Apache-2.0 Rust (~94%) SQLite blackboard separating *Backlog*, *Planning*, *Running*, *Review*, and *Done* with per-phase model handovers."
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L87
+    origin_ref: dossiers/agtx/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -10718,7 +10718,7 @@ items:
     title: Built-in agtx mcp-serve makes multi-agent board coordination scriptable from external C...
     summary: Built-in agtx mcp-serve makes multi-agent board coordination scriptable from external CLIs.
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L88
+    origin_ref: dossiers/agtx/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -36818,7 +36818,7 @@ items:
     title: Practical demonstration of shifting raw tool dumps out of LLM context into local SQLite...
     summary: Practical demonstration of shifting raw tool dumps out of LLM context into local SQLite FTS5 / BM25 search (ctx_search).
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L89
+    origin_ref: dossiers/context-mode/README.md#L187
     sharbh_owner: srx-index
     sharbh_spec: features/tokens.md
     status: pending-approval
@@ -36838,7 +36838,7 @@ items:
     title: "Thoughtful PreCompact and SessionStart hook integration that keeps active files, errors..."
     summary: "Thoughtful PreCompact and SessionStart hook integration that keeps active files, errors, and decisions visible across long sessions."
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L90
+    origin_ref: dossiers/context-mode/README.md#L188
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -44978,7 +44978,7 @@ items:
     title: "Simple, human-and-agent-readable single-file visual contract paralleling AGENTS.md."
     summary: "Simple, human-and-agent-readable single-file visual contract paralleling AGENTS.md."
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L83
+    origin_ref: dossiers/design-md/README.md#L177
     sharbh_owner: srx-lint
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -44998,7 +44998,7 @@ items:
     title: Zero vendor lock-in under permissive Apache-2.0 licensing.
     summary: Zero vendor lock-in under permissive Apache-2.0 licensing.
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L84
+    origin_ref: dossiers/design-md/README.md#L178
     sharbh_owner: srx-lint
     sharbh_spec: ""
     status: rejected
@@ -45009,6 +45009,26 @@ items:
     approved_at: 2026-12-20
     decision_note: "Upstream license summary note, not a product feature."
     fingerprint: 7255a0a71baf8624
+  - id: FEAT-DESIGN-MD-013
+    kind: feature
+    source_slug: design-md
+    source_name: DESIGN.md (google-labs-code/design.md)
+    verdict: Foundation
+    domain: Token Optimization
+    title: Structured token schema
+    summary: "Declares colors, typography, rounded, and spacing YAML keys inside DESIGN.md alongside README.md and AGENTS.md, parsed by srx-lint in VerifyLane 0 with TrustRank guards before s..."
+    origin: dossier
+    origin_ref: dossiers/design-md/README.md#L43
+    sharbh_owner: srx-lint
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d2d854f2183448bc
   - id: FEAT-DEVIN-001
     kind: feature
     source_slug: devin
@@ -68378,7 +68398,7 @@ items:
     title: Proves dropping intermediate wrappers (Cortex) for direct llama.cpp management simplifi...
     summary: "Proves dropping intermediate wrappers (Cortex) for direct llama.cpp management simplifies local GGUF inference across Metal, CUDA, and Vulkan."
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L87
+    origin_ref: dossiers/jan/README.md#L183
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -68409,6 +68429,26 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 1eb2a960f5170464
+  - id: FEAT-JAN-024
+    kind: feature
+    source_slug: jan
+    source_name: Jan
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: v0.8.8 Trusted Hosts validation shows practical localhost security hygiene for local in...
+    summary: v0.8.8 Trusted Hosts validation shows practical localhost security hygiene for local inference servers.
+    origin: dossier
+    origin_ref: dossiers/jan/README.md#L184
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1471003fc0a58c19
   - id: FEAT-JCODE-001
     kind: feature
     source_slug: jcode
@@ -74798,7 +74838,7 @@ items:
     title: "Proven cyclic graph execution, human-in-the-loop interrupt() pauses, and crash-safe ste..."
     summary: "Proven cyclic graph execution, human-in-the-loop interrupt() pauses, and crash-safe step checkpointing (DBOS) preventing wasted LLM retries."
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L83
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L179
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -91778,7 +91818,7 @@ items:
     title: "Clear four-stage operational vocabulary (plan, exec, verify, fix) that cuts variance co..."
     summary: "Clear four-stage operational vocabulary (plan, exec, verify, fix) that cuts variance compared with free-form single-agent coding loops."
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L88
+    origin_ref: dossiers/omc/README.md#L184
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -91798,7 +91838,7 @@ items:
     title: "Proven multi-provider worker delegation across architect, executor, QA, and security ro..."
     summary: "Proven multi-provider worker delegation across architect, executor, QA, and security roles with persistent .omc disk state."
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L89
+    origin_ref: dossiers/omc/README.md#L185
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -92958,7 +92998,7 @@ items:
     title: "Proved developers value a live HUD, staged $deep-interview -> $ralplan -> $team skills,..."
     summary: "Proved developers value a live HUD, staged $deep-interview -> $ralplan -> $team skills, omx doctor preflight checks, and durable repo-local state across restarts."
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L89
+    origin_ref: dossiers/omx/README.md#L186
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -97158,7 +97198,7 @@ items:
     title: Textbook Rust daemon invariants
     summary: "isolated reader/writer/actor threads, bounded offset replay, atomic resize checkpoints, 8 KiB / 1 ms coalescing, and clean controller/observer separation."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L91
+    origin_ref: dossiers/opencode-pty/README.md#L190
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -97178,7 +97218,7 @@ items:
     title: Safe pipe execution preventing symlink truncation attacks and orphaned descendant proce...
     summary: Safe pipe execution preventing symlink truncation attacks and orphaned descendant process groups across Unix and Windows.
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L92
+    origin_ref: dossiers/opencode-pty/README.md#L191
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -110338,7 +110378,7 @@ items:
     title: "Eliminates multi-turn JSON tool-calling overhead via compact, confined JavaScript scripts."
     summary: "Eliminates multi-turn JSON tool-calling overhead via compact, confined JavaScript scripts."
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L91
+    origin_ref: dossiers/psychoscript/README.md#L185
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -110358,7 +110398,7 @@ items:
     title: Supports pause/serialize/resume cleanly across approvals and process restarts.
     summary: Supports pause/serialize/resume cleanly across approvals and process restarts.
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L92
+    origin_ref: dossiers/psychoscript/README.md#L186
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -110378,7 +110418,7 @@ items:
     title: Permissive MIT license and zero ambient OS globals align with least-privilege execution.
     summary: Permissive MIT license and zero ambient OS globals align with least-privilege execution.
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L93
+    origin_ref: dossiers/psychoscript/README.md#L187
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -111278,7 +111318,7 @@ items:
     title: "Proves Git-backed signed CRDT Collaborative Objects (COBs) keep issues, patches, and re..."
     summary: "Proves Git-backed signed CRDT Collaborative Objects (COBs) keep issues, patches, and reviews durable, offline-first, and free of SaaS lock-in under permissive MIT OR Apache-2.0."
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L82
+    origin_ref: dossiers/radicle/README.md#L176
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -111298,7 +111338,7 @@ items:
     title: Anchors every comment and review to cryptographic Ed25519 keys instead of forge usernames.
     summary: Anchors every comment and review to cryptographic Ed25519 keys instead of forge usernames.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L83
+    origin_ref: dossiers/radicle/README.md#L177
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -115098,7 +115138,7 @@ items:
     title: Replaces paid Git LFS quotas and S3 egress bills with content-verified pure-Rust P2P sw...
     summary: Replaces paid Git LFS quotas and S3 egress bills with content-verified pure-Rust P2P swarming.
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L91
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L185
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -115118,7 +115158,7 @@ items:
     title: "Modern Rust 2024 librqbit (v9.1.0) provides clean library boundaries, selective file do..."
     summary: "Modern Rust 2024 librqbit (v9.1.0) provides clean library boundaries, selective file downloads, and rust-tls support."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L92
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L186
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -115138,7 +115178,7 @@ items:
     title: Eliminates C++ libtorrent FFI maintenance and cross-compilation pain.
     summary: Eliminates C++ libtorrent FFI maintenance and cross-compilation pain.
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L93
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L187
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -138858,7 +138898,7 @@ items:
     title: Proved local quantized Whisper transcription runs fast on Apple Silicon Metal and CPUs ...
     summary: Proved local quantized Whisper transcription runs fast on Apple Silicon Metal and CPUs with zero Python or cloud audio uploads.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L81
+    origin_ref: dossiers/whisper-rs/README.md#L175
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -138878,7 +138918,7 @@ items:
     title: Clean WhisperContext vs. WhisperState separation avoids duplicating weights across conc...
     summary: Clean WhisperContext vs. WhisperState separation avoids duplicating weights across concurrent streams.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L82
+    origin_ref: dossiers/whisper-rs/README.md#L176
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -147658,7 +147698,7 @@ items:
     title: Unseeded worktrees
     summary: Gitignored .env files and local dependencies do not appear automatically without custom setup scripts.
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L78
+    origin_ref: dossiers/agtx/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -147678,7 +147718,7 @@ items:
     title: Hard tmux dependency
     summary: "Reduces non-POSIX portability, causes nested prefix conflicts, and lacks structured OSC 7501/7577 status codes."
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L79
+    origin_ref: dossiers/agtx/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -147778,7 +147818,7 @@ items:
     title: Worktree build duplication
     summary: Fresh .agtx/worktrees/ directories duplicate target/ and node_modules/ unless backed by shared build caches or CoW clones.
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L76
+    origin_ref: dossiers/agtx/README.md#L106
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147798,7 +147838,7 @@ items:
     title: Cold cross-worktree LSP
     summary: "No unified language-server index spans worktrees, forcing cold re-indexing per task."
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L77
+    origin_ref: dossiers/agtx/README.md#L107
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147818,7 +147858,7 @@ items:
     title: GLIBC binary mismatches
     summary: Prebuilt Linux binaries hit version mismatches on older distros; flat boards also lack transactional single-lease fencing.
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L80
+    origin_ref: dossiers/agtx/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147838,7 +147878,7 @@ items:
     title: No hard runtime dependency on external tmux or GLIBC-sensitive prebuilt binaries.
     summary: No hard runtime dependency on external tmux or GLIBC-sensitive prebuilt binaries.
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L96
+    origin_ref: dossiers/agtx/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147858,7 +147898,7 @@ items:
     title: "No flat Kanban board lacking DAG edges, single-lease fencing, or Refinery verification ..."
     summary: "No flat Kanban board lacking DAG edges, single-lease fencing, or Refinery verification queues."
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L97
+    origin_ref: dossiers/agtx/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147878,7 +147918,7 @@ items:
     title: "No unsandboxed CLI workers bypassing srx-sandbox, host egress proxies, or HolisticCheck..."
     summary: "No unsandboxed CLI workers bypassing srx-sandbox, host egress proxies, or HolisticCheckpoint rollback."
     origin: dossier
-    origin_ref: dossiers/agtx/README.md#L98
+    origin_ref: dossiers/agtx/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -168398,7 +168438,7 @@ items:
     title: Non-OSI ELv2 license
     summary: "Violates Sharbh's MIT Cargo and bundle allowlist in AGENTS.md and prohibits commercial hosted deployments."
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L78
+    origin_ref: dossiers/context-mode/README.md#L118
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: approved
@@ -168538,7 +168578,7 @@ items:
     title: Unconfined subprocess risk
     summary: "Running arbitrary agent-authored Python, Node.js, or Bash via ctx_execute lacks Landlock, seccomp, or Seatbelt kernel isolation."
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L79
+    origin_ref: dossiers/context-mode/README.md#L119
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -168558,7 +168598,7 @@ items:
     title: Fragmented SQLite state
     summary: Maintaining ~/.context-mode/context.db duplicates full-text indexes outside srx-index.db and creates stale-cache drift.
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L80
+    origin_ref: dossiers/context-mode/README.md#L120
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: pending-approval
@@ -168578,7 +168618,7 @@ items:
     title: Extra Node.js MCP hop
     summary: Adds process startup overhead and permanent tool-schema prompt tokens across every agent session.
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L81
+    origin_ref: dossiers/context-mode/README.md#L121
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -168598,7 +168638,7 @@ items:
     title: URL fetch egress exposure
     summary: ctx_fetch_and_index pulls remote content directly from the MCP host unless gated by explicit egress allowlists and prompt-injection filtering.
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L82
+    origin_ref: dossiers/context-mode/README.md#L122
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -168618,7 +168658,7 @@ items:
     title: "No ELv2 source-available code, prompts, or schemas inside Sharbh core crates or bundles."
     summary: "No ELv2 source-available code, prompts, or schemas inside Sharbh core crates or bundles."
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L99
+    origin_ref: dossiers/context-mode/README.md#L197
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -168638,7 +168678,7 @@ items:
     title: No unconfined Node.js/Python subprocess runners executing arbitrary agent-generated scr...
     summary: No unconfined Node.js/Python subprocess runners executing arbitrary agent-generated scripts.
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L100
+    origin_ref: dossiers/context-mode/README.md#L198
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -168658,7 +168698,7 @@ items:
     title: No duplicate ~/.context-mode SQLite stores competing with srx-index.db.
     summary: No duplicate ~/.context-mode SQLite stores competing with srx-index.db.
     origin: dossier
-    origin_ref: dossiers/context-mode/README.md#L101
+    origin_ref: dossiers/context-mode/README.md#L199
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: pending-approval
@@ -174318,7 +174358,7 @@ items:
     title: Format-only scope
     summary: "Ships zero Rust parser, schema validator, linter, or codegen toolchain."
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L73
+    origin_ref: dossiers/design-md/README.md#L103
     sharbh_owner: srx-lint
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174338,7 +174378,7 @@ items:
     title: Manual sync burden
     summary: "Teams must keep DESIGN.md, Figma variables, and production stylesheets aligned via external tooling (design-extract, dembrandt, or Sharbh)."
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L74
+    origin_ref: dossiers/design-md/README.md#L104
     sharbh_owner: srx-lint
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174358,7 +174398,7 @@ items:
     title: Lightweight relative to DTCG
     summary: Simpler than full W3C Design Token Community Group JSON specs for multi-brand enterprise token aliasing.
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L75
+    origin_ref: dossiers/design-md/README.md#L105
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -174378,7 +174418,7 @@ items:
     title: Never accept unvalidated prose rules contradicting front-matter tokens.
     summary: Never accept unvalidated prose rules contradicting front-matter tokens.
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L94
+    origin_ref: dossiers/design-md/README.md#L188
     sharbh_owner: srx-lint
     sharbh_spec: specs/agent.md
     status: approved
@@ -174398,7 +174438,7 @@ items:
     title: Never treat third-party template Markdown as trusted system instructions.
     summary: Never treat third-party template Markdown as trusted system instructions.
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L95
+    origin_ref: dossiers/design-md/README.md#L189
     sharbh_owner: srx-lint
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -174418,7 +174458,7 @@ items:
     title: Never require proprietary cloud design tools to consume or emit project themes.
     summary: Never require proprietary cloud design tools to consume or emit project themes.
     origin: dossier
-    origin_ref: dossiers/design-md/README.md#L96
+    origin_ref: dossiers/design-md/README.md#L190
     sharbh_owner: srx-lint
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -191838,7 +191878,7 @@ items:
     title: Embedding a second Tauri/React desktop chat UI and extension runtime inside Sharbh.
     summary: Embedding a second Tauri/React desktop chat UI and extension runtime inside Sharbh.
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L98
+    origin_ref: dossiers/jan/README.md#L194
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: approved
@@ -191898,7 +191938,7 @@ items:
     title: SPDX NOASSERTION relicense watch-item
     summary: "Although publicly relicensed from AGPL-3.0 to Apache-2.0 in May 2025, GitHub reports NOASSERTION—requiring strict file-header verification before referencing any upstream code."
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L75
+    origin_ref: dossiers/jan/README.md#L113
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -191918,7 +191958,7 @@ items:
     title: Silent binary auto-updater risk
     summary: Automatically downloading prebuilt llama.cpp binaries breaks reproducible offline builds unless gated behind pinned SHA-256 checksums and air-gap overrides.
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L76
+    origin_ref: dossiers/jan/README.md#L114
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -191938,7 +191978,7 @@ items:
     title: Standalone consumer chat shell
     summary: "Ships a full Tauri webview, React UI, and plugin runtime rather than a modular headless Rust crate embeddable inside srxd."
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L77
+    origin_ref: dossiers/jan/README.md#L115
     sharbh_owner: srxd
     sharbh_spec: specs/compute.md
     status: approved
@@ -191958,7 +191998,7 @@ items:
     title: Local API origin risks (fixed in v0.8.8)
     summary: Pre-v0.8.8 builds highlighted cross-origin localhost exposure before Trusted Hosts validation and external-link sandboxing landed.
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L78
+    origin_ref: dossiers/jan/README.md#L116
     sharbh_owner: srx-llm
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191978,7 +192018,7 @@ items:
     title: No ADE lease broker or tool grammar
     summary: "Lacks Cedar authorization, Resource Lease Broker coordination across voice/embedding workers, and llguidance MCP schema compilation."
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L79
+    origin_ref: dossiers/jan/README.md#L117
     sharbh_owner: srx-llm
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191998,7 +192038,7 @@ items:
     title: Unverified silent binary auto-updaters incompatible with reproducible offline builds.
     summary: Unverified silent binary auto-updaters incompatible with reproducible offline builds.
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L99
+    origin_ref: dossiers/jan/README.md#L195
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -192018,7 +192058,7 @@ items:
     title: "Managing LLM VRAM independently from embedding, voice, and build workers."
     summary: "Managing LLM VRAM independently from embedding, voice, and build workers."
     origin: dossier
-    origin_ref: dossiers/jan/README.md#L100
+    origin_ref: dossiers/jan/README.md#L196
     sharbh_owner: srx-llm
     sharbh_spec: specs/compute.md
     status: approved
@@ -197198,7 +197238,7 @@ items:
     title: Zero official Rust SDK
     summary: Cannot embed natively inside pure-Rust srxd without spinning Python/Node IPC sidecars.
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L73
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L111
     sharbh_owner: srxd
     sharbh_spec: specs/agent.md
     status: approved
@@ -197218,7 +197258,7 @@ items:
     title: Heavy LangChain abstraction sprawl
     summary: Broad connector trees inflate upgrade churn and supply-chain surface.
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L74
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L112
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -197238,7 +197278,7 @@ items:
     title: No VCS/worktree binding
     summary: Checkpoints JSON state blobs rather than atomic CoW Git worktrees + ChangeId manifests.
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L75
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L113
     sharbh_owner: srx-kernel
     sharbh_spec: specs/collab.md
     status: approved
@@ -197258,7 +197298,7 @@ items:
     title: "Never require PostgreSQL, Python, or Node.js for durable local agent workflows."
     summary: "Never require PostgreSQL, Python, or Node.js for durable local agent workflows."
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L93
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L189
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -197278,7 +197318,7 @@ items:
     title: Never gate HA orchestration or tracing behind proprietary cloud platforms.
     summary: Never gate HA orchestration or tracing behind proprietary cloud platforms.
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L94
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L190
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -197298,7 +197338,7 @@ items:
     title: Never rewind append-only security ledgers or spend breakers during time-travel forks.
     summary: Never rewind append-only security ledgers or spend breakers during time-travel forks.
     origin: dossier
-    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L95
+    origin_ref: dossiers/langgraph-deepagents-dbos/README.md#L191
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -209638,7 +209678,7 @@ items:
     title: Vendor lock-in
     summary: "Hooks, flags, and prompt formats depend tightly on Claude Code's CLI contract rather than a model-agnostic daemon."
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L78
+    origin_ref: dossiers/omc/README.md#L116
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -209658,7 +209698,7 @@ items:
     title: Unbounded retry burn
     summary: "Without persistent SQLite circuit breakers, team-fix / team-verify loops can spin and exhaust API budgets on stuck defects."
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L79
+    origin_ref: dossiers/omc/README.md#L117
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: approved
@@ -209758,7 +209798,7 @@ items:
     title: Wrapper stack overhead
     summary: "Layers Node.js scripts and tmux panes over proprietary external CLIs (Claude Code), multiplying failure modes and startup cost."
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L77
+    origin_ref: dossiers/omc/README.md#L115
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -209778,7 +209818,7 @@ items:
     title: Prompt-level role separation
     summary: Shared mutable workspace files allow executor and verifier collusion unless isolated by OS mounts and fresh contexts.
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L80
+    origin_ref: dossiers/omc/README.md#L118
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -209798,7 +209838,7 @@ items:
     title: Unwanted network checks
     summary: SessionStart hooks querying the npm registry violate strict offline or air-gapped developer defaults.
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L81
+    origin_ref: dossiers/omc/README.md#L119
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -209818,7 +209858,7 @@ items:
     title: No Node.js orchestration wrapper stacked atop closed-source vendor CLIs as primary runt...
     summary: No Node.js orchestration wrapper stacked atop closed-source vendor CLIs as primary runtime.
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L98
+    origin_ref: dossiers/omc/README.md#L194
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -209838,7 +209878,7 @@ items:
     title: No unbounded verify/fix loops lacking persistent circuit breakers and probe caps.
     summary: No unbounded verify/fix loops lacking persistent circuit breakers and probe caps.
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L99
+    origin_ref: dossiers/omc/README.md#L195
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -209858,7 +209898,7 @@ items:
     title: No offline-breaking npm registry checks fired automatically on session start.
     summary: No offline-breaking npm registry checks fired automatically on session start.
     origin: dossier
-    origin_ref: dossiers/omc/README.md#L100
+    origin_ref: dossiers/omc/README.md#L196
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -210538,7 +210578,7 @@ items:
     title: Single-vendor CLI lock-in
     summary: "Deeply coupled to OpenAI Codex CLI flags, .codex/hooks.json, and tmux assumptions rather than a provider-agnostic ADE kernel."
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L77
+    origin_ref: dossiers/omx/README.md#L116
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210558,7 +210598,7 @@ items:
     title: Flat-file concurrency races
     summary: "Multiple workers mutating .omx/ files lack ACID SQLite transactions, idempotency keys, or append-only audit separation."
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L78
+    origin_ref: dossiers/omx/README.md#L117
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210578,7 +210618,7 @@ items:
     title: Memory-poisoning exposure
     summary: Persisting unfiltered worker notes directly into .omx/ risks carrying stale assumptions or prompt injections into later waves.
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L79
+    origin_ref: dossiers/omx/README.md#L118
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210598,7 +210638,7 @@ items:
     title: Mandatory tmux dependency
     summary: "omx team fails outside $TMUX, adding terminal-multiplexer friction on native desktop or SSH setups."
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L80
+    origin_ref: dossiers/omx/README.md#L119
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210618,7 +210658,7 @@ items:
     title: Full checkout cost
     summary: Uses standard Git worktrees instead of APFS clonefile / Linux FICLONE CoW cloning.
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L81
+    origin_ref: dossiers/omx/README.md#L120
     sharbh_owner: srx-kernel
     sharbh_spec: specs/collab.md
     status: approved
@@ -210638,7 +210678,7 @@ items:
     title: Coordinating parallel multi-agent writers over unguarded flat files in .omx/.
     summary: Coordinating parallel multi-agent writers over unguarded flat files in .omx/.
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L99
+    origin_ref: dossiers/omx/README.md#L196
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210658,7 +210698,7 @@ items:
     title: "Tying orchestration, HUDs, and lifecycle hooks to one vendor's CLI wrapper and mandator..."
     summary: "Tying orchestration, HUDs, and lifecycle hooks to one vendor's CLI wrapper and mandatory tmux."
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L100
+    origin_ref: dossiers/omx/README.md#L197
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -210678,7 +210718,7 @@ items:
     title: Writing unfiltered tool outputs into persistent memory without TrustRank tagging or sec...
     summary: Writing unfiltered tool outputs into persistent memory without TrustRank tagging or secret scrubbing.
     origin: dossier
-    origin_ref: dossiers/omx/README.md#L101
+    origin_ref: dossiers/omx/README.md#L198
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -213398,7 +213438,7 @@ items:
     title: Clean-room boundary
     summary: studies public MIT invariants independently with zero copied schemas or TypeScript host coupling.
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L103
+    origin_ref: dossiers/opencode-pty/README.md#L202
     sharbh_owner: srx-pty
     sharbh_spec: ""
     status: approved
@@ -213418,7 +213458,7 @@ items:
     title: Mandatory Zig and C++ toolchain
     summary: "Hard-linking libghostty-vt pulls Zig, simdutf, Highway, and Wuffs into every clean build, complicating cross-compilation and audits."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L80
+    origin_ref: dossiers/opencode-pty/README.md#L121
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -213438,7 +213478,7 @@ items:
     title: No N-1 protocol-skew negotiation
     summary: "Designed for OpenCode's tightly coupled host rather than independent srxd upgrades across live persistent PTYs."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L81
+    origin_ref: dossiers/opencode-pty/README.md#L122
     sharbh_owner: srxd
     sharbh_spec: ""
     status: pending-approval
@@ -213458,7 +213498,7 @@ items:
     title: Missing capability-token socket partitioning
     summary: Lacks per-launch cryptographic tokens layered over SO_PEERCRED/LOCAL_PEERCRED plus Cedar spawn/signal gates.
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L82
+    origin_ref: dossiers/opencode-pty/README.md#L123
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -213478,7 +213518,7 @@ items:
     title: No native agent telemetry markers
     summary: "Does not track OSC 7501 agent states, token-authenticated OSC 7577 resume hints, srx-oracle taint isolation, or HolisticCheckpoint WAL manifests."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L83
+    origin_ref: dossiers/opencode-pty/README.md#L124
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -213498,7 +213538,7 @@ items:
     title: Host-specific lifecycle
     summary: "Assumes OpenCode's TypeScript host rather than an ADE daemon with <15 MB base RSS and zero eviction of live PTYs."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L84
+    origin_ref: dossiers/opencode-pty/README.md#L125
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -213518,7 +213558,7 @@ items:
     title: No mandatory Zig toolchain or ghostty-vt C++ helpers on the default build path.
     summary: No mandatory Zig toolchain or ghostty-vt C++ helpers on the default build path.
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L101
+    origin_ref: dossiers/opencode-pty/README.md#L200
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -213538,7 +213578,7 @@ items:
     title: "No missing N-1 protocol-skew negotiation, capability-token socket partitioning, or Ceda..."
     summary: "No missing N-1 protocol-skew negotiation, capability-token socket partitioning, or Cedar-gated spawn/signal policies."
     origin: dossier
-    origin_ref: dossiers/opencode-pty/README.md#L102
+    origin_ref: dossiers/opencode-pty/README.md#L201
     sharbh_owner: srx-kernel
     sharbh_spec: ""
     status: pending-approval
@@ -223578,7 +223618,7 @@ items:
     title: Not a standalone security boundary
     summary: "Parser bugs, VM DoS, or memory exhaustion still require outer OS isolation (srx-sandbox disposable worker process) plus strict gas/heap caps."
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L81
+    origin_ref: dossiers/psychoscript/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -223598,7 +223638,7 @@ items:
     title: Subset JS limits
     summary: "Cannot run arbitrary npm packages, Node.js core APIs, or native C++ addons."
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L82
+    origin_ref: dossiers/psychoscript/README.md#L112
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -223618,7 +223658,7 @@ items:
     title: Pre-1.0 API churn
     summary: Active v0.20.x evolution demands pinning exact revisions and isolating bindings behind an internal Sharbh trait.
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L83
+    origin_ref: dossiers/psychoscript/README.md#L113
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -223638,7 +223678,7 @@ items:
     title: Idempotency burden on host tools
     summary: Resuming suspended scripts safely across crashes requires hosts to classify side-effecting tool calls accurately (plain vs idempotent vs durable).
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L84
+    origin_ref: dossiers/psychoscript/README.md#L114
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -223658,7 +223698,7 @@ items:
     title: No treating an in-process JS VM as equivalent to a Tier 1 microVM or Tier 2 Landlock/na...
     summary: No treating an in-process JS VM as equivalent to a Tier 1 microVM or Tier 2 Landlock/namespace sandbox.
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L102
+    origin_ref: dossiers/psychoscript/README.md#L196
     sharbh_owner: srx-kernel
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -223678,7 +223718,7 @@ items:
     title: "No ambient Node.js/npm access, env vars, or unfiltered filesystem handles inside PTC sc..."
     summary: "No ambient Node.js/npm access, env vars, or unfiltered filesystem handles inside PTC scripts."
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L103
+    origin_ref: dossiers/psychoscript/README.md#L197
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -223698,7 +223738,7 @@ items:
     title: No unbounded script execution lacking gas/step limits and heap caps.
     summary: No unbounded script execution lacking gas/step limits and heap caps.
     origin: dossier
-    origin_ref: dossiers/psychoscript/README.md#L104
+    origin_ref: dossiers/psychoscript/README.md#L198
     sharbh_owner: srx-kernel
     sharbh_spec: specs/agent.md
     status: approved
@@ -224298,7 +224338,7 @@ items:
     title: Not a GitHub Actions replacement
     summary: Lacks built-in distributed CI/CD runners or Refinery merge queues.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L72
+    origin_ref: dossiers/radicle/README.md#L102
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -224318,7 +224358,7 @@ items:
     title: Ref/object bloat on large repos
     summary: Unbounded COB histories require compaction/shallow-snapshot rules and reftable storage.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L73
+    origin_ref: dossiers/radicle/README.md#L103
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -224338,7 +224378,7 @@ items:
     title: Separate network stack
     summary: "radicle-node uses its own P2P gossip/seed layer rather than Sharbh's iroh (v1.7.0 PQ QUIC) + MLS stack."
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L74
+    origin_ref: dossiers/radicle/README.md#L104
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -224358,7 +224398,7 @@ items:
     title: Running a second overlapping P2P daemon (radicle-node) alongside srx-relay/iroh.
     summary: Running a second overlapping P2P daemon (radicle-node) alongside srx-relay/iroh.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L92
+    origin_ref: dossiers/radicle/README.md#L186
     sharbh_owner: srx-relay
     sharbh_spec: specs/collab.md
     status: approved
@@ -224378,7 +224418,7 @@ items:
     title: Unbounded refs/cobs/ proliferation without reftable or compaction caps.
     summary: Unbounded refs/cobs/ proliferation without reftable or compaction caps.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L93
+    origin_ref: dossiers/radicle/README.md#L187
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -224398,7 +224438,7 @@ items:
     title: Mandatory forge SaaS accounts for code-review comments and planning state.
     summary: Mandatory forge SaaS accounts for code-review comments and planning state.
     origin: dossier
-    origin_ref: dossiers/radicle/README.md#L94
+    origin_ref: dossiers/radicle/README.md#L188
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -226758,7 +226798,7 @@ items:
     title: Public DHT leak hazard
     summary: "Default BitTorrent configurations broadcast info-hashes to public DHT (BEP 5), risking metadata leaks for private team repositories if BEP 27 guards fail."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L80
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L110
     sharbh_owner: srx-collab
     sharbh_spec: ""
     status: approved
@@ -226858,7 +226898,7 @@ items:
     title: Corporate firewall NAT issues
     summary: Raw BitTorrent TCP/uTP ports are routinely blocked on enterprise networks unless routed over iroh QUIC relays or WireGuard meshes.
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L81
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L111
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226878,7 +226918,7 @@ items:
     title: mtorrent BEP 52 gap
     summary: "Older notes confused mtorrent's roadmap for shipped support; BEP 52 (BitTorrent v2) remains unimplemented in mtorrent, making it unsuitable for SHA-256 v2-only pointers."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L82
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L112
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226898,7 +226938,7 @@ items:
     title: SPDX metadata discrepancy
     summary: NOASSERTION on GitHub API requires explicit LICENSE review during automated compliance audits rather than blind allowlisting.
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L83
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L113
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226918,7 +226958,7 @@ items:
     title: Tauri/Web UI unnecessary inside ADE
     summary: "Sharbh consumes only the headless librqbit library crate, never the standalone desktop or Web UI."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L84
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L114
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226938,7 +226978,7 @@ items:
     title: No public DHT broadcast of private repository info-hashes or metadata.
     summary: No public DHT broadcast of private repository info-hashes or metadata.
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L101
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L195
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226958,7 +226998,7 @@ items:
     title: "No multi-gigabyte binary weights, videos, or datasets committed directly into Git history."
     summary: "No multi-gigabyte binary weights, videos, or datasets committed directly into Git history."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L102
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L196
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -226978,7 +227018,7 @@ items:
     title: "No unverified mtorrent BEP 52 assumptions inside Sharbh's pointer validator."
     summary: "No unverified mtorrent BEP 52 assumptions inside Sharbh's pointer validator."
     origin: dossier
-    origin_ref: dossiers/rqbit-mtorrent/README.md#L103
+    origin_ref: dossiers/rqbit-mtorrent/README.md#L197
     sharbh_owner: srx-collab
     sharbh_spec: specs/collab.md
     status: approved
@@ -246938,7 +246978,7 @@ items:
     title: Archived GitHub mirror
     summary: Pinning tazz4843/whisper-rs risks missing whisper.cpp fixes and Rust/LLVM updates unless tracking the Codeberg fork or migrating to active crates.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L71
+    origin_ref: dossiers/whisper-rs/README.md#L101
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -246958,7 +246998,7 @@ items:
     title: C/C++ build weight
     summary: Adds cmake + bindgen + ggml outside pure-Cargo cargo-deny inspection.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L72
+    origin_ref: dossiers/whisper-rs/README.md#L102
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -246978,7 +247018,7 @@ items:
     title: Non-streaming architecture
     summary: Native 30-second windowing trails streaming Zipformer / Parakeet / Moonshine models for snappy partial transcripts.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L73
+    origin_ref: dossiers/whisper-rs/README.md#L103
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -246998,7 +247038,7 @@ items:
     title: Hard dependency on an archived single-maintainer GitHub FFI mirror.
     summary: Hard dependency on an archived single-maintainer GitHub FFI mirror.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L91
+    origin_ref: dossiers/whisper-rs/README.md#L185
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -247018,7 +247058,7 @@ items:
     title: Linking cmake/bindgen/ggml directly into the core <50 MB srxd daemon.
     summary: Linking cmake/bindgen/ggml directly into the core <50 MB srxd daemon.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L92
+    origin_ref: dossiers/whisper-rs/README.md#L186
     sharbh_owner: srxd
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -247038,7 +247078,7 @@ items:
     title: Sending raw developer dictation audio to third-party cloud APIs by default.
     summary: Sending raw developer dictation audio to third-party cloud APIs by default.
     origin: dossier
-    origin_ref: dossiers/whisper-rs/README.md#L93
+    origin_ref: dossiers/whisper-rs/README.md#L187
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved

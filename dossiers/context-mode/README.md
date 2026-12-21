@@ -65,6 +65,46 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Rebrand and multi-client shift (`v2.2.22`, pushed `2026-12-20`):** Originally published as `claude-context-mode`, the project renamed to `context-mode` (`mksglu/context-mode`, `42,988` stars) to serve Claude Code, Cursor, Pi, and compatible MCP clients.
+* **Index and sandbox expansion:** Releases pair a polyglot subprocess runner (`ctx_execute`, `ctx_batch_execute`, `ctx_execute_file`) with SQLite `FTS5` + `BM25` search (`ctx_index`, `ctx_fetch_and_index`, `ctx_search`).
+* **Lifecycle continuity:** Plugin updates hook `PreToolUse`, `PostToolUse`, `PreCompact`, and `SessionStart` to persist active files, decisions, tasks, and errors across auto-compaction.
+* **Diagnostics suite:** Ships `ctx_stats`, `ctx_doctor`, and `ctx_upgrade` for savings reports, health checks, and version upgrades.
+* **License constraint:** Source uses non-OSI **Elastic License 2.0 (`ELv2`)** (GitHub SPDX reports `NOASSERTION`), blocking managed third-party hosting and Sharbh `MIT` bundling.
+* **Release-history note:** Per-tag changelog entries before `v2.2.22` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Tool / Hook / Path | Purpose | Runtime Prerequisite | Sharbh Mapping (`srx-index` / `srx-kernel`) |
+| --- | --- | --- | --- |
+| `ctx_execute` | Run script, return concise `stdout` | Node.js + target interpreter | `WASI 0.3` / `psychoscript` (`ADR-0007`) |
+| `ctx_batch_execute` | Parallel command/query batch | Node.js subprocesses | Bounded `srx-kernel` batch tool |
+| `ctx_execute_file` | Transform file outside prompt | Node.js + file access | Kernel-confined CAS transform |
+| `ctx_index` / `ctx_fetch_and_index` | Chunk docs/URLs into SQLite | Host network egress | Egress-gated `srx-index.db` (`ADR-0003`) |
+| `ctx_search` | `BM25` snippet retrieval | `~/.context-mode/context.db` | Hybrid `BM25` + vector `srx-index.db` |
+| `ctx_stats` / `ctx_doctor` / `ctx_upgrade` | Savings, health, updates | Plugin CLI | Native `srx` telemetry + diagnostics |
+| `PreToolUse` / `PostToolUse` | Intercept verbose tool payloads | Client hook config | Built-in `srx` context virtualization |
+| `PreCompact` / `SessionStart` | Persist state across compaction | Client hook config | `HolisticCheckpoint` in `srx-kernel.db` |
+
+* **Store location:** Writes `~/.context-mode/context.db` per user home rather than inside a unified ADE database.
+* **Interpreter chain:** `ctx_execute` invokes `python3`, `bash`, `go`, `rustc`, or Node.js installed on the host.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Install MCP server and hooks:** A developer registers `context-mode` as a Node.js MCP plugin and wires `PreToolUse`, `PostToolUse`, `PreCompact`, and `SessionStart`.
+2. **Offload heavy output:** Instead of dumping multi-kilobyte logs or files into chat, the agent runs `ctx_execute` or `ctx_execute_file` to emit concise `stdout`.
+3. **Index docs and URLs:** Large Markdown docs, DOM snapshots, or fetched pages enter `~/.context-mode/context.db` chunked by headings and code blocks.
+4. **Retrieve focused snippets:** The agent queries `ctx_search` (`FTS5` + `BM25`) to read only ranked excerpts (upstream claims `95–99%` payload reduction).
+5. **Survive compaction:** Before and after compaction, hooks reload active files, tasks, errors, and decisions.
+6. **Audit savings:** Developers run `ctx_stats` and `ctx_doctor` to inspect database health and reported token cuts.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `42,988` GitHub stars, release `v2.2.22`, pushed `2026-12-20`, SPDX `NOASSERTION` (`mksglu/context-mode`, `ELv2` license).
@@ -80,6 +120,64 @@ flowchart LR
 * **Fragmented SQLite state:** Maintaining `~/.context-mode/context.db` duplicates full-text indexes outside `srx-index.db` and creates stale-cache drift.
 * **Extra Node.js MCP hop:** Adds process startup overhead and permanent tool-schema prompt tokens across every agent session.
 * **URL fetch egress exposure:** `ctx_fetch_and_index` pulls remote content directly from the MCP host unless gated by explicit egress allowlists and prompt-injection filtering.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Strong pattern for virtualizing large payloads into SQLite `FTS5`/`BM25`, cross-client MCP hooks, and `42,988` GitHub stars (`v2.2.22`).
+* **Weaknesses:** Non-OSI `ELv2` license blocks Sharbh bundling and hosted offerings; adds a Node.js MCP hop, duplicate SQLite store, and unconfined subprocesses.
+* **Opportunities:** Clean-room adoption of tool-output virtualization and `PreCompact` continuity cuts prompt tokens inside `srx-index.db` (`ADR-0003`).
+* **Threats:** Unconfined `ctx_execute` scripts and ungated `ctx_fetch_and_index` URL fetches expand prompt-injection and host-compromise surface.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | Context Mode (`v2.2.22`) | Sharbh `srx-index` + `WASI` Target |
+| --- | --- | --- |
+| License | Source-available `ELv2` (non-OSI) | Clean-room `MIT` core |
+| Runtime | Node.js MCP + host interpreters | Native Rust inside `srxd` |
+| Storage | Separate `~/.context-mode/context.db` | Unified `srx-index.db` + `srx-kernel.db` |
+| Script sandbox | Unconfined subprocesses | `WASI 0.3` / `psychoscript` (`ADR-0007`) |
+| URL fetch gate | Direct MCP host fetch | `AgentPolicyGate` + egress proxy |
+| Schema overhead | Permanent MCP tool schemas | In-daemon virtualization, zero hop |
+
+* **Compliance TCO:** Building a clean-room `MIT` replacement avoids `ELv2` legal review friction and eliminates Node.js plugin drift.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Token-conscious engineer:** Wants verbose logs and docs out of prompt history without losing searchable facts.
+* **Multi-client MCP user:** Wants identical `ctx_search` behavior across Claude Code, Cursor, and Pi.
+* **Enterprise security lead:** Wants sandboxed script transforms and egress-checked doc fetches without `ELv2` terms.
+* **Switching costs:** Low; developers drop `~/.context-mode/context.db` caches and use native `srx-index` retrieval with no repo schema migration required.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in Context Mode (`v2.2.22`) | Mitigation in Sharbh (`srx-index` / `ADR-0007`) |
+| --- | --- | --- |
+| **Spoofing** | Spoofed external doc replaces indexed truth | Verify origin + tag fetched chunks with `TrustRank` |
+| **Tampering** | Prompt injection hidden inside fetched HTML/docs | Filter ingested content before `srx-index.db` write |
+| **Repudiation** | Unaudited `ctx_execute` shell/script actions | Record confined execution receipts in `srx-audit.db` |
+| **Information Disclosure** | Script reads host secrets or dumps env vars | Run inside `WASI 0.3` / `Tier 1–2` OS isolation |
+| **Denial of Service** | Unbounded index growth or runaway subprocess | Quota-cap CAS/index storage + CPU/wall timeouts |
+| **Elevation of Privilege** | Arbitrary Python/Node/Bash executes on host | Remove unconfined host runner; gate via `Cedar` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| `ELv2` code leaks into core | License violation for `MIT` repo | High | License scan in CI | Strict clean-room study; zero copied files |
+| Unconfined `ctx_execute` escape | Host file or secret modification | High | Sandbox policy violation | Require `WASI 0.3` / `psychoscript` confinement |
+| Stale `~/.context-mode` cache | Agent reads outdated docs | Medium | File hash / mtime mismatch | Content-addressed `srx-index.db` invalidation |
+| Missing host interpreter | Tool call fails mid-loop | Low | Subprocess exit ENOENT | Embedded `WASI` / `psychoscript` runtime |
+| Malicious fetched URL | Indirect prompt injection | High | Egress / taint filter alert | Host egress allowlist + `TrustRank` quarantine |
 
 ---
 

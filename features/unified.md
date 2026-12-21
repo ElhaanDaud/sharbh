@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 1304 | 3587 | 0 | 0 | 1875 | 158 | 6924 |
+| `feature` | 1306 | 3587 | 0 | 0 | 1875 | 158 | 6926 |
 | `pain-point` | 585 | 4821 | 0 | 0 | 1 | 39 | 5446 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **1889** | **8568** | **0** | **0** | **1961** | **233** | **12651** |
+| **Total** | **1891** | **8568** | **0** | **0** | **1961** | **233** | **12653** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-1889 items wait for maintainer approval before implementation.
+1891 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -229,6 +229,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-IMPECCABLE-015` | `feature` | [impeccable](../dossiers/impeccable/README.md) | npx wrapper friction | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-015` |
 | `FEAT-IMPECCABLE-016` | `feature` | [impeccable](../dossiers/impeccable/README.md) | Static-only blind spots | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-016` |
 | `FEAT-IMPECCABLE-017` | `feature` | [impeccable](../dossiers/impeccable/README.md) | Proves deterministic, zero-token Rust checks (60+ rules across HTML, CSS, JSX, TSX, Vue... | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-017` |
+| `FEAT-JAN-024` | `feature` | [jan](../dossiers/jan/README.md) | v0.8.8 Trusted Hosts validation shows practical localhost security hygiene for local in... | `dossier` | `cargo xtask track approve FEAT-JAN-024` |
 | `FEAT-LAPCE-FLOEM-008` | `feature` | [lapce-floem](../dossiers/lapce-floem/README.md) | Built-in modal editing | `dossier` | `cargo xtask track approve FEAT-LAPCE-FLOEM-008` |
 | `FEAT-LAPCE-FLOEM-009` | `feature` | [lapce-floem](../dossiers/lapce-floem/README.md) | Shows a permissive MIT Rust reactive UI toolkit (floem) using Taffy layout and wgpu. | `dossier` | `cargo xtask track approve FEAT-LAPCE-FLOEM-009` |
 | `FEAT-LAZYVIM-007` | `feature` | [lazyvim](../dossiers/lazyvim/README.md) | Event-driven lazy loading (lazy.nvim) | `dossier` | `cargo xtask track approve FEAT-LAZYVIM-007` |
@@ -1893,6 +1894,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-CURSOR-022` | `feature` | [cursor](../dossiers/cursor/README.md) | Model and marketplace configuration | `dossier` | `cargo xtask track approve FEAT-CURSOR-022` |
 | `FEAT-CURSOR-023` | `feature` | [cursor](../dossiers/cursor/README.md) | Safety and review tooling | `dossier` | `cargo xtask track approve FEAT-CURSOR-023` |
 | `FEAT-CURSOR-024` | `feature` | [cursor](../dossiers/cursor/README.md) | Runtime surfaces and limits | `dossier` | `cargo xtask track approve FEAT-CURSOR-024` |
+| `FEAT-DESIGN-MD-013` | `feature` | [design-md](../dossiers/design-md/README.md) | Structured token schema | `dossier` | `cargo xtask track approve FEAT-DESIGN-MD-013` |
 | `FEAT-ENDOR-LABS-009` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | Full-stack reachability | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-009` |
 | `FEAT-ENDOR-LABS-010` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | AURI local MCP server | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-010` |
 | `FEAT-ENDOR-LABS-011` | `feature` | [endor-labs](../dossiers/endor-labs/README.md) | Agent Governance inventory | `dossier` | `cargo xtask track approve FEAT-ENDOR-LABS-011` |
@@ -3826,7 +3828,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZED-012` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Added a tooltip showing the full thread title when you hover over a threa... | `Foundation` | `deferred` | `unassigned` |
 | `FEAT-ZED-014` | [zed](../dossiers/zed/README.md) | [v1.34.0-pre] Improved the agent's project-wide grep searches by skipping symlinked fil... | `Foundation` | `deferred` | `unassigned` |
 
-### 3.4 Token Optimization (327 features)
+### 3.4 Token Optimization (328 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3909,6 +3911,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-DESIGN-MD-004` | [design-md](../dossiers/design-md/README.md) | Semantic rationale | `Foundation` | `approved` | `srx-design` |
 | `FEAT-DESIGN-MD-007` | [design-md](../dossiers/design-md/README.md) | Combines exact machine-readable YAML tokens with clear human rationale in one file. | `Foundation` | `approved` | `srx-design` |
 | `FEAT-DESIGN-MD-009` | [design-md](../dossiers/design-md/README.md) | Visual drift prevention | `Foundation` | `approved` | `srx-lint` |
+| `FEAT-DESIGN-MD-013` | [design-md](../dossiers/design-md/README.md) | Structured token schema | `Foundation` | `pending-approval` | `srx-lint` |
 | `FEAT-E2B-006` | [e2b](../dossiers/e2b/README.md) | [2026.30] Remove deprecated E2B access-token authentication, its management endpoints, ... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-EXO-015` | [exo](../dossiers/exo/README.md) | Tensor and pipeline parallelism | `Interop` | `deferred` | `srx-llm` |
 | `FEAT-FACTORY-SAAS-004` | [factory-saas](../dossiers/factory-saas/README.md) | Script-mode programmatic tool calling reduces token overhead and parsing errors compare... | `Supersede` | `approved` | `srx-cluster` |
@@ -6295,7 +6298,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-008` | [zenterm](../dossiers/zenterm/README.md) | Integrates Ghostty theme files and exposes a clean local CLI (zen) for opening workspac... | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-ZOEKT-014` | [zoekt](../dossiers/zoekt/README.md) | Enterprise mirror focus | `Interop` | `deferred` | `srx-index` |
 
-### 3.9 Local LLM and Compute (252 features)
+### 3.9 Local LLM and Compute (253 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6381,6 +6384,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-JAN-021` | [jan](../dossiers/jan/README.md) | Offline-first privacy model | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-JAN-022` | [jan](../dossiers/jan/README.md) | Proves dropping intermediate wrappers (Cortex) for direct llama.cpp management simplifi... | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-JAN-023` | [jan](../dossiers/jan/README.md) | v0.8.8 Trusted Hosts validation demonstrates practical localhost security hygiene for l... | `Supersede` | `approved` | `srx-llm` |
+| `FEAT-JAN-024` | [jan](../dossiers/jan/README.md) | v0.8.8 Trusted Hosts validation shows practical localhost security hygiene for local in... | `Supersede` | `pending-approval` | `srx-llm` |
 | `FEAT-K3S-KIND-CILIUM-TETRAGON-PROMETHEUS-001` | [k3s-kind-cilium-tetragon-prometheus](../dossiers/k3s-kind-cilium-tetragon-prometheus/README.md) | k3s / kind | `Interop` | `approved` | `srx-cluster` |
 | `FEAT-K3S-KIND-CILIUM-TETRAGON-PROMETHEUS-007` | [k3s-kind-cilium-tetragon-prometheus](../dossiers/k3s-kind-cilium-tetragon-prometheus/README.md) | Zero-cloud integration testbeds (k3s/kind) | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-KUBE-RS-002` | [kube-rs](../dossiers/kube-rs/README.md) | Ecosystem bridge role | `Foundation` | `approved` | `srx-cluster` |
@@ -14848,7 +14852,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [deja-vu](../dossiers/deja-vu/README.md) | `Supersede` | [vshulcz/deja-vu](https://github.com/vshulcz/deja-vu) | `tier2-supersede` | 9 | 8 | 0 | 0 | 17 |
 | [dependabot](../dossiers/dependabot/README.md) | `Interop` | [dependabot/dependabot-core](https://github.com/dependabot/dependabot-core) | `tier4-interop` | 18 | 14 | 0 | 0 | 14 |
 | [design-bridges](../dossiers/design-bridges/README.md) | `Interop` | [google-labs-code/stitch-skills](https://github.com/google-labs-code/stitch-skills) | `tier4-interop` | 4 | 8 | 0 | 0 | 8 |
-| [design-md](../dossiers/design-md/README.md) | `Foundation` | — | `none` | 12 | 14 | 0 | 0 | 25 |
+| [design-md](../dossiers/design-md/README.md) | `Foundation` | — | `none` | 13 | 14 | 0 | 1 | 25 |
 | [devin](../dossiers/devin/README.md) | `Supersede` | — | `none` | 15 | 12 | 0 | 0 | 27 |
 | [devpod](../dossiers/devpod/README.md) | `Supersede` | [loft-sh/devpod](https://github.com/loft-sh/devpod) | `tier2-supersede` | 17 | 13 | 0 | 0 | 30 |
 | [diesel](../dossiers/diesel/README.md) | `Foundation` | [diesel-rs/diesel](https://github.com/diesel-rs/diesel) | `tier3-foundation` | 15 | 11 | 0 | 0 | 26 |
@@ -14926,7 +14930,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [iroh](../dossiers/iroh/README.md) | `Foundation` | [n0-computer/iroh](https://github.com/n0-computer/iroh) | `tier3-foundation` | 24 | 15 | 0 | 4 | 30 |
 | [isocast](../dossiers/isocast/README.md) | `Interop` | [anomalyco/isocast](https://github.com/anomalyco/isocast) | `tier4-interop` | 25 | 13 | 0 | 0 | 13 |
 | [jac](../dossiers/jac/README.md) | `Interop` | [jaseci-labs/jac](https://github.com/jaseci-labs/jac) | `tier4-interop` | 19 | 14 | 0 | 0 | 14 |
-| [jan](../dossiers/jan/README.md) | `Supersede` | [janhq/jan](https://github.com/janhq/jan) | `tier2-supersede` | 23 | 14 | 0 | 0 | 36 |
+| [jan](../dossiers/jan/README.md) | `Supersede` | [janhq/jan](https://github.com/janhq/jan) | `tier2-supersede` | 24 | 14 | 0 | 1 | 36 |
 | [jcode](../dossiers/jcode/README.md) | `Supersede` | [1jehuang/jcode](https://github.com/1jehuang/jcode) | `tier2-supersede` | 9 | 8 | 0 | 0 | 17 |
 | [jetbrains-air](../dossiers/jetbrains-air/README.md) | `Supersede` | — | `none` | 8 | 6 | 0 | 0 | 14 |
 | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | `Interop` | — | `none` | 14 | 11 | 0 | 0 | 12 |

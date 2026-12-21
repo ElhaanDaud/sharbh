@@ -51,6 +51,44 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Core release line (`langchain-ai/langgraph`, `1.3.5`, pushed `2026-12-20`):** LangGraph ships cyclic stateful graphs, typed state channels, subgraphs, and human-in-the-loop `interrupt()` checkpoints under `MIT` across Python and JS/TS.
+* **Durable companion (`DBOS`):** `dbos-transact-*` packages persist workflow step outputs inside standard PostgreSQL transactions so crashed workers resume without repeating completed LLM calls.
+* **DeepAgents layer:** A higher-level harness adds planning lists, virtual filesystem tools, and subagent delegation atop LangGraph.
+* **Open-core split:** Proprietary **LangGraph Platform / Cloud** and **DBOS Conductor** carry managed scaling, multi-tenant queues, and enterprise dashboards.
+* **Release-history note:** Detailed per-minor changelog diffs before `1.3.5` are unverified in local cache; verified snapshot tracks `langchain-ai/langgraph` (`46,536` stars).
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Mechanism / Control | Layer | Default / Behavior | Sharbh Mapping (`srx-kernel`) |
+| --- | --- | --- | --- |
+| Cyclic graph + edges | `langgraph 1.3.5` | Typed state channels + subgraphs | Durable Task DAG IR (`FF-ORC-001`) |
+| Human `interrupt()` | `langgraph 1.3.5` | Pause and resume at checkpoint ID | Interactive `srx-kernel` pause node |
+| Step transaction log | `DBOS` (`dbos-transact-*`) | Requires PostgreSQL instance | Single-writer SQLite WAL (`srx-kernel.db`) |
+| Time-travel fork | Checkpoint store | Replay or fork from saved ID | Two-phase `HolisticCheckpoint` (`ADR-0004`) |
+| `langgraph dev` / `dbos` | Local CLIs | Dev server and schema migrations | Native `srx` CLI and `srxd` daemon |
+| DeepAgents harness | Higher-level layer | Plan lists + virtual FS + subagents | `srx-flow` + CoW worktrees (`ADR-0001`) |
+| Platform / Conductor | Open-core cloud | Proprietary dashboards + HA queues | Local-first `MIT` stack (`ADR-0008`) |
+
+* **Language boundary:** Core libraries support Python, TypeScript, and Java; no official Rust SDK is verified in this dossier.
+* **Checkpoint persistence:** LangGraph serializes JSON state blobs, whereas `DBOS` binds step durability to PostgreSQL transactions.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Graph definition:** A developer declares typed state channels, agent/tool nodes, conditional retry edges, and `interrupt()` pause points in Python or TypeScript.
+2. **Local server launch:** The team runs `langgraph dev` or `dbos` migrations against a local PostgreSQL instance.
+3. **Durable step execution:** Each non-deterministic tool or LLM step commits its output row so restarts skip already completed calls.
+4. **Human review and resume:** At an `interrupt()` node, an operator inspects LangGraph Studio or web traces and approves continuation.
+5. **Failure triage:** Engineers time-travel or fork from an earlier checkpoint ID to test fixes without rerunning earlier steps.
+6. **Production scaling:** Managed deployments move to proprietary LangGraph Platform / Cloud or DBOS Conductor.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and velocity:** `46,536` GitHub stars (`langchain-ai/langgraph`, release `1.3.5`, pushed `2026-12-20`).
@@ -73,6 +111,64 @@ flowchart LR
 * **Zero official Rust SDK:** Cannot embed natively inside pure-Rust `srxd` without spinning Python/Node IPC sidecars.
 * **Heavy LangChain abstraction sprawl:** Broad connector trees inflate upgrade churn and supply-chain surface.
 * **No VCS/worktree binding:** Checkpoints JSON state blobs rather than atomic CoW Git worktrees + `ChangeId` manifests.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Mature cyclic graph semantics, `interrupt()` pauses, crash-safe `DBOS` step durability, time-travel forks, and `46,536` stars on `langchain-ai/langgraph` (`MIT`).
+* **Weaknesses:** No official Rust SDK, PostgreSQL dependency for `DBOS`, heavy LangChain connector churn, and JSON-only checkpoints without Git worktree binding.
+* **Opportunities:** Validates step-level durability and time-travel triage patterns for Sharbh's pure-Rust SQLite WAL kernel (`srx-kernel`).
+* **Threats:** Open-core pressure pulls enterprise observability, queues, and scaling toward proprietary cloud plans (`LangGraph Platform`, `DBOS Conductor`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | LangGraph / DeepAgents / DBOS | Sharbh `srx-kernel` Target |
+| --- | --- | --- |
+| Core runtime | Python / TS / Java + Postgres | Pure Rust + single-writer SQLite WAL |
+| Local setup cost | Runtime venv + Postgres server | Single `srxd` binary (`<50 MB` target) |
+| Worktree binding | JSON state blobs only | CoW Git worktree + `ChangeId` manifest |
+| Sandbox / policy | External host isolation required | `Cedar` + OS sandbox (`ADR-0005`, `ADR-0007`) |
+| Audit separation | Checkpoints risk rewinding state | Append-only `srx-audit.db` + breakers |
+| Enterprise plane | Proprietary Cloud / Conductor | Full `MIT` local-first stack |
+
+* **Infrastructure TCO:** Replacing Python/Node.js sidecars and PostgreSQL with single-writer SQLite WAL cuts solo-developer ops cost and container sprawl.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Workflow engineer:** Wants cyclic retry loops and explicit `interrupt()` checkpoints without building ad-hoc state machines.
+* **Reliability engineer:** Wants crashed multi-step LLM runs to resume without paying twice for completed steps.
+* **Solo IDE builder:** Wants durable local execution without operating PostgreSQL or Python/Node sidecars.
+* **Switching costs:** High for teams with large Python/JS LangChain connector graphs; low for greenfield ADE workflows written against `srx-kernel`'s Task DAG IR.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in LangGraph / DBOS | Mitigation in Sharbh (`srx-kernel`) |
+| --- | --- | --- |
+| **Spoofing** | External clients invoke `langgraph dev` without cap token | Partitioned UDS + capability tokens (`ADR-0005`) |
+| **Tampering** | Time-travel fork rewinds audit logs or spend limits | Keep `srx-audit.db` and breakers strictly append-only |
+| **Repudiation** | Unlogged human approval across `interrupt()` resumes | Sign approvals and transitions into `srx-audit.db` |
+| **Information Disclosure** | Unconfined Python/TS tool reads host secrets | Execute tools inside OS sandbox + `WASI 0.3` (`ADR-0007`) |
+| **Denial of Service** | Unbounded cyclic retries burn API budget | SQLite-backed fault and budget circuit breakers |
+| **Elevation of Privilege** | Graph node executes arbitrary host privileges | Gate every tool call with `Cedar` `AgentPolicyGate` |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| PostgreSQL unavailable locally | `DBOS` workflows cannot start | Medium | Connection error at boot | Use embedded single-writer SQLite WAL |
+| Cyclic loop stalls on error | Repeated paid LLM retries | High | Identical fault signature | Persistent retry, stall, and spend breakers |
+| State blob bloat | Heavy checkpoint write amplification | Medium | Slow SQLite/DB commit times | CAS artifact pointers inside `HolisticCheckpoint` |
+| Fork rewinds safety ledger | Lost audit or reset spend cap | High | Ledger mismatch after fork | Separate mutable DAG state from `srx-audit.db` |
+| Python/JS sidecar crash | Orphaned IDE workflow state | Medium | IPC heartbeat timeout | Pure-Rust in-daemon `srx-kernel` execution |
 
 ---
 

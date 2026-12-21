@@ -67,6 +67,47 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Monorepo consolidation (`anomalyco/opencode`, `v2.6.6`, pushed `2026-12-20`):** The upstream project moved standalone `opencode-pty` into `packages/process-daemon/` and publishes the client binding as `@opencode/pty` under `MIT`.
+* **VT parser and PTY stack:** Cargo manifests pair `portable-pty 0.9.0` with `libghostty-vt` via `links = "ghostty-vt"`, which requires a pinned Zig toolchain and bundled C++ helpers (`simdutf`, Highway, Wuffs).
+* **Hardened IPC and frame caps:** Recent releases enforce a private Unix domain socket (or Windows named pipe) with atomic registration files, an `8 MiB` frame cap, and a `1 MiB` JSON-escaped `read_rows` cap.
+* **Deterministic pipe lifecycle:** Updates separate clean exit from lingering PTY EOF with a `1 s` EOF grace period and a `3 s` escalation from `SIGTERM` to `SIGKILL`.
+* **Release-history note:** Sharbh records verified snapshot `v2.6.6` (`234,617` stars); per-tag daemon changelog entries before `v2.6.6` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Setting / Parameter | Mechanism | Default / Limit | Sharbh Mapping (`srx-pty` / `srxd`) |
+| --- | --- | --- | --- |
+| Process mode | `pty` or `pipe` spawn mode | Both supported | `srx-pty` dual mode (`ADR-0005`) |
+| Output coalescing | Adjacent chunk batching | `8 KiB` or `1 ms` | `srx-pty` actor coalesce buffer |
+| `read_rows` cap | JSON-escaped row snapshot | `1 MiB` payload | Bounded `read_rows` RPC response |
+| IPC frame cap | Transport framing limit | `8 MiB` frame | Partitioned UDS frame limit |
+| Pipe EOF grace | Post-exit drain window | `1 s` grace | Deterministic pipe drain timer |
+| Signal escalation | `SIGTERM` then `SIGKILL` | `3 s` timeout | Process-group reaper timer |
+| Pipe `output_path` | Absolute merged stdout/stderr path | Rejects symlinks / reparse | Fail-closed target validation |
+| Child `env` map | Explicit environment map | Zero inherited daemon vars | Clean spawn env (`ADR-0007`) |
+| Native VT key | `links = "ghostty-vt"` | Mandatory Zig + C++ | Pure-Rust `alacritty_terminal` default |
+| Title precedence | Effective terminal title | `user_title` > `OSC 0/2` > create | Extended with `OSC 133/7501/7577` |
+
+* **Precedence order:** `user_title` overrides `OSC 0/2`, which overrides creation title; explicit `env` maps never inherit daemon variables or injected `TERM` / `COLORTERM`.
+* **Local IPC control:** Clients connect through an authenticated local Unix domain socket (or Windows named pipe) with an atomic registration file.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Daemon spawn and registration:** The OpenCode host starts `packages/process-daemon/`, which binds a private local socket and writes an atomic registration file.
+2. **Actor allocation:** Each `pty` session spawns four dedicated threads (reader, writer, child-wait, and VT actor) so borrowed handles never cross thread boundaries.
+3. **Coalesced streaming and resize:** The actor batches output at `8 KiB` or `1 ms`, tracks absolute byte offsets with truncation markers, and publishes an atomic post-resize VT checkpoint before later bytes.
+4. **Controller handoff and observer backpressure:** At most one active controller sends input or resize commands; stalled observers disconnect once bounded buffers fill.
+5. **Bounded `pipe` jobs:** Headless commands write merged stdout/stderr to validated absolute `output_path` targets with zero inherited environment and empty signal masks.
+6. **Clean shutdown:** After child exit, the daemon waits `1 s` for EOF and escalates lingering process groups from `SIGTERM` to `SIGKILL` after `3 s`.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `234,617` GitHub stars, release `v2.6.6`, pushed `2026-12-20`, SPDX license `MIT` (`anomalyco/opencode`).
@@ -85,6 +126,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Strict actor-per-PTY ownership, atomic post-resize VT checkpoints, `8 KiB`/`1 ms` coalescing, safe symlink-rejecting `pipe` execution, and `MIT` license (`234,617` stars).
+* **Weaknesses:** Mandatory Zig and C++ toolchain via `links = "ghostty-vt"`, tight coupling to OpenCode's TypeScript host, and no N-1 protocol-skew negotiation.
+* **Opportunities:** Its clean-room thread, replay, and pipe invariants map directly into a pure-Rust `srx-pty` daemon with lower build complexity (`ADR-0005`).
+* **Threats:** Upstream changes in `libghostty-vt` or bundled C++ helpers (`simdutf`, Highway, Wuffs) increase audit burden and cross-compilation breakage.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `opencode-pty` (`v2.6.6`) | Sharbh `srx-pty` Target |
+| --- | --- | --- |
+| Primary runtime | Rust + `libghostty-vt` (Zig/C++) | Pure Rust (`alacritty_terminal`) |
+| Build toolchain | Cargo + pinned Zig + C++ | Cargo only (`Edition 2024`, resolver `3`) |
+| Base daemon RSS | Unmeasured in Sharbh | Target `<15 MB`, zero live-PTY eviction |
+| Protocol skew | Coupled to OpenCode host | N-1 `proto_minor` + `prepareHandover` |
+| Auth and policy | Local UDS / named pipe | Partitioned UDS + cap token + `Cedar` (`ADR-0007`) |
+| Agent markers | `OSC 0/2` title tracking | `OSC 0/2` + `133` + `7501` + `7577` |
+
+* **Engineering TCO:** Removing Zig and bundled C++ helpers cuts clean-build toolchain setup, CVE triage, and cross-target packaging maintenance.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Agent-host engineer:** Wants crash-isolated PTYs that survive UI restarts and reattach with zero reflow corruption.
+* **Terminal power user:** Wants accurate foreground process titles and fast coalesced output during heavy builds.
+* **Security engineer:** Wants symlink-safe `pipe` targets, clean child environments, and capability-gated spawn and signal actions.
+* **Switching costs:** Low for greenfield `srx-pty` adoption; developers migrating from OpenCode gain pure-Rust builds and native `OSC 7501`/`7577` agent telemetry while preserving familiar PTY/pipe semantics.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in `opencode-pty` | Mitigation in Sharbh (`srx-pty`) |
+| --- | --- | --- |
+| **Spoofing** | Local peer connects without per-launch cap token | Partitioned `client`/`worker`/`admin` UDS + `SO_PEERCRED`/`LOCAL_PEERCRED` + `LOCAL_PEERPID` + cap token |
+| **Tampering** | Symlink/reparse attack on `pipe` `output_path` | Preserve fail-closed absolute path and symlink/reparse rejection |
+| **Repudiation** | Unaudited spawn or signal calls across hosts | Record spawn, resize, and signal events in append-only `srx-audit.db` |
+| **Information Disclosure** | Daemon env or `TERM` leak into child jobs | Keep explicit `env`-only spawn map plus secret scrubbing (`ADR-0007`) |
+| **Denial of Service** | Slow observer or huge `read_rows` exhausts heap | Keep `8 MiB` frame cap, `1 MiB` `read_rows` cap, and stalled-observer drop |
+| **Elevation of Privilege** | Unchecked spawn/signal from untrusted agents | Gate PTY spawn, attach, and signals through `Cedar` policy (`ADR-0007`) |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Resize reflow desync | Garbled reattached TUI rows | High | Post-resize offset mismatch | Atomic post-resize VT checkpoint before later bytes |
+| Stalled observer client | Actor thread blocks output | High | Bounded observer buffer full | Drop stalled observer; keep active controller running |
+| Orphaned pipe descendant | Zombie FD holds daemon open | Medium | EOF hangs after child exit | `1 s` EOF grace then `SIGTERM` to `SIGKILL` after `3 s` |
+| Zig/C++ build breakage | Failed cross-platform release | Medium | Clean CI compile failure | Default to pure-Rust `alacritty_terminal` behind `VtBackend` |
+| Daemon upgrade mid-session | Dropped live PTY handles | High | `proto_minor` mismatch | N-1 protocol negotiation + `prepareHandover` live transfer |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -92,9 +191,9 @@ flowchart LR
 * Safe pipe execution preventing symlink truncation attacks and orphaned descendant process groups across Unix and Windows.
 
 ### How Sharbh Outperforms or Uses It
-* **Clean-room `srx-pty` daemon:** Implements the actor-per-PTY, replay, coalescing, and pipe invariants in pure Rust (`<15 MB` base RSS, `<50 ms` start, never evicted with live PTYs) aligned to Sharbh's Rust baseline (`Edition 2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`).
+* **Clean-room `srx-pty` daemon:** Implements the actor-per-PTY, replay, coalescing, and pipe invariants in pure Rust (`<15 MB` base RSS, `<50 ms` start, never evicted with live PTYs) aligned to Sharbh's Rust baseline (`Edition 2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`, [ADR-0005](../../adr/0005-vt.md)).
 * **Pure-Rust default VT engine:** Defaults to `alacritty_terminal` (never holding `FairMutex<Term>` across Tokio `.await`), placing optional `libghostty-vt` behind a `VtBackend` trait ADR.
-* **N-1 skew and hardened IPC:** Adds N-1 `proto_minor` negotiation, `prepareHandover` live transfers, and partitioned `client`/`worker`/`admin` Unix sockets with capability tokens layered over `SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID`.
+* **N-1 skew and hardened IPC:** Adds N-1 `proto_minor` negotiation, `prepareHandover` live transfers, and partitioned `client`/`worker`/`admin` Unix sockets with capability tokens layered over `SO_PEERCRED` / `LOCAL_PEERCRED` + `LOCAL_PEERPID` ([ADR-0007](../../adr/0007-sandbox.md)).
 * **First-class agent OSC markers:** Extends `OSC 0/2` with `OSC 133` prompt marks, `OSC 7501` agent status, and token-authenticated `OSC 7577` resume records routed to `srx-kernel` and `AccessKit`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

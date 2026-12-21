@@ -64,6 +64,44 @@ flowchart LR
 
 ---
 
+## Release Notes and Evolution
+
+* **Flagship release snapshot (`v5.24.0`, pushed `2026-12-20`):** `Yeachan-Heo/oh-my-claudecode` (`41,402` stars, `MIT`) ships a Node.js and TypeScript orchestration layer over Claude Code with `hooks/hooks.json` and `.omc` disk state.
+* **Staged team pipeline:** Separates `team-plan`, optional `team-prd`, `team-exec`, `team-verify`, and `team-fix` cycles so one turn does not merge planning, coding, and self-grading.
+* **Execution modes and roles:** Adds `Autopilot`, `Execute`, and `Ralph` persistence modes alongside preset architect, executor, debugger, designer, QA, and security personas.
+* **Multi-provider `tmux` delegation:** Launches external `codex`, `gemini`, and `claude` CLIs inside isolated `tmux` panes; shares lineage with `oh-my-openagent` (`OmO`).
+* **Release-history note:** Detailed per-tag changelog diffs before `v5.24.0` are unverified in local cache.
+
+---
+
+## Settings, Configuration, and Feature Matrix
+
+| Trigger / File / Mode | Scope | Behavior | Sharbh Mapping (`srx-kernel` / `srx-flow`) |
+| --- | --- | --- | --- |
+| `/oh-my-claudecode:team` (`/team`) | Slash command | Starts `team-plan` to `team-fix` loop | Native `srx-kernel` state machine |
+| `hooks/hooks.json` | Lifecycle hooks | Runs `UserPromptSubmit`, `SessionStart`, checkpoints | In-daemon `srx` event hooks |
+| `.omc` directory | Persistent state | Plans, artifacts, transition logs | `srx-kernel.db` + `srx-audit.db` (`specs/kernel.md`) |
+| `.omc-workspace` | Workspace marker | Triggers background npm version check | Disabled by default (offline-first) |
+| `Autopilot` / `Execute` / `Ralph` | Execution modes | End-to-end, single-agent, retry loop | Bounded Task DAG modes |
+| Preset personas | Role prompts | Architect, executor, QA, security | Process-isolated `srx-verify` / `srx-oracle` |
+| `tmux` worker panes | Multi-CLI fan-out | Runs `codex`, `gemini`, `claude` | CoW worktrees + Refinery merges |
+
+* **Zero-config entry:** Works directly atop an existing Claude Code installation with no forked binary.
+* **Network side effect:** `SessionStart` hooks perform background npm registry version checks when `.omc-workspace` is detected.
+
+---
+
+## Developer Workflow Analysis
+
+1. **Workspace detection:** Starting Claude Code fires `hooks/hooks.json` (`SessionStart`), which checks `.omc-workspace`, loads `.omc` state, and queries the npm registry.
+2. **Plan and PRD stage:** The user triggers `/team` (`/oh-my-claudecode:team`), entering `team-plan` and optional `team-prd` with architect personas.
+3. **Parallel execution:** `team-exec` delegates tasks across preset executor roles or external `codex`, `gemini`, and `claude` CLIs inside `tmux` panes.
+4. **Verification stage:** `team-verify` evaluates diffs using QA and security personas before accepting results.
+5. **Fix loop:** Verification failures route into `team-fix`, then cycle back to `team-verify` until checks pass.
+6. **Resume after compaction:** `.omc` disk artifacts preserve plans and transition logs across session restarts and auto-compactions.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `41,402` GitHub stars, release `v5.24.0`, pushed `2026-12-20`, SPDX license `MIT` (`Yeachan-Heo/oh-my-claudecode`).
@@ -82,6 +120,64 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Clear `plan`/`exec`/`verify`/`fix` pipeline, preset specialist roles, multi-provider `tmux` workers, `.omc` persistence, and `41,402` stars (`MIT`).
+* **Weaknesses:** Stacked Node.js + `tmux` + Claude Code wrapper overhead, vendor CLI coupling, prompt-only verifier separation, and automatic npm version checks.
+* **Opportunities:** Its clean four-stage vocabulary adapts directly into `srx-kernel` with real OS verifier isolation and SQLite circuit breakers.
+* **Threats:** Upstream Claude Code flag or hook changes break wrapper behavior, while unbounded `team-fix` loops risk runaway API spend.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | OMC (`v5.24.0`) | Sharbh `srx-kernel` Target |
+| --- | --- | --- |
+| Primary runtime | Node.js + `tmux` + Claude Code | Pure Rust `srxd` (`MIT`) |
+| Role isolation | Prompt personas on shared files | Read-only `srx-verify` + `srx-oracle` |
+| Retry control | `team-fix` / `Ralph` loops | 5 SQLite persistent circuit breakers |
+| Worktree strategy | `tmux` panes over external CLIs | APFS `clonefile` / `FICLONE` CoW + Refinery |
+| Offline behavior | Background npm check on start | Strict offline-first, zero auto-network |
+| Model coupling | Tied to Claude Code CLI contract | Provider-agnostic `srx-llm` (`ADR-0006`) |
+
+* **Operational TCO:** Eliminating external CLI wrappers and `tmux` panes reduces spawn latency, idle RAM, and upgrade fragility.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Claude Code power user:** Wants structured multi-agent planning, coding, and QA without writing custom orchestration scripts.
+* **Multi-model reviewer:** Wants `codex`, `gemini`, and `claude` workers checking each other inside one workflow.
+* **Air-gapped engineer:** Wants predictable offline startup with zero background npm registry pings.
+* **Switching costs:** Low; existing `.omc` Markdown plans translate cleanly into `.srx/` Task DAG inputs with zero repo lock-in.
+
+---
+
+## STRIDE Threat Model
+
+| Category | Risk in OMC (`v5.24.0`) | Mitigation in Sharbh (`srx-kernel`) |
+| --- | --- | --- |
+| **Spoofing** | Worker modifies verifier notes on shared disk | Fresh context + read-only mount in `srx-verify` |
+| **Tampering** | Executor alters tests or `.omc` logs to pass | Append-only `srx-audit.db` + `srx-oracle` isolation |
+| **Repudiation** | Missing tamper-evident loop history | Signed transition log in `srx-audit.db` (`specs/kernel.md`) |
+| **Information Disclosure** | `SessionStart` leaks workspace trigger to npm | Zero automatic startup network calls |
+| **Denial of Service** | Unbounded `Ralph` / `team-fix` burns budget | 5 persistent fault, stall, retry, and spend breakers |
+| **Elevation of Privilege** | Node.js hook runs unguarded scripts on prompt | Kernel-confined hooks + `Cedar` policy gate |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Infinite `team-fix` loop | Runaway token and API spend | High | Repeated fault signature | Persistent SQLite circuit breakers |
+| Executor/verifier collusion | Broken code passes review | High | Shared mutable workspace | Process-isolated `srx-verify` + read-only mount |
+| Claude Code CLI breaking change | Hooks or flags stop working | Medium | Hook exit failure | First-party `srx-kernel` + `ADR-0006` routing |
+| Offline startup stall | `SessionStart` npm check fails | Low | Registry timeout | Strict offline-first default; no startup pings |
+| Lost `tmux` pane state | Partial worker run orphaned | Medium | Missing pane PID | Durable SQLite lease tracking in `srx-kernel.db` |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
@@ -89,8 +185,8 @@ flowchart LR
 * Proven multi-provider worker delegation across architect, executor, QA, and security roles with persistent `.omc` disk state.
 
 ### How Sharbh Outperforms or Uses It
-* **Compiled pure-Rust state machine:** Implements `team-plan`, `team-exec`, `team-verify`, and `team-fix` natively inside `srx-kernel` with zero Node.js or Claude Code dependency.
-* **5 persistent circuit breakers:** Enforces SQLite-backed fault-signature, retry, stall, and budget breakers inside `srx-kernel.db` (never rewound by rollback manifests).
+* **Compiled pure-Rust state machine:** Implements `team-plan`, `team-exec`, `team-verify`, and `team-fix` natively inside `srx-kernel` with zero Node.js or Claude Code dependency ([ADR-0006](../../adr/0006-transport.md)).
+* **5 persistent circuit breakers:** Enforces SQLite-backed fault-signature, retry, stall, and budget breakers inside `srx-kernel.db` (never rewound by rollback manifests, [specs/kernel.md](../../specs/kernel.md)).
 * **Process-level verifier isolation:** Executes `team-verify` inside `srx-verify` and `srx-oracle` with read-only mounts and fresh context — blocking executor/verifier collusion.
 * **CoW parallel worktrees:** Runs `team-exec` subtasks in isolated `APFS clonefile` / Linux `FICLONE` worktrees joined by Refinery merge checks.
 
