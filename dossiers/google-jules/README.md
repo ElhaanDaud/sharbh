@@ -30,17 +30,24 @@
 * **Shutdown timeline:** Stopped accepting new tasks and entered read-only mode on **November 11, 2026**; permanent shutdown scheduled **December 31, 2026** (eleven days after this snapshot).
 * **Issue-label trigger (`"jules"`):** Historically cloned GitHub repositories into ephemeral Google Cloud VMs whenever a maintainer applied the `"jules"` issue label, generated a step plan, ran tests, and opened a PR.
 * **Product consolidation:** Google folded async coding-agent work into **Google Antigravity** and native Gemini developer surfaces.
-* **Disqualification rationale:** Imminent permanent shutdown (`2026-12-31`) plus proprietary closed cloud-only design eliminate any integration or runtime viability.
+* **Disqualification rationale:** Imminent permanent shutdown (`2026-12-31`) plus proprietary closed cloud-only design remove any integration or runtime viability.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Asynchronous issue-to-PR VM loop:** Cloned GitHub repos into disposable cloud VMs, authored explicit implementation plans for review, executed test commands (`pytest`, `npm test`, `cargo test`), and submitted pull requests asynchronously.
-* **Multi-surface Alpha triggers:** Combined `jules.google` web dashboard, `Jules Tools` CLI, and an Alpha REST API for scripted task queueing and webhook notifications.
-* **Single-vendor Gemini execution:** Relied exclusively on Google-hosted Gemini 2.5 Pro / 3 Pro models without BYOK or local-weight fallback.
-* **Plan-approval checkpoint:** Presented an editable multi-step diff plan before executing repository edits, reducing blind autonomous drift.
+Google Jules was a proprietary Google Labs asynchronous coding agent that cloned GitHub repos into Google Cloud Linux VMs, now in read-only shutdown mode ahead of permanent termination on December 31, 2026.
+
+* **Asynchronous issue-to-PR VM loop:** Cloned GitHub repos into disposable cloud VMs, authored step plans for review, ran `pytest`, `npm test`, and `cargo test`, and opened pull requests asynchronously.
+* **Multi-surface Alpha triggers:** Combined `jules.google` web dashboard, `Jules Tools` CLI, and an Alpha `REST` API for scripted task queueing and webhook alerts.
+* **Single-vendor Gemini execution:** Relied exclusively on Google-hosted `Gemini 2.5 Pro` / `Gemini 3 Pro` models without `BYOK` or local-weight fallback.
+* **Plan-approval checkpoint:** Presented an editable multi-step diff plan before editing repository files, curbing blind autonomous drift.
+* **GitHub-centric PR integration:** Used the `"jules"` issue label as a zero-config asynchronous backlog trigger.
 * **Ecosystem consolidation target:** Google moved async coding workflows toward `Google Antigravity` and native Gemini developer surfaces ahead of `2026-12-31` termination.
+* **Read-only sunset window (`2026-11-11`):** Stopped accepting new tasks eleven weeks before year-end; permanent shutdown lands `2026-12-31`.
+* **Cloud-only custody:** Required granting repository clone access to ephemeral proprietary cloud VMs outside local worktree state.
+* **Disconnected from local caches:** Cloud PRs bypassed local `LSP` diagnostics, compiler caches, and `ChangeId` provenance logs.
+* **Zero open-source escape hatch:** No self-hosted runner, source repository, `ACP` endpoint, or open protocol spec shipped.
 
 ```mermaid
 flowchart LR
@@ -49,6 +56,35 @@ flowchart LR
     Vm --> Plan["Step Plan + Tests + PR"]
     Api -. "Shutdown 2026-12-31" .-> Eol["Consolidated into Google Antigravity"]
 ```
+
+---
+
+## Release Notes and Feature Evolution
+
+* **Launch & Alpha phase:** Introduced `jules.google`, `"jules"` issue-label automation, `Jules Tools` CLI, and Alpha REST API backed by Gemini 2.5 Pro / 3 Pro.
+* **Read-only cutover (`2026-11-11`):** Stopped accepting new tasks and transitioned the web app and APIs to read-only mode.
+* **Permanent shutdown (`2026-12-31`, verified `2026-12-20`):** Eleven days remaining until termination; async coding work consolidated into Google Antigravity.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Trigger | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `"jules"` issue label | GitHub | Triggers async cloud VM task (deprecated) | Local Task DAG IR queue trigger |
+| Step-plan checkpoint | Workflow | Editable plan before code mutation | Typed `srx-kernel` plan + `Cedar` gate |
+| `Jules Tools` CLI | CLI | Scripted task queueing (read-only) | Native `srx` pure-Rust CLI |
+| Alpha REST API | Integration | Webhook/task API (EOL `2026-12-31`) | Local `srxd` RPC + `ACP` |
+| Model selection | Inference | Google-hosted Gemini only | Model-neutral `srx-llm` + local weights |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Historical trigger:** Maintainer labeled a GitHub issue `"jules"` or queued a task via `jules.google` / `Jules Tools`.
+2. **Cloud plan & run:** Google Cloud VM cloned the repository, proposed an editable step plan, ran tests, and opened a PR.
+3. **Current EOL state:** Read-only since `2026-11-11`; teams must migrate off Jules before permanent shutdown on `2026-12-31`.
+4. **Sharbh approach:** Runs asynchronous task waves locally across CoW Git/Jujutsu worktrees (`srx-kernel` + `Refinery`) with optional `srx-cluster` K8s burst and zero SaaS shutdown risk.
 
 ---
 
@@ -62,18 +98,76 @@ flowchart LR
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Abrupt Labs service sunsetting:** Teams automating backlog triage around `"jules"` labels and Alpha APIs faced forced migration within weeks of read-only cutover.
+* **Abrupt Labs service sunsetting (pain point):** Teams building backlog automation around `"jules"` labels and Alpha APIs faced forced migration within weeks of read-only cutover.
 * **Cloud-only source custody:** Required cloning private GitHub repositories onto Google Cloud VMs managed by a closed experimental service.
 * **Single-model lock-in:** Offered zero ability to swap models, run offline weights, or self-host the runner.
 * **Disconnected from local ADE state:** Cloud PRs bypassed local worktree editors, compiler caches, and `ChangeId` provenance logs.
+* **CVEs and advisories:** Internal closed cloud infrastructure; public CVE disclosures remain `Undisclosed` ahead of EOL.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Permanent end of life:** Dead product as of December 31, 2026.
-* **Closed proprietary runtime:** Zero open-source code, crates, or self-hosted escape hatch.
-* **GitHub-centric PR loop:** Lacked local-first edit/compile/debug speed and multi-forge portability.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean historical UX for issue-label-triggered async PRs and editable step-plan checkpoints before mutation. |
+| **Weaknesses** | Read-only `2026-11-11` and permanent shutdown `2026-12-31`; proprietary closed cloud-only runtime; single-vendor Gemini lock-in; `0%` offline support. |
+| **Opportunities** | Preserving the editable step-plan checkpoint and sandboxed async worker pattern inside local `srx-kernel` + `Refinery` waves. |
+| **Threats** | Operational breakage for teams still tied to `"jules"` webhooks, Alpha REST APIs, or experimental Labs services. |
+
+### Strategic Takeaways
+
+* **SO:** Run async PR-generating waves locally in `MIT` Rust over Task DAG IR worktrees (`FF-ORC-001`).
+* **WO:** Keep editable step-plan approval checkpoints inside `srx-kernel` before agents edit primary files.
+* **ST:** Never bind core developer workflows to proprietary experimental SaaS products or single-vendor cloud VMs.
+* **WT:** Preserve local compiler caches, `ChangeId` logs, and offline operation independent of vendor product consolidations.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Google Jules` (EOL) | `Google Antigravity` (Target) | `Sharbh` (`Refinery`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Proprietary (shutting down) | Proprietary ecosystem | `MIT` core (`$0`) | Allowlisted only |
+| **Idle Footprint** | Cloud VM only (read-only) | Vendor IDE / cloud | `<50 MB` local `srxd` | Local-first |
+| **Offline / Air-Gap** | `0%` offline | Partial / vendor-dependent | Full `AirgapLocal` default | Zero vendor lock |
+| **Model Choice** | Gemini 2.5/3 Pro only | Vendor-focused | Model-neutral `srx-llm` | BYOK + local |
+| **Sharbh Status** | **Disqualified** (EOL) | Separate dossier | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **OSS Maintainer** | Delegate labeled issues to async PR workers. | `"jules"` service ends `2026-12-31`. | Low; replace label webhook/workflow. | Local `Refinery` wave automation. |
+| **Enterprise Eng Lead** | Keep async agent code inside own boundary. | Cloud VMs clone private repos offsite. | High if tied to Alpha REST API. | Local Tier 1/2 sandbox + `srx-cluster`. |
+| **Offline Developer** | Run background coding tasks without cloud. | `0%` offline parity on Jules. | Zero; Sharbh ships local binaries. | `MIT` pure-Rust `srx-kernel`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Untrusted issue author applies `"jules"` label. | Repo maintainer label perms. | Fail-closed `TrustRank` + `Cedar` gate. |
+| **Tampering** | Prompt injection in issue body alters step plan. | Editable plan approval UX. | Blind `srx-oracle` + locked policy checks. |
+| **Repudiation** | Disputed async PR changes after EOL purge. | GitHub PR history only. | Signed local `ChangeId` + `srx-audit.db`. |
+| **Information Disclosure** | Private repo code copied to closed cloud VM. | Cloud tenant isolation. | Local-first `AirgapLocal` default. |
+| **Denial of Service** | Service sunset halts entire async backlog flow. | Read-only notice `2026-11-11`. | Self-hosted `MIT` pure-Rust `srxd`. |
+| **Elevation of Privilege** | Generated test script escapes VM or steals creds. | Ephemeral cloud VM. | Local `srx-sandbox` least-privilege jail. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Permanent shutdown (`2026-12-31`)** | Critical | Confirmed | Complete workflow outage | Read-only API errors | Migrate immediately to local `Refinery`. |
+| **Cloud data residency violation** | High | Medium | Private source leaves org | Egress audit | Execute tasks strictly in local sandboxes. |
+| **Single-model vendor outage** | High | Medium | All async tasks stall | HTTP `5xx` / timeout | Multi-provider fallback in `srx-llm`. |
+| **Stale branch conflict on async PR** | Medium | High | Manual rebase rework | Merge conflict | Local CoW worktrees + `Refinery` rebase. |
+| **Blind autonomous edit drift** | Medium | Medium | Unwanted multi-file diff | Plan diff review | Mandatory step-plan checkpoint + oracle. |
 
 ---
 
@@ -81,7 +175,7 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* No longer viable for new adoption; serves solely as a clean historical pattern for issue-label-triggered asynchronous PR workers running inside disposable sandboxes.
+* No longer viable for new adoption; serves solely as a clean historical pattern for issue-label-triggered asynchronous PR workers running inside disposable sandboxes with editable step plans.
 
 ### How Sharbh Outperforms or Uses It
 
