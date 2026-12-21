@@ -781,3 +781,18 @@ fn validate_rejects_benches_scripts_cleanroom_assets_and_unsafe_drift() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gui_dependency_wall_checks_exact_crate_tokens() {
+    let clean = "srx-kit v0.1.0-alpha.2\nsrx-proto v0.1.0-alpha.2\nsrx-icons v0.1.0-alpha.2\nsrx-ui v0.1.0-alpha.2\n";
+    assert!(srx_xtask::gui::check_dependency_tree_text("srx-ui", clean).is_ok());
+
+    for bad in ["tokio", "wry", "gtk4-sys", "srxd", "gpui"] {
+        let sample = format!("srx-ui v0.1.0-alpha.2\n{bad} v1.0.0\n");
+        let err = match srx_xtask::gui::check_dependency_tree_text("srx-ui", &sample) {
+            Ok(()) => panic!("forbidden crate {bad} must fail"),
+            Err(msg) => msg,
+        };
+        assert!(err.contains(bad), "expected {bad} in error: {err}");
+    }
+}

@@ -1,5 +1,6 @@
 pub mod backlog;
 pub mod dispatch;
+pub mod gui;
 pub mod hook;
 pub mod package;
 pub mod pqc;

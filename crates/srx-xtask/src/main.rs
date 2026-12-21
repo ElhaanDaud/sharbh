@@ -1,4 +1,4 @@
-use srx_xtask::{backlog, dispatch, hook, package, pqc, release, sn, validate};
+use srx_xtask::{backlog, dispatch, gui, hook, package, pqc, release, sn, validate};
 use std::env;
 use std::process::ExitCode;
 
@@ -20,7 +20,12 @@ fn print_usage() {
         "  release <cmd> [args..] Run release commands (status, doctor, prepare, dist, assemble, publish, notes)"
     );
     println!("  package [flags...]     Package targets in pure Rust");
-    println!("  pqc <check|test|deny|verify-archive>  Run Track A srx-pqc-sys archive checks (ADR-0010)");
+    println!(
+        "  gui <wall|check|swatches|workloads|all>  Run K-INV-15 wall, checks, swatches, and W1-W4"
+    );
+    println!(
+        "  pqc <check|test|deny|verify-archive>  Run Track A srx-pqc-sys archive checks (ADR-0010)"
+    );
     println!("  sn <check|test|deny|probe|bench>  Run excluded Track B srx-sn checks");
     println!("  hook <name> [args...]  Run Git hook (pre-commit, pre-push, reference-transaction)");
     println!("  validate               Check pure-Rust layout, TOML, WiX, SVGs, and hooks");
@@ -58,6 +63,7 @@ fn run() -> Result<(), String> {
         "backlog" => backlog::run(&repo_root, rest),
         "release" => release::run(&repo_root, rest),
         "package" => package::run(&repo_root, rest),
+        "gui" => gui::run(&repo_root, rest),
         "pqc" => pqc::run(&repo_root, rest),
         "sn" => sn::run(&repo_root, rest),
         "hook" => hook::run(&repo_root, rest),

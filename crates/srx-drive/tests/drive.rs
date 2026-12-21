@@ -216,6 +216,10 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_30.breaker_tripped);
     assert!(suite.ver_surf_30.software_fallback_active);
     assert_eq!(suite.ver_surf_30.frame_bytes, 160 * 96 * 4);
+    assert!(suite.ver_surf_44.passed);
+    assert!(suite.ver_surf_44.all_four_reasons_covered);
+    assert!(suite.ver_surf_44.failover_within_budget);
+    assert!(suite.ver_surf_44.auth_and_manifest_intact);
     assert!(suite.ver_surf_49.dpad_single_scc);
     assert!(suite.ver_surf_49.kiosk_tick_hz <= 2);
     assert!(suite.all_passed);

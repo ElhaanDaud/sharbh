@@ -11,7 +11,8 @@ use srx_icons::theme::ThemeId;
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, IntentEffect, NormalizedTileGrid, PaneId, PaneKind,
     RenderBudget, RenderGuard, ReviewHunkEntry, SurfaceError, ThrottledA11yAdapter,
-    TvSanitizedView, UiIntent, WorkspaceMode, overscan_safe_rect,
+    TvSanitizedView, UiIntent, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason,
+    WebRenderBackend, WorkspaceMode, overscan_safe_rect,
 };
 use srx_proto::{ChangeId, PackedCell, PackedViewportFrameV1};
 use srx_ui::{
@@ -96,7 +97,17 @@ pub struct VerSurf30Report {
     pub passed: bool,
 }
 
-/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, and `VER-SURF-49`.
+/// Result of `VER-SURF-44` (`WebGPU` -> `Canvas2D` failover across all 4 reasons in `<= 1.5 s`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf44Report {
+    pub all_four_reasons_covered: bool,
+    pub failover_within_budget: bool,
+    pub auth_and_manifest_intact: bool,
+    pub elapsed_us: u64,
+    pub passed: bool,
+}
+
+/// Combined report covering `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49`.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -105,6 +116,7 @@ pub struct WorkloadsSuiteReport {
     pub w4: W4Report,
     pub ver_surf_30: VerSurf30Report,
     pub ver_surf_36: VerSurf36Report,
+    pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
     pub all_passed: bool,
 }
@@ -485,7 +497,67 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, and `VER-SURF-49` suite and aggregates pass/fail status.
+    /// Runs `VER-SURF-44`: verifies all four `WebGPU` -> `Canvas2D` failover reasons within `<= 1.5 s`.
+    pub fn run_ver_surf_44(&self) -> Result<VerSurf44Report, DriveError> {
+        let start = Instant::now();
+
+        let no_gpu = WebGpuFailoverState::new(false);
+        let r1 = no_gpu.backend == WebRenderBackend::Canvas2dFallback
+            && no_gpu.fallback_reason == Some(WebGpuFallbackReason::NoNavigatorGpu)
+            && no_gpu.session_auth_intact
+            && no_gpu.manifest_intact;
+
+        let mut init_fail = WebGpuFailoverState::new(true);
+        init_fail.on_adapter_init_failed();
+        let r2 = init_fail.backend == WebRenderBackend::Canvas2dFallback
+            && init_fail.fallback_reason == Some(WebGpuFallbackReason::AdapterInitFailed)
+            && init_fail.session_auth_intact
+            && init_fail.manifest_intact;
+
+        let mut lost = WebGpuFailoverState::new(true);
+        let first_retries = lost.on_device_lost(WEB_GPU_REINIT_BUDGET_MS)
+            && lost.backend == WebRenderBackend::WebGpu;
+        let second_falls_back = !lost.on_device_lost(250)
+            && lost.backend == WebRenderBackend::Canvas2dFallback
+            && lost.fallback_reason == Some(WebGpuFallbackReason::DeviceLostTwice);
+        let r3 =
+            first_retries && second_falls_back && lost.session_auth_intact && lost.manifest_intact;
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let forced_effect = shell.dispatch_intent(UiIntent::ForceWebCanvas2d)?;
+        let r4 = forced_effect
+            == IntentEffect::WebFallbackForced(WebRenderBackend::Canvas2dFallback)
+            && shell.web_failover.fallback_reason == Some(WebGpuFallbackReason::UserForced)
+            && shell.web_failover.session_auth_intact
+            && shell.web_failover.manifest_intact;
+
+        let elapsed_us = elapsed_us_u64(start);
+        let all_four_reasons_covered = r1 && r2 && r3 && r4;
+        let auth_and_manifest_intact = no_gpu.session_auth_intact
+            && no_gpu.manifest_intact
+            && init_fail.session_auth_intact
+            && init_fail.manifest_intact
+            && lost.session_auth_intact
+            && lost.manifest_intact
+            && shell.web_failover.session_auth_intact
+            && shell.web_failover.manifest_intact;
+        let failover_within_budget = elapsed_us <= 1_500_000;
+        let passed = all_four_reasons_covered && failover_within_budget && auth_and_manifest_intact;
+
+        Ok(VerSurf44Report {
+            all_four_reasons_covered,
+            failover_within_budget,
+            auth_and_manifest_intact,
+            elapsed_us,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4`, `VER-SURF-30`, `VER-SURF-36`, `VER-SURF-44`, and `VER-SURF-49` suite.
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -493,6 +565,7 @@ impl DriveRunner {
         let w4 = self.run_w4()?;
         let ver_surf_30 = self.run_ver_surf_30()?;
         let ver_surf_36 = self.run_ver_surf_36()?;
+        let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let all_passed = w1.passed
             && w2.passed
@@ -500,6 +573,7 @@ impl DriveRunner {
             && w4.passed
             && ver_surf_30.passed
             && ver_surf_36.passed
+            && ver_surf_44.passed
             && ver_surf_49.passed;
         Ok(WorkloadsSuiteReport {
             w1,
@@ -508,6 +582,7 @@ impl DriveRunner {
             w4,
             ver_surf_30,
             ver_surf_36,
+            ver_surf_44,
             ver_surf_49,
             all_passed,
         })
