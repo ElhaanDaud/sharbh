@@ -23,8 +23,8 @@ Sharbh works immediately and safely with zero configuration files, zero Docker, 
 
 ## 2. Mechanism and Current Bindings
 
-* **Owned crates (`>= 2`):** `srx-icons`, `srx-tui`, `srx`, `srx-kit`, `srx-ui`, `srx-mobile`, plus planned `srx-web` (`v0.3.0`).
-* **Design tokens:** `brand/tokens.toml` drives seven polarity themes (`dark`, `light`, `hc-dark`, `hc-light`, `parchment`, `twilight`, `oled`) composed with `cvd_safe` (14 static states) and generated into `brand/generated/tokens.rs`.
+* **Owned crates (`>= 2`):** `srx-icons`, `srx-tui`, `srx`, `srx-kit`, `srx-ui`, `srx-mobile`, and `srx-web`.
+* **Design tokens:** `brand/themes/*.toml` and `brand/tokens.toml` drive 10 theme families (`22` dark/light themes) composed with `cvd_safe` and `auto_hc`, generated into `brand/generated/tokens.rs`.
 * **Current bindings:** `Lucide` (`ISC`) monochrome UI icons; native OS fonts (`0 B` bundled font binaries); `srx config show --defaults` provenance viewer; `Safety Capsule` bracketed text markers in terminals.
 * **Out-of-scope / owned elsewhere:** Tighten-only `ConfigLayer` monotonicity lives in `P-02`; cryptographic consent receipts live in `P-03`; rendering-host selection lives in `P-12`.
 
@@ -35,7 +35,7 @@ Sharbh works immediately and safely with zero configuration files, zero Docker, 
 | Brand tokens, WCAG contrast, and Machado CVD check | Live | `crates/srx-docgen/tests/brand_tokens.rs` (`cargo xtask docs check`) |
 | `srx-tui` layout and `NO_COLOR` / ASCII fallback | Live | `crates/srx-tui/` and `crates/srx-icons/` tests |
 | `AccessKit` cadence and `38`-signal parity | Deferred (`DEF-005`) | `srx-drive` real-GPU OS `AccessKit` benchmarks |
-| Mobile/Tablet/TV breakpoints (`srx-kit::tv`) | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-mobile/tests/mobile.rs`, and `srx-ui --kiosk-tv` (`ci.yml`) |
+| Mobile, Tablet, TV wallboard, and `/report` gates (`VER-SURF-07/50/62`) | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-mobile/tests/mobile.rs`, `crates/srx-web/tests/ver_surf_67.rs`, `crates/srx-drive/tests/drive.rs` |
 
 ## 4. Refused Anti-Patterns
 

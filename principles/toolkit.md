@@ -34,10 +34,10 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 | :--- | :--- | :--- |
 | SPDX and `unknown-git` allowlist | Live | `deny.toml` via `cargo deny` in `.github/workflows/ci.yml` |
 | `srx-editor` buffer, diff, and `TokenStore` tests | Live | `crates/srx-editor/` unit tests |
-| Headless `StranglerSeam`, SHM, `VER-SURF-30/33/34`, and 22-theme swatches | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/drive.rs` (`ci.yml`) |
-| `srx-web` origin-isolated loopback workspace (`VER-SURF-67`) | Live | `crates/srx-web/tests/ver_surf_67.rs` |
+| Headless `StranglerSeam`, SHM, `VER-SURF-07/29/30/32/33/34/62`, and 22-theme swatches | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/drive.rs`, `cargo xtask gui tier0` |
+| `srx-web` origin-isolated loopback workspace and TV wallboard (`VER-SURF-50/67`) | Live | `crates/srx-web/tests/ver_surf_67.rs` |
 | Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Deferred (`DEF-005`) | `srx-drive` real-GPU host benchmarks |
-| `W5` single-bundle Web size and failover check | Planned (`v0.3.0`) | `crates/srx-xtask/src/package/web.rs` |
+| `W5` single-bundle Web size (`<= 2.0 MiB` gzip) and failover check | Live | `crates/srx-xtask/tests/web.rs` (`package/web.rs`) |
 
 ## 4. Refused Anti-Patterns
 
