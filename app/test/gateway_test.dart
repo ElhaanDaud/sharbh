@@ -236,4 +236,52 @@ void main() {
     await keystore.deleteToken('gateway');
     expect(await keystore.readToken('gateway'), isNull);
   });
+
+  test('PlanGraphResp contract allows TV kiosk and parses layered DAG safely', () async {
+    final mock = MockClient((req) async {
+      if (req.method == 'GET' && req.url.path == '/api/v1/plan/graph') {
+        return http.Response(
+          jsonEncode({
+            'mermaid': 'flowchart TD\n'
+                '  n_a["[DONE] Alpha"]\n'
+                '  n_b["[IN-PROGRESS] Beta"]\n'
+                '  n_c["[TODO] Gamma"]\n'
+                '  n_a --> n_b\n'
+                '  n_b --> n_c\n'
+                '  click n_a "javascript:alert(1)"\n'
+                '  <script>alert(1)</script>\n',
+            'markdown': '```mermaid\nflowchart TD\n  n_a --> n_b\n```',
+          }),
+          200,
+        );
+      }
+      return http.Response('{}', 404);
+    });
+    final kiosk = GatewayClient(
+      baseUrl: 'http://127.0.0.1:7840',
+      token: 'tok',
+      tvKiosk: true,
+      httpClient: mock,
+    );
+    final resp = await kiosk.planGraph();
+    final dag = resp.parseDag();
+    expect(dag.nodes.length, 3);
+    expect(dag.edges.length, 2);
+    expect(dag.cycleEdges, 0);
+    expect(dag.nodes[0].status, 'done');
+    expect(dag.nodes[0].layer, 0);
+    expect(dag.nodes[1].status, 'in-progress');
+    expect(dag.nodes[1].layer, 1);
+    expect(dag.nodes[2].layer, 2);
+    expect(dag.sanitizedMermaid, isNot(contains('javascript:')));
+    expect(dag.sanitizedMermaid, isNot(contains('<script')));
+
+    const cyclic = PlanGraphResp(
+      mermaid: 'flowchart TD\n  a["[TODO] A"] --> b["[TODO] B"]\n  b --> a\n',
+      markdown: '',
+    );
+    final cyclicDag = cyclic.parseDag();
+    expect(cyclicDag.cycleEdges, greaterThanOrEqualTo(1));
+    expect(cyclicDag.edges.any((e) => e.cycleConflict), isTrue);
+  });
 }

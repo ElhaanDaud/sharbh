@@ -113,6 +113,12 @@ class GatewayClient {
     await _postJson('/api/v1/worktrees/remove', {'id': id, 'force': force});
   }
 
+  /// Reads the live sanitized Mermaid `plan/` dependency graph (allowed in TV kiosk mode).
+  Future<PlanGraphResp> planGraph() async {
+    final data = await _getJson('/api/v1/plan/graph') as Map<dynamic, dynamic>;
+    return PlanGraphResp.fromJson(Map<String, dynamic>.from(data));
+  }
+
   /// Reads a bounded unified Git diff for one worktree (allowed in TV kiosk mode).
   Future<WorktreeDiffResp> worktreeDiff(String id, {bool cached = false}) async {
     final resp = await _http.post(

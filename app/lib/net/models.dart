@@ -199,6 +199,295 @@ class WorktreeDiffResp {
       );
 }
 
+class PlanDagNode {
+  const PlanDagNode({
+    required this.id,
+    required this.label,
+    required this.status,
+    required this.layer,
+    required this.order,
+  });
+
+  final String id;
+  final String label;
+  final String status;
+  final int layer;
+  final int order;
+}
+
+class PlanDagEdge {
+  const PlanDagEdge({
+    required this.from,
+    required this.to,
+    this.cycleConflict = false,
+  });
+
+  final String from;
+  final String to;
+  final bool cycleConflict;
+}
+
+class PlanDagGraph {
+  const PlanDagGraph({
+    required this.nodes,
+    required this.edges,
+    required this.cycleEdges,
+    required this.sanitizedMermaid,
+    required this.autoCollapsed,
+  });
+
+  final List<PlanDagNode> nodes;
+  final List<PlanDagEdge> edges;
+  final int cycleEdges;
+  final String sanitizedMermaid;
+  final bool autoCollapsed;
+}
+
+class PlanGraphResp {
+  const PlanGraphResp({
+    required this.mermaid,
+    required this.markdown,
+  });
+
+  final String mermaid;
+  final String markdown;
+
+  static const int maxNodes = 250;
+  static const int maxBytes = 32 * 1024;
+
+  factory PlanGraphResp.fromJson(Map<String, dynamic> json) => PlanGraphResp(
+        mermaid: json['mermaid'] as String? ?? '',
+        markdown: json['markdown'] as String? ?? '',
+      );
+
+  /// Sanitizes and parses the Mermaid flowchart into a bounded layered DAG.
+  PlanDagGraph parseDag() {
+    final source = mermaid.isNotEmpty ? mermaid : markdown;
+    final stripped = _stripMermaidFence(source);
+    final sanitizedLines = <String>[];
+    final bytes = stripped.length > maxBytes ? stripped.substring(0, maxBytes) : stripped;
+
+    for (final line in bytes.split('\n')) {
+      final trimmed = line.trim();
+      if (_isDangerousMermaidLine(trimmed)) continue;
+      sanitizedLines.add(line);
+    }
+
+    final nodeIds = <String>[];
+    final nodeLabels = <String, String>{};
+    final nodeStatuses = <String, String>{};
+    final rawEdges = <({String from, String to})>[];
+
+    void upsertNode(String id, String? label, String? status) {
+      if (!nodeLabels.containsKey(id)) {
+        if (nodeIds.length >= maxNodes) return;
+        nodeIds.add(id);
+        nodeLabels[id] = label ?? id;
+        nodeStatuses[id] = status ?? 'todo';
+      } else {
+        if (label != null) nodeLabels[id] = label;
+        if (status != null) nodeStatuses[id] = status;
+      }
+    }
+
+    for (final rawLine in sanitizedLines) {
+      final trimmed = rawLine.trim();
+      final lower = trimmed.toLowerCase();
+      if (trimmed.isEmpty ||
+          trimmed.startsWith('%%') ||
+          lower.startsWith('flowchart ') ||
+          lower == 'flowchart' ||
+          lower.startsWith('graph ') ||
+          lower == 'graph' ||
+          lower.startsWith('subgraph ') ||
+          lower == 'end' ||
+          lower.startsWith('direction ') ||
+          lower.startsWith('classdef ') ||
+          lower.startsWith('class ') ||
+          lower.startsWith('style ') ||
+          lower.startsWith('linkstyle ')) {
+        continue;
+      }
+
+      final op = _findEdgeOp(trimmed);
+      if (op != null) {
+        final lhs = _parseNodeToken(trimmed.substring(0, op.index).trim());
+        final rhs = _parseNodeToken(trimmed.substring(op.index + op.length).trim());
+        if (lhs != null && rhs != null) {
+          upsertNode(lhs.id, lhs.label, lhs.status);
+          upsertNode(rhs.id, rhs.label, rhs.status);
+          if (nodeLabels.containsKey(lhs.id) && nodeLabels.containsKey(rhs.id)) {
+            rawEdges.add((from: lhs.id, to: rhs.id));
+          }
+        }
+      } else {
+        final node = _parseNodeToken(trimmed);
+        if (node != null) {
+          upsertNode(node.id, node.label, node.status);
+        }
+      }
+    }
+
+    final layers = <String, int>{for (final id in nodeIds) id: 0};
+    final maxIters = nodeIds.isEmpty ? 1 : (nodeIds.length > maxNodes ? maxNodes : nodeIds.length);
+    for (var iter = 0; iter < maxIters; iter++) {
+      var changed = false;
+      for (final edge in rawEdges) {
+        final fromLayer = layers[edge.from];
+        final toLayer = layers[edge.to];
+        if (fromLayer != null && toLayer != null && fromLayer + 1 > toLayer && fromLayer + 1 <= maxIters) {
+          layers[edge.to] = fromLayer + 1;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+
+    var cycleCount = 0;
+    final edges = <PlanDagEdge>[];
+    for (final edge in rawEdges) {
+      final fromLayer = layers[edge.from] ?? 0;
+      final toLayer = layers[edge.to] ?? 0;
+      final isCycle = edge.from == edge.to || fromLayer >= toLayer;
+      if (isCycle) cycleCount++;
+      edges.add(PlanDagEdge(from: edge.from, to: edge.to, cycleConflict: isCycle));
+    }
+
+    final perLayerCounts = <int, int>{};
+    final nodes = <PlanDagNode>[];
+    for (final id in nodeIds) {
+      final layer = layers[id] ?? 0;
+      final order = perLayerCounts[layer] ?? 0;
+      perLayerCounts[layer] = order + 1;
+      nodes.add(
+        PlanDagNode(
+          id: id,
+          label: nodeLabels[id] ?? id,
+          status: nodeStatuses[id] ?? 'todo',
+          layer: layer,
+          order: order,
+        ),
+      );
+    }
+
+    return PlanDagGraph(
+      nodes: nodes,
+      edges: edges,
+      cycleEdges: cycleCount,
+      sanitizedMermaid: sanitizedLines.join('\n'),
+      autoCollapsed: nodeIds.length >= maxNodes,
+    );
+  }
+
+  static String _stripMermaidFence(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.startsWith('```mermaid')) {
+      final body = trimmed.substring('```mermaid'.length).trimLeft();
+      final end = body.lastIndexOf('```');
+      return (end >= 0 ? body.substring(0, end) : body).trim();
+    }
+    if (trimmed.startsWith('```')) {
+      final body = trimmed.substring(3).trimLeft();
+      final end = body.lastIndexOf('```');
+      return (end >= 0 ? body.substring(0, end) : body).trim();
+    }
+    return trimmed;
+  }
+
+  static bool _isDangerousMermaidLine(String trimmed) {
+    final lower = trimmed.toLowerCase();
+    final withoutArrows = trimmed
+        .replaceAll('-.->', '')
+        .replaceAll('-->', '')
+        .replaceAll('==>', '')
+        .replaceAll('->', '');
+    return lower == 'click' ||
+        lower.startsWith('click ') ||
+        lower.startsWith('click\t') ||
+        lower.startsWith('%%{') ||
+        lower.contains('href') ||
+        lower.contains('javascript:') ||
+        lower.contains('vbscript:') ||
+        lower.contains('data:') ||
+        lower.contains('url(') ||
+        lower.contains('callback') ||
+        lower.contains('&#') ||
+        trimmed.contains('<') ||
+        withoutArrows.contains('>');
+  }
+
+  static ({int index, int length})? _findEdgeOp(String line) {
+    var inQuotes = false;
+    for (var i = 0; i < line.length; i++) {
+      if (line[i] == '"') {
+        inQuotes = !inQuotes;
+        continue;
+      }
+      if (!inQuotes) {
+        if (line.startsWith('-.->', i)) return (index: i, length: 4);
+        if (line.startsWith('-->', i) || line.startsWith('==>', i)) {
+          return (index: i, length: 3);
+        }
+      }
+    }
+    return null;
+  }
+
+  static ({String id, String? label, String? status})? _parseNodeToken(String raw) {
+    var token = raw.trim();
+    while (token.endsWith(';')) {
+      token = token.substring(0, token.length - 1).trim();
+    }
+    if (token.isEmpty) return null;
+    if (token.startsWith('|')) {
+      final endPipe = token.indexOf('|', 1);
+      if (endPipe > 0) {
+        token = token.substring(endPipe + 1).trim();
+      }
+    }
+    String idPart = token;
+    String? rawLabel;
+    final brk = token.indexOf('[');
+    final paren = token.indexOf('(');
+    if (brk >= 0) {
+      idPart = token.substring(0, brk);
+      var inner = token.substring(brk + 1);
+      if (inner.endsWith(']')) inner = inner.substring(0, inner.length - 1);
+      inner = inner.trim();
+      if (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2) {
+        inner = inner.substring(1, inner.length - 1);
+      }
+      rawLabel = inner;
+    } else if (paren >= 0) {
+      idPart = token.substring(0, paren);
+      var inner = token.substring(paren + 1);
+      if (inner.endsWith(')')) inner = inner.substring(0, inner.length - 1);
+      inner = inner.trim();
+      if (inner.startsWith('"') && inner.endsWith('"') && inner.length >= 2) {
+        inner = inner.substring(1, inner.length - 1);
+      }
+      rawLabel = inner;
+    }
+    final id = idPart.trim();
+    if (id.isEmpty || !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(id)) return null;
+    if (rawLabel == null) return (id: id, label: null, status: null);
+    final trimmedLabel = rawLabel.trim();
+    if (trimmedLabel.startsWith('[')) {
+      final endTag = trimmedLabel.indexOf(']');
+      if (endTag > 1) {
+        final status = trimmedLabel.substring(1, endTag).trim().toLowerCase();
+        final label = trimmedLabel.substring(endTag + 1).trim();
+        return (
+          id: id,
+          label: label.isEmpty ? trimmedLabel : label,
+          status: status,
+        );
+      }
+    }
+    return (id: id, label: trimmedLabel, status: 'todo');
+  }
+}
+
 class GatewaySnapshot {
   const GatewaySnapshot({
     this.worktrees = const [],

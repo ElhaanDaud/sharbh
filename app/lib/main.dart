@@ -10,6 +10,7 @@ import 'screens/approvals.dart';
 import 'screens/board.dart';
 import 'screens/diff.dart';
 import 'screens/pair.dart';
+import 'screens/roadmap.dart';
 import 'screens/terminal.dart';
 import 'theme/tokens.dart';
 
@@ -162,6 +163,9 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
         worktrees: _worktrees,
         initialWorktreeId: _diffWorktreeId,
       ),
+      RoadmapScreen(
+        client: _client,
+      ),
       ApprovalsScreen(
         client: _client,
         approvals: _approvals,
@@ -233,6 +237,10 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
                               label: Text('Diff'),
                             ),
                             NavigationRailDestination(
+                              icon: Icon(Icons.account_tree_outlined),
+                              label: Text('Roadmap'),
+                            ),
+                            NavigationRailDestination(
                               icon: Icon(Icons.verified_user_outlined),
                               label: Text('Approvals'),
                             ),
@@ -267,6 +275,10 @@ class _SharbhAppState extends State<SharbhApp> with WidgetsBindingObserver {
                       NavigationDestination(
                         icon: Icon(Icons.difference),
                         label: 'Diff',
+                      ),
+                      NavigationDestination(
+                        icon: Icon(Icons.account_tree_outlined),
+                        label: 'Roadmap',
                       ),
                       NavigationDestination(
                         icon: Icon(Icons.verified_user_outlined),
