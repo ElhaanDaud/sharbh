@@ -12,45 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-`k8sgpt` (`k8sgpt-ai/k8sgpt`) is a CNCF Sandbox **Go** diagnostic tool that runs **deterministic Kubernetes analyzers first** to isolate real resource faults before optionally calling an LLM for plain-language explanations and remediation steps.
-
-* **Deterministic-first analyzer engine:** Executes coded SRE checks across `Pods`, `Deployments`, `Services`, `PVCs`, `Ingresses`, and custom resources before touching any LLM.
-* **Token-efficient `--explain` step:** Sends only compact, structured diagnostic errors—optionally anonymized—to configured AI backends (`OpenAI`, `Anthropic`, `Ollama`, etc.).
-* **Built-in MCP server (`k8sgpt serve --mcp`):** Exposes cluster-health queries, analyzer runs, and log triage directly to coding agents over `stdio` or `HTTP`.
-* **HTTP MCP mode (`v0.4.x`):** Adds `--mcp-http` and `--mcp-port` (default `8089`) for remote proxies, team gateways, and webhook automation.
-* **Declarative `k8sgpt-operator`:** Manages scheduled cluster scans inside Kubernetes using `apiVersion: k8sgpt.ai/v1alpha1` (`kind: K8sGPT`) custom resources.
-* **Cron-scheduled scans:** Triggers recurring checks via CR fields such as `schedule: "*/15 * * * *"` with namespace and severity `filters`.
-* **Security & policy integrations:** Pulls findings from ecosystem sinks including `Trivy` vulnerability reports and `Kyverno` policy violations.
-* **Multi-backend AI config (`auth`):** Supports cloud APIs and offline local `Ollama` / OpenAI-compatible servers configured via `Viper` YAML profiles.
-* **Built-in anonymization flag (`--anonymize`):** Masks cluster resource names and identifiers before sending diagnostic snippets to external LLM providers.
-* **JSON output for pipelines:** Emits structured machine-readable findings ready for CI gates, Slack sinks, or Sharbh agent ingestion.
-
----
-
 ## Surface Audit
 
-| Surface | Status | Implementation & Notes |
-| --- | --- | --- |
-| CLI | Primary | `k8sgpt analyze`, `auth`, `filters`, `integration`, and `serve --mcp` (`Cobra`/`Viper`). |
-| TUI | Not shipped | Plain/JSON CLI output; no interactive terminal dashboard. |
-| Desktop GUI | Not shipped | No native desktop app. |
-| IDE | MCP target | Connects to editors and agents via `k8sgpt serve --mcp`. |
-| Web | Operator / HTTP MCP | Exposes HTTP MCP (`--mcp-port 8089`) and metrics/sinks; no standalone IDE UI. |
-| Mobile | Not shipped | No mobile client. |
-| Tablet | Not shipped | No tablet interface. |
-| TV | Not shipped | No TV interface. |
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `k8sgpt analyze`, `auth`, `filters`, `integration`, and `serve --mcp` (`Cobra`/`Viper`). |
+| **TUI** | None | Plain and JSON CLI output; no interactive terminal dashboard. |
+| **Desktop GUI** | None | No native desktop app. |
+| **IDE** | Indirect | Connects to editors and agents through `k8sgpt serve --mcp`. |
+| **Web** | Partial | Exposes HTTP `MCP` (`--mcp-port 8089`) and sinks; no standalone IDE UI. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet interface. |
+| **TV** | None | No TV interface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **MCP flags (`v0.4.x`):** `k8sgpt serve --mcp` (stdio default), `--mcp-http`, and `--mcp-port 8089` (default port).
+* **`MCP` flags (`v0.4.x`):** `k8sgpt serve --mcp` (`stdio` default), `--mcp-http`, and `--mcp-port 8089` (default port).
 * **Analysis flags:** `--explain`, `--anonymize`, `--filter <names>`, `--namespace`, and `--output json`.
 * **Operator CRD:** `k8sgpt-operator` reconciles `apiVersion: k8sgpt.ai/v1alpha1` (`kind: K8sGPT`) manifests with `secretRef` credentials.
+* **Ecosystem integrations:** Reads findings from `Trivy` vulnerability reports and `Kyverno` policy violations.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`k8sgpt` (`v0.4.41`, CNCF Sandbox, `Apache-2.0`) is a `Go` diagnostic tool that runs deterministic Kubernetes analyzers first before optionally asking an LLM for plain-language explanations and fixes.
+
+* **Deterministic-first analyzers:** Executes coded SRE checks across `Pods`, `Deployments`, `Services`, `PVCs`, `Ingresses`, and CRDs before calling any LLM.
+* **Token-efficient `--explain`:** Sends compact structured error findings to `OpenAI`, `Anthropic`, `Ollama`, or compatible backends.
+* **Built-in `MCP` server:** `k8sgpt serve --mcp` exposes cluster health, analyzers, and log triage over `stdio` or `HTTP`.
+* **HTTP `MCP` mode (`v0.4.x`):** Adds `--mcp-http` and `--mcp-port 8089` for remote gateways and webhook automation.
+* **Declarative `k8sgpt-operator`:** Reconciles `apiVersion: k8sgpt.ai/v1alpha1` (`kind: K8sGPT`) resources inside clusters.
+* **Cron-scheduled scans:** Triggers recurring checks through `schedule: "*/15 * * * *"` with namespace and severity `filters`.
+* **Security sink links:** Ingests `Trivy` vulnerability alerts and `Kyverno` policy violations into unified triage.
+* **Multi-backend `auth` config:** Manages cloud APIs and offline `Ollama` profiles via `Viper` `YAML` configs.
+* **Name anonymizer (`--anonymize`):** Masks resource names before outbound LLM calls (not a full secret scrubber).
+* **Pipeline `JSON` output:** Emits structured findings with `--output json` for CI gates, `Slack`, or `Sharbh` ingestion.
 
 ```mermaid
 flowchart LR
@@ -64,21 +61,117 @@ flowchart LR
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Release Notes and Feature Evolution
 
-* **Adoption baseline:** Release `v0.4.41` carries `8,403` GitHub stars with active commits pushed `2026-12-19`.
-* **Default MCP port:** HTTP transport binds port `8089` (`--mcp-port 8089`).
-* **Measured runtime benchmarks:** Upstream publishes no quantitative token-savings ratio or analyzer latency percentiles across large clusters (`unmeasured` at >1,000 pods).
+* **`v0.4.x` `MCP` + HTTP expansion:** Added `k8sgpt serve --mcp`, `--mcp-http`, and `--mcp-port 8089` beside `k8sgpt-operator`.
+* **`v0.4.41` (`8,403` stars, pushed `2026-12-19`):** Active CNCF Sandbox `Apache-2.0` release with `Trivy`/`Kyverno` links and `--anonymize`.
+* **Sharbh intake status (verified `2026-12-20`):** Optional out-of-process SRE `MCP` **`Interop`**; deterministic-first rule adopted in `srx-verify`.
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Application Settings, Keybindings, and Configuration Schema
 
-* **Narrow Kubernetes-only Go binary:** Belongs outside Sharbh's core pure-Rust multi-track ADE binary and desktop release archives.
-* **Best-effort `--anonymize` limits:** String masking of resource names does not guarantee full redaction of leaked secrets embedded inside raw event messages or pod logs.
-* **HTTP MCP exposure risk:** Running `--mcp-http --mcp-port 8089` without ingress auth exposes cluster diagnostics across reachable networks.
-* **LLM hallucination on complex RBAC:** Explains isolated resource errors cleanly while sometimes proposing overly permissive RBAC fixes if unchecked.
-* **Operator sprawl:** In-cluster `k8sgpt-operator` adds controller memory, CRDs, and secret management overhead.
+| Control / Key / Flag | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `k8sgpt serve --mcp` | CLI cmd | Starts `stdio` `MCP` server | External `srx-mcp` target |
+| `--mcp-http --mcp-port 8089` | CLI flag | Binds HTTP `MCP` listener | Avoid unauthenticated bind |
+| `--explain` / `--anonymize` | CLI flag | Calls LLM on masked findings | Redact secrets in `srxd` first |
+| `kind: K8sGPT` (`v1alpha1`) | Operator CR | Cron-scheduled cluster scans | Cluster-side optional |
+| `--output json` | CLI flag | Machine-readable triage output | Parsed safely as untrusted |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Run deterministic analyzers first:** `k8sgpt analyze` catches broken `Pods`, `PVCs`, or `Ingresses` with zero tokens.
+2. **Scrub secrets in `srxd`:** Before any `--explain` call leaves the host, `srxd` strips keys and tokens deterministically.
+3. **Attach `stdio` `MCP` externally:** SRE teams invoke `k8sgpt serve --mcp` behind `AgentPolicyGate` and `Cedar` rules.
+4. **Review proposed fixes:** Developers audit suggested `RBAC` or manifest patches before cluster application.
+5. **Mirror pattern locally:** `srx-verify` runs Tier-0 `ast-grep-core`, compiler, and linter checks before LLM review.
+
+---
+
+## Empirical Metrics and Benchmarks
+
+* **Adoption baseline:** Release `v0.4.41` holds `8,403` GitHub stars with active commits pushed `2026-12-19`.
+* **Default `MCP` port:** HTTP transport binds port `8089` (`--mcp-port 8089`).
+* **Measured runtime benchmarks:** Upstream publishes no quantitative token-savings ratio or analyzer latency percentiles at `>1,000` pods (`Unmeasured`).
+
+---
+
+## Security Posture, CVEs, and User Pain Points
+
+* **Narrow Kubernetes-only `Go` binary:** Belongs outside Sharbh's core pure-Rust binary and desktop release archives.
+* **Best-effort `--anonymize` limits:** Masking resource names does not catch leaked secrets inside raw event text or pod logs.
+* **HTTP `MCP` exposure risk:** Running `--mcp-http --mcp-port 8089` without ingress auth exposes cluster diagnostics on reachable networks.
+* **LLM hallucination on `RBAC`:** Explains simple faults well while sometimes proposing overly broad `RBAC` fixes.
+* **Operator sprawl:** `k8sgpt-operator` adds controller memory, CRDs, and `secretRef` management overhead.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.4.41` as of `2026-12-20`; unauthenticated `:8089` and raw log leaks stay key risks.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | CNCF Sandbox `Apache-2.0` (`8,403` stars, `v0.4.41`); deterministic-first analyzers; `stdio`/`HTTP` `MCP`; `Trivy`/`Kyverno` links. |
+| **Weaknesses** | Kubernetes-only `Go` binary; best-effort `--anonymize`; unauthenticated `:8089` risk; `RBAC` fix hallucinations. |
+| **Opportunities** | Reuse deterministic-before-LLM design inside `srx-verify` and attach `k8sgpt` externally for SRE teams (`FF-SRE-001`). |
+| **Threats** | Secrets leaking past `--anonymize` to external LLMs and exposed `--mcp-http` endpoints. |
+
+### Strategic Takeaways
+
+* **SO:** Connect user-installed `k8sgpt serve --mcp` out-of-process behind `Cedar` `AgentPolicyGate` for SRE teams (`FF-SRE-001`).
+* **WO:** Apply the deterministic-first pattern inside `srx-verify` (`ast-grep-core` + compiler + linter before LLM review) (`ADR-0001`, `ADR-0002`).
+* **ST:** Scrub secrets deterministically in `srxd` pre-egress and block unauthenticated HTTP `MCP` listeners (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never bundle Kubernetes-specific `Go` binaries inside Sharbh desktop installers (`ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `k8sgpt` (`Apache-2.0` `Interop`) | Ad-Hoc LLM Log Dump | `Sharbh srx-verify` (`MIT` Core) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`$0` + LLM) | High token spend | `MIT` core (`$0` Tier-0) | Zero wasted tokens |
+| **Idle Footprint** | `Go` CLI / optional operator | Zero extra binary | In-process Rust checks | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Works with local `Ollama` | Cloud-dependent | Full `AirgapLocal` default | Local-first |
+| **Signal Quality** | Deterministic analyzers first | Noisy raw pod logs | Deterministic AST/lint first | Grounded errors |
+| **Sharbh Status** | Optional SRE `MCP` `Interop` | Unsafe/wasteful | Built-in Tier-0 lane | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Cluster SRE** | Triage broken K8s workloads fast. | Raw logs waste LLM tokens. | Zero; invoke `k8sgpt` `stdio`. | `Cedar`-gated `srx-mcp`. |
+| **Security Engineer** | Stop secrets leaving clusters. | `--anonymize` misses log tokens. | Low; add `srxd` scrubber. | Deterministic redaction. |
+| **ADE Architect** | Cut LLM review noise and cost. | Models hallucinate fake bugs. | Zero; Tier-0 rules built in. | Deterministic-first lane. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue listener answers on `:8089`. | `stdio` default mode. | Prefer `stdio` over unauth HTTP. |
+| **Tampering** | Poisoned pod log steers LLM fix. | Analyzer summary filtering. | Tag outputs `UntrustedExternal`. |
+| **Repudiation** | Disputed automated manifest patch. | Operator/CLI logs. | Record action in `VerificationEnvelope`. |
+| **Information Disclosure** | Secret leaks past `--anonymize`. | Best-effort name masking. | Scrub secrets deterministically in `srxd`. |
+| **Denial of Service** | Frequent cron burns LLM quota. | Analyzer `filters` scoping. | Rate-limit `--explain` calls. |
+| **Elevation of Privilege** | Suggested `RBAC` grants `cluster-admin`. | Human review required. | Block broad `RBAC` via `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Secret leaks past `--anonymize`** | Critical | Medium | Cluster credential theft | Pre-egress scrubber | Rotate key; block raw log egress. |
+| **Unauth HTTP `MCP` on `:8089`** | Critical | Medium | Public diagnostic leak | Port/flag policy check | Use `stdio` or TLS+auth proxy. |
+| **Overly broad `RBAC` fix applied** | High | Medium | Cluster privilege escalation | `Cedar` / manifest lint | Require manual review on `RBAC`. |
+| **Operator CRD sprawl on laptop** | Low | Medium | Extra memory/config | Deployment boundary | Keep operator cluster-side only. |
+| **Noisy analyzer false positives** | Low | High | Alert fatigue | `--filter` tuning | Scope namespaces and severities. |
 
 ---
 
@@ -86,20 +179,20 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Iconic **deterministic-analyzer-before-LLM** design minimizing token spend, cutting latency, and grounding explanations in real cluster facts under `Apache-2.0`.
-* Built-in `stdio`/`HTTP` MCP server and `k8sgpt-operator` CRD integrate cleanly with external SRE tooling.
+* Deterministic-analyzer-before-LLM design cuts token spend, lowers latency, and grounds explanations in cluster facts under `Apache-2.0`.
+* Built-in `stdio`/`HTTP` `MCP` server and `k8sgpt-operator` CRD fit external SRE workflows cleanly.
 
 ### How Sharbh Outperforms or Uses It
 
-* **External SRE `Interop`:** Teams operating Kubernetes invoke user-installed `k8sgpt serve --mcp` out-of-process behind Sharbh's `Cedar` `AgentPolicyGate` and host egress proxy—never bundling Go binaries inside `srxd`.
-* **Core pattern adopted in `srx-verify`:** Sharbh applies the exact deterministic-first rule internally—running Tier-0 `ast-grep-core`, compiler, and linter checks before invoking cold-context LLM reviewers.
-* **Strict pre-egress redaction:** Scrubs secrets, keys, and tokens deterministically inside `srxd` before any diagnostic payload reaches an external LLM.
+* **External SRE `Interop`:** Kubernetes teams run user-installed `k8sgpt serve --mcp` out-of-process behind Sharbh's `Cedar` `AgentPolicyGate` and host egress proxy—never bundling `Go` binaries inside `srxd` (`ADR-0001`, `ADR-0006`, `FF-SRE-001`).
+* **Core pattern adopted in `srx-verify`:** Applies the deterministic-first rule internally with Tier-0 `ast-grep-core`, compiler, and linter checks before cold-context LLM review (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Strict pre-egress redaction:** Scrubs secrets, keys, and tokens deterministically inside `srxd` before any payload reaches an external LLM (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Embedding Kubernetes-specific Go binaries inside core desktop ADE installs.
+* Embedding Kubernetes-specific `Go` binaries inside core desktop ADE installs.
 * Sending unredacted cluster logs or trusting best-effort name anonymization as a secret scrubber.
-* Exposing unauthenticated HTTP MCP listeners on port `8089`.
+* Exposing unauthenticated HTTP `MCP` listeners on port `8089`.
 
 ---
 
