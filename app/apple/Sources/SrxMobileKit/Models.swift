@@ -501,3 +501,83 @@ public struct GatewaySnapshot: Codable, Equatable, Sendable {
         swarmEvents = try container.decodeIfPresent([SwarmEventRecord].self, forKey: .swarmEvents) ?? []
     }
 }
+
+/// Per-server MCP stdio diagnostic snapshot.
+public struct McpServerStatusDto: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { serverId }
+    public let serverId: String
+    public let pinned: Bool
+    public let binaryPresent: Bool
+    public let lifecycle: String
+    public let toolCount: Int
+    public let lastProbeOk: Bool?
+    public let lastElapsedMs: Int?
+    public let lastError: String?
+    public let stderrTail: String?
+
+    enum CodingKeys: String, CodingKey {
+        case pinned, lifecycle
+        case serverId = "server_id"
+        case binaryPresent = "binary_present"
+        case toolCount = "tool_count"
+        case lastProbeOk = "last_probe_ok"
+        case lastElapsedMs = "last_elapsed_ms"
+        case lastError = "last_error"
+        case stderrTail = "stderr_tail"
+    }
+}
+
+/// Scrubbed MCP tool stub returned by `GET /api/v1/mcp/status` and `POST /api/v1/mcp/probe`.
+public struct McpToolStubDto: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { "\(serverId)/\(name)" }
+    public let serverId: String
+    public let name: String
+    public let description: String
+
+    enum CodingKeys: String, CodingKey {
+        case name, description
+        case serverId = "server_id"
+    }
+}
+
+/// Response from `GET /api/v1/mcp/status`.
+public struct McpStatusResp: Codable, Equatable, Sendable {
+    public let protocolVersion: String
+    public let serverCount: Int
+    public let healthyCount: Int
+    public let totalTools: Int
+    public let servers: [McpServerStatusDto]
+    public let tools: [McpToolStubDto]
+    public let lastDiagnostic: String?
+
+    enum CodingKeys: String, CodingKey {
+        case servers, tools
+        case protocolVersion = "protocol_version"
+        case serverCount = "server_count"
+        case healthyCount = "healthy_count"
+        case totalTools = "total_tools"
+        case lastDiagnostic = "last_diagnostic"
+    }
+}
+
+/// Response from `POST /api/v1/mcp/probe`.
+public struct McpProbeResp: Codable, Equatable, Sendable {
+    public let ok: Bool
+    public let protocolVersion: String
+    public let probedCount: Int
+    public let healthyCount: Int
+    public let totalTools: Int
+    public let elapsedMs: Int
+    public let summary: String
+    public let servers: [McpServerStatusDto]
+    public let tools: [McpToolStubDto]
+
+    enum CodingKeys: String, CodingKey {
+        case ok, summary, servers, tools
+        case protocolVersion = "protocol_version"
+        case probedCount = "probed_count"
+        case healthyCount = "healthy_count"
+        case totalTools = "total_tools"
+        case elapsedMs = "elapsed_ms"
+    }
+}

@@ -255,6 +255,18 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(PlanMutationResp.self, from: await postData("/api/v1/plan/mutate", body: body))
     }
 
+    /// Reads MCP stdio server diagnostics and cached tool stubs (allowed in TV kiosk mode).
+    public func mcpStatus() async throws -> McpStatusResp {
+        try decoder.decode(McpStatusResp.self, from: await getData("/api/v1/mcp/status"))
+    }
+
+    /// Runs live pinned stdio MCP handshakes on `srxd` (blocked in TV kiosk mode).
+    public func probeMcp(serverId: String? = nil) async throws -> McpProbeResp {
+        var body: [String: Any] = [:]
+        if let serverId { body["server_id"] = serverId }
+        return try decoder.decode(McpProbeResp.self, from: await postData("/api/v1/mcp/probe", body: body))
+    }
+
     public func listRuns() async throws -> [RunRecord] {
         try decoder.decode([RunRecord].self, from: await getData("/api/v1/runs"))
     }

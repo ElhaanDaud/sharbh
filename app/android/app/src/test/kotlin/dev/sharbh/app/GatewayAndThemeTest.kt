@@ -2,6 +2,8 @@ package dev.sharbh.app
 
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.GatewaySnapshot
+import dev.sharbh.app.net.McpProbeResp
+import dev.sharbh.app.net.McpStatusResp
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanGraphResp
 import dev.sharbh.app.net.PlanMutationResp
@@ -37,6 +39,62 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) { client.createPlanTask("T-1", "Blocked") }
         assertThrows(IllegalStateException::class.java) { client.updatePlanTask("T-1", title = "Blocked Edit") }
         assertThrows(IllegalStateException::class.java) { client.deletePlanTask("T-1") }
+        assertThrows(IllegalStateException::class.java) { client.probeMcp() }
+    }
+
+    @Test
+    fun mcpStatusAndProbeDecoding() {
+        val status = McpStatusResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "protocol_version": "2025-03-26",
+                  "server_count": 1,
+                  "healthy_count": 1,
+                  "total_tools": 1,
+                  "servers": [
+                    {
+                      "server_id": "demo-mcp",
+                      "pinned": true,
+                      "binary_present": true,
+                      "lifecycle": "ok",
+                      "tool_count": 1,
+                      "last_probe_ok": true,
+                      "last_elapsed_ms": 8,
+                      "stderr_tail": "boot ok"
+                    }
+                  ],
+                  "tools": [
+                    {"server_id": "demo-mcp", "name": "echo_tool", "description": "Echo helper"}
+                  ],
+                  "last_diagnostic": "probed 1/1 healthy"
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertEquals("2025-03-26", status.protocolVersion)
+        assertEquals(1, status.healthyCount)
+        assertEquals("echo_tool", status.tools[0].name)
+
+        val probe = McpProbeResp.fromJson(
+            JSONObject(
+                """
+                {
+                  "ok": true,
+                  "protocol_version": "2025-03-26",
+                  "probed_count": 1,
+                  "healthy_count": 1,
+                  "total_tools": 1,
+                  "elapsed_ms": 9,
+                  "summary": "probed 1/1 healthy (1 tools, 9 ms)",
+                  "servers": [],
+                  "tools": []
+                }
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(probe.ok)
+        assertEquals(1, probe.probedCount)
     }
 
     @Test

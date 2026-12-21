@@ -475,3 +475,99 @@ data class GatewaySnapshot(
         }
     }
 }
+
+data class McpServerStatusDto(
+    val serverId: String,
+    val pinned: Boolean = false,
+    val binaryPresent: Boolean = false,
+    val lifecycle: String = "ready",
+    val toolCount: Int = 0,
+    val lastProbeOk: Boolean? = null,
+    val lastElapsedMs: Long? = null,
+    val lastError: String? = null,
+    val stderrTail: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpServerStatusDto = McpServerStatusDto(
+            serverId = json.optString("server_id"),
+            pinned = json.optBoolean("pinned", false),
+            binaryPresent = json.optBoolean("binary_present", false),
+            lifecycle = json.optString("lifecycle", "ready"),
+            toolCount = json.optInt("tool_count", 0),
+            lastProbeOk = if (json.isNull("last_probe_ok")) null else json.optBoolean("last_probe_ok"),
+            lastElapsedMs = if (json.isNull("last_elapsed_ms")) null else json.optLong("last_elapsed_ms"),
+            lastError = if (json.isNull("last_error")) null else json.optString("last_error"),
+            stderrTail = if (json.isNull("stderr_tail")) null else json.optString("stderr_tail"),
+        )
+    }
+}
+
+data class McpToolStubDto(
+    val serverId: String,
+    val name: String,
+    val description: String = "",
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpToolStubDto = McpToolStubDto(
+            serverId = json.optString("server_id"),
+            name = json.optString("name"),
+            description = json.optString("description", ""),
+        )
+    }
+}
+
+data class McpStatusResp(
+    val protocolVersion: String = "2025-03-26",
+    val serverCount: Int = 0,
+    val healthyCount: Int = 0,
+    val totalTools: Int = 0,
+    val servers: List<McpServerStatusDto> = emptyList(),
+    val tools: List<McpToolStubDto> = emptyList(),
+    val lastDiagnostic: String? = null,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpStatusResp {
+            val srvs = json.optJSONArray("servers") ?: JSONArray()
+            val tls = json.optJSONArray("tools") ?: JSONArray()
+            return McpStatusResp(
+                protocolVersion = json.optString("protocol_version", "2025-03-26"),
+                serverCount = json.optInt("server_count", 0),
+                healthyCount = json.optInt("healthy_count", 0),
+                totalTools = json.optInt("total_tools", 0),
+                servers = (0 until srvs.length()).mapNotNull { srvs.optJSONObject(it)?.let(McpServerStatusDto::fromJson) },
+                tools = (0 until tls.length()).mapNotNull { tls.optJSONObject(it)?.let(McpToolStubDto::fromJson) },
+                lastDiagnostic = if (json.isNull("last_diagnostic")) null else json.optString("last_diagnostic"),
+            )
+        }
+    }
+}
+
+data class McpProbeResp(
+    val ok: Boolean = false,
+    val protocolVersion: String = "2025-03-26",
+    val probedCount: Int = 0,
+    val healthyCount: Int = 0,
+    val totalTools: Int = 0,
+    val elapsedMs: Long = 0,
+    val summary: String = "",
+    val servers: List<McpServerStatusDto> = emptyList(),
+    val tools: List<McpToolStubDto> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): McpProbeResp {
+            val srvs = json.optJSONArray("servers") ?: JSONArray()
+            val tls = json.optJSONArray("tools") ?: JSONArray()
+            return McpProbeResp(
+                ok = json.optBoolean("ok", false),
+                protocolVersion = json.optString("protocol_version", "2025-03-26"),
+                probedCount = json.optInt("probed_count", 0),
+                healthyCount = json.optInt("healthy_count", 0),
+                totalTools = json.optInt("total_tools", 0),
+                elapsedMs = json.optLong("elapsed_ms", 0),
+                summary = json.optString("summary", ""),
+                servers = (0 until srvs.length()).mapNotNull { srvs.optJSONObject(it)?.let(McpServerStatusDto::fromJson) },
+                tools = (0 until tls.length()).mapNotNull { tls.optJSONObject(it)?.let(McpToolStubDto::fromJson) },
+            )
+        }
+    }
+}

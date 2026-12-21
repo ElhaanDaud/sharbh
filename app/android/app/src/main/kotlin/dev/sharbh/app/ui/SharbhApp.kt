@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.LiveSessionInfo
+import dev.sharbh.app.net.McpStatusResp
 import dev.sharbh.app.net.PendingApprovalRecord
 import dev.sharbh.app.net.PlanDetailResp
 import dev.sharbh.app.net.PlanListItem
@@ -72,7 +73,7 @@ fun SharbhApp(
             val isWide = maxWidth >= 600.dp
             val content: @Composable (Modifier) -> Unit = { mod ->
                 when (selectedTab) {
-                    0 -> BoardScreen(mod, worktrees, runs)
+                    0 -> BoardScreen(mod, client, worktrees, runs)
                     1 -> TerminalScreen(mod, sessions)
                     2 -> DiffScreen(mod, worktrees)
                     3 -> RoadmapScreen(mod, client)
@@ -158,7 +159,34 @@ private fun WallboardCard(modifier: Modifier, title: String, lines: List<String>
 }
 
 @Composable
-private fun BoardScreen(modifier: Modifier, worktrees: List<WorktreeRecord>, runs: List<RunRecord>) {
+private fun BoardScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+    worktrees: List<WorktreeRecord>,
+    runs: List<RunRecord>,
+) {
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var mcpStatus by remember { mutableStateOf<McpStatusResp?>(null) }
+    var mcpError by remember { mutableStateOf<String?>(null) }
+
+    fun refreshMcp() {
+        Thread {
+            val res = runCatching { client.mcpStatus() }
+            mainHandler.post {
+                res
+                    .onSuccess {
+                        mcpStatus = it
+                        mcpError = null
+                    }
+                    .onFailure { mcpError = it.message ?: "MCP status unavailable" }
+            }
+        }.start()
+    }
+
+    LaunchedEffect(client.baseUrl, client.token) {
+        refreshMcp()
+    }
+
     LazyColumn(modifier = modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { Text("Worktrees (${worktrees.size})", style = MaterialTheme.typography.titleLarge) }
         items(worktrees) { wt ->
@@ -175,6 +203,61 @@ private fun BoardScreen(modifier: Modifier, worktrees: List<WorktreeRecord>, run
                 Column(modifier = Modifier.padding(12.dp)) {
                     Text(run.name, style = MaterialTheme.typography.titleMedium)
                     Text("Status: ${run.status}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("MCP Diagnostics", style = MaterialTheme.typography.titleMedium)
+                    val mcp = mcpStatus
+                    if (mcp != null) {
+                        Text(
+                            "Proto ${mcp.protocolVersion} · Healthy ${mcp.healthyCount}/${mcp.serverCount} · Tools ${mcp.totalTools}",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        mcp.servers.take(6).forEach { srv ->
+                            Text(
+                                "${srv.serverId} [${srv.lifecycle}] · ${srv.toolCount} tools",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            val tail = srv.stderrTail
+                            if (!tail.isNullOrEmpty()) {
+                                Text(
+                                    "stderr: $tail",
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
+                    } else {
+                        Text("No MCP diagnostics loaded.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (mcpError != null) {
+                        Text(
+                            mcpError.orEmpty(),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (!client.tvKiosk) {
+                        OutlinedButton(onClick = {
+                            Thread {
+                                val res = runCatching {
+                                    client.probeMcp()
+                                    client.mcpStatus()
+                                }
+                                mainHandler.post {
+                                    res
+                                        .onSuccess {
+                                            mcpStatus = it
+                                            mcpError = null
+                                        }
+                                        .onFailure { mcpError = it.message ?: "MCP probe failed" }
+                                }
+                            }.start()
+                        }) { Text("Probe MCP") }
+                    }
                 }
             }
         }

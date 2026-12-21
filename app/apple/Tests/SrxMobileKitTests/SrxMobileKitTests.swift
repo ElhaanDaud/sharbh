@@ -64,6 +64,67 @@ final class SrxMobileKitTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
         }
+
+        do {
+            _ = try await client.probeMcp()
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+    }
+
+    func testMcpStatusAndProbeDecoding() throws {
+        let decoder = JSONDecoder()
+        let statusJson = Data("""
+        {
+          "protocol_version": "2025-03-26",
+          "server_count": 1,
+          "healthy_count": 1,
+          "total_tools": 1,
+          "servers": [
+            {
+              "server_id": "demo-mcp",
+              "pinned": true,
+              "binary_present": true,
+              "lifecycle": "ok",
+              "tool_count": 1,
+              "last_probe_ok": true,
+              "last_elapsed_ms": 8,
+              "last_error": null,
+              "stderr_tail": "boot ok"
+            }
+          ],
+          "tools": [
+            {
+              "server_id": "demo-mcp",
+              "name": "echo_tool",
+              "description": "Echo helper"
+            }
+          ],
+          "last_diagnostic": "probed 1/1 healthy"
+        }
+        """.utf8)
+        let status = try decoder.decode(McpStatusResp.self, from: statusJson)
+        XCTAssertEqual(status.protocolVersion, "2025-03-26")
+        XCTAssertEqual(status.healthyCount, 1)
+        XCTAssertEqual(status.tools.first?.name, "echo_tool")
+
+        let probeJson = Data("""
+        {
+          "ok": true,
+          "protocol_version": "2025-03-26",
+          "probed_count": 1,
+          "healthy_count": 1,
+          "total_tools": 1,
+          "elapsed_ms": 9,
+          "summary": "probed 1/1 healthy (1 tools, 9 ms)",
+          "servers": [],
+          "tools": []
+        }
+        """.utf8)
+        let probe = try decoder.decode(McpProbeResp.self, from: probeJson)
+        XCTAssertTrue(probe.ok)
+        XCTAssertEqual(probe.probedCount, 1)
     }
 
     func testPlanDetailAndDeleteResponseDecoding() throws {

@@ -7,6 +7,8 @@ struct BoardScreen: View {
     let onInspectDiff: (String) -> Void
 
     @State private var newSlug = ""
+    @State private var mcpStatus: McpStatusResp?
+    @State private var mcpError: String?
 
     var body: some View {
         NavigationStack {
@@ -56,15 +58,72 @@ struct BoardScreen: View {
                         }
                     }
                 }
+                Section("MCP Diagnostics") {
+                    if let mcp = mcpStatus {
+                        Text("Proto \(mcp.protocolVersion) · Healthy \(mcp.healthyCount)/\(mcp.serverCount) · Tools \(mcp.totalTools)")
+                            .font(.subheadline)
+                        ForEach(mcp.servers) { srv in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(srv.serverId) [\(srv.lifecycle)] · \(srv.toolCount) tools")
+                                    .font(.caption)
+                                if let err = srv.lastError, !err.isEmpty {
+                                    Text(err)
+                                        .font(.caption2)
+                                        .foregroundStyle(Color(srxHex: palette.errorHex))
+                                }
+                                if let tail = srv.stderrTail, !tail.isEmpty {
+                                    Text("stderr: \(tail)")
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    } else {
+                        Text("No MCP diagnostics loaded.")
+                            .foregroundStyle(.secondary)
+                    }
+                    if let mcpError {
+                        Text(mcpError)
+                            .font(.caption)
+                            .foregroundStyle(Color(srxHex: palette.errorHex))
+                    }
+                    if !store.client.tvKiosk {
+                        Button("Probe MCP") {
+                            Task {
+                                do {
+                                    _ = try await store.client.probeMcp()
+                                    mcpStatus = try await store.client.mcpStatus()
+                                    mcpError = nil
+                                } catch {
+                                    mcpError = error.localizedDescription
+                                }
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
             }
             .navigationTitle("Board")
+            .task { await loadMcp() }
             .toolbar {
                 Button {
-                    Task { await store.refresh() }
+                    Task {
+                        await store.refresh()
+                        await loadMcp()
+                    }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
             }
+        }
+    }
+
+    private func loadMcp() async {
+        do {
+            mcpStatus = try await store.client.mcpStatus()
+            mcpError = nil
+        } catch {
+            mcpError = error.localizedDescription
         }
     }
 }

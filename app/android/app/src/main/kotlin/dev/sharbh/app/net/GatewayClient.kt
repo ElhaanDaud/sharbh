@@ -130,6 +130,14 @@ class GatewayClient(
         return PlanMutationResp.fromJson(JSONObject(postRaw("/api/v1/plan/mutate", payload)))
     }
 
+    fun mcpStatus(): McpStatusResp = McpStatusResp.fromJson(JSONObject(getRaw("/api/v1/mcp/status")))
+
+    fun probeMcp(serverId: String? = null): McpProbeResp {
+        val payload = JSONObject()
+        if (serverId != null) payload.put("server_id", serverId)
+        return McpProbeResp.fromJson(JSONObject(postRaw("/api/v1/mcp/probe", payload)))
+    }
+
     fun setPlanTaskStatus(key: String, status: String, expectedBlake3Hex: String? = null): PlanMutationResp {
         val payload = JSONObject().put("op", "set_status").put("key", key).put("status", status)
         if (expectedBlake3Hex != null) payload.put("expected_blake3_hex", expectedBlake3Hex)
