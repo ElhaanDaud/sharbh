@@ -38,6 +38,7 @@ All presentation state, ViewModels, layout semantics, focus stacks, and user int
 | `srx-web` origin-isolated loopback workspace, PTY terminal, diff viewer, Roadmap DAG, and TV wallboard (`VER-SURF-50/67`) | Live | `crates/srx-web/tests/ver_surf_67.rs` |
 | Desktop `W1`–`W4`, `IME`, `AccessKit`, and `0 Hz` gates | Live | `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-drive/tests/def_005.rs` (`DEF-005` closed) |
 | `W5` single-bundle Web size (`<= 2.0 MiB` gzip) and DOM/`Canvas2D` failover check | Live | `crates/srx-web/tests/w5_bundle.rs`, `crates/srx-xtask/tests/web.rs` (`package/web.rs`) |
+| `v0.2.0` Plan DAG culling, Manhattan routes, `srx-media://` grants, `json_edit`, CSV, formatters, Markdown, notebooks, Test Explorer, SCM swimlane, and opt-in `ghostty-vt` | Live | `crates/srx-editor/tests/v02_features.rs`, `crates/srx-vcs/tests/swimlane.rs`, `crates/srx-kit/tests/kit.rs`, `crates/srx-ui/tests/ui.rs`, `crates/srx-pty/src/vt.rs` (`--features ghostty-vt`) |
 
 ## 4. Refused Anti-Patterns
 

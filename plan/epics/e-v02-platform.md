@@ -5,7 +5,7 @@ id = "01a2982b-4a99-7591-9215-e8a54fce5341"
 key = "e-v02-platform"
 kind = "epic"
 title = "v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI"
-status = "todo"
+status = "done"
 priority = "p1"
 
 [ext]

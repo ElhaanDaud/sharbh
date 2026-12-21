@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 14 | **Tasks:** 34 (`21` done, `0` in progress, `0` in review, `0` blocked, `13` todo, `0` backlog, `0` cancelled)
+* **Epics:** 14 | **Tasks:** 34 (`22` done, `0` in progress, `0` in review, `0` blocked, `12` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** [`t-crate-srx-webview`](./tasks/t-crate-srx-webview.md) (`p1`, Implement out-of-process srx-webview browser, PDF view, vault, and @eN refs)
 <!-- srx:plan:end:summary -->
 
@@ -31,7 +31,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `todo` | `p1` | `v0.2.0` | `0/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
-| [`e-v02-platform`](./epics/e-v02-platform.md) | `todo` | `p1` | `v0.2.0` | `3/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
+| [`e-v02-platform`](./epics/e-v02-platform.md) | `done` | `p1` | `v0.2.0` | `4/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
 | [`e-v03-collab-web`](./epics/e-v03-collab-web.md) | `todo` | `p2` | `v0.3.0` | `0/3` | Team Collab, Schema v3, Web WASM, and TV Parity (srx-collab, srx-web) |
 | [`e-v04-debug-wasm`](./epics/e-v04-debug-wasm.md) | `todo` | `p2` | `v0.4.0` | `0/2` | DAP Debugger and WASI 0.3 WASM Plugin Host (srx-debug, srx-wasm, srx-wit) |
 | [`e-v04-remote-cluster`](./epics/e-v04-remote-cluster.md) | `todo` | `p2` | `v0.4.0` | `0/3` | Remote Hosts, Cluster Scheduler, Telemetry, and Schema v4 |
@@ -70,7 +70,7 @@ flowchart TD
     n_t_crate_srx_webview["[TODO] Implement out-of-process srx-webview browser, PDF view, vault, a"]
     n_t_def_004_cvc5_proofs["[DONE] Close DEF-004 with optional cvc5 Cedar formal policy proofs"]
     n_t_def_005_gpu_a11y_gates["[DONE] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
-    n_t_v02_editor_plan_ui["[TODO] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
+    n_t_v02_editor_plan_ui["[DONE] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
     n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
     n_t_v02_index_vault_graph["[DONE] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
     n_t_v02_schema_v2_loop["[DONE] Migrate srx-kernel.db to user_version 2 with unified /loop and u"]
@@ -154,8 +154,8 @@ flowchart TD
 | [`t-crate-srx-remote`](./tasks/t-crate-srx-remote.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-remote SSH servers, WSL 2 vsock, cloud VMs, and federated dispatch |
 | [`t-crate-srx-voice`](./tasks/t-crate-srx-voice.md) | `todo` | `p2` | `e-v04-voice-computer` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-voice local dictation and TTS over srx-onnx |
 | [`t-crate-srx-wasm-wit`](./tasks/t-crate-srx-wasm-wit.md) | `todo` | `p2` | `e-v04-debug-wasm` | `v0.4.0` | t-v04-schema-v4-mdm | Implement srx-wasm and srx-wit WASI 0.3 plugin host and Codemode chaining |
-| [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `todo` (ready) | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
 | [`t-v03-schema-v3-sync`](./tasks/t-v03-schema-v3-sync.md) | `todo` (ready) | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v02-schema-v2-loop | Migrate srx-kernel.db to user_version 3 with sync_queue table |
 | [`t-v03-web-tv-parity`](./tasks/t-v03-web-tv-parity.md) | `todo` | `p2` | `e-v03-collab-web` | `v0.3.0` | t-v03-schema-v3-sync, t-v02-editor-plan-ui | Complete srx-web wasm32 client and 10-foot TV focus parity |
 | [`t-v04-schema-v4-mdm`](./tasks/t-v04-schema-v4-mdm.md) | `todo` | `p2` | `e-v04-remote-cluster` | `v0.4.0` | t-v03-schema-v3-sync | Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive, and updater |
+| [`t-v02-editor-plan-ui`](./tasks/t-v02-editor-plan-ui.md) | `done` | `p2` | `e-v02-platform` | `v0.2.0` | t-v02-index-vault-graph | Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Test Explorer |
 <!-- srx:plan:end:kanban -->
