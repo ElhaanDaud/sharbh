@@ -183,3 +183,14 @@ All canonical agent instructions live under `.agents/` (`.agents/rules/sharbh.md
 
 These front-doors and `report` helpers graduate into `srx`, `srx-kit`, and `srx-agent` (`ForgeProvider`) at Checkpoint `0C` / `v0.1.0`.
 The standard Git-native feature backlog lives under `plan/` (`plan/epics/*.md`, `plan/tasks/*.md`, and generated `plan/README.md`) per [features/plan.md](../features/plan.md).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in These Workflows |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench defines executable repository-level issue resolution workflows. |
+| [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates blind holdout checks before merge gates pass. |
+| [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | `validate` | [orchestration](../research/orchestration.md) | Design-intent capture supports planning artifacts written before code edits. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent failure modes justify cold EGM reviews and `Refinery` checks. |

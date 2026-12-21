@@ -550,6 +550,18 @@ Scope covers **Phase 1 (`v0.0.1`)** and **Phase 2 (`v0.1.0`)** only. `v0.2.0` in
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Swarm Design |
+| :--- | :--- | :--- | :--- |
+| [`2308.00352v7`](https://arxiv.org/abs/2308.00352v7) | `baseline` | [orchestration](../research/orchestration.md) | MetaGPT supplies the baseline for SOP-guided multi-agent task coordination. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent failure taxonomy motivates single-active-lease DAGs and `Refinery` gates. |
+| [`2611.12856v1`](https://arxiv.org/abs/2611.12856v1) | `validate` | [orchestration](../research/orchestration.md) | WorkflowArena validates executable workflow checks across coordinated task graphs. |
+| [`2611.19140v1`](https://arxiv.org/abs/2611.19140v1) | `validate` | [orchestration](../research/orchestration.md) | Coordination-overhead analysis bounds parallel worker fan-out inside swarms. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | Capability isolation separates untrusted worker inputs from control-plane authority. |
+
+---
+
 <!-- Provenance: Resolved via /egm-resolve after 10-reviewer /egm-review audit. -->
 
 *Drafted and resolved with EGM*

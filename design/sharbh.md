@@ -387,3 +387,16 @@ All 7 gates are **Accepted** in [adr/README.md](../adr/README.md). Each ADR hide
    * `srx-cluster`: 9 local-default traits, `--no-default-features` and `--all-features` `cargo tree` gate, `srx-wit`, one-way `kagent` export, `SPIFFE` delegation, offline contract.
    * `srx-lint` and supply chain: `harper-core` rules, `.srx/ste-glossary.toml`, runtime dictionary flag, `cargo-deny`, and non-Cargo SBOM. Also external binary manifest, `DEFERRED.md`, `two-halves` fixtures, and CI hooks for `ADEMark`, `ADE-bench`, and `adebench`.
 4. **Release slicing (Complete):** Published [roadmap.md](./roadmap.md) (`30 + 4 + 2 + 8 = 44` crates, `0A`/`0B`/`0C` self-hosting/`0D` Desktop/`0E` Mobile + Relay/`0F` Verify + Index + Oracle GA). Locked RSCode `Apache-2.0` reuse allowlist, 3-tier BYO CLI security, and `FencedSessionPivot`. `VERSION` remains `0.0.1` until development starts.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Concept Brief |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors repository-level coding-agent evaluation standards. |
+| [`2512.01295`](https://arxiv.org/abs/2512.01295) | `adopt` | [security](../research/security.md) | Systems security foundations place explicit boundaries around agent tools. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable, fail-closed policy enforcement. |
+| [`10.1002/spe.4380251203`](https://doi.org/10.1002/spe.4380251203) | `adopt` | [editor](../research/editor.md) | Ropes ground immutable, low-allocation editor buffers. |
+| [`RFC 9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC defines multiplexed encrypted transport across desktop and mobile clients. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` grounds entropy-gated adaptive parallel decoding for local inference. |

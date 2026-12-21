@@ -516,6 +516,17 @@ Two waves of fresh-context EGM Goldfish audits reviewed this document against al
 * **4-Wave + GUI UX/DX `/egm-brainstorm` (`A1`–`A4`, superseded by ORCA-core re-slice):** Reconciled `41` crates (`16 + 12 + 5 + 8`). Added `srx-pty-sys`, `srx-index-sys`, `srx-jail`, `loro 1.20` (`MIT`), `ort = "=2.0.0-rc.15"`, `loqui-g2p 0.4`, `VER-SURF-37..52`, and `features/voice.md`. Cut `psychoscript`, `mtorrent`, `openmls`, `fastembed-rs`, default `duckdb`, and `OPA`/`Z3` from `srx-policy`.
 * **ORCA-core 3-OS Desktop + Mobile `/egm-brainstorm` (7 Goldfish lenses):** Re-sliced `v0.1.0` to `25` crates across macOS, Linux, Windows, iOS, and Android. Checkpoints span `0A` through `0E`. Added `srx-webview` (`v0.2.0`), `srx-bots` (`v0.2.0`), and `srx-computer` (`v0.4.0`), moving `srx-voice` to `v0.4.0` (`44` crates: `25 + 9 + 2 + 8`). Locked audited RSCode `Apache-2.0` reuse allowlist/bans, 3-tier `ByoExecutionTier`, `FencedSessionPivot`, unified `srx-kernel` orchestration, Windows IPC/ConPTY/ReFS parity, and canonical `PackedViewportFrameV1`.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Architecture |
+| :--- | :--- | :--- | :--- |
+| [`2512.01295`](https://arxiv.org/abs/2512.01295) | `adopt` | [security](../research/security.md) | Systems security foundations place explicit trust boundaries around agent runtimes. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable, fail-closed authorization policies. |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker proves lightweight hardware-isolated microVMs run with minimal memory cost. |
+| [`10.1002/spe.4380251203`](https://doi.org/10.1002/spe.4380251203) | `adopt` | [editor](../research/editor.md) | Ropes ground immutable, logarithmic-edit text storage for editor crates. |
+| [`RFC 9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC specifies encrypted, multiplexed transport between daemon and remote clients. |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | High-rate QUIC variance motivates TCP/TLS relay fallback and UDP buffer telemetry. |
+
 --------------------------------------------------------------------------------
 
 *Drafted with EGM*

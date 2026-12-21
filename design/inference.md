@@ -966,3 +966,18 @@ Verification follows `VerifyLane` and `Bucket D` / `Bucket N` rules in [specs/ve
     * Tool accuracy (`Quick` / `LocalPrivate`): valid tool-call JSON `>= 99.5%` (`< 2%` `GrammarRejected`, pre-retry), semantic accuracy `>= 95%` on the Sharbh holdout corpus.
     * Residency (30-minute soak): `0` OOM/Jetsam kills and `< 10 MiB/s` sustained swap-in (`1-minute` mean window). Limit `soft_unload` p95 latency to `<= 2 s` (`2 s` grace). Reap `100%` of workers in `<= 5 s`.
     * *(Phase 2 gate)* `srx-llm-local` must meet all criteria above. It must also reach `>= 85%` decode tok/s and `<= 105%` peak RSS against `llama-server` (and `mlx-lm` on Apple Silicon).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Inference Design |
+| :--- | :--- | :--- | :--- |
+| [`2211.17192`](https://arxiv.org/abs/2211.17192) | `adopt` | [decoding](../research/decoding.md) | Speculative decoding accelerates autoregressive generation without output distribution drift. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` gates parallel decoding by entropy to avoid wasted compute on hard steps. |
+| [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | `adopt` | [decoding](../research/decoding.md) | Fast grammar-constrained decoding backs `llguidance` masking inside `srx-llm`. |
+| [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | `adopt` | [decoding](../research/decoding.md) | `RouteLLM` validates cost-aware routing from local small models to larger backends. |
+| [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | `adopt` | [decoding](../research/decoding.md) | `CachedAttention` motivates hysteresis and KV-cache reuse across multi-turn sessions. |
+| [`2305.14314`](https://arxiv.org/abs/2305.14314) | `adopt` | [decoding](../research/decoding.md) | `QLoRA` defines adapter memory bounds supporting the `>= 32 GiB` adaptation gate. |
+| [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3) | `threat` | [decoding](../research/decoding.md) | Grammar-constrained jailbreaks require post-decode `Cedar` and sandbox enforcement. |
+| [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | `counterpoint` | [decoding](../research/decoding.md) | Structured-generation token overhead motivates minimal schemas aligned with prompts. |
