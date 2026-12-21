@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 512 (7 manual source-level audits + 505 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 226 | `Foundation`: 61 | `Interop`: 167 | `Disqualified`: 58
+* **Total Tool Dossiers:** 516 (7 manual source-level audits + 509 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 227 | `Foundation`: 61 | `Interop`: 170 | `Disqualified`: 58
 * **Roadmap Partition:** `30 + 4 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 11 ADRs | 20 feature docs (16 subsystem) | 183 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -201,6 +201,9 @@
 | AnythingLLM | [anything-llm](./anything-llm/README.md) | Open-source, **MIT** *(+ `TERMS_SELF_HOSTED.md`)* | **Supersede** |
 | Cherry Studio | [cherry-studio](./cherry-studio/README.md) | Open-source, **AGPL-3.0** | **Disqualified** |
 | Clawith | [clawith](./clawith/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Open WebUI | [open-webui](./open-webui/README.md) | Custom source-available, **Open WebUI License** *(all rights reserved)* | **Disqualified** |
+| Dify | [dify](./dify/README.md) | Source-available, **Modified Apache-2.0** *(commercial conditions)* | **Disqualified** |
+| LibreChat | [librechat](./librechat/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 3. Code Editors & Full IDEs
 
@@ -441,6 +444,7 @@
 | Microsoft Copilot SDK | [copilot-sdk](./copilot-sdk/README.md) | Open-source, **MIT** | **Interop** |
 | smol developer | [smol-developer](./smol-developer/README.md) | Open-source, **MIT** | **Supersede** |
 | any-agent | [any-agent](./any-agent/README.md) | Open-source, **Apache-2.0** *(soft deprecated)* | **Supersede** |
+| mcp-agent | [mcp-agent](./mcp-agent/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -475,6 +479,7 @@
 | Agentless | [agentless](./agentless/README.md) | Open-source, **MIT** | **Supersede** |
 | Screenpipe | [screenpipe](./screenpipe/README.md) | Source-available, **Screenpipe Commercial License** *(all rights reserved)* | **Disqualified** |
 | SWE-bench | [swe-bench](./swe-bench/README.md) | Open-source, **MIT** | **Interop** |
+| OSWorld | [osworld](./osworld/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -487,6 +492,7 @@
 | Jac | [jac](./jac/README.md) | Open-source, **MIT** | **Interop** |
 | MoonBit | [moonbit](./moonbit/README.md) | **Apache-2.0** core libs; **Source-Available** compiler | **Interop** |
 | LMQL | [lmql](./lmql/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| DSPy | [dspy](./dspy/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
 
@@ -519,6 +525,8 @@
 | Composio | [composio](./composio/README.md) | Open-source, **MIT** *(hosted SaaS plane)* | **Interop** |
 | MCP Inspector | [mcp-inspector](./mcp-inspector/README.md) | Open-source, **Apache-2.0** *(transitioning from MIT)* | **Supersede** |
 | FastMCP | [fastmcp](./fastmcp/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| DeepEval | [deepeval](./deepeval/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Helicone | [helicone](./helicone/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
