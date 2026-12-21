@@ -15,6 +15,10 @@ pub const MAX_SOURCE_MAP_MAPPINGS_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SOURCE_PATH_BYTES: usize = 1_024;
 /// Hard cap on decoded mapping segments to prevent CPU/memory amplification.
 pub const MAX_SOURCE_MAP_SEGMENTS: usize = 1_000_000;
+/// Hard cap on nested directory segments in a resolved source path.
+pub const MAX_SOURCE_PATH_DEPTH: usize = 64;
+/// Hard cap on entries in `names`.
+pub const MAX_SOURCE_MAP_NAMES: usize = 65_536;
 
 #[derive(Debug, Deserialize)]
 struct RawSourceMapV3 {
@@ -132,6 +136,12 @@ impl SourceMapV3 {
             return Err(DesignError::InvalidSourceMap(format!(
                 "sources count {} exceeds limit {MAX_SOURCE_MAP_SOURCES}",
                 parsed.sources.len()
+            )));
+        }
+        if parsed.names.len() > MAX_SOURCE_MAP_NAMES {
+            return Err(DesignError::InvalidSourceMap(format!(
+                "names count {} exceeds limit {MAX_SOURCE_MAP_NAMES}",
+                parsed.names.len()
             )));
         }
         if parsed.mappings.len() > MAX_SOURCE_MAP_MAPPINGS_BYTES {
@@ -292,9 +302,19 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
             "{label} exceeds {MAX_SOURCE_PATH_BYTES} bytes"
         )));
     }
-    if raw.chars().any(char::is_control) {
+    if raw.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}'
+                    | '\u{200E}'
+                    | '\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+            )
+    }) {
         return Err(DesignError::WorkspaceEscape(format!(
-            "{label} contains control characters"
+            "{label} contains control or bidirectional override characters"
         )));
     }
     let lower = raw.to_ascii_lowercase();
@@ -315,6 +335,7 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
     }
     let normalized = raw.replace('\\', "/");
     let mut rel = PathBuf::new();
+    let mut depth = 0usize;
     for segment in normalized.split('/') {
         if segment.is_empty() || segment == "." {
             continue;
@@ -322,6 +343,12 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
         if segment == ".." {
             return Err(DesignError::WorkspaceEscape(format!(
                 "{label} contains traversal segment '..': {raw}"
+            )));
+        }
+        depth += 1;
+        if depth > MAX_SOURCE_PATH_DEPTH {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "{label} exceeds max depth {MAX_SOURCE_PATH_DEPTH}: {raw}"
             )));
         }
         rel.push(segment);
@@ -337,6 +364,17 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
 impl WorkspaceSourceResolver {
     /// Creates a resolver anchored at canonical `workspace_root`.
     pub fn new(workspace_root: &Path) -> Result<Self, DesignError> {
+        let root_meta = fs::symlink_metadata(workspace_root).map_err(|e| {
+            DesignError::Io(format!(
+                "stat workspace root {} failed: {e}",
+                workspace_root.display()
+            ))
+        })?;
+        if root_meta.file_type().is_symlink() {
+            return Err(DesignError::SymlinkRejected(
+                workspace_root.to_string_lossy().into_owned(),
+            ));
+        }
         let canon = fs::canonicalize(workspace_root).map_err(|e| {
             DesignError::Io(format!(
                 "canonicalize workspace root {} failed: {e}",
@@ -559,6 +597,42 @@ mod tests {
             resolver.resolve_source_path(None, "ext/secret.ts"),
             Err(DesignError::SymlinkRejected(_))
         ));
+
+        let _ = fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_deep_paths_bidi_and_symlink_root() -> Result<(), Box<dyn std::error::Error>> {
+        let base = temp_workspace("hard")?;
+        let ws = base.join("ws");
+        fs::create_dir_all(&ws)?;
+        let resolver = WorkspaceSourceResolver::new(&ws)?;
+
+        let deep = format!(
+            "{}/a.ts",
+            std::iter::repeat_n("d", MAX_SOURCE_PATH_DEPTH + 1)
+                .collect::<Vec<_>>()
+                .join("/")
+        );
+        assert!(matches!(
+            resolver.resolve_source_path(None, &deep),
+            Err(DesignError::WorkspaceEscape(_))
+        ));
+        assert!(matches!(
+            resolver.resolve_source_path(None, "src/\u{202e}a.ts"),
+            Err(DesignError::WorkspaceEscape(_))
+        ));
+
+        #[cfg(unix)]
+        {
+            let sym_root = base.join("sym-ws");
+            std::os::unix::fs::symlink(&ws, &sym_root)?;
+            assert!(matches!(
+                WorkspaceSourceResolver::new(&sym_root),
+                Err(DesignError::SymlinkRejected(_))
+            ));
+        }
 
         let _ = fs::remove_dir_all(&base);
         Ok(())

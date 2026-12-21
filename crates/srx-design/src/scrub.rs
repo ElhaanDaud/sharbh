@@ -19,6 +19,8 @@ pub const MAX_SELECTOR_BYTES: usize = 256;
 pub const MAX_TAG_NAME_BYTES: usize = 64;
 /// Maximum byte length of a text excerpt (dropped completely for password/hidden inputs).
 pub const MAX_TEXT_EXCERPT_BYTES: usize = 512;
+/// Maximum byte length of a sanitized element handle returned to agents.
+pub const MAX_ELEMENT_HANDLE_BYTES: usize = 128;
 
 const REDACTED_MARKER: &str = "[REDACTED:SRX]";
 
@@ -133,68 +135,187 @@ fn is_sensitive_input_type(input_type: Option<&str>) -> bool {
     )
 }
 
-fn redact_bearer_and_headers(input: &str, redactions: &mut usize) -> String {
-    let mut out = input.to_owned();
-    // Redact `Bearer <token>` sequences case-insensitively.
-    loop {
-        let lower = out.to_ascii_lowercase();
-        let Some(pos) = lower.find("bearer ") else {
-            break;
-        };
-        let token_start = pos + 7;
-        let tail = &out[token_start..];
-        let token_len = tail
+fn strip_control_and_bidi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for nc in chars.by_ref() {
+                        if ('@'..='~').contains(&nc) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    let mut prev_esc = false;
+                    for nc in chars.by_ref() {
+                        if nc == '\x07' || (prev_esc && nc == '\\') {
+                            break;
+                        }
+                        prev_esc = nc == '\x1b';
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        ) {
+            continue;
+        }
+        if matches!(c, '\r' | '\n' | '\t') {
+            out.push(' ');
+            continue;
+        }
+        if c.is_control() {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
+
+fn redact_auth_scheme(input: &str, scheme: &str, redactions: &mut usize) -> String {
+    let lower = input.to_ascii_lowercase();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0usize;
+    while let Some(rel) = lower[pos..].find(scheme) {
+        let match_idx = pos + rel;
+        let after_scheme = match_idx + scheme.len();
+        let left_ok = match_idx == 0
+            || !input[..match_idx]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        out.push_str(&input[pos..after_scheme]);
+        if !left_ok {
+            pos = after_scheme;
+            continue;
+        }
+        let ws_len = input[after_scheme..]
+            .bytes()
+            .take_while(|b| *b == b' ' || *b == b'\t')
+            .count();
+        let tok_start = after_scheme + ws_len;
+        out.push_str(&input[after_scheme..tok_start]);
+        let tail = &input[tok_start..];
+        if tail.starts_with(REDACTED_MARKER) {
+            out.push_str(REDACTED_MARKER);
+            pos = tok_start + REDACTED_MARKER.len();
+            continue;
+        }
+        let tok_len = tail
             .bytes()
             .take_while(|b| {
-                !b.is_ascii_whitespace() && *b != b'"' && *b != b'\'' && *b != b';' && *b != b','
+                !b.is_ascii_whitespace() && !matches!(*b, b'"' | b'\'' | b';' | b',' | b')' | b'>')
             })
             .count();
-        if token_len == 0 || tail.starts_with(REDACTED_MARKER) {
-            break;
+        if tok_len > 0 {
+            out.push_str(REDACTED_MARKER);
+            *redactions += 1;
+            pos = tok_start + tok_len;
+        } else {
+            pos = tok_start;
         }
-        out.replace_range(token_start..token_start + token_len, REDACTED_MARKER);
-        *redactions += 1;
     }
+    out.push_str(&input[pos..]);
+    out
+}
 
-    // Redact Cookie / Set-Cookie header fragments.
+fn redact_header_lines(input: &str, prefix: &str, redactions: &mut usize) -> String {
+    let lower = input.to_ascii_lowercase();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0usize;
+    while let Some(rel) = lower[pos..].find(prefix) {
+        let match_idx = pos + rel;
+        let val_start = match_idx + prefix.len();
+        out.push_str(&input[pos..val_start]);
+        let line_end_rel = input[val_start..]
+            .find(['\r', '\n'])
+            .unwrap_or(input.len() - val_start);
+        let val_end = val_start + line_end_rel;
+        let tail = &input[val_start..val_end];
+        if tail.trim_start().starts_with(REDACTED_MARKER) {
+            out.push_str(tail);
+        } else if !tail.trim().is_empty() {
+            out.push(' ');
+            out.push_str(REDACTED_MARKER);
+            *redactions += 1;
+        }
+        pos = val_end;
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
+fn redact_kv_secret(input: &str, key: &str, redactions: &mut usize) -> String {
+    let lower = input.to_ascii_lowercase();
+    let mut out = String::with_capacity(input.len());
+    let mut pos = 0usize;
+    while let Some(rel) = lower[pos..].find(key) {
+        let match_idx = pos + rel;
+        let val_start = match_idx + key.len();
+        let left_ok = match_idx == 0
+            || !input[..match_idx]
+                .chars()
+                .next_back()
+                .is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+        out.push_str(&input[pos..val_start]);
+        if !left_ok {
+            pos = val_start;
+            continue;
+        }
+        let tail = &input[val_start..];
+        if tail.starts_with(REDACTED_MARKER) {
+            out.push_str(REDACTED_MARKER);
+            pos = val_start + REDACTED_MARKER.len();
+            continue;
+        }
+        let val_len = tail
+            .bytes()
+            .take_while(|b| {
+                !b.is_ascii_whitespace()
+                    && !matches!(*b, b';' | b'&' | b'"' | b'\'' | b',' | b')' | b'>')
+            })
+            .count();
+        if val_len > 0 {
+            out.push_str(REDACTED_MARKER);
+            *redactions += 1;
+            pos = val_start + val_len;
+        } else {
+            pos = val_start;
+        }
+    }
+    out.push_str(&input[pos..]);
+    out
+}
+
+fn redact_bearer_and_headers(input: &str, redactions: &mut usize) -> String {
+    let mut out = redact_auth_scheme(input, "bearer ", redactions);
+    out = redact_auth_scheme(&out, "basic ", redactions);
     for prefix in ["set-cookie:", "cookie:"] {
-        let lower = out.to_ascii_lowercase();
-        if let Some(pos) = lower.find(prefix) {
-            let val_start = pos + prefix.len();
-            let tail = &out[val_start..];
-            if !tail.trim_start().starts_with(REDACTED_MARKER) {
-                out.truncate(val_start);
-                out.push(' ');
-                out.push_str(REDACTED_MARKER);
-                *redactions += 1;
-            }
-        }
+        out = redact_header_lines(&out, prefix, redactions);
     }
-
-    // Redact key=value fragments for common session/token/csrf fields.
-    for key in ["sessionid=", "session=", "csrf=", "token=", "password="] {
-        let lower = out.to_ascii_lowercase();
-        if let Some(pos) = lower.find(key) {
-            let val_start = pos + key.len();
-            let tail = &out[val_start..];
-            let val_len = tail
-                .bytes()
-                .take_while(|b| {
-                    !b.is_ascii_whitespace()
-                        && *b != b';'
-                        && *b != b'&'
-                        && *b != b'"'
-                        && *b != b'\''
-                        && *b != b','
-                })
-                .count();
-            if val_len > 0 && !tail.starts_with(REDACTED_MARKER) {
-                out.replace_range(val_start..val_start + val_len, REDACTED_MARKER);
-                *redactions += 1;
-            }
-        }
+    for key in [
+        "sessionid=",
+        "session=",
+        "csrf=",
+        "token=",
+        "access_token=",
+        "api_key=",
+        "apikey=",
+        "password=",
+        "secret=",
+        "auth=",
+    ] {
+        out = redact_kv_secret(&out, key, redactions);
     }
-
     out
 }
 
@@ -232,7 +353,8 @@ fn scrub_text(
     *redactions += hits as usize;
     let stage2 = redact_bearer_and_headers(&stage1, redactions);
     let stage3 = redact_jwts(&stage2, redactions);
-    truncate_utf8(&stage3, max_bytes)
+    let stage4 = strip_control_and_bidi(&stage3);
+    truncate_utf8(&stage4, max_bytes)
 }
 
 /// Scrubs a [`RawDomInspection`] into an agent-safe [`SanitizedDesignPayload`].
@@ -325,8 +447,16 @@ pub fn scrub_dom_inspection(
         });
     }
 
+    let element_handle = scrub_text(
+        &matcher,
+        &raw.element_ref.handle,
+        MAX_ELEMENT_HANDLE_BYTES,
+        &mut redaction_count,
+    );
     let source_location = resolved_source.map(|src| SanitizedSourceLocation {
-        relative_path: src.relative_path.to_string_lossy().replace('\\', "/"),
+        relative_path: strip_control_and_bidi(
+            &src.relative_path.to_string_lossy().replace('\\', "/"),
+        ),
         line: src.line,
         column: src.column,
         symbol: src
@@ -337,7 +467,7 @@ pub fn scrub_dom_inspection(
 
     SanitizedDesignPayload {
         trust_rank: TrustRank::UntrustedExternal,
-        element_handle: raw.element_ref.handle.clone(),
+        element_handle,
         frame_epoch: raw.element_ref.frame_epoch,
         role,
         tag_name,
@@ -425,6 +555,64 @@ mod tests {
         }
         assert!(json.contains("src/Login.tsx"));
         assert!(json.contains("rgb(255, 255, 255)"));
+        Ok(())
+    }
+
+    #[test]
+    fn redacts_multiple_occurrences_and_scrubs_handle_controls()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let tok1 = "first_bearer_val";
+        let tok2 = "second_bearer_val";
+        let basic = "dXNlcjpzZWNyZXQ=";
+        let qp1 = "tok_one_val";
+        let qp2 = "tok_two_val";
+        let ak = "api_key_secret_99";
+        let at = "access_token_secret_88";
+        let pad = "x".repeat(200);
+
+        let mut computed = BTreeMap::new();
+        computed.insert("--a".to_owned(), "none".to_owned());
+        computed.insert("--b".to_owned(), "none".to_owned());
+        let mut proposed = BTreeMap::new();
+        proposed.insert(
+            "--a".to_owned(),
+            format!("Bearer {tok1}, Bearer  {tok2}, Basic {basic}"),
+        );
+        proposed.insert(
+            "--b".to_owned(),
+            format!("token={qp1}&token={qp2}&api_key={ak}&access_token={at}"),
+        );
+
+        let raw = RawDomInspection {
+            element_ref: ElementRef {
+                handle: format!("\x1b[31m\u{202e}@e1 Bearer {tok1} {pad}"),
+                frame_epoch: 1,
+                role: "button".to_owned(),
+                accessible_name: "ok".to_owned(),
+            },
+            tag_name: "button".to_owned(),
+            input_type: None,
+            css_selector: "button".to_owned(),
+            attributes: BTreeMap::new(),
+            computed_styles: computed,
+            proposed_styles: proposed,
+            text_excerpt: None,
+            raw_html: None,
+            cookies: None,
+            auth_headers: None,
+            source_hint: None,
+        };
+
+        let payload = scrub_dom_inspection(&raw, None);
+        assert!(payload.element_handle.len() <= MAX_ELEMENT_HANDLE_BYTES);
+        assert!(!payload.element_handle.contains('\x1b'));
+        assert!(!payload.element_handle.contains('\u{202e}'));
+        assert!(!payload.element_handle.contains(tok1));
+
+        let json = serde_json::to_string(&payload)?;
+        for secret in [tok1, tok2, basic, qp1, qp2, ak, at] {
+            assert!(!json.contains(secret), "leaked multi-occurrence: {secret}");
+        }
         Ok(())
     }
 }
