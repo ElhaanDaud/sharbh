@@ -755,7 +755,12 @@ fn resolve_cli_theme(
         ..ResolveInput::default()
     });
     let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
-    let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
+    let icon_mode = IconMode::resolve(
+        ascii_icons,
+        term.as_deref(),
+        no_color,
+        style_cfg.nerd_font_opt_in,
+    );
 
     CliThemeContext {
         resolved,

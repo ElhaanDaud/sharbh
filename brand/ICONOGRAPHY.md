@@ -156,6 +156,9 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 * Use pure Unicode Basic Multilingual Plane (BMP) symbols by default.
 * Provide a strict ASCII fallback mode through `--ascii-icons`, `TERM=dumb`, or `NO_COLOR`.
 * Do not require Nerd Fonts in the default build. Offer an opt-in `nerd-font` preset in user configuration.
+* Bind all `55` canonical Sharbh glyphs to Private Use Area (`PUA`) codepoints `U+E900..=U+E936` inside `srx-icons`.
+* Pair `IconMode::NerdFontOptIn` with `Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`, or `Sharbh Symbols Nerd Font`.
+* Build those `MIT` fonts locally with `cargo xtask font build` (see [brand/fonts/README.md](./fonts/README.md) and [design/font.md](../design/font.md)).
 
 ### Accessibility (`AccessKit`) Contract
 

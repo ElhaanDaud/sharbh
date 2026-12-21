@@ -2,7 +2,7 @@
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
 version: "0.0.1"
-tokens_schema_sha256: "43b55cb4667f0af8baf8d39865acbf15db8138664f4661078595fd038d161b80"
+tokens_schema_sha256: "e5ce7b695716f832068f1c82c71e8a3af2c890b0e4ec6441ded5a1c1b1ac4bab"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
 family_count: 10
@@ -32,6 +32,8 @@ deprecated_aliases:
 min_delta_e_ok: 0.12
 font_profiles:
   - "sharbh-go"
+  - "sharbh-nf"
+  - "sharbh-nf-mono"
   - "system-native"
 spacing_unit_px: 4
 reduced_motion_ms: 0
@@ -145,6 +147,8 @@ All six surfaces default to native OS font stacks (`0 B` bundled font binaries i
 | Profile Slug | Source | SPDX | UI Family | Monospace Family |
 | :--- | :--- | :--- | :--- | :--- |
 | `sharbh-go` | `desktop-sidecar` | `BSD-3-Clause` | `Go` | `Go Mono` |
+| `sharbh-nf` | `first-party-sidecar` | `MIT` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font` |
+| `sharbh-nf-mono` | `first-party-sidecar` | `MIT` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font Mono` |
 | `system-native` | `os` | `Host OS` | `system-ui` | `ui-monospace` |
 <!-- srx:sync:end:brand_fonts_table -->
 
@@ -154,6 +158,9 @@ All six surfaces default to native OS font stacks (`0 B` bundled font binaries i
 * Keep standard transitions inside `120 ms` (fast) and `200 ms` (normal). Limit flash rates to `<= 3 Hz` (`WCAG` 2.3.1).
 * Do not bundle `OFL-1.1`, `Bitstream-Vera`, or unverified-provenance fonts. Do not download fonts at runtime.
 * Stage `Go` and `Go Mono` (`BSD-3-Clause`) as desktop `srx-ui` sidecars at Checkpoint `0D` under `brand/fonts/go/`.
+* Build the first-party `MIT` Nerd Font suite (`sharbh-nf` and `sharbh-nf-mono`) with `cargo xtask font build`.
+* Generate both `Normal` proportional UI fonts and `Mono` coding fonts into gitignored `dist/fonts/` with zero tracked font binaries.
+* Audit generated and patched `.ttf` files with `cargo xtask font check` against `brand/fonts/sharbh/MANIFEST.toml`.
 
 ---
 

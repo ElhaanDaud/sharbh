@@ -1,8 +1,9 @@
 //! Registry integrity, WCAG AA/AAA contrast, and fallback checks (`VER-SURF-34`, `INV-SURF-13`).
 
 use srx_icons::{
-    ColorToken, DefaultIconRegistry, GlyphGroup, IconMode, IconRegistry, ThemeVariant,
-    contrast_ratio, group_specs, meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
+    ColorToken, DefaultIconRegistry, GlyphGroup, IconMode, IconRegistry, SHARBH_PUA_END,
+    SHARBH_PUA_START, ThemeVariant, contrast_ratio, group_specs, meets_wcag_aa, meets_wcag_aaa,
+    total_embedded_bytes,
 };
 use std::collections::HashSet;
 
@@ -222,4 +223,35 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
         reg.status_label("prangri-gui", IconMode::AsciiOnly, false),
         Some(("PG", "Prangri graphics engine", ColorToken::StormCobalt))
     );
+    assert_eq!(
+        reg.status_label("sharbh-mark", IconMode::NerdFontOptIn, false),
+        Some(("\u{E900}", "Sharbh mark", ColorToken::ForgedRust))
+    );
+    assert_eq!(
+        reg.text_symbol("shulni-lang", IconMode::NerdFontOptIn),
+        "\u{E935}"
+    );
+    assert_eq!(
+        reg.text_symbol("prangri-gui", IconMode::NerdFontOptIn),
+        "\u{E936}"
+    );
+
+    // Every glyph carries a unique single-scalar PUA codepoint in U+E900..=U+E936.
+    let mut pua_seen = HashSet::new();
+    for spec in reg.all_specs() {
+        let mut chars = spec.tui_nerd_font.chars();
+        let cp = chars.next().map(|c| c as u32).unwrap_or(0);
+        assert!(chars.next().is_none(), "multi-char PUA on {}", spec.id);
+        assert!(
+            (SHARBH_PUA_START..=SHARBH_PUA_END).contains(&cp),
+            "PUA out of range on {}: U+{cp:04X}",
+            spec.id
+        );
+        assert!(
+            pua_seen.insert(cp),
+            "duplicate PUA U+{cp:04X} on {}",
+            spec.id
+        );
+    }
+    assert_eq!(pua_seen.len(), 55);
 }

@@ -372,6 +372,22 @@ mono_family = "Go Mono"
 sans_stack = ["Go", "system-ui", "-apple-system", "Segoe UI", "Liberation Sans", "sans-serif"]
 mono_stack = ["Go Mono", "ui-monospace", "SFMono-Regular", "Cascadia Mono", "Liberation Mono", "monospace"]
 
+[typography.profiles.sharbh-nf]
+source = "first-party-sidecar"
+spdx = "MIT"
+ui_family = "Sharbh Nerd Font"
+mono_family = "Sharbh Mono Nerd Font"
+sans_stack = ["Sharbh Nerd Font", "system-ui", "-apple-system", "Segoe UI", "Liberation Sans", "sans-serif"]
+mono_stack = ["Sharbh Mono Nerd Font", "Sharbh Symbols Nerd Font", "ui-monospace", "SFMono-Regular", "Cascadia Mono", "Liberation Mono", "monospace"]
+
+[typography.profiles.sharbh-nf-mono]
+source = "first-party-sidecar"
+spdx = "MIT"
+ui_family = "Sharbh Nerd Font"
+mono_family = "Sharbh Mono Nerd Font Mono"
+sans_stack = ["Sharbh Nerd Font", "system-ui", "-apple-system", "Segoe UI", "Liberation Sans", "sans-serif"]
+mono_stack = ["Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font Mono", "ui-monospace", "SFMono-Regular", "Cascadia Mono", "Liberation Mono", "monospace"]
+
 [spacing]
 unit_px = 4
 

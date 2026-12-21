@@ -2274,7 +2274,7 @@ pub fn parse_brand_tokens(
             );
         }
     }
-    for req in ["system-native", "sharbh-go"] {
+    for req in ["system-native", "sharbh-go", "sharbh-nf", "sharbh-nf-mono"] {
         if !font_profiles.contains_key(req) {
             errors.push(perr(
                 mfile,

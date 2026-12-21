@@ -1,0 +1,149 @@
+# Sharbh Clean-Room MIT Nerd Font Suite (`crates/srx-font`)
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Date:** 2026-12-21
+* **Version:** `0.0.1`
+* **Status:** Active Specification
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **References:** [ADR-0012](../adr/0012-font.md) | [Brand Design](./brand.md) | [Design System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Font Guide](../brand/fonts/README.md) | [Surfaces Spec](../specs/surfaces.md)
+
+---
+
+## 1. Purpose and Scope
+
+Sharbh ships a first-party, clean-room `MIT` Nerd Font suite built in pure Rust (`crates/srx-font`). The suite generates both **Normal** (proportional UI sans) and **Mono** (fixed-width coding monospace) TrueType (`.ttf`) fonts. It also emits standalone `Symbols` fallback fonts and provides a pure-Rust `.ttf` patcher for permissive base fonts such as `BSD-3-Clause` `Go` and `Go Mono`.
+
+Core rules govern this suite:
+
+* **Zero external crates:** `crates/srx-font` links zero third-party dependencies.
+* **Frozen workspace cap:** `crates/srx-font` lives in root `Cargo.toml` `[workspace] exclude` alongside `srx-docgen` and `srx-xtask`.
+* **Zero font binaries in Git:** `crates/srx-xtask/src/validate.rs` blocks `.ttf`, `.otf`, `.woff`, and `.woff2` files from tracked Git paths.
+* **Zero embedded fonts in core crates:** `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web` carry `0 B` of font binaries.
+* **Fail-closed license checks:** Every output stamps `name` IDs `0`, `8`, `10`, `13`, and `14` with `MIT License`. Strict verification rejects `OFL` and `Open Font License` strings (`VER-SURF-64`).
+
+---
+
+## 2. Two-Stage Architecture Pipeline
+
+```mermaid
+flowchart LR
+    Vec["First-Party Vector Geometry (24x24 SVG and 2048 UPEM)"] --> Gen["crates/srx-font (Zero-Dep Pure Rust)"]
+    Base["Permissive Base TTF (BSD-3-Clause Go / Go Mono)"] --> Patch["srx-font patch (--strict-license)"]
+    Gen --> Normal["Sharbh Nerd Font (Proportional UI, Regular/Bold)"]
+    Gen --> MonoN["Sharbh Mono Nerd Font (Mono + Normal Icons + GSUB)"]
+    Gen --> MonoM["Sharbh Mono Nerd Font Mono (Strict 1-Cell + GSUB)"]
+    Gen --> Sym["Sharbh Symbols Nerd Font (Normal + Mono Fallbacks)"]
+    Patch --> OutP["Patched Normal and Mono TTF Pair"]
+    Normal --> Verify["Independent SFNT Verifier + SHA-256"]
+    MonoN --> Verify
+    MonoM --> Verify
+    Sym --> Verify
+    Verify --> Manifest["brand/fonts/sharbh/MANIFEST.toml"]
+    Icons["srx-icons (U+E900..=U+E936 PUA)"] --> Surfaces["srx, srx-tui, srx-ui, srx-kit"]
+```
+
+---
+
+## 3. Canonical 8-Variant Font Matrix
+
+`cargo xtask font build` emits all eight deterministic `.ttf` binaries into gitignored `dist/fonts/`:
+
+| Filename | Family | Weight | Text Metrics | Icon Width | `GSUB` Ligatures | `isFixedPitch` |
+| :--- | :--- | ---: | :--- | :--- | :--- | :--- |
+| `SharbhNerdFont-Regular.ttf` | `Sharbh Nerd Font` | `400` | Proportional | `Normal` (`1800`) | No | `false` |
+| `SharbhNerdFont-Bold.ttf` | `Sharbh Nerd Font` | `700` | Proportional | `Normal` (`1800`) | No | `false` |
+| `SharbhMonoNerdFont-Regular.ttf` | `Sharbh Mono Nerd Font` | `400` | Mono (`1200`) | `Normal` (`1800`) | Yes (`19`) | `false` |
+| `SharbhMonoNerdFont-Bold.ttf` | `Sharbh Mono Nerd Font` | `700` | Mono (`1200`) | `Normal` (`1800`) | Yes (`19`) | `false` |
+| `SharbhMonoNerdFontMono-Regular.ttf` | `Sharbh Mono Nerd Font Mono` | `400` | Mono (`1200`) | `Mono` (`1200`) | Yes (`19`) | `true` |
+| `SharbhMonoNerdFontMono-Bold.ttf` | `Sharbh Mono Nerd Font Mono` | `700` | Mono (`1200`) | `Mono` (`1200`) | Yes (`19`) | `true` |
+| `SharbhSymbolsNerdFont-Regular.ttf` | `Sharbh Symbols Nerd Font` | `400` | None | `Normal` (`1800`) | No | `false` |
+| `SharbhSymbolsNerdFontMono-Regular.ttf` | `Sharbh Symbols Nerd Font Mono` | `400` | None | `Mono` (`1200`) | No | `true` |
+
+### Vertical Metrics (`UPEM = 2048`)
+
+| Metric | Value (`UPEM`) | Notes |
+| :--- | ---: | :--- |
+| `ASCENDER` | `1640` | Full cell top for Box Drawing and Powerline dividers. |
+| `DESCENDER` | `-408` | Full cell bottom (`total height = 2048`). |
+| `CAP_HEIGHT` | `1460` | Uppercase and tabular digit height (`0` carries a slash). |
+| `X_HEIGHT` | `1080` | High x-height for code legibility at `12–14 px`. |
+| `MONO_ADVANCE` | `1200` | Exact column width for all strict `Mono` cells. |
+| `NORMAL_ICON_ADVANCE` | `1800` | `1.5x` cell width for high-legibility `Normal` icons. |
+
+---
+
+## 4. OpenType `GSUB` Ligatures (`Rust` and `Shulni .sn`)
+
+Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.0 Lookup Type 4 table under `DFLT` and `latn` scripts (`calt` and `liga` features). Three-character rules appear before two-character prefixes for longest-match substitution.
+
+| Length | Sequences | Purpose |
+| :--- | :--- | :--- |
+| `3` chars | `===`, `<->`, `..=` | Strict triple equality, bidirectional arrow, inclusive range. |
+| `2` chars | `->`, `=>`, `<-`, `::`, `|>`, `<|` | Return types, match arms, paths, and `Shulni` pipe operators. |
+| `2` chars | `!=`, `==`, `<=`, `>=`, `..`, `&&`, `||`, `//`, `/*`, `*/` | Comparisons, exclusive ranges, logic, and comment markers. |
+
+---
+
+## 5. Private Use Area (`PUA`) Allocation Map
+
+| Range | Count | Source / Role |
+| :--- | ---: | :--- |
+| `U+E900..=U+E936` | `55` | Dedicated Sharbh Trinity block (`srx-icons` 1:1 parity: `sharbh-mark` to `prangri-gui`). |
+| `U+E0A0..=U+E0D7` | `40` | Powerline and Powerline Extra full-height prompt separators. |
+| `U+E5FA..=U+E6B5` | `11` | Core Seti-UI / Custom file and config icons (`Rust`, `TOML`, `JSON`, `YAML`). |
+| `U+E702..=U+E7C5` | `12` | Core Devicons (`Git`, `Rust`, `Linux`, `Apple`, `Terminal`, `Database`). |
+| `U+EA60..=U+EB9F` | `16` | Core Codicons (`diff`, `debug`, `shield`, `sparkle`, `terminal`, `branch`). |
+| `U+F002..=U+F233` | `29` | Core Font Awesome status, voice, cloud, lock, and OS glyphs. |
+| `U+F401..=U+F532` | `15` | Core Octicons (`git-branch`, `git-merge`, `git-pull-request`, `verified`, `repo`). |
+| `U+F0026..=U+F1617` | `34` | Plane-15 Material Design Icons (`cmap` Format 12 verification and Starship parity). |
+
+---
+
+## 6. Security Boundary and Verification
+
+* **Repo isolation (`INV-SURF-02`):** Untrusted `.srx/config.toml` files cannot set `fonts`, `fonts.font_profile`, or `icons.mode = "nerd-font"`.
+* **User opt-in:** `UserGlobal`, `OrgMdm`, and `Cli` layers select `font_profile = "sharbh-nf"`, `font_profile = "sharbh-nf-mono"`, or `[icons] mode = "nerd-font"`.
+* **Fallback safety:** `NO_COLOR`, `TERM=dumb`, and `--ascii-icons` always force `IconMode::AsciiOnly` even when `nerd-font` is active.
+* **Deterministic builds:** `head.created` and `head.modified` pin to `0`. Two consecutive builds produce byte-identical `.ttf` outputs and SHA-256 digests.
+* **Independent verification:** `cargo xtask font check` re-parses every `SFNT` directory, table checksum, whole-font checksum (`0xB1B0AFBA`), `cmap` Format 4 and Format 12 map, `name` license records, `isFixedPitch` flag, `GSUB` lookup count, and `MANIFEST.toml` digest.
+
+---
+
+## 7. Strategic Analysis
+
+### SWOT Analysis
+
+* **Strengths:** Pure `MIT` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, and built-in `.ttf` patcher.
+* **Weaknesses:** Unhinted geometric outlines at tiny raster sizes and a focused subset of Nerd Font v3 icon codepoints.
+* **Opportunities:** Add Devanagari script coverage, TrueType hinting, and direct `srx-ui` Checkpoint `0D` sidecar packaging.
+* **Threats:** Terminal emulators with custom cell-height clipping can clip tall Powerline dividers; mitigate with exact `ASCENDER`/`DESCENDER` bounds.
+
+### STRIDE Threat Model
+
+| Category | Threat | Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Malicious repo forces `nerd-font` to swap security glyphs. | Reject `icons.mode = "nerd-font"` and `fonts.*` from repo configs (`INV-SURF-02`). |
+| **Tampering** | Corrupted or `OFL`-tainted `.ttf` enters sidecar cache. | Verify `SFNT` checksums, `name` IDs, and SHA-256 against `MANIFEST.toml` (`VER-SURF-64`). |
+| **Repudiation** | Unreproducible font binary obscures provenance. | Pin timestamps to `0` and record generator crate and SHA-256 in `MANIFEST.toml`. |
+| **Information Disclosure** | Telemetry leaks raw OS font names. | Log only built-in slugs (`system-native`, `sharbh-go`, `sharbh-nf`, `sharbh-nf-mono`, `custom`). |
+| **Denial of Service** | Oversized font binary breaks crate or web caps. | Emit fonts into `dist/fonts/`; keep `0 B` in core crates and `srx-web`. |
+| **Elevation of Privilege** | Unsafe font parser executes on untrusted input. | Enforce `#![forbid(unsafe_code)]` and bounds-checked slice reads in `crates/srx-font`. |
+
+### Competitive Positioning and TCO
+
+* **vs. Upstream Nerd Fonts:** Upstream patches `OFL-1.1` fonts with Python and FontForge. Sharbh ships a zero-dependency pure-Rust compiler and patcher with zero copyleft or `OFL-1.1` risk.
+* **TCO:** Zero license fees, zero CI Python/FontForge containers, and fast sub-second rebuilds.
+
+### Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Personas:** Systems engineers using `srx-tui` and `srx-ui`, maintainers auditing license hygiene, and `Shulni` (`.sn`) authors needing pipe ligatures.
+* **Switching Cost:** Low. Users keep `system-native` and `BmpUnicode` defaults or opt into `sharbh-nf` with one config key.
+
+### Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Detection | Mitigation |
+| :--- | :--- | :--- | :--- |
+| `OFL` text inside base `.ttf` passed to patcher | High | `verify_ttf(..., true)` | Fail closed with non-zero exit code. |
+| `PUA` drift between `srx-font` and `srx-icons` | Medium | Unit tests in both crates | Assert exact `U+E900..=U+E936` (`55` glyphs) parity. |
+| Column drift in strict `Mono` terminal | High | `font_suite` `hmtx` test | Enforce `1200` advance on ASCII, Box, and `PUA` glyphs. |
+| SHA-256 mismatch against `MANIFEST.toml` | Medium | `cargo xtask font check` | Fail CI and instruct `cargo xtask font sync-manifest`. |

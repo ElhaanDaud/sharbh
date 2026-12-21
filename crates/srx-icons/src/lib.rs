@@ -13,7 +13,8 @@ pub mod repo_icon;
 pub mod theme;
 
 pub use glyphs::{
-    GlyphGroup, GlyphSpec, IconMode, group_specs, resolve_reduced_motion, total_embedded_bytes,
+    GlyphGroup, GlyphSpec, IconMode, SHARBH_PUA_END, SHARBH_PUA_START, group_specs,
+    resolve_reduced_motion, total_embedded_bytes,
 };
 pub use palette::{
     ColorToken, Rgb, ThemeVariant, contrast_ratio, meets_wcag_aa, meets_wcag_aaa,
@@ -59,7 +60,8 @@ impl DefaultIconRegistry {
         let spec = self.lookup(resolved_id)?;
         let symbol = match mode {
             IconMode::AsciiOnly => spec.tui_ascii,
-            IconMode::BmpUnicode | IconMode::NerdFontOptIn => spec.tui_unicode,
+            IconMode::BmpUnicode => spec.tui_unicode,
+            IconMode::NerdFontOptIn => spec.tui_nerd_font,
         };
         Some((symbol, spec.a11y_label, spec.color))
     }
@@ -79,7 +81,8 @@ impl IconRegistry for DefaultIconRegistry {
         };
         match mode {
             IconMode::AsciiOnly => spec.tui_ascii,
-            IconMode::BmpUnicode | IconMode::NerdFontOptIn => spec.tui_unicode,
+            IconMode::BmpUnicode => spec.tui_unicode,
+            IconMode::NerdFontOptIn => spec.tui_nerd_font,
         }
     }
 

@@ -787,6 +787,7 @@ pub struct StyleConfig {
     pub user_cvd_safe: Option<bool>,
     pub auto_hc: bool,
     pub font_profile: String,
+    pub nerd_font_opt_in: bool,
     pub legacy_icons_theme_warning: bool,
     pub rejected_repo_style_keys: Vec<String>,
 }
@@ -802,6 +803,7 @@ impl Default for StyleConfig {
             user_cvd_safe: None,
             auto_hc: true,
             font_profile: "system-native".to_owned(),
+            nerd_font_opt_in: false,
             legacy_icons_theme_warning: false,
             rejected_repo_style_keys: Vec::new(),
         }
@@ -866,12 +868,19 @@ pub fn parse_style_config_layers(
             cfg.user_global_theme = Some(legacy.to_owned());
             cfg.legacy_icons_theme_warning = true;
         }
+        if let Some(icons_tbl) = val.get("icons").and_then(toml::Value::as_table)
+            && icons_tbl.get("mode").and_then(toml::Value::as_str) == Some("nerd-font")
+        {
+            cfg.nerd_font_opt_in = true;
+        }
         if let Some(fonts_tbl) = val.get("fonts").and_then(toml::Value::as_table)
             && let Some(raw_profile) = fonts_tbl.get("font_profile").and_then(toml::Value::as_str)
         {
             cfg.font_profile = match raw_profile {
                 "system-native" => "system-native".to_owned(),
                 "sharbh-go" => "sharbh-go".to_owned(),
+                "sharbh-nf" => "sharbh-nf".to_owned(),
+                "sharbh-nf-mono" => "sharbh-nf-mono".to_owned(),
                 _ => "custom".to_owned(),
             };
         }

@@ -760,7 +760,12 @@ pub fn detect_runtime_theme(
     let style_cfg = parse_style_config_layers(None, user_raw.as_deref(), None);
 
     let output_cap = detect_output_capability(no_color, term.as_deref(), colorterm.as_deref());
-    let icon_mode = IconMode::resolve(ascii_icons, term.as_deref(), no_color, false);
+    let icon_mode = IconMode::resolve(
+        ascii_icons,
+        term.as_deref(),
+        no_color,
+        style_cfg.nerd_font_opt_in,
+    );
     let resolved = ThemeResolver::resolve(ResolveInput {
         org_mdm_locked: style_cfg.org_mdm_locked.as_deref(),
         org_mdm_locked_cvd_safe: style_cfg.org_mdm_locked_cvd_safe,

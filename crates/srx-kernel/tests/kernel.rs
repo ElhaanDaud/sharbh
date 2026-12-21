@@ -148,6 +148,27 @@ fn config_resolver_enforces_tighten_only_and_env_ref_blocks_secrets() {
             .rejected_repo_style_keys
             .contains(&"fonts".to_owned())
     );
+
+    // UserGlobal accepts sharbh-nf, sharbh-nf-mono, and icons.mode = "nerd-font".
+    let nf = parse_style_config_layers(
+        None,
+        Some("[fonts]\nfont_profile = \"sharbh-nf\"\n[icons]\nmode = \"nerd-font\"\n"),
+        Some("[icons]\nmode = \"nerd-font\"\n"),
+    );
+    assert_eq!(nf.font_profile, "sharbh-nf");
+    assert!(nf.nerd_font_opt_in);
+    assert!(
+        nf.rejected_repo_style_keys
+            .contains(&"icons.mode".to_owned())
+    );
+
+    let nf_mono = parse_style_config_layers(
+        None,
+        Some("[fonts]\nfont_profile = \"sharbh-nf-mono\"\n"),
+        None,
+    );
+    assert_eq!(nf_mono.font_profile, "sharbh-nf-mono");
+    assert!(!nf_mono.nerd_font_opt_in);
 }
 
 #[test]
