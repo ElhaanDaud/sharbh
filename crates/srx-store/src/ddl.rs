@@ -45,11 +45,20 @@ pub(crate) fn open_db_read_only_nofollow(path: &Path) -> Result<Connection, rusq
 /// Active `srx-kernel.db` schema version for `v0.1.0`.
 pub const KERNEL_V1_USER_VERSION: u32 = 1;
 
-/// Active `srx-kernel.db` schema version with local-first LLM lease and account columns.
-pub const KERNEL_SCHEMA_VERSION: u32 = 2;
+/// `srx-kernel.db` schema version for `v0.2.0` (LLM lease, account, bot, and loop tables).
+pub const KERNEL_V2_USER_VERSION: u32 = 2;
+
+/// `srx-kernel.db` schema version for `v0.3.0` (`sync_queue` offline mutation table).
+pub const KERNEL_V3_USER_VERSION: u32 = 3;
+
+/// Active `srx-kernel.db` schema version (`user_version = 3`).
+pub const KERNEL_SCHEMA_VERSION: u32 = KERNEL_V3_USER_VERSION;
 
 /// Expected total user table count in `srx-kernel.db` at `user_version = 2` (`46 + 6`).
 pub const KERNEL_V2_TABLE_COUNT: usize = 52;
+
+/// Expected total user table count in `srx-kernel.db` at `user_version = 3` (`52 + 1`).
+pub const KERNEL_V3_TABLE_COUNT: usize = 53;
 
 /// `v1 -> v2` `ALTER TABLE` statements and additive `v0.2.0` `STRICT` tables.
 pub const KERNEL_V2_DDL: &str = r#"
@@ -130,6 +139,25 @@ pub const KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL: &str = r#"
 CREATE UNIQUE INDEX idx_resource_grants_single_heavy_gpu
 ON resource_grants(single_gpu_cap)
 WHERE single_gpu_cap = 1 AND gpu_vram_bytes > 536870912 AND state IN ('Active','Revoking');
+"#;
+
+/// `v2 -> v3` additive `STRICT` `sync_queue` table (`specs/kernel.md` Section 3.11, `W-13`).
+/// Intentionally omits `IF NOT EXISTS` so a corrupt pre-existing table fails the migration
+/// transaction and restores the `VACUUM INTO` backup intact.
+pub const KERNEL_V3_DDL: &str = r#"
+CREATE TABLE sync_queue (
+    queue_id BLOB PRIMARY KEY CHECK (length(queue_id) = 16),
+    idempotency_key BLOB NOT NULL UNIQUE CHECK (length(idempotency_key) = 16),
+    target_kind TEXT NOT NULL CHECK (length(target_kind) > 0 AND length(target_kind) <= 64),
+    payload_digest BLOB NOT NULL CHECK (length(payload_digest) = 32),
+    payload_json TEXT NOT NULL DEFAULT '{}' CHECK (length(payload_json) <= 65536),
+    conflict_policy TEXT NOT NULL CHECK (conflict_policy IN ('Ours','Theirs','BranchIsolate','PromptHuman')),
+    state TEXT NOT NULL CHECK (state IN ('Pending','Synced','Conflict','Quarantined')),
+    created_ns INTEGER NOT NULL,
+    synced_ns INTEGER NULL
+) STRICT;
+
+CREATE INDEX idx_sync_queue_state ON sync_queue (state, created_ns);
 "#;
 
 /// Opens connection pragmas mandated by `specs/kernel.md` Section 3.1.

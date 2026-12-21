@@ -11,15 +11,17 @@ mod outbox;
 pub use audit_db::{AuditStore, MAX_RECENT_AUDIT_EVENTS};
 pub use ddl::{
     AUDIT_V1_DDL, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
-    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_TABLE_COUNT,
+    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_TABLE_COUNT, KERNEL_V2_USER_VERSION,
+    KERNEL_V3_DDL, KERNEL_V3_TABLE_COUNT, KERNEL_V3_USER_VERSION,
 };
 pub use kernel_db::{
     BotMemoryIndexRecord, BotTriggerRecord, FileEditIntentRecord, HYPERPLAN_CAS_PIN_TTL_NS,
     ImportedTranscriptManifestRecord, KernelStore, LocalAutomationRecord, LocalUsageEventRecord,
     LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS, PlanExecLinkRecord, ResourceGrantRow,
-    UnifiedLoopRunRecord, migration_backup_path,
+    UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
 };
 pub use outbox::SqliteOutboxRelay;
+pub use srx_kernel::{SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore};
 pub use srx_proto::{
     ComputeReceiptDto as ComputeReceiptRow, RouteDecisionDto as RouteDecisionEvent,
 };

@@ -6,8 +6,8 @@ use srx_kernel::{
     ResourceRequest, WorkerId,
 };
 use srx_store::{
-    AuditStore, ComputeReceiptRow, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KernelStore,
-    RouteDecisionEvent,
+    AuditStore, ComputeReceiptRow, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION,
+    KernelStore, RouteDecisionEvent,
 };
 use uuid::Uuid;
 
@@ -52,7 +52,7 @@ fn v1_to_v2_single_heavy_gpu_index() {
     }
 
     let store = KernelStore::open_at(&db_path, 200).unwrap_or_else(|e| panic!("open_at v2: {e}"));
-    assert_eq!(store.user_version(), Ok(2));
+    assert_eq!(store.user_version(), Ok(KERNEL_SCHEMA_VERSION));
 
     // Fail-closed budget = 0 rejects even small requests.
     let small_req = ResourceRequest {

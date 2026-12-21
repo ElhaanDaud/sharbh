@@ -14,6 +14,7 @@ mod mdm;
 mod plan;
 mod report;
 mod swarm;
+mod sync_queue;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -23,10 +24,11 @@ pub use srx_policy::{
     LinearSecretMatcher, PolicyEngine, PolicyVerdict, ReportPolicyError, SecretMatcher,
 };
 pub use srx_proto::{
-    ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ContentDigest,
-    EgressTier, IdempotencyKey, IncidentAlert, Oid, RepoHashAlgo, ReportDraft, ReportKind,
-    ReportReceipt, ReportSymptomKind, ReportValidationResult, SandboxTier, SessionId,
-    SessionTierOverride, Sha256Digest, Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
+    ApprovalReceipt, AutonomyMode, ByteOffset, ChangeId, CharOffset, ConfigLayer, ConflictPolicy,
+    ContentDigest, EgressTier, IdempotencyKey, IncidentAlert, OfflineMutationKind, Oid,
+    RepoHashAlgo, ReportDraft, ReportKind, ReportReceipt, ReportSymptomKind,
+    ReportValidationResult, SandboxTier, SessionId, SessionTierOverride, Sha256Digest,
+    Sha384Digest, SurfaceKind, TrustRank, Utf16UnitOffset,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -64,3 +66,4 @@ pub use mdm::*;
 pub use plan::*;
 pub use report::*;
 pub use swarm::*;
+pub use sync_queue::*;

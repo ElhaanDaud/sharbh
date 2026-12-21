@@ -6,9 +6,10 @@
 
 use rusqlite::{Connection, params};
 use srx_store::{
-    BotMemoryIndexRecord, BotTriggerRecord, FileEditIntentRecord, KERNEL_V1_DDL,
-    KERNEL_V1_USER_VERSION, KERNEL_V2_TABLE_COUNT, KernelStore, LocalAutomationRecord,
-    LocalUsageEventRecord, MIGRATION_BACKUP_HOLD_NS, UnifiedLoopRunRecord, migration_backup_path,
+    BotMemoryIndexRecord, BotTriggerRecord, FileEditIntentRecord, KERNEL_SCHEMA_VERSION,
+    KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V3_TABLE_COUNT, KernelStore,
+    LocalAutomationRecord, LocalUsageEventRecord, MIGRATION_BACKUP_HOLD_NS, UnifiedLoopRunRecord,
+    migration_backup_path,
 };
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -42,8 +43,8 @@ fn v1_to_v2_creates_vacuum_backup_and_holds_through_10s_boot_gate()
     }
 
     let store = KernelStore::open_at(&db_path, t0)?;
-    assert_eq!(store.user_version()?, 2);
-    assert_eq!(store.table_count()?, KERNEL_V2_TABLE_COUNT);
+    assert_eq!(store.user_version()?, KERNEL_SCHEMA_VERSION);
+    assert_eq!(store.table_count()?, KERNEL_V3_TABLE_COUNT);
     assert!(bak_path.is_file());
 
     #[cfg(unix)]

@@ -2,19 +2,22 @@
 
 use crate::ddl::{
     KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
-    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, apply_pragmas, open_db_nofollow,
+    KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL, KERNEL_V2_USER_VERSION, KERNEL_V3_DDL,
+    KERNEL_V3_USER_VERSION, apply_pragmas, open_db_nofollow,
 };
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use serde_json::json;
 use srx_kernel::{
     AuditOutboxEntry, ByteOffset, CampaignId, ChangeId, CheckpointCoordinator, CheckpointId,
-    CheckpointPhase, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind, EffectClass, GcReport,
-    Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome, KernelError, LeaseId,
-    LeaseRecord, LeaseState, MicroUsd, NodeKind, NodeState, Oid, OutboxSeq, PortLease,
-    PortLeaseRegistry, PressureLevel, RepoHashAlgo, ResourceGrant, ResourceLeaseBroker,
-    ResourcePriority, ResourceRequest, ReworkPolicy, Sha256Digest, TaskId, TaskLeaseStore,
-    TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
-    apply_worker_crash, has_cycle, to_jcs, validate_workspace_env_ref,
+    CheckpointPhase, ConflictPolicy, ContentDigest, DagEdge, DagNode, DagStore, EdgeKind,
+    EffectClass, GcReport, Generation, HolisticCheckpoint, IdempotencyKey, IdempotencyOutcome,
+    KernelError, LeaseId, LeaseRecord, LeaseState, MAX_SYNC_QUEUE_LIST_LIMIT, MicroUsd, NodeKind,
+    NodeState, Oid, OutboxSeq, PortLease, PortLeaseRegistry, PressureLevel, RepoHashAlgo,
+    ResourceGrant, ResourceLeaseBroker, ResourcePriority, ResourceRequest, ReworkPolicy,
+    Sha256Digest, SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore, TaskId,
+    TaskLeaseStore, TaskSubmission, WorkerHealth, WorkerId, WorkerState, advance_loop_generation,
+    apply_worker_crash, conflict_policy_as_str, has_cycle, parse_conflict_policy, to_jcs,
+    validate_sync_queue_entry, validate_workspace_env_ref,
 };
 use srx_kernel::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{PlanItemId, PlanOverlayMismatch, TrustRank};
@@ -130,11 +133,16 @@ pub struct LocalUsageTotals {
     pub estimated_usd_micros: u64,
 }
 
-/// Computes the canonical `VACUUM INTO` backup path for `db_path` before `v1 -> v2` migration.
-pub fn migration_backup_path(db_path: &Path) -> PathBuf {
+/// Computes the canonical `VACUUM INTO` backup path for `db_path` before migrating to `target_version`.
+pub fn migration_backup_path_for(db_path: &Path, target_version: u32) -> PathBuf {
     let mut os: OsString = db_path.as_os_str().to_owned();
-    os.push(".pre-v2.bak");
+    os.push(format!(".pre-v{target_version}.bak"));
     PathBuf::from(os)
+}
+
+/// Computes the canonical `VACUUM INTO` backup path for `db_path` before migrating to `KERNEL_SCHEMA_VERSION`.
+pub fn migration_backup_path(db_path: &Path) -> PathBuf {
+    migration_backup_path_for(db_path, KERNEL_SCHEMA_VERSION)
 }
 
 fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
@@ -143,8 +151,8 @@ fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     PathBuf::from(os)
 }
 
-fn canonical_backup_path(db_path: &Path) -> PathBuf {
-    let raw_backup = migration_backup_path(db_path);
+fn canonical_backup_path_for(db_path: &Path, target_version: u32) -> PathBuf {
+    let raw_backup = migration_backup_path_for(db_path, target_version);
     match (raw_backup.parent(), raw_backup.file_name()) {
         (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
             if let Ok(canon_parent) = std::fs::canonicalize(parent) {
@@ -155,6 +163,13 @@ fn canonical_backup_path(db_path: &Path) -> PathBuf {
         }
         _ => raw_backup,
     }
+}
+
+fn parse_backup_target_version(file_name: &str) -> Option<u32> {
+    let (_, rest) = file_name.rsplit_once(".pre-v")?;
+    let ver_str = rest.strip_suffix(".bak")?;
+    let ver = ver_str.parse::<u32>().ok()?;
+    (2..=KERNEL_SCHEMA_VERSION).contains(&ver).then_some(ver)
 }
 
 fn validate_migration_backup_path(
@@ -174,11 +189,11 @@ fn validate_migration_backup_path(
             "migration backup path has invalid filename".to_owned(),
         ));
     };
-    if !file_name.ends_with(".pre-v2.bak") {
-        return Err(KernelError::Storage(
-            "migration backup filename must end with '.pre-v2.bak'".to_owned(),
-        ));
-    }
+    let Some(target_ver) = parse_backup_target_version(file_name) else {
+        return Err(KernelError::Storage(format!(
+            "migration backup filename must end with '.pre-vN.bak' (2..={KERNEL_SCHEMA_VERSION})"
+        )));
+    };
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
         && let Ok(parent_meta) = std::fs::symlink_metadata(parent)
@@ -193,8 +208,8 @@ fn validate_migration_backup_path(
         }
     }
     if let Some(db) = expected_db_path {
-        let raw_expected = migration_backup_path(db);
-        let canon_expected = canonical_backup_path(db);
+        let raw_expected = migration_backup_path_for(db, target_ver);
+        let canon_expected = canonical_backup_path_for(db, target_ver);
         if path != raw_expected && path != canon_expected {
             return Err(KernelError::Storage(format!(
                 "refusing unexpected migration backup path '{}'",
@@ -319,10 +334,10 @@ impl KernelStore {
         }
         if current_ver < KERNEL_SCHEMA_VERSION {
             let mut backup_path_created: Option<PathBuf> = None;
-            if current_ver == KERNEL_V1_USER_VERSION
+            if current_ver > 0
                 && let Some(path) = db_path
             {
-                let backup_path = canonical_backup_path(path);
+                let backup_path = canonical_backup_path_for(path, KERNEL_SCHEMA_VERSION);
                 if let Ok(meta) = std::fs::symlink_metadata(&backup_path) {
                     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                         return Err(KernelError::Storage(format!(
@@ -361,114 +376,241 @@ impl KernelStore {
                 backup_path_created = Some(backup_path);
             }
 
-            conn.execute_batch("BEGIN IMMEDIATE;")
-                .map_err(|e| KernelError::Storage(format!("kernel init begin failed: {e}")))?;
-            let result = (|| -> Result<(), KernelError> {
-                let live_ver: u32 = conn
-                    .pragma_query_value(None, "user_version", |row| row.get(0))
-                    .map_err(|e| KernelError::Storage(format!("read user_version failed: {e}")))?;
-                if live_ver > KERNEL_SCHEMA_VERSION {
-                    return Err(KernelError::Storage(format!(
-                        "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
-                    )));
+            let restore_backup = |conn: Connection,
+                                  backup_path_created: Option<PathBuf>,
+                                  err: KernelError|
+             -> Result<Self, KernelError> {
+                let _ = conn.execute_batch("ROLLBACK;");
+                drop(conn);
+                if let (Some(path), Some(backup_path)) = (db_path, backup_path_created)
+                    && std::fs::symlink_metadata(&backup_path)
+                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                {
+                    let _ = std::fs::remove_file(sidecar_path(path, "-wal"));
+                    let _ = std::fs::remove_file(sidecar_path(path, "-shm"));
+                    std::fs::rename(&backup_path, path).map_err(|re| {
+                        KernelError::Storage(format!(
+                            "migration failed ({err}) and backup restore failed: {re}"
+                        ))
+                    })?;
                 }
-                if live_ver == 0 {
-                    conn.execute_batch(&format!(
-                        "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
-                    ))
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v2 init failed: {e}"))
-                    })?;
-                } else if live_ver == KERNEL_V1_USER_VERSION {
-                    conn.execute_batch(KERNEL_V2_DDL).map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 alter failed: {e}"))
-                    })?;
-                    conn.execute(
-                        "UPDATE resource_grants SET granted_ns = ?1",
-                        params![now_ns],
-                    )
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 backfill granted_ns: {e}"))
-                    })?;
-                    conn.execute(
-                        "UPDATE resource_grants SET state = 'Released' WHERE expires_ns <= ?1",
-                        params![now_ns],
-                    )
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 backfill expired: {e}"))
-                    })?;
-                    conn.execute(
-                        "UPDATE resource_grants SET state = 'Revoking'
-                         WHERE state = 'Active' AND soft_unload_sent_ns IS NOT NULL",
-                        [],
-                    )
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 backfill revoking: {e}"))
-                    })?;
-                    // Deduplicate heavy GPU rows across both Active and Revoking; keep newest.
-                    conn.execute(
-                        "UPDATE resource_grants SET state = 'Released'
-                         WHERE grant_id IN (
-                             SELECT grant_id FROM (
-                                 SELECT grant_id,
-                                        ROW_NUMBER() OVER (ORDER BY expires_ns DESC, grant_id DESC) AS rn
-                                 FROM resource_grants
-                                 WHERE single_gpu_cap = 1
-                                   AND gpu_vram_bytes > 536870912
-                                   AND state IN ('Active','Revoking')
-                             ) WHERE rn > 1
-                         )",
-                        [],
-                    )
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 deduplicate heavy gpu: {e}"))
-                    })?;
-                    conn.execute_batch(&format!(
-                        "{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
-                    ))
-                    .map_err(|e| {
-                        KernelError::Storage(format!("kernel v1->v2 index failed: {e}"))
-                    })?;
-                    if let Some(ref bpath) = backup_path_created {
-                        let bstr = bpath.to_string_lossy().into_owned();
-                        conn.execute(
-                            "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
-                            params![MIGRATION_BACKUP_PATH_KEY, bstr],
-                        )
+                Err(err)
+            };
+
+            if current_ver == 0 {
+                if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                    return restore_backup(
+                        conn,
+                        backup_path_created,
+                        KernelError::Storage(format!("kernel init begin failed: {e}")),
+                    );
+                }
+                let result = (|| -> Result<(), KernelError> {
+                    let live_ver: u32 = conn
+                        .pragma_query_value(None, "user_version", |row| row.get(0))
                         .map_err(|e| {
-                            KernelError::Storage(format!("store migration backup path: {e}"))
+                            KernelError::Storage(format!("read user_version failed: {e}"))
                         })?;
-                        conn.execute(
-                            "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
-                            params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
-                        )
+                    if live_ver > KERNEL_SCHEMA_VERSION {
+                        return Err(KernelError::Storage(format!(
+                            "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                        )));
+                    }
+                    if live_ver == 0 {
+                        conn.execute_batch(&format!(
+                            "{KERNEL_V1_DDL}\n{KERNEL_V2_DDL}\n{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\n{KERNEL_V3_DDL}\nPRAGMA user_version = {KERNEL_SCHEMA_VERSION};"
+                        ))
                         .map_err(|e| {
-                            KernelError::Storage(format!("store migration completed_ns: {e}"))
+                            KernelError::Storage(format!("kernel v3 init failed: {e}"))
                         })?;
                     }
+                    Ok(())
+                })();
+                match result {
+                    Ok(()) => {
+                        if let Err(e) = conn.execute_batch("COMMIT;") {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("kernel init commit failed: {e}")),
+                            );
+                        }
+                    }
+                    Err(e) => return restore_backup(conn, backup_path_created, e),
                 }
-                Ok(())
-            })();
-            match result {
-                Ok(()) => conn
-                    .execute_batch("COMMIT;")
-                    .map_err(|e| KernelError::Storage(format!("kernel init commit failed: {e}")))?,
-                Err(e) => {
-                    let _ = conn.execute_batch("ROLLBACK;");
-                    drop(conn);
-                    if let (Some(path), Some(backup_path)) = (db_path, backup_path_created)
-                        && std::fs::symlink_metadata(&backup_path)
-                            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-                    {
-                        let _ = std::fs::remove_file(sidecar_path(path, "-wal"));
-                        let _ = std::fs::remove_file(sidecar_path(path, "-shm"));
-                        std::fs::rename(&backup_path, path).map_err(|re| {
-                            KernelError::Storage(format!(
-                                "migration failed ({e}) and backup restore failed: {re}"
+            } else {
+                // Apply one transaction per version bump (`specs/kernel.md` Section 3.10).
+                if current_ver == KERNEL_V1_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v1->v2 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V1_USER_VERSION {
+                            conn.execute_batch(KERNEL_V2_DDL).map_err(|e| {
+                                KernelError::Storage(format!("kernel v1->v2 alter failed: {e}"))
+                            })?;
+                            conn.execute(
+                                "UPDATE resource_grants SET granted_ns = ?1",
+                                params![now_ns],
+                            )
+                            .map_err(|e| {
+                                KernelError::Storage(format!(
+                                    "kernel v1->v2 backfill granted_ns: {e}"
+                                ))
+                            })?;
+                            conn.execute(
+                                "UPDATE resource_grants SET state = 'Released' WHERE expires_ns <= ?1",
+                                params![now_ns],
+                            )
+                            .map_err(|e| {
+                                KernelError::Storage(format!(
+                                    "kernel v1->v2 backfill expired: {e}"
+                                ))
+                            })?;
+                            conn.execute(
+                                "UPDATE resource_grants SET state = 'Revoking'
+                                 WHERE state = 'Active' AND soft_unload_sent_ns IS NOT NULL",
+                                [],
+                            )
+                            .map_err(|e| {
+                                KernelError::Storage(format!(
+                                    "kernel v1->v2 backfill revoking: {e}"
+                                ))
+                            })?;
+                            // Deduplicate heavy GPU rows across both Active and Revoking; keep newest.
+                            conn.execute(
+                                "UPDATE resource_grants SET state = 'Released'
+                                 WHERE grant_id IN (
+                                     SELECT grant_id FROM (
+                                         SELECT grant_id,
+                                                ROW_NUMBER() OVER (ORDER BY expires_ns DESC, grant_id DESC) AS rn
+                                         FROM resource_grants
+                                         WHERE single_gpu_cap = 1
+                                           AND gpu_vram_bytes > 536870912
+                                           AND state IN ('Active','Revoking')
+                                     ) WHERE rn > 1
+                                 )",
+                                [],
+                            )
+                            .map_err(|e| {
+                                KernelError::Storage(format!(
+                                    "kernel v1->v2 deduplicate heavy gpu: {e}"
+                                ))
+                            })?;
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V2_SINGLE_HEAVY_GPU_INDEX_DDL}\nPRAGMA user_version = {KERNEL_V2_USER_VERSION};"
                             ))
-                        })?;
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v1->v2 index failed: {e}"))
+                            })?;
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v1->v2 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
                     }
-                    return Err(e);
+                }
+
+                let ver_after_v2: u32 =
+                    match conn.pragma_query_value(None, "user_version", |row| row.get(0)) {
+                        Ok(v) => v,
+                        Err(e) => {
+                            return restore_backup(
+                                conn,
+                                backup_path_created,
+                                KernelError::Storage(format!("read user_version failed: {e}")),
+                            );
+                        }
+                    };
+                if ver_after_v2 == KERNEL_V2_USER_VERSION {
+                    if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE;") {
+                        return restore_backup(
+                            conn,
+                            backup_path_created,
+                            KernelError::Storage(format!("kernel v2->v3 begin failed: {e}")),
+                        );
+                    }
+                    let result = (|| -> Result<(), KernelError> {
+                        let live_ver: u32 = conn
+                            .pragma_query_value(None, "user_version", |row| row.get(0))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("read user_version failed: {e}"))
+                            })?;
+                        if live_ver > KERNEL_SCHEMA_VERSION {
+                            return Err(KernelError::Storage(format!(
+                                "unsupported future user_version {live_ver} (max {KERNEL_SCHEMA_VERSION})"
+                            )));
+                        }
+                        if live_ver == KERNEL_V2_USER_VERSION {
+                            conn.execute_batch(&format!(
+                                "{KERNEL_V3_DDL}\nPRAGMA user_version = {KERNEL_V3_USER_VERSION};"
+                            ))
+                            .map_err(|e| {
+                                KernelError::Storage(format!("kernel v2->v3 ddl failed: {e}"))
+                            })?;
+                            if let Some(ref bpath) = backup_path_created {
+                                let bstr = bpath.to_string_lossy().into_owned();
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_BACKUP_PATH_KEY, bstr],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration backup path: {e}"
+                                    ))
+                                })?;
+                                conn.execute(
+                                    "INSERT OR REPLACE INTO schema_meta (key, value) VALUES (?1, ?2)",
+                                    params![MIGRATION_COMPLETED_NS_KEY, now_ns.to_string()],
+                                )
+                                .map_err(|e| {
+                                    KernelError::Storage(format!(
+                                        "store migration completed_ns: {e}"
+                                    ))
+                                })?;
+                            }
+                        }
+                        Ok(())
+                    })();
+                    match result {
+                        Ok(()) => {
+                            if let Err(e) = conn.execute_batch("COMMIT;") {
+                                return restore_backup(
+                                    conn,
+                                    backup_path_created,
+                                    KernelError::Storage(format!(
+                                        "kernel v2->v3 commit failed: {e}"
+                                    )),
+                                );
+                            }
+                        }
+                        Err(e) => return restore_backup(conn, backup_path_created, e),
+                    }
                 }
             }
         }
@@ -3382,5 +3524,238 @@ impl KernelStore {
             });
         }
         Ok(out)
+    }
+}
+
+type RawSyncQueueRow = (
+    Vec<u8>,
+    Vec<u8>,
+    String,
+    Vec<u8>,
+    String,
+    String,
+    String,
+    i64,
+    Option<i64>,
+);
+
+fn decode_sync_queue_row(row: RawSyncQueueRow) -> Result<SyncQueueEntry, KernelError> {
+    let (
+        queue_id_bytes,
+        idem_bytes,
+        target_kind,
+        digest_bytes,
+        payload_json,
+        policy_s,
+        state_s,
+        created_ns,
+        synced_ns,
+    ) = row;
+    let queue_id = bytes_to_uuid(&queue_id_bytes)?;
+    let idem_arr: [u8; 16] = idem_bytes
+        .try_into()
+        .map_err(|_| KernelError::Storage("sync_queue idempotency_key != 16 bytes".to_owned()))?;
+    let digest_arr: [u8; 32] = digest_bytes
+        .try_into()
+        .map_err(|_| KernelError::Storage("sync_queue payload_digest != 32 bytes".to_owned()))?;
+    Ok(SyncQueueEntry {
+        queue_id,
+        idempotency_key: IdempotencyKey(idem_arr),
+        target_kind,
+        payload_digest: ContentDigest(digest_arr),
+        payload_json,
+        conflict_policy: parse_conflict_policy(&policy_s)?,
+        state: SyncQueueState::from_str_exact(&state_s)?,
+        created_ns,
+        synced_ns,
+    })
+}
+
+fn map_sync_queue_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawSyncQueueRow> {
+    Ok((
+        r.get(0)?,
+        r.get(1)?,
+        r.get(2)?,
+        r.get(3)?,
+        r.get(4)?,
+        r.get(5)?,
+        r.get(6)?,
+        r.get(7)?,
+        r.get(8)?,
+    ))
+}
+
+impl SyncQueueStore for KernelStore {
+    fn enqueue_sync_item(
+        &self,
+        entry: &SyncQueueEntry,
+    ) -> Result<SyncQueueEnqueueOutcome, KernelError> {
+        validate_sync_queue_entry(entry)?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin enqueue_sync_item: {e}")))?;
+        let existing: Option<Vec<u8>> = tx
+            .query_row(
+                "SELECT payload_digest FROM sync_queue WHERE idempotency_key = ?1",
+                params![entry.idempotency_key.0.as_slice()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("check sync_queue idempotency: {e}")))?;
+        if let Some(digest_bytes) = existing {
+            let digest_arr: [u8; 32] = digest_bytes.try_into().map_err(|_| {
+                KernelError::Storage("sync_queue payload_digest != 32 bytes".to_owned())
+            })?;
+            return if digest_arr == entry.payload_digest.0 {
+                tx.commit()
+                    .map_err(|e| KernelError::Storage(format!("commit sync_queue replay: {e}")))?;
+                Ok(SyncQueueEnqueueOutcome::IdempotentReplay)
+            } else {
+                Err(KernelError::IdempotencyConflict(entry.idempotency_key))
+            };
+        }
+        tx.execute(
+            "INSERT INTO sync_queue (
+                queue_id, idempotency_key, target_kind, payload_digest,
+                payload_json, conflict_policy, state, created_ns, synced_ns
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                entry.queue_id.as_bytes().as_slice(),
+                entry.idempotency_key.0.as_slice(),
+                entry.target_kind,
+                entry.payload_digest.0.as_slice(),
+                entry.payload_json,
+                conflict_policy_as_str(entry.conflict_policy),
+                entry.state.as_str(),
+                entry.created_ns,
+                entry.synced_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert sync_queue failed: {e}")))?;
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit enqueue_sync_item: {e}")))?;
+        Ok(SyncQueueEnqueueOutcome::Enqueued)
+    }
+
+    fn get_sync_item(&self, queue_id: Uuid) -> Result<Option<SyncQueueEntry>, KernelError> {
+        let conn = self.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT queue_id, idempotency_key, target_kind, payload_digest,
+                        payload_json, conflict_policy, state, created_ns, synced_ns
+                 FROM sync_queue
+                 WHERE queue_id = ?1",
+                params![queue_id.as_bytes().as_slice()],
+                map_sync_queue_row,
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("get_sync_item failed: {e}")))?;
+        row.map(decode_sync_queue_row).transpose()
+    }
+
+    fn list_sync_items(
+        &self,
+        state: Option<SyncQueueState>,
+        limit: usize,
+    ) -> Result<Vec<SyncQueueEntry>, KernelError> {
+        let cap = i64::try_from(limit.min(MAX_SYNC_QUEUE_LIST_LIMIT))
+            .unwrap_or(MAX_SYNC_QUEUE_LIST_LIMIT as i64);
+        if cap == 0 {
+            return Ok(Vec::new());
+        }
+        let conn = self.lock()?;
+        let raw_rows: Vec<RawSyncQueueRow> = match state {
+            Some(st) => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT queue_id, idempotency_key, target_kind, payload_digest,
+                                payload_json, conflict_policy, state, created_ns, synced_ns
+                         FROM sync_queue
+                         WHERE state = ?1
+                         ORDER BY created_ns ASC, queue_id ASC
+                         LIMIT ?2",
+                    )
+                    .map_err(|e| KernelError::Storage(format!("prepare list_sync_items: {e}")))?;
+                let iter = stmt
+                    .query_map(params![st.as_str(), cap], map_sync_queue_row)
+                    .map_err(|e| KernelError::Storage(format!("query list_sync_items: {e}")))?;
+                iter.collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(|e| KernelError::Storage(format!("row list_sync_items: {e}")))?
+            }
+            None => {
+                let mut stmt = conn
+                    .prepare(
+                        "SELECT queue_id, idempotency_key, target_kind, payload_digest,
+                                payload_json, conflict_policy, state, created_ns, synced_ns
+                         FROM sync_queue
+                         ORDER BY created_ns ASC, queue_id ASC
+                         LIMIT ?1",
+                    )
+                    .map_err(|e| KernelError::Storage(format!("prepare list_sync_items: {e}")))?;
+                let iter = stmt
+                    .query_map(params![cap], map_sync_queue_row)
+                    .map_err(|e| KernelError::Storage(format!("query list_sync_items: {e}")))?;
+                iter.collect::<rusqlite::Result<Vec<_>>>()
+                    .map_err(|e| KernelError::Storage(format!("row list_sync_items: {e}")))?
+            }
+        };
+        raw_rows.into_iter().map(decode_sync_queue_row).collect()
+    }
+
+    fn transition_sync_item(
+        &self,
+        queue_id: Uuid,
+        next_state: SyncQueueState,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let synced_ns = (next_state == SyncQueueState::Synced).then_some(now_ns);
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE sync_queue SET state = ?1, synced_ns = ?2 WHERE queue_id = ?3",
+                params![
+                    next_state.as_str(),
+                    synced_ns,
+                    queue_id.as_bytes().as_slice()
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("transition_sync_item failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    fn resolve_sync_item(
+        &self,
+        queue_id: Uuid,
+        policy: ConflictPolicy,
+        next_state: SyncQueueState,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let synced_ns = (next_state == SyncQueueState::Synced).then_some(now_ns);
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE sync_queue
+                 SET conflict_policy = ?1, state = ?2, synced_ns = ?3
+                 WHERE queue_id = ?4",
+                params![
+                    conflict_policy_as_str(policy),
+                    next_state.as_str(),
+                    synced_ns,
+                    queue_id.as_bytes().as_slice(),
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("resolve_sync_item failed: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    fn purge_synced_items_before(&self, before_ns: i64) -> Result<usize, KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "DELETE FROM sync_queue
+             WHERE state = 'Synced' AND synced_ns IS NOT NULL AND synced_ns < ?1",
+            params![before_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("purge_synced_items_before failed: {e}")))
     }
 }
