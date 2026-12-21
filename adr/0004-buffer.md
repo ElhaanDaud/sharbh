@@ -54,6 +54,15 @@ If `ropey` misses multi-cursor transactions, custom metrics, or byte-native spee
 
 Upgrade to `ropey 2.0.x` (or author `srx-rope`) after `2.0.0` exits beta, passes 60 days of community use, and passes Sharbh's `proptest` offset-equivalence suite.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.1002/spe.4380251203`](https://doi.org/10.1002/spe.4380251203) | `adopt` | [editor](../research/editor.md) | Ropes ground immutable, logarithmic-edit text storage for large buffers. |
+| [`10.1145/293677.293678`](https://doi.org/10.1145/293677.293678) | `adopt` | [editor](../research/editor.md) | Incremental parsing keeps syntax trees current after local buffer edits. |
+| [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) | `baseline` | [editor](../research/editor.md) | Chronofold models contiguous edit-history storage for collaborative text buffers. |
+| [`2612.25200v1`](https://arxiv.org/abs/2612.25200v1) | `validate` | [crdt](../research/crdt.md) | Character-ID text collaboration informs conflict-free shared edits over rope buffers. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

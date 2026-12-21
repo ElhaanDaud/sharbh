@@ -53,6 +53,14 @@ If FTS5 or `sqlite-vec` fails latency or format-stability requirements, Sharbh w
 
 Re-open this decision for `srx-search` or an isolated `tantivy` worker if FTS5 p95 query latency exceeds `50 ms` on a verified 1-million-file monorepo benchmark.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1571941.1572114`](https://doi.org/10.1145/1571941.1572114) | `adopt` | [memory](../research/memory.md) | Reciprocal Rank Fusion merges lexical, vector, and symbol rankings without score calibration. |
+| [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) | `baseline` | [memory](../research/memory.md) | RepoCoder defines iterative repository retrieval baselines for code completion tasks. |
+| [`2612.21797v1`](https://arxiv.org/abs/2612.21797v1) | `validate` | [memory](../research/memory.md) | Retrieval-to-prompt diagnostics expose context loss between ranked chunks and final prompts. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

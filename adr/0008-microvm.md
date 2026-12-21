@@ -58,6 +58,13 @@ If `nvx` stalls or breaks CLI stability, Sharbh invokes `Firecracker` (Linux), `
 
 Revisit crate-level `Foundation` linkage if `microsoft/nvx` reaches stable `1.0`, passes `cargo-deny`, adds macOS `HVF` parity, and cuts cold-boot overhead below `200 ms`. Remove `nvx` `Interop` if upstream archives or fails security audits.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker proves lightweight hardware-isolated microVMs boot fast with minimal memory overhead. |
+| [`2512.01295`](https://arxiv.org/abs/2512.01295) | `adopt` | [security](../research/security.md) | Systems security foundations place untrusted workloads inside hardware-enforced boundaries. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

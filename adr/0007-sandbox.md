@@ -59,6 +59,15 @@ Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter b
 
 Author `srx-ptc` or evaluate another `WASI` runtime if `wasmtime` LTS incurs an unpatched sandbox-escape CVE or misses startup budgets in CI.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable, fail-closed authorization policies. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | Capability-based control-flow isolation defends against prompt injection by design. |
+| [`2512.01295`](https://arxiv.org/abs/2512.01295) | `adopt` | [security](../research/security.md) | Systems security foundations frame explicit trust boundaries around agent tools. |
+| [`2605.18991`](https://arxiv.org/abs/2605.18991) | `adopt` | [security](../research/security.md) | OS-level enforcement outperforms prompt-only guardrails for tool-use containment. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

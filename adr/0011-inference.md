@@ -60,6 +60,17 @@ Sharbh adopts a local-first hybrid inference architecture across two gated phase
 
 Retain supervised `llama-server` as default and hold Phase 2 promotion if `srx-llm-local` falls below `85%` decode tok/s, exceeds `105%` peak RSS, misses `>=99.5%` valid tool-call JSON, or triggers OOM kills during the 30-minute 16 GiB soak.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | `adopt` | [decoding](../research/decoding.md) | Fast grammar-constrained decoding backs `llguidance` masking inside `srx-llm`. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` grounds entropy-gated adaptive parallel decoding for local speculative inference. |
+| [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | `adopt` | [decoding](../research/decoding.md) | `RouteLLM` validates cost-aware routing from local small models to larger backends. |
+| [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | `adopt` | [decoding](../research/decoding.md) | `CachedAttention` motivates hysteresis and KV-cache reuse across multi-turn sessions. |
+| [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3) | `threat` | [decoding](../research/decoding.md) | Grammar-constrained jailbreaks require post-decode `Cedar` and sandbox enforcement. |
+| [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | `counterpoint` | [decoding](../research/decoding.md) | Constrained-decoding overhead motivates minimal schemas aligned with prompts. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)
