@@ -17,8 +17,13 @@ pub use memory::{
     MemoryPressureProbe, RawMemorySample, SystemMemoryProbe, exe_path_for_pid,
     listener_pid_for_port, total_memory_bytes,
 };
-pub use platform::{LoopbackPortScanner, NativeCowClone, SystemClock, SystemEnv};
-pub use tar::DeterministicTarArchive;
+pub use platform::{
+    LoopbackPortScanner, MAX_CLONE_DEPTH, MAX_CLONE_FILE_BYTES, MAX_CLONE_FILES,
+    MAX_CLONE_TOTAL_BYTES, NativeCowClone, SystemClock, SystemEnv,
+};
+pub use tar::{
+    DeterministicTarArchive, MAX_TAR_DEPTH, MAX_TAR_FILE_BYTES, MAX_TAR_FILES, MAX_TAR_TOTAL_BYTES,
+};
 
 /// Typed error returned by `srx-sys` OS adapters.
 #[derive(Debug, thiserror::Error)]

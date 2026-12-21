@@ -44,9 +44,27 @@ impl FileLock for AdvisoryFileLock {
             return Ok(false);
         }
 
+        if let Some(parent) = key.parent()
+            && !parent.as_os_str().is_empty()
+            && let Ok(meta) = std::fs::symlink_metadata(parent)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err(SysError::PathTraversal(format!(
+                "lock parent directory must be a real non-symlink directory: {}",
+                parent.display()
+            )));
+        }
+        if let Ok(meta) = std::fs::symlink_metadata(&key)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err(SysError::PathTraversal(format!(
+                "lock path must be a regular non-symlink file: {path}"
+            )));
+        }
+
         #[cfg(unix)]
         {
-            use rustix::fs::{FlockOperation, Mode, OFlags, flock, openat};
+            use rustix::fs::{FileType, FlockOperation, Mode, OFlags, flock, fstat, openat};
             if let Some(parent) = key.parent()
                 && !parent.as_os_str().is_empty()
             {
@@ -59,7 +77,22 @@ impl FileLock for AdvisoryFileLock {
                 OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
                 Mode::from_bits_truncate(0o600),
             )
-            .map_err(|e| SysError::Io(format!("open lock `{path}` failed: {e}")))?;
+            .map_err(|e| {
+                if e == rustix::io::Errno::LOOP {
+                    SysError::PathTraversal(format!(
+                        "lock path must be a regular non-symlink file: {path}"
+                    ))
+                } else {
+                    SysError::Io(format!("open lock `{path}` failed: {e}"))
+                }
+            })?;
+            let st =
+                fstat(&fd).map_err(|e| SysError::Io(format!("fstat lock `{path}` failed: {e}")))?;
+            if FileType::from_raw_mode(st.st_mode) != FileType::RegularFile {
+                return Err(SysError::PathTraversal(format!(
+                    "lock path must be a regular non-symlink file: {path}"
+                )));
+            }
 
             match flock(&fd, FlockOperation::NonBlockingLockExclusive) {
                 Ok(()) => {
@@ -87,6 +120,14 @@ impl FileLock for AdvisoryFileLock {
                 .truncate(false)
                 .open(&key)
                 .map_err(|e| SysError::Io(format!("open lock `{path}` failed: {e}")))?;
+            let meta = file
+                .metadata()
+                .map_err(|e| SysError::Io(format!("stat lock `{path}` failed: {e}")))?;
+            if !meta.file_type().is_file() {
+                return Err(SysError::PathTraversal(format!(
+                    "lock path must be a regular non-symlink file: {path}"
+                )));
+            }
             match file.try_lock() {
                 Ok(()) => {
                     guard.insert(key, file);

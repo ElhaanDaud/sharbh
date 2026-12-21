@@ -1,9 +1,18 @@
 //! Default clock, env, CoW/copy tree cloner, and loopback port scanner adapters.
 
-use crate::{ConfinedDir, CowClone, OsClock, OsEnv, PortScanner, SysError};
+use crate::{ConfinedDir, CowClone, NativeFs, OsClock, OsEnv, OsFs, PortScanner, SysError};
 use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Maximum directory recursion depth permitted during tree cloning.
+pub const MAX_CLONE_DEPTH: usize = 64;
+/// Maximum regular file count permitted during tree cloning.
+pub const MAX_CLONE_FILES: usize = 65_536;
+/// Maximum byte size permitted for one regular file during tree cloning.
+pub const MAX_CLONE_FILE_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum aggregate byte size permitted across one tree clone.
+pub const MAX_CLONE_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
 
 /// Wall-clock nanosecond provider backed by `std::time::SystemTime`.
 #[derive(Debug, Default, Clone, Copy)]
@@ -36,16 +45,66 @@ impl CowClone for NativeCowClone {
     fn clone_tree(&self, src: &str, dst: &str) -> Result<(), SysError> {
         let src_dir = ConfinedDir::open(Path::new(src))?;
         let dst_path = Path::new(dst);
-        fs::create_dir_all(dst_path)
-            .map_err(|e| SysError::Io(format!("create dst `{dst}` failed: {e}")))?;
-        copy_recursive(src_dir.as_path(), dst_path)
+        match fs::symlink_metadata(dst_path) {
+            Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+                return Err(SysError::PathTraversal(format!(
+                    "clone destination must be a real directory: {dst}"
+                )));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                if let Some(parent) = dst_path.parent()
+                    && !parent.as_os_str().is_empty()
+                    && let Ok(meta) = fs::symlink_metadata(parent)
+                    && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+                {
+                    return Err(SysError::PathTraversal(format!(
+                        "clone destination parent must be a real directory: {}",
+                        parent.display()
+                    )));
+                }
+                fs::create_dir_all(dst_path)
+                    .map_err(|e| SysError::Io(format!("create dst `{dst}` failed: {e}")))?;
+            }
+            Err(e) => {
+                return Err(SysError::Io(format!("stat dst `{dst}` failed: {e}")));
+            }
+        }
+        let dst_dir = ConfinedDir::open(dst_path)?;
+        let mut files_copied = 0usize;
+        let mut total_bytes = 0u64;
+        copy_recursive(
+            &src_dir,
+            &dst_dir,
+            src_dir.as_path(),
+            0,
+            &mut files_copied,
+            &mut total_bytes,
+        )
     }
 }
 
-fn copy_recursive(src: &Path, dst: &Path) -> Result<(), SysError> {
-    for entry in fs::read_dir(src).map_err(|e| SysError::Io(format!("read_dir failed: {e}")))? {
+fn copy_recursive(
+    src_root: &ConfinedDir,
+    dst_root: &ConfinedDir,
+    src_dir: &Path,
+    depth: usize,
+    files_copied: &mut usize,
+    total_bytes: &mut u64,
+) -> Result<(), SysError> {
+    if depth > MAX_CLONE_DEPTH {
+        return Err(SysError::Io(format!(
+            "clone directory depth exceeds maximum of {MAX_CLONE_DEPTH}"
+        )));
+    }
+    let mut children = Vec::new();
+    for entry in fs::read_dir(src_dir).map_err(|e| SysError::Io(format!("read_dir failed: {e}")))? {
         let entry = entry.map_err(|e| SysError::Io(format!("dir entry failed: {e}")))?;
-        let src_path = entry.path();
+        children.push(entry.path());
+    }
+    children.sort();
+
+    for src_path in children {
         let meta = fs::symlink_metadata(&src_path)
             .map_err(|e| SysError::Io(format!("stat {}: {e}", src_path.display())))?;
         if meta.file_type().is_symlink() {
@@ -54,14 +113,75 @@ fn copy_recursive(src: &Path, dst: &Path) -> Result<(), SysError> {
                 src_path.display()
             )));
         }
-        let dst_path = dst.join(entry.file_name());
+        let rel = src_path
+            .strip_prefix(src_root.as_path())
+            .map_err(|_| SysError::PathTraversal(src_path.display().to_string()))?;
+        let rel_str = rel
+            .to_str()
+            .ok_or_else(|| SysError::PathTraversal(src_path.display().to_string()))?
+            .replace('\\', "/");
+        if rel_str.is_empty() || rel_str.starts_with('/') || rel_str.contains("..") {
+            return Err(SysError::PathTraversal(rel_str));
+        }
         if meta.file_type().is_dir() {
-            fs::create_dir_all(&dst_path)
-                .map_err(|e| SysError::Io(format!("mkdir {}: {e}", dst_path.display())))?;
-            copy_recursive(&src_path, &dst_path)?;
+            let dst_sub = dst_root.as_path().join(rel);
+            if let Ok(dmeta) = fs::symlink_metadata(&dst_sub)
+                && (dmeta.file_type().is_symlink() || !dmeta.file_type().is_dir())
+            {
+                return Err(SysError::PathTraversal(format!(
+                    "clone destination subdir must be a real directory: {}",
+                    dst_sub.display()
+                )));
+            }
+            fs::create_dir_all(&dst_sub)
+                .map_err(|e| SysError::Io(format!("mkdir {}: {e}", dst_sub.display())))?;
+            copy_recursive(
+                src_root,
+                dst_root,
+                &src_path,
+                depth + 1,
+                files_copied,
+                total_bytes,
+            )?;
         } else if meta.file_type().is_file() {
-            fs::copy(&src_path, &dst_path)
-                .map_err(|e| SysError::Io(format!("copy {}: {e}", src_path.display())))?;
+            if *files_copied >= MAX_CLONE_FILES {
+                return Err(SysError::Io(format!(
+                    "clone file count exceeds maximum of {MAX_CLONE_FILES}"
+                )));
+            }
+            if meta.len() > MAX_CLONE_FILE_BYTES {
+                return Err(SysError::Io(format!(
+                    "clone file exceeds size limit ({MAX_CLONE_FILE_BYTES} B): {}",
+                    src_path.display()
+                )));
+            }
+            let bytes = NativeFs.read_capped_under(
+                src_root,
+                &rel_str,
+                MAX_CLONE_FILE_BYTES.saturating_add(1),
+            )?;
+            if bytes.len() as u64 > MAX_CLONE_FILE_BYTES {
+                return Err(SysError::Io(format!(
+                    "clone file exceeds size limit ({MAX_CLONE_FILE_BYTES} B): {}",
+                    src_path.display()
+                )));
+            }
+            let next_total = total_bytes
+                .checked_add(bytes.len() as u64)
+                .ok_or_else(|| SysError::Io("clone aggregate size overflow".to_owned()))?;
+            if next_total > MAX_CLONE_TOTAL_BYTES {
+                return Err(SysError::Io(format!(
+                    "clone exceeds total size limit of {MAX_CLONE_TOTAL_BYTES} bytes"
+                )));
+            }
+            NativeFs.write_atomic_under(dst_root, &rel_str, &bytes)?;
+            *files_copied = files_copied.saturating_add(1);
+            *total_bytes = next_total;
+        } else {
+            return Err(SysError::PathTraversal(format!(
+                "special file rejected during clone: {}",
+                src_path.display()
+            )));
         }
     }
     Ok(())
