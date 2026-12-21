@@ -113,6 +113,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Neutral Linux Foundation `Apache-2.0` standard (`v1.0.1`, `27,010` stars), signed `/.well-known/agent-card.json` discovery, `Task` lifecycle, typed `Artifact` outputs, `JSON-RPC 2.0`/`HTTP+JSON`/`gRPC` bindings, and multi-language SDKs. |
+| **Weaknesses** | Overkill HTTP/gRPC/OAuth overhead for same-machine subagents, opaque remote execution hides prompts/tools, and cross-agent delegation chains can relay prompt injections. |
+| **Opportunities** | Expose opt-in enterprise A2A `v1.0.1` delegation strictly behind `AgentPolicyGate`, `Cedar`, and optional `agentgateway` while using authenticated `UDS` for local subagents. |
+| **Threats** | Pre-v1.0 schema churn requires version-pinned interop tests; blind acceptance of remote `Artifact` payloads risks workspace tampering or indirect injection. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`A2A` (`v1.0.1`)** | `Apache-2.0` (`$0` open spec & SDKs) | Cross-vendor, cross-host peer agent delegation with `OAuth 2.0` and `SSE`. | Heavy HTTP/gRPC and card-discovery overhead on one laptop. |
+| **`Sharbh` local `UDS`** | `MIT` (`$0` core software) | Same-machine subagent IPC inside `srxd` and `srx-agent`. | Zero HTTP listener overhead or external auth infrastructure. |
+| **`MCP` / `ACP`** | Open permissive protocols (`$0` spec) | Tool binding (`MCP`) and editor-to-agent UI (`ACP`). | Complementary contracts; do not replace cross-host agent delegation. |
+
+* **Operational TCO:** Spec and SDKs are free (`Apache-2.0`); enterprise cost centers on operating `OAuth 2.0`, signed Agent Cards, webhooks, and `agentgateway`. Exact `gRPC` vs. local `UDS` throughput remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Enterprise Platform Architect Persona:** Connects cross-vendor remote agents using signed Agent Cards, `OAuth 2.0`, and `JSON-RPC 2.0` / `gRPC` bindings.
+* **Gateway Operator:** Routes outbound A2A traffic through `agentgateway`, `kgateway`, or `Bifrost` for egress authorization and PII filtering.
+* **Local ADE Developer:** Coordinates same-machine Sharbh subagents over fast `UDS` without spawning HTTP/gRPC listeners.
+* **Switching costs:** Low for `serde`-typed Rust clients speaking `v1.0.1`; moderate when migrating pre-v1.0 draft schemas or custom webhook receivers.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `A2A` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue peer publishes a forged Agent Card to intercept delegated tasks. | Verify signed `/.well-known/agent-card.json` manifests and `OAuth 2.0` identity. |
+| **Tampering** | Untrusted peer returns altered `Artifact` data or injects indirect prompts. | Tag all returned outputs low `TrustRank` inside `VerificationEnvelope`. |
+| **Repudiation** | Opaque remote agents hide internal tool calls and prompt lineage. | Log outbound task IDs, gateway verdicts, and `srx.policy_applied=true` locally. |
+| **Information Disclosure** | Delegated `Message`/`Part` payloads leak local workspace secrets across vendors. | Filter egress via `AgentPolicyGate`, `Cedar`, and optional `agentgateway`. |
+| **Denial of Service** | Slow remote `SSE` streams or webhook loops stall local task queues. | Isolate remote A2A calls asynchronously with strict timeouts outside `srxd`. |
+| **Elevation of Privilege** | Delegated task chain escalates caller permissions through opaque peers. | Never grant remote peers implicit local trust or mutating host capabilities. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Indirect prompt injection via remote `Artifact`** | High | High | `TrustRank` policy check | Taint remote artifacts before workspace edits or privileged prompts. |
+| **Pre-v1.0 schema mismatch breaks client** | Medium | Medium | `serde` validation error | Pin `v1.0.1` interop tests and strict `serde` decoders. |
+| **Webhook callback exposure on solo laptop** | High | Low | Network listener audit | Disable A2A HTTP/gRPC listeners by default on local machines. |
+| **Latency overhead on same-host subagents** | Low | High | IPC profiling | Route same-host workers over authenticated `UDS` inside `srxd`. |
+| **Opaque remote failure leaves task stuck** | Medium | Medium | Task state timeout | Track explicit `input-required`/`failed` transitions with cancel hooks. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -39,6 +39,12 @@
 * **Context-preserving delegation:** Keeps the primary editing loop compact by spawning isolated read-only subagents (`Oracle`, `Librarian`) that return distilled conclusions.
 * **Cross-device thread sync:** Mirrors active session transcripts into Amp web Spaces for team review and continuation across devices.
 * **Hybrid Rust + Bun packaging:** Ships a single executable wrapper combining native Rust shell plumbing with an embedded Bun JS agent loop.
+* **User and workspace settings:** Reads `~/.config/amp/settings.json` (`$schema` URL) and upward `.amp/settings.json` with `amp.showCosts` prefs.
+* **Config helper command:** Opens active configuration directly via `amp config edit` beside `CLI`-first `VS Code` and `Neovim` bridges.
+* **Specialist subagents:** Separates deep debugging (`Oracle`) from external docs/repo search (`Librarian`) in read-only contexts.
+* **Isolated `Orbs` runners:** Dispatches heavy or untrusted workloads onto managed local or remote VM execution environments.
+* **MCP tool wiring:** Connects `Sourcegraph` code-search and external `MCP` endpoints without thick IDE sidebar extensions.
+* **Pure-Rust `srx-agent` parity:** Replaces embedded `Bun` and proprietary `Spaces` with `MIT` Rust subagents and `iroh` + `MLS` sync (`ADR-0002`, `ADR-0003`, `ADR-0005`).
 
 ```mermaid
 flowchart LR
@@ -102,6 +108,63 @@ flowchart LR
 * **Proprietary lock-in:** Cannot fork or self-host Amp's thread sync or Orb runner infrastructure offline.
 * **No local Task DAG or Refinery:** Lacks open sequential merge-queue integration and blind holdout verification (`srx-oracle`).
 * **Single-vendor UX stack:** Team Spaces tie collaboration history to Amp accounts rather than Git-portable `ChangeId` provenance.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | CLI-first `@ampcode/cli`, clean read-only `Oracle` and `Librarian` subagent separation, isolated `Orbs` VM runners, native `MCP` (`Sourcegraph`), and cross-device web `Spaces`. |
+| **Weaknesses** | Proprietary commercial license, embedded `Bun` JS runtime inside Rust wrapper, cloud-coupled thread sync, and opaque compaction/cache internals. |
+| **Opportunities** | Connect externally as optional BYO `Interop` (`FF-AGT-003`) while shipping native pure-Rust `Oracle`/`Librarian` subagents and `iroh` + `MLS` sync under `MIT`. |
+| **Threats** | Closed source prevents offline auditing of edit/caching logic; hosted `Spaces` transmit transcripts and code snippets off-device to Amp servers. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Amp` (`@ampcode/cli`)** | Proprietary (free Hobby/BYOK; paid hosted/Spaces tiers `Undisclosed` exact prices) | CLI-first coding agent with `Oracle`/`Librarian` subagents and `Orbs`. | Embedded `Bun` runtime and proprietary cloud thread sync. |
+| **`Sharbh srx-agent`** | `MIT` (`$0` core software) | Pure-Rust `<40 MB` idle subagents, `iroh` + `MLS` sync, and auditable compaction. | Zero embedded JS runtime or vendor cloud custody. |
+| **Thin OSS CLI Agents** | Permissive OSS (`$0` software) | Self-hosted terminal agent workflows. | Vary in subagent isolation and P2P thread sync. |
+
+* **Operational TCO:** Paid tier prices remain `Undisclosed` in the dossier. Head-to-head embedded `Bun` RSS vs. `<40 MB` `srx-agent` and context-saving ratios remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **CLI-First Developer Persona:** Uses thin `VS Code`/`Neovim` bridges over `@ampcode/cli` and monitors cost via `amp.showCosts`.
+* **Context-Budget Engineer:** Delegates deep reasoning to read-only `Oracle` and docs lookups to `Librarian` without polluting the main thread.
+* **Privacy-Focused Team:** Moves off cloud-hosted `Spaces` to `MIT` `srx-collab` (`iroh` + `MLS`) with zero vendor transcript custody.
+* **Switching costs:** Low for `MCP` configs and BYOK keys; moderate when migrating team `Spaces` threads and `.amp/settings.json` prefs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Amp` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Stale bridge token connects an unintended client to `@ampcode/cli` or `Spaces`. | Isolate BYO `Interop` behind `srx-sandbox` and `AgentPolicyGate` (`ADR-0004`, `ADR-0006`). |
+| **Tampering** | Closed edit/compaction engine alters patches without auditable rules. | Keep compaction and edit primitives open and auditable under `MIT`. |
+| **Repudiation** | Cloud-only `Spaces` threads detach review history from local Git `ChangeId`s. | Tie transcripts and tasks directly to `ChangeId` provenance (`ADR-0008`). |
+| **Information Disclosure** | Web `Spaces` sync transmits private code snippets through Amp-hosted servers. | Use local-first `iroh` + `MLS` E2E sync inside `srx-collab` (`ADR-0003`). |
+| **Denial of Service** | Embedded `Bun` runtime adds idle RAM overhead across parallel panes. | Run pure-Rust `srx-agent` (`<40 MB` target) with zero embedded JS. |
+| **Elevation of Privilege** | Vulnerable `Bun` layer or local tool bypasses host egress limits. | Apply pinned egress allowlists and `srx-sandbox` confinement (`ADR-0001`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Transcript leak via hosted `Spaces` sync** | High | Medium | Egress policy audit | Default to P2P `iroh` + `MLS` (`srx-collab`) with zero cloud custody. |
+| **Opaque compaction drops critical context** | Medium | Medium | Repeated retry loop | Use auditable pure-Rust `CAS` compaction in `srx-agent`. |
+| **Embedded `Bun` memory bloat on multi-agent runs** | Low | Medium | OS RSS check | Replace with pure-Rust `<40 MB` `srx-agent` (`ADR-0002`). |
+| **Proprietary cloud outage breaks thread sync** | Medium | Low | Sync timeout | Keep local-first thread state independent of vendor clouds. |
+| **Missing native `ACP` flag compatibility** | Low | Medium | Bridge startup check | Treat `@ampcode/cli` strictly as optional BYO `Interop`. |
 
 ---
 

@@ -39,6 +39,12 @@
 * **Decoupled Context Engine:** Separates multi-repo semantic/dependency indexing cleanly behind an MCP server so developers pair Augment retrieval with alternate coding harnesses.
 * **Dual interactive/scriptable Unix ergonomics:** Runs identically as an interactive terminal assistant or headless CI/GitHub Actions utility.
 * **ACP-native protocol alignment:** Integrates smoothly into Zed, Neovim, VS Code, and JetBrains without bespoke IDE adapters.
+* **Context Engine MCP export:** Runs `auggie --mcp` with `--mcp-auto-workspace` to share relationship-graph retrieval with peer agents.
+* **Parallel Markdown subagents:** Loads built-in `explore`/`plan` plus custom `.augment/agents/` rules behind folder-trust gating.
+* **Session lifecycle flags:** Supports `-c`/`--continue`, `-r`/`--resume`, `--session`, `--no-session`, and `--export <session.jsonl>`.
+* **Multi-root and worktree flags:** Configures `-w`/`--workspace-root`, `--add-workspace`, `--worktree [slug]`, and `--allow-indexing`.
+* **Model and cache controls:** Selects `--model`, `--thinking <effort>`, and `--augment-cache-dir` (`~/.augment`).
+* **Local `srx-index` replacement:** Replaces metered proprietary indexing with pure-Rust `tree-sitter`, `SCIP`, `PageRank`, and `SQLite FTS5` (`<30 MB` idle).
 
 ```mermaid
 flowchart LR
@@ -102,6 +108,63 @@ flowchart LR
 * **Closed proprietary core:** Cannot audit, embed, or redistribute inside `MIT` Sharbh packages.
 * **External runtime dependency:** Requires Node.js and active vendor accounts for core retrieval.
 * **No local-first airgap index:** Cannot deliver zero-cost offline `Airgap-Local` semantic graph search.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Decoupled `auggie --mcp` Context Engine (`500k`-file, `<100 ms` claimed), native `ACP` across CLI and SDK, multi-root/`--worktree` flags, and `.augment/agents/` subagents. |
+| **Weaknesses** | Proprietary metered cloud retrieval, zero built-in OS sandbox, large Node.js/npm supply chain (`@augmentcode/auggie`), and no offline `Airgap-Local` semantic index. |
+| **Opportunities** | Attach optionally over `ACP` or `MCP` (`FF-AGT-003`) behind `AgentPolicyGate`, while replacing metered cloud search with local pure-Rust `srx-index` (`<30 MB` idle). |
+| **Threats** | Untrusted `.augment/agents/` configs risk prompt steering; proprietary npm runtime expands supply-chain surface outside `Cargo.lock`. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Augment CLI` (`auggie`)** | Proprietary SaaS / metered tokens (`SEE LICENSE IN LICENSE.md`) | Multi-repo Context Engine MCP (`--mcp`) and native `ACP` client/SDK. | Closed source, no OS sandbox, and cloud sync cost. |
+| **`Sharbh srx-index`** | `MIT` (`$0` core software) | Local `tree-sitter` + `SCIP` + `PageRank` + `SQLite FTS5` + vector RRF (`k=60`). | Zero metered retrieval fees and full `Airgap-Local` parity. |
+| **Open CLI Coding Agents** | Permissive OSS (`$0` client) | Local terminal loops without proprietary indexing. | Vary in multi-repo relationship-graph speed. |
+
+* **Operational TCO:** Exact metered retrieval pricing remains `Undisclosed` in the dossier. Public `500k`-file / `<100 ms` claims and Node.js RSS vs. `<30 MB` `srx-index` remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Large-Monorepo Engineer Persona:** Plugs `auggie --mcp --mcp-auto-workspace` into peer agents for fast multi-repo relationship search.
+* **ACP IDE User:** Attaches `@augmentcode/auggie` natively inside `Zed`, `Neovim`, `VS Code`, or `JetBrains` without bespoke plugins.
+* **Offline / Sovereignty Team:** Replaces metered cloud retrieval with local-first `MIT` `srx-index` confined inside `srx-sandbox`.
+* **Switching costs:** Low for `ACP`/`MCP` attachment and JSONL `--export` logs; moderate when moving custom `.augment/agents/` rules to `.agents/`.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Augment CLI` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Rogue external MCP server impersonates `auggie --mcp` endpoints. | Authenticate optional `Interop` behind `AgentPolicyGate` and pinned allowlists. |
+| **Tampering** | Untrusted `.augment/agents/` definitions steer subagent prompts unchecked. | Enforce folder-trust gating and `TrustRank` policy floors (`ADR-0007`). |
+| **Repudiation** | Remote cloud retrieval omits local verifiable index snapshots. | Anchor local `srx-index` lookups and `JSONL` receipts to `ChangeId`. |
+| **Information Disclosure** | Cloud indexing syncs repository metadata to Augment SaaS backends. | Default to offline `srx-index` (`Airgap-Local`); opt-in `Interop` only (`ADR-0002`). |
+| **Denial of Service** | Heavy Node.js/npm runtime spikes RAM or metered budget stops CI runs. | Use `<30 MB` pure-Rust `srx-index` with zero metered lookup fees. |
+| **Elevation of Privilege** | No built-in OS sandbox around `auggie` command execution. | Confine every spawned subprocess in `srx-sandbox` (`Landlock`/`seccomp`/microVM). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Unconfined command executes on host** | High | Medium | Sandbox audit failure | Wrap `auggie` inside `srx-sandbox` by default (`ADR-0003`, `ADR-0008`). |
+| **Offline developer loses Context Engine** | Medium | High | Auth / network timeout | Fall back to pure-Rust `srx-index` (`SQLite FTS5` + `SCIP`). |
+| **Metered retrieval bill spikes in CI** | Medium | Medium | Budget alarm | Route CI search through zero-fee local `srx-index`. |
+| **Prompt steering from repo `.augment/agents/`** | High | Medium | Trust-gate check | Require explicit folder trust before loading repo subagents. |
+| **Large npm supply-chain vulnerability** | Medium | Low | Audit alert | Keep `@augmentcode/auggie` optional out-of-process `Interop`. |
 
 ---
 

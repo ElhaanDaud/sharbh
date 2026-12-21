@@ -39,6 +39,12 @@
 * **CDP-backed observability bridge:** Exposes real Chrome engine internals to coding agents instead of blind DOM scraping or screenshot guessing.
 * **Performance & network root-cause analysis:** Lets agents record real flame-graph performance traces, inspect failed HTTP status/CORS headers, and verify source-mapped JS exceptions directly.
 * **Official Google Chrome team stewardship:** Stays aligned tightly with Chromium DevTools Protocol updates (`v1.17.0`, `63,979` stars).
+* **Disposable isolation flag (`--isolated`):** Launches a temp `user-data` dir wiped on exit (mandatory default in `FF-QA-002`).
+* **Headless CI mode (`--headless`):** Runs `Chrome` without a visible GUI window for background QA traces.
+* **Manual debug URL (`--browserUrl`):** Connects via `--remote-debugging-port` inside sandboxed loopback sessions.
+* **Live attach hazard (`--autoConnect`):** Targets `Chrome 144+` active profiles (`chrome://inspect/#remote-debugging`); denied by default via `Cedar`.
+* **Core Web Vitals telemetry:** Captures `LCP`, `CLS`, `INP`, source-mapped console stacks, and HTTP/`CORS` payloads.
+* **No schema overlap:** Loaded only for profiling/network traces without stacking redundant click tools beside `playwright-mcp`.
 
 ```mermaid
 flowchart LR
@@ -101,6 +107,63 @@ flowchart LR
 * **Single browser engine:** Limited strictly to Chromium/Chrome targets.
 * **Diagnostic specialist (not E2E suite):** Best for live debugging, perf traces, and network analysis rather than cross-browser CI test matrices.
 * **External process lifecycle:** Requires managing Node.js and Chromium debug ports cleanly outside `srxd`.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Official Google Chrome team `BSD-3-Clause` MCP server (`v1.17.0`, `63,979` stars), source-mapped console logs, network/`CORS` payloads, Core Web Vitals (`LCP`, `CLS`, `INP`), and perf flame graphs. |
+| **Weaknesses** | Chromium-only coverage (no Firefox/WebKit), external Node.js + Puppeteer + Chrome RAM footprint, and `--autoConnect` personal-profile risk. |
+| **Opportunities** | Load on demand strictly with `--headless --isolated` (`FF-QA-002`) behind `Cedar` policies, tagging findings `UntrustedExternal` inside `VerificationEnvelope`. |
+| **Threats** | Stacking beside `playwright-mcp` bloats prompt schemas with duplicate click tools; malicious HTTP logs or response bodies carry indirect prompt-injection risk. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`chrome-devtools-mcp` (`v1.17.0`)** | `BSD-3-Clause` (`$0` OSS) | Deep Chrome profiling, Core Web Vitals, network payloads, and source maps. | Chromium-only; heavy Node.js + Chrome RAM outside `srxd`. |
+| **`playwright-mcp`** | Permissive OSS (`$0` software) | Cross-browser E2E automation (`Chromium`, `Firefox`, `WebKit`). | Lighter profiling depth than native CDP DevTools traces. |
+| **`browser-use`** | `MIT` core (`$0` OSS) | Exploratory vision-driven browser journeys. | Non-deterministic loops vs. CDP assertions. |
+
+* **Operational TCO:** Software is free (`BSD-3-Clause`); pin exact versions instead of `@latest`. Exact token overlap vs. `playwright-mcp` and peak RAM remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Frontend Performance Engineer Persona:** Records flame graphs, `LCP`/`CLS`/`INP` Core Web Vitals, and memory snapshots over `CDP`.
+* **Debugging Developer:** Inspects source-mapped JS exceptions and failed HTTP/`CORS` headers without leaving the coding agent.
+* **Security-Focused CI Operator:** Launches pinned `--headless --isolated` runs behind `Cedar` without exposing personal Chrome cookies.
+* **Switching costs:** Low for standard `stdio` MCP configs; minimal friction switching between `chrome-devtools-mcp` (tracing) and `playwright-mcp` (cross-browser E2E).
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `chrome-devtools-mcp` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Malicious debug target answers on an unisolated `--browserUrl` port. | Launch dedicated sandboxed debug ports only (`ADR-0001`, `ADR-0006`). |
+| **Tampering** | Indirect prompt injection in HTTP responses or console logs steers tool calls. | Tag all browser telemetry `UntrustedExternal` (`ADR-0007`). |
+| **Repudiation** | Ephemeral unpinned `@latest` runs hide which version produced a trace. | Pin exact server versions and bind evidence to `ChangeId` (`ADR-0008`). |
+| **Information Disclosure** | `--autoConnect` attaches to primary Chrome tabs, cookies, and `localStorage`. | Deny `--autoConnect` by default via `Cedar`; enforce `--isolated` (`FF-QA-002`). |
+| **Denial of Service** | Node.js + Puppeteer + Chrome + duplicate MCP schemas exhaust RAM and tokens. | Load strictly on demand for tracing tasks outside `srxd` (`ADR-0002`, `ADR-0005`). |
+| **Elevation of Privilege** | Compromised web page exploits unpatched browser/CDP bridge hooks. | Confine browser processes in disposable sandbox dirs with zero credential mounts. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Personal cookie leak via `--autoConnect`** | High | Medium | `Cedar` flag policy deny | Block `--autoConnect` by default; require `--isolated` (`FF-QA-002`). |
+| **Tool confusion beside `playwright-mcp`** | Low | High | Duplicate schema warning | Load only one browser MCP server per task profile. |
+| **Non-Chrome regression missed (Safari/Firefox)** | Medium | Medium | Browser matrix gap | Run `playwright-mcp` for cross-browser E2E checks. |
+| **Unpinned `npx @latest` supply-chain drift** | Medium | Medium | Version-pin check | Pin explicit release version in user-global config. |
+| **Indirect injection via console/network log** | High | Medium | `UntrustedExternal` tag | Restrict tainted telemetry from driving privileged actions. |
 
 ---
 

@@ -5818,7 +5818,7 @@ items:
     title: "Provides a neutral, Linux Foundation-governed Apache-2.0 standard for cross-vendor agen..."
     summary: "Provides a neutral, Linux Foundation-governed Apache-2.0 standard for cross-vendor agent delegation and capability discovery."
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L119
+    origin_ref: dossiers/a2a/README.md#L176
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: deferred
@@ -5838,7 +5838,7 @@ items:
     title: "Supports streaming (SSE), polling, and async webhooks across JSON-RPC 2.0, HTTP+JSON, a..."
     summary: "Supports streaming (SSE), polling, and async webhooks across JSON-RPC 2.0, HTTP+JSON, and gRPC transports."
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L120
+    origin_ref: dossiers/a2a/README.md#L177
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: deferred
@@ -5858,7 +5858,7 @@ items:
     title: Complements MCP and ACP cleanly without overlapping tool-binding or editor-UI contracts.
     summary: Complements MCP and ACP cleanly without overlapping tool-binding or editor-UI contracts.
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L121
+    origin_ref: dossiers/a2a/README.md#L178
     sharbh_owner: srx-agent
     sharbh_spec: ""
     status: deferred
@@ -12878,7 +12878,7 @@ items:
     title: Sharp role separation via read-only Oracle and Librarian subagents keeps main editing c...
     summary: Sharp role separation via read-only Oracle and Librarian subagents keeps main editing contexts focused.
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L112
+    origin_ref: dossiers/amp/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -12898,7 +12898,7 @@ items:
     title: Thin CLI-first editor bridges avoid bloated IDE extension forks.
     summary: Thin CLI-first editor bridges avoid bloated IDE extension forks.
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L113
+    origin_ref: dossiers/amp/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -12909,6 +12909,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 8712cfba3d1c53b7
+  - id: FEAT-AMP-013
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: User and workspace settings
+    summary: Reads ~/.config/amp/settings.json ($schema URL) and upward .amp/settings.json with amp.showCosts prefs.
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc5cbdb512a95637
+  - id: FEAT-AMP-014
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Config helper command
+    summary: Opens active configuration directly via amp config edit beside CLI-first VS Code and Neovim bridges.
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01728bf94fdd270c
+  - id: FEAT-AMP-015
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Specialist subagents
+    summary: Separates deep debugging (Oracle) from external docs/repo search (Librarian) in read-only contexts.
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 28aeec1bd54b5930
+  - id: FEAT-AMP-016
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Isolated Orbs runners
+    summary: Dispatches heavy or untrusted workloads onto managed local or remote VM execution environments.
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ce165247e72925b
+  - id: FEAT-AMP-017
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: MCP tool wiring
+    summary: Connects Sourcegraph code-search and external MCP endpoints without thick IDE sidebar extensions.
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6c2ac677714a4f3f
+  - id: FEAT-AMP-018
+    kind: feature
+    source_slug: amp
+    source_name: Amp (Amp Frontier Corporation)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Pure-Rust srx-agent parity
+    summary: "Replaces embedded Bun and proprietary Spaces with MIT Rust subagents and iroh + MLS sync (ADR-0002, ADR-0003, ADR-0005)."
+    origin: dossier
+    origin_ref: dossiers/amp/README.md#L47
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 96bbba93574ac6c2
   - id: FEAT-ANDROID-STUDIO-GEMINI-001
     kind: feature
     source_slug: android-studio-gemini
@@ -17798,7 +17918,7 @@ items:
     title: Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (auggie -...
     summary: Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (auggie --mcp) paired with native ACP support.
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L112
+    origin_ref: dossiers/augment-cli/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -17818,7 +17938,7 @@ items:
     title: "Polished CLI ergonomics (Ask Mode, prompt queuing, custom slash commands) bridging term..."
     summary: "Polished CLI ergonomics (Ask Mode, prompt queuing, custom slash commands) bridging terminal and CI pipelines."
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L113
+    origin_ref: dossiers/augment-cli/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: deferred
@@ -17829,6 +17949,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: f83d64bbcf83bfff
+  - id: FEAT-AUGMENT-CLI-012
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Context Engine MCP export
+    summary: Runs auggie --mcp with --mcp-auto-workspace to share relationship-graph retrieval with peer agents.
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 574bfc392e1ae9f2
+  - id: FEAT-AUGMENT-CLI-013
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Parallel Markdown subagents
+    summary: Loads built-in explore/plan plus custom .augment/agents/ rules behind folder-trust gating.
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 13ffe0abd5b0cd15
+  - id: FEAT-AUGMENT-CLI-014
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Session lifecycle flags
+    summary: "Supports -c/--continue, -r/--resume, --session, --no-session, and --export <session.jsonl>."
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0b5a9b94f829cae
+  - id: FEAT-AUGMENT-CLI-015
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: VCS and Worktrees
+    title: Multi-root and worktree flags
+    summary: "Configures -w/--workspace-root, --add-workspace, --worktree [slug], and --allow-indexing."
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 73433dc7c44e0779
+  - id: FEAT-AUGMENT-CLI-016
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: Terminal and Multiplexer
+    title: Model and cache controls
+    summary: "Selects --model, --thinking <effort>, and --augment-cache-dir (~/.augment)."
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 37d55aaf8ea72743
+  - id: FEAT-AUGMENT-CLI-017
+    kind: feature
+    source_slug: augment-cli
+    source_name: Augment CLI (@augmentcode/auggie)
+    verdict: Interop
+    domain: Editor and UI
+    title: Local srx-index replacement
+    summary: "Replaces metered proprietary indexing with pure-Rust tree-sitter, SCIP, PageRank, and SQLite FTS5 (<30 MB idle)."
+    origin: dossier
+    origin_ref: dossiers/augment-cli/README.md#L47
+    sharbh_owner: srx-index
+    sharbh_spec: features/editor.md
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3419ab7eeea8e15
   - id: FEAT-AWS-CAO-001
     kind: feature
     source_slug: aws-cao
@@ -29478,7 +29718,7 @@ items:
     title: "Deepest official DevTools telemetry (source-mapped console traces, network payloads, Co..."
     summary: "Deepest official DevTools telemetry (source-mapped console traces, network payloads, Core Web Vitals, performance profiles) over standard MCP."
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L111
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L174
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -29498,7 +29738,7 @@ items:
     title: Permissive BSD-3-Clause license backed directly by the Google Chrome DevTools team.
     summary: Permissive BSD-3-Clause license backed directly by the Google Chrome DevTools team.
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L112
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L175
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: deferred
@@ -29509,6 +29749,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: e30aafee04f674be
+  - id: FEAT-CHROME-DEVTOOLS-MCP-008
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Disposable isolation flag (--isolated)
+    summary: Launches a temp user-data dir wiped on exit (mandatory default in FF-QA-002).
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7bdf7ba5182fff12
+  - id: FEAT-CHROME-DEVTOOLS-MCP-009
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Headless CI mode (--headless)
+    summary: Runs Chrome without a visible GUI window for background QA traces.
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 15f3db1c8b7bf488
+  - id: FEAT-CHROME-DEVTOOLS-MCP-010
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Manual debug URL (--browserUrl)
+    summary: Connects via --remote-debugging-port inside sandboxed loopback sessions.
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d073080f13f90ac2
+  - id: FEAT-CHROME-DEVTOOLS-MCP-011
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Live attach hazard (--autoConnect)
+    summary: Targets Chrome 144+ active profiles (chrome://inspect/#remote-debugging); denied by default via Cedar.
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 198520aba82d8c13
+  - id: FEAT-CHROME-DEVTOOLS-MCP-012
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Core Web Vitals telemetry
+    summary: "Captures LCP, CLS, INP, source-mapped console stacks, and HTTP/CORS payloads."
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d555284701189c84
+  - id: FEAT-CHROME-DEVTOOLS-MCP-013
+    kind: feature
+    source_slug: chrome-devtools-mcp
+    source_name: Chrome DevTools MCP (ChromeDevTools/chrome-devtools-mcp)
+    verdict: Interop
+    domain: Verification and Oracle
+    title: No schema overlap
+    summary: Loaded only for profiling/network traces without stacking redundant click tools beside playwright-mcp.
+    origin: dossier
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d3870be5296f011a
   - id: FEAT-CI-AGENT-RUNNERS-001
     kind: feature
     source_slug: ci-agent-runners
@@ -39918,7 +40278,7 @@ items:
     title: "High-signal versioned docs lookup with tight tokens ceilings (1,000–5,000) keeping codi..."
     summary: "High-signal versioned docs lookup with tight tokens ceilings (1,000–5,000) keeping coding agents aligned with fast-moving frameworks."
     origin: dossier
-    origin_ref: dossiers/context7/README.md#L116
+    origin_ref: dossiers/context7/README.md#L173
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: deferred
@@ -51798,7 +52158,7 @@ items:
     title: Full Apache-2.0 runtime/control plane delivering ~150 ms Firecracker microVM snapshot r...
     summary: "Full Apache-2.0 runtime/control plane delivering ~150 ms Firecracker microVM snapshot restore, pause/resume, and live forking."
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L118
+    origin_ref: dossiers/e2b/README.md#L177
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -51838,7 +52198,7 @@ items:
     title: "Clean SDK split across shell, Jupyter interpreter, and desktop computer-use sandboxes."
     summary: "Clean SDK split across shell, Jupyter interpreter, and desktop computer-use sandboxes."
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L120
+    origin_ref: dossiers/e2b/README.md#L179
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -51849,6 +52209,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 0d60d155e3e0ec99
+  - id: FEAT-E2B-022
+    kind: feature
+    source_slug: e2b
+    source_name: E2B
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Custom template compilation
+    summary: Builds Dockerfile definitions into snapshot-backed Firecracker microVM templates loaded via userfaultfd.
+    origin: dossier
+    origin_ref: dossiers/e2b/README.md#L51
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56c57b2d7aef123a
+  - id: FEAT-E2B-023
+    kind: feature
+    source_slug: e2b
+    source_name: E2B
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Auth boundary
+    summary: "Reads E2B_API_KEY strictly on the host control client, never injecting keys into untrusted guest VM environments."
+    origin: dossier
+    origin_ref: dossiers/e2b/README.md#L52
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3789dd06240e1072
+  - id: FEAT-E2B-024
+    kind: feature
+    source_slug: e2b
+    source_name: E2B
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Shows practical nftables + SNI/Host inspection egress filtering for isolated microVM wo...
+    summary: Shows practical nftables + SNI/Host inspection egress filtering for isolated microVM workloads.
+    origin: dossier
+    origin_ref: dossiers/e2b/README.md#L178
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9fa002d70cf1a7ce
   - id: FEAT-EARTHLY-001
     kind: feature
     source_slug: earthly
@@ -157678,7 +158098,7 @@ items:
     title: No default A2A HTTP/gRPC listeners spawned on solo developer laptops.
     summary: No default A2A HTTP/gRPC listeners spawned on solo developer laptops.
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L129
+    origin_ref: dossiers/a2a/README.md#L186
     sharbh_owner: srx-agent
     sharbh_spec: specs/collab.md
     status: approved
@@ -157698,7 +158118,7 @@ items:
     title: No blind execution of opaque remote agent outputs without taint tracking and policy che...
     summary: No blind execution of opaque remote agent outputs without taint tracking and policy checks.
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L130
+    origin_ref: dossiers/a2a/README.md#L187
     sharbh_owner: srx-agent
     sharbh_spec: specs/collab.md
     status: approved
@@ -157718,7 +158138,7 @@ items:
     title: No local multi-agent orchestration routed through heavyweight web stacks when UDS suffi...
     summary: No local multi-agent orchestration routed through heavyweight web stacks when UDS suffices.
     origin: dossier
-    origin_ref: dossiers/a2a/README.md#L131
+    origin_ref: dossiers/a2a/README.md#L188
     sharbh_owner: srx-agent
     sharbh_spec: specs/collab.md
     status: approved
@@ -162538,7 +162958,7 @@ items:
     title: Proprietary lock-in
     summary: "Cannot fork or self-host Amp's thread sync or Orb runner infrastructure offline."
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L102
+    origin_ref: dossiers/amp/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -162558,7 +162978,7 @@ items:
     title: No local Task DAG or Refinery
     summary: Lacks open sequential merge-queue integration and blind holdout verification (srx-oracle).
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L103
+    origin_ref: dossiers/amp/README.md#L109
     sharbh_owner: srx-oracle
     sharbh_spec: specs/pty.md
     status: approved
@@ -162578,7 +162998,7 @@ items:
     title: Single-vendor UX stack
     summary: Team Spaces tie collaboration history to Amp accounts rather than Git-portable ChangeId provenance.
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L104
+    origin_ref: dossiers/amp/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -162598,7 +163018,7 @@ items:
     title: "Never embed a Bun/JavaScript runtime inside Sharbh's pure-Rust core agent binary."
     summary: "Never embed a Bun/JavaScript runtime inside Sharbh's pure-Rust core agent binary."
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L123
+    origin_ref: dossiers/amp/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -162618,7 +163038,7 @@ items:
     title: Never require proprietary hosted thread sync for cross-device continuity.
     summary: Never require proprietary hosted thread sync for cross-device continuity.
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L124
+    origin_ref: dossiers/amp/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -162638,7 +163058,7 @@ items:
     title: "Never ship opaque edit, caching, or compaction engines that users cannot audit."
     summary: "Never ship opaque edit, caching, or compaction engines that users cannot audit."
     origin: dossier
-    origin_ref: dossiers/amp/README.md#L125
+    origin_ref: dossiers/amp/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -166158,7 +166578,7 @@ items:
     title: Closed proprietary core
     summary: "Cannot audit, embed, or redistribute inside MIT Sharbh packages."
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L102
+    origin_ref: dossiers/augment-cli/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -166178,7 +166598,7 @@ items:
     title: External runtime dependency
     summary: Requires Node.js and active vendor accounts for core retrieval.
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L103
+    origin_ref: dossiers/augment-cli/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -166198,7 +166618,7 @@ items:
     title: No local-first airgap index
     summary: Cannot deliver zero-cost offline Airgap-Local semantic graph search.
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L104
+    origin_ref: dossiers/augment-cli/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -166218,7 +166638,7 @@ items:
     title: "Never gate core code navigation behind proprietary, metered cloud indexing."
     summary: "Never gate core code navigation behind proprietary, metered cloud indexing."
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L123
+    origin_ref: dossiers/augment-cli/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -166238,7 +166658,7 @@ items:
     title: Never ship an unconfined CLI that pushes sandboxing responsibility onto end users.
     summary: Never ship an unconfined CLI that pushes sandboxing responsibility onto end users.
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L124
+    origin_ref: dossiers/augment-cli/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -166258,7 +166678,7 @@ items:
     title: Never require Node.js/npm to run local semantic symbol retrieval.
     summary: Never require Node.js/npm to run local semantic symbol retrieval.
     origin: dossier
-    origin_ref: dossiers/augment-cli/README.md#L125
+    origin_ref: dossiers/augment-cli/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -174618,7 +175038,7 @@ items:
     title: Single browser engine
     summary: Limited strictly to Chromium/Chrome targets.
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L101
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L107
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -174638,7 +175058,7 @@ items:
     title: Diagnostic specialist (not E2E suite)
     summary: "Best for live debugging, perf traces, and network analysis rather than cross-browser CI test matrices."
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L102
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L108
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -174658,7 +175078,7 @@ items:
     title: External process lifecycle
     summary: Requires managing Node.js and Chromium debug ports cleanly outside srxd.
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L103
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L109
     sharbh_owner: srxd
     sharbh_spec: specs/verify.md
     status: approved
@@ -174678,7 +175098,7 @@ items:
     title: "Never enable --autoConnect against a user's personal authenticated Chrome profile by de..."
     summary: "Never enable --autoConnect against a user's personal authenticated Chrome profile by default."
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L122
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L185
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -174698,7 +175118,7 @@ items:
     title: Never load duplicate browser MCP tool schemas simultaneously into agent context windows.
     summary: Never load duplicate browser MCP tool schemas simultaneously into agent context windows.
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L123
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L186
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -174718,7 +175138,7 @@ items:
     title: "Never bundle Node.js, Puppeteer, or Chromium inside Sharbh's core MIT daemon."
     summary: "Never bundle Node.js, Puppeteer, or Chromium inside Sharbh's core MIT daemon."
     origin: dossier
-    origin_ref: dossiers/chrome-devtools-mcp/README.md#L124
+    origin_ref: dossiers/chrome-devtools-mcp/README.md#L187
     sharbh_owner: srx-verify
     sharbh_spec: specs/verify.md
     status: approved
@@ -182678,7 +183098,7 @@ items:
     title: "Treating an MIT MCP client wrapper as proof of an open-source, offline-capable backend."
     summary: "Treating an MIT MCP client wrapper as proof of an open-source, offline-capable backend."
     origin: dossier
-    origin_ref: dossiers/context7/README.md#L126
+    origin_ref: dossiers/context7/README.md#L183
     sharbh_owner: srx-index
     sharbh_spec: specs/verify.md
     status: approved
@@ -182698,7 +183118,7 @@ items:
     title: Granting externally fetched third-party documentation high TrustRank capable of invokin...
     summary: Granting externally fetched third-party documentation high TrustRank capable of invoking privileged tools.
     origin: dossier
-    origin_ref: dossiers/context7/README.md#L127
+    origin_ref: dossiers/context7/README.md#L184
     sharbh_owner: srx-index
     sharbh_spec: specs/verify.md
     status: approved
@@ -190478,7 +190898,7 @@ items:
     title: Linux/KVM server footprint
     summary: "Requires Linux hosts with /dev/kvm, nftables, object storage, and a multi-service Go control plane — mismatched to a single local desktop binary."
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L109
+    origin_ref: dossiers/e2b/README.md#L111
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -190498,7 +190918,7 @@ items:
     title: No native macOS host support
     summary: Cannot run locally on macOS without a nested Linux VM.
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L110
+    origin_ref: dossiers/e2b/README.md#L112
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -190518,7 +190938,7 @@ items:
     title: Networked cloud offload cost/privacy
     summary: Sending repository state to managed E2B Cloud crosses the local-first boundary unless self-hosted on user-controlled Linux infrastructure.
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L111
+    origin_ref: dossiers/e2b/README.md#L113
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: approved
@@ -190578,7 +190998,7 @@ items:
     title: "No Go orchestrators, object storage, or userfaultfd snapshot servers deployed just to i..."
     summary: "No Go orchestrators, object storage, or userfaultfd snapshot servers deployed just to isolate a solo laptop."
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L128
+    origin_ref: dossiers/e2b/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -190598,7 +191018,7 @@ items:
     title: No default offloading of private source code to remote microVM clouds when local Tier 1...
     summary: No default offloading of private source code to remote microVM clouds when local Tier 1/2 sandboxes suffice.
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L129
+    origin_ref: dossiers/e2b/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -190618,7 +191038,7 @@ items:
     title: No E2B_API_KEY injected into untrusted guest VM environments.
     summary: No E2B_API_KEY injected into untrusted guest VM environments.
     origin: dossier
-    origin_ref: dossiers/e2b/README.md#L130
+    origin_ref: dossiers/e2b/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval

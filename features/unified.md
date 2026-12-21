@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 1978 | 3587 | 0 | 0 | 1875 | 158 | 7598 |
+| `feature` | 1999 | 3587 | 0 | 0 | 1875 | 158 | 7619 |
 | `pain-point` | 668 | 4821 | 0 | 0 | 1 | 39 | 5529 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **2646** | **8568** | **0** | **0** | **1961** | **233** | **13408** |
+| **Total** | **2667** | **8568** | **0** | **0** | **1961** | **233** | **13429** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-2646 items wait for maintainer approval before implementation.
+2667 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -1445,6 +1445,12 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ARGO-WORKFLOWS-TEKTON-015` | `feature` | [argo-workflows-tekton](../dossiers/argo-workflows-tekton/README.md) | Battle-tested CNCF Graduated Apache-2.0 DAG and CI/CD engines scaling to thousands of i... | `dossier` | `cargo xtask track approve FEAT-ARGO-WORKFLOWS-TEKTON-015` |
 | `FEAT-ARGO-WORKFLOWS-TEKTON-016` | `feature` | [argo-workflows-tekton](../dossiers/argo-workflows-tekton/README.md) | Native compatibility with cosign, Tekton Chains, SLSA, SPIFFE, and cloud object stores. | `dossier` | `cargo xtask track approve FEAT-ARGO-WORKFLOWS-TEKTON-016` |
 | `FEAT-ARGO-WORKFLOWS-TEKTON-017` | `feature` | [argo-workflows-tekton](../dossiers/argo-workflows-tekton/README.md) | Argo Workflows Web UI excels for debugging failed multi-step verification graphs. | `dossier` | `cargo xtask track approve FEAT-ARGO-WORKFLOWS-TEKTON-017` |
+| `FEAT-AUGMENT-CLI-012` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Context Engine MCP export | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-012` |
+| `FEAT-AUGMENT-CLI-013` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Parallel Markdown subagents | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-013` |
+| `FEAT-AUGMENT-CLI-014` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Session lifecycle flags | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-014` |
+| `FEAT-AUGMENT-CLI-015` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Multi-root and worktree flags | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-015` |
+| `FEAT-AUGMENT-CLI-016` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Model and cache controls | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-016` |
+| `FEAT-AUGMENT-CLI-017` | `feature` | [augment-cli](../dossiers/augment-cli/README.md) | Local srx-index replacement | `dossier` | `cargo xtask track approve FEAT-AUGMENT-CLI-017` |
 | `FEAT-BAKU-013` | `feature` | [baku](../dossiers/baku/README.md) | Confined Psychoscript VM | `dossier` | `cargo xtask track approve FEAT-BAKU-013` |
 | `FEAT-BAKU-014` | `feature` | [baku](../dossiers/baku/README.md) | Warm CPU-only document daemon | `dossier` | `cargo xtask track approve FEAT-BAKU-014` |
 | `FEAT-BAKU-015` | `feature` | [baku](../dossiers/baku/README.md) | Millisecond atomic snapshots and rollbacks | `dossier` | `cargo xtask track approve FEAT-BAKU-015` |
@@ -1538,6 +1544,12 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-CHECKOV-016` | `feature` | [checkov](../dossiers/checkov/README.md) | Untrusted config auto-load risk | `dossier` | `cargo xtask track approve FEAT-CHECKOV-016` |
 | `FEAT-CHECKOV-017` | `feature` | [checkov](../dossiers/checkov/README.md) | Dual-path Sharbh model | `dossier` | `cargo xtask track approve FEAT-CHECKOV-017` |
 | `FEAT-CHECKOV-018` | `feature` | [checkov](../dossiers/checkov/README.md) | Broad Apache-2.0 IaC coverage (1,000+ policies) spanning Terraform, OpenTofu, Kubernete... | `dossier` | `cargo xtask track approve FEAT-CHECKOV-018` |
+| `FEAT-CHROME-DEVTOOLS-MCP-008` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Disposable isolation flag (--isolated) | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-008` |
+| `FEAT-CHROME-DEVTOOLS-MCP-009` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Headless CI mode (--headless) | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-009` |
+| `FEAT-CHROME-DEVTOOLS-MCP-010` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Manual debug URL (--browserUrl) | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-010` |
+| `FEAT-CHROME-DEVTOOLS-MCP-011` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Live attach hazard (--autoConnect) | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-011` |
+| `FEAT-CHROME-DEVTOOLS-MCP-012` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Core Web Vitals telemetry | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-012` |
+| `FEAT-CHROME-DEVTOOLS-MCP-013` | `feature` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | No schema overlap | `dossier` | `cargo xtask track approve FEAT-CHROME-DEVTOOLS-MCP-013` |
 | `FEAT-CLAUDE-CODE-022` | `feature` | [claude-code](../dossiers/claude-code/README.md) | 5-layer settings.json precedence | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-022` |
 | `FEAT-CLAUDE-CODE-023` | `feature` | [claude-code](../dossiers/claude-code/README.md) | Hook events and diagnostics | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-023` |
 | `FEAT-CLAUDE-CODE-024` | `feature` | [claude-code](../dossiers/claude-code/README.md) | Open ACP bridge and remote flags | `dossier` | `cargo xtask track approve FEAT-CLAUDE-CODE-024` |
@@ -1667,6 +1679,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-E2B-019` | `feature` | [e2b](../dossiers/e2b/README.md) | Full Apache-2.0 runtime/control plane delivering ~150 ms Firecracker microVM snapshot r... | `dossier` | `cargo xtask track approve FEAT-E2B-019` |
 | `FEAT-E2B-020` | `feature` | [e2b](../dossiers/e2b/README.md) | Demonstrates practical nftables + SNI/Host inspection egress filtering for isolated mic... | `dossier` | `cargo xtask track approve FEAT-E2B-020` |
 | `FEAT-E2B-021` | `feature` | [e2b](../dossiers/e2b/README.md) | Clean SDK split across shell, Jupyter interpreter, and desktop computer-use sandboxes. | `dossier` | `cargo xtask track approve FEAT-E2B-021` |
+| `FEAT-E2B-022` | `feature` | [e2b](../dossiers/e2b/README.md) | Custom template compilation | `dossier` | `cargo xtask track approve FEAT-E2B-022` |
+| `FEAT-E2B-023` | `feature` | [e2b](../dossiers/e2b/README.md) | Auth boundary | `dossier` | `cargo xtask track approve FEAT-E2B-023` |
+| `FEAT-E2B-024` | `feature` | [e2b](../dossiers/e2b/README.md) | Shows practical nftables + SNI/Host inspection egress filtering for isolated microVM wo... | `dossier` | `cargo xtask track approve FEAT-E2B-024` |
 | `FEAT-FALCO-012` | `feature` | [falco](../dossiers/falco/README.md) | CO-RE modern_ebpf driver | `dossier` | `cargo xtask track approve FEAT-FALCO-012` |
 | `FEAT-FALCO-013` | `feature` | [falco](../dossiers/falco/README.md) | Legacy driver retirement | `dossier` | `cargo xtask track approve FEAT-FALCO-013` |
 | `FEAT-FALCO-014` | `feature` | [falco](../dossiers/falco/README.md) | Declarative YAML rules | `dossier` | `cargo xtask track approve FEAT-FALCO-014` |
@@ -2461,6 +2476,12 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-AGENTS-MD-014` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Drift verification in CI | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-014` |
 | `FEAT-AGENTS-MD-015` | `feature` | [agents-md](../dossiers/agents-md/README.md) | No executable frontmatter | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-015` |
 | `FEAT-AGENTS-MD-016` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Strict trust downgrade (TrustRank::RepoUnverified) | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-016` |
+| `FEAT-AMP-013` | `feature` | [amp](../dossiers/amp/README.md) | User and workspace settings | `dossier` | `cargo xtask track approve FEAT-AMP-013` |
+| `FEAT-AMP-014` | `feature` | [amp](../dossiers/amp/README.md) | Config helper command | `dossier` | `cargo xtask track approve FEAT-AMP-014` |
+| `FEAT-AMP-015` | `feature` | [amp](../dossiers/amp/README.md) | Specialist subagents | `dossier` | `cargo xtask track approve FEAT-AMP-015` |
+| `FEAT-AMP-016` | `feature` | [amp](../dossiers/amp/README.md) | Isolated Orbs runners | `dossier` | `cargo xtask track approve FEAT-AMP-016` |
+| `FEAT-AMP-017` | `feature` | [amp](../dossiers/amp/README.md) | MCP tool wiring | `dossier` | `cargo xtask track approve FEAT-AMP-017` |
+| `FEAT-AMP-018` | `feature` | [amp](../dossiers/amp/README.md) | Pure-Rust srx-agent parity | `dossier` | `cargo xtask track approve FEAT-AMP-018` |
 | `FEAT-ATLANTIS-007` | `feature` | [atlantis](../dossiers/atlantis/README.md) | Coverage-guided fuzzing | `dossier` | `cargo xtask track approve FEAT-ATLANTIS-007` |
 | `FEAT-ATLANTIS-008` | `feature` | [atlantis](../dossiers/atlantis/README.md) | Directed symbolic/static analysis | `dossier` | `cargo xtask track approve FEAT-ATLANTIS-008` |
 | `FEAT-ATLANTIS-009` | `feature` | [atlantis](../dossiers/atlantis/README.md) | Crash deduplication | `dossier` | `cargo xtask track approve FEAT-ATLANTIS-009` |
@@ -2714,7 +2735,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (1017 features)
+### 3.1 Terminal and Multiplexer (1027 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -2773,6 +2794,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AMP-010` | [amp](../dossiers/amp/README.md) | Hybrid Rust + Bun packaging | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-AMP-011` | [amp](../dossiers/amp/README.md) | Sharp role separation via read-only Oracle and Librarian subagents keeps main editing c... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-AMP-012` | [amp](../dossiers/amp/README.md) | Thin CLI-first editor bridges avoid bloated IDE extension forks. | `Interop` | `deferred` | `srx-sandbox` |
+| `FEAT-AMP-013` | [amp](../dossiers/amp/README.md) | User and workspace settings | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AMP-014` | [amp](../dossiers/amp/README.md) | Config helper command | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AMP-015` | [amp](../dossiers/amp/README.md) | Specialist subagents | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AMP-016` | [amp](../dossiers/amp/README.md) | Isolated Orbs runners | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AMP-017` | [amp](../dossiers/amp/README.md) | MCP tool wiring | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AMP-018` | [amp](../dossiers/amp/README.md) | Pure-Rust srx-agent parity | `Interop` | `pending-approval` | `srx-agent` |
 | `FEAT-ANTE-001` | [ante](../dossiers/ante/README.md) | Compact single-binary distribution | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ANTE-002` | [ante](../dossiers/ante/README.md) | Multi-provider and offline inference | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-ANTE-003` | [ante](../dossiers/ante/README.md) | First-class MCP management | `Supersede` | `approved` | `srx-oracle` |
@@ -2813,6 +2840,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AUGMENT-CLI-009` | [augment-cli](../dossiers/augment-cli/README.md) | ACP-native protocol alignment | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-AUGMENT-CLI-010` | [augment-cli](../dossiers/augment-cli/README.md) | Clean decoupling of a multi-repo relationship-graph Context Engine behind MCP (auggie -... | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-AUGMENT-CLI-011` | [augment-cli](../dossiers/augment-cli/README.md) | Polished CLI ergonomics (Ask Mode, prompt queuing, custom slash commands) bridging term... | `Interop` | `deferred` | `srx-sandbox` |
+| `FEAT-AUGMENT-CLI-012` | [augment-cli](../dossiers/augment-cli/README.md) | Context Engine MCP export | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AUGMENT-CLI-013` | [augment-cli](../dossiers/augment-cli/README.md) | Parallel Markdown subagents | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AUGMENT-CLI-014` | [augment-cli](../dossiers/augment-cli/README.md) | Session lifecycle flags | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AUGMENT-CLI-016` | [augment-cli](../dossiers/augment-cli/README.md) | Model and cache controls | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AWS-CAO-003` | [aws-cao](../dossiers/aws-cao/README.md) | cao-server control plane | `Supersede` | `approved` | `srx-pty` |
 | `FEAT-CANARIO-001` | [canario](../dossiers/canario/README.md) | Spaces and split layouts | `Supersede` | `approved` | `srx-oracle` |
 | `FEAT-CANARIO-002` | [canario](../dossiers/canario/README.md) | Live tab previews | `Supersede` | `approved` | `srx-oracle` |
@@ -3736,7 +3767,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-023` | [zenterm](../dossiers/zenterm/README.md) | Thoughtful spatial UX pairing directory-bound directional tiling, two hideable per-tab ... | `Supersede` | `pending-approval` | `srx-pty` |
 | `FEAT-ZENTERM-024` | [zenterm](../dossiers/zenterm/README.md) | Clean Ghostty theme reuse and zero-telemetry local-first CLI setup (zen setup claude, z... | `Supersede` | `pending-approval` | `srx-pty` |
 
-### 3.2 Editor and UI (511 features)
+### 3.2 Editor and UI (512 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3753,6 +3784,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ATHAS-011` | [athas](../dossiers/athas/README.md) | Window-bound terminals | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-ATHAS-014` | [athas](../dossiers/athas/README.md) | Shows clear gains from rewriting Tauri/React editors into pure Rust and gpui (3,359 sta... | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-ATHAS-015` | [athas](../dossiers/athas/README.md) | Connects multiple coding CLIs and local Ollama cleanly through the open ACP protocol. | `Supersede` | `pending-approval` | `srx-oracle` |
+| `FEAT-AUGMENT-CLI-017` | [augment-cli](../dossiers/augment-cli/README.md) | Local srx-index replacement | `Interop` | `pending-approval` | `srx-index` |
 | `FEAT-BAZEL-008` | [bazel](../dossiers/bazel/README.md) | [9.4.0] Fixed a crash caused when remote builds rediscover previously pruned runfiles t... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-BAZEL-010` | [bazel](../dossiers/bazel/README.md) | [9.4.0] Improved processing speed of Build Event Service ACKs to reduce total command c... | `Interop` | `deferred` | `unassigned` |
 | `FEAT-BMAD-METHOD-006` | [bmad-method](../dossiers/bmad-method/README.md) | [v7.2.1] Project knowledge sources ([core.knowledge_sources.<id>]). knowledge.py now re... | `Supersede` | `approved` | `srx-ui` |
@@ -5220,7 +5252,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-012` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Cooldown quarantine (bulutmuf/opencode-failover, MIT) | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 
-### 3.6 Security and Sandboxing (1148 features)
+### 3.6 Security and Sandboxing (1153 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -5438,6 +5470,8 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CHECKOV-016` | [checkov](../dossiers/checkov/README.md) | Untrusted config auto-load risk | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CHECKOV-017` | [checkov](../dossiers/checkov/README.md) | Dual-path Sharbh model | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-CHECKOV-018` | [checkov](../dossiers/checkov/README.md) | Broad Apache-2.0 IaC coverage (1,000+ policies) spanning Terraform, OpenTofu, Kubernete... | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-CHROME-DEVTOOLS-MCP-010` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Manual debug URL (--browserUrl) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-CHROME-DEVTOOLS-MCP-011` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Live attach hazard (--autoConnect) | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-CI-AGENT-RUNNERS-002` | [ci-agent-runners](../dossiers/ci-agent-runners/README.md) | Explicit sandbox tiers | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-CLAUDE-BULKHEAD-001` | [claude-bulkhead](../dossiers/claude-bulkhead/README.md) | PreToolUse interception | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-CLAUDE-BULKHEAD-002` | [claude-bulkhead](../dossiers/claude-bulkhead/README.md) | Kill guard | `Supersede` | `approved` | `srx-sandbox` |
@@ -5697,6 +5731,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-E2B-019` | [e2b](../dossiers/e2b/README.md) | Full Apache-2.0 runtime/control plane delivering ~150 ms Firecracker microVM snapshot r... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-E2B-020` | [e2b](../dossiers/e2b/README.md) | Demonstrates practical nftables + SNI/Host inspection egress filtering for isolated mic... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-E2B-021` | [e2b](../dossiers/e2b/README.md) | Clean SDK split across shell, Jupyter interpreter, and desktop computer-use sandboxes. | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-E2B-022` | [e2b](../dossiers/e2b/README.md) | Custom template compilation | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-E2B-023` | [e2b](../dossiers/e2b/README.md) | Auth boundary | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-E2B-024` | [e2b](../dossiers/e2b/README.md) | Shows practical nftables + SNI/Host inspection egress filtering for isolated microVM wo... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-ENDOR-LABS-001` | [endor-labs](../dossiers/endor-labs/README.md) | Function-level reachability SCA | `Supersede` | `approved` | `srx-index` |
 | `FEAT-ENDOR-LABS-002` | [endor-labs](../dossiers/endor-labs/README.md) | Upgrade impact analysis | `Supersede` | `approved` | `srx-index` |
 | `FEAT-ENDOR-LABS-003` | [endor-labs](../dossiers/endor-labs/README.md) | Package Firewall | `Supersede` | `approved` | `srx-index` |
@@ -6373,7 +6410,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-009` | [zellij](../dossiers/zellij/README.md) | Pioneers sandboxed WASI UI plugins (zellij-tile) with declarative workspace layouts, fl... | `Supersede` | `approved` | `srx-collab` |
 | `FEAT-ZELLIJ-013` | [zellij](../dossiers/zellij/README.md) | WASM-first UI architecture (zellij-tile) | `Supersede` | `approved` | `srx-oracle` |
 
-### 3.7 Verification and Oracle (891 features)
+### 3.7 Verification and Oracle (895 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -6595,6 +6632,10 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CHROME-DEVTOOLS-MCP-005` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Official Google Chrome team stewardship | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-CHROME-DEVTOOLS-MCP-006` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Deepest official DevTools telemetry (source-mapped console traces, network payloads, Co... | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-CHROME-DEVTOOLS-MCP-007` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Permissive BSD-3-Clause license backed directly by the Google Chrome DevTools team. | `Interop` | `deferred` | `srx-verify` |
+| `FEAT-CHROME-DEVTOOLS-MCP-008` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Disposable isolation flag (--isolated) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-CHROME-DEVTOOLS-MCP-009` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Headless CI mode (--headless) | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-CHROME-DEVTOOLS-MCP-012` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | Core Web Vitals telemetry | `Interop` | `pending-approval` | `srx-verify` |
+| `FEAT-CHROME-DEVTOOLS-MCP-013` | [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | No schema overlap | `Interop` | `pending-approval` | `srx-verify` |
 | `FEAT-CLIPROXYAPI-001` | [cliproxyapi](../dossiers/cliproxyapi/README.md) | Multi-account pooling | `Disqualified` | `approved` | `srx-verify` |
 | `FEAT-CLIPROXYAPI-003` | [cliproxyapi](../dossiers/cliproxyapi/README.md) | Unified protocol shim | `Disqualified` | `approved` | `srx-verify` |
 | `FEAT-CLIPROXYAPI-004` | [cliproxyapi](../dossiers/cliproxyapi/README.md) | Demonstrates strong demand for unified multi-account quota pooling and fill-first or we... | `Disqualified` | `approved` | `srx-verify` |
@@ -7269,7 +7310,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZEP-CE-014` | [zep-ce](../dossiers/zep-ce/README.md) | Demonstrated the value of separating short-term session windows from long-term structur... | `Disqualified` | `approved` | `srx-kernel` |
 | `FEAT-ZEP-CE-015` | [zep-ce](../dossiers/zep-ce/README.md) | Showed the value of separating short-term session windows from long-term structured ent... | `Disqualified` | `pending-approval` | `srx-kernel` |
 
-### 3.8 VCS and Worktrees (358 features)
+### 3.8 VCS and Worktrees (359 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -7303,6 +7344,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ATHAS-010` | [athas](../dossiers/athas/README.md) | Desktop-only reach | `Supersede` | `pending-approval` | `srx-web` |
 | `FEAT-ATHAS-013` | [athas](../dossiers/athas/README.md) | No orchestrator proof plane | `Supersede` | `pending-approval` | `srx-oracle` |
 | `FEAT-ATLAS-COMMUNITY-007` | [atlas-community](../dossiers/atlas-community/README.md) | [v1.4.0] Atlas Agent Skills - Teach Claude Code, Codex, Cursor, and GitHub Copilot to p... | `Interop` | `deferred` | `unassigned` |
+| `FEAT-AUGMENT-CLI-015` | [augment-cli](../dossiers/augment-cli/README.md) | Multi-root and worktree flags | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-BERD-001` | [berd](../dossiers/berd/README.md) | Per-folder worktree chats | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-BERD-006` | [berd](../dossiers/berd/README.md) | Combines per-folder worktrees, skills, connections, and agent sharing clearly. | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-BERD-010` | [berd](../dossiers/berd/README.md) | Sibling Git worktree isolation | `Supersede` | `pending-approval` | `srx-sandbox` |
@@ -16254,7 +16296,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [aider-desk](../dossiers/aider-desk/README.md) | `Supersede` | [hotovo/aider-desk](https://github.com/hotovo/aider-desk) | `tier2-supersede` | 12 | 6 | 0 | 4 | 14 |
 | [aikido-security](../dossiers/aikido-security/README.md) | `Supersede` | — | `none` | 9 | 9 | 0 | 0 | 18 |
 | [alacritty](../dossiers/alacritty/README.md) | `Foundation` | [alacritty/alacritty](https://github.com/alacritty/alacritty) | `tier3-foundation` | 22 | 14 | 5 | 3 | 28 |
-| [amp](../dossiers/amp/README.md) | `Interop` | — | `none` | 12 | 10 | 0 | 0 | 10 |
+| [amp](../dossiers/amp/README.md) | `Interop` | — | `none` | 18 | 10 | 0 | 6 | 10 |
 | [android-studio-gemini](../dossiers/android-studio-gemini/README.md) | `Supersede` | — | `none` | 11 | 14 | 0 | 0 | 25 |
 | [ante](../dossiers/ante/README.md) | `Supersede` | [AntigmaLabs/ante](https://github.com/AntigmaLabs/ante) | `tier2-supersede` | 17 | 10 | 0 | 13 | 14 |
 | [apple-containerization](../dossiers/apple-containerization/README.md) | `Interop` | [apple/containerization](https://github.com/apple/containerization) | `tier4-interop` | 16 | 15 | 0 | 17 | 7 |
@@ -16270,7 +16312,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [atlantis](../dossiers/atlantis/README.md) | `Disqualified` | — | `none` | 14 | 10 | 0 | 8 | 16 |
 | [atlas-community](../dossiers/atlas-community/README.md) | `Interop` | [ariga/atlas](https://github.com/ariga/atlas) | `tier4-interop` | 23 | 12 | 2 | 0 | 12 |
 | [atuin-desktop](../dossiers/atuin-desktop/README.md) | `Supersede` | [atuinsh/desktop](https://github.com/atuinsh/desktop) | `tier2-supersede` | 15 | 12 | 2 | 0 | 27 |
-| [augment-cli](../dossiers/augment-cli/README.md) | `Interop` | [augmentcode/auggie](https://github.com/augmentcode/auggie) | `tier4-interop` | 11 | 10 | 0 | 0 | 10 |
+| [augment-cli](../dossiers/augment-cli/README.md) | `Interop` | [augmentcode/auggie](https://github.com/augmentcode/auggie) | `tier4-interop` | 17 | 10 | 0 | 6 | 10 |
 | [aws-cao](../dossiers/aws-cao/README.md) | `Supersede` | [awslabs/cli-agent-orchestrator](https://github.com/awslabs/cli-agent-orchestrator) | `tier2-supersede` | 17 | 10 | 0 | 11 | 16 |
 | [axolotl](../dossiers/axolotl/README.md) | `Interop` | [axolotl-ai-cloud/axolotl](https://github.com/axolotl-ai-cloud/axolotl) | `tier4-interop` | 11 | 13 | 0 | 0 | 13 |
 | [bacon](../dossiers/bacon/README.md) | `Disqualified` | [Canop/bacon](https://github.com/Canop/bacon) | `none` | 16 | 13 | 0 | 3 | 25 |
@@ -16304,7 +16346,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [cedar-policy](../dossiers/cedar-policy/README.md) | `Foundation` | [cedar-policy/cedar](https://github.com/cedar-policy/cedar) | `tier3-foundation` | 17 | 15 | 0 | 4 | 28 |
 | [centaur](../dossiers/centaur/README.md) | `Supersede` | [paradigmxyz/centaur](https://github.com/paradigmxyz/centaur) | `tier2-supersede` | 20 | 9 | 0 | 15 | 13 |
 | [checkov](../dossiers/checkov/README.md) | `Interop` | [bridgecrewio/checkov](https://github.com/bridgecrewio/checkov) | `tier4-interop` | 18 | 11 | 0 | 9 | 10 |
-| [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | `Interop` | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | `tier4-interop` | 7 | 8 | 0 | 0 | 8 |
+| [chrome-devtools-mcp](../dossiers/chrome-devtools-mcp/README.md) | `Interop` | [ChromeDevTools/chrome-devtools-mcp](https://github.com/ChromeDevTools/chrome-devtools-mcp) | `tier4-interop` | 13 | 8 | 0 | 6 | 8 |
 | [ci-agent-runners](../dossiers/ci-agent-runners/README.md) | `Interop` | [anthropics/claude-code-action](https://github.com/anthropics/claude-code-action) | `tier4-interop` | 4 | 8 | 0 | 0 | 8 |
 | [claude-agent-sdk](../dossiers/claude-agent-sdk/README.md) | `Disqualified` | [anthropics/claude-agent-sdk-python](https://github.com/anthropics/claude-agent-sdk-python) | `none` | 15 | 11 | 0 | 0 | 26 |
 | [claude-bulkhead](../dossiers/claude-bulkhead/README.md) | `Supersede` | [dooly6276/claude-bulkhead](https://github.com/dooly6276/claude-bulkhead) | `tier2-supersede` | 19 | 9 | 0 | 11 | 17 |
@@ -16372,7 +16414,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [drizzle](../dossiers/drizzle/README.md) | `Interop` | [drizzle-team/drizzle-orm](https://github.com/drizzle-team/drizzle-orm) | `tier4-interop` | 10 | 11 | 0 | 0 | 11 |
 | [dsh-super-agent](../dossiers/dsh-super-agent/README.md) | `Supersede` | [vicfei/dsh-super-agent](https://github.com/vicfei/dsh-super-agent) | `tier2-supersede` | 19 | 10 | 0 | 11 | 18 |
 | [duckdb](../dossiers/duckdb/README.md) | `Foundation` | [duckdb/duckdb](https://github.com/duckdb/duckdb) | `tier3-foundation` | 14 | 7 | 0 | 6 | 15 |
-| [e2b](../dossiers/e2b/README.md) | `Interop` | [e2b-dev/runtime](https://github.com/e2b-dev/runtime) | `tier4-interop` | 21 | 8 | 0 | 14 | 5 |
+| [e2b](../dossiers/e2b/README.md) | `Interop` | [e2b-dev/runtime](https://github.com/e2b-dev/runtime) | `tier4-interop` | 24 | 8 | 0 | 17 | 5 |
 | [earthly](../dossiers/earthly/README.md) | `Disqualified` | [earthly/earthly](https://github.com/earthly/earthly) | `none` | 17 | 12 | 0 | 11 | 18 |
 | [egm](../dossiers/egm/README.md) | `Foundation` | [google/elephant-goldfish-model](https://github.com/google/elephant-goldfish-model) | `tier3-foundation` | 18 | 9 | 0 | 12 | 10 |
 | [emdash](../dossiers/emdash/README.md) | `Supersede` | [generalaction/emdash](https://github.com/generalaction/emdash) | `tier2-supersede` | 19 | 10 | 0 | 12 | 16 |

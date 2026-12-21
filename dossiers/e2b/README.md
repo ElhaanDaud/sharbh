@@ -48,6 +48,8 @@ E2B (`e2b-dev/runtime`, release `2026.30`) is an `Apache-2.0` sandbox platform r
 * **Multi-mode deployment:** Runs via managed `E2B Cloud` (`SOC 2 Type II` / `HIPAA`), Bring Your Own Cloud (`BYOC` on AWS/GCP/Azure VPC), or self-hosted `Apache-2.0` `E2B Embed` (`Docker Compose`/Kubernetes).
 * **Framework-agnostic integration:** Plugs into `OpenAI`, `Anthropic`, `LangChain`, `LlamaIndex`, or custom agent harnesses cleanly.
 * **Linux `/dev/kvm` host anchor:** Requires bare-metal or nested-virt Linux KVM hosts rather than running natively on macOS desktop hardware.
+* **Custom template compilation:** Builds `Dockerfile` definitions into snapshot-backed `Firecracker` microVM templates loaded via `userfaultfd`.
+* **Auth boundary:** Reads `E2B_API_KEY` strictly on the host control client, never injecting keys into untrusted guest VM environments.
 
 ```mermaid
 flowchart LR
@@ -112,11 +114,68 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Full `Apache-2.0` runtime/control plane (`2026.30`, `1,966` stars), hardware `Firecracker` microVMs, `~150 ms` `userfaultfd` snapshot restore, pause/resume/fork, and `nftables` SNI/`Host` egress filtering. |
+| **Weaknesses** | Linux `/dev/kvm` server footprint (no native macOS host), Go + object-store multi-service stack, no native Rust SDK, and cloud offload boundary for managed `E2B Cloud`. |
+| **Opportunities** | Wrap E2B optionally behind Sharbh's `SandboxProvider` trait (`Interop`) while reusing SNI/`Host` egress-proxy concepts locally inside `srx-sandbox` and APFS/Linux CoW clones (`srx-vcs`). |
+| **Threats** | Misconfigured `nftables` SNI rules permit DNS tunneling or rogue egress; injecting `E2B_API_KEY` into guest VMs exposes control-plane credentials. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`E2B` (`e2b-dev/runtime` `2026.30`)** | `Apache-2.0` runtime + commercial `E2B Cloud` / `BYOC` (`Undisclosed` exact rates) | Hardware-isolated Linux `Firecracker` microVM fleets with live fork. | Multi-service Go + object-store footprint; no native macOS host. |
+| **`Daytona 2.0`** | Proprietary server + `Apache-2.0` SDKs | Managed remote `Firecracker`/gVisor microVMs. | Closed control plane after June 2026 pivot. |
+| **`Sharbh srx-sandbox` + `srx-vcs`** | `MIT` + open OS primitives (`$0` software) | Local Tier 1 (`Firecracker`/`apple/containerization`) + Tier 2 (`Landlock` + `bwrap`). | Zero object-store server needed on solo laptops. |
+
+* **Operational TCO:** Open runtime is free (`Apache-2.0`); managed cloud pricing is `Undisclosed`. Advertises `~150 ms` (`~150–200 ms`) snapshot restore; Sharbh CI comparison remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Cloud Sandbox Operator Persona:** Builds custom `Firecracker` templates and deploys `E2B Embed` on Linux `/dev/kvm` clusters via `Docker Compose`/Kubernetes.
+* **Agent Framework Engineer:** Uses Core, Code Interpreter (Jupyter), and Desktop SDKs (`Python`/`JS`) to pause, resume, and fork competing agent runs.
+* **Solo Laptop Developer:** Uses local `srx-sandbox` and APFS `clonefile` / Linux `FICLONE` CoW worktrees with zero object-store server.
+* **Switching costs:** Low inside Sharbh because `SandboxProvider` abstracts E2B, local microVMs, and `Landlock`/`bwrap`; moderate for custom `Dockerfile` snapshot templates.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `E2B` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Stolen `E2B_API_KEY` spawns unauthorized sandboxes on control plane. | Keep `E2B_API_KEY` strictly on host control client; never enter guest VMs. |
+| **Tampering** | Guest code modifies rootfs snapshot templates across shared runs. | Back every sandbox with isolated CoW rootfs overlays per session. |
+| **Repudiation** | Remote sandbox execution detaches logs from local repo `ChangeId`s. | Record sandbox IDs, egress rules, and outputs in `srx-audit.db`. |
+| **Information Disclosure** | Managed `E2B Cloud` moves private repo code off local laptops. | Default to local Tier 1/2 sandboxes; make cloud offload strictly opt-in. |
+| **Denial of Service** | Unbounded parallel forks exhaust `/dev/kvm` RAM or object-store I/O. | Enforce sandbox CPU/RAM and lifetime caps through `ResourceLeaseBroker`. |
+| **Elevation of Privilege** | Misconfigured `nftables` SNI rule enables DNS tunneling or unapproved egress. | Pair SNI/`Host` filters with strict `Cedar` host allowlists inside `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **`E2B_API_KEY` leaked into guest VM** | High | Low | Env / secret-injection audit | Seal credentials strictly outside guest VM environments. |
+| **No `/dev/kvm` on macOS laptop** | Medium | High | Host capability probe | Route local runs to `apple/containerization` or Tier 2 sandboxes. |
+| **Egress bypass via DNS tunneling** | High | Medium | `nftables` / proxy audit | Combine SNI/`Host` rules with strict fail-closed host allowlists. |
+| **Cloud outage halts remote sandboxes** | Medium | Low | SDK timeout / HTTP error | Keep local-first Tier 1/2 fallback available offline. |
+| **Missing native Rust SDK** | Low | Medium | Integration maintenance note | Wrap external control plane cleanly behind Sharbh's `SandboxProvider` trait. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
 * Full `Apache-2.0` runtime/control plane delivering `~150 ms` `Firecracker` microVM snapshot restore, pause/resume, and live forking.
-* Demonstrates practical `nftables` + SNI/Host inspection egress filtering for isolated microVM workloads.
+* Shows practical `nftables` + SNI/Host inspection egress filtering for isolated microVM workloads.
 * Clean SDK split across shell, Jupyter interpreter, and desktop computer-use sandboxes.
 
 ### How Sharbh Outperforms or Uses It

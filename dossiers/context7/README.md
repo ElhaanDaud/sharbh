@@ -109,6 +109,63 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Popular `MIT` MCP client (`@upstash/context7-mcp@4.9.15`, `66,705` stars), clean `resolve-library-id` / `get-library-docs` tools, `1000`–`5000` token clamps, and proxy env support. |
+| **Weaknesses** | Hosted Upstash SaaS backend is proprietary (dead offline/`Airgap-Local`), leaks library/query metadata, and unpinned `npx -y` creates supply-chain churn. |
+| **Opportunities** | Offer opt-in pinned `Internet-Relay` `Interop` through Sharbh's host egress proxy (`CONTEXT7_API_KEY` sealed) while indexing `rustdoc` and `CARGO_HOME` offline in `srx-index.db`. |
+| **Threats** | `MIT` GitHub badge misleads teams expecting a self-hostable backend; third-party scraped docs injected verbatim carry indirect prompt-injection risk. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Context7` (`@upstash/context7-mcp`)** | `MIT` client + proprietary Upstash SaaS backend (pricing `Undisclosed` in dossier) | Versioned remote library docs lookup over `stdio`/`HTTP` MCP. | Requires outbound HTTPS; leaks query/library metadata. |
+| **`Sharbh srx-index.db`** | `MIT` (`$0` core software) | Offline `rustdoc`, `CARGO_HOME`, and vendored repo doc search. | Zero egress or SaaS dependency; covers local/vendored docs. |
+| **Static local markdown / `llms.txt`** | Open repo docs (`$0`) | Simple zero-network reference files. | Manual maintenance and no ranked topic retrieval. |
+
+* **Operational TCO:** Client wrapper is free (`MIT`); SaaS tier pricing, API-hallucination reduction percentages, and p95 latency percentiles remain `Undisclosed` or `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Framework Developer Persona:** Resolves versioned IDs (`/owner/repo/version`) with `resolve-library-id` to reduce deprecated API hallucinations.
+* **Enterprise Proxy Operator:** Routes `CONTEXT7_API_KEY` traffic cleanly through `HTTPS_PROXY`/`HTTP_PROXY` with pinned versions.
+* **Offline / Airgap Rust Engineer:** Uses `srx-index.db` over local `rustdoc` and `CARGO_HOME` with zero SaaS telemetry leakage.
+* **Switching costs:** Low because `.mcp.json` / `.cursor/mcp.json` definitions swap cleanly to pinned versions or local `srx-index.db` tools.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Context7` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Unpinned `npx -y @upstash/context7-mcp` executes tampered remote packages. | Pin exact versions and checksums inside user-global config; block implicit `npx`. |
+| **Tampering** | Third-party scraped docs carry indirect prompt injections into agent context. | Tag all returned snippets low `TrustRank` before prompt ingestion. |
+| **Repudiation** | Remote doc index updates silently without pinning local retrieved snapshots. | Record retrieved library ID, version, and token budget in task logs. |
+| **Information Disclosure** | `resolve-library-id` reveals internal dependencies and queries to Upstash SaaS. | Block completely under `Airgap-Local`; opt-in `Internet-Relay` only. |
+| **Denial of Service** | Oversized docs bloat prompts or Upstash outage stalls lookup loops. | Enforce `1000`–`5000` token clamps and local `rustdoc`/`CARGO_HOME` fallback. |
+| **Elevation of Privilege** | `--api-key` passed in shell history or `.env` leaks into untrusted workers. | Seal `CONTEXT7_API_KEY` strictly inside the host egress proxy. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Offline / `Airgap-Local` lookup fails** | Medium | High | Egress block / timeout | Fall back to local `srx-index.db` (`rustdoc` + `CARGO_HOME`). |
+| **Dependency / query metadata leaks to SaaS** | Medium | High | `Internet-Relay` policy review | Keep opt-in only; disable under `Airgap-Local`. |
+| **Indirect prompt injection via fetched docs** | High | Medium | `TrustRank` policy check | Tag external docs low `TrustRank`; block privileged tool calls. |
+| **Unpinned `npx -y` pulls bad npm release** | High | Low | Supply-chain audit failure | Require explicit version and checksum pinning. |
+| **Misunderstood `MIT` wrapper vs. SaaS backend** | Low | Medium | Compliance / architecture audit | Document mixed license boundary clearly inside dossier and config. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
