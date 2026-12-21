@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 185 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 187 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -47,7 +47,7 @@ flowchart LR
 | [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
 | [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 12 |
 | [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 13 |
-| [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
+| [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 17 |
 | [voice.md](./voice.md) | Streaming ASR, TTS, VAD, and Full-Duplex Voice Agents | [`specs/collab.md`](../specs/collab.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 13 |
 
 ## Mechanism and Data Files
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (185 admitted, 206 claims, 20 cached PDFs, 26 rejected, 9 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (187 admitted, 208 claims, 20 cached PDFs, 26 rejected, 10 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (185 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (185 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (187 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (187 entries) |
 
 ## Window Coverage Ledger
 
@@ -73,8 +73,9 @@ flowchart LR
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | terminal, voice, fuzzing, transport, editor | 171 | 27 | 5 | Deepened five thinnest domains (terminal, voice, fuzzing, transport, editor) to >=12 papers each and closed threat, foundational, and recent coverage axes. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | crdt, memory, orchestration | 64 | 12 | 5 | Deepened final three domains below 12 papers (crdt, memory, orchestration) so all 12 research domains hold >=12 verified papers with full foundational, recent, and threat axis coverage. |
 | `2026-12-20..2026-12-21` | `2026-12-21` | `targeted` | fuzzing | 17 | 2 | 0 | Closed fuzzing threat-axis coverage so all 12 research domains hold >=12 papers and >=1 threat paper. |
+| `2026-12-20..2026-12-22` | `2026-12-21` | `targeted` | transport | 25 | 2 | 0 | Closed transport counterpoint axis with peer-reviewed 10G QUIC-vs-TCP evaluation and middlebox fallback study so all 12 domains satisfy full epistemic balance. |
 
-## Master Paper Catalog (185 Verified Papers)
+## Master Paper Catalog (187 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -239,11 +240,13 @@ flowchart LR
 | [`2612.10400v1`](https://arxiv.org/abs/2612.10400v1) | 2026-12-07 | [transport](./transport.md) | `T1` / `moderate` | `baseline` | arXiv | PQC Migration: End-to-End Performance Profiling of Quantum Cryptographic Algorithms in QUIC |
 | [`2608.02264v2`](https://arxiv.org/abs/2608.02264v2) | 2026-08-03 | [transport](./transport.md) | `T1` / `moderate` | `threat` | arXiv | TurboRetry: Mitigating Large-Scale QUIC Handshake Floods with Off-the-Shelf DPU Offloading |
 | [`2410.06587v2`](https://arxiv.org/abs/2410.06587v2) | 2024-10-09 | [transport](./transport.md) | `T1` / `moderate` | `threat` | arXiv | Bots can Snoop: Uncovering and Mitigating Privacy Risks of Bots in Group Chats |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | 2023-09-28 | [transport](./transport.md) | `T1` / `high` | `counterpoint` | IFIP Networking 2023 | QUIC on the Highway: Evaluating Performance on High-rate Links |
 | [`RFC9420`](https://www.rfc-editor.org/rfc/rfc9420) | 2023-07-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9420 | The Messaging Layer Security (MLS) Protocol |
 | [`RFC9297`](https://www.rfc-editor.org/rfc/rfc9297) | 2022-08-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9297 | HTTP Datagrams and the Capsule Protocol |
 | [`RFC9114`](https://www.rfc-editor.org/rfc/rfc9114) | 2022-06-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9114 | HTTP/3 |
 | [`RFC9220`](https://www.rfc-editor.org/rfc/rfc9220) | 2022-06-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC | Bootstrapping WebSockets with HTTP/3 |
 | [`RFC9221`](https://www.rfc-editor.org/rfc/rfc9221) | 2022-04-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9221 | An Unreliable Datagram Extension to QUIC |
+| [`2203.11977v1`](https://arxiv.org/abs/2203.11977v1) | 2022-03-22 | [transport](./transport.md) | `T1` / `moderate` | `counterpoint` | arXiv | YouTube over Google's QUIC vs Internet Middleboxes: A Tug of War between Protocol Sustainability and Application QoE |
 | [`RFC9000`](https://www.rfc-editor.org/rfc/rfc9000) | 2021-05-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9000 | QUIC: A UDP-Based Multiplexed and Secure Transport |
 | [`RFC9001`](https://www.rfc-editor.org/rfc/rfc9001) | 2021-05-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC 9001 | Using TLS to Secure QUIC |
 | [`RFC8445`](https://www.rfc-editor.org/rfc/rfc8445) | 2018-07-01 | [transport](./transport.md) | `T1` / `high` | `adopt` | IETF RFC | Interactive Connectivity Establishment (ICE): A Protocol for Network Address Translator (NAT) Traversal |

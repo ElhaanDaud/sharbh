@@ -329,6 +329,16 @@ swept:
     admitted: 2
     rejected: 0
     notes: Closed fuzzing threat-axis coverage so all 12 research domains hold >=12 papers and >=1 threat paper.
+  - from: 2026-12-20
+    to: 2026-12-22
+    run: 2026-12-21
+    battery: targeted
+    domains:
+      - transport
+    hits_evaluated: 25
+    admitted: 2
+    rejected: 0
+    notes: Closed transport counterpoint axis with peer-reviewed 10G QUIC-vs-TCP evaluation and middlebox fallback study so all 12 domains satisfy full epistemic balance.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -8718,6 +8728,96 @@ papers:
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-21
+  - canonical_id: arxiv:2309.16395
+    pinned_id: 2309.16395v1
+    channel: arxiv
+    title: "QUIC on the Highway: Evaluating Performance on High-rate Links"
+    authors:
+      - Benedikt Jaeger
+      - Johannes Zirngibl
+      - Marcel Kempf
+      - Kevin Ploch
+      - Georg Carle
+    published: 2023-09-28
+    venue: IFIP Networking 2023
+    peer_reviewed: true
+    primary_category: cs.NI
+    abs_url: https://arxiv.org/abs/2309.16395v1
+    pdf_url: https://arxiv.org/pdf/2309.16395v1
+    doi: 10.23919/ifipnetworking57963.2023.10186365
+    code_url: null
+    domain: transport
+    subdomain: quic-performance-limits
+    sharbh_components:
+      - srx-relay
+      - srx-remote
+      - srx-proto
+    target_artifacts:
+      - specs/proto.md
+      - adr/0006-transport.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: This paper compares user-space QUIC stacks against kernel TCP on 10G links and finds wide implementation variance and lower offloading gains.
+    claims:
+      - id: C1
+        claim: User-space QUIC implementations vary widely on 10G links and trail kernel TCP goodput with default OS UDP buffers.
+        evidence: Hardware 10G benchmarks report 90 Mbit/s to 4900 Mbit/s for QUIC versus about 8000 Mbit/s for TCP with NIC offloading and AES-NI (IFIP Networking 2023).
+        sharbh_implication: Keep TCP/TLS relay fallback paths and expose UDP buffer and GSO telemetry in `srx-relay` and `srx-remote` alongside `iroh`.
+        target_artifact: specs/proto.md
+    limitations: Tests focus on bulk 10G single-flow transfers rather than interactive multiplexed ADE control streams.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2203.11977
+    pinned_id: 2203.11977v1
+    channel: arxiv
+    title: "YouTube over Google's QUIC vs Internet Middleboxes: A Tug of War between Protocol Sustainability and Application QoE"
+    authors:
+      - Sapna Chaudhary
+      - Prince Sachdeva
+      - Abhijit Mondal
+      - Sandip Chakraborty
+      - Mukulika Maity
+    published: 2022-03-22
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.NI
+    abs_url: https://arxiv.org/abs/2203.11977v1
+    pdf_url: https://arxiv.org/pdf/2203.11977v1
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: quic-tcp-fallback
+    sharbh_components:
+      - srx-relay
+      - srx-remote
+    target_artifacts:
+      - specs/proto.md
+      - specs/collab.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: This measurement study shows that blind QUIC-to-TCP fallback behind middleboxes often hurts quality compared to direct TCP.
+    claims:
+      - id: C1
+        claim: Blind QUIC-to-TCP fallback degrades session quality when clients cannot distinguish middlebox UDP blocks from congestion loss.
+        evidence: "Over 2,600 streaming hours across five locations, TCP ties or beats QUIC in over 60 percent of cases and fallback correlates with stalls in 70 percent of QUIC sessions."
+        sharbh_implication: Classify UDP block versus congestion timeouts separately in `srx-relay` and cache per-network TCP/TLS fallback hints with short TTLs.
+        target_artifact: specs/proto.md
+    limitations: Measurements target YouTube production traffic with pre-RFC Google QUIC rather than IETF QUIC RFC 9000.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
 rejected:
   - canonical_id: arxiv:2612.26821
     title: "Triptych: Benchmarking LLM Agents on RTL Bugs with Linked Root Causes, Assertions, and Stimuli"

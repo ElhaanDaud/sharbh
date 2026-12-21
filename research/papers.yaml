@@ -4031,6 +4031,30 @@
   relation: threat
   sharbh_components: "srx-collab, srx-relay, srx-agent"
   summary: Analyzes privacy risks of automated bots in group messaging platforms where bots observe sender identities and unintended room messages.
+- id: 2309.16395v1
+  canonical_id: arxiv:2309.16395
+  channel: arxiv
+  title: "QUIC on the Highway: Evaluating Performance on High-rate Links"
+  authors:
+    - Benedikt Jaeger
+    - Johannes Zirngibl
+    - Marcel Kempf
+    - Kevin Ploch
+    - Georg Carle
+  published: 2023-09-28
+  venue: IFIP Networking 2023
+  peer_reviewed: true
+  primary_category: cs.NI
+  abs_url: https://arxiv.org/abs/2309.16395v1
+  pdf_url: https://arxiv.org/pdf/2309.16395v1
+  doi: 10.23919/ifipnetworking57963.2023.10186365
+  domain: transport
+  subdomain: quic-performance-limits
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-relay, srx-remote, srx-proto"
+  summary: This paper compares user-space QUIC stacks against kernel TCP on 10G links and finds wide implementation variance and lower offloading gains.
 - id: RFC9420
   canonical_id: rfc:9420
   channel: ietf-rfc
@@ -4139,6 +4163,30 @@
   relation: adopt
   sharbh_components: "srx-collab, srx-voice, iroh"
   summary: "Normative IETF extension adding unreliable, congestion-controlled DATAGRAM frames inside encrypted QUIC connections."
+- id: 2203.11977v1
+  canonical_id: arxiv:2203.11977
+  channel: arxiv
+  title: "YouTube over Google's QUIC vs Internet Middleboxes: A Tug of War between Protocol Sustainability and Application QoE"
+  authors:
+    - Sapna Chaudhary
+    - Prince Sachdeva
+    - Abhijit Mondal
+    - Sandip Chakraborty
+    - Mukulika Maity
+  published: 2022-03-22
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.NI
+  abs_url: https://arxiv.org/abs/2203.11977v1
+  pdf_url: https://arxiv.org/pdf/2203.11977v1
+  doi: null
+  domain: transport
+  subdomain: quic-tcp-fallback
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: counterpoint
+  sharbh_components: "srx-relay, srx-remote"
+  summary: This measurement study shows that blind QUIC-to-TCP fallback behind middleboxes often hurts quality compared to direct TCP.
 - id: RFC9000
   canonical_id: rfc:9000
   channel: ietf-rfc
