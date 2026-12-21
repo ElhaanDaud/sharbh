@@ -13,6 +13,7 @@ mod lease;
 mod mdm;
 mod plan;
 mod report;
+mod swarm;
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -62,3 +63,4 @@ pub use lease::*;
 pub use mdm::*;
 pub use plan::*;
 pub use report::*;
+pub use swarm::*;

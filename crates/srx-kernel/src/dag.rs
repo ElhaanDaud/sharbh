@@ -194,7 +194,7 @@ fn wildcard_matches_literal(pattern: &[u8], text: &[u8]) -> bool {
     dp[text.len()]
 }
 
-fn is_plan_dir_glob(glob: &str) -> bool {
+pub(crate) fn is_plan_dir_glob(glob: &str) -> bool {
     let trimmed = glob.trim();
     if trimmed.is_empty()
         || trimmed.len() > MAX_OWNED_GLOB_BYTES

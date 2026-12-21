@@ -1047,3 +1047,337 @@ fn apply_key_dep_edit_adds_dedups_removes_checks_digest_and_preserves_body() {
     assert!(removed_str.contains("\"t-gamma\""));
     assert!(removed_str.ends_with("\r\n\r\n# Body preserved\r\nLine two.\r\n"));
 }
+
+#[test]
+fn swarm_or_config_defaults_off_and_validates_bounds() {
+    let cfg = SwarmOrConfig::default();
+    assert!(!cfg.enabled);
+    assert_eq!(cfg.mmas_max_entries, MMAS_MAX_ENTRIES);
+    assert_eq!(cfg.mmas_evaporation_bps, MMAS_DEFAULT_EVAPORATION_BPS);
+    assert_eq!(cfg.abc_cold_audit_reserve_pct, ABC_COLD_AUDIT_RESERVE_PCT);
+    assert!(cfg.validate().is_ok());
+
+    let mut bad_reserve = cfg.clone();
+    bad_reserve.abc_cold_audit_reserve_pct = 29;
+    assert!(matches!(
+        bad_reserve.validate(),
+        Err(KernelError::PolicyDenied(_))
+    ));
+
+    let mut bad_evap = cfg;
+    bad_evap.mmas_evaporation_bps = 10_000;
+    assert!(matches!(
+        bad_evap.validate(),
+        Err(KernelError::PlanInvalid(_))
+    ));
+}
+
+#[test]
+fn mmas_stigmergy_bounds_evaporates_evicts_and_ranks_deterministically() {
+    let mut mmas = MmasStigmergy::new(3, MMAS_DEFAULT_EVAPORATION_BPS)
+        .unwrap_or_else(|e| panic!("mmas new: {e}"));
+    mmas.reinforce("crates/a", 450); // 50 + 450 = 500
+    mmas.reinforce("crates/b", 2_000); // clamped to 1_000
+    mmas.reinforce("crates/c", 150); // 50 + 150 = 200
+    assert_eq!(mmas.len(), 3);
+    assert_eq!(mmas.pheromone_milli("crates/b"), MMAS_MAX_MILLI);
+    assert_eq!(mmas.pheromone_milli("missing"), MMAS_MIN_MILLI);
+
+    // Adding a 4th key evicts weakest ("crates/c", 200).
+    mmas.reinforce("crates/d", 300); // 350
+    assert_eq!(mmas.len(), 3);
+    assert_eq!(mmas.pheromone_milli("crates/c"), MMAS_MIN_MILLI);
+
+    // Evaporation rho=0.2 multiplies by 0.8.
+    mmas.evaporate_all();
+    assert_eq!(mmas.pheromone_milli("crates/b"), 800);
+    assert_eq!(mmas.pheromone_milli("crates/a"), 400);
+    assert_eq!(mmas.pheromone_milli("crates/d"), 280);
+
+    // Penalize clamps at MMAS_MIN_MILLI.
+    mmas.penalize("crates/d", 999);
+    assert_eq!(mmas.pheromone_milli("crates/d"), MMAS_MIN_MILLI);
+    assert_eq!(
+        mmas.ranked_keys(),
+        vec![
+            ("crates/b".to_owned(), 800),
+            ("crates/a".to_owned(), 400),
+            ("crates/d".to_owned(), 50),
+        ]
+    );
+}
+
+#[test]
+fn rcpsp_scheduler_enforces_priority_capacity_globs_and_rejects_cycles() {
+    let tasks = vec![
+        RcpspTask {
+            key: "t-high".to_owned(),
+            priority: srx_proto::PlanPriority::P0,
+            duration_ticks: 2,
+            resource_units: 2,
+            depends_on: vec![],
+            owned_globs: vec!["crates/a/**".to_owned()],
+        },
+        RcpspTask {
+            key: "t-overlap".to_owned(),
+            priority: srx_proto::PlanPriority::P1,
+            duration_ticks: 1,
+            resource_units: 1,
+            depends_on: vec![],
+            owned_globs: vec!["crates/a/src/lib.rs".to_owned()],
+        },
+        RcpspTask {
+            key: "t-parallel".to_owned(),
+            priority: srx_proto::PlanPriority::P2,
+            duration_ticks: 1,
+            resource_units: 1,
+            depends_on: vec![],
+            owned_globs: vec!["crates/b/**".to_owned()],
+        },
+        RcpspTask {
+            key: "t-after".to_owned(),
+            priority: srx_proto::PlanPriority::P0,
+            duration_ticks: 1,
+            resource_units: 1,
+            depends_on: vec!["t-high".to_owned(), "t-overlap".to_owned()],
+            owned_globs: vec!["crates/a/**".to_owned()],
+        },
+    ];
+    let sched = RcpspScheduler::schedule(&tasks, 3, 2).unwrap_or_else(|e| panic!("schedule: {e}"));
+    let slot = |k: &str| {
+        sched
+            .tasks
+            .iter()
+            .find(|t| t.key == k)
+            .unwrap_or_else(|| panic!("missing slot {k}"))
+    };
+    assert_eq!(slot("t-high").start_tick, 0);
+    assert_eq!(slot("t-parallel").start_tick, 0);
+    // Overlapping glob task waits until tick 2 when t-high finishes.
+    assert_eq!(slot("t-overlap").start_tick, 2);
+    assert_eq!(slot("t-after").start_tick, 3);
+    assert_eq!(sched.makespan_ticks, 4);
+    assert_eq!(sched.waves.len(), 3);
+
+    let cyclic = vec![
+        RcpspTask {
+            key: "a".to_owned(),
+            priority: srx_proto::PlanPriority::P1,
+            duration_ticks: 1,
+            resource_units: 1,
+            depends_on: vec!["b".to_owned()],
+            owned_globs: vec![],
+        },
+        RcpspTask {
+            key: "b".to_owned(),
+            priority: srx_proto::PlanPriority::P1,
+            duration_ticks: 1,
+            resource_units: 1,
+            depends_on: vec!["a".to_owned()],
+            owned_globs: vec![],
+        },
+    ];
+    assert!(matches!(
+        RcpspScheduler::schedule(&cyclic, 2, 2),
+        Err(KernelError::PlanInvalid(_))
+    ));
+
+    let plan_glob = vec![RcpspTask {
+        key: "p".to_owned(),
+        priority: srx_proto::PlanPriority::P1,
+        duration_ticks: 1,
+        resource_units: 1,
+        depends_on: vec![],
+        owned_globs: vec!["/plan/tasks/t-1.md".to_owned()],
+    }];
+    assert!(matches!(
+        RcpspScheduler::schedule(&plan_glob, 2, 2),
+        Err(KernelError::PolicyDenied(_))
+    ));
+}
+
+#[test]
+fn quorum_sensor_enforces_verified_weight_ties_and_unique_voters() {
+    let p_a = [0xAA; 32];
+    let p_b = [0xBB; 32];
+    let signals = vec![
+        QuorumSignal {
+            voter_hash: [1; 32],
+            proposal_digest: p_a,
+            weight_bps: 4_000,
+            verified_evidence: true,
+        },
+        QuorumSignal {
+            voter_hash: [2; 32],
+            proposal_digest: p_a,
+            weight_bps: 3_000,
+            verified_evidence: true,
+        },
+        QuorumSignal {
+            voter_hash: [3; 32],
+            proposal_digest: p_b,
+            weight_bps: 3_000,
+            verified_evidence: true,
+        },
+    ];
+    assert_eq!(
+        QuorumSensor::evaluate(&signals, 6_700, 2, true),
+        Ok(QuorumVerdict::Reached {
+            winning_digest: p_a,
+            support_bps: 7_000,
+            voter_count: 3,
+        })
+    );
+
+    // Exact tie stays Pending.
+    let tie = vec![signals[1].clone(), signals[2].clone()];
+    assert!(matches!(
+        QuorumSensor::evaluate(&tie, 5_000, 2, true),
+        Ok(QuorumVerdict::Pending { .. })
+    ));
+
+    // Unverified signals excluded when require_verified=true.
+    let unverified = vec![
+        QuorumSignal {
+            verified_evidence: false,
+            ..signals[0].clone()
+        },
+        signals[2].clone(),
+    ];
+    assert!(matches!(
+        QuorumSensor::evaluate(&unverified, 6_700, 2, true),
+        Ok(QuorumVerdict::Pending { voter_count: 1, .. })
+    ));
+
+    // Duplicate voter rejected.
+    let dup = vec![signals[0].clone(), signals[0].clone()];
+    assert!(matches!(
+        QuorumSensor::evaluate(&dup, 6_700, 2, true),
+        Err(KernelError::PlanInvalid(_))
+    ));
+}
+
+#[test]
+fn tabu_memory_forbids_repeats_and_honors_aspiration_and_eviction() {
+    let mut tabu = TabuMemory::new(2).unwrap_or_else(|e| panic!("tabu new: {e}"));
+    let s1 = TabuStateKey {
+        worktree_tree_oid: "tree1".to_owned(),
+        diff_hunk_fingerprint: [1; 32],
+    };
+    let s2 = TabuStateKey {
+        worktree_tree_oid: "tree2".to_owned(),
+        diff_hunk_fingerprint: [2; 32],
+    };
+    let s3 = TabuStateKey {
+        worktree_tree_oid: "tree3".to_owned(),
+        diff_hunk_fingerprint: [3; 32],
+    };
+
+    assert_eq!(tabu.evaluate_candidate(&s1, None), TabuDecision::Allowed);
+    tabu.record_attempt(s1.clone(), Some(500));
+    assert!(matches!(
+        tabu.evaluate_candidate(&s1, Some(500)),
+        TabuDecision::Forbidden {
+            remaining_tenure: 1
+        }
+    ));
+    assert_eq!(
+        tabu.evaluate_candidate(&s1, Some(750)),
+        TabuDecision::AspirationOverride {
+            previous_best_bps: Some(500),
+            candidate_bps: 750,
+        }
+    );
+
+    tabu.record_attempt(s2, None);
+    tabu.record_attempt(s3, None);
+    // Tenure cap of 2 evicted s1.
+    assert_eq!(tabu.evaluate_candidate(&s1, None), TabuDecision::Allowed);
+}
+
+#[test]
+fn ucb1_router_filters_airgap_and_converges_on_higher_reward() {
+    let mut router = Ucb1Router::new(1_414).unwrap_or_else(|e| panic!("ucb1 new: {e}"));
+    router
+        .register_arm("cloud-big", false)
+        .unwrap_or_else(|e| panic!("reg cloud: {e}"));
+    router
+        .register_arm("local-a", true)
+        .unwrap_or_else(|e| panic!("reg local-a: {e}"));
+    router
+        .register_arm("local-b", true)
+        .unwrap_or_else(|e| panic!("reg local-b: {e}"));
+
+    // AirgapLocal never selects cloud-big.
+    assert_eq!(
+        router.select_arm(EgressTier::AirgapLocal, None),
+        Ok("local-a".to_owned())
+    );
+    for _ in 0..12 {
+        router
+            .record_reward("local-a", 900)
+            .unwrap_or_else(|e| panic!("rew a: {e}"));
+        router
+            .record_reward("local-b", 100)
+            .unwrap_or_else(|e| panic!("rew b: {e}"));
+    }
+    assert_eq!(
+        router.select_arm(EgressTier::AirgapLocal, None),
+        Ok("local-a".to_owned())
+    );
+    assert!(matches!(
+        router.record_reward("local-a", 1_001),
+        Err(KernelError::PlanInvalid(_))
+    ));
+    let only_cloud = vec!["cloud-big".to_owned()];
+    assert!(matches!(
+        router.select_arm(EgressTier::AirgapLocal, Some(&only_cloud)),
+        Err(KernelError::PolicyDenied(_))
+    ));
+}
+
+#[test]
+fn abc_budget_allocator_reserves_cold_audit_and_conserves_exact_micro_usd() {
+    let sources = vec![
+        AbcFoodSource {
+            key: "branch-a".to_owned(),
+            fitness_milli: 750,
+            trials_without_gain: 0,
+            min_micro_usd: 100,
+        },
+        AbcFoodSource {
+            key: "branch-b".to_owned(),
+            fitness_milli: 250,
+            trials_without_gain: 1,
+            min_micro_usd: 100,
+        },
+        AbcFoodSource {
+            key: "branch-stale".to_owned(),
+            fitness_milli: 900,
+            trials_without_gain: 3,
+            min_micro_usd: 50,
+        },
+    ];
+    let total = 1_000u64;
+    let plan = AbcBudgetAllocator::allocate(&sources, total, 30, 3)
+        .unwrap_or_else(|e| panic!("abc alloc: {e}"));
+    assert_eq!(plan.cold_audit_reserve_micro_usd, 300);
+    assert_eq!(plan.abandoned_keys, vec!["branch-stale".to_owned()]);
+    assert!(plan.active_allocations["branch-a"] > plan.active_allocations["branch-b"]);
+    let active_sum: u64 = plan.active_allocations.values().sum();
+    assert_eq!(
+        plan.cold_audit_reserve_micro_usd + active_sum + plan.unallocated_micro_usd,
+        total
+    );
+
+    // Reserve below 30% fails closed.
+    assert!(matches!(
+        AbcBudgetAllocator::allocate(&sources, total, 20, 3),
+        Err(KernelError::PolicyDenied(_))
+    ));
+    // Over-committed minimums fail closed.
+    assert!(matches!(
+        AbcBudgetAllocator::allocate(&sources, 250, 30, 3),
+        Err(KernelError::PolicyDenied(_))
+    ));
+}
