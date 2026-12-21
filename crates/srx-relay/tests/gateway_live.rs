@@ -860,6 +860,18 @@ mod unix_gateway_tests {
             assert!(resp.contains("kiosk token is read-only"), "{path}: {resp}");
         }
 
+        // POST /api/v1/plan/mutate over 64 KiB cap returns 413 Payload Too Large.
+        let big_body = "x".repeat(65 * 1024);
+        let big_req = format!(
+            "POST /api/v1/plan/mutate HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer secret-tok\r\nContent-Length: {}\r\n\r\n{big_body}",
+            big_body.len()
+        );
+        let big_resp = http_call(port, &big_req).await;
+        assert!(
+            big_resp.starts_with("HTTP/1.1 413 Payload Too Large"),
+            "big_resp={big_resp}"
+        );
+
         shutdown.notify_waiters();
         let _ = srv.await;
         let _ = std::fs::remove_dir_all(&state_dir);

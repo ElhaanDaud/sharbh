@@ -27,7 +27,23 @@ use tokio::sync::{Notify, Semaphore};
 
 const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
 const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
+const MAX_PLAN_MUTATE_BODY_BYTES: usize = 64 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024;
+
+fn sanitize_gateway_error(raw: &str) -> String {
+    const MAX_ERR_BYTES: usize = 256;
+    let mut out = String::with_capacity(raw.len().min(MAX_ERR_BYTES));
+    for ch in raw.chars() {
+        if ch.is_control() {
+            continue;
+        }
+        if out.len() + ch.len_utf8() > MAX_ERR_BYTES {
+            break;
+        }
+        out.push(ch);
+    }
+    out
+}
 const MAX_WS_CONTROL_PAYLOAD: usize = 125;
 const MAX_WS_READ_BUF_BYTES: usize = MAX_WS_FRAME_BYTES + 14;
 const MAX_CONCURRENT_GATEWAY_CONNS: usize = 128;
@@ -403,10 +419,26 @@ async fn handle_client(
                 write_json(&mut stream, 200, "OK", &payload, origin.as_deref()).await
             }
             Err(err) => {
-                let payload = serde_json::json!({ "error": err.to_string() });
+                let payload =
+                    serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
                 write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
             }
         };
+    }
+
+    if req.method == "POST"
+        && req.path == "/api/v1/plan/mutate"
+        && req.body.len() > MAX_PLAN_MUTATE_BODY_BYTES
+    {
+        let err = serde_json::json!({ "error": "plan mutation payload exceeds 64 KiB cap" });
+        return write_json(
+            &mut stream,
+            413,
+            "Payload Too Large",
+            &err,
+            origin.as_deref(),
+        )
+        .await;
     }
 
     let (cmd, payload) = match route_rest(&req) {
@@ -427,7 +459,7 @@ async fn handle_client(
             write_raw_json(&mut stream, 200, "OK", &final_bytes, origin.as_deref()).await
         }
         Err(err) => {
-            let payload = serde_json::json!({ "error": err.to_string() });
+            let payload = serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
             write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
         }
     }

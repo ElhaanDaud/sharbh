@@ -1089,6 +1089,12 @@ impl DaemonRuntime {
         }
 
         let existing = load_confined_plan_items(&self.config.workspace_root)?;
+        let op_kind = match op {
+            PlanMutationOp::CreateTask { .. } => "create_task",
+            PlanMutationOp::SetStatus { .. } => "set_status",
+            PlanMutationOp::AddDep { .. } => "add_dep",
+            PlanMutationOp::RemoveDep { .. } => "remove_dep",
+        };
         let target_key = match op {
             PlanMutationOp::CreateTask {
                 key,
@@ -1100,6 +1106,11 @@ impl DaemonRuntime {
                 depends_on,
                 labels,
             } => {
+                if existing.len() >= MAX_PLAN_ITEMS {
+                    return Err(DaemonError::BadRequest(format!(
+                        "plan item cap ({MAX_PLAN_ITEMS}) reached."
+                    )));
+                }
                 if !is_valid_plan_key(key) {
                     return Err(DaemonError::BadRequest(format!(
                         "Invalid plan key `{key}`."
@@ -1131,11 +1142,17 @@ impl DaemonRuntime {
                         "depends_on exceeds 64 entries.".to_owned(),
                     ));
                 }
+                let mut seen_deps = std::collections::BTreeSet::new();
                 for dep in depends_on {
                     if dep == key {
                         return Err(DaemonError::BadRequest(
                             "Task cannot depend on itself.".to_owned(),
                         ));
+                    }
+                    if !seen_deps.insert(dep.as_str()) {
+                        return Err(DaemonError::BadRequest(format!(
+                            "Duplicate dependency `{dep}`."
+                        )));
                     }
                     if !is_valid_plan_key(dep) || !existing.iter().any(|i| &i.key == dep) {
                         return Err(DaemonError::BadRequest(format!(
@@ -1302,10 +1319,15 @@ impl DaemonRuntime {
         let readme_path = plan_dir.join("README.md");
         reject_symlink_path(&readme_path)?;
         let existing_readme = if readme_path.is_file() {
-            Some(
-                std::fs::read_to_string(&readme_path)
-                    .map_err(|e| DaemonError::Io(e.to_string()))?,
-            )
+            let root = ConfinedDir::open(&self.config.workspace_root)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let bytes = NativeFs
+                .read_capped_under(&root, "plan/README.md", MAX_PLAN_README_BYTES)
+                .map_err(|e| DaemonError::Io(e.to_string()))?;
+            let text = String::from_utf8(bytes).map_err(|e| {
+                DaemonError::BadRequest(format!("plan/README.md is not valid UTF-8: {e}"))
+            })?;
+            Some(text)
         } else {
             None
         };
@@ -1317,6 +1339,33 @@ impl DaemonRuntime {
                 }
                 Err(_) => false,
             };
+
+        let now_ns = SystemClock.now_ns();
+        let payload_jcs = to_jcs(&serde_json::json!({
+            "event": "plan_mutate",
+            "op": op_kind,
+            "key": target_key,
+            "readme_synced": readme_synced,
+        }))
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "srxd:plan".to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        {
+            let audit = self
+                .audit_db
+                .lock()
+                .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+            audit
+                .append_event_with_ext(&entry, "{}")
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
 
         let item = updated_items
             .iter()
@@ -2955,11 +3004,17 @@ fn probe_host_total_bytes() -> Option<u64> {
     }
 }
 
+const MAX_PLAN_ITEMS: usize = 512;
+const MAX_PLAN_README_BYTES: u64 = 512 * 1024;
+
 /// Scans `plan/tasks/*.md` via `ConfinedDir` + `DefaultPlanEngine`.
 pub fn load_confined_plan_items(
     workspace_root: &Path,
 ) -> Result<Vec<PlanItemSummary>, DaemonError> {
-    let tasks_dir = workspace_root.join("plan").join("tasks");
+    let plan_dir = workspace_root.join("plan");
+    let tasks_dir = plan_dir.join("tasks");
+    reject_symlink_path(&plan_dir)?;
+    reject_symlink_path(&tasks_dir)?;
     if !tasks_dir.is_dir() {
         return Ok(Vec::new());
     }
@@ -2969,9 +3024,13 @@ pub fn load_confined_plan_items(
     let mut items = Vec::new();
     let entries = std::fs::read_dir(&tasks_dir).map_err(|e| DaemonError::Io(e.to_string()))?;
     for entry in entries {
+        if items.len() >= MAX_PLAN_ITEMS {
+            break;
+        }
         let entry = entry.map_err(|e| DaemonError::Io(e.to_string()))?;
         let fname = entry.file_name().to_string_lossy().into_owned();
         if let Some(key) = fname.strip_suffix(".md") {
+            reject_symlink_path(&entry.path())?;
             let rel = format!("plan/tasks/{fname}");
             let bytes = fs
                 .read_capped_under(&root, &rel, 64 * 1024)
@@ -3158,12 +3217,16 @@ fn plan_summary_to_list_item(item: &PlanItemSummary) -> PlanListItem {
     PlanListItem {
         key: item.key.clone(),
         kind: plan_kind_str(item.kind).to_owned(),
-        title: item.title.clone(),
+        title: sanitize_worker_line(&item.title, MAX_TITLE_BYTES),
         status: plan_status_str(item.git_status).to_owned(),
         priority: plan_priority_str(item.priority).to_owned(),
         epic: item.epic.clone(),
         depends_on: item.depends_on.clone(),
-        labels: item.labels.clone(),
+        labels: item
+            .labels
+            .iter()
+            .map(|lbl| sanitize_worker_line(lbl, srx_kernel::MAX_LABEL_BYTES))
+            .collect(),
         content_blake3_hex: digest_hex(&item.content_blake3.0),
     }
 }

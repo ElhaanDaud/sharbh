@@ -1916,4 +1916,129 @@ mod unix_tests {
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test]
+    async fn live_uds_plan_mutate_audit_dup_dep_and_symlink_guards() {
+        use srx_proto::{PlanMutationOp, rpc_kind};
+
+        let state_dir = temp_dir("plan-aud-s");
+        let work_dir = temp_dir("plan-aud-w");
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let state_dir_t = state_dir.clone();
+        let work_dir_t = work_dir.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect client: {e}"));
+
+            // Create base task t-base -> writes audit event.
+            let create_base = PlanMutationOp::CreateTask {
+                key: "t-base".to_owned(),
+                title: "Base task".to_owned(),
+                kind: None,
+                status: None,
+                priority: None,
+                epic: None,
+                depends_on: Vec::new(),
+                labels: Vec::new(),
+            };
+            client
+                .call_raw(
+                    rpc_kind::PLAN_MUTATE,
+                    serde_json::to_vec(&create_base).unwrap_or_default(),
+                )
+                .unwrap_or_else(|e| panic!("create t-base failed: {e}"));
+
+            let conn = rusqlite::Connection::open(state_dir_t.join("srx-audit.db"))
+                .unwrap_or_else(|e| panic!("sqlite open: {e}"));
+            let plan_audit_count: i64 = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM audit_events WHERE actor = 'srxd:plan' AND payload_jcs LIKE '%plan_mutate%'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            assert!(
+                plan_audit_count >= 1,
+                "expected plan_mutate audit row, got {plan_audit_count}"
+            );
+
+            // Duplicate depends_on rejected.
+            let dup_dep = PlanMutationOp::CreateTask {
+                key: "t-dup".to_owned(),
+                title: "Dup dep task".to_owned(),
+                kind: None,
+                status: None,
+                priority: None,
+                epic: None,
+                depends_on: vec!["t-base".to_owned(), "t-base".to_owned()],
+                labels: Vec::new(),
+            };
+            assert!(
+                client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&dup_dep).unwrap_or_default(),
+                    )
+                    .is_err(),
+                "expected duplicate depends_on rejection"
+            );
+
+            // Replace plan/ with a symlink -> both PLAN_LIST and PLAN_MUTATE fail closed.
+            let real_plan = work_dir_t.join("real-plan");
+            std::fs::rename(work_dir_t.join("plan"), &real_plan)
+                .unwrap_or_else(|e| panic!("rename plan: {e}"));
+            std::os::unix::fs::symlink(&real_plan, work_dir_t.join("plan"))
+                .unwrap_or_else(|e| panic!("symlink plan: {e}"));
+
+            assert!(client.call_raw(rpc_kind::PLAN_LIST, Vec::new()).is_err());
+            let after_link = PlanMutationOp::CreateTask {
+                key: "t-link".to_owned(),
+                title: "Should fail".to_owned(),
+                kind: None,
+                status: None,
+                priority: None,
+                epic: None,
+                depends_on: Vec::new(),
+                labels: Vec::new(),
+            };
+            assert!(
+                client
+                    .call_raw(
+                        rpc_kind::PLAN_MUTATE,
+                        serde_json::to_vec(&after_link).unwrap_or_default(),
+                    )
+                    .is_err()
+            );
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin
+                .call_raw(CMD_SHUTDOWN, Vec::new())
+                .unwrap_or_else(|e| panic!("shutdown: {e}"));
+        })
+        .await
+        .unwrap_or_else(|e| panic!("blocking join: {e}"));
+
+        let _ = server_task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }
