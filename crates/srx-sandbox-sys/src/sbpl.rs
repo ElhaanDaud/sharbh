@@ -56,7 +56,7 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         "(allow signal (target self))".to_owned(),
         "(allow sysctl-read)".to_owned(),
         "(allow file-read-metadata)".to_owned(),
-        "(allow file-read* (subpath \"/usr\") (subpath \"/bin\") (subpath \"/System\") (subpath \"/Library\") (subpath \"/private/var/db/dyld\") (literal \"/dev/null\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))".to_owned(),
+        "(allow file-read* (literal \"/\") (subpath \"/usr\") (subpath \"/bin\") (subpath \"/System\") (subpath \"/Library\") (subpath \"/private/var/db/dyld\") (literal \"/dev/null\") (literal \"/dev/urandom\") (literal \"/dev/tty\"))".to_owned(),
     ];
 
     for wt in &wt_variants {

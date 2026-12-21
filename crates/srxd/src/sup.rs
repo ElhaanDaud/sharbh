@@ -1,0 +1,1409 @@
+//! Dedicated supervisor actor for local inference workers, pressure polling, and approval guards.
+
+use serde::{Deserialize, Serialize};
+use srx_kernel::{
+    AuditCategory, AuditOutboxEntry, LlmConfig, MemoryPressureSample, OutboxSeq, PressureLevel,
+    ResourceLeaseBroker, SecurityAxes, TaskLeaseStore, WorkerId, WorkerState, classify_pressure,
+    to_jcs,
+};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::rpc_kind::{
+    CMD_PRESSURE_UPDATE, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
+    CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+};
+use srx_proto::{
+    EXT_TAG_REQ_ID, ErrorPayload, FRAME_HEADER_LEN, FrameFlags, LlmEngineMode, MAX_FRAME_BYTES,
+    ProtoVersion, RpcEnvelope, SessionId, SpawnLlamaResp, StandardProfile, StreamChunk,
+    StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
+    encode_ext_tlv, encode_worker_frame,
+};
+use srx_sandbox::{
+    ChildProcessHandle, JailPlan, scrub_child_env, spawn_confined_process, terminate_process_group,
+};
+use srx_store::{AuditStore, KernelStore};
+use srx_sys::{OsClock, SystemClock};
+use std::collections::{BTreeMap, HashMap};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tokio::sync::{Notify, mpsc, oneshot};
+
+/// Deterministic worker identifier for the gated Phase 2 `srx-llm-local` binary.
+pub const WORKER_ID_LLM_LOCAL: WorkerId =
+    WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_LLM_LOCAL_BYTES));
+
+/// Deterministic worker identifier for supervised `llama-server`.
+pub const WORKER_ID_LLAMA_SERVER: WorkerId = WorkerId(uuid::Uuid::from_bytes(
+    srx_proto::WORKER_ID_LLAMA_SERVER_BYTES,
+));
+
+/// Deterministic worker identifier for the `srx-llm serve` router child.
+pub const WORKER_ID_LLM_SERVE: WorkerId =
+    WorkerId(uuid::Uuid::from_bytes(srx_proto::WORKER_ID_LLM_SERVE_BYTES));
+
+/// Default session approval TTL (`900 s`).
+pub const DEFAULT_APPROVAL_TTL_NS: i64 = 900 * 1_000_000_000;
+
+const IDLE_POLL_MS: u64 = 500;
+const ACTIVE_BUILD_POLL_MS: u64 = 50;
+const BUILD_SAFETY_SECS: u64 = 300;
+const ELEVATED_COOLDOWN_SECS: u64 = 5;
+const BUDGET_16G_BYTES: u64 = 16 * 1024 * 1024 * 1024;
+const BUDGET_16G_IDLE_BYTES: u64 = 6_979_321_856;
+const BUDGET_16G_BUILD_BYTES: u64 = 4_831_838_208;
+const BUDGET_OVER_16G_RESERVE_BYTES: u64 = 8_589_934_592;
+const LLAMA_READY_TIMEOUT: Duration = Duration::from_secs(15);
+const DEFAULT_GRACE_MS: u64 = 2000;
+
+/// One framed RPC envelope queued to a connection writer task.
+#[derive(Debug, Clone)]
+pub struct OutboundFrame {
+    pub flags: FrameFlags,
+    pub env: RpcEnvelope,
+}
+
+/// Commands processed by the dedicated supervisor actor.
+pub enum SupCmd {
+    SetLlmServeWriter {
+        tx: mpsc::Sender<OutboundFrame>,
+    },
+    ClearLlmServeWriter,
+    RelayWorkerFrame {
+        flags: FrameFlags,
+        env: RpcEnvelope,
+    },
+    SpawnLlmServe {
+        reply: oneshot::Sender<Result<u32, String>>,
+    },
+    SpawnLlama {
+        model_path: String,
+        reply: oneshot::Sender<Result<SpawnLlamaResp, String>>,
+    },
+    SpawnLlmLocal {
+        model_path: String,
+        reply: oneshot::Sender<Result<(), (String, String)>>,
+    },
+    StopWorker {
+        worker_id: WorkerId,
+        grace_ms: u64,
+        reply: oneshot::Sender<bool>,
+    },
+    BuildState {
+        active: bool,
+        reply: oneshot::Sender<u64>,
+    },
+    VerifyPortBinary {
+        port: u16,
+        reply: oneshot::Sender<Option<String>>,
+    },
+    Shutdown,
+}
+
+/// Shared spawn-tracking triple for coalesced `srx-llm serve` registration.
+pub type LlmServeSpawnState = Arc<(AtomicU32, AtomicBool, Notify)>;
+
+/// Scans escalation payloads for baseline secret prefixes using `LinearSecretMatcher`.
+pub fn check_escalation_payload(payload: &str) -> Result<(), usize> {
+    let matcher = LinearSecretMatcher::new();
+    match matcher.scan(payload.as_bytes()) {
+        ScrubStatus::Clean => Ok(()),
+        ScrubStatus::SecretFound { match_count } => Err(match_count as usize),
+    }
+}
+
+/// In-memory session-scoped file approval grant (cleared on daemon restart).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalSession {
+    pub allowed_file_paths: Vec<String>,
+    pub max_turns: Option<u32>,
+    pub expires_ns: i64,
+}
+
+/// In-memory ledger tracking session-scoped approval grants.
+#[derive(Debug, Default)]
+pub struct ApprovalLedger {
+    sessions: Mutex<BTreeMap<[u8; 16], ApprovalSession>>,
+}
+
+impl ApprovalLedger {
+    /// Creates an empty in-memory approval ledger.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Inserts or replaces an approval session grant.
+    pub fn insert_session(&self, session_id: SessionId, session: ApprovalSession) -> bool {
+        let Ok(mut guard) = self.sessions.lock() else {
+            return false;
+        };
+        guard.insert(session_id.0, session);
+        true
+    }
+
+    /// Validates that all `files` are approved for `session_id` before expiry and consumes one turn.
+    pub fn check_turn_files(&self, session_id: SessionId, files: &[&str], now_ns: i64) -> bool {
+        let Ok(mut guard) = self.sessions.lock() else {
+            return false;
+        };
+        let Some(sess) = guard.get_mut(&session_id.0) else {
+            return false;
+        };
+        if now_ns >= sess.expires_ns {
+            guard.remove(&session_id.0);
+            return false;
+        }
+        if let Some(remaining) = sess.max_turns
+            && remaining == 0
+        {
+            guard.remove(&session_id.0);
+            return false;
+        }
+        let all_allowed = files
+            .iter()
+            .all(|f| sess.allowed_file_paths.iter().any(|allowed| allowed == f));
+        if !all_allowed {
+            return false;
+        }
+        if let Some(remaining) = sess.max_turns.as_mut() {
+            *remaining = remaining.saturating_sub(1);
+        }
+        true
+    }
+}
+
+/// Context passed into [`SupHandle::spawn`].
+pub struct SupInit {
+    pub kernel_db: Arc<Mutex<KernelStore>>,
+    pub audit_db: Arc<Mutex<AuditStore>>,
+    pub state_dir: PathBuf,
+    pub worker_sock: PathBuf,
+    pub axes: SecurityAxes,
+    pub llm_config: Arc<Mutex<LlmConfig>>,
+    pub host_total_bytes: Option<u64>,
+    pub llm_serve_spawn: LlmServeSpawnState,
+    pub last_pressure: Arc<Mutex<Option<PressureLevel>>>,
+}
+
+/// Handle to the dedicated supervisor actor thread (`mpsc` bounded to `64`).
+#[derive(Clone)]
+pub struct SupHandle {
+    pub tx: mpsc::Sender<SupCmd>,
+}
+
+impl SupHandle {
+    /// Starts the dedicated supervisor OS thread without eagerly spawning `srx-llm serve`.
+    pub fn spawn(init: SupInit) -> Result<Self, String> {
+        let (tx, rx) = mpsc::channel::<SupCmd>(64);
+        std::thread::Builder::new()
+            .name("srxd-sup".to_owned())
+            .spawn(move || {
+                let rt = match tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    Ok(rt) => rt,
+                    Err(err) => {
+                        let _ = err;
+                        return;
+                    }
+                };
+                rt.block_on(run_supervisor(init, rx));
+            })
+            .map_err(|e| format!("spawn supervisor thread: {e}"))?;
+        Ok(Self { tx })
+    }
+}
+
+struct RunDirs {
+    scratch: PathBuf,
+    sock: PathBuf,
+    keys: PathBuf,
+    metal_cache: PathBuf,
+}
+
+impl RunDirs {
+    fn from_state_dir(state_dir: &Path) -> Self {
+        let run = state_dir.join("run");
+        Self {
+            scratch: run.join("scratch"),
+            sock: run.join("sock"),
+            keys: run.join("keys"),
+            metal_cache: run.join("metal-cache"),
+        }
+    }
+
+    fn ensure_all(&self) -> Result<(), String> {
+        for dir in [&self.scratch, &self.sock, &self.keys, &self.metal_cache] {
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
+                    .map_err(|e| format!("chmod {}: {e}", dir.display()))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn llama_key_path(&self) -> PathBuf {
+        self.keys.join("llama.key")
+    }
+
+    fn llama_sock_path(&self) -> PathBuf {
+        self.sock.join("llama.sock")
+    }
+}
+
+struct Supervisor {
+    kernel_db: Arc<Mutex<KernelStore>>,
+    audit_db: Arc<Mutex<AuditStore>>,
+    run_dirs: RunDirs,
+    worker_sock: PathBuf,
+    axes: SecurityAxes,
+    llm_config: Arc<Mutex<LlmConfig>>,
+    host_total_bytes: Option<u64>,
+    llm_serve_spawn: LlmServeSpawnState,
+    last_pressure_shared: Arc<Mutex<Option<PressureLevel>>>,
+    llm_serve_tx: Option<mpsc::Sender<OutboundFrame>>,
+    children: HashMap<WorkerId, ChildProcessHandle>,
+    pipe_stdin_tx: Option<std::sync::mpsc::SyncSender<(FrameFlags, RpcEnvelope)>>,
+    active_pipe_reqs: Arc<Mutex<HashMap<u64, u16>>>,
+    build_refcount: u32,
+    poll_interval_ms: u64,
+    build_safety_deadline: Option<Instant>,
+    last_pressure: Option<PressureLevel>,
+    last_elevated_push: Option<Instant>,
+}
+
+/// Computes host usable memory budget in bytes given optional total physical memory.
+pub fn compute_host_budget_bytes(total_bytes: u64, build_active: bool) -> u64 {
+    if total_bytes <= BUDGET_16G_BYTES {
+        if build_active {
+            BUDGET_16G_BUILD_BYTES
+        } else {
+            BUDGET_16G_IDLE_BYTES
+        }
+    } else {
+        total_bytes.saturating_sub(BUDGET_OVER_16G_RESERVE_BYTES)
+    }
+}
+
+async fn run_supervisor(init: SupInit, mut rx: mpsc::Receiver<SupCmd>) {
+    let run_dirs = RunDirs::from_state_dir(&init.state_dir);
+    let mut sup = Supervisor {
+        kernel_db: init.kernel_db,
+        audit_db: init.audit_db,
+        run_dirs,
+        worker_sock: init.worker_sock,
+        axes: init.axes,
+        llm_config: init.llm_config,
+        host_total_bytes: init.host_total_bytes,
+        llm_serve_spawn: init.llm_serve_spawn,
+        last_pressure_shared: init.last_pressure,
+        llm_serve_tx: None,
+        children: HashMap::new(),
+        pipe_stdin_tx: None,
+        active_pipe_reqs: Arc::new(Mutex::new(HashMap::new())),
+        build_refcount: 0,
+        poll_interval_ms: IDLE_POLL_MS,
+        build_safety_deadline: None,
+        last_pressure: None,
+        last_elevated_push: None,
+    };
+
+    let mut next_tick = Instant::now() + Duration::from_millis(sup.poll_interval_ms);
+    loop {
+        let now = Instant::now();
+        let sleep_dur = next_tick.saturating_duration_since(now);
+        tokio::select! {
+            maybe_cmd = rx.recv() => {
+                let Some(cmd) = maybe_cmd else {
+                    sup.shutdown_all().await;
+                    break;
+                };
+                if matches!(cmd, SupCmd::Shutdown) {
+                    sup.shutdown_all().await;
+                    break;
+                }
+                sup.handle_cmd(cmd).await;
+                next_tick = Instant::now() + Duration::from_millis(sup.poll_interval_ms);
+            }
+            _ = tokio::time::sleep(sleep_dur) => {
+                sup.on_poll_tick();
+                next_tick = Instant::now() + Duration::from_millis(sup.poll_interval_ms);
+            }
+        }
+    }
+}
+
+impl Supervisor {
+    async fn handle_cmd(&mut self, cmd: SupCmd) {
+        match cmd {
+            SupCmd::SetLlmServeWriter { tx } => {
+                self.llm_serve_tx = Some(tx);
+            }
+            SupCmd::ClearLlmServeWriter => {
+                self.llm_serve_tx = None;
+            }
+            SupCmd::RelayWorkerFrame { flags, env } => {
+                self.relay_worker_frame(flags, env);
+            }
+            SupCmd::SpawnLlmServe { reply } => {
+                let res = self.spawn_llm_serve();
+                let _ = reply.send(res);
+            }
+            SupCmd::SpawnLlama { model_path, reply } => {
+                let res = self.spawn_llama(&model_path);
+                let _ = reply.send(res);
+            }
+            SupCmd::SpawnLlmLocal { model_path, reply } => {
+                let res = self.spawn_llm_local(&model_path);
+                let _ = reply.send(res);
+            }
+            SupCmd::StopWorker {
+                worker_id,
+                grace_ms,
+                reply,
+            } => {
+                let stopped = self.stop_worker(worker_id, grace_ms).await;
+                let _ = reply.send(stopped);
+            }
+            SupCmd::BuildState { active, reply } => {
+                let interval = self.update_build_state(active);
+                let _ = reply.send(interval);
+            }
+            SupCmd::VerifyPortBinary { port, reply } => {
+                let path = verify_port_binary(port);
+                let _ = reply.send(path);
+            }
+            SupCmd::Shutdown => {
+                self.shutdown_all().await;
+            }
+        }
+    }
+
+    fn update_build_state(&mut self, active: bool) -> u64 {
+        if active {
+            self.build_refcount = self.build_refcount.saturating_add(1);
+            self.poll_interval_ms = ACTIVE_BUILD_POLL_MS;
+            self.build_safety_deadline =
+                Some(Instant::now() + Duration::from_secs(BUILD_SAFETY_SECS));
+        } else {
+            self.build_refcount = self.build_refcount.saturating_sub(1);
+            if self.build_refcount == 0 {
+                self.poll_interval_ms = IDLE_POLL_MS;
+                self.build_safety_deadline = None;
+            }
+        }
+        self.apply_host_budget();
+        self.poll_interval_ms
+    }
+
+    fn apply_host_budget(&self) {
+        let Some(total) = self.host_total_bytes else {
+            return;
+        };
+        let budget = compute_host_budget_bytes(total, self.build_refcount > 0);
+        if let Ok(kernel) = self.kernel_db.lock() {
+            kernel.set_host_budget_bytes(budget);
+        }
+    }
+
+    fn on_poll_tick(&mut self) {
+        // Check 300 s build safety timer.
+        if let Some(deadline) = self.build_safety_deadline
+            && Instant::now() >= deadline
+        {
+            self.build_refcount = 0;
+            self.poll_interval_ms = IDLE_POLL_MS;
+            self.build_safety_deadline = None;
+            self.apply_host_budget();
+        }
+
+        // Reap any exited children and record unexpected crashes.
+        self.reap_exited_children();
+
+        // Sample OS memory pressure and enforce broker revocations / advisories.
+        let Some(sample) = sample_os_memory_pressure() else {
+            return;
+        };
+        let level = classify_pressure(&sample);
+        let now_ns = SystemClock.now_ns();
+        let revoke = match self.kernel_db.lock() {
+            Ok(kernel) => kernel.update_pressure(level, now_ns).unwrap_or_default(),
+            Err(_) => Vec::new(),
+        };
+        let revoke_bytes: Vec<[u8; 16]> = revoke.iter().map(|w| *w.0.as_bytes()).collect();
+
+        let prev = self.last_pressure;
+        self.last_pressure = Some(level);
+        if let Ok(mut shared) = self.last_pressure_shared.lock() {
+            *shared = Some(level);
+        }
+
+        let advisory_reclaim = if level == PressureLevel::Elevated {
+            let transitioned = prev != Some(PressureLevel::Elevated);
+            let cooled_down = self
+                .last_elevated_push
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(ELEVATED_COOLDOWN_SECS));
+            if transitioned && cooled_down {
+                self.last_elevated_push = Some(Instant::now());
+                true
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+
+        let should_push = match level {
+            PressureLevel::Critical => !revoke_bytes.is_empty(),
+            PressureLevel::Elevated => !revoke_bytes.is_empty() || advisory_reclaim,
+            PressureLevel::Nominal => false,
+        };
+        if should_push && let Some(tx) = &self.llm_serve_tx {
+            let body = serde_json::json!({
+                "level": level,
+                "revoke": revoke_bytes,
+                "advisory_reclaim": if level == PressureLevel::Critical { false } else { advisory_reclaim },
+            });
+            if let Ok(body_bytes) = serde_json::to_vec(&body) {
+                let env = RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: CMD_PRESSURE_UPDATE,
+                    body_bytes,
+                    ext_bytes: Vec::new(),
+                };
+                let _ = tx.try_send(OutboundFrame {
+                    flags: FrameFlags::empty(),
+                    env,
+                });
+            }
+        }
+    }
+
+    fn reap_exited_children(&mut self) {
+        let mut exited: Vec<(WorkerId, i32)> = Vec::new();
+        for (&wid, handle) in &mut self.children {
+            if let Ok(Some(code)) = handle.try_wait() {
+                exited.push((wid, code));
+            }
+        }
+        for (wid, code) in exited {
+            self.children.remove(&wid);
+            if wid == WORKER_ID_LLM_SERVE {
+                self.llm_serve_spawn.0.store(0, Ordering::Release);
+            }
+            if wid == WORKER_ID_LLM_LOCAL {
+                self.pipe_stdin_tx = None;
+                self.fail_inflight_pipe_reqs("worker_crashed", "srx-llm-local exited");
+            }
+            if wid == WORKER_ID_LLAMA_SERVER {
+                let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+            }
+            if let Ok(kernel) = self.kernel_db.lock() {
+                let _ = kernel.release_holder_grants(wid);
+                if code != 0
+                    && matches!(wid, WORKER_ID_LLM_LOCAL | WORKER_ID_LLAMA_SERVER)
+                {
+                    let now_ns = SystemClock.now_ns();
+                    let reason = format!("worker exited with code {code}");
+                    let _ = kernel.record_worker_crash(wid, &reason, now_ns);
+                    self.record_crash_audit(wid, &reason, now_ns);
+                }
+            }
+        }
+    }
+
+    fn record_crash_audit(&self, wid: WorkerId, reason: &str, now_ns: i64) {
+        let Ok(audit) = self.audit_db.lock() else {
+            return;
+        };
+        let payload_jcs = to_jcs(&serde_json::json!({
+            "worker_id": wid.0.to_string(),
+            "reason": reason,
+        }))
+        .unwrap_or_else(|_| "{}".to_owned());
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(0),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: "srxd:sup".to_owned(),
+            payload_jcs,
+            created_ns: now_ns,
+        };
+        let _ = audit.append_event_with_ext(&entry, "{}");
+    }
+
+    fn fail_inflight_pipe_reqs(&self, code: &str, message: &str) {
+        let drained: Vec<(u64, u16)> = match self.active_pipe_reqs.lock() {
+            Ok(mut guard) => guard.drain().collect(),
+            Err(_) => Vec::new(),
+        };
+        let Some(tx) = &self.llm_serve_tx else {
+            return;
+        };
+        let err_bytes = serde_json::to_vec(&ErrorPayload {
+            code: code.to_owned(),
+            message: message.to_owned(),
+        })
+        .unwrap_or_default();
+        for (req_id, kind) in drained {
+            let ext_bytes = encode_ext_tlv(&[srx_proto::ExtTlvEntry {
+                tag: EXT_TAG_REQ_ID,
+                flags: 0,
+                value: req_id.to_le_bytes().to_vec(),
+            }])
+            .unwrap_or_default();
+            let env = RpcEnvelope {
+                proto_version: ProtoVersion::CURRENT,
+                kind,
+                body_bytes: err_bytes.clone(),
+                ext_bytes,
+            };
+            let _ = tx.try_send(OutboundFrame {
+                flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+                env,
+            });
+        }
+    }
+
+    fn relay_worker_frame(&mut self, flags: FrameFlags, env: RpcEnvelope) {
+        let kind = env.kind;
+        let req_id = extract_req_id(&env.ext_bytes);
+        if let Some(tx) = &self.pipe_stdin_tx {
+            if let Some(id) = req_id
+                && matches!(
+                    kind,
+                    CMD_WORKER_INFER
+                        | CMD_WORKER_CANCEL
+                        | CMD_WORKER_LEASE_REVOKE
+                        | CMD_WORKER_LOAD
+                )
+                && let Ok(mut guard) = self.active_pipe_reqs.lock()
+            {
+                guard.insert(id, kind);
+            }
+            if tx.try_send((flags, env)).is_ok() {
+                return;
+            }
+        }
+        // No active `srx-llm-local` writer: reply ERROR (`worker_not_running`) preserving `EXT_TAG_REQ_ID`.
+        if let Some(serve_tx) = &self.llm_serve_tx {
+            let body_bytes = serde_json::to_vec(&ErrorPayload {
+                code: "worker_not_running".to_owned(),
+                message: "srx-llm-local worker is not running".to_owned(),
+            })
+            .unwrap_or_default();
+            let ext_bytes = req_id
+                .and_then(|id| {
+                    encode_ext_tlv(&[srx_proto::ExtTlvEntry {
+                        tag: EXT_TAG_REQ_ID,
+                        flags: 0,
+                        value: id.to_le_bytes().to_vec(),
+                    }])
+                    .ok()
+                })
+                .unwrap_or_default();
+            let _ = serve_tx.try_send(OutboundFrame {
+                flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+                env: RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind,
+                    body_bytes,
+                    ext_bytes,
+                },
+            });
+        }
+    }
+
+    fn spawn_llm_serve(&mut self) -> Result<u32, String> {
+        self.llm_serve_spawn.1.store(true, Ordering::Release);
+        let res = self.spawn_llm_serve_inner();
+        match &res {
+            Ok(pid) => {
+                self.llm_serve_spawn.0.store(*pid, Ordering::Release);
+            }
+            Err(_) => {
+                self.llm_serve_spawn.0.store(0, Ordering::Release);
+            }
+        }
+        self.llm_serve_spawn.1.store(false, Ordering::Release);
+        self.llm_serve_spawn.2.notify_waiters();
+        res
+    }
+
+    fn spawn_llm_serve_inner(&mut self) -> Result<u32, String> {
+        let bin = locate_sibling_or_path("srx-llm")
+            .ok_or_else(|| "srx-llm binary not found beside srxd or in PATH".to_owned())?;
+        self.run_dirs.ensure_all()?;
+
+        let cfg = self
+            .llm_config
+            .lock()
+            .map_err(|_| "llm_config lock poisoned".to_owned())?
+            .clone();
+        let engine_flag = match cfg.engine {
+            LlmEngineMode::Interop => "interop",
+            LlmEngineMode::LocalInfer => "local-infer",
+        };
+        let profile_flag = match cfg.standard_profile {
+            StandardProfile::LocalOnly => "local-only",
+            StandardProfile::Hybrid => "hybrid",
+        };
+        let egress_flag = match self.axes.egress {
+            srx_proto::EgressTier::AirgapLocal => "airgap-local",
+            srx_proto::EgressTier::LanVpnMesh => "lan-vpn-mesh",
+            srx_proto::EgressTier::InternetRelay => "internet-relay",
+        };
+
+        let clean_env = collect_env_keys(&[
+            "PATH",
+            "HOME",
+            "TMPDIR",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_STATE_HOME",
+            "LOCALAPPDATA",
+            "LANG",
+        ]);
+        let command = vec![
+            bin.to_string_lossy().into_owned(),
+            "serve".to_owned(),
+            "--worker-sock".to_owned(),
+            self.worker_sock.to_string_lossy().into_owned(),
+            "--weight-cache-quota-gib".to_owned(),
+            cfg.weight_cache_quota_gib.to_string(),
+            "--engine".to_owned(),
+            engine_flag.to_owned(),
+            "--standard-profile".to_owned(),
+            profile_flag.to_owned(),
+            "--egress-tier".to_owned(),
+            egress_flag.to_owned(),
+        ];
+
+        let plan = JailPlan {
+            worktree_root: self.run_dirs.scratch.to_string_lossy().into_owned(),
+            read_only_mounts: Vec::new(),
+            command,
+            clean_env: scrub_child_env(&clean_env),
+            deny_network: false,
+            allow_loopback_port: None,
+            allow_loopback_bind: false,
+            allow_unix_socket_dir: None,
+            allow_metal: false,
+            metal_cache_dir: None,
+            restrict_socket_umask: false,
+            stdio_piped: false,
+            use_seatbelt_if_available: false,
+        };
+        let handle = spawn_confined_process(&plan)
+            .map_err(|e| format!("spawn srx-llm serve failed: {e}"))?;
+        let pid = handle.pid;
+        self.children.insert(WORKER_ID_LLM_SERVE, handle);
+        Ok(pid)
+    }
+
+    fn spawn_llm_local(&mut self, model_path: &str) -> Result<(), (String, String)> {
+        let now_ns = SystemClock.now_ns();
+        if let Ok(kernel) = self.kernel_db.lock()
+            && let Ok(Some(health)) = kernel.get_worker_health(WORKER_ID_LLM_LOCAL)
+        {
+            match health.state {
+                WorkerState::Quarantined | WorkerState::Evicted => {
+                    let msg = health
+                        .quarantine_reason
+                        .unwrap_or_else(|| "srx-llm-local is quarantined".to_owned());
+                    return Err(("worker_quarantined".to_owned(), msg));
+                }
+                WorkerState::Backoff if now_ns < health.next_eligible_ns => {
+                    return Err((
+                        "worker_backoff".to_owned(),
+                        format!(
+                            "srx-llm-local in backoff until {} ns",
+                            health.next_eligible_ns
+                        ),
+                    ));
+                }
+                _ => {}
+            }
+        }
+
+        let bin = locate_sibling_or_path("srx-llm-local").ok_or_else(|| {
+            (
+                "worker_not_found".to_owned(),
+                "srx-llm-local binary not found beside srxd or in PATH".to_owned(),
+            )
+        })?;
+        self.run_dirs
+            .ensure_all()
+            .map_err(|e| ("spawn_failed".to_owned(), e))?;
+        let model_dir = Path::new(model_path)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .ok_or_else(|| ("bad_request".to_owned(), "invalid model_path".to_owned()))?;
+        let worker_dir = bin
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_default();
+
+        let mut clean_env = collect_env_keys(&["PATH", "LANG"]);
+        let scratch = self.run_dirs.scratch.to_string_lossy().into_owned();
+        clean_env.insert("TMPDIR".to_owned(), scratch.clone());
+        clean_env.insert("HOME".to_owned(), scratch.clone());
+
+        let mut read_only_mounts = vec![model_dir];
+        if !worker_dir.is_empty() {
+            read_only_mounts.push(worker_dir);
+        }
+
+        let plan = build_worker_jail_plan(
+            &self.run_dirs,
+            read_only_mounts,
+            vec![
+                bin.to_string_lossy().into_owned(),
+                "--model".to_owned(),
+                model_path.to_owned(),
+            ],
+            clean_env,
+            None,
+            false,
+            false,
+        )
+        .map_err(|e| ("spawn_failed".to_owned(), e))?;
+
+        let mut handle =
+            spawn_confined_process(&plan).map_err(|e| ("spawn_failed".to_owned(), e.to_string()))?;
+
+        let stdin = handle.take_stdin();
+        let stdout = handle.take_stdout();
+        let stderr = handle.take_stderr();
+        self.children.insert(WORKER_ID_LLM_LOCAL, handle);
+
+        if let Some(mut err_pipe) = stderr {
+            std::thread::spawn(move || {
+                let mut sink = [0u8; 4096];
+                while let Ok(n) = err_pipe.read(&mut sink) {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            });
+        }
+
+        if let Some(mut in_pipe) = stdin {
+            let (in_tx, in_rx) = std::sync::mpsc::sync_channel::<(FrameFlags, RpcEnvelope)>(64);
+            self.pipe_stdin_tx = Some(in_tx);
+            std::thread::spawn(move || {
+                let mut send_seq = 0u64;
+                while let Ok((flags, env)) = in_rx.recv() {
+                    let Ok(frame) = encode_worker_frame(flags, send_seq, &env) else {
+                        continue;
+                    };
+                    if in_pipe.write_all(&frame).is_err() || in_pipe.flush().is_err() {
+                        break;
+                    }
+                    send_seq = send_seq.saturating_add(1);
+                }
+            });
+        }
+
+        if let Some(mut out_pipe) = stdout {
+            let serve_tx = self.llm_serve_tx.clone();
+            let active_reqs = Arc::clone(&self.active_pipe_reqs);
+            let kernel_db = Arc::clone(&self.kernel_db);
+            let audit_db = Arc::clone(&self.audit_db);
+            std::thread::spawn(move || {
+                let mut seq_tracker = StreamSeqTracker::new();
+                let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+                loop {
+                    if out_pipe.read_exact(&mut hdr_buf).is_err() {
+                        break;
+                    }
+                    let Ok(hdr) = decode_worker_frame_header(&hdr_buf) else {
+                        break;
+                    };
+                    let total_len = match FRAME_HEADER_LEN.checked_add(hdr.payload_len as usize) {
+                        Some(n) if n <= MAX_FRAME_BYTES => n,
+                        _ => break,
+                    };
+                    let mut frame = vec![0u8; total_len];
+                    frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+                    if out_pipe.read_exact(&mut frame[FRAME_HEADER_LEN..]).is_err() {
+                        break;
+                    }
+                    let Ok((fhdr, env)) = decode_worker_frame(&frame, &mut seq_tracker) else {
+                        break;
+                    };
+                    if env.kind != CMD_WORKER_HEADROOM
+                        && let Some(id) = extract_req_id(&env.ext_bytes)
+                    {
+                        let done = if fhdr.flags.contains(FrameFlags::ERROR) {
+                            true
+                        } else if env.kind == CMD_WORKER_INFER {
+                            serde_json::from_slice::<StreamChunk>(&env.body_bytes)
+                                .map(|c| c.done)
+                                .unwrap_or(false)
+                        } else {
+                            true
+                        };
+                        if done && let Ok(mut guard) = active_reqs.lock() {
+                            guard.remove(&id);
+                        }
+                    }
+                    if let Some(tx) = &serve_tx {
+                        let _ = tx.blocking_send(OutboundFrame {
+                            flags: fhdr.flags,
+                            env,
+                        });
+                    }
+                }
+                // Pipe EOF / worker exit: fail remaining in-flight requests and release grants.
+                let drained: Vec<(u64, u16)> = match active_reqs.lock() {
+                    Ok(mut guard) => guard.drain().collect(),
+                    Err(_) => Vec::new(),
+                };
+                if !drained.is_empty()
+                    && let Some(tx) = &serve_tx
+                {
+                    let err_bytes = serde_json::to_vec(&ErrorPayload {
+                        code: "worker_crashed".to_owned(),
+                        message: "srx-llm-local stdout closed unexpectedly".to_owned(),
+                    })
+                    .unwrap_or_default();
+                    for (req_id, kind) in drained {
+                        let ext_bytes = encode_ext_tlv(&[srx_proto::ExtTlvEntry {
+                            tag: EXT_TAG_REQ_ID,
+                            flags: 0,
+                            value: req_id.to_le_bytes().to_vec(),
+                        }])
+                        .unwrap_or_default();
+                        let _ = tx.blocking_send(OutboundFrame {
+                            flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+                            env: RpcEnvelope {
+                                proto_version: ProtoVersion::CURRENT,
+                                kind,
+                                body_bytes: err_bytes.clone(),
+                                ext_bytes,
+                            },
+                        });
+                    }
+                }
+                let now_ns = SystemClock.now_ns();
+                if let Ok(kernel) = kernel_db.lock() {
+                    let _ = kernel.release_holder_grants(WORKER_ID_LLM_LOCAL);
+                    let _ = kernel.record_worker_crash(
+                        WORKER_ID_LLM_LOCAL,
+                        "srx-llm-local pipe EOF",
+                        now_ns,
+                    );
+                }
+                if let Ok(audit) = audit_db.lock() {
+                    let payload_jcs = to_jcs(&serde_json::json!({
+                        "worker_id": WORKER_ID_LLM_LOCAL.0.to_string(),
+                        "reason": "srx-llm-local pipe EOF",
+                    }))
+                    .unwrap_or_else(|_| "{}".to_owned());
+                    let entry = AuditOutboxEntry {
+                        outbox_seq: OutboxSeq(0),
+                        event_id: uuid::Uuid::now_v7(),
+                        category: AuditCategory::WorkerHealth,
+                        actor: "srxd:sup".to_owned(),
+                        payload_jcs,
+                        created_ns: now_ns,
+                    };
+                    let _ = audit.append_event_with_ext(&entry, "{}");
+                }
+            });
+        }
+
+        Ok(())
+    }
+
+    fn spawn_llama(&mut self, model_path: &str) -> Result<SpawnLlamaResp, String> {
+        validate_gguf_file(model_path)?;
+        self.run_dirs.ensure_all()?;
+
+        let configured_path = self
+            .llm_config
+            .lock()
+            .ok()
+            .and_then(|c| c.llama_server_path.clone());
+        let llama_bin = match configured_path {
+            Some(ref p) if !p.is_empty() => PathBuf::from(p),
+            _ => find_in_path("llama-server")
+                .ok_or_else(|| "llama-server binary not found".to_owned())?,
+        };
+        if !llama_bin.is_file() {
+            return Err(format!("llama-server not found at {}", llama_bin.display()));
+        }
+
+        let help_text = probe_llama_help(&llama_bin);
+        let uds_mode = if help_text.contains("--socket") {
+            Some(LlamaUdsFlag::Socket)
+        } else if help_text.contains("--host")
+            && (help_text.to_ascii_lowercase().contains("unix socket")
+                || help_text.contains(".sock"))
+        {
+            Some(LlamaUdsFlag::Host)
+        } else {
+            None
+        };
+
+        let mut args = vec![
+            llama_bin.to_string_lossy().into_owned(),
+            "--model".to_owned(),
+            model_path.to_owned(),
+        ];
+
+        let mut uds_path_out: Option<String> = None;
+        let mut api_key_out: Option<String> = None;
+        let mut allow_unix_socket_dir: Option<String> = None;
+        let mut allow_loopback_bind = false;
+        let mut restrict_socket_umask = false;
+
+        let model_dir = Path::new(model_path)
+            .parent()
+            .map(|p| p.to_string_lossy().into_owned())
+            .ok_or_else(|| "invalid model_path".to_owned())?;
+        let mut read_only_mounts = vec![model_dir];
+        if let Some(bin_dir) = llama_bin.parent() {
+            read_only_mounts.push(bin_dir.to_string_lossy().into_owned());
+        }
+
+        if let Some(flag_kind) = uds_mode {
+            let sock_path = self.run_dirs.llama_sock_path();
+            if let Err(err) = std::fs::remove_file(&sock_path)
+                && err.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(format!("remove stale llama socket: {err}"));
+            }
+            let sock_str = sock_path.to_string_lossy().into_owned();
+            match flag_kind {
+                LlamaUdsFlag::Socket => {
+                    args.push("--socket".to_owned());
+                    args.push(sock_str.clone());
+                }
+                LlamaUdsFlag::Host => {
+                    args.push("--host".to_owned());
+                    args.push(sock_str.clone());
+                }
+            }
+            uds_path_out = Some(sock_str);
+            allow_unix_socket_dir = Some(self.run_dirs.sock.to_string_lossy().into_owned());
+            restrict_socket_umask = true;
+        } else {
+            let key_path = self.run_dirs.llama_key_path();
+            let _ = std::fs::remove_file(&key_path);
+            let api_key = generate_hex_key_16()?;
+            write_mode_0600(&key_path, api_key.as_bytes())?;
+            args.push("--host".to_owned());
+            args.push("127.0.0.1".to_owned());
+            args.push("--port".to_owned());
+            args.push("0".to_owned());
+            args.push("--api-key-file".to_owned());
+            args.push(key_path.to_string_lossy().into_owned());
+            read_only_mounts.push(self.run_dirs.keys.to_string_lossy().into_owned());
+            api_key_out = Some(api_key);
+            allow_loopback_bind = true;
+        }
+
+        if help_text.contains("--lookup") {
+            args.push("--lookup".to_owned());
+        }
+        if help_text.contains("--slots") {
+            args.push("--slots".to_owned());
+        }
+        if help_text.contains("--cache-type-k") {
+            args.push("--cache-type-k".to_owned());
+            args.push("q4_0".to_owned());
+        }
+
+        let mut clean_env = collect_env_keys(&["PATH", "LANG"]);
+        let scratch = self.run_dirs.scratch.to_string_lossy().into_owned();
+        clean_env.insert("TMPDIR".to_owned(), scratch.clone());
+        clean_env.insert("HOME".to_owned(), scratch);
+
+        let plan = build_worker_jail_plan(
+            &self.run_dirs,
+            read_only_mounts,
+            args,
+            clean_env,
+            allow_unix_socket_dir,
+            allow_loopback_bind,
+            restrict_socket_umask,
+        )?;
+
+        let mut handle =
+            spawn_confined_process(&plan).map_err(|e| format!("spawn llama-server failed: {e}"))?;
+        drop(handle.take_stdin());
+        if let Some(mut out_pipe) = handle.take_stdout() {
+            std::thread::spawn(move || {
+                let mut sink = [0u8; 4096];
+                while let Ok(n) = out_pipe.read(&mut sink) {
+                    if n == 0 {
+                        break;
+                    }
+                }
+            });
+        }
+
+        let (url_tx, url_rx) = std::sync::mpsc::channel::<String>();
+        if let Some(err_pipe) = handle.take_stderr() {
+            std::thread::spawn(move || {
+                let reader = BufReader::new(err_pipe);
+                for line in reader.lines().map_while(Result::ok) {
+                    if let Some(url) = parse_listening_url(&line) {
+                        let _ = url_tx.send(url);
+                    }
+                }
+            });
+        }
+
+        let deadline = Instant::now() + LLAMA_READY_TIMEOUT;
+        if let Some(ref sock_str) = uds_path_out {
+            let sock_path = Path::new(sock_str);
+            loop {
+                if sock_path.exists() {
+                    break;
+                }
+                if let Ok(Some(code)) = handle.try_wait() {
+                    return Err(format!("llama-server exited early with code {code}"));
+                }
+                if Instant::now() >= deadline {
+                    let _ = terminate_process_group(&mut handle, Duration::from_millis(500));
+                    return Err("llama-server UDS socket readiness timeout".to_owned());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            self.children.insert(WORKER_ID_LLAMA_SERVER, handle);
+            Ok(SpawnLlamaResp {
+                endpoint_url: None,
+                uds_path: uds_path_out,
+                api_key: None,
+            })
+        } else {
+            let endpoint_url;
+            loop {
+                if let Ok(url) = url_rx.try_recv() {
+                    endpoint_url = Some(url);
+                    break;
+                }
+                if let Ok(Some(code)) = handle.try_wait() {
+                    let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                    return Err(format!("llama-server exited early with code {code}"));
+                }
+                if Instant::now() >= deadline {
+                    let _ = terminate_process_group(&mut handle, Duration::from_millis(500));
+                    let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+                    return Err("llama-server HTTP readiness timeout".to_owned());
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            self.children.insert(WORKER_ID_LLAMA_SERVER, handle);
+            Ok(SpawnLlamaResp {
+                endpoint_url,
+                uds_path: None,
+                api_key: api_key_out,
+            })
+        }
+    }
+
+    async fn stop_worker(&mut self, worker_id: WorkerId, grace_ms: u64) -> bool {
+        if worker_id == WORKER_ID_LLM_LOCAL {
+            self.pipe_stdin_tx = None;
+        }
+        let Some(mut handle) = self.children.remove(&worker_id) else {
+            if worker_id == WORKER_ID_LLAMA_SERVER {
+                let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+            }
+            return false;
+        };
+        if worker_id == WORKER_ID_LLM_SERVE {
+            self.llm_serve_spawn.0.store(0, Ordering::Release);
+        }
+        let grace = Duration::from_millis(grace_ms.min(4_750));
+        let (done_tx, done_rx) = oneshot::channel::<bool>();
+        std::thread::spawn(move || {
+            let ok = terminate_process_group(&mut handle, grace).is_ok();
+            let _ = done_tx.send(ok);
+        });
+        let stopped = done_rx.await.unwrap_or(false);
+        if let Ok(kernel) = self.kernel_db.lock() {
+            let _ = kernel.release_holder_grants(worker_id);
+        }
+        if worker_id == WORKER_ID_LLAMA_SERVER {
+            let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+        }
+        stopped
+    }
+
+    async fn shutdown_all(&mut self) {
+        let ids: Vec<WorkerId> = self.children.keys().copied().collect();
+        for wid in ids {
+            let _ = self.stop_worker(wid, DEFAULT_GRACE_MS).await;
+        }
+        let _ = std::fs::remove_file(self.run_dirs.llama_key_path());
+        self.pipe_stdin_tx = None;
+        self.llm_serve_tx = None;
+    }
+}
+
+enum LlamaUdsFlag {
+    Socket,
+    Host,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_worker_jail_plan(
+    run_dirs: &RunDirs,
+    read_only_mounts: Vec<String>,
+    worker_cmd: Vec<String>,
+    clean_env: BTreeMap<String, String>,
+    allow_unix_socket_dir: Option<String>,
+    allow_loopback_bind: bool,
+    restrict_socket_umask: bool,
+) -> Result<JailPlan, String> {
+    let scrubbed = scrub_child_env(&clean_env);
+    #[cfg(target_os = "linux")]
+    {
+        let jail_bin = locate_sibling_or_path("srx-jail")
+            .ok_or_else(|| "srx-jail binary not found beside srxd or in PATH".to_owned())?;
+        let mut command = vec![
+            jail_bin.to_string_lossy().into_owned(),
+            "--worktree".to_owned(),
+            run_dirs.scratch.to_string_lossy().into_owned(),
+            "--strict-airgap".to_owned(),
+        ];
+        for ro in &read_only_mounts {
+            command.push("--read-only-mount".to_owned());
+            command.push(ro.clone());
+        }
+        if let Some(dir) = &allow_unix_socket_dir {
+            command.push("--allow-unix-socket-dir".to_owned());
+            command.push(dir.clone());
+        }
+        if allow_loopback_bind {
+            command.push("--allow-loopback-bind".to_owned());
+        }
+        if restrict_socket_umask {
+            command.push("--restrict-socket-umask".to_owned());
+        }
+        command.push("--".to_owned());
+        command.extend(worker_cmd);
+        Ok(JailPlan {
+            worktree_root: run_dirs.scratch.to_string_lossy().into_owned(),
+            read_only_mounts,
+            command,
+            clean_env: scrubbed,
+            deny_network: true,
+            allow_loopback_port: None,
+            allow_loopback_bind,
+            allow_unix_socket_dir,
+            allow_metal: false,
+            metal_cache_dir: None,
+            restrict_socket_umask,
+            stdio_piped: true,
+            use_seatbelt_if_available: false,
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(JailPlan {
+            worktree_root: run_dirs.scratch.to_string_lossy().into_owned(),
+            read_only_mounts,
+            command: worker_cmd,
+            clean_env: scrubbed,
+            deny_network: true,
+            allow_loopback_port: None,
+            allow_loopback_bind,
+            allow_unix_socket_dir,
+            allow_metal: cfg!(target_os = "macos"),
+            metal_cache_dir: if cfg!(target_os = "macos") {
+                Some(run_dirs.metal_cache.to_string_lossy().into_owned())
+            } else {
+                None
+            },
+            restrict_socket_umask,
+            stdio_piped: true,
+            use_seatbelt_if_available: cfg!(target_os = "macos"),
+        })
+    }
+}
+
+fn validate_gguf_file(model_path: &str) -> Result<(), String> {
+    if !model_path.to_ascii_lowercase().ends_with(".gguf") {
+        return Err("model_path must end with .gguf".to_owned());
+    }
+    let mut file =
+        std::fs::File::open(model_path).map_err(|e| format!("open model {model_path}: {e}"))?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic)
+        .map_err(|e| format!("read GGUF magic: {e}"))?;
+    if &magic != b"GGUF" {
+        return Err("model file missing 4-byte GGUF magic".to_owned());
+    }
+    Ok(())
+}
+
+fn probe_llama_help(bin: &Path) -> String {
+    match std::process::Command::new(bin).arg("--help").output() {
+        Ok(out) => {
+            let mut s = String::from_utf8_lossy(&out.stdout).into_owned();
+            s.push('\n');
+            s.push_str(&String::from_utf8_lossy(&out.stderr));
+            s
+        }
+        Err(_) => String::new(),
+    }
+}
+
+fn parse_listening_url(line: &str) -> Option<String> {
+    let marker = "listening on http://127.0.0.1:";
+    let idx = line.find(marker)?;
+    let rest = &line[idx + marker.len()..];
+    let port_str: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    let port: u16 = port_str.parse().ok()?;
+    if port == 0 {
+        return None;
+    }
+    Some(format!("http://127.0.0.1:{port}"))
+}
+
+fn generate_hex_key_16() -> Result<String, String> {
+    #[cfg(unix)]
+    {
+        let mut f = std::fs::File::open("/dev/urandom")
+            .map_err(|e| format!("open /dev/urandom: {e}"))?;
+        let mut bytes = [0u8; 16];
+        f.read_exact(&mut bytes)
+            .map_err(|e| format!("read /dev/urandom: {e}"))?;
+        let mut hex = String::with_capacity(32);
+        for b in bytes {
+            hex.push_str(&format!("{b:02x}"));
+        }
+        Ok(hex)
+    }
+    #[cfg(not(unix))]
+    {
+        Err("CSPRNG unavailable on this OS".to_owned())
+    }
+}
+
+fn write_mode_0600(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .mode(0o600)
+            .open(path)
+            .map_err(|e| format!("create {}: {e}", path.display()))?;
+        file.write_all(bytes)
+            .map_err(|e| format!("write {}: {e}", path.display()))?;
+        file.sync_all()
+            .map_err(|e| format!("sync {}: {e}", path.display()))?;
+        Ok(())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (path, bytes);
+        Err("mode 0600 file creation unsupported on this OS".to_owned())
+    }
+}
+
+fn collect_env_keys(keys: &[&str]) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    for &k in keys {
+        if let Some(v) = std::env::var_os(k)
+            && !v.is_empty()
+        {
+            map.insert(k.to_owned(), v.to_string_lossy().into_owned());
+        }
+    }
+    map
+}
+
+fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    find_in_path(name)
+}
+
+fn find_in_path(name: &str) -> Option<PathBuf> {
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+fn extract_req_id(ext_bytes: &[u8]) -> Option<u64> {
+    let entries = decode_ext_tlv(ext_bytes, &[EXT_TAG_REQ_ID]).ok()?;
+    let entry = entries.into_iter().find(|e| e.tag == EXT_TAG_REQ_ID)?;
+    let arr: [u8; 8] = entry.value.as_slice().try_into().ok()?;
+    Some(u64::from_le_bytes(arr))
+}
+
+/// Samples OS memory pressure (`None` on unsupported platforms).
+pub fn sample_os_memory_pressure() -> Option<MemoryPressureSample> {
+    #[cfg(target_os = "linux")]
+    {
+        use srx_sys::MemoryPressureProbe;
+        let s = srx_sys::SystemMemoryProbe.sample().ok()?;
+        Some(MemoryPressureSample {
+            available_bytes: s.available_bytes,
+            total_bytes: s.total_bytes,
+            psi_some_avg10_bps: s.psi_some_avg10_bps,
+            cgroup_current_bytes: s.cgroup_current_bytes,
+        })
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let total = srx_sandbox::total_memory_bytes().ok()?;
+        let available = srx_sandbox::available_memory_bytes().ok()?;
+        Some(MemoryPressureSample {
+            available_bytes: available,
+            total_bytes: total,
+            psi_some_avg10_bps: 0,
+            cgroup_current_bytes: None,
+        })
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+/// Verifies the executable path listening on loopback TCP `port`.
+pub fn verify_port_binary(port: u16) -> Option<String> {
+    #[cfg(target_os = "linux")]
+    {
+        let pid = srx_sys::listener_pid_for_port(port)?;
+        srx_sys::exe_path_for_pid(pid)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let pid = srx_sandbox::listener_pid_for_port(port)?;
+        srx_sandbox::proc_pidpath(pid)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        let _ = port;
+        None
+    }
+}

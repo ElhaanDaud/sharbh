@@ -1,31 +1,41 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-//! Resident `srxd` control-plane daemon (`< 50 MB` idle RSS, `< 150 ms` cold start).
+//! Resident `srxd` control-plane daemon (`< 50 MiB` idle RSS, `< 150 ms` cold start).
 
 pub mod orchestration;
 pub mod pty_mgr;
 pub mod server;
+pub mod sup;
 
 use orchestration::OrchestrationStore;
 use pty_mgr::LivePtyManager;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{
     AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ConfigResolver,
-    DefaultConfigResolver, DefaultPlanEngine, MAX_TITLE_BYTES, OutboxRelay, OutboxSeq, PlanEngine,
-    SecurityAxes, build_plan_edges, is_valid_plan_key, sync_readme_guarded_blocks, to_jcs,
+    DefaultConfigResolver, DefaultPlanEngine, LlmConfig, MAX_TITLE_BYTES, MemoryPressureSample,
+    OutboxRelay, OutboxSeq, PlanEngine, PressureLevel, ResourceGrant, ResourceLeaseBroker,
+    ResourcePriority, ResourceRequest, SecurityAxes, TaskId, WorkerId, build_plan_edges,
+    canonicalize_json_str, classify_pressure, is_valid_plan_key, set_llm_engine_in_toml,
+    sync_readme_guarded_blocks, to_jcs, toml_to_jcs,
 };
 use srx_policy::{CedarPolicyEngine, PolicyDecision, PolicyEngine, PolicyRequest, PolicyVerdict};
+use srx_proto::rpc_kind::{
+    CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LEASE_STATUS, CMD_LLM_POOL_SYNC,
+    CMD_PRESSURE_UPDATE,
+};
 use srx_proto::{
-    ApprovalDecideReq, AutonomyMode, ClientHello, EgressTier, GateCreateReq, GateListReq,
-    GateResolveReq, HandshakeAuth, MailboxCheckReq, MailboxSendReq, MapRpcNode, MapRpcRequest,
-    MapRpcResponse, PairCreateReq, PairRevokeReq, PlanItemId, PlanItemSummary, PlanKind, PlanOp,
-    PlanPriority, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch,
-    PlanProposalConflict, PlanProposalEntry, PlanProposeRequest, PlanProposeResponse, ProtoVersion,
-    Ready, RpcEnvelope, RunCreateReq, SandboxTier, ServerHello, SessionId, SessionKillReq,
-    SessionReadReq, SessionResizeReq, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq,
-    TaskListReq, TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeRemoveReq, WorktreeStatusReq, rpc_kind,
+    ApprovalDecideReq, AutonomyMode, ClientHello, ComputeReceiptDto, EXT_TAG_TRACE_CTX, EgressTier,
+    GateCreateReq, GateListReq, GateResolveReq, HandshakeAuth, LlmEngineMode, MailboxCheckReq,
+    MailboxSendReq, MapRpcNode, MapRpcRequest, MapRpcResponse, PairCreateReq, PairRevokeReq,
+    PlanItemId, PlanItemSummary, PlanKind, PlanOp, PlanPriority, PlanProposalApplyRequest,
+    PlanProposalApplyResponse, PlanProposalBatch, PlanProposalConflict, PlanProposalEntry,
+    PlanProposeRequest, PlanProposeResponse, ProtoVersion, Ready, ResetQuarantineRequest,
+    ResourceGrantDto, ResourceRequestDto, RouteDecisionDto, RpcEnvelope, RunCreateReq, SandboxTier,
+    ServerHello, SessionId, SessionKillReq, SessionReadReq, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq, TaskUpdateReq, WorkerDoneReq,
+    WorkerHealthDto, WorkerStartReq, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeRemoveReq,
+    WorktreeStatusReq, decode_ext_tlv, rpc_kind,
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_CONFIG_SHOW, CMD_DOCTOR, CMD_GATE_CREATE,
@@ -37,12 +47,12 @@ pub use srx_proto::{
     CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
-use srx_store::{AuditStore, KernelStore, SqliteOutboxRelay};
+use srx_store::{AuditStore, ComputeReceiptRow, KernelStore, SqliteOutboxRelay};
 use srx_sys::{AdvisoryFileLock, ConfinedDir, FileLock, NativeFs, OsClock, OsFs, SystemClock};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use thiserror::Error;
 
@@ -116,17 +126,29 @@ pub struct DaemonRuntime {
     pub config: DaemonConfig,
     pub axes: SecurityAxes,
     pub client_sock: PathBuf,
+    pub worker_sock: PathBuf,
     pub admin_sock: PathBuf,
     pub orch: OrchestrationStore,
     pub pty_mgr: LivePtyManager,
     started_at: Instant,
     next_audit_seq: AtomicU64,
     _lock: AdvisoryFileLock,
-    kernel_db: Mutex<KernelStore>,
-    audit_db: Mutex<AuditStore>,
+    kernel_db: Arc<Mutex<KernelStore>>,
+    audit_db: Arc<Mutex<AuditStore>>,
     policy: CedarPolicyEngine,
     _sandbox: LocalSandboxProvider,
     hook_states: Mutex<BTreeMap<[u8; 16], HookStatusUpdate>>,
+    host_total_bytes: Option<u64>,
+    llm_config: Arc<Mutex<LlmConfig>>,
+    last_pressure: Arc<Mutex<Option<PressureLevel>>>,
+    llm_serve_spawn: sup::LlmServeSpawnState,
+    sup: sup::SupHandle,
+}
+
+impl Drop for DaemonRuntime {
+    fn drop(&mut self) {
+        let _ = self.sup.tx.try_send(sup::SupCmd::Shutdown);
+    }
 }
 
 impl DaemonRuntime {
@@ -170,34 +192,81 @@ impl DaemonRuntime {
             .head_hash()
             .map_err(|e| DaemonError::Store(e.to_string()))?;
 
+        // Fail closed when total physical memory cannot be probed (leave host_budget_bytes = 0).
+        let host_total_bytes = probe_host_total_bytes();
+        if let Some(total) = host_total_bytes {
+            kernel_db.set_host_budget_bytes(sup::compute_host_budget_bytes(total, false));
+        }
+
+        // Phase 1 loads only user-global config; .srx/config.toml waits for repo-trust verification.
+        let user_global_jcs = load_user_global_llm_jcs()?;
+        let (axis_cli_jcs, llm_cli_jcs) = split_cli_overrides_jcs(config.cli_overrides_jcs.as_deref());
         let resolver = DefaultConfigResolver;
         let axes = resolver
-            .resolve(None, config.cli_overrides_jcs.as_deref(), None, None, false)
+            .resolve(None, axis_cli_jcs.as_deref(), None, None, false)
+            .map_err(|e| DaemonError::Config(e.to_string()))?;
+        let llm_cfg = resolver
+            .resolve_llm(
+                None,
+                llm_cli_jcs.as_deref(),
+                None,
+                user_global_jcs.as_deref(),
+                false,
+            )
             .map_err(|e| DaemonError::Config(e.to_string()))?;
 
         let policy =
             CedarPolicyEngine::new([0u8; 32]).map_err(|e| DaemonError::Policy(e.to_string()))?;
 
         let client_sock = config.state_dir.join("client.sock");
+        let worker_sock = config.state_dir.join("worker.sock");
         let admin_sock = config.state_dir.join("admin.sock");
         let orch = OrchestrationStore::open(&config.state_dir, config.workspace_root.clone())?;
         let pty_mgr = LivePtyManager::new();
+
+        let kernel_arc = Arc::new(Mutex::new(kernel_db));
+        let audit_arc = Arc::new(Mutex::new(audit_db));
+        let llm_config_arc = Arc::new(Mutex::new(llm_cfg));
+        let last_pressure_arc = Arc::new(Mutex::new(None));
+        let llm_serve_spawn: sup::LlmServeSpawnState = Arc::new((
+            AtomicU32::new(0),
+            AtomicBool::new(false),
+            tokio::sync::Notify::new(),
+        ));
+        let sup = sup::SupHandle::spawn(sup::SupInit {
+            kernel_db: Arc::clone(&kernel_arc),
+            audit_db: Arc::clone(&audit_arc),
+            state_dir: config.state_dir.clone(),
+            worker_sock: worker_sock.clone(),
+            axes,
+            llm_config: Arc::clone(&llm_config_arc),
+            host_total_bytes,
+            llm_serve_spawn: Arc::clone(&llm_serve_spawn),
+            last_pressure: Arc::clone(&last_pressure_arc),
+        })
+        .map_err(DaemonError::Io)?;
 
         Ok(Self {
             config,
             axes,
             client_sock,
+            worker_sock,
             admin_sock,
             orch,
             pty_mgr,
             started_at: Instant::now(),
             next_audit_seq: AtomicU64::new(head_seq.saturating_add(1)),
             _lock: lock,
-            kernel_db: Mutex::new(kernel_db),
-            audit_db: Mutex::new(audit_db),
+            kernel_db: kernel_arc,
+            audit_db: audit_arc,
             policy,
             _sandbox: LocalSandboxProvider::default(),
             hook_states: Mutex::new(BTreeMap::new()),
+            host_total_bytes,
+            llm_config: llm_config_arc,
+            last_pressure: last_pressure_arc,
+            llm_serve_spawn,
+            sup,
         })
     }
 
@@ -483,6 +552,187 @@ impl DaemonRuntime {
             rpc_kind::INDEX_RANGE_START => {
                 let req: MapRpcRequest = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_map_query(&req)?)
+            }
+            CMD_LEASE_REQUEST => {
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_LEASE_REQUEST));
+                }
+                let dto: ResourceRequestDto = decode_json(&env.body_bytes)?;
+                let priority = match dto.priority {
+                    1 => ResourcePriority::Batch,
+                    2 => ResourcePriority::Foreground,
+                    3 => ResourcePriority::Interactive,
+                    _ => {
+                        return Err(DaemonError::BadRequest(
+                            "ResourceRequestDto.priority must be in 1..=3".to_owned(),
+                        ));
+                    }
+                };
+                // Server enforces single_gpu_cap on <= 16 GiB (or unknown-RAM) hosts.
+                let single_gpu_cap = self
+                    .host_total_bytes
+                    .is_none_or(|b| b <= 16 * 1024 * 1024 * 1024);
+                let req = ResourceRequest {
+                    holder_id: WorkerId(uuid::Uuid::from_bytes(dto.holder_id)),
+                    task_id: dto.task_id.map(|b| TaskId(uuid::Uuid::from_bytes(b))),
+                    priority,
+                    cpu_rss_bytes: dto.cpu_rss_bytes,
+                    gpu_vram_bytes: dto.gpu_vram_bytes,
+                    codec_slots: dto.codec_slots,
+                    ttl_ns: dto.ttl_ns,
+                    parent_grant_id: dto.parent_grant_id.map(uuid::Uuid::from_bytes),
+                    enqueued_ns: dto.enqueued_ns,
+                    pid: dto.pid,
+                    single_gpu_cap,
+                };
+                let now_ns = SystemClock.now_ns();
+                let kernel = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                let grant = kernel
+                    .request_slot(&req, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                let resp = grant.map(grant_to_dto);
+                encode_json(&resp)
+            }
+            CMD_LEASE_RELEASE => {
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_LEASE_RELEASE));
+                }
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct ReleaseReq {
+                    grant_id: [u8; 16],
+                }
+                let req: ReleaseReq = decode_json(&env.body_bytes)?;
+                let now_ns = SystemClock.now_ns();
+                let kernel = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                kernel
+                    .release_slot(uuid::Uuid::from_bytes(req.grant_id), now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                encode_json(&serde_json::json!({ "released": true }))
+            }
+            CMD_LEASE_STATUS => {
+                let now_ns = SystemClock.now_ns();
+                let grants: Vec<ResourceGrantDto> = {
+                    let kernel = self
+                        .kernel_db
+                        .lock()
+                        .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                    kernel
+                        .list_active_grants(now_ns)
+                        .map_err(|e| DaemonError::Store(e.to_string()))?
+                        .into_iter()
+                        .map(grant_to_dto)
+                        .collect()
+                };
+                let pressure = self.current_pressure();
+                encode_json(&serde_json::json!({
+                    "grants": grants,
+                    "pressure": pressure,
+                }))
+            }
+            CMD_PRESSURE_UPDATE => {
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_PRESSURE_UPDATE));
+                }
+                let sample: MemoryPressureSample = decode_json(&env.body_bytes)?;
+                let level = classify_pressure(&sample);
+                let now_ns = SystemClock.now_ns();
+                let revoke: Vec<[u8; 16]> = {
+                    let kernel = self
+                        .kernel_db
+                        .lock()
+                        .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                    kernel
+                        .update_pressure(level, now_ns)
+                        .map_err(|e| DaemonError::Store(e.to_string()))?
+                        .into_iter()
+                        .map(|w| *w.0.as_bytes())
+                        .collect()
+                };
+                if let Ok(mut shared) = self.last_pressure.lock() {
+                    *shared = Some(level);
+                }
+                encode_json(&serde_json::json!({
+                    "level": level,
+                    "revoke": revoke,
+                }))
+            }
+            CMD_LLM_POOL_SYNC => {
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_LLM_POOL_SYNC));
+                }
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct PoolSyncReq {
+                    account_id: [u8; 16],
+                    provider: String,
+                    handle_label: String,
+                    auth_kind: String,
+                    status: String,
+                    reason_code: Option<String>,
+                    consecutive_faults: u8,
+                    retry_wall_ms: u64,
+                    cooldown_until_ns: Option<i64>,
+                    weight: u32,
+                }
+                let req: PoolSyncReq = decode_json(&env.body_bytes)?;
+                if !matches!(req.auth_kind.as_str(), "static_api_key" | "oauth") {
+                    return Err(DaemonError::BadRequest("invalid auth_kind".to_owned()));
+                }
+                if !matches!(
+                    req.status.as_str(),
+                    "healthy" | "cooldown" | "auth_expired" | "quarantined"
+                ) {
+                    return Err(DaemonError::BadRequest("invalid status".to_owned()));
+                }
+                let now_ns = SystemClock.now_ns();
+                let kernel = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                kernel
+                    .sync_llm_account(
+                        req.account_id,
+                        &req.provider,
+                        &req.handle_label,
+                        &req.auth_kind,
+                        &req.status,
+                        req.reason_code.as_deref(),
+                        req.consecutive_faults,
+                        req.retry_wall_ms,
+                        req.cooldown_until_ns,
+                        req.weight,
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                encode_json(&serde_json::json!({ "ok": true }))
+            }
+            CMD_AUDIT_ENVELOPE => {
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_AUDIT_ENVELOPE));
+                }
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct AuditEnvelopeReq {
+                    category: String,
+                    payload_json: String,
+                }
+                let req: AuditEnvelopeReq = decode_json(&env.body_bytes)?;
+                let trace_ctx = decode_trace_ctx(&env.ext_bytes);
+                let now_ns = SystemClock.now_ns();
+                let seq = self.append_llm_audit_envelope(
+                    &req.category,
+                    &req.payload_json,
+                    trace_ctx,
+                    now_ns,
+                )?;
+                encode_json(&serde_json::json!({ "seq": seq }))
             }
             other => Err(DaemonError::BadRequest(format!(
                 "unknown RPC kind {other:#06x}"
@@ -948,6 +1198,323 @@ impl DaemonRuntime {
         engine
             .render_readme_blocks(&items, &[])
             .map_err(|e| DaemonError::Io(e.to_string()))
+    }
+
+    /// Returns a clone of the supervisor actor handle.
+    pub fn sup_handle(&self) -> sup::SupHandle {
+        self.sup.clone()
+    }
+
+    /// Returns the shared `srx-llm serve` spawn state triple.
+    pub fn llm_serve_spawn(&self) -> sup::LlmServeSpawnState {
+        Arc::clone(&self.llm_serve_spawn)
+    }
+
+    /// Returns a snapshot of the resolved `LlmConfig`.
+    pub fn llm_config_snapshot(&self) -> LlmConfig {
+        self.llm_config
+            .lock()
+            .map(|c| c.clone())
+            .unwrap_or_default()
+    }
+
+    /// Returns the latest observed OS memory pressure classification.
+    pub fn current_pressure(&self) -> Option<PressureLevel> {
+        self.last_pressure.lock().ok().and_then(|g| *g)
+    }
+
+    /// Returns `(total_mib, available_mib)` from OS memory probes (`0` on failure).
+    pub fn host_memory_mib(&self) -> (u64, u64) {
+        let Some(sample) = sup::sample_os_memory_pressure() else {
+            return (0, 0);
+        };
+        (
+            sample.total_bytes / (1024 * 1024),
+            sample.available_bytes / (1024 * 1024),
+        )
+    }
+
+    /// Returns the count of currently active `resource_grants`.
+    pub fn active_grants_count(&self) -> u32 {
+        let now_ns = SystemClock.now_ns();
+        self.kernel_db
+            .lock()
+            .ok()
+            .and_then(|k| k.list_active_grants(now_ns).ok())
+            .and_then(|v| u32::try_from(v.len()).ok())
+            .unwrap_or(0)
+    }
+
+    /// Resets SQLite quarantine state for `worker_id` and/or `account_id`.
+    pub fn reset_quarantine_db(
+        &self,
+        req: &ResetQuarantineRequest,
+    ) -> Result<(bool, bool), DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let worker_reset = match req.worker_id {
+            Some(wid) => kernel
+                .reset_worker_quarantine(WorkerId(uuid::Uuid::from_bytes(wid)), "admin", now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?,
+            None => false,
+        };
+        let account_reset = match req.account_id {
+            Some(aid) => kernel
+                .reset_llm_account(aid, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?,
+            None => false,
+        };
+        Ok((worker_reset, account_reset))
+    }
+
+    /// Releases grants held by all active LLM workers.
+    pub fn release_active_llm_grants(&self) {
+        if let Ok(kernel) = self.kernel_db.lock() {
+            for wid in [
+                sup::WORKER_ID_LLM_SERVE,
+                sup::WORKER_ID_LLAMA_SERVER,
+                sup::WORKER_ID_LLM_LOCAL,
+            ] {
+                let _ = kernel.release_holder_grants(wid);
+            }
+        }
+    }
+
+    /// Updates in-memory `llm_config.engine` and atomically writes `$XDG_CONFIG_HOME/srx/config.toml`.
+    pub fn apply_rollback_config(&self, target: LlmEngineMode) -> Result<String, DaemonError> {
+        let cfg_path = user_config_path()
+            .ok_or_else(|| DaemonError::Config("cannot determine user config path".to_owned()))?;
+        let existing = match std::fs::read_to_string(&cfg_path) {
+            Ok(s) => s,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(err) => return Err(DaemonError::Io(err.to_string())),
+        };
+        let updated = set_llm_engine_in_toml(&existing, target)
+            .map_err(|e| DaemonError::Config(e.to_string()))?;
+        if let Some(parent) = cfg_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| DaemonError::Io(e.to_string()))?;
+        }
+        atomic_write_bytes(&cfg_path, updated.as_bytes())?;
+        if let Ok(mut guard) = self.llm_config.lock() {
+            guard.engine = target;
+        }
+        Ok(match target {
+            LlmEngineMode::Interop => "interop".to_owned(),
+            LlmEngineMode::LocalInfer => "local_infer".to_owned(),
+        })
+    }
+
+    /// Returns a clone of the shared `KernelStore` handle for supervision tests.
+    pub fn kernel_store_arc(&self) -> Arc<Mutex<KernelStore>> {
+        Arc::clone(&self.kernel_db)
+    }
+
+    /// Returns a clone of the shared `AuditStore` handle for supervision tests.
+    pub fn audit_store_arc(&self) -> Arc<Mutex<AuditStore>> {
+        Arc::clone(&self.audit_db)
+    }
+
+    fn append_llm_audit_envelope(
+        &self,
+        category: &str,
+        payload_json: &str,
+        trace_ctx: Option<([u8; 16], [u8; 8])>,
+        now_ns: i64,
+    ) -> Result<u64, DaemonError> {
+        let audit = self
+            .audit_db
+            .lock()
+            .map_err(|_| DaemonError::Store("audit lock poisoned".to_owned()))?;
+        match category {
+            "PolicyDecision" => {
+                let mut dto: RouteDecisionDto = serde_json::from_str(payload_json)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                if let Some((tid, sid)) = trace_ctx
+                    && dto.trace_id == [0u8; 16]
+                    && dto.span_id == [0u8; 8]
+                {
+                    dto.trace_id = tid;
+                    dto.span_id = sid;
+                }
+                audit
+                    .append_route_decision("srx-llm", &dto, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))
+            }
+            "WorkerHealth" => {
+                let dto: WorkerHealthDto = serde_json::from_str(payload_json)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                let ext_jcs = match trace_ctx {
+                    Some((tid, sid)) => to_jcs(&serde_json::json!({
+                        "trace_id": bytes_hex_lower(&tid),
+                        "span_id": bytes_hex_lower(&sid),
+                    }))
+                    .map_err(|e| DaemonError::Io(e.to_string()))?,
+                    None => "{}".to_owned(),
+                };
+                audit
+                    .append_worker_crash(
+                        "srx-llm",
+                        WorkerId(uuid::Uuid::from_bytes(dto.worker_id)),
+                        &dto.reason,
+                        &ext_jcs,
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Store(e.to_string()))
+            }
+            "ComputeReceipt" => {
+                let mut dto: ComputeReceiptDto = serde_json::from_str(payload_json)
+                    .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                if dto.ext_jcs.trim().is_empty() || dto.ext_jcs.trim() == "{}" {
+                    if let Some((tid, sid)) = trace_ctx {
+                        dto.ext_jcs = to_jcs(&serde_json::json!({
+                            "trace_id": bytes_hex_lower(&tid),
+                            "span_id": bytes_hex_lower(&sid),
+                        }))
+                        .map_err(|e| DaemonError::Io(e.to_string()))?;
+                    } else {
+                        dto.ext_jcs = "{}".to_owned();
+                    }
+                } else {
+                    dto.ext_jcs = canonicalize_json_str(&dto.ext_jcs)
+                        .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+                }
+                let row = ComputeReceiptRow {
+                    receipt_id: dto.receipt_id,
+                    idempotency_key: dto.idempotency_key,
+                    request_digest: dto.request_digest,
+                    change_id: dto.change_id,
+                    target_id: dto.target_id,
+                    input_digest: dto.input_digest,
+                    duration_ms: dto.duration_ms,
+                    llm_ms: dto.llm_ms,
+                    cost_micro_usd: dto.cost_micro_usd,
+                    ext_jcs: dto.ext_jcs,
+                    created_ns: dto.created_ns,
+                };
+                audit
+                    .append_compute_receipt(&row)
+                    .map_err(|e| DaemonError::Store(e.to_string()))
+            }
+            _ => Err(DaemonError::BadRequest(format!(
+                "unsupported audit category: {category}"
+            ))),
+        }
+    }
+}
+
+fn grant_to_dto(g: ResourceGrant) -> ResourceGrantDto {
+    ResourceGrantDto {
+        grant_id: *g.grant_id.as_bytes(),
+        holder_id: *g.holder_id.0.as_bytes(),
+        effective_priority: g.effective_priority as u8,
+        cpu_rss_bytes: g.cpu_rss_bytes,
+        gpu_vram_bytes: g.gpu_vram_bytes,
+        codec_slots: g.codec_slots,
+        parent_grant_id: g.parent_grant_id.map(|u| *u.as_bytes()),
+        expires_ns: g.expires_ns,
+        soft_unload_sent_ns: g.soft_unload_sent_ns,
+        granted_ns: g.granted_ns,
+        pid: g.pid,
+        state: g.state,
+    }
+}
+
+fn bytes_hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn decode_trace_ctx(ext_bytes: &[u8]) -> Option<([u8; 16], [u8; 8])> {
+    if ext_bytes.is_empty() {
+        return None;
+    }
+    let entries = decode_ext_tlv(ext_bytes, &[EXT_TAG_TRACE_CTX]).ok()?;
+    let entry = entries.into_iter().find(|e| e.tag == EXT_TAG_TRACE_CTX)?;
+    if entry.value.len() != 24 {
+        return None;
+    }
+    let tid: [u8; 16] = entry.value[..16].try_into().ok()?;
+    let sid: [u8; 8] = entry.value[16..24].try_into().ok()?;
+    Some((tid, sid))
+}
+
+fn user_config_path() -> Option<PathBuf> {
+    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(xdg).join("srx/config.toml"));
+    }
+    if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
+        return Some(PathBuf::from(home).join(".config/srx/config.toml"));
+    }
+    None
+}
+
+fn split_cli_overrides_jcs(raw: Option<&str>) -> (Option<String>, Option<String>) {
+    let Some(s) = raw else {
+        return (None, None);
+    };
+    let Ok(serde_json::Value::Object(map)) = serde_json::from_str::<serde_json::Value>(s) else {
+        return (Some(s.to_owned()), Some(s.to_owned()));
+    };
+    let mut axis_map = serde_json::Map::new();
+    let mut llm_map = serde_json::Map::new();
+    for (k, v) in map {
+        if matches!(
+            k.as_str(),
+            "schema_version"
+                | "llm.engine"
+                | "llm.standard_profile"
+                | "llm.weight_cache_quota_gib"
+                | "llm.llama_server_path"
+        ) {
+            llm_map.insert(k, v);
+        } else {
+            axis_map.insert(k, v);
+        }
+    }
+    let axis_opt = if axis_map.is_empty() {
+        None
+    } else {
+        serde_json::to_string(&axis_map).ok()
+    };
+    let llm_opt = if llm_map.is_empty() {
+        None
+    } else {
+        serde_json::to_string(&llm_map).ok()
+    };
+    (axis_opt, llm_opt)
+}
+
+fn load_user_global_llm_jcs() -> Result<Option<String>, DaemonError> {
+    let Some(path) = user_config_path() else {
+        return Ok(None);
+    };
+    let raw = match std::fs::read_to_string(&path) {
+        Ok(s) => s,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(DaemonError::Config(format!("read {}: {err}", path.display()))),
+    };
+    let jcs = toml_to_jcs(&raw).map_err(|e| DaemonError::Config(e.to_string()))?;
+    Ok(Some(jcs))
+}
+
+fn probe_host_total_bytes() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        srx_sys::total_memory_bytes().ok()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        srx_sandbox::total_memory_bytes().ok()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
     }
 }
 

@@ -1,26 +1,42 @@
-//! Async Unix domain socket IPC server serving `client.sock` and `admin.sock` (`0o600`).
+//! Async 3-plane Unix domain socket IPC server (`client.sock`, `worker.sock`, `admin.sock`, `0o600`).
 
-#[cfg(unix)]
-use crate::{DaemonError, DaemonRuntime};
-#[cfg(unix)]
-use srx_proto::{
-    ClientHello, FrameFlags, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LocalIpcTransport,
-    PeerEvidence, Ready, RpcEnvelope, RpcErrorPayload, SocketPlane, StreamSeqTracker,
-    UnixUdsTransport, read_wire_frame, write_wire_frame,
+use crate::sup::{
+    OutboundFrame, SupCmd, WORKER_ID_LLAMA_SERVER, WORKER_ID_LLM_LOCAL, WORKER_ID_LLM_SERVE,
 };
-#[cfg(unix)]
+use crate::{DaemonError, DaemonRuntime};
+use serde::{Deserialize, Serialize};
+use srx_kernel::WorkerId;
+use srx_proto::rpc_kind::{
+    CMD_AUDIT_ENVELOPE, CMD_BUILD_STATE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_CANCEL,
+    CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC, CMD_LLM_REGISTER,
+    CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
+    CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
+    CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
+    CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+};
+use srx_proto::{
+    ClientHello, DoctorLocalResponse, EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN,
+    FrameFlags, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LlmEngineMode, LlmInferChunk,
+    LlmInferRequest, LlmStatusResponse, MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, ProtoVersion,
+    Ready, Reject, ResetQuarantineRequest, RollbackRequest, RpcEnvelope, ServerHandshakeReply,
+    SocketPlane, StreamSeqTracker, UnixUdsTransport, decode_ext_tlv, decode_frame,
+    decode_handshake_msg, decode_worker_frame, decode_worker_frame_header, encode_ext_tlv,
+    encode_frame, encode_handshake_msg, encode_worker_frame,
+};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
-#[cfg(unix)]
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
-#[cfg(unix)]
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc, oneshot};
 
-/// Maximum concurrent client and admin IPC connections accepted by `srxd`.
+/// Maximum concurrent IPC connections accepted by `srxd` across all planes.
 pub const MAX_CONCURRENT_CONNS: usize = 64;
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const LLM_SERVE_REGISTER_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct ConnSlotGuard(Arc<AtomicUsize>);
 
@@ -43,35 +59,124 @@ fn try_acquire_conn_slot(counter: &Arc<AtomicUsize>) -> Option<ConnSlotGuard> {
     }
 }
 
-/// Serves both `client.sock` and `admin.sock` until `CMD_SHUTDOWN` or `shutdown_notify`.
+enum PendingReply {
+    Direct,
+    Status,
+    DoctorLocal,
+    ResetQuarantine { db_reset: bool },
+}
+
+struct ForwardEntry {
+    caller_tx: mpsc::Sender<OutboundFrame>,
+    conn_id: u64,
+    orig_req_id: Option<u64>,
+    kind: u16,
+    pending: PendingReply,
+}
+
+#[derive(Default)]
+struct RelayMaps {
+    llm_serve_conn_id: Option<u64>,
+    llm_serve_tx: Option<mpsc::Sender<OutboundFrame>>,
+    spawn_waiters: Vec<oneshot::Sender<Result<(), String>>>,
+    forward_map: HashMap<u64, ForwardEntry>,
+    reverse_map: HashMap<(u64, u64), u64>,
+}
+
+struct RelayState {
+    next_conn_id: AtomicU64,
+    next_relay_id: AtomicU64,
+    maps: std::sync::Mutex<RelayMaps>,
+}
+
+impl RelayState {
+    fn new() -> Self {
+        Self {
+            next_conn_id: AtomicU64::new(1),
+            next_relay_id: AtomicU64::new(1),
+            maps: std::sync::Mutex::new(RelayMaps::default()),
+        }
+    }
+
+    fn alloc_conn_id(&self) -> u64 {
+        self.next_conn_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn alloc_relay_id(&self) -> u64 {
+        self.next_relay_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn is_llm_serve(&self, conn_id: u64) -> bool {
+        self.maps
+            .lock()
+            .ok()
+            .is_some_and(|g| g.llm_serve_conn_id == Some(conn_id))
+    }
+
+    fn llm_serve_tx(&self) -> Option<mpsc::Sender<OutboundFrame>> {
+        self.maps.lock().ok().and_then(|g| g.llm_serve_tx.clone())
+    }
+}
+
+/// Serves `client.sock`, `worker.sock`, and `admin.sock` until `CMD_SHUTDOWN` or `shutdown_notify`.
 #[cfg(unix)]
 pub async fn serve_daemon(
     runtime: Arc<DaemonRuntime>,
     shutdown_notify: Arc<Notify>,
 ) -> Result<(), DaemonError> {
     let client_listener = bind_private_socket(&runtime.client_sock)?;
+    let worker_listener = bind_private_socket(&runtime.worker_sock)?;
     let admin_listener = bind_private_socket(&runtime.admin_sock)?;
     let active_conns = Arc::new(AtomicUsize::new(0));
+    let relay = Arc::new(RelayState::new());
 
     loop {
         tokio::select! {
             _ = shutdown_notify.notified() => break,
             res = client_listener.accept() => {
                 if let Ok((stream, _)) = res {
-                    spawn_conn(stream, SocketPlane::Client, Arc::clone(&runtime), Arc::clone(&shutdown_notify), Arc::clone(&active_conns));
+                    spawn_conn(
+                        stream,
+                        SocketPlane::Client,
+                        Arc::clone(&runtime),
+                        Arc::clone(&relay),
+                        Arc::clone(&shutdown_notify),
+                        Arc::clone(&active_conns),
+                    );
+                }
+            }
+            res = worker_listener.accept() => {
+                if let Ok((stream, _)) = res {
+                    spawn_conn(
+                        stream,
+                        SocketPlane::Worker,
+                        Arc::clone(&runtime),
+                        Arc::clone(&relay),
+                        Arc::clone(&shutdown_notify),
+                        Arc::clone(&active_conns),
+                    );
                 }
             }
             res = admin_listener.accept() => {
                 if let Ok((stream, _)) = res {
-                    spawn_conn(stream, SocketPlane::Admin, Arc::clone(&runtime), Arc::clone(&shutdown_notify), Arc::clone(&active_conns));
+                    spawn_conn(
+                        stream,
+                        SocketPlane::Admin,
+                        Arc::clone(&runtime),
+                        Arc::clone(&relay),
+                        Arc::clone(&shutdown_notify),
+                        Arc::clone(&active_conns),
+                    );
                 }
             }
         }
     }
 
+    let _ = runtime.sup_handle().tx.send(SupCmd::Shutdown).await;
     runtime.pty_mgr.kill_all();
     let _ = runtime.drain_outbox();
     let _ = std::fs::remove_file(&runtime.client_sock);
+    let _ = std::fs::remove_file(&runtime.worker_sock);
     let _ = std::fs::remove_file(&runtime.admin_sock);
     Ok(())
 }
@@ -106,146 +211,1445 @@ fn spawn_conn(
     stream: UnixStream,
     plane: SocketPlane,
     runtime: Arc<DaemonRuntime>,
+    relay: Arc<RelayState>,
     shutdown_notify: Arc<Notify>,
     active_conns: Arc<AtomicUsize>,
 ) {
     let Some(slot) = try_acquire_conn_slot(&active_conns) else {
         return;
     };
-    let Ok(std_stream) = stream.into_std() else {
-        return;
-    };
-    let _ = std_stream.set_nonblocking(false);
-    std::thread::spawn(move || {
+    let conn_id = relay.alloc_conn_id();
+    tokio::spawn(async move {
         let _slot = slot;
-        if let Err(err) = handle_connection(std_stream, plane, runtime, shutdown_notify) {
-            let _ = err;
-        }
+        let res = match plane {
+            SocketPlane::Worker => {
+                handle_worker_connection(stream, conn_id, runtime, relay, shutdown_notify).await
+            }
+            SocketPlane::Client | SocketPlane::Admin => {
+                handle_client_admin_connection(
+                    stream,
+                    plane,
+                    conn_id,
+                    runtime,
+                    relay,
+                    shutdown_notify,
+                )
+                .await
+            }
+        };
+        let _ = res;
     });
 }
 
 #[cfg(unix)]
-fn verify_peer_uid(
-    stream: &std::os::unix::net::UnixStream,
-    state_dir: &Path,
-) -> Result<(), DaemonError> {
-    use std::os::unix::fs::MetadataExt;
-    let owner_uid = std::fs::symlink_metadata(state_dir)
-        .map_err(|e| DaemonError::Io(format!("stat state_dir: {e}")))?
-        .uid();
-    let evidence = UnixUdsTransport
-        .query_peer_evidence(stream)
-        .map_err(|e| DaemonError::BadRequest(format!("peer cred failed: {e}")))?;
-    let peer_uid = match evidence {
-        PeerEvidence::Linux { uid, .. } | PeerEvidence::MacOs { uid, .. } => uid,
-        PeerEvidence::Windows { .. } => {
-            return Err(DaemonError::BadRequest(
-                "unexpected peer evidence".to_owned(),
-            ));
-        }
-    };
-    if peer_uid != owner_uid {
+async fn verify_stream_peer_uid(stream: &UnixStream) -> Result<Option<u32>, DaemonError> {
+    let cred = stream
+        .peer_cred()
+        .map_err(|e| DaemonError::BadRequest(format!("peer_cred failed: {e}")))?;
+    let euid = srx_sandbox::current_euid()
+        .map_err(|e| DaemonError::BadRequest(format!("current_euid failed: {e}")))?;
+    if cred.uid() != euid {
         return Err(DaemonError::BadRequest("peer uid mismatch".to_owned()));
     }
+    Ok(cred.pid().and_then(|p| u32::try_from(p).ok()))
+}
+
+#[cfg(unix)]
+async fn read_len_prefixed_frame(
+    reader: &mut OwnedReadHalf,
+    cap: usize,
+) -> Result<Vec<u8>, DaemonError> {
+    let mut len_buf = [0u8; 4];
+    reader
+        .read_exact(&mut len_buf)
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    let len = u32::from_le_bytes(len_buf) as usize;
+    if len == 0 || len > cap {
+        return Err(DaemonError::BadRequest("invalid frame length".to_owned()));
+    }
+    let mut buf = vec![0u8; len];
+    reader
+        .read_exact(&mut buf)
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(buf)
+}
+
+#[cfg(unix)]
+async fn write_len_prefixed_frame(
+    writer: &mut OwnedWriteHalf,
+    frame: &[u8],
+) -> Result<(), DaemonError> {
+    let len = u32::try_from(frame.len())
+        .map_err(|_| DaemonError::BadRequest("frame exceeds u32 length".to_owned()))?;
+    writer
+        .write_all(&len.to_le_bytes())
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    writer
+        .write_all(frame)
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    writer
+        .flush()
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
     Ok(())
 }
 
 #[cfg(unix)]
-fn handle_connection(
-    mut stream: std::os::unix::net::UnixStream,
+async fn read_handshake_msg_async<T: serde::de::DeserializeOwned>(
+    reader: &mut OwnedReadHalf,
+) -> Result<T, DaemonError> {
+    let mut len_buf = [0u8; 4];
+    reader
+        .read_exact(&mut len_buf)
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    let body_len = u32::from_le_bytes(len_buf) as usize;
+    if body_len > MAX_HANDSHAKE_FRAME_BYTES {
+        return Err(DaemonError::BadRequest(
+            "handshake frame exceeds 4 KiB".to_owned(),
+        ));
+    }
+    let total = 4usize
+        .checked_add(body_len)
+        .ok_or_else(|| DaemonError::BadRequest("handshake length overflow".to_owned()))?;
+    let mut buf = vec![0u8; total];
+    buf[..4].copy_from_slice(&len_buf);
+    reader
+        .read_exact(&mut buf[4..])
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    decode_handshake_msg::<T>(&buf).map_err(|e| DaemonError::BadRequest(e.to_string()))
+}
+
+#[cfg(unix)]
+async fn write_handshake_msg_async<T: Serialize>(
+    writer: &mut OwnedWriteHalf,
+    msg: &T,
+) -> Result<(), DaemonError> {
+    let bytes = encode_handshake_msg(msg).map_err(|e| DaemonError::Io(e.to_string()))?;
+    writer
+        .write_all(&bytes)
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    writer
+        .flush()
+        .await
+        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    Ok(())
+}
+
+#[cfg(unix)]
+async fn handle_client_admin_connection(
+    stream: UnixStream,
     plane: SocketPlane,
+    conn_id: u64,
     runtime: Arc<DaemonRuntime>,
+    relay: Arc<RelayState>,
     shutdown_notify: Arc<Notify>,
 ) -> Result<(), DaemonError> {
-    verify_peer_uid(&stream, &runtime.config.state_dir)?;
-    stream
-        .set_read_timeout(Some(HANDSHAKE_TIMEOUT))
-        .map_err(|e| DaemonError::Io(e.to_string()))?;
-    stream
-        .set_write_timeout(Some(HANDSHAKE_TIMEOUT))
-        .map_err(|e| DaemonError::Io(e.to_string()))?;
+    verify_stream_peer_uid(&stream).await?;
+    let (mut reader, mut writer) = stream.into_split();
 
-    let mut recv_seq = StreamSeqTracker::new();
-    let (hello_hdr, hello_env) = read_wire_frame(&mut stream, true, &mut recv_seq)
-        .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
-    if hello_hdr.plane != plane {
-        return Err(DaemonError::BadRequest(
-            "ClientHello frame plane mismatch".to_owned(),
-        ));
-    }
-    if hello_env.kind != KIND_CLIENT_HELLO {
-        return Err(DaemonError::BadRequest("expected ClientHello".to_owned()));
-    }
-    let hello: ClientHello = postcard::from_bytes(&hello_env.body_bytes)
-        .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
-    if hello.plane != plane {
-        return Err(DaemonError::BadRequest(
-            "ClientHello body plane mismatch".to_owned(),
-        ));
-    }
-    let (server_hello, _ready_hint) = DaemonRuntime::handshake(&hello)?;
+    let negotiated = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        let mut recv_seq = StreamSeqTracker::new();
+        let hello_raw = read_len_prefixed_frame(&mut reader, MAX_HANDSHAKE_FRAME_BYTES).await?;
+        let (hello_hdr, hello_env) = decode_frame(&hello_raw, true, &mut recv_seq)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        if hello_hdr.plane != plane || hello_env.kind != KIND_CLIENT_HELLO {
+            return Err(DaemonError::BadRequest("expected ClientHello".to_owned()));
+        }
+        let hello: ClientHello = postcard::from_bytes(&hello_env.body_bytes)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        if hello.plane != plane {
+            return Err(DaemonError::BadRequest(
+                "ClientHello body plane mismatch".to_owned(),
+            ));
+        }
+        let (server_hello, _hint) = DaemonRuntime::handshake(&hello)?;
+        let sh_bytes =
+            postcard::to_allocvec(&server_hello).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let sh_env = RpcEnvelope {
+            proto_version: server_hello.negotiated,
+            kind: KIND_SERVER_HELLO,
+            body_bytes: sh_bytes,
+            ext_bytes: Vec::new(),
+        };
+        let sh_frame = encode_frame(plane, FrameFlags::empty(), 0, &sh_env, true)
+            .map_err(|e| DaemonError::Io(e.to_string()))?;
+        write_len_prefixed_frame(&mut writer, &sh_frame).await?;
 
-    let server_hello_bytes =
-        postcard::to_allocvec(&server_hello).map_err(|e| DaemonError::Io(e.to_string()))?;
-    let sh_env = RpcEnvelope {
-        proto_version: server_hello.negotiated,
-        kind: KIND_SERVER_HELLO,
-        body_bytes: server_hello_bytes,
-        ext_bytes: Vec::new(),
-    };
-    write_wire_frame(&mut stream, plane, FrameFlags::empty(), 0, &sh_env, true)
-        .map_err(|e| DaemonError::Io(e.to_string()))?;
+        let ready_raw = read_len_prefixed_frame(&mut reader, MAX_HANDSHAKE_FRAME_BYTES).await?;
+        let (ready_hdr, ready_env) = decode_frame(&ready_raw, true, &mut recv_seq)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        if ready_hdr.plane != plane || ready_env.kind != KIND_READY {
+            return Err(DaemonError::BadRequest("expected Ready frame".to_owned()));
+        }
+        let ready: Ready = postcard::from_bytes(&ready_env.body_bytes)
+            .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
+        if ready.negotiated != server_hello.negotiated {
+            return Err(DaemonError::BadRequest(
+                "Ready negotiated version mismatch".to_owned(),
+            ));
+        }
+        Ok::<(ProtoVersion, StreamSeqTracker), DaemonError>((server_hello.negotiated, recv_seq))
+    })
+    .await
+    .map_err(|_| DaemonError::BadRequest("handshake timeout".to_owned()))??;
 
-    // Receive Ready frame (seq = 1).
-    let (ready_hdr, ready_env) = read_wire_frame(&mut stream, true, &mut recv_seq)
-        .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
-    if ready_hdr.plane != plane || ready_env.kind != KIND_READY {
-        return Err(DaemonError::BadRequest(
-            "expected valid Ready frame".to_owned(),
-        ));
-    }
-    let ready: Ready = postcard::from_bytes(&ready_env.body_bytes)
-        .map_err(|e| DaemonError::BadRequest(e.to_string()))?;
-    if ready.negotiated != server_hello.negotiated {
-        return Err(DaemonError::BadRequest(
-            "Ready negotiated version mismatch".to_owned(),
-        ));
-    }
+    let (proto_ver, mut recv_seq) = negotiated;
+    let (out_tx, mut out_rx) = mpsc::channel::<OutboundFrame>(64);
+    let writer_task = tokio::spawn(async move {
+        let mut send_seq = 1u64;
+        while let Some(item) = out_rx.recv().await {
+            let Ok(frame) = encode_frame(plane, item.flags, send_seq, &item.env, false) else {
+                break;
+            };
+            if write_len_prefixed_frame(&mut writer, &frame).await.is_err() {
+                break;
+            }
+            send_seq = send_seq.saturating_add(1);
+        }
+    });
 
-    let _ = stream.set_read_timeout(None);
-    let _ = stream.set_write_timeout(None);
-
-    let mut send_seq = 1u64;
-    while let Ok((hdr, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+    while let Ok(raw) = read_len_prefixed_frame(&mut reader, MAX_FRAME_BYTES).await {
+        let Ok((hdr, env)) = decode_frame(&raw, false, &mut recv_seq) else {
+            break;
+        };
         if hdr.plane != plane {
             break;
         }
-        let (flags, body, should_stop) = match runtime.handle_rpc(plane, &env) {
-            Ok((bytes, stop)) => (FrameFlags::RESPONSE, bytes, stop),
+        dispatch_inbound(
+            plane,
+            conn_id,
+            None,
+            proto_ver,
+            hdr.flags,
+            env,
+            out_tx.clone(),
+            Arc::clone(&runtime),
+            Arc::clone(&relay),
+            Arc::clone(&shutdown_notify),
+        );
+    }
+
+    on_peer_disconnect(conn_id, &runtime, &relay).await;
+    drop(out_tx);
+    let _ = writer_task.await;
+    Ok(())
+}
+
+#[cfg(unix)]
+async fn handle_worker_connection(
+    stream: UnixStream,
+    conn_id: u64,
+    runtime: Arc<DaemonRuntime>,
+    relay: Arc<RelayState>,
+    shutdown_notify: Arc<Notify>,
+) -> Result<(), DaemonError> {
+    let peer_pid = verify_stream_peer_uid(&stream).await?;
+    let (mut reader, mut writer) = stream.into_split();
+
+    let proto_ver = tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        let hello: ClientHello = read_handshake_msg_async(&mut reader).await?;
+        if hello.plane != SocketPlane::Worker {
+            let _ = write_handshake_msg_async(
+                &mut writer,
+                &ServerHandshakeReply::Reject(Reject {
+                    code: 403,
+                    detail: "plane mismatch".to_owned(),
+                }),
+            )
+            .await;
+            return Err(DaemonError::BadRequest("worker plane mismatch".to_owned()));
+        }
+        let (server_hello, _hint) = match DaemonRuntime::handshake(&hello) {
+            Ok(pair) => pair,
             Err(err) => {
-                let payload = RpcErrorPayload {
-                    code: "rpc_error".to_owned(),
-                    message: err.to_string(),
-                };
-                let bytes =
-                    serde_json::to_vec(&payload).unwrap_or_else(|_| err.to_string().into_bytes());
-                (FrameFlags::RESPONSE | FrameFlags::ERROR, bytes, false)
+                let _ = write_handshake_msg_async(
+                    &mut writer,
+                    &ServerHandshakeReply::Reject(Reject {
+                        code: 400,
+                        detail: err.to_string(),
+                    }),
+                )
+                .await;
+                return Err(err);
             }
         };
-        let resp_env = RpcEnvelope {
-            proto_version: server_hello.negotiated,
-            kind: env.kind,
-            body_bytes: body,
-            ext_bytes: Vec::new(),
-        };
-        if write_wire_frame(&mut stream, plane, flags, send_seq, &resp_env, false).is_err() {
+        write_handshake_msg_async(&mut writer, &ServerHandshakeReply::Ok(server_hello.clone()))
+            .await?;
+        let ready: Ready = read_handshake_msg_async(&mut reader).await?;
+        if ready.negotiated != server_hello.negotiated {
+            return Err(DaemonError::BadRequest(
+                "Ready negotiated version mismatch".to_owned(),
+            ));
+        }
+        Ok::<ProtoVersion, DaemonError>(server_hello.negotiated)
+    })
+    .await
+    .map_err(|_| DaemonError::BadRequest("worker handshake timeout".to_owned()))??;
+
+    let (out_tx, mut out_rx) = mpsc::channel::<OutboundFrame>(64);
+    let writer_task = tokio::spawn(async move {
+        let mut send_seq = 0u64;
+        while let Some(item) = out_rx.recv().await {
+            let Ok(frame) = encode_worker_frame(item.flags, send_seq, &item.env) else {
+                break;
+            };
+            if writer.write_all(&frame).await.is_err() || writer.flush().await.is_err() {
+                break;
+            }
+            send_seq = send_seq.saturating_add(1);
+        }
+    });
+
+    let mut recv_seq = StreamSeqTracker::new();
+    let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
+    loop {
+        if reader.read_exact(&mut hdr_buf).await.is_err() {
             break;
         }
-        send_seq = send_seq.saturating_add(1);
-        if should_stop {
-            shutdown_notify.notify_waiters();
+        let Ok(hdr) = decode_worker_frame_header(&hdr_buf) else {
             break;
+        };
+        let Some(total_len) = FRAME_HEADER_LEN.checked_add(hdr.payload_len as usize) else {
+            break;
+        };
+        if total_len > MAX_FRAME_BYTES {
+            break;
+        }
+        let mut frame = vec![0u8; total_len];
+        frame[..FRAME_HEADER_LEN].copy_from_slice(&hdr_buf);
+        if reader.read_exact(&mut frame[FRAME_HEADER_LEN..]).await.is_err() {
+            break;
+        }
+        let Ok((fhdr, env)) = decode_worker_frame(&frame, &mut recv_seq) else {
+            break;
+        };
+        dispatch_inbound(
+            SocketPlane::Worker,
+            conn_id,
+            peer_pid,
+            proto_ver,
+            fhdr.flags,
+            env,
+            out_tx.clone(),
+            Arc::clone(&runtime),
+            Arc::clone(&relay),
+            Arc::clone(&shutdown_notify),
+        );
+    }
+
+    on_peer_disconnect(conn_id, &runtime, &relay).await;
+    drop(out_tx);
+    let _ = writer_task.await;
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn dispatch_inbound(
+    plane: SocketPlane,
+    conn_id: u64,
+    peer_pid: Option<u32>,
+    proto_ver: ProtoVersion,
+    flags: FrameFlags,
+    env: RpcEnvelope,
+    out_tx: mpsc::Sender<OutboundFrame>,
+    runtime: Arc<DaemonRuntime>,
+    relay: Arc<RelayState>,
+    shutdown_notify: Arc<Notify>,
+) {
+    tokio::spawn(async move {
+        // Replies coming from registered `srx-llm serve` route through forward_map.
+        if plane == SocketPlane::Worker
+            && flags.contains(FrameFlags::RESPONSE)
+            && relay.is_llm_serve(conn_id)
+        {
+            handle_llm_serve_reply(proto_ver, flags, env, &runtime, &relay).await;
+            return;
+        }
+
+        let orig_req_id = extract_req_id(&env.ext_bytes);
+        match env.kind {
+            CMD_LLM_REGISTER => {
+                if plane != SocketPlane::Worker {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_REGISTER requires Worker plane").await;
+                    return;
+                }
+                handle_llm_register(conn_id, peer_pid, proto_ver, env.kind, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_WORKER_HEADROOM => {
+                if plane != SocketPlane::Worker {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_WORKER_HEADROOM requires Worker plane").await;
+                } else {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "CMD_WORKER_HEADROOM is push-only").await;
+                }
+            }
+            CMD_WORKER_INFER | CMD_WORKER_CANCEL | CMD_WORKER_LEASE_REVOKE | CMD_WORKER_LOAD => {
+                if plane != SocketPlane::Worker || !relay.is_llm_serve(conn_id) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "only registered srx-llm serve may relay worker frames").await;
+                    return;
+                }
+                let _ = runtime
+                    .sup_handle()
+                    .tx
+                    .send(SupCmd::RelayWorkerFrame { flags, env })
+                    .await;
+            }
+            CMD_SUP_SPAWN_LLAMA | CMD_SUP_STOP_WORKER | CMD_SUP_VERIFY_PORT | CMD_SUP_SPAWN_LOCAL => {
+                if plane != SocketPlane::Worker || !relay.is_llm_serve(conn_id) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "only registered srx-llm serve may call supervisor RPCs").await;
+                    return;
+                }
+                handle_sup_rpc(proto_ver, env, orig_req_id, &out_tx, &runtime).await;
+            }
+            CMD_BUILD_STATE => {
+                #[derive(Deserialize)]
+                #[serde(deny_unknown_fields)]
+                struct BuildStateReq {
+                    state: String,
+                }
+                let Ok(req) = serde_json::from_slice::<BuildStateReq>(&env.body_bytes) else {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid CMD_BUILD_STATE payload").await;
+                    return;
+                };
+                let active = match req.state.as_str() {
+                    "Active" => true,
+                    "Idle" => false,
+                    _ => {
+                        send_err(&out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "state must be Active or Idle").await;
+                        return;
+                    }
+                };
+                let (rtx, rrx) = oneshot::channel();
+                let _ = runtime.sup_handle().tx.send(SupCmd::BuildState { active, reply: rtx }).await;
+                let poll_interval_ms = rrx.await.unwrap_or(500);
+                send_json(&out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "poll_interval_ms": poll_interval_ms })).await;
+            }
+            CMD_LLM_INFER => {
+                if plane != SocketPlane::Worker {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_INFER requires Worker plane").await;
+                    return;
+                }
+                handle_llm_infer(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_LLM_CANCEL => {
+                if plane != SocketPlane::Worker {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_CANCEL requires Worker plane").await;
+                    return;
+                }
+                handle_llm_cancel(conn_id, proto_ver, env, orig_req_id, &out_tx, &relay).await;
+            }
+            CMD_LLM_STATUS => {
+                handle_llm_status(conn_id, proto_ver, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_LLM_DOCTOR_LOCAL => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_DOCTOR_LOCAL requires Client or Admin").await;
+                    return;
+                }
+                handle_llm_doctor_local(conn_id, proto_ver, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_LLM_ROUTE_EXPLAIN | CMD_LLM_MODEL_IMPORT => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "command requires Client or Admin plane").await;
+                    return;
+                }
+                handle_forward_simple(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_LLM_RESET_QUARANTINE => {
+                if plane != SocketPlane::Admin {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_RESET_QUARANTINE requires Admin plane").await;
+                    return;
+                }
+                handle_reset_quarantine(conn_id, proto_ver, env, orig_req_id, &out_tx, &runtime, &relay).await;
+            }
+            CMD_LLM_ROLLBACK => {
+                if plane != SocketPlane::Admin {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "CMD_LLM_ROLLBACK requires Admin plane").await;
+                    return;
+                }
+                handle_rollback(proto_ver, env, orig_req_id, &out_tx, &runtime).await;
+            }
+            CMD_LEASE_REQUEST | CMD_LEASE_RELEASE | CMD_PRESSURE_UPDATE | CMD_LLM_POOL_SYNC | CMD_AUDIT_ENVELOPE => {
+                if plane == SocketPlane::Worker && !relay.is_llm_serve(conn_id) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "Worker plane requires registered srx-llm serve").await;
+                    return;
+                }
+                if !matches!(plane, SocketPlane::Worker | SocketPlane::Admin) {
+                    send_err(&out_tx, proto_ver, env.kind, orig_req_id, "unauthorized_plane", "command requires Worker or Admin plane").await;
+                    return;
+                }
+                run_sync_rpc(plane, proto_ver, env, orig_req_id, &out_tx, &runtime, &shutdown_notify).await;
+            }
+            _ => {
+                run_sync_rpc(plane, proto_ver, env, orig_req_id, &out_tx, &runtime, &shutdown_notify).await;
+            }
+        }
+    });
+}
+
+async fn run_sync_rpc(
+    plane: SocketPlane,
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    shutdown_notify: &Arc<Notify>,
+) {
+    let kind = env.kind;
+    let res = runtime.handle_rpc(plane, &env);
+    match res {
+        Ok((body_bytes, should_stop)) => {
+            let _ = out_tx
+                .send(OutboundFrame {
+                    flags: FrameFlags::RESPONSE,
+                    env: RpcEnvelope {
+                        proto_version: proto_ver,
+                        kind,
+                        body_bytes,
+                        ext_bytes: encode_opt_req_id(orig_req_id),
+                    },
+                })
+                .await;
+            if should_stop {
+                shutdown_notify.notify_waiters();
+            }
+        }
+        Err(err) => {
+            let code = match err {
+                DaemonError::UnauthorizedPlane(_) => "unauthorized_plane",
+                DaemonError::BadRequest(_) => "bad_request",
+                _ => "rpc_error",
+            };
+            send_err(out_tx, proto_ver, kind, orig_req_id, code, &err.to_string()).await;
         }
     }
-    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_llm_register(
+    conn_id: u64,
+    peer_pid: Option<u32>,
+    proto_ver: ProtoVersion,
+    kind: u16,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let spawn_state = runtime.llm_serve_spawn();
+    loop {
+        let notified = spawn_state.2.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !spawn_state.1.load(Ordering::Acquire) {
+            break;
+        }
+        notified.await;
+    }
+    let expected = spawn_state.0.load(Ordering::Acquire);
+    if expected == 0 || peer_pid != Some(expected) {
+        send_err(
+            out_tx,
+            proto_ver,
+            kind,
+            orig_req_id,
+            "unauthorized_plane",
+            "peer PID does not match spawned srx-llm serve",
+        )
+        .await;
+        return;
+    }
+
+    let waiters = {
+        let Ok(mut guard) = relay.maps.lock() else {
+            return;
+        };
+        if guard.llm_serve_conn_id.is_some() {
+            None
+        } else {
+            guard.llm_serve_conn_id = Some(conn_id);
+            guard.llm_serve_tx = Some(out_tx.clone());
+            Some(std::mem::take(&mut guard.spawn_waiters))
+        }
+    };
+    let Some(waiters) = waiters else {
+        send_err(
+            out_tx,
+            proto_ver,
+            kind,
+            orig_req_id,
+            "bad_request",
+            "srx-llm serve already registered",
+        )
+        .await;
+        return;
+    };
+    let _ = runtime
+        .sup_handle()
+        .tx
+        .send(SupCmd::SetLlmServeWriter { tx: out_tx.clone() })
+        .await;
+    for w in waiters {
+        let _ = w.send(Ok(()));
+    }
+    send_json(out_tx, proto_ver, kind, orig_req_id, &serde_json::json!({ "ok": true })).await;
+}
+
+async fn ensure_llm_serve_registered(
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) -> Result<mpsc::Sender<OutboundFrame>, String> {
+    let (existing_tx, should_spawn, wait_rx) = {
+        let mut guard = relay
+            .maps
+            .lock()
+            .map_err(|_| "relay lock poisoned".to_owned())?;
+        if let Some(tx) = &guard.llm_serve_tx {
+            return Ok(tx.clone());
+        }
+        let first = guard.spawn_waiters.is_empty();
+        let (wtx, wrx) = oneshot::channel();
+        guard.spawn_waiters.push(wtx);
+        (None::<mpsc::Sender<OutboundFrame>>, first, wrx)
+    };
+    let _ = existing_tx;
+
+    if should_spawn {
+        let (stx, srx) = oneshot::channel();
+        if runtime
+            .sup_handle()
+            .tx
+            .send(SupCmd::SpawnLlmServe { reply: stx })
+            .await
+            .is_err()
+        {
+            fail_spawn_waiters(relay, "supervisor unavailable");
+            return Err("supervisor unavailable".to_owned());
+        }
+        if let Ok(Err(err)) = srx.await {
+            fail_spawn_waiters(relay, &err);
+            return Err(err);
+        }
+    }
+
+    match tokio::time::timeout(LLM_SERVE_REGISTER_TIMEOUT, wait_rx).await {
+        Ok(Ok(Ok(()))) => relay
+            .llm_serve_tx()
+            .ok_or_else(|| "srx-llm serve disconnected".to_owned()),
+        Ok(Ok(Err(err))) => Err(err),
+        _ => {
+            let (stx, srx) = oneshot::channel();
+            let _ = runtime
+                .sup_handle()
+                .tx
+                .send(SupCmd::StopWorker {
+                    worker_id: WORKER_ID_LLM_SERVE,
+                    grace_ms: 500,
+                    reply: stx,
+                })
+                .await;
+            let _ = srx.await;
+            runtime.llm_serve_spawn().0.store(0, Ordering::Release);
+            fail_spawn_waiters(relay, "srx-llm serve registration timeout");
+            Err("srx-llm serve registration timeout".to_owned())
+        }
+    }
+}
+
+fn fail_spawn_waiters(relay: &RelayState, msg: &str) {
+    let waiters = match relay.maps.lock() {
+        Ok(mut guard) => std::mem::take(&mut guard.spawn_waiters),
+        Err(_) => Vec::new(),
+    };
+    for w in waiters {
+        let _ = w.send(Err(msg.to_owned()));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_llm_infer(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let Ok(mut req) = serde_json::from_slice::<LlmInferRequest>(&env.body_bytes) else {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid LlmInferRequest").await;
+        return;
+    };
+    if orig_req_id != Some(req.req_id) {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "EXT_TAG_REQ_ID must match LlmInferRequest.req_id").await;
+        return;
+    }
+    if (req.egress_tier as u8) > (runtime.axes.egress as u8) {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "airgap_blocked", "request egress_tier exceeds daemon policy").await;
+        return;
+    }
+    let serve_tx = match ensure_llm_serve_registered(runtime, relay).await {
+        Ok(tx) => tx,
+        Err(msg) => {
+            send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", &msg).await;
+            return;
+        }
+    };
+
+    let relay_id = relay.alloc_relay_id();
+    let orig_id = req.req_id;
+    let inserted = {
+        let Ok(mut guard) = relay.maps.lock() else {
+            return;
+        };
+        if let std::collections::hash_map::Entry::Vacant(e) =
+            guard.reverse_map.entry((conn_id, orig_id))
+        {
+            e.insert(relay_id);
+            guard.forward_map.insert(
+                relay_id,
+                ForwardEntry {
+                    caller_tx: out_tx.clone(),
+                    conn_id,
+                    orig_req_id: Some(orig_id),
+                    kind: env.kind,
+                    pending: PendingReply::Direct,
+                },
+            );
+            true
+        } else {
+            false
+        }
+    };
+    if !inserted {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "duplicate in-flight req_id").await;
+        return;
+    }
+
+    req.req_id = relay_id;
+    let Ok(body_bytes) = serde_json::to_vec(&req) else {
+        evict_relay(relay, relay_id);
+        return;
+    };
+    let fwd = RpcEnvelope {
+        proto_version: proto_ver,
+        kind: env.kind,
+        body_bytes,
+        ext_bytes: encode_opt_req_id(Some(relay_id)),
+    };
+    if serve_tx
+        .send(OutboundFrame {
+            flags: FrameFlags::empty(),
+            env: fwd,
+        })
+        .await
+        .is_err()
+    {
+        evict_relay(relay, relay_id);
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", "failed to forward to srx-llm serve").await;
+    }
+}
+
+async fn handle_llm_cancel(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    relay: &Arc<RelayState>,
+) {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct CancelReq {
+        req_id: u64,
+    }
+    let Ok(req) = serde_json::from_slice::<CancelReq>(&env.body_bytes) else {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid cancel payload").await;
+        return;
+    };
+    let (stream_relay_id, serve_tx) = {
+        let Ok(guard) = relay.maps.lock() else {
+            return;
+        };
+        (
+            guard.reverse_map.get(&(conn_id, req.req_id)).copied(),
+            guard.llm_serve_tx.clone(),
+        )
+    };
+    let (Some(stream_relay_id), Some(serve_tx)) = (stream_relay_id, serve_tx) else {
+        send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "cancelled": false })).await;
+        return;
+    };
+    let cancel_relay_id = relay.alloc_relay_id();
+    if let Ok(mut guard) = relay.maps.lock() {
+        guard.forward_map.insert(
+            cancel_relay_id,
+            ForwardEntry {
+                caller_tx: out_tx.clone(),
+                conn_id,
+                orig_req_id,
+                kind: env.kind,
+                pending: PendingReply::Direct,
+            },
+        );
+    }
+    let body_bytes = serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id }))
+        .unwrap_or_default();
+    if serve_tx
+        .send(OutboundFrame {
+            flags: FrameFlags::empty(),
+            env: RpcEnvelope {
+                proto_version: proto_ver,
+                kind: CMD_LLM_CANCEL,
+                body_bytes,
+                ext_bytes: encode_opt_req_id(Some(cancel_relay_id)),
+            },
+        })
+        .await
+        .is_err()
+    {
+        evict_relay(relay, cancel_relay_id);
+        send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "cancelled": false })).await;
+    }
+}
+
+async fn handle_llm_status(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    if let Some(serve_tx) = relay.llm_serve_tx() {
+        let relay_id = relay.alloc_relay_id();
+        if let Ok(mut guard) = relay.maps.lock() {
+            guard.forward_map.insert(
+                relay_id,
+                ForwardEntry {
+                    caller_tx: out_tx.clone(),
+                    conn_id,
+                    orig_req_id,
+                    kind: CMD_LLM_STATUS,
+                    pending: PendingReply::Status,
+                },
+            );
+        }
+        if serve_tx
+            .send(OutboundFrame {
+                flags: FrameFlags::empty(),
+                env: RpcEnvelope {
+                    proto_version: proto_ver,
+                    kind: CMD_LLM_STATUS,
+                    body_bytes: b"{}".to_vec(),
+                    ext_bytes: encode_opt_req_id(Some(relay_id)),
+                },
+            })
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        evict_relay(relay, relay_id);
+    }
+    let cfg = runtime.llm_config_snapshot();
+    let offline = LlmStatusResponse {
+        mode: match cfg.engine {
+            LlmEngineMode::Interop => "interop".to_owned(),
+            LlmEngineMode::LocalInfer => "local_infer".to_owned(),
+        },
+        local_infer: false,
+        active_engine: None,
+        resident_model_sha256: None,
+        pressure_level: runtime.current_pressure(),
+        active_grants: runtime.active_grants_count(),
+    };
+    send_json(out_tx, proto_ver, CMD_LLM_STATUS, orig_req_id, &offline).await;
+}
+
+async fn handle_llm_doctor_local(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let serve_tx = match ensure_llm_serve_registered(runtime, relay).await {
+        Ok(tx) => tx,
+        Err(_) => {
+            let (total_mib, available_mib) = runtime.host_memory_mib();
+            let offline = DoctorLocalResponse {
+                total_mib,
+                available_mib,
+                discovered_engines: Vec::new(),
+                cas_model_count: 0,
+            };
+            send_json(out_tx, proto_ver, CMD_LLM_DOCTOR_LOCAL, orig_req_id, &offline).await;
+            return;
+        }
+    };
+    let relay_id = relay.alloc_relay_id();
+    if let Ok(mut guard) = relay.maps.lock() {
+        guard.forward_map.insert(
+            relay_id,
+            ForwardEntry {
+                caller_tx: out_tx.clone(),
+                conn_id,
+                orig_req_id,
+                kind: CMD_LLM_DOCTOR_LOCAL,
+                pending: PendingReply::DoctorLocal,
+            },
+        );
+    }
+    if serve_tx
+        .send(OutboundFrame {
+            flags: FrameFlags::empty(),
+            env: RpcEnvelope {
+                proto_version: proto_ver,
+                kind: CMD_LLM_DOCTOR_LOCAL,
+                body_bytes: b"{}".to_vec(),
+                ext_bytes: encode_opt_req_id(Some(relay_id)),
+            },
+        })
+        .await
+        .is_err()
+    {
+        evict_relay(relay, relay_id);
+        let (total_mib, available_mib) = runtime.host_memory_mib();
+        let offline = DoctorLocalResponse {
+            total_mib,
+            available_mib,
+            discovered_engines: Vec::new(),
+            cas_model_count: 0,
+        };
+        send_json(out_tx, proto_ver, CMD_LLM_DOCTOR_LOCAL, orig_req_id, &offline).await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_forward_simple(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let serve_tx = match ensure_llm_serve_registered(runtime, relay).await {
+        Ok(tx) => tx,
+        Err(msg) => {
+            send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", &msg).await;
+            return;
+        }
+    };
+    let relay_id = relay.alloc_relay_id();
+    if let Ok(mut guard) = relay.maps.lock() {
+        guard.forward_map.insert(
+            relay_id,
+            ForwardEntry {
+                caller_tx: out_tx.clone(),
+                conn_id,
+                orig_req_id,
+                kind: env.kind,
+                pending: PendingReply::Direct,
+            },
+        );
+    }
+    let fwd = RpcEnvelope {
+        proto_version: proto_ver,
+        kind: env.kind,
+        body_bytes: env.body_bytes,
+        ext_bytes: encode_opt_req_id(Some(relay_id)),
+    };
+    if serve_tx
+        .send(OutboundFrame {
+            flags: FrameFlags::empty(),
+            env: fwd,
+        })
+        .await
+        .is_err()
+    {
+        evict_relay(relay, relay_id);
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "llm_unavailable", "failed to forward to srx-llm serve").await;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_reset_quarantine(
+    conn_id: u64,
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let Ok(req) = serde_json::from_slice::<ResetQuarantineRequest>(&env.body_bytes) else {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid ResetQuarantineRequest").await;
+        return;
+    };
+    if req.worker_id.is_none() && req.account_id.is_none() {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "worker_id or account_id required").await;
+        return;
+    }
+    let (worker_reset, account_reset) = match runtime.reset_quarantine_db(&req) {
+        Ok(pair) => pair,
+        Err(err) => {
+            send_err(out_tx, proto_ver, env.kind, orig_req_id, "rpc_error", &err.to_string()).await;
+            return;
+        }
+    };
+    let db_reset = worker_reset || account_reset;
+    if req.account_id.is_some()
+        && let Some(serve_tx) = relay.llm_serve_tx()
+    {
+        let relay_id = relay.alloc_relay_id();
+        if let Ok(mut guard) = relay.maps.lock() {
+            guard.forward_map.insert(
+                relay_id,
+                ForwardEntry {
+                    caller_tx: out_tx.clone(),
+                    conn_id,
+                    orig_req_id,
+                    kind: env.kind,
+                    pending: PendingReply::ResetQuarantine { db_reset },
+                },
+            );
+        }
+        if serve_tx
+            .send(OutboundFrame {
+                flags: FrameFlags::empty(),
+                env: RpcEnvelope {
+                    proto_version: proto_ver,
+                    kind: env.kind,
+                    body_bytes: env.body_bytes,
+                    ext_bytes: encode_opt_req_id(Some(relay_id)),
+                },
+            })
+            .await
+            .is_ok()
+        {
+            return;
+        }
+        evict_relay(relay, relay_id);
+    }
+    send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "reset": db_reset })).await;
+}
+
+async fn handle_rollback(
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+) {
+    let Ok(req) = serde_json::from_slice::<RollbackRequest>(&env.body_bytes) else {
+        send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid RollbackRequest").await;
+        return;
+    };
+    for wid in [
+        WORKER_ID_LLM_SERVE,
+        WORKER_ID_LLAMA_SERVER,
+        WORKER_ID_LLM_LOCAL,
+    ] {
+        let (rtx, rrx) = oneshot::channel();
+        let _ = runtime
+            .sup_handle()
+            .tx
+            .send(SupCmd::StopWorker {
+                worker_id: wid,
+                grace_ms: 2000,
+                reply: rtx,
+            })
+            .await;
+        let _ = rrx.await;
+    }
+    runtime.release_active_llm_grants();
+    match runtime.apply_rollback_config(req.target) {
+        Ok(active_engine) => {
+            send_json(
+                out_tx,
+                proto_ver,
+                env.kind,
+                orig_req_id,
+                &serde_json::json!({ "active_engine": active_engine }),
+            )
+            .await;
+        }
+        Err(err) => {
+            send_err(out_tx, proto_ver, env.kind, orig_req_id, "rpc_error", &err.to_string()).await;
+        }
+    }
+}
+
+async fn handle_sup_rpc(
+    proto_ver: ProtoVersion,
+    env: RpcEnvelope,
+    orig_req_id: Option<u64>,
+    out_tx: &mpsc::Sender<OutboundFrame>,
+    runtime: &Arc<DaemonRuntime>,
+) {
+    match env.kind {
+        CMD_SUP_SPAWN_LLAMA => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Req {
+                model_path: String,
+            }
+            let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
+                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid spawn llama req").await;
+                return;
+            };
+            let (rtx, rrx) = oneshot::channel();
+            let _ = runtime
+                .sup_handle()
+                .tx
+                .send(SupCmd::SpawnLlama {
+                    model_path: req.model_path,
+                    reply: rtx,
+                })
+                .await;
+            match rrx.await {
+                Ok(Ok(resp)) => send_json(out_tx, proto_ver, env.kind, orig_req_id, &resp).await,
+                Ok(Err(msg)) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", &msg).await,
+                Err(_) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", "supervisor dropped").await,
+            }
+        }
+        CMD_SUP_STOP_WORKER => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Req {
+                worker_id: [u8; 16],
+                grace_ms: u64,
+            }
+            let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
+                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid stop worker req").await;
+                return;
+            };
+            let (rtx, rrx) = oneshot::channel();
+            let _ = runtime
+                .sup_handle()
+                .tx
+                .send(SupCmd::StopWorker {
+                    worker_id: WorkerId(uuid::Uuid::from_bytes(req.worker_id)),
+                    grace_ms: req.grace_ms,
+                    reply: rtx,
+                })
+                .await;
+            let stopped = rrx.await.unwrap_or(false);
+            send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "stopped": stopped })).await;
+        }
+        CMD_SUP_VERIFY_PORT => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Req {
+                port: u16,
+            }
+            let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
+                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid verify port req").await;
+                return;
+            };
+            let (rtx, rrx) = oneshot::channel();
+            let _ = runtime
+                .sup_handle()
+                .tx
+                .send(SupCmd::VerifyPortBinary {
+                    port: req.port,
+                    reply: rtx,
+                })
+                .await;
+            let exe_path = rrx.await.ok().flatten();
+            send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "exe_path": exe_path })).await;
+        }
+        CMD_SUP_SPAWN_LOCAL => {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Req {
+                model_path: String,
+            }
+            let Ok(req) = serde_json::from_slice::<Req>(&env.body_bytes) else {
+                send_err(out_tx, proto_ver, env.kind, orig_req_id, "bad_request", "invalid spawn local req").await;
+                return;
+            };
+            let (rtx, rrx) = oneshot::channel();
+            let _ = runtime
+                .sup_handle()
+                .tx
+                .send(SupCmd::SpawnLlmLocal {
+                    model_path: req.model_path,
+                    reply: rtx,
+                })
+                .await;
+            match rrx.await {
+                Ok(Ok(())) => send_json(out_tx, proto_ver, env.kind, orig_req_id, &serde_json::json!({ "ok": true })).await,
+                Ok(Err((code, msg))) => send_err(out_tx, proto_ver, env.kind, orig_req_id, &code, &msg).await,
+                Err(_) => send_err(out_tx, proto_ver, env.kind, orig_req_id, "spawn_failed", "supervisor dropped").await,
+            }
+        }
+        _ => {}
+    }
+}
+
+async fn handle_llm_serve_reply(
+    proto_ver: ProtoVersion,
+    flags: FrameFlags,
+    mut env: RpcEnvelope,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let Some(relay_id) = extract_req_id(&env.ext_bytes) else {
+        return;
+    };
+    let is_error = flags.contains(FrameFlags::ERROR);
+    let mut done_streaming = true;
+    let entry_opt = {
+        let Ok(mut guard) = relay.maps.lock() else {
+            return;
+        };
+        if env.kind == CMD_LLM_INFER && !is_error {
+            done_streaming = serde_json::from_slice::<LlmInferChunk>(&env.body_bytes)
+                .map(|c| c.chunk.done)
+                .unwrap_or(true);
+        }
+        if done_streaming || is_error {
+            let entry = guard.forward_map.remove(&relay_id);
+            if let Some(ref e) = entry
+                && e.kind == CMD_LLM_INFER
+                && let Some(orig) = e.orig_req_id
+            {
+                guard.reverse_map.remove(&(e.conn_id, orig));
+            }
+            entry
+        } else {
+            guard.forward_map.get(&relay_id).map(|e| ForwardEntry {
+                caller_tx: e.caller_tx.clone(),
+                conn_id: e.conn_id,
+                orig_req_id: e.orig_req_id,
+                kind: e.kind,
+                pending: PendingReply::Direct,
+            })
+        }
+    };
+    let Some(entry) = entry_opt else {
+        return;
+    };
+
+    if !is_error {
+        match entry.pending {
+            PendingReply::Direct => {
+                if env.kind == CMD_LLM_INFER
+                    && let Some(orig) = entry.orig_req_id
+                    && let Ok(mut chunk) = serde_json::from_slice::<LlmInferChunk>(&env.body_bytes)
+                {
+                    chunk.req_id = orig;
+                    if let Ok(bytes) = serde_json::to_vec(&chunk) {
+                        env.body_bytes = bytes;
+                    }
+                }
+            }
+            PendingReply::Status => {
+                if let Ok(mut status) =
+                    serde_json::from_slice::<LlmStatusResponse>(&env.body_bytes)
+                {
+                    status.pressure_level = runtime.current_pressure();
+                    status.active_grants = runtime.active_grants_count();
+                    if let Ok(bytes) = serde_json::to_vec(&status) {
+                        env.body_bytes = bytes;
+                    }
+                }
+            }
+            PendingReply::DoctorLocal => {
+                if let Ok(mut doc) =
+                    serde_json::from_slice::<DoctorLocalResponse>(&env.body_bytes)
+                {
+                    let (total_mib, available_mib) = runtime.host_memory_mib();
+                    doc.total_mib = total_mib;
+                    doc.available_mib = available_mib;
+                    if let Ok(bytes) = serde_json::to_vec(&doc) {
+                        env.body_bytes = bytes;
+                    }
+                }
+            }
+            PendingReply::ResetQuarantine { db_reset } => {
+                #[derive(Deserialize)]
+                struct ResetResp {
+                    reset: bool,
+                }
+                let live_reset = serde_json::from_slice::<ResetResp>(&env.body_bytes)
+                    .map(|r| r.reset)
+                    .unwrap_or(false);
+                if let Ok(bytes) =
+                    serde_json::to_vec(&serde_json::json!({ "reset": db_reset || live_reset }))
+                {
+                    env.body_bytes = bytes;
+                }
+            }
+        }
+    }
+
+    env.proto_version = proto_ver;
+    env.ext_bytes = encode_opt_req_id(entry.orig_req_id);
+    let _ = entry.caller_tx.send(OutboundFrame { flags, env }).await;
+}
+
+async fn on_peer_disconnect(
+    conn_id: u64,
+    runtime: &Arc<DaemonRuntime>,
+    relay: &Arc<RelayState>,
+) {
+    let (was_llm_serve, waiters_to_fail, cancel_stream_ids, serve_tx) = {
+        let Ok(mut guard) = relay.maps.lock() else {
+            return;
+        };
+        if guard.llm_serve_conn_id == Some(conn_id) {
+            guard.llm_serve_conn_id = None;
+            guard.llm_serve_tx = None;
+            let waiters: Vec<ForwardEntry> = guard.forward_map.drain().map(|(_, v)| v).collect();
+            guard.reverse_map.clear();
+            (true, waiters, Vec::new(), None)
+        } else {
+            let mut cancel_ids = Vec::new();
+            let mut remove_keys = Vec::new();
+            for (&(cid, orig), &rid) in &guard.reverse_map {
+                if cid == conn_id {
+                    remove_keys.push((cid, orig));
+                    cancel_ids.push(rid);
+                }
+            }
+            for k in remove_keys {
+                if let Some(rid) = guard.reverse_map.remove(&k) {
+                    guard.forward_map.remove(&rid);
+                }
+            }
+            guard.forward_map.retain(|_, v| v.conn_id != conn_id);
+            (false, Vec::new(), cancel_ids, guard.llm_serve_tx.clone())
+        }
+    };
+
+    if was_llm_serve {
+        runtime.llm_serve_spawn().0.store(0, Ordering::Release);
+        runtime.release_active_llm_grants();
+        let _ = runtime
+            .sup_handle()
+            .tx
+            .send(SupCmd::ClearLlmServeWriter)
+            .await;
+        for w in waiters_to_fail {
+            send_err(
+                &w.caller_tx,
+                ProtoVersion::CURRENT,
+                w.kind,
+                w.orig_req_id,
+                "llm_unavailable",
+                "srx-llm serve disconnected",
+            )
+            .await;
+        }
+    } else if let Some(tx) = serve_tx {
+        for stream_relay_id in cancel_stream_ids {
+            let cancel_relay_id = relay.alloc_relay_id();
+            let body_bytes =
+                serde_json::to_vec(&serde_json::json!({ "req_id": stream_relay_id }))
+                    .unwrap_or_default();
+            let _ = tx
+                .send(OutboundFrame {
+                    flags: FrameFlags::empty(),
+                    env: RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: CMD_LLM_CANCEL,
+                        body_bytes,
+                        ext_bytes: encode_opt_req_id(Some(cancel_relay_id)),
+                    },
+                })
+                .await;
+        }
+    }
+}
+
+fn evict_relay(relay: &RelayState, relay_id: u64) {
+    if let Ok(mut guard) = relay.maps.lock()
+        && let Some(entry) = guard.forward_map.remove(&relay_id)
+        && entry.kind == CMD_LLM_INFER
+        && let Some(orig) = entry.orig_req_id
+    {
+        guard.reverse_map.remove(&(entry.conn_id, orig));
+    }
+}
+
+fn extract_req_id(ext_bytes: &[u8]) -> Option<u64> {
+    if ext_bytes.is_empty() {
+        return None;
+    }
+    let entries = decode_ext_tlv(ext_bytes, &[EXT_TAG_REQ_ID]).ok()?;
+    let entry = entries.into_iter().find(|e| e.tag == EXT_TAG_REQ_ID)?;
+    let arr: [u8; 8] = entry.value.as_slice().try_into().ok()?;
+    Some(u64::from_le_bytes(arr))
+}
+
+fn encode_opt_req_id(req_id: Option<u64>) -> Vec<u8> {
+    match req_id {
+        Some(id) => encode_ext_tlv(&[ExtTlvEntry {
+            tag: EXT_TAG_REQ_ID,
+            flags: 0,
+            value: id.to_le_bytes().to_vec(),
+        }])
+        .unwrap_or_default(),
+        None => Vec::new(),
+    }
+}
+
+async fn send_json<T: Serialize>(
+    tx: &mpsc::Sender<OutboundFrame>,
+    proto_ver: ProtoVersion,
+    kind: u16,
+    req_id: Option<u64>,
+    val: &T,
+) {
+    let body_bytes = serde_json::to_vec(val).unwrap_or_default();
+    let _ = tx
+        .send(OutboundFrame {
+            flags: FrameFlags::RESPONSE,
+            env: RpcEnvelope {
+                proto_version: proto_ver,
+                kind,
+                body_bytes,
+                ext_bytes: encode_opt_req_id(req_id),
+            },
+        })
+        .await;
+}
+
+async fn send_err(
+    tx: &mpsc::Sender<OutboundFrame>,
+    proto_ver: ProtoVersion,
+    kind: u16,
+    req_id: Option<u64>,
+    code: &str,
+    message: &str,
+) {
+    let body_bytes = serde_json::to_vec(&ErrorPayload {
+        code: code.to_owned(),
+        message: message.to_owned(),
+    })
+    .unwrap_or_default();
+    let _ = tx
+        .send(OutboundFrame {
+            flags: FrameFlags::RESPONSE | FrameFlags::ERROR,
+            env: RpcEnvelope {
+                proto_version: proto_ver,
+                kind,
+                body_bytes,
+                ext_bytes: encode_opt_req_id(req_id),
+            },
+        })
+        .await;
 }
