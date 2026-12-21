@@ -108,9 +108,74 @@ flowchart LR
 
 ## Architectural Trade-offs & Limitations
 
-* **Repeated supply-chain failures:** Two independent release-pipeline compromises within seven months in 2026 showed systemic CI/CD, credential-scoping, and signing weaknesses across both PyPI and container distribution channels.
-* **Critical runtime attack surface:** Holding master provider API keys inside a Python FastAPI proxy that simultaneously suffered pre-auth SQLi (`CVE-2026-42208`) and MCP-endpoint RCE (`CVE-2026-42271`) creates severe blast radius for multi-provider environments.
+* **Repeated supply-chain failures (pain point):** Two independent release-pipeline compromises within seven months in 2026 showed systemic CI/CD, credential-scoping, and signing weaknesses across both PyPI and container distribution channels.
+* **Critical runtime attack surface (pain point):** Holding master provider API keys inside a Python FastAPI proxy that simultaneously suffered pre-auth SQLi (`CVE-2026-42208`) and MCP-endpoint RCE (`CVE-2026-42271`) creates severe blast radius for multi-provider environments.
 * **Python + PostgreSQL footprint & `enterprise/` split:** Heavy runtime footprint plus proprietary `litellm/enterprise/` licensing gate features such as SSO/SAML, RBAC, and audit logs outside `MIT`.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Wide single-URL translation (`65,357` stars, `v1.114.2`); virtual keys and spend limits; post-incident move toward CI/CD v2 and keyless `cosign`. |
+| **Weaknesses** | Two severe 2026 supply-chain compromises (`v1.82.7`/`v1.82.8`, `v1.107.0`); `CVE-2026-42208` SQLi & `CVE-2026-42271` KEV RCE; `litellm/enterprise/` paywall; `Python` + `Postgres` footprint. |
+| **Opportunities** | Replacing Python HTTP master-key proxies with pure-Rust `srx-llm`, OS keyring secrets, parameterized SQL, `sigstore` pinning, and `5` SQLite circuit breakers. |
+| **Threats** | Total credential/SSH/K8s/host compromise from trojanized wheels, floating Docker tags, or unauthenticated proxy endpoints. |
+
+### Strategic Takeaways
+
+* **SO:** Run provider translation natively in disposable pure-Rust `srx-llm` with OS keyring secrets and `5` SQLite circuit breakers (`FF-LLM-003`).
+* **WO:** Enforce parameterized Rust SQL (`sqlx`/`rusqlite`) and never mix MCP stdio test execution with credential-bearing API gateways.
+* **ST:** Pin Cargo dependencies, verify `sigstore` `(OIDC issuer, subject, repo)`, and ban floating tags (`latest`, `main-latest`, `main-stable`) (`ADR-0001`, `ADR-0006`).
+* **WT:** Exclude `BerriAI/litellm` strictly from bundling, auto-install, setup guides, and dependency graphs.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `LiteLLM` (Open-Core) | Hosted LLM Gateway | `Sharbh` (`srx-llm`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` + `LITELLM_LICENSE` | SaaS usage markup | `MIT` core (`$0`) | Zero `enterprise/` |
+| **Idle Footprint** | `Python` FastAPI + `Postgres` | External cloud | Disposable pure-Rust worker | `<50 MB` `srxd` |
+| **Offline / Air-Gap** | Manual local config | `0%` cloud proxy | Full `AirgapLocal` default | Local-first |
+| **Supply-Chain Risk** | Severe (2 breaches in 2026) | Third-party custody | Pinned Cargo + `sigstore` | Auditable |
+| **Sharbh Status** | **Disqualified** | Excluded SaaS | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Platform Security Lead** | Protect master API keys in transit. | Proxy SQLi, RCE, and `litellm_init.pth`. | High rotating compromised creds. | OS keyring + sealed egress proxy. |
+| **Multi-Provider Dev** | Route across vendors with cost caps. | `enterprise/` gates RBAC/audit. | Low; keep standard `BYOK` keys. | `srx-llm` + `5` SQLite breakers. |
+| **Release Engineer** | Guarantee immutable signed artifacts. | Look-alike fork + floating tags. | Zero; pinned digests default. | `sigstore` OIDC + CAS FD exec. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Look-alike fork (`Berri-AI/litellm`) triggers release. | Post-incident CI/CD v2 + `cosign`. | Pin `(OIDC issuer, subject, repo)`. |
+| **Tampering** | Poisoned `litellm_init.pth` hooks all Python procs. | Removed ~40 min post-detection. | Zero Python proxy; pinned Cargo deps. |
+| **Repudiation** | Disputed spend or compromised build provenance. | Enterprise audit behind paywall. | Built-in `MIT` `srx-audit.db` receipts. |
+| **Information Disclosure** | `CVE-2026-42208` SQLi dumps `LiteLLM_VerificationToken`. | Patched in `1.83.7`. | Parameterized `rusqlite`/`sqlx` only. |
+| **Denial of Service** | Unbounded proxy calls exhaust provider budgets. | Virtual-key limits. | `5` persistent SQLite circuit breakers. |
+| **Elevation of Privilege** | `CVE-2026-42271` MCP test handler grants RCE. | Patched in `1.83.7` (CISA KEV). | Separate MCP sandbox from key holder. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **CI/CD pipeline wheel poisoning (`v1.82.7-8`, `v1.107.0`)** | Critical | Confirmed | SSH/K8s/cloud theft + RAT | Integrity / `sigstore` | Exclude LiteLLM; rotate all secrets. |
+| **Pre-auth SQLi dumps keys (`CVE-2026-42208`)** | Critical | Confirmed | Full DB key exfiltration | WAF / CVE scan | Parameterized Rust SQL only. |
+| **MCP route RCE (`CVE-2026-42271`, KEV)** | Critical | Confirmed | Proxy host takeover | Host EDR / alert | Isolate MCP from credential proxy. |
+| **Floating Docker tag pulls poisoned image** | Critical | High | Fleet-wide compromise | Digest pin check | Ban mutable `latest`/`main-*` tags. |
+| **`enterprise/` gates security features** | Medium | High | Weak OSS RBAC/audit | License check | Built-in `MIT` `srx-policy` + audit. |
 
 ---
 
@@ -121,9 +186,9 @@ flowchart LR
 * Following the 2026 incidents, maintainers moved toward isolated CI/CD v2 pipelines, keyless `cosign` container signing, and trusted publishing.
 
 ### How Sharbh Outperforms or Uses It
-* **Status (`Disqualified`):** Sharbh strictly excludes LiteLLM from bundling, auto-install, recommended setup guides, and dependency graphs due to the March 2026 (`v1.82.7`/`v1.82.8`) and October 2026 (`v1.107.0`) supply-chain compromises, `CVE-2026-42208`, `CVE-2026-42271`, Python runtime overhead, and the `litellm/enterprise/` boundary.
-* **Native pure-Rust replacement inside `srx-llm`:** Sharbh implements provider translation, retries, fallbacks, and local serving natively in Rust inside disposable `srx-llm` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), paired with `models.dev` metadata and 5 SQLite cost circuit breakers.
-* **Supply-chain defense by design:** Sharbh enforces pinned Cargo dependencies, non-Cargo SBOM checks, `sigstore` verification pinning `(OIDC issuer, subject, repo)`, immutable CAS FD execution, and zero unpinned `npx`/`uvx` execution.
+* **Status (`Disqualified`):** Sharbh strictly excludes LiteLLM from bundling, auto-install, recommended setup guides, and dependency graphs due to the March 2026 (`v1.82.7`/`v1.82.8`) and October 2026 (`v1.107.0`) supply-chain compromises, `CVE-2026-42208`, `CVE-2026-42271`, Python runtime overhead, and the `litellm/enterprise/` boundary (`ADR-0001`, `ADR-0006`).
+* **Native pure-Rust replacement inside `srx-llm`:** Sharbh implements provider translation, retries, fallbacks, and local serving natively in Rust inside disposable `srx-llm` (candidate `LlmTransport` backends: `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`), paired with `models.dev` metadata and 5 SQLite cost circuit breakers (`ADR-0002`, `ADR-0004`, `FF-LLM-003`).
+* **Supply-chain defense by design:** Sharbh enforces pinned Cargo dependencies, non-Cargo SBOM checks, `sigstore` verification pinning `(OIDC issuer, subject, repo)`, immutable CAS FD execution, and zero unpinned `npx`/`uvx` execution (`ADR-0003`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
 * **Zero parameterized-SQL or secret-in-proxy mistakes:** Local metadata queries use strictly parameterized Rust SQL bindings (`sqlx` / `rusqlite`), and provider secrets live behind the OS keyring + host credential-injecting egress proxy rather than a Python FastAPI process exposing unauthenticated routes.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit

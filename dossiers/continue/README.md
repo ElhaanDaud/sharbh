@@ -107,7 +107,73 @@ flowchart LR
 * **Extension-host lock-in:** Coupling to `VS Code` and `JetBrains` extension APIs prevents unified native editor buffers, PTY survival, or kernel sandboxing.
 * **TypeScript/Node memory footprint:** Adds duplicate extension-host and Node.js memory overhead across every open IDE window.
 * **No OS-level sandbox or `Cedar` gate:** Terminal/tool execution relies on host permissions and UI prompts rather than `Landlock`/microVM isolation.
+* **Security & CVE posture:** Acquisition-frozen repository receives zero future CVE patches; extension-host and `Node.js` runtime layers carry pain point exposure across open IDE windows (`Unmeasured` post-June 2026 lag).
 * **Cloud Hub drift:** Legacy `hub.continue.dev` and Mission Control services reflect pre-acquisition SaaS continuity risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean `Apache-2.0` BYOL blueprint (`36,699` stars, `v2.0.0-vscode`); declarative `config.yaml` shared across `VS Code`, `JetBrains`, and `cn` CLI; zero mandatory cloud inference. |
+| **Weaknesses** | Discontinued/read-only after June 2026 Cursor acquisition; `VS Code`/`JetBrains` extension-host lock-in; `TypeScript`/`Node.js` RAM overhead; zero kernel sandboxing. |
+| **Opportunities** | Modeling clean declarative `.srx/` provider configs, local engine neutrality, and unified CLI/UI parity inside `<50 MB` pure-Rust `srxd`. |
+| **Threats** | Unpatched extension-host CVEs and broken upstream LLM adapters as providers evolve past the June 2026 freeze. |
+
+### Strategic Takeaways
+
+* **SO:** Ship declarative `.srx/config.toml` + `srx-llm` local/BYOK routing natively across all 5 surfaces (`FF-LLM-001`).
+* **WO:** Share identical config schemas between interactive `srx` TUI/GUI and headless `srx run` CI automation.
+* **ST:** Exclude acquisition-frozen `continuedev/continue` strictly from Sharbh dependencies (`ADR-0001`, `ADR-0006`).
+* **WT:** Back every tool/terminal invocation with `Cedar` egress policy and `srx-sandbox` instead of bare IDE host permissions.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Continue` (Archived) | `Cursor` (Acquirer SaaS) | `Sharbh` (`srx-llm` + `srxd`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (frozen) | Proprietary SaaS | `MIT` core (`$0`) | Pure `MIT` |
+| **Idle Footprint** | `VS Code`/`JetBrains` ext host | `Electron` fork | `<50 MB` local `srxd` | `<50 MB` daemon |
+| **Offline / Air-Gap** | Local `Ollama`/`llama.cpp` | Cloud-centric | Full `AirgapLocal` default | Local-first |
+| **Surface Parity** | IDE ext + `cn` CLI | Desktop IDE | `CLI`/`TUI`/`Desktop`/`Web`/`Mobile` | 5-surface sync |
+| **Sharbh Status** | **Disqualified** (frozen) | Separate dossier | Built-in default | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **BYOL Developer** | Swap cloud & local models via YAML. | Archived repo freezes adapters. | Low; port YAML rules to `.srx/`. | Native `srx-llm` + `.srx/` config. |
+| **CI Automation Eng** | Run headless prompts with same config. | `cn` CLI stops receiving updates. | Low; swap `cn -p` for `srx run`. | Shared `srxd` headless/UI parity. |
+| **Security Lead** | Isolate agent tools from host OS. | IDE extension runs with host perms. | Zero; fail-closed default. | `Cedar` + `srx-sandbox` confinement. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue registry template on legacy Hub. | Manual config review. | Git-versioned `.agents/` + `.srx/`. |
+| **Tampering** | Untrusted repo `config.yaml` swaps endpoint. | User config path. | Committed-`HEAD` `.srx/` trust gate. |
+| **Repudiation** | Disputed headless `cn -p` action in CI. | Stdout logs only. | Signed `srx-audit.db` + `ChangeId`. |
+| **Information Disclosure** | Context provider leaks secret file to API. | Manual ignore rules. | `srx-redact` + `Cedar` egress policy. |
+| **Denial of Service** | Extension hosts multiply RAM per window. | Single window limit. | Shared `<50 MB` `srxd` daemon. |
+| **Elevation of Privilege** | Unpatched ext host allows ambient shell. | IDE UI prompts. | Kernel `Landlock`/`Seatbelt` sandbox. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Acquisition freeze leaves CVEs unpatched** | High | High | Extension-host exposure | Last active roadmap | Migrate off archived `v2.0.0-vscode`. |
+| **Provider API drift breaks adapters** | High | High | Failed model calls | HTTP `400` error | Active pure-Rust `srx-llm` maintenance. |
+| **Legacy Hub / Mission Control outage** | Medium | High | Broken shared templates | HTTP `404`/`5xx` | Git-versioned local `.agents/` rules. |
+| **Unconfined tool run via IDE host** | Critical | Medium | Host file/secret loss | Post-run diff | Default-deny `srx-sandbox` jail. |
+| **Duplicate extension-host RAM bloat** | Medium | High | Slow multi-window IDE | RSS monitor | One `<50 MB` `srxd` for all surfaces. |
 
 ---
 
@@ -119,9 +185,9 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **Verdict: `Disqualified`:** Sharbh excludes the acquisition-frozen TypeScript extension completely from its `MIT` workspace and dependencies.
-* **Native declarative `.srx/` & `srx-llm`:** Models provider, local-engine (`mistral.rs`, `Candle`, `mlx-lm`, `Ollama`, `llama-server`), and MCP config natively in Rust under `Cedar` egress policy.
-* **Unified daemon across 5 surfaces:** Replaces fragmented extension hosts with one `<50 MB` `srxd` feeding CLI, TUI, desktop GPU, web, and mobile clients.
+* **Verdict: `Disqualified`:** Sharbh excludes the acquisition-frozen TypeScript extension completely from its `MIT` workspace and dependencies (`ADR-0001`, `ADR-0006`).
+* **Native declarative `.srx/` & `srx-llm`:** Models provider, local-engine (`mistral.rs`, `Candle`, `mlx-lm`, `Ollama`, `llama-server`), and MCP config natively in Rust under `Cedar` egress policy (`ADR-0002`, `ADR-0004`, `FF-LLM-001`).
+* **Unified daemon across 5 surfaces:** Replaces fragmented extension hosts with one `<50 MB` `srxd` feeding CLI, TUI, desktop GPU, web, and mobile clients (`ADR-0003`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 

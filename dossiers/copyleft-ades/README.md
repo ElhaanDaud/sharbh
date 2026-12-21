@@ -147,6 +147,33 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Continuous quarantine intake (`2026-12-20`):** Tracks `92` copyleft (`AGPL`/`GPL`/`LGPL`/`MPL`), source-available (`FSL`/`BUSL`/`BSL`/`Commons Clause`), and archived/deprecated ADE repositories.
+* **Clean-room gap ledger:** Maps `15` observable public UX capabilities across all `92` tools directly to Sharbh `MIT` specs (`Covered`, `Partial`, `Gap`) with `0%` copied code, prompts, or assets.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Policy Control | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `cargo-deny` SPDX gate | CI / Build | Blocks `AGPL`/`GPL`/`LGPL`/`MPL`/`FSL`/`BUSL`/`BSL` | Mandatory `srx-supply` gate |
+| Source-available rider check | Legal | Flags `Commons Clause`, `MITNC-1.0`, custom riders | Automated compliance review |
+| Archived-repo freeze filter | Intake | Rejects unmaintained/deprecated upstreams | Active `Foundation` allowlist |
+| Clean-room gap table | Architecture | Tracks `15` public UX capabilities | Owned crates in `specs/*.md` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Screen incoming ADE:** Reviewer checks SPDX license, custom riders, and push cadence before adding a repo to Sharbh tracking.
+2. **Quarantine entry:** Non-permissive or archived tools land in this `92`-entry umbrella table strictly for clean-room awareness.
+3. **Map public UX gap:** Architect records unique observable behavior (`Focus`/`Grid`/`Canvas`, `srx gc`, quota spillover, etc.) in the spec gap table.
+4. **Build pure-Rust `MIT`:** Engineers implement equivalent features cleanly inside `srx-pty`, `srx-kernel`, `srx-store`, `srx-verify`, `srx-collab`, `srx-ui`, and `srx-mobile`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Quarantine volume:** `92` cataloged repositories represent a major share of excluded non-permissive ADE/orchestrator projects tracked for clean-room awareness.
@@ -158,9 +185,74 @@ flowchart LR
 ## Security Posture, CVEs, and User Pain Points
 
 * **Copyleft viral risk (`AGPL-3.0`, `GPL-3.0`):** Linking, vendoring, or copying code would compromise Sharbh's permissive `MIT` core license.
-* **Commercial source-available traps:** `FSL`, `BUSL`, `BSL`, and `Commons Clause` terms restrict competing developer tools and enterprise redistribution.
-* **Unmaintained archive hazards:** Archived repositories retain unpatched CVEs in bundled Electron, Node.js, Python, and Go dependencies.
+* **Commercial source-available traps (pain point):** `FSL`, `BUSL`, `BSL`, and `Commons Clause` terms restrict competing developer tools and enterprise redistribution.
+* **Unmaintained archive hazards (pain point):** Archived repositories retain unpatched CVEs in bundled Electron, Node.js, Python, and Go dependencies.
 * **Audit boundary necessity:** Maintaining an explicit quarantine register prevents accidental AI-assisted code or prompt copying during implementation.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Comprehensive `92`-repo clean-room quarantine register; `15`-row feature-to-spec gap ledger covering `srx gc`, Focus/Grid/Canvas, quota spillover, and mobile approvals. |
+| **Weaknesses** | Every entry fails Sharbh's `MIT` allowlist (copyleft, source-available, custom riders, or archived)—`0%` reusable code, prompts, or schemas. |
+| **Opportunities** | Implementing high-value public UX ideas cleanly in pure `MIT` Rust (`srx-pty`, `srx-kernel`, `srx-ui`, `srx-llm`, `srx-mobile`, `srx-collab`). |
+| **Threats** | Accidental license contamination across `92` tracked repos (especially custom riders like `MITNC-1.0` or attribution addendums) and unpatched archived CVEs. |
+
+### Strategic Takeaways
+
+* **SO:** Track and close all `15` public-UX gaps cleanly inside Sharbh `MIT` specs (`FF-SUP-003`).
+* **WO:** Automate SPDX + rider screening in `srx-supply` / `cargo-deny` so zero quarantined code or prompts enter `Cargo.lock`.
+* **ST:** Keep `0%` source, prompt, template, schema, and asset reuse across all `92` entries (`ADR-0001`, `ADR-0006`).
+* **WT:** Never rely on archived/deprecated upstreams even when originally `MIT`-licensed.
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `92` Quarantined ADEs | Archived `MIT` Repos | `Sharbh` Clean-Room `MIT` | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | Copyleft / `FSL` / `BSL` / `BUSL` | Archived `MIT` | `MIT` core (`$0`) | Pure allowlist |
+| **Reuse Ratio** | `0%` blocked | `0%` unmaintained | `100%` clean-room owned | Zero legal debt |
+| **Offline / Air-Gap** | Mixed desktop/web/cloud | Static/frozen | Full `AirgapLocal` default | Local-first |
+| **Legal Audit Cost** | High rider review burden | High CVE patch risk | Automated `cargo-deny` CI | Low TCO |
+| **Sharbh Status** | **Disqualified** | **Disqualified** | Built-in roadmap | Clean-room `MIT` |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Compliance Lead** | Screen `92` ADEs for viral licenses. | Hidden riders (`MITNC-1.0`, `Commons`). | Zero; automated quarantine gate. | `srx-supply` + `cargo-deny`. |
+| **Product Architect** | Prioritize missing multi-agent UX. | Ideas scattered across `92` repos. | Zero; consolidated `15`-row ledger. | Clean-room spec roadmap. |
+| **Security Engineer** | Keep archived CVEs out of builds. | Dead Electron/Node/Python forks. | Zero; excluded from runtime. | Maintained pure-Rust core. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rebranded fork bypasses quarantine list. | Repo URL tracking. | GitHub repo-ID + SPDX pinning. |
+| **Tampering** | Verbatim prompt/schema copied into `srx`. | Explicit quarantine banner. | Clean-room PR review enforcement. |
+| **Repudiation** | Disputed license review of custom rider. | Per-entry license column. | Signed `srx-audit.db` / commit log. |
+| **Information Disclosure** | Quarantined cloud relay exposes prompts. | Excluded from runtime. | `iroh` E2E encrypted `srx-relay`. |
+| **Denial of Service** | Leaked orphan MCP/worktree/port clutter. | `srx gc` planned gap item. | Implement `srx gc` reaper in `srx-flow`. |
+| **Elevation of Privilege** | Archived dependency CVE exploited locally. | Zero runtime linkage. | Maintained pure-Rust stack only. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Copyleft/rider code enters `MIT` core** | Critical | Low | Legal compliance breach | `cargo-deny` / audit | Reject PR; enforce clean-room split. |
+| **Custom rider missed (`MITNC-1.0`)** | High | Medium | Unexpected use restriction | Manual rider check | Flag custom terms explicitly in table. |
+| **Unpatched CVE in archived ADE repo** | High | High | Host compromise if run | Archive flag | Maintain pure-Rust active stack. |
+| **Prompt/UI asset copied via AI agent** | High | Medium | Copyright infringement | Review / audit | Re-author strictly from Sharbh specs. |
+| **Orphan worktree/port resource leak** | Low | High | Occupied disk/ports | `srx gc` check | Ship `srx gc` reaper per gap ledger. |
 
 ---
 
@@ -215,11 +307,11 @@ Sharbh studies public observable UX and unique feature concepts across all 92 qu
 | Self-healing web and mobile QA loops | `agent-qa` | **Gap** | `srx-drive`, `srx-webview`, `srx-verify` ([specs/surfaces.md](../../specs/surfaces.md)) | Add persistent selector-free regression scripts replayed inside `srx-drive` after UI edits. |
 | Multiplayer team context and live-session sync | `Thencee`, `Trina AX`, `Overlay` | **Partial** | `srx-collab`, `srx-index` ([specs/collab.md](../../specs/collab.md)) | Sync shared plans, notes, and live sessions over `loro` CRDT and `iroh` P2P peers. |
 
-### Why Sharbh Disqualifies Every Entry
+### How Sharbh Outperforms or Uses This
 
-* **Strict `MIT` license boundary:** Sharbh disqualifies source, prompt, template, schema, and runtime linkage from copyleft, source-available, and Commons Clause repositories while keeping full clean-room functional research rights.
-* **Supply-chain hygiene:** Deprecated and archived repos are disqualified so zero abandoned runtimes enter Sharbh's architecture.
-* **Independent clean-room design:** Sharbh implements equivalent capabilities natively in `MIT` Rust across `srx-pty`, `srx-kernel`, `srx-store`, `srx-verify`, `srx-collab`, `srx-ui`, and `srx-mobile`.
+* **Strict `MIT` license boundary:** Sharbh disqualifies source, prompt, template, schema, and runtime linkage from copyleft, source-available, and Commons Clause repositories while keeping full clean-room functional research rights (`ADR-0001`, `ADR-0006`).
+* **Supply-chain hygiene:** Deprecated and archived repos are disqualified so zero abandoned runtimes enter Sharbh's architecture (`ADR-0003`, `ADR-0005`).
+* **Independent clean-room design:** Sharbh implements equivalent capabilities natively in `MIT` Rust across `srx-pty`, `srx-kernel`, `srx-store`, `srx-verify`, `srx-collab`, `srx-ui`, and `srx-mobile` (`ADR-0002`, `ADR-0004`, `ADR-0007`, `ADR-0008`, `FF-SUP-003`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
