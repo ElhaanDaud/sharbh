@@ -1,0 +1,434 @@
+//! Pure-Rust CLI commands for MCP stdio server registration, pinning, status, and probing.
+
+use crate::client::{rpc_call, rpc_call_empty};
+use crate::{default_state_dir, print_or_json};
+use clap::Subcommand;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_proto::{
+    CMD_MCP_PROBE, CMD_MCP_STATUS, McpProbeReq, McpProbeResp, McpStatusResp, SocketPlane,
+};
+use std::fs::{self, File, OpenOptions};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+const MCP_CONFIG_FILENAME: &str = "mcp-servers.json";
+const MAX_MCP_CONFIG_BYTES: usize = 64 * 1024;
+const MAX_MCP_SERVERS: usize = 16;
+const HASH_CHUNK_BYTES: usize = 8 * 1024;
+
+/// CLI subcommands under `srx mcp`.
+#[derive(Debug, Subcommand)]
+pub enum McpAction {
+    /// Query read-only MCP stdio server diagnostics from srxd.
+    Status {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run live pinned stdio MCP probes through srxd.
+    Probe {
+        /// Optional single server identifier to probe.
+        #[arg(long)]
+        server: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Register a SHA-256 pinned stdio MCP server in state_dir/mcp-servers.json.
+    Add {
+        /// Unique server identifier (1..=64 ASCII letters, digits, '-', '_', or '.').
+        server_id: String,
+        /// Absolute path to a regular, executable, non-world-writable binary.
+        binary: PathBuf,
+        /// Repeatable command-line argument passed to the server binary.
+        #[arg(long = "arg", allow_hyphen_values = true)]
+        args: Vec<String>,
+        /// Repeatable non-secret environment variable key forwarded to the server.
+        #[arg(long = "env")]
+        env_allowlist: Vec<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove a registered stdio MCP server from state_dir/mcp-servers.json.
+    Remove {
+        server_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct McpServerConfigEntry {
+    server_id: String,
+    binary_path: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default)]
+    env_allowlist: Vec<String>,
+    #[serde(default)]
+    expected_sha256_hex: Option<String>,
+}
+
+fn emit_json_or_text<T: Serialize>(resp: &T, json: bool, human: &str) -> Result<(), String> {
+    let val = serde_json::to_value(resp).map_err(|e| e.to_string())?;
+    print_or_json(&val, json, human)
+}
+
+fn is_valid_server_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn is_blocked_env_key(key: &str) -> bool {
+    let upper = key.to_ascii_uppercase();
+    upper.starts_with("LD_")
+        || upper.starts_with("DYLD_")
+        || upper.starts_with("AWS_SECRET")
+        || upper.starts_with("AWS_SESSION")
+        || upper.ends_with("_API_KEY")
+        || upper.ends_with("_TOKEN")
+        || upper.ends_with("_SECRET")
+        || upper.ends_with("_PASSWORD")
+        || matches!(
+            upper.as_str(),
+            "API_KEY" | "TOKEN" | "SECRET" | "PASSWORD" | "GH_TOKEN" | "GITHUB_TOKEN"
+        )
+}
+
+fn validate_env_key(key: &str) -> Result<(), String> {
+    if key.is_empty()
+        || key.contains('=')
+        || key
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace())
+    {
+        return Err(format!("invalid environment key '{key}'"));
+    }
+    if is_blocked_env_key(key) {
+        return Err(format!(
+            "environment key '{key}' is blocked for MCP servers"
+        ));
+    }
+    Ok(())
+}
+
+fn hash_pinned_binary(path: &Path) -> Result<(String, String), String> {
+    if !path.is_absolute() {
+        return Err("MCP binary path must be absolute".to_owned());
+    }
+    let path_str = path
+        .to_str()
+        .ok_or_else(|| "MCP binary path must be valid UTF-8".to_owned())?;
+    if path_str.chars().any(|c| c == '\0' || c.is_control()) {
+        return Err("MCP binary path contains invalid control characters".to_owned());
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("cannot stat binary '{}': {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "binary '{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        if mode & 0o002 != 0 {
+            return Err(format!(
+                "binary '{}' must not be world-writable",
+                path.display()
+            ));
+        }
+        if mode & 0o111 == 0 {
+            return Err(format!("binary '{}' must be executable", path.display()));
+        }
+    }
+    let mut file =
+        File::open(path).map_err(|e| format!("cannot open binary '{}': {e}", path.display()))?;
+    let file_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot inspect opened binary '{}': {e}", path.display()))?;
+    if !file_meta.file_type().is_file() {
+        return Err(format!(
+            "opened binary '{}' is not a regular file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (file_meta.dev(), file_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "binary '{}' changed between stat and open",
+                path.display()
+            ));
+        }
+    }
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; HASH_CHUNK_BYTES];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .map_err(|e| format!("cannot read binary '{}': {e}", path.display()))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let hex: String = hasher
+        .finalize()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    Ok((path_str.to_owned(), hex))
+}
+
+fn ensure_private_state_dir(state_dir: &Path) -> Result<(), String> {
+    if state_dir.exists() {
+        let meta = fs::symlink_metadata(state_dir)
+            .map_err(|e| format!("cannot stat state_dir '{}': {e}", state_dir.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            return Err(format!(
+                "state_dir '{}' must be a non-symlink directory",
+                state_dir.display()
+            ));
+        }
+        return Ok(());
+    }
+    fs::create_dir_all(state_dir)
+        .map_err(|e| format!("cannot create state_dir '{}': {e}", state_dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let perms = fs::Permissions::from_mode(0o700);
+        fs::set_permissions(state_dir, perms)
+            .map_err(|e| format!("cannot chmod state_dir '{}': {e}", state_dir.display()))?;
+    }
+    Ok(())
+}
+
+fn load_entries(state_dir: &Path) -> Result<Vec<McpServerConfigEntry>, String> {
+    let path = state_dir.join(MCP_CONFIG_FILENAME);
+    let meta = match fs::symlink_metadata(&path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(e) => return Err(format!("cannot stat {MCP_CONFIG_FILENAME}: {e}")),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "{MCP_CONFIG_FILENAME} must be a regular non-symlink file"
+        ));
+    }
+    let mut file = File::open(&path).map_err(|e| format!("open {MCP_CONFIG_FILENAME}: {e}"))?;
+    let mut buf = Vec::new();
+    let limit = u64::try_from(MAX_MCP_CONFIG_BYTES + 1).unwrap_or(u64::MAX);
+    Read::by_ref(&mut file)
+        .take(limit)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("read {MCP_CONFIG_FILENAME}: {e}"))?;
+    if buf.len() > MAX_MCP_CONFIG_BYTES {
+        return Err(format!(
+            "{MCP_CONFIG_FILENAME} exceeds {MAX_MCP_CONFIG_BYTES} byte cap"
+        ));
+    }
+    let entries: Vec<McpServerConfigEntry> =
+        serde_json::from_slice(&buf).map_err(|e| format!("invalid {MCP_CONFIG_FILENAME}: {e}"))?;
+    Ok(entries)
+}
+
+fn write_entries_atomic(state_dir: &Path, entries: &[McpServerConfigEntry]) -> Result<(), String> {
+    let payload = serde_json::to_vec_pretty(entries)
+        .map_err(|e| format!("serialize {MCP_CONFIG_FILENAME}: {e}"))?;
+    if payload.len() > MAX_MCP_CONFIG_BYTES {
+        return Err(format!(
+            "{MCP_CONFIG_FILENAME} exceeds {MAX_MCP_CONFIG_BYTES} byte cap"
+        ));
+    }
+    let target = state_dir.join(MCP_CONFIG_FILENAME);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp = state_dir.join(format!(
+        ".{MCP_CONFIG_FILENAME}.{}.{nanos}.tmp",
+        std::process::id()
+    ));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| format!("open temp MCP config '{}': {e}", tmp.display()))?;
+    file.write_all(&payload)
+        .and_then(|()| file.write_all(b"\n"))
+        .and_then(|()| file.sync_all())
+        .map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("write temp MCP config '{}': {e}", tmp.display())
+        })?;
+    drop(file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).map_err(|e| {
+            let _ = fs::remove_file(&tmp);
+            format!("chmod temp MCP config '{}': {e}", tmp.display())
+        })?;
+    }
+    fs::rename(&tmp, &target).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("commit {MCP_CONFIG_FILENAME}: {e}")
+    })
+}
+
+/// Dispatches `srx mcp` subcommands.
+pub fn cmd_mcp(action: McpAction) -> Result<ExitCode, String> {
+    match action {
+        McpAction::Status { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: McpStatusResp = rpc_call_empty(&dir, SocketPlane::Client, CMD_MCP_STATUS)?;
+            let mut lines = vec![format!(
+                "srx mcp status: proto={} healthy={}/{} tools={}",
+                resp.protocol_version, resp.healthy_count, resp.server_count, resp.total_tools
+            )];
+            for srv in &resp.servers {
+                lines.push(format!(
+                    "  - {} [{}] pinned={} binary={} tools={}",
+                    srv.server_id, srv.lifecycle, srv.pinned, srv.binary_present, srv.tool_count
+                ));
+            }
+            emit_json_or_text(&resp, json, &lines.join("\n"))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Probe {
+            server,
+            state_dir,
+            json,
+        } => {
+            if let Some(id) = server.as_deref()
+                && !is_valid_server_id(id)
+            {
+                return Err(format!("invalid MCP server_id '{id}'"));
+            }
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let req = McpProbeReq { server_id: server };
+            let resp: McpProbeResp = rpc_call(&dir, SocketPlane::Client, CMD_MCP_PROBE, &req)?;
+            let mut lines = vec![format!(
+                "srx mcp probe: ok={} probed={} healthy={} tools={} elapsed_ms={} ({})",
+                resp.ok,
+                resp.probed_count,
+                resp.healthy_count,
+                resp.total_tools,
+                resp.elapsed_ms,
+                resp.summary
+            )];
+            for tool in &resp.tools {
+                lines.push(format!(
+                    "  - {}/{}: {}",
+                    tool.server_id, tool.name, tool.description
+                ));
+            }
+            emit_json_or_text(&resp, json, &lines.join("\n"))?;
+            Ok(if resp.ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        McpAction::Add {
+            server_id,
+            binary,
+            args,
+            env_allowlist,
+            state_dir,
+            json,
+        } => {
+            if !is_valid_server_id(&server_id) {
+                return Err(format!("invalid MCP server_id '{server_id}'"));
+            }
+            for arg in &args {
+                if arg.contains('\0') {
+                    return Err("MCP server argument cannot contain NUL byte".to_owned());
+                }
+            }
+            for key in &env_allowlist {
+                validate_env_key(key)?;
+            }
+            let (binary_path, sha_hex) = hash_pinned_binary(&binary)?;
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            ensure_private_state_dir(&dir)?;
+            let mut entries = load_entries(&dir)?;
+            let entry = McpServerConfigEntry {
+                server_id: server_id.clone(),
+                binary_path: binary_path.clone(),
+                args,
+                env_allowlist,
+                expected_sha256_hex: Some(sha_hex.clone()),
+            };
+            if let Some(slot) = entries.iter_mut().find(|e| e.server_id == server_id) {
+                *slot = entry.clone();
+            } else {
+                if entries.len() >= MAX_MCP_SERVERS {
+                    return Err(format!(
+                        "{MCP_CONFIG_FILENAME} exceeds {MAX_MCP_SERVERS} server cap"
+                    ));
+                }
+                entries.push(entry.clone());
+            }
+            write_entries_atomic(&dir, &entries)?;
+            let short_sha = &sha_hex[..12];
+            let human = format!(
+                "srx mcp add: server={server_id} pinned=true sha256={short_sha}... path={binary_path}"
+            );
+            emit_json_or_text(&entry, json, &human)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        McpAction::Remove {
+            server_id,
+            state_dir,
+            json,
+        } => {
+            if !is_valid_server_id(&server_id) {
+                return Err(format!("invalid MCP server_id '{server_id}'"));
+            }
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let mut entries = load_entries(&dir)?;
+            let before = entries.len();
+            entries.retain(|e| e.server_id != server_id);
+            if entries.len() == before {
+                return Err(format!(
+                    "MCP server '{server_id}' not found in {MCP_CONFIG_FILENAME}"
+                ));
+            }
+            write_entries_atomic(&dir, &entries)?;
+            let payload = serde_json::json!({
+                "server_id": server_id,
+                "removed": true,
+                "remaining": entries.len(),
+            });
+            let human = format!(
+                "srx mcp remove: server={server_id} removed=true remaining={}",
+                entries.len()
+            );
+            print_or_json(&payload, json, &human)?;
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}

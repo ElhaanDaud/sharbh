@@ -6,6 +6,7 @@
 mod audit;
 mod bots;
 mod client;
+mod mcp;
 mod orca_cli;
 mod report;
 mod workers;
@@ -304,6 +305,11 @@ enum Commands {
     Relay {
         #[command(subcommand)]
         action: workers::RelayAction,
+    },
+    /// Register, pin, inspect, and probe stdio MCP servers via srxd.
+    Mcp {
+        #[command(subcommand)]
+        action: mcp::McpAction,
     },
     /// Verify and inspect the tamper-evident srx-audit.db ledger.
     Audit {
@@ -896,6 +902,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Index { action } => workers::cmd_index(action),
         Commands::Verify { action } => workers::cmd_verify(action),
         Commands::Relay { action } => workers::cmd_relay(action),
+        Commands::Mcp { action } => mcp::cmd_mcp(action),
         Commands::Audit { action } => {
             audit::cmd_audit(action)?;
             Ok(ExitCode::SUCCESS)
