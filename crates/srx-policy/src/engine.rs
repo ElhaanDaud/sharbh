@@ -19,6 +19,52 @@ use thiserror::Error;
 const EMBEDDED_SCHEMA: &str = include_str!("../schema/srx.cedarschema");
 const EMBEDDED_BASELINE_POLICIES: &str = include_str!("../policies/baseline.cedar");
 
+/// Public copy of the embedded `Cedar` schema source.
+pub const CEDAR_SCHEMA_SRC: &str = EMBEDDED_SCHEMA;
+/// Public copy of the embedded baseline `Cedar` policy source.
+pub const CEDAR_BASELINE_POLICIES_SRC: &str = EMBEDDED_BASELINE_POLICIES;
+
+/// Extracted metadata for one validated `Cedar` policy statement.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ParsedCedarPolicyMeta {
+    pub id: String,
+    pub is_forbid: bool,
+    pub advice: Option<String>,
+}
+
+/// Parses and validates `policy_src` strictly against [`CEDAR_SCHEMA_SRC`].
+pub fn inspect_cedar_policies(policy_src: &str) -> Result<Vec<ParsedCedarPolicyMeta>, PolicyError> {
+    let (schema, _) = Schema::from_cedarschema_str(EMBEDDED_SCHEMA)
+        .map_err(|e| PolicyError::SchemaValidation(e.to_string()))?;
+    let policies = PolicySet::from_str(policy_src)
+        .map_err(|e| PolicyError::SchemaValidation(e.to_string()))?;
+    let validator = cedar_policy::Validator::new(schema);
+    let result = validator.validate(&policies, cedar_policy::ValidationMode::Strict);
+    if !result.validation_passed() {
+        let errs: Vec<String> = result
+            .validation_errors()
+            .map(ToString::to_string)
+            .collect();
+        return Err(PolicyError::SchemaValidation(errs.join("; ")));
+    }
+    let mut metas = Vec::new();
+    for policy in policies.policies() {
+        let id = policy
+            .annotation("id")
+            .map(str::to_owned)
+            .unwrap_or_else(|| policy.id().to_string());
+        let is_forbid = matches!(policy.effect(), cedar_policy::Effect::Forbid);
+        let advice = policy.annotation("advice").map(str::to_owned);
+        metas.push(ParsedCedarPolicyMeta {
+            id,
+            is_forbid,
+            advice,
+        });
+    }
+    metas.sort_by(|a, b| a.id.cmp(&b.id));
+    Ok(metas)
+}
+
 /// Complete security evaluation context passed to `Cedar`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

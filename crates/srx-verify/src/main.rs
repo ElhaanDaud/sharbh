@@ -5,7 +5,7 @@
 
 use ed25519_dalek::{Signer, SigningKey};
 use srx_lint::SteGlossary;
-use srx_policy::CedarPolicyEngine;
+use srx_policy::{CEDAR_BASELINE_POLICIES_SRC, CedarPolicyEngine};
 use srx_proto::{
     AssuranceRank, Bucket, ChangeId, ContentDigest, Disposition, EvidenceTier, IdempotencyKey, Oid,
     ProtoVersion, RepoHashAlgo, Sha384Digest, TrustRank, UnknownReason, Verdict,
@@ -15,25 +15,26 @@ use srx_sys::ConfinedDir;
 use srx_verify::{
     AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
     AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL, CacheKey,
-    CallGraphEvidence, DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot,
-    HybridManifestArtifact, HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES,
-    MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES, MigrationCheck, MiriBoundarySample, MlDsa65Verifier,
-    MutationReport, NonCargoComponent, NonceReplayStore, OID_MLDSA65_ED25519_SHA512,
-    PQC_RELEASE_MANIFEST_SCHEMA_V1, PqcConstantTimeSample, RawTurnInput, ReachabilityGap,
-    ReachabilityState, ReplayTokenRunSample, Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole,
-    SmtOutcome, SmtPolicyProofSample, SmtSolverKind, SqliteVerifyCache, SteLintBackend,
-    SupplyChainError, SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner,
-    VerifierBackend, VerifyError, VerifyReport, VerifyRequest, VerifyScheduler, VerusOutcome,
-    VerusProofSample, audit_spdx_expression, audit_symbol_table, canonical_manifest_signing_bytes,
-    check_deferred_ratchet, composite_mldsa65_ed25519_prehash, compute_file_assertion_delta,
-    decode_base64_strict, encode_base64, evaluate_ade_bench, evaluate_adebench_memory,
-    evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope, evaluate_migration_sql,
-    evaluate_miri_boundary, evaluate_mutation_report, evaluate_new_code_gate,
-    evaluate_pqc_constant_time, evaluate_replay_token_run, evaluate_rp2350_pqc_budget,
-    evaluate_sca_reachability, evaluate_smt_policy_proof, evaluate_suppression_event,
-    evaluate_verus_proof, export_offline_proof_bundle, generate_cyclonedx_16_sbom_json,
-    hash_confined_tree_sha384, ingest_incident_alert, ingest_sarif_bytes,
-    normalized_code_token_hash, parse_deferred_register, record_replay_tape, replay_tape_offline,
+    CallGraphEvidence, Cvc5BinaryPin, Cvc5RunnerConfig, DEFAULT_CVC5_TIMEOUT_MS, DiffScopeCeiling,
+    FailureAttribution, FileAssertionDelta, HunkSnapshot, HybridManifestArtifact,
+    HybridReleaseManifest, HybridSignerKey, MAX_SARIF_BYTES, MLDSA65_SIG_BYTES, MLDSA65_VK_BYTES,
+    MigrationCheck, MiriBoundarySample, MlDsa65Verifier, MutationReport, NonCargoComponent,
+    NonceReplayStore, OID_MLDSA65_ED25519_SHA512, PQC_RELEASE_MANIFEST_SCHEMA_V1,
+    PqcConstantTimeSample, RawTurnInput, ReachabilityGap, ReachabilityState, ReplayTokenRunSample,
+    Rp2350BudgetSample, Rp2350Isa, Rp2350PqcRole, SmtOutcome, SmtPolicyProofSample, SmtSolverKind,
+    SqliteVerifyCache, SteLintBackend, SupplyChainError, SuppressionActor, SuppressionEvent,
+    TrustRoot, TrustRootSigner, VerifierBackend, VerifyError, VerifyReport, VerifyRequest,
+    VerifyScheduler, VerusOutcome, VerusProofSample, audit_spdx_expression, audit_symbol_table,
+    canonical_manifest_signing_bytes, check_deferred_ratchet, composite_mldsa65_ed25519_prehash,
+    compute_file_assertion_delta, decode_base64_strict, emit_cedar_invariants_smt2, encode_base64,
+    evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance,
+    evaluate_diff_scope, evaluate_migration_sql, evaluate_miri_boundary, evaluate_mutation_report,
+    evaluate_new_code_gate, evaluate_pqc_constant_time, evaluate_replay_token_run,
+    evaluate_rp2350_pqc_budget, evaluate_sca_reachability, evaluate_smt_policy_proof,
+    evaluate_suppression_event, evaluate_verus_proof, export_offline_proof_bundle,
+    generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
+    ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register, record_replay_tape,
+    replay_tape_offline, run_cedar_invariant_witness_checks, run_cvc5_formal_proof,
     scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
     verify_hybrid_release_manifest, verify_offline_proof_bundle,
 };
@@ -58,6 +59,9 @@ fn print_help() {
     );
     println!("  srx-verify sarif --file <path> --root <dir> [--json]");
     println!("  srx-verify sbom [--spdx <name>=<expr>]... [--symbols <path>] [--json]");
+    println!(
+        "  srx-verify cedar-proof [--cvc5 <path> --cvc5-sha256 <hex>] [--timeout-ms <ms>] [--policy <path>] [--emit-smt2 <path>] [--json]"
+    );
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -1199,6 +1203,147 @@ fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
     })
 }
 
+fn run_cli_cedar_proof(args: &[String]) -> Result<ExitCode, String> {
+    let mut cvc5_path: Option<PathBuf> = None;
+    let mut cvc5_sha256: Option<String> = None;
+    let mut timeout_ms = DEFAULT_CVC5_TIMEOUT_MS;
+    let mut policy_path: Option<PathBuf> = None;
+    let mut emit_smt2_path: Option<PathBuf> = None;
+    let mut as_json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--cvc5" => cvc5_path = Some(PathBuf::from(next_flag(args, &mut i, "--cvc5")?)),
+            "--cvc5-sha256" => {
+                cvc5_sha256 = Some(next_flag(args, &mut i, "--cvc5-sha256")?.to_owned())
+            }
+            "--timeout-ms" => {
+                let raw = next_flag(args, &mut i, "--timeout-ms")?;
+                timeout_ms = raw
+                    .parse::<u64>()
+                    .map_err(|_| format!("invalid --timeout-ms value: {raw}"))?;
+            }
+            "--policy" => policy_path = Some(PathBuf::from(next_flag(args, &mut i, "--policy")?)),
+            "--emit-smt2" => {
+                emit_smt2_path = Some(PathBuf::from(next_flag(args, &mut i, "--emit-smt2")?))
+            }
+            "--json" => as_json = true,
+            other => return Err(format!("unknown cedar-proof option: {other}")),
+        }
+        i += 1;
+    }
+
+    let pin = match (cvc5_path, cvc5_sha256) {
+        (None, None) => None,
+        (Some(binary_path), Some(expected_sha256_hex)) => Some(Cvc5BinaryPin {
+            binary_path,
+            expected_sha256_hex,
+        }),
+        _ => {
+            return Err("specify both --cvc5 <path> and --cvc5-sha256 <hex> together".to_owned());
+        }
+    };
+
+    let policy_src = match policy_path {
+        Some(ref p) => {
+            let bytes = read_capped_file(p, MAX_CLI_FILE_BYTES, "policy")?;
+            String::from_utf8(bytes).map_err(|_| "policy file must be valid UTF-8".to_owned())?
+        }
+        None => CEDAR_BASELINE_POLICIES_SRC.to_owned(),
+    };
+
+    if let Some(ref out_path) = emit_smt2_path {
+        if let Ok(meta) = fs::symlink_metadata(out_path)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err("--emit-smt2 target must not be a symlink or non-file".to_owned());
+        }
+        let artifact = emit_cedar_invariants_smt2(&policy_src).map_err(|e| e.to_string())?;
+        fs::write(out_path, artifact.script.as_bytes())
+            .map_err(|e| format!("failed to write --emit-smt2 file: {e}"))?;
+    }
+
+    let (eval_utc, now_ns) = now_utc_and_ns();
+    let cfg = Cvc5RunnerConfig {
+        pin,
+        timeout_ms,
+        extra_args: vec!["--lang".to_owned(), "smt2".to_owned()],
+    };
+    let outcome = run_cvc5_formal_proof(
+        &cfg,
+        &policy_src,
+        ChangeId([0u8; 16]),
+        Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0u8; 32],
+        },
+        Sha384Digest([0u8; 48]),
+        &eval_utc,
+        now_ns,
+    )
+    .map_err(|e| e.to_string())?;
+
+    if as_json {
+        let json = serde_json::to_string_pretty(&outcome).map_err(|e| e.to_string())?;
+        println!("{json}");
+    } else {
+        println!(
+            "srx-verify cedar-proof: disposition={:?} status={:?} obligations={}/{} witnesses={} solver_used={}",
+            outcome.report.disposition,
+            outcome.report.envelope.status,
+            outcome.obligations_unsat,
+            outcome.obligations_checked,
+            outcome.witness_checks_passed,
+            outcome.solver_used,
+        );
+    }
+
+    if outcome.report.disposition == Disposition::ShipEligible {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Ok(ExitCode::FAILURE)
+    }
+}
+
+fn run_cedar_smt_self_test() -> Result<(), String> {
+    let art1 = emit_cedar_invariants_smt2(CEDAR_BASELINE_POLICIES_SRC)
+        .map_err(|e| format!("cedar_smt emit 1: {e}"))?;
+    let art2 = emit_cedar_invariants_smt2(CEDAR_BASELINE_POLICIES_SRC)
+        .map_err(|e| format!("cedar_smt emit 2: {e}"))?;
+    if art1.smt2_sha256 != art2.smt2_sha256 || !art1.missing_invariants.is_empty() {
+        return Err("cedar_smt emission is non-deterministic or incomplete".to_owned());
+    }
+    let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| format!("cedar engine: {e}"))?;
+    let witnesses =
+        run_cedar_invariant_witness_checks(&engine).map_err(|e| format!("cedar witnesses: {e}"))?;
+    if witnesses != 23 {
+        return Err(format!("expected 23 cedar witnesses, got {witnesses}"));
+    }
+    let outcome = run_cvc5_formal_proof(
+        &Cvc5RunnerConfig::default(),
+        CEDAR_BASELINE_POLICIES_SRC,
+        ChangeId([0u8; 16]),
+        Oid {
+            algo: RepoHashAlgo::Sha256,
+            bytes: [0u8; 32],
+        },
+        Sha384Digest([0u8; 48]),
+        "2026-12-21T00:00:00Z",
+        1,
+    )
+    .map_err(|e| format!("cedar_smt hold: {e}"))?;
+    if outcome.report.disposition != Disposition::Hold
+        || outcome.report.envelope.status
+            != (VerificationStatus::Unknown {
+                reason: UnknownReason::AvailabilityHold,
+            })
+    {
+        return Err("cedar_smt missing cvc5 did not fail closed to AvailabilityHold".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -1243,8 +1388,9 @@ fn run_self_test() -> Result<String, String> {
     run_miri_self_test()?;
     run_pqc_self_test()?;
     run_formal_self_test()?;
+    run_cedar_smt_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass formal=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass pqc_manifest=pass formal=pass cedar_smt=pass"
             .to_owned(),
     )
 }
@@ -1286,6 +1432,13 @@ fn main() -> ExitCode {
             }
         },
         ["sbom", ..] => match run_cli_sbom(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["cedar-proof", ..] => match run_cli_cedar_proof(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");

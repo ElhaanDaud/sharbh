@@ -5,6 +5,7 @@
 
 pub mod advisory;
 pub mod bench;
+pub mod cedar_smt;
 pub mod dsse;
 pub mod engine;
 pub mod formal;
@@ -31,6 +32,13 @@ pub use bench::{
     ALLOWED_UNSAFE_LEAF_CRATES, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
     BenchSuite, MiriBoundarySample, evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark,
     evaluate_miri_boundary,
+};
+pub use cedar_smt::{
+    BASELINE_ADVICE_INVARIANT_ID, BASELINE_FORBID_INVARIANT_IDS, CedarFormalProofOutcome,
+    CedarSmtError, Cvc5BinaryPin, Cvc5RunnerConfig, DEFAULT_CVC5_TIMEOUT_MS, MAX_CVC5_BINARY_BYTES,
+    MAX_CVC5_EXTRA_ARGS, MAX_CVC5_TIMEOUT_MS, MAX_SMT2_SCRIPT_BYTES, MAX_SOLVER_OUTPUT_BYTES,
+    MIN_CVC5_TIMEOUT_MS, Smt2ProofArtifact, emit_cedar_invariants_smt2,
+    run_cedar_invariant_witness_checks, run_cvc5_formal_proof, verify_cvc5_binary_pin,
 };
 pub use dsse::{
     DsseEnvelope, DsseSignature, IN_TOTO_DSSE_PAYLOAD_TYPE, IN_TOTO_STATEMENT_V1, InTotoStatement,

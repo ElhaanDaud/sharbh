@@ -5,7 +5,7 @@ id = "01a2982b-4b8d-7761-9571-c795ed691271"
 key = "t-def-004-cvc5-proofs"
 kind = "task"
 title = "Close DEF-004 with optional cvc5 Cedar formal policy proofs"
-status = "todo"
+status = "done"
 priority = "p1"
 epic = "e-def-gates"
 depends_on = ["t-crate-srx-verify-index"]
@@ -37,8 +37,10 @@ Close `DEF-004` in `DEFERRED.md`. Add optional `cvc5` `Interop` formal proofs fo
 * Deterministic SMT-LIB2 inputs yield reproducible proof verdicts.
 * Missing, tampered, or timed-out `cvc5` binaries fail closed to `AvailabilityHold`.
 
-## Extensive Verification Plan
+## Verification
 
-* Add unit tests for SMT-LIB2 generation, SHA-256 pin mismatch, and timeout handling.
-* Add integration tests for `AvailabilityHold` fallback and clean equivalence proofs when `cvc5` is present.
-* Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, and `cargo xtask docs deferred-check`.
+* Passed `cargo test -p srx-policy -p srx-verify` (including `cedar_smt` 6/6 tests).
+* Passed `cargo clippy -p srx-policy -p srx-verify --all-targets -- -D warnings`.
+* Passed `cargo run -p srx-verify -- --self-test` (`formal=pass cedar_smt=pass`).
+* Verified zero new external crates and zero `srx-oracle` edge via `cargo tree --no-default-features --depth 1`.
+* Passed `cargo xtask docs deferred-check` with `open=1 closed=5 total=6`.

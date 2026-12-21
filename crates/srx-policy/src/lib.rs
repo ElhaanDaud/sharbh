@@ -17,8 +17,9 @@ pub use srx_proto::{
 };
 
 pub use engine::{
-    CedarPolicyEngine, PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest,
-    PolicyVerdict, verify_declassification_receipt, verify_session_tier_override,
+    CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, CedarPolicyEngine, ParsedCedarPolicyMeta,
+    PolicyContext, PolicyDecision, PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict,
+    inspect_cedar_policies, verify_declassification_receipt, verify_session_tier_override,
 };
 pub use paths::is_protected_path;
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
