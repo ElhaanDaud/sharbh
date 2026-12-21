@@ -607,6 +607,36 @@ jobs:
           SRX_LIVE_GATEWAY_TOKEN=ci-live-token \
           gradle -p app/android :app:testDebugUnitTest --tests dev.sharbh.app.GatewayAndThemeTest.liveGatewayRestSseAndTvKioskE2e
 
+  live-daemon-e2e:
+    name: live-daemon-e2e
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build live daemon and worker binaries
+        run: |
+          cargo build -p srxd --no-default-features
+          cargo build -p srx-relay -p srx-index -p srx-agent -p srx
+
+      - name: Run srxd live IPC E2E tests
+        run: cargo test -p srxd --test live_ipc -- --nocapture
+
+      - name: Run srx-web live daemon E2E tests
+        run: cargo test -p srx-web --test e2e_live_daemon -- --nocapture
+
+      - name: Run srx-relay live daemon E2E tests
+        run: cargo test -p srx-relay --test e2e_live_daemon -- --nocapture
+
+      - name: Run srx CLI MCP E2E tests
+        run: cargo test -p srx --test mcp_cli -- --nocapture
+
   apple-xcframework-and-ios:
     name: apple-xcframework-and-ios
     runs-on: macos-latest
