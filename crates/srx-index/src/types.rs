@@ -25,6 +25,29 @@ pub const MAX_SEARCH_LIMIT: usize = 1_000;
 pub const MAX_GRAPH_TRAVERSAL_NODES: usize = 10_000;
 /// Maximum tracked entries inside [`crate::DefaultLspPool`].
 pub const MAX_LSP_ENTRIES: usize = 1_024;
+/// Default minimum cosine similarity floor applied before RRF fusion (`V-IDX-07`).
+pub const DEFAULT_MIN_VECTOR_COSINE: f32 = 0.25;
+/// Line-count threshold above which `read_file_skeleton_first` emits a skeleton (`V-IDX-11`).
+pub const SKELETON_LINE_THRESHOLD: usize = 200;
+
+/// Canonical durable fact replayed into `srx-index.db` during CQRS rebuild (`V-IDX-08`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CanonicalFact {
+    pub key: String,
+    pub text: String,
+    pub trust_rank: TrustRank,
+    pub event_ns: i64,
+}
+
+/// Output emitted by skeleton-first reads (`V-IDX-11`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkeletonReadResult {
+    pub content: String,
+    pub is_skeleton: bool,
+    pub total_lines: usize,
+}
 
 /// Ranked search result fused from SQLite FTS5 and vector similarity (`RRF k=60`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

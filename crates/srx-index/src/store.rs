@@ -1,10 +1,10 @@
 //! Single-writer SQLite FTS5 + vector RRF store (`srx-index.db`, `specs/agent.md` §3.1).
 
 use crate::types::{
-    CODE_GRAPH_MAX_INLINE_TOKENS, CasSpanStore, CodeGraphQueryKind, CodeGraphRequest,
-    CodeGraphResponse, CodemapNode, GraphCompleteness, INDEX_SCHEMA_VERSION, IndexError,
-    MAX_CAS_BLOB_BYTES, MAX_GRAPH_TRAVERSAL_NODES, MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K,
-    SearchHit, SearchIndex, TranscriptImportRecord,
+    CODE_GRAPH_MAX_INLINE_TOKENS, CanonicalFact, CasSpanStore, CodeGraphQueryKind,
+    CodeGraphRequest, CodeGraphResponse, CodemapNode, DEFAULT_MIN_VECTOR_COSINE, GraphCompleteness,
+    INDEX_SCHEMA_VERSION, IndexError, MAX_CAS_BLOB_BYTES, MAX_GRAPH_TRAVERSAL_NODES,
+    MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SearchHit, SearchIndex, TranscriptImportRecord,
 };
 use async_trait::async_trait;
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -76,23 +76,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(
     tokenize='porter unicode61'
 );
 
-CREATE TRIGGER IF NOT EXISTS doc_chunks_ai AFTER INSERT ON doc_chunks BEGIN
-    INSERT INTO doc_fts(rowid, file_id, symbol_id, body)
-    VALUES (new.chunk_id, new.file_id, new.symbol_id, new.body);
-END;
-
-CREATE TRIGGER IF NOT EXISTS doc_chunks_ad AFTER DELETE ON doc_chunks BEGIN
-    INSERT INTO doc_fts(doc_fts, rowid, file_id, symbol_id, body)
-    VALUES ('delete', old.chunk_id, old.file_id, old.symbol_id, old.body);
-END;
-
-CREATE TRIGGER IF NOT EXISTS doc_chunks_au AFTER UPDATE ON doc_chunks BEGIN
-    INSERT INTO doc_fts(doc_fts, rowid, file_id, symbol_id, body)
-    VALUES ('delete', old.chunk_id, old.file_id, old.symbol_id, old.body);
-    INSERT INTO doc_fts(rowid, file_id, symbol_id, body)
-    VALUES (new.chunk_id, new.file_id, new.symbol_id, new.body);
-END;
-
 CREATE TABLE IF NOT EXISTS doc_vec_store (
     chunk_id  INTEGER PRIMARY KEY REFERENCES doc_chunks(chunk_id) ON DELETE CASCADE,
     embedding BLOB NOT NULL
@@ -127,23 +110,6 @@ CREATE VIRTUAL TABLE IF NOT EXISTS transcript_fts USING fts5(
     content_rowid='import_id',
     tokenize='porter unicode61'
 );
-
-CREATE TRIGGER IF NOT EXISTS transcript_imports_ai AFTER INSERT ON transcript_imports BEGIN
-    INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
-    VALUES (new.import_id, new.source_tool, new.session_key, new.body);
-END;
-
-CREATE TRIGGER IF NOT EXISTS transcript_imports_ad AFTER DELETE ON transcript_imports BEGIN
-    INSERT INTO transcript_fts(transcript_fts, rowid, source_tool, session_key, body)
-    VALUES ('delete', old.import_id, old.source_tool, old.session_key, old.body);
-END;
-
-CREATE TRIGGER IF NOT EXISTS transcript_imports_au AFTER UPDATE ON transcript_imports BEGIN
-    INSERT INTO transcript_fts(transcript_fts, rowid, source_tool, session_key, body)
-    VALUES ('delete', old.import_id, old.source_tool, old.session_key, old.body);
-    INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
-    VALUES (new.import_id, new.source_tool, new.session_key, new.body);
-END;
 
 CREATE TABLE IF NOT EXISTS cas_blobs (
     digest   BLOB PRIMARY KEY CHECK (length(digest) = 32),
@@ -201,6 +167,66 @@ impl SqliteSearchIndex {
         Ok(idx)
     }
 
+    /// Opens an existing `srx-index.db`, rebuilding atomically on corruption, truncation, or stamp mismatch (`V-IDX-02`).
+    ///
+    /// Returns `(index, rebuilt)`.
+    pub fn open_or_rebuild(
+        path: &Path,
+        embedder: Arc<dyn EmbeddingProvider>,
+    ) -> Result<(Self, bool), IndexError> {
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(path)?;
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let healthy = match Self::open(path, Arc::clone(&embedder)) {
+            Ok(idx) => {
+                let quick_ok = idx.quick_check_ok();
+                let stamp_ok = idx.verify_schema_stamp_sync().unwrap_or(false);
+                if quick_ok && stamp_ok {
+                    return Ok((idx, false));
+                }
+                drop(idx);
+                false
+            }
+            Err(IndexError::Storage { .. }) => false,
+            Err(other) => return Err(other),
+        };
+        let _ = healthy;
+
+        let shadow_name = format!(".rebuild.{}", std::process::id());
+        let shadow_path = sidecar_path(path, &shadow_name);
+        let shadow_wal = sidecar_path(&shadow_path, "-wal");
+        let shadow_shm = sidecar_path(&shadow_path, "-shm");
+        let _ = std::fs::remove_file(&shadow_path);
+        let _ = std::fs::remove_file(&shadow_wal);
+        let _ = std::fs::remove_file(&shadow_shm);
+
+        {
+            let shadow = Self::open(&shadow_path, Arc::clone(&embedder))?;
+            drop(shadow);
+        }
+        let _ = std::fs::remove_file(&shadow_wal);
+        let _ = std::fs::remove_file(&shadow_shm);
+        let _ = std::fs::remove_file(&wal_path);
+        let _ = std::fs::remove_file(&shm_path);
+
+        std::fs::rename(&shadow_path, path).map_err(|e| IndexError::Storage {
+            detail: format!("atomic shadow swap failed: {e}"),
+        })?;
+        let rebuilt = Self::open(path, embedder)?;
+        Ok((rebuilt, true))
+    }
+
+    fn quick_check_ok(&self) -> bool {
+        let Ok(conn) = self.conn.lock() else {
+            return false;
+        };
+        conn.query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+            .is_ok_and(|res| res.eq_ignore_ascii_case("ok"))
+    }
+
     /// Opens an in-memory `srx-index.db` instance for tests and smoke checks.
     pub fn open_in_memory(embedder: Arc<dyn EmbeddingProvider>) -> Result<Self, IndexError> {
         let _ = ensure_vec_registered();
@@ -226,6 +252,16 @@ impl SqliteSearchIndex {
         }
         conn.execute_batch(&pragmas).map_err(storage_err)?;
         conn.execute_batch(SCHEMA_SQL).map_err(storage_err)?;
+        // Drop legacy FTS5 triggers so explicit Rust FTS5 writes remain triggerless (V-IDX-09).
+        conn.execute_batch(
+            "DROP TRIGGER IF EXISTS doc_chunks_ai;
+             DROP TRIGGER IF EXISTS doc_chunks_ad;
+             DROP TRIGGER IF EXISTS doc_chunks_au;
+             DROP TRIGGER IF EXISTS transcript_imports_ai;
+             DROP TRIGGER IF EXISTS transcript_imports_ad;
+             DROP TRIGGER IF EXISTS transcript_imports_au;",
+        )
+        .map_err(storage_err)?;
         let embed_dim = i64::try_from(embedder.embedding_dim())
             .map_err(|_| IndexError::InvalidInput("embedding_dim exceeds i64".to_owned()))?;
         if embed_dim <= 0 {
@@ -287,6 +323,123 @@ impl SqliteSearchIndex {
             params![version],
         )
         .map_err(storage_err)?;
+        Ok(())
+    }
+
+    /// Overwrites the stored `sqlite-vec` version stamp (used by `V-IDX-02` fault tests).
+    pub fn set_vec_version_for_test(&self, version: &str) -> Result<(), IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "UPDATE index_meta SET sqlite_vec_version = ?1 WHERE id = 1",
+            params![version],
+        )
+        .map_err(storage_err)?;
+        Ok(())
+    }
+
+    /// Overwrites the stored embedding model stamp (used by `V-IDX-02` fault tests).
+    pub fn set_embedding_model_for_test(&self, model: &str) -> Result<(), IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "UPDATE index_meta SET embedding_model = ?1 WHERE id = 1",
+            params![model],
+        )
+        .map_err(storage_err)?;
+        Ok(())
+    }
+
+    /// Checks all four stamp columns (`index_schema_version`, `sqlite_vec_version`, `embedding_model`, `embedding_dim`).
+    pub fn verify_schema_stamp_sync(&self) -> Result<bool, IndexError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let row: Option<(u32, String, String, i64)> = conn
+            .query_row(
+                "SELECT index_schema_version, sqlite_vec_version, embedding_model, embedding_dim FROM index_meta WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(storage_err)?;
+        let expected_dim = i64::try_from(self.embedder.embedding_dim()).unwrap_or(-1);
+        let expected_model = self.embedder.model_kind().model_id();
+        Ok(matches!(
+            row,
+            Some((ver, vec_ver, model, dim))
+                if ver == INDEX_SCHEMA_VERSION
+                    && vec_ver == SQLITE_VEC_VERSION
+                    && model == expected_model
+                    && dim == expected_dim
+        ))
+    }
+
+    /// Retires active chunks for `key` so superseded facts never leak into search (`V-IDX-08`).
+    pub fn retire_key(&self, key: &str) -> Result<u64, IndexError> {
+        if !is_valid_token(key) {
+            return Err(IndexError::InvalidInput(
+                "key must be non-empty and free of control characters".to_owned(),
+            ));
+        }
+        let mut conn = self.conn.lock().map_err(|_| lock_err())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_err)?;
+        let rows: Vec<(i64, Option<String>, String)> = {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT chunk_id, symbol_id, body FROM doc_chunks WHERE file_id = ?1 AND retired = 0",
+                )
+                .map_err(storage_err)?;
+            let mapped = stmt
+                .query_map(params![key], |r| {
+                    Ok((
+                        r.get::<_, i64>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                })
+                .map_err(storage_err)?;
+            let mut collected = Vec::new();
+            for item in mapped {
+                collected.push(item.map_err(storage_err)?);
+            }
+            collected
+        };
+        let count = rows.len() as u64;
+        for (chunk_id, symbol_id, body) in rows {
+            tx.execute(
+                "INSERT INTO doc_fts(doc_fts, rowid, file_id, symbol_id, body)
+                 VALUES ('delete', ?1, ?2, ?3, ?4)",
+                params![chunk_id, key, symbol_id, body],
+            )
+            .map_err(storage_err)?;
+            tx.execute(
+                "DELETE FROM doc_vec_store WHERE chunk_id = ?1",
+                params![chunk_id],
+            )
+            .map_err(storage_err)?;
+            tx.execute(
+                "UPDATE doc_chunks SET retired = 1 WHERE chunk_id = ?1",
+                params![chunk_id],
+            )
+            .map_err(storage_err)?;
+        }
+        tx.commit().map_err(storage_err)?;
+        Ok(count)
+    }
+
+    /// Rebuilds the index from canonical `srx-kernel.db` facts and transcripts (`V-IDX-08`).
+    pub async fn rebuild_from_canonical(
+        &self,
+        facts: &[CanonicalFact],
+        transcripts: &[TranscriptImportRecord],
+    ) -> Result<(), IndexError> {
+        self.rebuild_all().await?;
+        for fact in facts {
+            self.index_blob(&fact.key, &fact.text, fact.trust_rank, fact.event_ns)
+                .await?;
+        }
+        for rec in transcripts {
+            self.import_transcript(rec)?;
+        }
         Ok(())
     }
 
@@ -444,9 +597,34 @@ impl SqliteSearchIndex {
             }
         }
         let digest = sha256_bytes(rec.body.as_bytes());
-        let conn = self.conn.lock().map_err(|_| lock_err())?;
-        conn.execute(
-            "INSERT OR REPLACE INTO transcript_imports
+        let mut conn = self.conn.lock().map_err(|_| lock_err())?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(storage_err)?;
+        let existing: Option<(i64, String)> = tx
+            .query_row(
+                "SELECT import_id, body FROM transcript_imports
+                 WHERE source_tool = ?1 AND session_key = ?2 AND turn_index = ?3",
+                params![rec.source_tool, rec.session_key, i64::from(rec.turn_index)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(storage_err)?;
+        if let Some((old_id, old_body)) = existing {
+            tx.execute(
+                "INSERT INTO transcript_fts(transcript_fts, rowid, source_tool, session_key, body)
+                 VALUES ('delete', ?1, ?2, ?3, ?4)",
+                params![old_id, rec.source_tool, rec.session_key, old_body],
+            )
+            .map_err(storage_err)?;
+            tx.execute(
+                "DELETE FROM transcript_imports WHERE import_id = ?1",
+                params![old_id],
+            )
+            .map_err(storage_err)?;
+        }
+        tx.execute(
+            "INSERT INTO transcript_imports
              (source_tool, session_key, turn_index, source_digest, trust_rank, scrubbed, body, imported_ns)
              VALUES (?1, ?2, ?3, ?4, 0, 1, ?5, ?6)",
             params![
@@ -459,6 +637,14 @@ impl SqliteSearchIndex {
             ],
         )
         .map_err(storage_err)?;
+        let import_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO transcript_fts(rowid, source_tool, session_key, body)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![import_id, rec.source_tool, rec.session_key, rec.body],
+        )
+        .map_err(storage_err)?;
+        tx.commit().map_err(storage_err)?;
         Ok(())
     }
 
@@ -564,6 +750,12 @@ impl SearchIndex for SqliteSearchIndex {
         )
         .map_err(storage_err)?;
         let chunk_id = tx.last_insert_rowid();
+        tx.execute(
+            "INSERT INTO doc_fts(rowid, file_id, symbol_id, body)
+             VALUES (?1, ?2, NULL, ?3)",
+            params![chunk_id, key, text],
+        )
+        .map_err(storage_err)?;
         if let Some(blob) = maybe_vec {
             tx.execute(
                 "INSERT OR REPLACE INTO doc_vec_store (chunk_id, embedding) VALUES (?1, ?2)",
@@ -581,119 +773,8 @@ impl SearchIndex for SqliteSearchIndex {
         limit: usize,
         min_score: f32,
     ) -> Result<Vec<SearchHit>, IndexError> {
-        if !min_score.is_finite() {
-            return Err(IndexError::InvalidInput(
-                "min_score must be finite".to_owned(),
-            ));
-        }
-        if limit == 0 {
-            return Ok(Vec::new());
-        }
-        let capped_limit = limit.min(MAX_SEARCH_LIMIT);
-        let candidate_limit = capped_limit.saturating_mul(4);
-        let candidate_limit_i64 = i64::try_from(candidate_limit).unwrap_or(i64::MAX);
-        let fts_query = sanitize_fts_query(query);
-        let query_vec = match self.embedder.embed_text(query) {
-            Ok(v)
-                if v.len() == self.embedder.embedding_dim() && v.iter().all(|x| x.is_finite()) =>
-            {
-                Some(v)
-            }
-            _ => None,
-        };
-
-        let conn = self.conn.lock().map_err(|_| lock_err())?;
-        let mut rrf_scores: BTreeMap<i64, f32> = BTreeMap::new();
-
-        // 1. FTS5 lexical ranking.
-        if !fts_query.is_empty() {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT c.chunk_id
-                     FROM doc_fts f
-                     JOIN doc_chunks c ON c.chunk_id = f.rowid
-                     WHERE doc_fts MATCH ?1 AND c.retired = 0
-                     ORDER BY bm25(doc_fts)
-                     LIMIT ?2",
-                )
-                .map_err(storage_err)?;
-            let rows = stmt
-                .query_map(params![fts_query, candidate_limit_i64], |r| {
-                    r.get::<_, i64>(0)
-                })
-                .map_err(storage_err)?;
-            for (rank, row) in rows.enumerate() {
-                let id = row.map_err(storage_err)?;
-                *rrf_scores.entry(id).or_insert(0.0) += 1.0_f32 / (RRF_K + rank as f32 + 1.0_f32);
-            }
-        }
-
-        // 2. Vector cosine ranking when embeddings are present.
-        if let Some(qvec) = query_vec {
-            let mut stmt = conn
-                .prepare(
-                    "SELECT v.chunk_id, v.embedding
-                     FROM doc_vec_store v
-                     JOIN doc_chunks c ON c.chunk_id = v.chunk_id
-                     WHERE c.retired = 0",
-                )
-                .map_err(storage_err)?;
-            let rows = stmt
-                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?)))
-                .map_err(storage_err)?;
-            let mut scored: Vec<(i64, f32)> = Vec::new();
-            for row in rows {
-                let (id, blob) = row.map_err(storage_err)?;
-                if let Ok(vec) = decode_f32_le(&blob)
-                    && let Ok(sim) = cosine_similarity(&qvec, &vec)
-                {
-                    scored.push((id, sim));
-                }
-            }
-            scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-            for (rank, (id, _)) in scored.into_iter().take(candidate_limit).enumerate() {
-                *rrf_scores.entry(id).or_insert(0.0) += 1.0_f32 / (RRF_K + rank as f32 + 1.0_f32);
-            }
-        }
-
-        let mut ranked: Vec<(i64, f32)> = rrf_scores
-            .into_iter()
-            .filter(|(_, s)| *s >= min_score)
-            .collect();
-        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-        ranked.truncate(capped_limit);
-
-        let mut hits = Vec::with_capacity(ranked.len());
-        for (chunk_id, rrf_score) in ranked {
-            let row = conn
-                .query_row(
-                    "SELECT file_id, symbol_id, line_start, line_end, trust_rank, body
-                     FROM doc_chunks WHERE chunk_id = ?1",
-                    params![chunk_id],
-                    |r| {
-                        Ok((
-                            r.get::<_, String>(0)?,
-                            r.get::<_, Option<String>>(1)?,
-                            r.get::<_, i64>(2)?,
-                            r.get::<_, i64>(3)?,
-                            r.get::<_, i64>(4)?,
-                            r.get::<_, String>(5)?,
-                        ))
-                    },
-                )
-                .map_err(storage_err)?;
-            let snippet = truncate_snippet(&row.5, 160);
-            hits.push(SearchHit {
-                file_id: row.0,
-                symbol_id: row.1,
-                line_start: row.2.max(1) as u32,
-                line_end: row.3.max(1) as u32,
-                snippet,
-                rrf_score,
-                trust_rank: trust_rank_from_i64(row.4),
-            });
-        }
-        Ok(hits)
+        self.search_rrf_with_floors(query, limit, min_score, DEFAULT_MIN_VECTOR_COSINE)
+            .await
     }
 
     async fn build_codemap(
@@ -904,23 +985,7 @@ impl SearchIndex for SqliteSearchIndex {
     }
 
     async fn verify_schema_stamp(&self) -> Result<bool, IndexError> {
-        let conn = self.conn.lock().map_err(|_| lock_err())?;
-        let row: Option<(u32, String, i64)> = conn
-            .query_row(
-                "SELECT index_schema_version, sqlite_vec_version, embedding_dim FROM index_meta WHERE id = 1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-            )
-            .optional()
-            .map_err(storage_err)?;
-        let expected_dim = i64::try_from(self.embedder.embedding_dim()).unwrap_or(-1);
-        Ok(matches!(
-            row,
-            Some((ver, vec_ver, dim))
-                if ver == INDEX_SCHEMA_VERSION
-                    && vec_ver == SQLITE_VEC_VERSION
-                    && dim == expected_dim
-        ))
+        self.verify_schema_stamp_sync()
     }
 
     async fn rebuild_all(&self) -> Result<(), IndexError> {
@@ -934,8 +999,10 @@ impl SearchIndex for SqliteSearchIndex {
         tx.execute_batch(
             "DELETE FROM doc_vec_store;
              DELETE FROM doc_chunks;
+             INSERT INTO doc_fts(doc_fts) VALUES ('delete-all');
              DELETE FROM scip_edges;
              DELETE FROM transcript_imports;
+             INSERT INTO transcript_fts(transcript_fts) VALUES ('delete-all');
              DELETE FROM cas_blobs;",
         )
         .map_err(storage_err)?;
@@ -978,6 +1045,131 @@ impl CasSpanStore for SqliteSearchIndex {
 }
 
 impl SqliteSearchIndex {
+    /// Hybrid FTS5 + vector search applying a pre-RRF cosine similarity abstention floor (`V-IDX-07`).
+    pub async fn search_rrf_with_floors(
+        &self,
+        query: &str,
+        limit: usize,
+        min_score: f32,
+        min_vector_cosine: f32,
+    ) -> Result<Vec<SearchHit>, IndexError> {
+        if !min_score.is_finite() || !min_vector_cosine.is_finite() {
+            return Err(IndexError::InvalidInput(
+                "min_score and min_vector_cosine must be finite".to_owned(),
+            ));
+        }
+        if limit == 0 {
+            return Ok(Vec::new());
+        }
+        let capped_limit = limit.min(MAX_SEARCH_LIMIT);
+        let candidate_limit = capped_limit.saturating_mul(4);
+        let candidate_limit_i64 = i64::try_from(candidate_limit).unwrap_or(i64::MAX);
+        let fts_query = sanitize_fts_query(query);
+        let query_vec = match self.embedder.embed_text(query) {
+            Ok(v)
+                if v.len() == self.embedder.embedding_dim() && v.iter().all(|x| x.is_finite()) =>
+            {
+                Some(v)
+            }
+            _ => None,
+        };
+
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut rrf_scores: BTreeMap<i64, f32> = BTreeMap::new();
+
+        // 1. FTS5 lexical ranking.
+        if !fts_query.is_empty() {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT c.chunk_id
+                     FROM doc_fts f
+                     JOIN doc_chunks c ON c.chunk_id = f.rowid
+                     WHERE doc_fts MATCH ?1 AND c.retired = 0
+                     ORDER BY bm25(doc_fts)
+                     LIMIT ?2",
+                )
+                .map_err(storage_err)?;
+            let rows = stmt
+                .query_map(params![fts_query, candidate_limit_i64], |r| {
+                    r.get::<_, i64>(0)
+                })
+                .map_err(storage_err)?;
+            for (rank, row) in rows.enumerate() {
+                let id = row.map_err(storage_err)?;
+                *rrf_scores.entry(id).or_insert(0.0) += 1.0_f32 / (RRF_K + rank as f32 + 1.0_f32);
+            }
+        }
+
+        // 2. Vector cosine ranking gated by pre-RRF abstention floor (V-IDX-07).
+        if let Some(qvec) = query_vec {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT v.chunk_id, v.embedding
+                     FROM doc_vec_store v
+                     JOIN doc_chunks c ON c.chunk_id = v.chunk_id
+                     WHERE c.retired = 0",
+                )
+                .map_err(storage_err)?;
+            let rows = stmt
+                .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Vec<u8>>(1)?)))
+                .map_err(storage_err)?;
+            let mut scored: Vec<(i64, f32)> = Vec::new();
+            for row in rows {
+                let (id, blob) = row.map_err(storage_err)?;
+                if let Ok(vec) = decode_f32_le(&blob)
+                    && let Ok(sim) = cosine_similarity(&qvec, &vec)
+                    && sim.is_finite()
+                    && sim >= min_vector_cosine
+                {
+                    scored.push((id, sim));
+                }
+            }
+            scored.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+            for (rank, (id, _)) in scored.into_iter().take(candidate_limit).enumerate() {
+                *rrf_scores.entry(id).or_insert(0.0) += 1.0_f32 / (RRF_K + rank as f32 + 1.0_f32);
+            }
+        }
+
+        let mut ranked: Vec<(i64, f32)> = rrf_scores
+            .into_iter()
+            .filter(|(_, s)| *s >= min_score)
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(capped_limit);
+
+        let mut hits = Vec::with_capacity(ranked.len());
+        for (chunk_id, rrf_score) in ranked {
+            let row = conn
+                .query_row(
+                    "SELECT file_id, symbol_id, line_start, line_end, trust_rank, body
+                     FROM doc_chunks WHERE chunk_id = ?1",
+                    params![chunk_id],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, Option<String>>(1)?,
+                            r.get::<_, i64>(2)?,
+                            r.get::<_, i64>(3)?,
+                            r.get::<_, i64>(4)?,
+                            r.get::<_, String>(5)?,
+                        ))
+                    },
+                )
+                .map_err(storage_err)?;
+            let snippet = truncate_snippet(&row.5, 160);
+            hits.push(SearchHit {
+                file_id: row.0,
+                symbol_id: row.1,
+                line_start: row.2.max(1) as u32,
+                line_end: row.3.max(1) as u32,
+                snippet,
+                rrf_score,
+                trust_rank: trust_rank_from_i64(row.4),
+            });
+        }
+        Ok(hits)
+    }
+
     fn load_edges(&self) -> Result<Vec<(String, String, String)>, IndexError> {
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         let mut stmt = conn
