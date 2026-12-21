@@ -38,6 +38,7 @@ members = [
     "crates/srx-voice",
     "crates/srx-collab",
     "crates/srx-design",
+    "crates/srx-computer",
 ]
 exclude = [
     "crates/srx-docgen",

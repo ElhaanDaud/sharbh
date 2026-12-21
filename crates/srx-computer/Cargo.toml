@@ -1,0 +1,31 @@
+[package]
+name = "srx-computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Default-off three-OS accessibility automation guard, INV-GUI-10 self-click defense, destructive-chord filter, and signed emulator interop."
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "srx-computer"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+srx-proto = { workspace = true, features = ["std"] }
+srx-policy.workspace = true
+srx-kit.workspace = true
+srx-sys.workspace = true
+async-trait.workspace = true
+ed25519-dalek.workspace = true
+serde = { workspace = true, features = ["std"] }
+sha2.workspace = true
+subtle.workspace = true
+thiserror = { workspace = true, features = ["std"] }

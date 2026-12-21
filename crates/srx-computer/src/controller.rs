@@ -1,0 +1,271 @@
+//! Guarded controller wiring [`ComputerSessionGate`], [`ChordGuard`], `Cedar`, and emulators.
+
+use crate::backend::AccessibilityBackend;
+use crate::emulator::{
+    DEFAULT_ALLOWLISTED_ORIGINS, EmulatorRunner, verify_helper_binary_under, verify_helper_manifest,
+};
+use crate::guard::{ChordGuard, ComputerSessionGate, authorize_computer_policy};
+use crate::types::{
+    ComputerControl, ComputerError, EmulatorKind, InputEvent, MAX_CAPTURE_FRAME_BYTES,
+    MAX_HELPER_BINARY_BYTES, SignedHelperManifest, WindowInfo,
+};
+use async_trait::async_trait;
+use srx_kit::SurfaceError;
+use srx_policy::{PolicyContext, PolicyEngine};
+use srx_sys::ConfinedDir;
+use std::sync::Mutex;
+
+struct ControllerState {
+    gate: ComputerSessionGate,
+    chord_guard: ChordGuard,
+    policy_ctx: PolicyContext,
+    now_ns: i64,
+}
+
+/// Fail-closed orchestrator implementing [`ComputerControl`] without holding locks across `.await`.
+pub struct GuardedComputerController<B, E, P> {
+    state: Mutex<ControllerState>,
+    backend: B,
+    emulator: E,
+    policy_engine: P,
+    pinned_release_key: [u8; 32],
+    allowlisted_origins: Vec<String>,
+    helper_root: Option<(ConfinedDir, String)>,
+}
+
+impl<B, E, P> GuardedComputerController<B, E, P>
+where
+    B: AccessibilityBackend,
+    E: EmulatorRunner,
+    P: PolicyEngine,
+{
+    /// Constructs a controller disabled by default with pinned release key and default origins.
+    pub fn new(
+        backend: B,
+        emulator: E,
+        policy_engine: P,
+        policy_ctx: PolicyContext,
+        now_ns: i64,
+        pinned_release_key: [u8; 32],
+    ) -> Self {
+        Self {
+            state: Mutex::new(ControllerState {
+                gate: ComputerSessionGate::new(),
+                chord_guard: ChordGuard::new(),
+                policy_ctx,
+                now_ns,
+            }),
+            backend,
+            emulator,
+            policy_engine,
+            pinned_release_key,
+            allowlisted_origins: DEFAULT_ALLOWLISTED_ORIGINS
+                .iter()
+                .map(|s| (*s).to_owned())
+                .collect(),
+            helper_root: None,
+        }
+    }
+
+    /// Overrides the pinned HTTPS origin allowlist used for manifest verification.
+    pub fn with_allowlisted_origins(mut self, origins: Vec<String>) -> Self {
+        self.allowlisted_origins = origins;
+        self
+    }
+
+    /// Configures a confined helper directory and relative binary path for SHA-256 verification.
+    pub fn with_helper_binary(mut self, root: ConfinedDir, rel_path: String) -> Self {
+        self.helper_root = Some((root, rel_path));
+        self
+    }
+
+    /// Enables computer control after explicit operator opt-in.
+    pub fn enable_with_operator_opt_in(&self, grant_id: String) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.gate.enable_with_operator_opt_in(grant_id)
+    }
+
+    /// Disables computer control and revokes the active operator grant.
+    pub fn disable(&self) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.gate.disable();
+        Ok(())
+    }
+
+    /// Allowlists a non-blocked window identifier.
+    pub fn allow_window(&self, window: &WindowInfo) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.gate.allow_window(window)
+    }
+
+    /// Updates held modifier state for stateful destructive chord filtering.
+    pub fn set_held_mods(&self, mods: u8) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.chord_guard.set_held_mods(mods);
+        Ok(())
+    }
+
+    /// Notifies the controller that a `Cedar` approval modal opened or closed.
+    pub fn set_cedar_modal_open(&self, open: bool) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        if open {
+            st.gate.notify_cedar_modal_open();
+        } else {
+            st.gate.notify_cedar_modal_closed();
+        }
+        Ok(())
+    }
+
+    /// Latches the emergency stop immediately.
+    pub fn trigger_emergency_stop(&self) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.gate.trigger_emergency_stop();
+        Ok(())
+    }
+
+    /// Clears the emergency stop latch after explicit human reset.
+    pub fn reset_emergency_stop_by_human(&self) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.gate.reset_emergency_stop_by_human();
+        Ok(())
+    }
+
+    /// Replaces the active `Cedar` policy context and timestamp.
+    pub fn update_policy_context(
+        &self,
+        policy_ctx: PolicyContext,
+        now_ns: i64,
+    ) -> Result<(), ComputerError> {
+        let mut st = self.lock_state()?;
+        st.policy_ctx = policy_ctx;
+        st.now_ns = now_ns;
+        Ok(())
+    }
+
+    /// Returns a reference to the underlying accessibility backend.
+    pub fn backend(&self) -> &B {
+        &self.backend
+    }
+
+    /// Returns a reference to the underlying emulator runner.
+    pub fn emulator(&self) -> &E {
+        &self.emulator
+    }
+
+    fn lock_state(&self) -> Result<std::sync::MutexGuard<'_, ControllerState>, ComputerError> {
+        self.state
+            .lock()
+            .map_err(|_| ComputerError::PlatformUnavailable("controller lock poisoned".to_owned()))
+    }
+
+    /// Synchronous guarded input dispatch (`FF-108`, `INV-GUI-10`).
+    pub fn send_input_sync(
+        &self,
+        target_window_id: u64,
+        event: InputEvent,
+    ) -> Result<(), ComputerError> {
+        let window = self.backend.lookup_window(target_window_id)?;
+        let (ctx, now_ns) = {
+            let mut st = self.lock_state()?;
+            st.gate.check_active_and_window(&window)?;
+            match st.chord_guard.check_event(&event) {
+                Ok(()) => {}
+                Err(ComputerError::EmergencyStopped) => {
+                    st.gate.trigger_emergency_stop();
+                    return Err(ComputerError::EmergencyStopped);
+                }
+                Err(err) => return Err(err),
+            }
+            (st.policy_ctx.clone(), st.now_ns)
+        };
+        authorize_computer_policy(
+            &self.policy_engine,
+            &ctx,
+            &format!("window:{target_window_id}"),
+            now_ns,
+        )?;
+        self.backend.dispatch_input(target_window_id, &event)
+    }
+
+    /// Synchronous guarded frame capture bounded by [`MAX_CAPTURE_FRAME_BYTES`].
+    pub fn capture_frame_sync(&self, max_bytes: u32) -> Result<Vec<u8>, ComputerError> {
+        let (ctx, now_ns) = {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
+            (st.policy_ctx.clone(), st.now_ns)
+        };
+        authorize_computer_policy(&self.policy_engine, &ctx, "display:capture", now_ns)?;
+        if max_bytes == 0 || max_bytes > MAX_CAPTURE_FRAME_BYTES {
+            return Err(ComputerError::CaptureBudgetExceeded {
+                requested: max_bytes,
+                max: MAX_CAPTURE_FRAME_BYTES,
+            });
+        }
+        self.backend.capture_png(max_bytes)
+    }
+
+    /// Synchronous verified emulator launch (`FF-109`).
+    pub fn launch_emulator_sync(
+        &self,
+        kind: EmulatorKind,
+        manifest: &SignedHelperManifest,
+    ) -> Result<(), ComputerError> {
+        let (ctx, now_ns) = {
+            let st = self.lock_state()?;
+            st.gate.check_active()?;
+            (st.policy_ctx.clone(), st.now_ns)
+        };
+        authorize_computer_policy(
+            &self.policy_engine,
+            &ctx,
+            &format!("emulator:{}", kind.expected_helper_name()),
+            now_ns,
+        )?;
+        let origins: Vec<&str> = self
+            .allowlisted_origins
+            .iter()
+            .map(String::as_str)
+            .collect();
+        verify_helper_manifest(kind, manifest, &self.pinned_release_key, &origins)?;
+        if let Some((root, rel_path)) = &self.helper_root {
+            let _len = verify_helper_binary_under(
+                root,
+                rel_path,
+                &manifest.sha256,
+                MAX_HELPER_BINARY_BYTES,
+            )?;
+        }
+        self.emulator.launch_verified(kind, manifest)
+    }
+}
+
+#[async_trait]
+impl<B, E, P> ComputerControl for GuardedComputerController<B, E, P>
+where
+    B: AccessibilityBackend,
+    E: EmulatorRunner,
+    P: PolicyEngine,
+{
+    async fn send_input(
+        &self,
+        target_window_id: u64,
+        event: InputEvent,
+    ) -> Result<(), SurfaceError> {
+        self.send_input_sync(target_window_id, event)
+            .map_err(SurfaceError::from)
+    }
+
+    async fn capture_frame(&self, max_bytes: u32) -> Result<Vec<u8>, SurfaceError> {
+        self.capture_frame_sync(max_bytes)
+            .map_err(SurfaceError::from)
+    }
+
+    async fn launch_emulator(
+        &self,
+        kind: EmulatorKind,
+        manifest: &SignedHelperManifest,
+    ) -> Result<(), SurfaceError> {
+        self.launch_emulator_sync(kind, manifest)
+            .map_err(SurfaceError::from)
+    }
+}

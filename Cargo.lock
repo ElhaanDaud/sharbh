@@ -7628,6 +7628,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "srx-computer"
+version = "0.0.1"
+dependencies = [
+ "async-trait",
+ "ed25519-dalek",
+ "serde",
+ "sha2 0.10.9",
+ "srx-kit",
+ "srx-policy",
+ "srx-proto",
+ "srx-sys",
+ "subtle",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "srx-design"
 version = "0.0.1"
 dependencies = [

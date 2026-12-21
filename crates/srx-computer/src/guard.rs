@@ -1,0 +1,323 @@
+//! `INV-GUI-10` window allowlist, modal auto-pause, stateful chord guard, and `Cedar` policy gate.
+
+use crate::types::{
+    ComputerError, InputEvent, KEY_DELETE, KEY_ESC, KEY_F4, KEY_L, KEY_Q, KEY_R, KEY_SPACE,
+    KEY_TAB, MOD_ALT, MOD_CTRL, MOD_META, MOD_SHIFT, WindowInfo,
+};
+use srx_policy::{PolicyContext, PolicyEngine, PolicyRequest, PolicyVerdict};
+use std::collections::BTreeSet;
+
+fn contains_ci(haystack: &str, needle: &str) -> bool {
+    haystack.to_ascii_lowercase().contains(needle)
+}
+
+fn is_sharbh_owner(owner: &str, bundle_or_class: &str) -> bool {
+    for token in ["sharbh", "srx-ui", "srxd", "srx-computer", "srx"] {
+        if contains_ci(owner, token) || contains_ci(bundle_or_class, token) {
+            // Avoid false positives like unrelated apps merely containing "srx" only when exact/delimited.
+            if token != "srx" {
+                return true;
+            }
+            let ol = owner.to_ascii_lowercase();
+            let bl = bundle_or_class.to_ascii_lowercase();
+            if ol == "srx"
+                || ol.starts_with("srx-")
+                || ol.starts_with("srx_")
+                || bl == "srx"
+                || bl.contains(".srx")
+                || bl.starts_with("srx-")
+            {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn is_os_security_or_tcc_owner(owner: &str, bundle_or_class: &str, title: &str) -> bool {
+    const PATTERNS: &[&str] = &[
+        "usernotificationcenter",
+        "coreservicesuiagent",
+        "securityagent",
+        "system settings",
+        "com.apple.systempreferences",
+        "consent.exe",
+        "credentialuibroker",
+        "polkit",
+        "policykit",
+        "xdg-desktop-portal",
+        "tcc",
+    ];
+    for pat in PATTERNS {
+        if contains_ci(owner, pat) || contains_ci(bundle_or_class, pat) {
+            return true;
+        }
+    }
+    contains_ci(title, "accessibility permission")
+        || contains_ci(title, "would like to control")
+        || contains_ci(title, "user account control")
+}
+
+/// Returns a blocking error when `window` must never receive synthetic input (`INV-GUI-10`).
+pub fn is_blocked_window(window: &WindowInfo) -> Option<ComputerError> {
+    if window.is_cedar_approval_modal || contains_ci(&window.title, "cedar approval") {
+        return Some(ComputerError::CedarModalPaused);
+    }
+    if window.is_sharbh_window || is_sharbh_owner(&window.owner_app, &window.bundle_or_class_id) {
+        return Some(ComputerError::SharbhWindowBlocked(window.window_id));
+    }
+    if window.is_os_security_or_tcc_dialog
+        || is_os_security_or_tcc_owner(&window.owner_app, &window.bundle_or_class_id, &window.title)
+    {
+        return Some(ComputerError::OsSecurityDialogBlocked(window.window_id));
+    }
+    None
+}
+
+/// Default-off session gate enforcing explicit opt-in, allowlists, modal pause, and emergency stop.
+#[derive(Clone, Debug, Default)]
+pub struct ComputerSessionGate {
+    enabled: bool,
+    paused_for_modal: bool,
+    emergency_stopped: bool,
+    allowed_windows: BTreeSet<u64>,
+    allowed_displays: BTreeSet<u32>,
+    allowed_vms: BTreeSet<String>,
+    operator_grant_id: Option<String>,
+}
+
+impl ComputerSessionGate {
+    /// Creates a gate disabled by default with empty allowlists.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Enables automation for one operator session grant unless emergency-stopped.
+    pub fn enable_with_operator_opt_in(&mut self, grant_id: String) -> Result<(), ComputerError> {
+        if self.emergency_stopped {
+            return Err(ComputerError::EmergencyStopped);
+        }
+        if grant_id.trim().is_empty() {
+            return Err(ComputerError::PolicyDenied(
+                "operator grant id must be non-empty".to_owned(),
+            ));
+        }
+        self.operator_grant_id = Some(grant_id);
+        self.enabled = true;
+        Ok(())
+    }
+
+    /// Disables computer automation and clears active opt-in grant.
+    pub fn disable(&mut self) {
+        self.enabled = false;
+        self.operator_grant_id = None;
+    }
+
+    /// Returns whether the gate currently holds an active operator opt-in.
+    pub fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Returns whether a `Cedar` approval modal currently pauses automation.
+    pub fn is_paused_for_modal(&self) -> bool {
+        self.paused_for_modal
+    }
+
+    /// Returns whether the hardware emergency stop latch is engaged.
+    pub fn is_emergency_stopped(&self) -> bool {
+        self.emergency_stopped
+    }
+
+    /// Returns the active operator grant identifier if enabled.
+    pub fn operator_grant_id(&self) -> Option<&str> {
+        self.operator_grant_id.as_deref()
+    }
+
+    /// Adds a target window to the explicit allowlist after verifying it is not blocked.
+    pub fn allow_window(&mut self, window: &WindowInfo) -> Result<(), ComputerError> {
+        if let Some(err) = is_blocked_window(window) {
+            return Err(err);
+        }
+        self.allowed_windows.insert(window.window_id);
+        Ok(())
+    }
+
+    /// Removes a window identifier from the allowlist.
+    pub fn revoke_window(&mut self, window_id: u64) {
+        self.allowed_windows.remove(&window_id);
+    }
+
+    /// Adds an operator-approved display identifier.
+    pub fn allow_display(&mut self, display_id: u32) {
+        self.allowed_displays.insert(display_id);
+    }
+
+    /// Adds an operator-approved VM identifier.
+    pub fn allow_vm(&mut self, vm_id: String) {
+        if !vm_id.trim().is_empty() {
+            self.allowed_vms.insert(vm_id);
+        }
+    }
+
+    /// Returns whether `display_id` is allowlisted.
+    pub fn is_display_allowed(&self, display_id: u32) -> bool {
+        self.allowed_displays.contains(&display_id)
+    }
+
+    /// Returns whether `vm_id` is allowlisted.
+    pub fn is_vm_allowed(&self, vm_id: &str) -> bool {
+        self.allowed_vms.contains(vm_id)
+    }
+
+    /// Pauses automation automatically when a `Cedar` approval modal opens.
+    pub fn notify_cedar_modal_open(&mut self) {
+        self.paused_for_modal = true;
+    }
+
+    /// Resumes eligibility after the `Cedar` approval modal closes.
+    pub fn notify_cedar_modal_closed(&mut self) {
+        self.paused_for_modal = false;
+    }
+
+    /// Latches the emergency stop and immediately disables automation.
+    pub fn trigger_emergency_stop(&mut self) {
+        self.emergency_stopped = true;
+        self.enabled = false;
+    }
+
+    /// Clears the emergency stop latch after explicit human intervention.
+    pub fn reset_emergency_stop_by_human(&mut self) {
+        self.emergency_stopped = false;
+    }
+
+    /// Verifies global readiness without inspecting a target window (used for frame capture).
+    pub fn check_active(&self) -> Result<(), ComputerError> {
+        if self.emergency_stopped {
+            return Err(ComputerError::EmergencyStopped);
+        }
+        if !self.enabled {
+            return Err(ComputerError::DisabledByDefault);
+        }
+        if self.paused_for_modal {
+            return Err(ComputerError::CedarModalPaused);
+        }
+        Ok(())
+    }
+
+    /// Verifies global readiness, `INV-GUI-10` window exclusions, and explicit allowlist membership.
+    pub fn check_active_and_window(&self, window: &WindowInfo) -> Result<(), ComputerError> {
+        self.check_active()?;
+        if let Some(err) = is_blocked_window(window) {
+            return Err(err);
+        }
+        if !self.allowed_windows.contains(&window.window_id) {
+            return Err(ComputerError::WindowNotAllowlisted(window.window_id));
+        }
+        Ok(())
+    }
+}
+
+/// Stateful modifier tracker rejecting destructive OS chords and detecting emergency stop.
+#[derive(Clone, Debug, Default)]
+pub struct ChordGuard {
+    held_mods: u8,
+}
+
+impl ChordGuard {
+    /// Creates a chord guard with no modifiers held.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Updates currently held modifier bits (Meta/Ctrl/Alt/Shift).
+    pub fn set_held_mods(&mut self, mods: u8) {
+        self.held_mods = mods;
+    }
+
+    /// Returns currently held modifier bits.
+    pub fn held_mods(&self) -> u8 {
+        self.held_mods
+    }
+
+    /// Releases all tracked modifier keys.
+    pub fn release_all_mods(&mut self) {
+        self.held_mods = 0;
+    }
+
+    /// Validates an [`InputEvent`] against stateful modifiers and destructive chord rules.
+    pub fn check_event(&mut self, event: &InputEvent) -> Result<(), ComputerError> {
+        let InputEvent::KeyPress { key_code, mods } = *event else {
+            return Ok(());
+        };
+        let eff = self.held_mods | mods;
+        let has_meta = (eff & MOD_META) != 0;
+        let has_alt = (eff & MOD_ALT) != 0;
+        let has_ctrl = (eff & MOD_CTRL) != 0;
+        let has_shift = (eff & MOD_SHIFT) != 0;
+
+        if has_ctrl && has_alt && has_shift && key_code == KEY_ESC {
+            return Err(ComputerError::EmergencyStopped);
+        }
+        if has_meta && has_alt && key_code == KEY_ESC {
+            return Err(ComputerError::DestructiveChordBlocked("Cmd+Option+Esc"));
+        }
+        if has_ctrl && has_alt && key_code == KEY_DELETE {
+            return Err(ComputerError::DestructiveChordBlocked("Ctrl+Alt+Delete"));
+        }
+        if has_meta && key_code == KEY_Q {
+            return Err(ComputerError::DestructiveChordBlocked("Cmd+Q"));
+        }
+        if has_alt && key_code == KEY_F4 {
+            return Err(ComputerError::DestructiveChordBlocked("Alt+F4"));
+        }
+        if has_meta && key_code == KEY_L {
+            return Err(ComputerError::DestructiveChordBlocked("Win+L"));
+        }
+        if has_meta && key_code == KEY_SPACE {
+            return Err(ComputerError::DestructiveChordBlocked("Cmd+Space"));
+        }
+        if has_meta && key_code == KEY_R {
+            return Err(ComputerError::DestructiveChordBlocked("Win+R"));
+        }
+        if has_alt && key_code == KEY_TAB {
+            return Err(ComputerError::DestructiveChordBlocked("Alt+Tab"));
+        }
+        Ok(())
+    }
+}
+
+/// Evaluates `Cedar` policy authorization for one `srx-computer` tool action.
+pub fn authorize_computer_policy(
+    engine: &dyn PolicyEngine,
+    ctx: &PolicyContext,
+    resource_id: &str,
+    now_ns: i64,
+) -> Result<(), ComputerError> {
+    let request = PolicyRequest {
+        principal_type: "Agent".to_owned(),
+        principal_id: "srx-computer".to_owned(),
+        action: "InvokeTool".to_owned(),
+        resource_type: "Tool".to_owned(),
+        resource_id: resource_id.to_owned(),
+        context: ctx.clone(),
+    };
+    let decision = engine
+        .evaluate(&request, now_ns)
+        .map_err(|e| ComputerError::PolicyDenied(e.to_string()))?;
+    match decision.verdict {
+        PolicyVerdict::Permit => Ok(()),
+        PolicyVerdict::RequireApproval { advice_reason } => Err(ComputerError::PolicyDenied(
+            format!("approval required: {advice_reason}"),
+        )),
+        PolicyVerdict::RequireDeclassification {
+            rule_id,
+            destination_scope,
+            ..
+        } => Err(ComputerError::PolicyDenied(format!(
+            "declassification required ({rule_id}) for {destination_scope}"
+        ))),
+        PolicyVerdict::Forbid { rule_id } => Err(ComputerError::PolicyDenied(format!(
+            "forbidden by Cedar rule {rule_id}"
+        ))),
+    }
+}
