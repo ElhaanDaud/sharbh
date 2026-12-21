@@ -347,6 +347,27 @@ fn renderer_workloads_w1_to_w4_all_pass() {
     assert!(suite.ver_surf_65.cvd_preset_enabled);
     assert_eq!(suite.ver_surf_65.safety_capsules_count, 4);
     assert!(suite.ver_surf_65.static_budget_ok);
+    assert!(suite.ver_surf_40.passed);
+    assert!(suite.ver_surf_40.command_block_collapsed_ok);
+    assert!(suite.ver_surf_40.osc_beacons_flushed_ok);
+    assert!(suite.ver_surf_40.ask_agent_secret_scrubbed);
+    assert!(suite.ver_surf_40.preview_pill_guard_ok);
+    assert!(suite.ver_surf_41.passed);
+    assert!(suite.ver_surf_41.deep_link_allow_ok);
+    assert!(suite.ver_surf_41.deep_link_dwell_and_denylist_ok);
+    assert_eq!(suite.ver_surf_41.approval_options_count, 4);
+    assert!(suite.ver_surf_41.preview_markdown_and_cap_ok);
+    assert!(suite.ver_surf_59.passed);
+    assert!(suite.ver_surf_59.sensitive_paths_blocked);
+    assert!(suite.ver_surf_59.paste_escape_and_secret_blocked);
+    assert!(suite.ver_surf_59.image_bomb_and_dim_blocked);
+    assert!(suite.ver_surf_59.jpeg_exif_stripped);
+    assert!(suite.ver_surf_59.dormant_tab_zero_hz);
+    assert!(suite.ver_surf_66.passed);
+    assert!(suite.ver_surf_66.terminal_fallback_matrix_ok);
+    assert!(suite.ver_surf_66.ansi_sgr_format_ok);
+    assert!(suite.ver_surf_66.static_table_under_20kib);
+    assert!(suite.ver_surf_66.swatch_dark_light_distinct);
     assert!(suite.all_passed);
 }
 

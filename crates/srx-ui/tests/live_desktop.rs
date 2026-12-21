@@ -1429,4 +1429,29 @@ flowchart TD
 
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[cfg(feature = "gpui-native")]
+    #[test]
+    fn gpui_view_polls_live_swarm_push_events_and_allows_kiosk_read() {
+        use srx_ui::gpui_app::{DesktopTab, SharbhDesktopView};
+
+        let dir = temp_dir("gse");
+        spawn_mock_daemon(dir.clone());
+
+        let mut view = SharbhDesktopView::new(Some(dir.clone()), false, ThemeId::SharbhDark, false);
+        view.select_tab(DesktopTab::Proposals);
+
+        assert_eq!(view.poll_swarm_events(8), Ok(1));
+        assert_eq!(view.shell.swarm_events.len(), 1);
+        let ev = &view.shell.swarm_events[0];
+        assert_eq!(ev.kind, "work_task_done");
+        assert_eq!(ev.task_key, "t-ui");
+        assert_eq!(ev.status, "passed");
+
+        let mut kiosk = SharbhDesktopView::new(Some(dir.clone()), true, ThemeId::SharbhDark, false);
+        assert_eq!(kiosk.poll_swarm_events(8), Ok(1));
+        assert_eq!(kiosk.shell.swarm_events.len(), 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

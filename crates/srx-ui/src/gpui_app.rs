@@ -27,9 +27,9 @@ use srx_proto::{
     PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp,
     ReportDraft, ReportKind, ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord,
     RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
-    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    SwarmEventSubscribeRequest, VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest,
+    WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -1221,6 +1221,33 @@ impl SharbhDesktopView {
             self.last_map = Some(resp);
         }
         Ok(())
+    }
+
+    /// Subscribes read-only to live `SWARM_EVENT_PUSH` updates from `srxd`.
+    pub fn poll_swarm_events(&mut self, max_events: u32) -> Result<usize, SurfaceError> {
+        let req = SwarmEventSubscribeRequest {
+            run_id: None,
+            max_events: max_events.clamp(1, 64),
+        };
+        match self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::SubscribeSwarmEvents(req))?
+        {
+            DesktopLiveResult::SwarmEvents(events) => {
+                let count = events.len();
+                for ev in events {
+                    self.shell.apply_swarm_push(ev);
+                }
+                self.status_message = format!(
+                    "Received {count} swarm push event(s) (buffered={}).",
+                    self.shell.swarm_events.len()
+                );
+                Ok(count)
+            }
+            _ => Err(SurfaceError::Platform(
+                "unexpected daemon response".to_owned(),
+            )),
+        }
     }
 
     /// Parses and dispatches a `FF-135`/`FF-136` swarm slash command over live `srxd` IPC.
@@ -4331,6 +4358,25 @@ impl SharbhDesktopView {
                         cx.notify();
                     }))
                     .child("Query /map"),
+            )
+            .child(
+                div()
+                    .id("btn-poll-swarm-events")
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let res = this.poll_swarm_events(16).map(|_| ());
+                        this.apply_action_status(res);
+                        cx.notify();
+                    }))
+                    .child("Poll Swarm Events"),
             );
 
         if has_proposal {
@@ -4418,12 +4464,17 @@ impl SharbhDesktopView {
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_1()
             .border_color(rgba8_to_gpui(chrome.border_subtle));
-        if self.last_work_dispatch.is_none() && self.last_loop_start.is_none() {
+        if self.last_work_dispatch.is_none()
+            && self.last_loop_start.is_none()
+            && self.shell.swarm_events.is_empty()
+        {
             swarm_panel = swarm_panel.child(
                 div()
                     .text_xs()
                     .text_color(rgba8_to_gpui(chrome.fg_muted))
-                    .child("No /work or /loop dispatch yet. Use Work Dry-Run or Loop Dry-Run."),
+                    .child(
+                        "No /work or /loop dispatch yet. Use Work Dry-Run, Loop Dry-Run, or Poll Swarm Events.",
+                    ),
             );
         } else {
             if let Some(work) = &self.last_work_dispatch {
@@ -4454,6 +4505,28 @@ impl SharbhDesktopView {
                             loop_resp.dry_run
                         )),
                 );
+            }
+            if !self.shell.swarm_events.is_empty() {
+                swarm_panel = swarm_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .child(format!(
+                            "Swarm Push Events: {} buffered",
+                            self.shell.swarm_events.len()
+                        )),
+                );
+                for ev in self.shell.swarm_events.iter().rev().take(8) {
+                    swarm_panel = swarm_panel.child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(format!(
+                                "#{} [{}] {} ({}) {}",
+                                ev.seq, ev.kind, ev.task_key, ev.status, ev.summary
+                            )),
+                    );
+                }
             }
         }
 

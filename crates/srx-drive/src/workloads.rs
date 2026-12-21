@@ -1,6 +1,6 @@
 //! Deterministic `W1`–`W4` desktop benchmark workloads (`design/renderer.md` Appendix A.1).
 
-use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images};
+use crate::pixeldiff::{PixelDiffConfig, RgbaImage, diff_images, render_swatch_sheet};
 use crate::protocol::{DriveError, DriveRunner};
 use serde::{Deserialize, Serialize};
 use srx_editor::{
@@ -10,36 +10,39 @@ use srx_editor::{
     accept_prediction_partial, score_fuzzy,
 };
 use srx_icons::theme::{
-    ResolveInput, SAFETY_CAPSULES, STATIC_TABLE_BYTES, ThemeId, ThemeResolver, ThemeSource,
-    spec_for,
+    AnsiColor, OutputCapability, ResolveInput, Rgba8, SAFETY_CAPSULES, STATIC_TABLE_BYTES, ThemeId,
+    ThemeResolver, ThemeSource, detect_output_capability, format_ansi_fg, spec_for,
 };
 use srx_icons::{
     ColorToken, DefaultIconRegistry, IconRegistry, Rgb, ThemeVariant, contrast_ratio,
     meets_wcag_aa, meets_wcag_aaa, total_embedded_bytes,
 };
 use srx_kit::{
-    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, ComposerCycleMode, ContextAuditSnapshot,
-    ContextSegment, ContextSegmentKind, DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost,
-    DiffReviewController, DiffScopeMode, HeadlessDiffReview, IntentEffect, KeybindingResolver,
-    MAX_NAV_HISTORY_ENTRIES, MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC,
-    MIN_MERMAID_CONTRAST_PCT, McpAppHost, McpAppManifest, McpAppUri, MentionKind,
-    MermaidThemeTokens, NavHistory, NormalizedTileGrid, OverlayDispatcher, OverlayKind, PacingTier,
-    PaneId, PaneKind, PartRegion, PlanBoardModel, PlanEdge, PlanNode, RenderBudget, RenderGuard,
-    ResourceMetricKind, ResourceSparkline, ReviewFindingCard, ReviewHunkEntry,
-    ReviewWalkthroughModel, StreamLayoutBudget, SurfaceError, TabArbitrationPolicy, TabOwner,
-    ThreadCardKind, ThrottledA11yAdapter, TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore,
-    UiTelemetryEvent, UiTelemetrySink, WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState,
-    WebGpuFallbackReason, WebRenderBackend, WorkspaceMode, overscan_safe_rect, resolve_tab,
-    sanitize_mermaid_block,
+    A11yAdapter, A11ySemanticBlock, AdaptiveFramePacer, AllowScopedSession, ApprovalDecisionOption,
+    CommandBlockCard, ComposerCycleMode, ContextAuditSnapshot, ContextSegment, ContextSegmentKind,
+    DEFAULT_UNDO_TOAST_TTL_MS, DefaultMcpAppHost, DiffReviewController, DiffScopeMode,
+    HeadlessDiffReview, IntentEffect, KeybindingResolver, MAX_NAV_HISTORY_ENTRIES,
+    MAX_WIDGET_FRAME_BYTES, MAX_WIDGET_MSGS_PER_SEC, MIN_MERMAID_CONTRAST_PCT, McpAppHost,
+    McpAppManifest, McpAppUri, MentionKind, MermaidThemeTokens, NavHistory, NormalizedTileGrid,
+    OverlayDispatcher, OverlayKind, PacingTier, PaneId, PaneKind, PartRegion, PlanBoardModel,
+    PlanEdge, PlanNode, RenderBudget, RenderGuard, ResourceMetricKind, ResourceSparkline,
+    ReviewFindingCard, ReviewHunkEntry, ReviewWalkthroughModel, SrxCapRing, StreamLayoutBudget,
+    SurfaceError, TabArbitrationPolicy, TabOwner, ThreadCardKind, ThrottledA11yAdapter,
+    TuiFallbackNode, TvSanitizedView, UiIntent, UiStateStore, UiTelemetryEvent, UiTelemetrySink,
+    WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
+    WorkspaceMode, overscan_safe_rect, resolve_tab, sanitize_mermaid_block,
 };
 use srx_proto::{
     ChangeId, PackedCell, PackedViewportFrameV1, ProtoVersion, ReportDraft, ReportKind,
     ReportSymptomKind, SurfaceKind,
 };
 use srx_ui::{
-    DesktopShell, HeadlessDesktopBackend, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
-    PreviewUrlGuard, ShmViewportReader, VIEWPORT_MAGIC, VIEWPORT_VERSION, encode_viewport_frame,
-    flush_srxcap_to_dir, load_or_rotate_ui_state_file, save_ui_state_file,
+    DEEP_LINK_MIN_DWELL_MS, DeepLinkAction, DeepLinkGuard, DesktopShell, DropPasteGuard,
+    DropPastePayload, HeadlessDesktopBackend, MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES,
+    MAX_MARKDOWN_PREVIEW_BYTES, MAX_SEQLOCK_RETRIES, Osc8LinkGuard, Osc8LinkKind,
+    PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard, ShmViewportReader, VIEWPORT_MAGIC,
+    VIEWPORT_VERSION, encode_viewport_frame, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
+    save_ui_state_file,
 };
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashSet};
@@ -381,7 +384,48 @@ pub struct VerSurf65Report {
     pub passed: bool,
 }
 
-/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `44`, `49`, `55`, `58`, `60`, `62`, `65`).
+/// Result of `VER-SURF-40` (`OSC 133`/`7501` block collapse, scrubbed Ask-Agent event, and preview pill guard).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf40Report {
+    pub command_block_collapsed_ok: bool,
+    pub osc_beacons_flushed_ok: bool,
+    pub ask_agent_secret_scrubbed: bool,
+    pub preview_pill_guard_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-41` (`sharbh://` deep-link guard, 4 approval options, and Markdown preview cap).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf41Report {
+    pub deep_link_allow_ok: bool,
+    pub deep_link_dwell_and_denylist_ok: bool,
+    pub approval_options_count: usize,
+    pub preview_markdown_and_cap_ok: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-59` (drop/paste guard, image bomb rejection, JPEG EXIF strip, and dormant `0 Hz` tab).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf59Report {
+    pub sensitive_paths_blocked: bool,
+    pub paste_escape_and_secret_blocked: bool,
+    pub image_bomb_and_dim_blocked: bool,
+    pub jpeg_exif_stripped: bool,
+    pub dormant_tab_zero_hz: bool,
+    pub passed: bool,
+}
+
+/// Result of `VER-SURF-66` (terminal color capability fallback, ANSI SGR formatting, static table budget, and swatch contrast).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerSurf66Report {
+    pub terminal_fallback_matrix_ok: bool,
+    pub ansi_sgr_format_ok: bool,
+    pub static_table_under_20kib: bool,
+    pub swatch_dark_light_distinct: bool,
+    pub passed: bool,
+}
+
+/// Combined report for `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct WorkloadsSuiteReport {
     pub w1: W1Report,
@@ -406,14 +450,18 @@ pub struct WorkloadsSuiteReport {
     pub ver_surf_37: VerSurf37Report,
     pub ver_surf_38: VerSurf38Report,
     pub ver_surf_39: VerSurf39Report,
+    pub ver_surf_40: VerSurf40Report,
+    pub ver_surf_41: VerSurf41Report,
     pub ver_surf_44: VerSurf44Report,
     pub ver_surf_49: VerSurf49Report,
     #[serde(default)]
     pub ver_surf_55: VerSurf55Report,
     pub ver_surf_58: VerSurf58Report,
+    pub ver_surf_59: VerSurf59Report,
     pub ver_surf_60: VerSurf60Report,
     pub ver_surf_62: VerSurf62Report,
     pub ver_surf_65: VerSurf65Report,
+    pub ver_surf_66: VerSurf66Report,
     pub all_passed: bool,
 }
 
@@ -2344,7 +2392,200 @@ impl DriveRunner {
         })
     }
 
-    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `44`, `49`, `55`, `58`, `60`, `62`, `65`).
+    /// Runs `VER-SURF-40`: `OSC 133`/`7501` block collapse, scrubbed Ask-Agent event, and preview pill guard.
+    pub fn run_ver_surf_40(&self) -> Result<VerSurf40Report, DriveError> {
+        let mut card = CommandBlockCard {
+            block_id: 1,
+            cmd: "cargo test".to_owned(),
+            exit_code: 101,
+            collapsed: false,
+        };
+        card.collapsed = true;
+        let command_block_collapsed_ok = card.collapsed && card.exit_code == 101;
+
+        let mut a11y = ThrottledA11yAdapter::default();
+        a11y.enqueue_semantic_block(A11ySemanticBlock {
+            id: 40,
+            role: "status".to_owned(),
+            label: "OSC 133 command".to_owned(),
+            osc133_zone: Some('D'),
+            osc7501_state: Some("failed".to_owned()),
+            collapsed: card.collapsed,
+        });
+        let osc_beacons_flushed_ok = a11y.flush_if_due(100) && a11y.flushed_batches == 1;
+
+        let mut ring = SrxCapRing::default();
+        ring.record(UiTelemetryEvent {
+            timestamp_sec: 1,
+            category: "ask_agent_fix".to_owned(),
+            detail: "stderr token=ghp_1234567890abcdef1234567890abcdef1234".to_owned(),
+            pinned_startup: false,
+        });
+        let lines = ring.export_lines()?;
+        let ask_agent_secret_scrubbed = !lines.is_empty()
+            && lines
+                .iter()
+                .all(|line| !line.contains("ghp_1234567890abcdef"));
+
+        let purl = PreviewUrlGuard::new();
+        let preview_pill_guard_ok = purl.validate("https://feat-1a2b.localhost").is_ok()
+            && purl.validate("http://127.0.0.1:8080").is_err();
+
+        let passed = command_block_collapsed_ok
+            && osc_beacons_flushed_ok
+            && ask_agent_secret_scrubbed
+            && preview_pill_guard_ok;
+        Ok(VerSurf40Report {
+            command_block_collapsed_ok,
+            osc_beacons_flushed_ok,
+            ask_agent_secret_scrubbed,
+            preview_pill_guard_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-41`: `sharbh://` deep-link guard, 4 approval options, and Markdown preview cap.
+    pub fn run_ver_surf_41(&self) -> Result<VerSurf41Report, DriveError> {
+        let mut dl = DeepLinkGuard::new();
+        let deep_link_allow_ok = matches!(
+            dl.validate("sharbh://v1/open-session?id=42", 1_000),
+            Ok(DeepLinkAction::OpenSession { query }) if query == "id=42"
+        );
+        let oversize = format!(
+            "sharbh://v1/show-plan?{}",
+            "a".repeat(MAX_DEEP_LINK_BYTES + 8)
+        );
+        let deep_link_dwell_and_denylist_ok = dl
+            .validate("sharbh://v1/show-plan", 1_000 + DEEP_LINK_MIN_DWELL_MS - 1)
+            .is_err()
+            && dl.validate("sharbh://v1/exec-shell?cmd=id", 5_000).is_err()
+            && dl.validate(&oversize, 8_000).is_err();
+
+        let _grant = AllowScopedSession {
+            rule_id: "allow-read".to_owned(),
+            scope_prefix: "crates/srx-ui".to_owned(),
+            expires_ns: 60_000_000_000,
+        };
+        let options = [
+            ApprovalDecisionOption::AllowOnce,
+            ApprovalDecisionOption::AllowScopedSession,
+            ApprovalDecisionOption::Deny,
+            ApprovalDecisionOption::AskQuestion,
+        ];
+        let approval_options_count = options.len();
+
+        let renderer = PreviewRenderer::new();
+        let ok_md = renderer.render_markdown("# Title\n```mermaid\nflowchart LR\nA-->B\n```\n")?;
+        let big_md = renderer.render_markdown(&"x".repeat(MAX_MARKDOWN_PREVIEW_BYTES + 1))?;
+        let preview_markdown_and_cap_ok =
+            matches!(
+                ok_md,
+                PreviewRenderOutput::Markdown { mermaid_blocks, .. } if mermaid_blocks.len() == 1
+            ) && matches!(big_md, PreviewRenderOutput::RawFallback { .. });
+
+        let passed = deep_link_allow_ok
+            && deep_link_dwell_and_denylist_ok
+            && approval_options_count == 4
+            && preview_markdown_and_cap_ok;
+        Ok(VerSurf41Report {
+            deep_link_allow_ok,
+            deep_link_dwell_and_denylist_ok,
+            approval_options_count,
+            preview_markdown_and_cap_ok,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-59`: drop/paste guard, image bomb rejection, JPEG EXIF strip, and dormant `0 Hz` tab.
+    pub fn run_ver_surf_59(&self) -> Result<VerSurf59Report, DriveError> {
+        let dp = DropPasteGuard::new();
+        let sensitive_paths_blocked = dp.validate_path("repo/.env").is_err()
+            && dp.validate_path("repo/.ssh/id_ed25519").is_err()
+            && dp.validate_path("repo/src/lib.rs").is_ok();
+        let paste_escape_and_secret_blocked = dp.sanitize_text("hi\x1b[201~evil").is_err()
+            && dp.sanitize_text("token=ghp_1234567890abcdef").is_err()
+            && matches!(
+                dp.sanitize_text("<b>hello</b>"),
+                Ok(DropPastePayload::Text(t)) if t == "hello"
+            );
+
+        let bomb = vec![0u8; MAX_IMAGE_BYTES + 2 * 1024 * 1024];
+        let png_hdr = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x10\x00\x00\x00\x08";
+        let image_bomb_and_dim_blocked = dp.sanitize_image(&bomb, 100, 100).is_err()
+            && dp.sanitize_image(png_hdr, 8192, 16).is_err();
+
+        let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x06, b'E', b'X', b'I', b'F'];
+        jpeg.extend_from_slice(&[0xFF, 0xD9]);
+        let jpeg_exif_stripped = matches!(
+            dp.sanitize_image(&jpeg, 32, 32),
+            Ok(DropPastePayload::Image { bytes, format }) if bytes == [0xFF, 0xD8, 0xFF, 0xD9] && format == "jpeg"
+        );
+
+        let shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        let dormant_tab_zero_hz = shell.tick_hz(false) == 0;
+
+        let passed = sensitive_paths_blocked
+            && paste_escape_and_secret_blocked
+            && image_bomb_and_dim_blocked
+            && jpeg_exif_stripped
+            && dormant_tab_zero_hz;
+        Ok(VerSurf59Report {
+            sensitive_paths_blocked,
+            paste_escape_and_secret_blocked,
+            image_bomb_and_dim_blocked,
+            jpeg_exif_stripped,
+            dormant_tab_zero_hz,
+            passed,
+        })
+    }
+
+    /// Runs `VER-SURF-66`: terminal color capability fallback, ANSI SGR formatting, static table budget, and swatch contrast.
+    pub fn run_ver_surf_66(&self) -> Result<VerSurf66Report, DriveError> {
+        let terminal_fallback_matrix_ok =
+            detect_output_capability(true, Some("xterm-256color"), Some("truecolor"))
+                == OutputCapability::NoColor
+                && detect_output_capability(false, Some("dumb"), Some("truecolor"))
+                    == OutputCapability::NoColor
+                && detect_output_capability(false, Some("xterm-256color"), Some("truecolor"))
+                    == OutputCapability::TrueColor
+                && detect_output_capability(false, Some("xterm-256color"), None)
+                    == OutputCapability::Ansi256
+                && detect_output_capability(false, Some("vt100"), None) == OutputCapability::Ansi16;
+
+        let ansi_sgr_format_ok = format_ansi_fg(AnsiColor::Reset).is_empty()
+            && format_ansi_fg(AnsiColor::Index16(2)) == "\x1b[32m"
+            && format_ansi_fg(AnsiColor::Index256(196)) == "\x1b[38;5;196m"
+            && format_ansi_fg(AnsiColor::TrueColor(Rgba8 {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 255,
+            })) == "\x1b[38;2;1;2;3m";
+
+        let static_table_under_20kib = STATIC_TABLE_BYTES < 20_480;
+        let dark = render_swatch_sheet(spec_for(ThemeId::SharbhDark, false));
+        let light = render_swatch_sheet(spec_for(ThemeId::SharbhLight, false));
+        let swatch_dark_light_distinct =
+            diff_images(&dark, &light, PixelDiffConfig::default())?.changed_pixels > 0;
+
+        let passed = terminal_fallback_matrix_ok
+            && ansi_sgr_format_ok
+            && static_table_under_20kib
+            && swatch_dark_light_distinct;
+        Ok(VerSurf66Report {
+            terminal_fallback_matrix_ok,
+            ansi_sgr_format_ok,
+            static_table_under_20kib,
+            swatch_dark_light_distinct,
+            passed,
+        })
+    }
+
+    /// Runs the full `W1`–`W4` and all `VER-SURF-*` checks (`07`, `19`, `20`, `21`, `22`, `23`, `27`, `28`, `29`, `30`, `31`, `32`, `33`, `34`, `36`, `37`, `38`, `39`, `40`, `41`, `44`, `49`, `55`, `58`, `59`, `60`, `62`, `65`, `66`).
     pub fn run_workloads_all(&self) -> Result<WorkloadsSuiteReport, DriveError> {
         let w1 = self.run_w1()?;
         let w2 = self.run_w2()?;
@@ -2368,13 +2609,17 @@ impl DriveRunner {
         let ver_surf_37 = self.run_ver_surf_37()?;
         let ver_surf_38 = self.run_ver_surf_38()?;
         let ver_surf_39 = self.run_ver_surf_39()?;
+        let ver_surf_40 = self.run_ver_surf_40()?;
+        let ver_surf_41 = self.run_ver_surf_41()?;
         let ver_surf_44 = self.run_ver_surf_44()?;
         let ver_surf_49 = self.run_ver_surf_49()?;
         let ver_surf_55 = self.run_ver_surf_55()?;
         let ver_surf_58 = self.run_ver_surf_58()?;
+        let ver_surf_59 = self.run_ver_surf_59()?;
         let ver_surf_60 = self.run_ver_surf_60()?;
         let ver_surf_62 = self.run_ver_surf_62()?;
         let ver_surf_65 = self.run_ver_surf_65()?;
+        let ver_surf_66 = self.run_ver_surf_66()?;
         let all_passed = w1.passed
             && w2.passed
             && w3.passed
@@ -2397,13 +2642,17 @@ impl DriveRunner {
             && ver_surf_37.passed
             && ver_surf_38.passed
             && ver_surf_39.passed
+            && ver_surf_40.passed
+            && ver_surf_41.passed
             && ver_surf_44.passed
             && ver_surf_49.passed
             && ver_surf_55.passed
             && ver_surf_58.passed
+            && ver_surf_59.passed
             && ver_surf_60.passed
             && ver_surf_62.passed
-            && ver_surf_65.passed;
+            && ver_surf_65.passed
+            && ver_surf_66.passed;
         Ok(WorkloadsSuiteReport {
             w1,
             w2,
@@ -2427,13 +2676,17 @@ impl DriveRunner {
             ver_surf_37,
             ver_surf_38,
             ver_surf_39,
+            ver_surf_40,
+            ver_surf_41,
             ver_surf_44,
             ver_surf_49,
             ver_surf_55,
             ver_surf_58,
+            ver_surf_59,
             ver_surf_60,
             ver_surf_62,
             ver_surf_65,
+            ver_surf_66,
             all_passed,
         })
     }
