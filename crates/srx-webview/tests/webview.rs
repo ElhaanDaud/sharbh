@@ -5,8 +5,8 @@ use srx_sandbox::{LoopbackPreviewProxy, PreviewProxy, PreviewRoute};
 use srx_webview::{
     BrowserProfileId, FrameContext, FrameElementSpec, HumanGestureToken, IsolatedWebviewEngine,
     LinkPreviewRequest, MAX_GESTURE_TTL_MS, PreviewRedirectHop, ProfileStorageLayout,
-    TrustedChromeVault, VaultOrigin, WebviewAction, WebviewError, WebviewHost, WebviewIpcRequest,
-    WebviewPolicy, dispatch_ipc_json, render_pdf_visual_preview, sanitize_link_preview_card,
+    TrustedChromeVault, VaultOrigin, WebviewAction, WebviewError, WebviewHost, WebviewPolicy,
+    dispatch_ipc_json, render_pdf_visual_preview, sanitize_link_preview_card,
     validate_link_preview_request,
 };
 use std::fs;
@@ -440,7 +440,7 @@ fn ssrf_link_preview_guards_ips_redirects_airgap_and_scrubs_cards() {
 #[cfg(unix)]
 #[test]
 fn uds_ipc_roundtrip_sets_0600_and_binary_self_test_passes() {
-    use srx_webview::{WebviewIpcClient, WebviewIpcServer};
+    use srx_webview::{WebviewIpcClient, WebviewIpcRequest, WebviewIpcServer};
     use std::os::unix::fs::PermissionsExt;
     use std::process::Command;
 
