@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 6 | **Tasks:** 14 (`8` done, `0` in progress, `0` in review, `0` blocked, `2` todo, `4` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-crate-srx-agent`](./tasks/t-crate-srx-agent.md) (`p0`, Implement srx-agent loop, goal, btw, and compaction)
+* **Epics:** 6 | **Tasks:** 14 (`9` done, `0` in progress, `0` in review, `0` blocked, `1` todo, `4` backlog, `0` cancelled)
+* **Next Ready Feature:** [`t-crate-srx-lint`](./tasks/t-crate-srx-lint.md) (`p1`, Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -24,7 +24,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [`e-cp0a-kernel`](./epics/e-cp0a-kernel.md) | `done` | `p0` | `v0.1.0-alpha.1` | `1/1` | Core Protocol, Policy, Sys, Kernel, and Store |
 | [`e-cp0b-runtime`](./epics/e-cp0b-runtime.md) | `done` | `p0` | `v0.1.0-alpha.2` | `1/1` | 3-OS Sandbox, PTY, Daemon, and CLI |
-| [`e-cp0c-selfhost`](./epics/e-cp0c-selfhost.md) | `todo` | `p0` | `v0.1.0-alpha.3` | `6/8` | Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint |
+| [`e-cp0c-selfhost`](./epics/e-cp0c-selfhost.md) | `todo` | `p0` | `v0.1.0-alpha.3` | `7/8` | Self-Hosting TUI, LLM, Agent, VCS, MCP, and Lint |
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `backlog` | `p1` | `v0.1.0-beta.1` | `0/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `backlog` | `p1` | `v0.1.0-rc.1` | `0/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `backlog` | `p1` | `v0.1.0` | `0/1` | Verification, Oracle, and Semantic Index GA |
@@ -39,7 +39,7 @@ flowchart TD
     n_t_cli_report_flow["[DONE] Wire srx report CLI to ReportEngine and AuditStore outbox"]
     n_t_cp0a_foundation["[DONE] Implement Checkpoint 0A kernel, proto, policy, sys, and store"]
     n_t_cp0b_sandbox_pty["[DONE] Implement Checkpoint 0B sandbox, PTY, srxd daemon, and srx CLI"]
-    n_t_crate_srx_agent["[TODO] Implement srx-agent loop, goal, btw, and compaction"]
+    n_t_crate_srx_agent["[DONE] Implement srx-agent loop, goal, btw, and compaction"]
     n_t_crate_srx_editor["[BKLG] Implement srx-editor rope buffer, diff, TokenStore, and search"]
     n_t_crate_srx_lint["[TODO] Implement pure-Rust ASD-STE100 Issue 9 linter in srx-lint"]
     n_t_crate_srx_llm["[DONE] Implement bounded srx-llm router and quota tracker"]
@@ -74,11 +74,11 @@ flowchart TD
 <!-- srx:plan:start:kanban -->
 | Key | Status | Priority | Epic | Milestone | Depends On | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`t-crate-srx-agent`](./tasks/t-crate-srx-agent.md) | `todo` (ready) | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-crate-srx-vcs, t-crate-srx-llm, t-crate-srx-mcp | Implement srx-agent loop, goal, btw, and compaction |
 | [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
 | [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
 | [`t-cp0a-foundation`](./tasks/t-cp0a-foundation.md) | `done` | `p0` | `e-cp0a-kernel` | `v0.1.0-alpha.1` | - | Implement Checkpoint 0A kernel, proto, policy, sys, and store |
 | [`t-cp0b-sandbox-pty`](./tasks/t-cp0b-sandbox-pty.md) | `done` | `p0` | `e-cp0b-runtime` | `v0.1.0-alpha.2` | t-cp0a-foundation | Implement Checkpoint 0B sandbox, PTY, srxd daemon, and srx CLI |
+| [`t-crate-srx-agent`](./tasks/t-crate-srx-agent.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-crate-srx-vcs, t-crate-srx-llm, t-crate-srx-mcp | Implement srx-agent loop, goal, btw, and compaction |
 | [`t-crate-srx-llm`](./tasks/t-crate-srx-llm.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement bounded srx-llm router and quota tracker |
 | [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
 | [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.1.0-alpha.3` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |

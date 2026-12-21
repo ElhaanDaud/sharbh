@@ -1,4 +1,4 @@
-//! Core `srx-agent` traits, zero-dep seams, and canonical identity types.
+//! Core `srx-agent` traits, zero-dependency seams, and canonical identity types.
 
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
@@ -30,7 +30,7 @@ pub enum InboxMode {
     Queue,
 }
 
-/// System prompt assembly budget.
+/// Token budget for system prompt assembly.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PromptBudget {
     Minimal,
@@ -45,7 +45,7 @@ pub enum ByoExecutionTier {
     ByoOAuthEscrow,
 }
 
-/// Signal source authorizing a [`FencedSessionPivot`].
+/// Signal source that authorizes a [`FencedSessionPivot`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum PivotSource {
     Hook,
@@ -55,7 +55,7 @@ pub enum PivotSource {
 /// Fallback window (`120 s`) before `OSC 7501` idle detection authorizes a pivot.
 pub const OSC7501_FALLBACK_WINDOW_MS: u64 = 120_000;
 
-/// Fenced pivot record transitioning between Chat-UI and interactive `srx-pty --resume`.
+/// Fenced pivot record that moves between Chat-UI and interactive `srx-pty --resume`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FencedSessionPivot {
     pub provider_session_id: String,
@@ -103,7 +103,7 @@ impl BrowserSnapshotRef {
     pub const DEFAULT_INLINE_TOKEN_CAP: u32 = 1500;
 }
 
-/// Four-mode scoping rule for `AGENTS.md` and `.srx/rules/*.md` (`U-02`, `V-AGT-10`).
+/// Four-mode scope rule for `AGENTS.md` and `.srx/rules/*.md` (`U-02`, `V-AGT-10`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum RuleApplyMode {
@@ -140,7 +140,7 @@ pub struct PreCompressSnapshot {
     pub captured_ns: i64,
 }
 
-/// Outbound `ACP` event separating stable `v1` calls from draft `v2` extensions.
+/// Outbound `ACP` event that separates stable `v1` calls from draft `v2` extensions.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum AcpEvent {
@@ -164,7 +164,7 @@ pub enum AcpEvent {
     },
 }
 
-/// Supported account providers for opaque handle switching.
+/// Supported account providers that switch opaque handles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum AccountProvider {
     Claude,
@@ -176,7 +176,7 @@ pub enum AccountProvider {
     GrokApiKey,
 }
 
-/// Rate-limit and quota tracking snapshot parsed from response headers.
+/// Snapshot that tracks rate limits and quotas from response headers.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QuotaWindow {
     pub provider_id: String,
@@ -215,7 +215,7 @@ pub struct IssueSummary {
     pub url: String,
 }
 
-/// Result of creating one issue through a [`ForgeProvider`].
+/// Result when a [`ForgeProvider`] creates one issue.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreatedIssue {
     pub number: u64,
@@ -242,7 +242,7 @@ pub enum AgentError {
     LoopThrash { reason: String },
     #[error("foreign origin redirect blocked: {target}")]
     OriginMismatch { target: String },
-    #[error("report confirmation digest mismatch")]
+    #[error("digest mismatch for report confirmation")]
     DigestMismatch,
     #[error("secret detected in outbound payload")]
     SecretBlocked,
@@ -269,7 +269,7 @@ pub trait IssueTrackerProvider: Send + Sync + 'static {
     -> Result<Vec<IssueSummary>, AgentError>;
 }
 
-/// Zero-dependency seam keeping `srx-onnx` and `ort` out of `srx-agent`.
+/// Zero-dependency seam that keeps `srx-onnx` and `ort` out of `srx-agent`.
 #[async_trait]
 pub trait OnnxProvider: Send + Sync + 'static {
     async fn embed(&self, text: &str) -> Result<Vec<f32>, AgentError>;
@@ -298,7 +298,72 @@ pub trait PreCompressHook: Send + Sync + 'static {
     ) -> Result<PreCompressSnapshot, AgentError>;
 }
 
-/// Isolation trait wrapping `srx-mcp` behind `AgentPolicyGate` (`U-05`).
+#[async_trait]
+impl PreCompressHook for std::sync::Arc<dyn PreCompressHook> {
+    async fn snapshot_before_compress(
+        &self,
+        session_id: SessionId,
+        invariants: Vec<String>,
+        open_task_ids: Vec<String>,
+    ) -> Result<PreCompressSnapshot, AgentError> {
+        (**self)
+            .snapshot_before_compress(session_id, invariants, open_task_ids)
+            .await
+    }
+}
+
+/// Default deterministic [`PreCompressHook`] that hashes JCS-encoded invariants and open tasks.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DefaultPreCompressHook;
+
+#[async_trait]
+impl PreCompressHook for DefaultPreCompressHook {
+    async fn snapshot_before_compress(
+        &self,
+        session_id: SessionId,
+        invariants: Vec<String>,
+        open_task_ids: Vec<String>,
+    ) -> Result<PreCompressSnapshot, AgentError> {
+        let jcs = srx_kernel::to_jcs(&serde_json::json!({
+            "session_id": session_id,
+            "invariants": invariants,
+            "open_task_ids": open_task_ids,
+        }))
+        .map_err(|e| AgentError::PolicyDenied {
+            reason: format!("pre-compress jcs failed: {e}"),
+        })?;
+        let snapshot_digest = crate::sha256_blob(jcs.as_bytes()).0;
+        let captured_ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+            .unwrap_or(0);
+        Ok(PreCompressSnapshot {
+            session_id,
+            snapshot_digest,
+            invariants,
+            open_task_ids,
+            captured_ns,
+        })
+    }
+}
+
+/// Sandboxed command execution boundary for built-in workspace tools.
+pub trait CommandRunner: Send + Sync + 'static {
+    /// Executes `program` with `args` inside `cwd` under the requested sandbox and egress tier.
+    #[allow(clippy::too_many_arguments)]
+    fn run(
+        &self,
+        program: &str,
+        args: &[String],
+        cwd: &std::path::Path,
+        sandbox: srx_proto::SandboxTier,
+        egress: srx_proto::EgressTier,
+        max_output_bytes: usize,
+        timeout: std::time::Duration,
+    ) -> Result<String, String>;
+}
+
+/// Isolation trait that wraps `srx-mcp` behind `AgentPolicyGate` (`U-05`).
 #[async_trait]
 pub trait McpBridge: Send + Sync + 'static {
     async fn list_tool_stubs(&self, server_id: &str) -> Result<Vec<ToolStub>, AgentError>;
@@ -331,7 +396,7 @@ pub trait McpBridge: Send + Sync + 'static {
     ) -> Result<ToolResult, AgentError>;
 }
 
-/// Outbound contract speaking `ACP v1` core plus isolated `v2` extensions.
+/// Outbound contract that speaks `ACP v1` core and isolated `v2` extensions.
 #[async_trait]
 pub trait AcpClient: Send + Sync + 'static {
     async fn emit_update(&self, session: SessionId, event: AcpEvent) -> Result<(), AgentError>;
@@ -410,7 +475,7 @@ pub struct ToolExecRecord {
     pub state: ToolExecState,
 }
 
-/// Closed `6 + 2` functional swarm role identifiers (`Observer` and `Council` default off).
+/// Closed `6 + 2` role identifiers for functional swarms (`Observer` and `Council` default off).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum SwarmRoleId {
     Coordinator,
@@ -434,7 +499,7 @@ pub struct SwarmRoleDescriptor {
     pub enabled: bool,
 }
 
-/// Registry holding the 6 built-in functional roles plus 2 disabled-by-default opt-ins.
+/// Registry that holds the 6 built-in functional roles and 2 disabled-by-default opt-ins.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SwarmRoleRegistry {
     roles: Vec<SwarmRoleDescriptor>,
@@ -452,7 +517,7 @@ impl SwarmRoleRegistry {
         Self::with_toggles(false, false)
     }
 
-    /// Creates a registry applying `UserGlobalSwarmConfig` opt-in toggles.
+    /// Creates a registry that applies `UserGlobalSwarmConfig` opt-in toggles.
     pub fn with_toggles(observer: bool, council: bool) -> Self {
         let roles = vec![
             SwarmRoleDescriptor {
@@ -474,7 +539,7 @@ impl SwarmRoleRegistry {
             SwarmRoleDescriptor {
                 id: SwarmRoleId::Explorer,
                 name: "Explorer",
-                summary: "Gathers bounded local or public scouting briefs.",
+                summary: "Gathers bounded local or public scout briefs.",
                 opt_in: false,
                 read_only: true,
                 enabled: true,
@@ -551,7 +616,7 @@ pub enum MapCompleteness {
     Stale,
 }
 
-/// IPC request envelope forwarded to `srx-index` without linking `srx-index` or `tree-sitter`.
+/// IPC request envelope sent to `srx-index` with no link to `srx-index` or `tree-sitter`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MapQueryRequest {
     pub rpc_kind: u16,
@@ -561,7 +626,7 @@ pub struct MapQueryRequest {
 }
 
 impl MapQueryRequest {
-    /// Constructs a canonical read-only `/map` query targeting `INDEX_RANGE_START` (`0x0800`).
+    /// Constructs a canonical read-only `/map` query for `INDEX_RANGE_START` (`0x0800`).
     pub fn new(query: impl Into<String>) -> Self {
         Self {
             rpc_kind: srx_proto::rpc_kind::INDEX_RANGE_START,

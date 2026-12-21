@@ -2,29 +2,71 @@
 
 use crate::{AgentError, BlobDigest, CasStore};
 use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::ContentDigest;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::RwLock;
 
-/// Lossless content-addressed store supporting byte-exact `read_cas_span`.
+/// Default byte budget for in-memory CAS storage (`64 MiB`).
+pub const DEFAULT_MAX_CAS_BYTES: u64 = 64 * 1024 * 1024;
+
 #[derive(Debug, Default)]
+struct CasInner {
+    blobs: BTreeMap<BlobDigest, Vec<u8>>,
+    total_bytes: u64,
+}
+
+/// Lossless content-addressed store that supports byte-exact `read_cas_span`.
+#[derive(Debug)]
 pub struct MemoryCasStore {
-    blobs: RwLock<BTreeMap<BlobDigest, Vec<u8>>>,
+    inner: RwLock<CasInner>,
+    max_bytes: u64,
+}
+
+impl Default for MemoryCasStore {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl MemoryCasStore {
-    /// Creates an empty in-memory CAS store.
+    /// Creates an empty in-memory CAS store with [`DEFAULT_MAX_CAS_BYTES`] capacity.
     pub fn new() -> Self {
-        Self::default()
+        Self::with_max_bytes(DEFAULT_MAX_CAS_BYTES)
+    }
+
+    /// Creates an empty in-memory CAS store bounded to `max_bytes`.
+    pub fn with_max_bytes(max_bytes: u64) -> Self {
+        Self {
+            inner: RwLock::new(CasInner::default()),
+            max_bytes: max_bytes.max(1),
+        }
     }
 
     /// Computes SHA-256 digest and stores raw bytes synchronously.
     pub fn put_sync(&self, bytes: &[u8]) -> Result<BlobDigest, AgentError> {
         let digest = sha256_blob(bytes);
-        let mut guard = self.blobs.write().map_err(|_| AgentError::CasNotFound)?;
-        guard.entry(digest).or_insert_with(|| bytes.to_vec());
+        let mut guard = self.inner.write().map_err(|_| AgentError::PolicyDenied {
+            reason: "cas lock poisoned".to_owned(),
+        })?;
+        if guard.blobs.contains_key(&digest) {
+            return Ok(digest);
+        }
+        let next_total = guard.total_bytes.saturating_add(bytes.len() as u64);
+        if next_total > self.max_bytes {
+            return Err(AgentError::PolicyDenied {
+                reason: "cas byte quota exceeded".to_owned(),
+            });
+        }
+        guard.blobs.insert(digest, bytes.to_vec());
+        guard.total_bytes = next_total;
         Ok(digest)
+    }
+
+    /// Returns total bytes currently stored in this CAS instance.
+    pub fn total_bytes(&self) -> u64 {
+        self.inner.read().map(|g| g.total_bytes).unwrap_or(0)
     }
 
     /// Reads an exact byte slice `[offset, offset + len)` from the stored blob.
@@ -34,8 +76,10 @@ impl MemoryCasStore {
         offset: u64,
         len: u32,
     ) -> Result<Vec<u8>, AgentError> {
-        let guard = self.blobs.read().map_err(|_| AgentError::CasNotFound)?;
-        let data = guard.get(&hash).ok_or(AgentError::CasNotFound)?;
+        let guard = self.inner.read().map_err(|_| AgentError::PolicyDenied {
+            reason: "cas lock poisoned".to_owned(),
+        })?;
+        let data = guard.blobs.get(&hash).ok_or(AgentError::CasNotFound)?;
         let start = usize::try_from(offset)
             .unwrap_or(data.len())
             .min(data.len());
@@ -61,14 +105,14 @@ impl CasStore for MemoryCasStore {
 }
 
 /// Pre-image snapshot saved before a file edit turn (`/undo [turn_id]`).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FileTurnCheckpoint {
     pub turn_id: u64,
     pub path: String,
     pub pre_image_digest: BlobDigest,
 }
 
-/// Durable ledger mapping turns to CAS pre-image checkpoints.
+/// Durable ledger that maps turns to CAS pre-image checkpoints.
 #[derive(Debug, Default)]
 pub struct CheckpointLedger {
     entries: BTreeMap<u64, Vec<FileTurnCheckpoint>>,
@@ -99,6 +143,9 @@ impl CheckpointLedger {
     }
 
     /// Restores all pre-image file bytes captured for `turn_id` (`/undo [turn_id]`).
+    ///
+    /// If one turn edits a file more than one time, this method returns the
+    /// earliest pre-image bytes. Undo then restores the pre-turn state.
     pub fn undo_turn(
         &self,
         cas: &MemoryCasStore,
@@ -108,12 +155,32 @@ impl CheckpointLedger {
             .entries
             .get(&turn_id)
             .ok_or(AgentError::CheckpointNotFound { turn_id })?;
+        let mut seen = BTreeSet::new();
         let mut restored = Vec::with_capacity(list.len());
         for cp in list {
+            if !seen.insert(cp.path.clone()) {
+                continue;
+            }
             let bytes = cas.read_span_sync(cp.pre_image_digest, 0, u32::MAX)?;
             restored.push((cp.path.clone(), bytes));
         }
         Ok(restored)
+    }
+
+    /// Returns all recorded checkpoints in deterministic turn order.
+    pub fn all_checkpoints(&self) -> Vec<FileTurnCheckpoint> {
+        self.entries
+            .values()
+            .flat_map(|list| list.iter().cloned())
+            .collect()
+    }
+
+    /// Replaces ledger entries from a persisted checkpoint list.
+    pub fn restore_checkpoints(&mut self, items: Vec<FileTurnCheckpoint>) {
+        self.entries.clear();
+        for cp in items {
+            self.entries.entry(cp.turn_id).or_default().push(cp);
+        }
     }
 }
 

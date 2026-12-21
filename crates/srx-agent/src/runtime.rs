@@ -2,19 +2,19 @@
 
 use crate::{
     AgentError, ForgeKind, InboxMode, MemoryCasStore, PreCompressHook, PreCompressSnapshot,
-    ToolExecRecord, ToolExecState,
+    ToolExecRecord, ToolExecState, goal::digest_hex, prompt::cached_secret_matcher,
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_policy::{ScrubStatus, SecretMatcher};
 use srx_proto::{ContentDigest, EgressTier, IdempotencyKey, ReportDraft, SessionId, Sha256Digest};
 use std::collections::{BTreeMap, VecDeque};
 
-/// Overflow retry shrink factors (`V-AGT-15`).
+/// Shrink factors for overflow retries (`V-AGT-15`).
 pub const OVERFLOW_RETRY_FACTORS: [f64; 4] = [0.85, 0.70, 0.50, 0.35];
-/// Default `v0.1.0` `/goal` max round cap (`V-AGT-22`).
+/// Default maximum rounds for `/goal` in `v0.1.0` (`V-AGT-22`).
 pub const V01_GOAL_MAX_ROUNDS: u32 = 10;
-/// Default `v0.1.0` `/goal` max consecutive stall cap (`V-AGT-22`).
+/// Default maximum consecutive stalls for `/goal` in `v0.1.0` (`V-AGT-22`).
 pub const V01_GOAL_MAX_STALLS: u32 = 3;
 /// Identical error threshold before [`LoopThrashGuard`] halts (`V-AGT-25`).
 pub const MAX_IDENTICAL_ERRORS: u32 = 3;
@@ -22,7 +22,7 @@ pub const MAX_IDENTICAL_ERRORS: u32 = 3;
 pub const MAX_EDIT_REVERT_CYCLES: u32 = 4;
 
 /// Provider-ceiling guard and proportional anti-spiral breaker (`U-06`, `V-AGT-12, 15`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CompactionGuard {
     pub provider_context_limit: u32,
     pub safety_margin_tokens: u32,
@@ -32,9 +32,9 @@ pub struct CompactionGuard {
 }
 
 impl CompactionGuard {
-    /// Computes the proportional compaction trigger `clamp(round(effective * 0.20), 4_096, 60_000)`.
+    /// Computes the proportional compaction lead `clamp(round(effective * 0.20), 4_096, 60_000)`.
     pub fn proportional_trigger(effective_window: u32) -> u32 {
-        let raw = ((effective_window as f64) * 0.20).round() as u32;
+        let raw = ((u64::from(effective_window) * 20 + 50) / 100) as u32;
         raw.clamp(4_096, 60_000)
     }
 
@@ -52,8 +52,34 @@ impl CompactionGuard {
         }
     }
 
-    /// Executes `hook` if compaction is due and checks the anti-spiral breaker.
-    pub async fn try_compact<H: PreCompressHook>(
+    /// Resets the per-turn compaction counter at the start of a new turn.
+    pub fn reset_turn(&mut self) {
+        self.turn_compaction_count = 0;
+    }
+
+    /// Returns the usable token budget minus the safety margin.
+    pub fn effective_window(&self) -> u32 {
+        self.provider_context_limit
+            .saturating_sub(self.safety_margin_tokens)
+            .max(1)
+    }
+
+    /// Returns the token count at which background compaction starts before saturation.
+    pub fn saturation_threshold_tokens(&self) -> u32 {
+        self.effective_window()
+            .saturating_sub(self.trigger_tokens)
+            .max(1)
+    }
+
+    /// Computes the target token count for reactive overflow retry `attempt_idx`.
+    pub fn overflow_target_tokens(&self, current_tokens: u32, attempt_idx: usize) -> Option<u32> {
+        let factor = *OVERFLOW_RETRY_FACTORS.get(attempt_idx)?;
+        let base = current_tokens.min(self.effective_window());
+        Some(((base as f64) * factor).round().max(1.0) as u32)
+    }
+
+    /// Executes `hook` if `current_tokens >= trigger_tokens` and checks the anti-spiral breaker.
+    pub async fn try_compact<H: PreCompressHook + ?Sized>(
         &mut self,
         hook: &H,
         session_id: SessionId,
@@ -64,6 +90,33 @@ impl CompactionGuard {
         if current_tokens < self.trigger_tokens {
             return Ok(None);
         }
+        self.invoke_with_breaker(hook, session_id, invariants, open_task_ids)
+            .await
+    }
+
+    /// Executes `hook` when `current_tokens` reaches [`Self::saturation_threshold_tokens`].
+    pub async fn try_compact_at_saturation<H: PreCompressHook + ?Sized>(
+        &mut self,
+        hook: &H,
+        session_id: SessionId,
+        current_tokens: u32,
+        invariants: Vec<String>,
+        open_task_ids: Vec<String>,
+    ) -> Result<Option<PreCompressSnapshot>, AgentError> {
+        if current_tokens < self.saturation_threshold_tokens() {
+            return Ok(None);
+        }
+        self.invoke_with_breaker(hook, session_id, invariants, open_task_ids)
+            .await
+    }
+
+    async fn invoke_with_breaker<H: PreCompressHook + ?Sized>(
+        &mut self,
+        hook: &H,
+        session_id: SessionId,
+        invariants: Vec<String>,
+        open_task_ids: Vec<String>,
+    ) -> Result<Option<PreCompressSnapshot>, AgentError> {
         if self.turn_compaction_count >= self.max_compactions_per_turn {
             return Err(AgentError::CompactionSpiral {
                 count: self.turn_compaction_count,
@@ -77,14 +130,14 @@ impl CompactionGuard {
     }
 }
 
-/// One queued or steering operator message (`V-AGT-07, 16`).
+/// One `Steer` or `Queue` operator message (`V-AGT-07, 16`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InboxMessage {
     pub mode: InboxMode,
     pub text: String,
 }
 
-/// Session inbox separating `Steer` interrupts from `Queue` appends.
+/// Session inbox that separates `Steer` interrupts from `Queue` appends.
 #[derive(Debug, Default)]
 pub struct SessionInbox {
     steer: VecDeque<InboxMessage>,
@@ -120,7 +173,7 @@ impl SessionInbox {
     }
 }
 
-/// Crash-recovery journal preventing duplicate side effects (`V-AGT-20`).
+/// Crash-recovery journal that prevents duplicate side effects (`V-AGT-20`).
 #[derive(Debug, Default)]
 pub struct ToolExecJournal {
     rows: BTreeMap<[u8; 16], ToolExecRecord>,
@@ -148,7 +201,7 @@ impl ToolExecJournal {
         }
     }
 
-    /// Reconciles all open `Dispatched` entries on crash recovery without re-executing them.
+    /// Reconciles all open `Dispatched` entries during crash recovery and does not run them again.
     pub fn reconcile_open(&mut self) -> usize {
         let mut count = 0usize;
         for row in self.rows.values_mut() {
@@ -165,6 +218,25 @@ impl ToolExecJournal {
     /// Returns one journal entry by idempotency key.
     pub fn get(&self, key: &IdempotencyKey) -> Option<&ToolExecRecord> {
         self.rows.get(&key.0)
+    }
+
+    /// Returns `true` when `key` already exists in any journal state.
+    pub fn has_record(&self, key: &IdempotencyKey) -> bool {
+        self.rows.contains_key(&key.0)
+    }
+
+    /// Returns all journal records in deterministic key order.
+    pub fn records(&self) -> Vec<ToolExecRecord> {
+        self.rows.values().cloned().collect()
+    }
+
+    /// Restores a journal from persisted records without overwriting duplicate keys.
+    pub fn from_records(records: Vec<ToolExecRecord>) -> Self {
+        let mut rows = BTreeMap::new();
+        for rec in records {
+            rows.entry(rec.idempotency_key.0).or_insert(rec);
+        }
+        Self { rows }
     }
 }
 
@@ -189,13 +261,15 @@ impl Default for GoalLoopGuard {
 }
 
 impl GoalLoopGuard {
-    /// Returns a durable snapshot suitable for persisting across daemon restarts.
+    /// Returns a durable snapshot for daemon restarts.
     pub fn snapshot(&self) -> Self {
         self.clone()
     }
 
-    /// Restores a durable `/goal` loop guard snapshot.
-    pub fn from_snapshot(snap: Self) -> Self {
+    /// Restores a durable [`GoalLoopGuard`] snapshot for `/goal` clamped to `v0.1.0` caps.
+    pub fn from_snapshot(mut snap: Self) -> Self {
+        snap.max_rounds = snap.max_rounds.clamp(1, V01_GOAL_MAX_ROUNDS);
+        snap.max_stalls = snap.max_stalls.clamp(1, V01_GOAL_MAX_STALLS);
         snap
     }
 
@@ -289,7 +363,7 @@ impl LoopThrashGuard {
     }
 }
 
-/// Origin-pinning and Azure API version negotiation policy (`V-AGT-23`).
+/// Policy for origin pins and Azure API version fallback (`V-AGT-23`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ForgeOriginPolicy {
     pub kind: ForgeKind,
@@ -318,7 +392,7 @@ impl ForgeOriginPolicy {
         Ok(())
     }
 
-    /// Negotiates Azure DevOps API fallback versions (`7.1 -> 6.1 -> 5.1`).
+    /// Returns fallback versions for the Azure DevOps API (`7.1 -> 6.1 -> 5.1`).
     pub fn azure_fallback_version(current: &str) -> Option<&'static str> {
         match current {
             "7.1" => Some("6.1"),
@@ -382,7 +456,7 @@ fn parse_origin(url: &str) -> Option<(String, String, u16)> {
     Some((scheme, host_raw.to_ascii_lowercase(), port))
 }
 
-/// Outcome of validating a `/report` draft (`V-AGT-27`).
+/// Validation outcome for a `/report` draft (`V-AGT-27`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReportRoute {
     OfflineBundle { body_sha256: Sha256Digest },
@@ -402,20 +476,28 @@ impl ReportDraftGuard {
         Sha256Digest(out)
     }
 
-    /// Validates secret scrubbing, digest confirmation, and egress mode.
+    /// Validates secret redaction, digest confirmation, and egress mode.
     pub fn validate(
         draft: &ReportDraft,
         confirmed_sha256: &Sha256Digest,
         egress_tier: EgressTier,
     ) -> Result<ReportRoute, AgentError> {
-        let matcher = LinearSecretMatcher::new();
+        let matcher = cached_secret_matcher();
         if matches!(
             matcher.scan(draft.rendered_body.as_bytes()),
             ScrubStatus::SecretFound { .. }
         ) || matches!(
             matcher.scan(draft.title.as_bytes()),
             ScrubStatus::SecretFound { .. }
-        ) {
+        ) || draft
+            .crate_scope
+            .as_deref()
+            .is_some_and(|s| matches!(matcher.scan(s.as_bytes()), ScrubStatus::SecretFound { .. }))
+            || draft
+                .labels
+                .iter()
+                .any(|l| matches!(matcher.scan(l.as_bytes()), ScrubStatus::SecretFound { .. }))
+        {
             return Err(AgentError::SecretBlocked);
         }
 
@@ -447,7 +529,7 @@ pub struct HyperplanRequest {
     pub dry_run: bool,
 }
 
-/// Stage 1 scout output pairing raw transcript with sanitized Stage 1b brief.
+/// Stage 1 scout output that pairs a raw transcript with a sanitized Stage 1b brief.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScoutArtifact {
     pub scout_id: String,
@@ -481,34 +563,75 @@ pub struct HyperplanOutcome {
 pub struct HyperplanRuntime;
 
 impl HyperplanRuntime {
-    /// Builds an outbound query for External Scouts excluding all private repository context.
+    /// Builds an outbound query for External Scouts with no private repository context.
     pub fn build_external_scout_prompt(req: &HyperplanRequest) -> Result<String, AgentError> {
         let query = req
             .external_query
             .as_deref()
             .unwrap_or(req.topic.as_str())
             .trim();
-        let matcher = LinearSecretMatcher::new();
+        let matcher = cached_secret_matcher();
         if matcher.scan(query.as_bytes()) != ScrubStatus::Clean {
             return Err(AgentError::SecretBlocked);
+        }
+        let norm_query = normalize_snippet(query);
+        for snippet in &req.private_repo_snippets {
+            let norm_snip = normalize_snippet(snippet);
+            if !norm_snip.is_empty() && norm_query.contains(&norm_snip) {
+                return Err(AgentError::PolicyDenied {
+                    reason: "private repo snippet leaked into external scout query".to_owned(),
+                });
+            }
         }
         Ok(format!(
             "Public literature and specification research query (zero private repo context): {query}"
         ))
     }
 
-    /// Executes the two-stage blind firewall pipeline storing raw transcripts only in CAS.
+    /// Executes the two-stage blind firewall pipeline and stores raw transcripts only in CAS.
     pub fn execute(
         req: &HyperplanRequest,
         cas: &MemoryCasStore,
         scouts: &[ScoutArtifact],
     ) -> Result<HyperplanOutcome, AgentError> {
-        let matcher = LinearSecretMatcher::new();
+        let matcher = cached_secret_matcher();
         let airgap = req.egress_tier == EgressTier::AirgapLocal;
         let mut availability_hold = airgap;
 
+        if matcher.scan(req.topic.as_bytes()) != ScrubStatus::Clean {
+            return Err(AgentError::SecretBlocked);
+        }
         if !airgap && scouts.iter().any(|s| s.external) {
             let _ = Self::build_external_scout_prompt(req)?;
+        }
+
+        // Validate scout IDs, secret scans, and private snippet isolation before CAS writes.
+        let norm_snippets: Vec<String> = req
+            .private_repo_snippets
+            .iter()
+            .map(|s| normalize_snippet(s))
+            .filter(|s| !s.is_empty())
+            .collect();
+        for scout in scouts {
+            if airgap && scout.external {
+                continue;
+            }
+            if matcher.scan(scout.scout_id.as_bytes()) != ScrubStatus::Clean
+                || matcher.scan(scout.sanitized_brief.as_bytes()) != ScrubStatus::Clean
+            {
+                return Err(AgentError::SecretBlocked);
+            }
+            if scout.external {
+                let norm_brief = normalize_snippet(&scout.sanitized_brief);
+                if norm_snippets
+                    .iter()
+                    .any(|s| norm_brief.contains(s.as_str()))
+                {
+                    return Err(AgentError::PolicyDenied {
+                        reason: "private repo snippet leaked into external scout brief".to_owned(),
+                    });
+                }
+            }
         }
 
         let mut stage1_raw_cas_digests = Vec::new();
@@ -524,9 +647,6 @@ impl HyperplanRuntime {
             let raw_digest = cas.put_sync(scout.raw_transcript.as_bytes())?.0;
             stage1_raw_cas_digests.push(raw_digest);
 
-            if matcher.scan(scout.sanitized_brief.as_bytes()) != ScrubStatus::Clean {
-                return Err(AgentError::SecretBlocked);
-            }
             let brief_digest = cas.put_sync(scout.sanitized_brief.as_bytes())?.0;
             stage1b_brief_cas_digests.push(brief_digest);
             if scout.external {
@@ -594,9 +714,10 @@ impl HyperplanRuntime {
         }
         for raw_digest in &outcome.stage1_raw_cas_digests {
             let hex = digest_hex(&raw_digest.0);
-            if outcome.verify_receipt_ext_jcs.contains(&hex) {
+            if outcome.verify_receipt_ext_jcs.contains(&hex) || outcome.stage2_prompt.contains(&hex)
+            {
                 return Err(AgentError::PolicyDenied {
-                    reason: "raw stage1 CAS digest leaked into verify receipt".to_owned(),
+                    reason: "raw stage1 CAS digest leaked into stage2 output".to_owned(),
                 });
             }
         }
@@ -604,12 +725,10 @@ impl HyperplanRuntime {
     }
 }
 
-fn digest_hex(bytes: &[u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(64);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+fn normalize_snippet(input: &str) -> String {
+    input
+        .split_whitespace()
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
 }

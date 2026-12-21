@@ -4,13 +4,19 @@
 //! `srx-agent` CLI binary for prompt-budget inspection and `ACP` dry-run checks.
 
 use srx_agent::{
-    AgentLoopConfig, AgentLoopRunner, AgentTurnEvent, MINIMAL_HELLO_TAX_TOKENS, PromptAssembler,
-    PromptBudget,
+    AgentLoopConfig, AgentLoopRunner, AgentTurnEvent, CompactionGuard, MINIMAL_HELLO_TAX_TOKENS,
+    OVERFLOW_RETRY_FACTORS, PromptAssembler, PromptBudget, READ_ONLY_TOOLS, sha256_blob,
 };
 use srx_llm::{CancelToken, LoopbackProxyTransport, WireProtocol};
+use srx_policy::{
+    ActionRisk, AgentMode, AutonomyMode, CedarPolicyEngine, EgressTier, PolicyContext,
+    PolicyEngine, PolicyRequest, PolicyVerdict, SandboxTier, SurfaceKind, TrustRank,
+};
+use srx_proto::SessionId;
 use std::env;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 fn print_help() {
     println!("srx-agent - Pure-Rust agent runtime utility");
@@ -18,6 +24,10 @@ fn print_help() {
     println!("USAGE:");
     println!("  srx-agent check");
     println!("  srx-agent prompt-budget [--json]");
+    println!("  srx-agent compaction-budget --window <u32> [--margin <u32>] [--json]");
+    println!(
+        "  srx-agent mode-check <build|plan|general|explore> <tool_name> [--path <rel>] [--tainted] [--json]"
+    );
     println!(
         "  srx-agent run --workspace <dir> --port <p> --model <m> --prompt <text> [--host 127.0.0.1] [--protocol openai|anthropic|srx] [--max-turns 8] [--json]"
     );
@@ -41,6 +51,194 @@ fn parse_flag<'a>(args: &'a [String], flag: &str) -> Result<Option<&'a str>, Str
         i += 1;
     }
     Ok(None)
+}
+
+fn run_compaction_budget(args: &[String], as_json: bool) -> Result<(), String> {
+    for arg in args {
+        if arg.starts_with("--")
+            && !matches!(arg.as_str(), "--window" | "--margin" | "--json")
+            && !arg.starts_with("--window=")
+            && !arg.starts_with("--margin=")
+        {
+            return Err(format!("unknown flag '{arg}'"));
+        }
+    }
+    let window_raw =
+        parse_flag(args, "--window")?.ok_or_else(|| "missing required --window".to_owned())?;
+    let window: u32 = window_raw
+        .parse()
+        .map_err(|_| "invalid --window".to_owned())?;
+    if window == 0 {
+        return Err("--window must be greater than zero".to_owned());
+    }
+    let default_margin = 10_000u32.min(window.saturating_sub(1));
+    let margin: u32 = match parse_flag(args, "--margin")? {
+        Some(raw) => raw.parse().map_err(|_| "invalid --margin".to_owned())?,
+        None => default_margin,
+    };
+    let guard = CompactionGuard::for_window(window, margin);
+    let effective = guard.effective_window();
+    let saturation = guard.saturation_threshold_tokens();
+    if as_json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "window": window,
+                "margin": margin,
+                "effective_window": effective,
+                "trigger_tokens": guard.trigger_tokens,
+                "saturation_threshold_tokens": saturation,
+                "max_compactions_per_turn": guard.max_compactions_per_turn,
+                "overflow_retry_factors": OVERFLOW_RETRY_FACTORS,
+            })
+        );
+    } else {
+        println!(
+            "effective_window={} trigger_tokens={} saturation_threshold_tokens={} max_compactions_per_turn={}",
+            effective, guard.trigger_tokens, saturation, guard.max_compactions_per_turn
+        );
+    }
+    Ok(())
+}
+
+fn run_mode_check(args: &[String], as_json: bool) -> Result<ExitCode, String> {
+    for arg in args {
+        if arg.starts_with("--")
+            && !matches!(arg.as_str(), "--path" | "--tainted" | "--json")
+            && !arg.starts_with("--path=")
+        {
+            return Err(format!("unknown flag '{arg}'"));
+        }
+    }
+    let positional: Vec<&str> = args
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, arg)| {
+            if arg.starts_with("--") {
+                return None;
+            }
+            if idx > 0 && args[idx - 1] == "--path" {
+                return None;
+            }
+            Some(arg.as_str())
+        })
+        .collect();
+    let mode_raw = positional
+        .first()
+        .copied()
+        .ok_or_else(|| "missing mode (build|plan|general|explore)".to_owned())?;
+    let tool_name = positional
+        .get(1)
+        .copied()
+        .ok_or_else(|| "missing tool name".to_owned())?;
+    let mode = match mode_raw.to_ascii_lowercase().as_str() {
+        "build" => AgentMode::Build,
+        "plan" => AgentMode::Plan,
+        "general" => AgentMode::General,
+        "explore" => AgentMode::Explore,
+        other => return Err(format!("unknown mode '{other}'")),
+    };
+    let path = parse_flag(args, "--path")?.unwrap_or(".");
+    let tainted = args.iter().any(|a| a == "--tainted");
+
+    let (action, resource_type, resource_id, action_risk) = match tool_name {
+        "read_file" | "list_dir" | "grep_files" | "read_cas_span" => {
+            ("ReadFile", "File", path, ActionRisk::ReadOnly)
+        }
+        "edit_file" | "write_file" | "apply_patch" => {
+            ("WriteFile", "File", path, ActionRisk::LocalReversible)
+        }
+        "run_command" => (
+            "ExecCommand",
+            "Tool",
+            tool_name,
+            ActionRisk::LocalStateWrite,
+        ),
+        other => ("InvokeTool", "Tool", other, ActionRisk::LocalStateWrite),
+    };
+
+    let key = sha256_blob(b"srx-agent-cli-mode-check-key-v1").0.0;
+    let engine = CedarPolicyEngine::new(key).map_err(|e| e.to_string())?;
+    let req = PolicyRequest {
+        principal_type: "Agent".to_owned(),
+        principal_id: "srx-agent".to_owned(),
+        action: action.to_owned(),
+        resource_type: resource_type.to_owned(),
+        resource_id: resource_id.to_owned(),
+        context: PolicyContext {
+            session_id: SessionId([0xC1u8; 16]),
+            autonomy_mode: AutonomyMode::PairXp,
+            sandbox_tier: SandboxTier::Tier2OsSandbox,
+            egress_tier: EgressTier::AirgapLocal,
+            agent_mode: mode,
+            tainted_by_untrusted_read: tainted,
+            action_consumes_tainted_input: tainted,
+            target_is_pinned_llm_provider: false,
+            source_trust_rank: if tainted {
+                TrustRank::UntrustedExternal
+            } else {
+                TrustRank::OperatorSigned
+            },
+            action_risk,
+            human_approved: false,
+            hardware_biometric_verified: false,
+            voice_confirmed: false,
+            has_verified_tier3_override: false,
+            pinned_allowlist_match: false,
+            room_shared: false,
+            scrubbed_clean: true,
+            surface_kind: SurfaceKind::Cli,
+            peer_role: "owner".to_owned(),
+            peer_verified: true,
+            peer_revoked: false,
+            target_url_scheme: None,
+            target_url_host: None,
+            target_url_path: None,
+            expected_source_digest: None,
+            declassification: None,
+        },
+    };
+    let now_ns = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(1);
+    let decision = engine.evaluate(&req, now_ns).map_err(|e| e.to_string())?;
+    let (permitted, rule) = match decision.verdict {
+        PolicyVerdict::Permit => {
+            if !matches!(mode, AgentMode::Build | AgentMode::General)
+                && !READ_ONLY_TOOLS.contains(&tool_name)
+            {
+                (false, "inv-9-plan-explore-readonly".to_owned())
+            } else {
+                (true, "permit".to_owned())
+            }
+        }
+        PolicyVerdict::Forbid { rule_id } => (false, rule_id),
+        PolicyVerdict::RequireApproval { advice_reason } => (false, advice_reason),
+        PolicyVerdict::RequireDeclassification { rule_id, .. } => (false, rule_id),
+    };
+    if as_json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "mode": mode_raw,
+                "tool": tool_name,
+                "path": path,
+                "tainted": tainted,
+                "permitted": permitted,
+                "verdict": if permitted { "permit".to_owned() } else { format!("forbid:{rule}") },
+            })
+        );
+    } else if permitted {
+        println!("permit");
+    } else {
+        println!("forbid:{rule}");
+    }
+    Ok(if permitted {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(2)
+    })
 }
 
 async fn run_agent_cli(args: &[String], as_json: bool) -> Result<(), String> {
@@ -138,6 +336,20 @@ async fn main() -> ExitCode {
                 }
             }
         }
+        "compaction-budget" => match run_compaction_budget(rest, as_json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
+        "mode-check" => match run_mode_check(rest, as_json) {
+            Ok(code) => code,
+            Err(err) => {
+                eprintln!("error: {err}");
+                ExitCode::FAILURE
+            }
+        },
         "run" => match run_agent_cli(rest, as_json).await {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {

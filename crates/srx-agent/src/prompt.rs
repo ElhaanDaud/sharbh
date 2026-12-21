@@ -1,9 +1,18 @@
-//! Minimal prompt assembly, Zone 0 freeze, instruction dedup, taint lanes, and rules.
+//! Minimal prompt assembly, Zone 0 freeze, instruction deduplication, taint lanes, and rules.
 
 use crate::{AgentError, BlobDigest, CacheRetention, PromptBudget, RuleApplyMode, sha256_blob};
+use serde::{Deserialize, Serialize};
 use srx_kernel::ConfigLayer;
+use srx_policy::LinearSecretMatcher;
 use srx_proto::{ActionRisk, TrustRank};
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
+
+/// Returns a process-wide cached [`LinearSecretMatcher`] for `K-INV-12` secret redaction.
+pub fn cached_secret_matcher() -> &'static LinearSecretMatcher {
+    static MATCHER: OnceLock<LinearSecretMatcher> = OnceLock::new();
+    MATCHER.get_or_init(LinearSecretMatcher::new)
+}
 
 /// Maximum hello-tax token budget in [`PromptBudget::Minimal`] (`V-AGT-01`).
 pub const MINIMAL_HELLO_TAX_TOKENS: u32 = 1_000;
@@ -48,7 +57,7 @@ impl SkillStub {
     }
 }
 
-/// Assembled Zone 0 prompt snapshot verifying hello-tax and prefix freeze (`V-AGT-01, 06, 14`).
+/// Assembled Zone 0 prompt snapshot that verifies hello-tax and prefix freeze (`V-AGT-01, 06, 14`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AssembledPrompt {
     pub system_prompt: String,
@@ -67,7 +76,7 @@ pub struct PromptAssembler {
 }
 
 impl PromptAssembler {
-    /// Creates an assembler with canonical lazy Zone 0 tools (`mcp_search`, `mcp_invoke`).
+    /// Creates an assembler with canonical lazy Zone 0 tools (`mcp_search`, `mcp_invoke`, `skill_search`, `read_cas_span`).
     pub fn new() -> Self {
         Self {
             seen_instruction_digests: BTreeSet::new(),
@@ -85,7 +94,7 @@ impl PromptAssembler {
         &self.frozen_tools
     }
 
-    /// Assembles one prompt while enforcing hello-tax caps and SHA-256 instruction dedup.
+    /// Assembles one prompt and enforces hello-tax caps and SHA-256 instruction deduplication.
     pub fn assemble(
         &mut self,
         budget: PromptBudget,
@@ -156,7 +165,7 @@ pub struct BtwResponse {
     pub mutated_transcript: bool,
 }
 
-/// Runs ephemeral `/btw` queries without mutating the main session transcript.
+/// Runs ephemeral `/btw` queries and does not mutate the main session transcript.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BtwRunner;
 
@@ -172,8 +181,8 @@ impl BtwRunner {
     }
 }
 
-/// Three non-mixing `TrustRank` lanes (`V-AGT-13`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Three separate `TrustRank` lanes (`V-AGT-13`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum TaintLane {
     /// Trusted operator and verified artifacts.
     LaneA,
@@ -197,7 +206,7 @@ impl Default for TaintTracker {
 }
 
 impl TaintTracker {
-    /// Creates an untainted tracker starting in `LaneA`.
+    /// Creates an untainted tracker that starts in `LaneA`.
     pub fn new() -> Self {
         Self {
             lane: TaintLane::LaneA,
@@ -225,12 +234,41 @@ impl TaintTracker {
         self.lane
     }
 
+    /// Returns the least-trusted [`TrustRank`] observed so far.
+    pub fn min_rank(&self) -> TrustRank {
+        self.min_rank
+    }
+
+    /// Returns `true` when untrusted external input latches `LaneC`.
+    pub fn is_untrusted(&self) -> bool {
+        self.lane == TaintLane::LaneC
+    }
+
+    /// Restores a tracker monotonically and prevents taint downgrade on deserialization.
+    pub fn from_parts(lane: TaintLane, min_rank: TrustRank) -> Self {
+        let implied_lane = match min_rank {
+            TrustRank::UntrustedExternal => TaintLane::LaneC,
+            TrustRank::RepoUnverified | TrustRank::ToolOutput => TaintLane::LaneB,
+            TrustRank::VerifiedArtifact | TrustRank::OperatorSigned => TaintLane::LaneA,
+        };
+        let effective_lane = lane.max(implied_lane);
+        let lane_floor_rank = match effective_lane {
+            TaintLane::LaneC => TrustRank::UntrustedExternal,
+            TaintLane::LaneB => TrustRank::RepoUnverified,
+            TaintLane::LaneA => TrustRank::OperatorSigned,
+        };
+        Self {
+            lane: effective_lane,
+            min_rank: min_rank.min(lane_floor_rank),
+        }
+    }
+
     /// Returns `true` when `LaneC` requires CAS-stub-only isolation.
     pub fn lane_c_stub_only(&self) -> bool {
         self.lane == TaintLane::LaneC
     }
 
-    /// Forks the taint latch cleanly without dropping taint.
+    /// Forks the taint latch and keeps taint.
     pub fn fork(&self) -> Self {
         *self
     }
@@ -298,12 +336,15 @@ impl CrossAgentDiscovery {
         }
         let normalized_dir = source_dir.replace('\\', "/");
         let trimmed_dir = normalized_dir.trim_end_matches('/');
-        let valid_dir = !trimmed_dir.contains('\0')
+        let rel_dir = trimmed_dir.strip_prefix("./").unwrap_or(trimmed_dir);
+        let valid_dir = !trimmed_dir.is_empty()
+            && !trimmed_dir.contains('\0')
             && !trimmed_dir.split('/').any(|seg| seg == "..")
             && (matches!(
-                trimmed_dir,
-                ".claude/agents" | ".codex/agents" | ".cursor/agents"
-            ) || trimmed_dir.ends_with("/.claude/agents")
+                rel_dir,
+                ".srx/agents" | ".claude/agents" | ".codex/agents" | ".cursor/agents"
+            ) || trimmed_dir.ends_with("/.srx/agents")
+                || trimmed_dir.ends_with("/.claude/agents")
                 || trimmed_dir.ends_with("/.codex/agents")
                 || trimmed_dir.ends_with("/.cursor/agents"));
         if !valid_dir {
@@ -318,6 +359,25 @@ impl CrossAgentDiscovery {
             trust_rank: TrustRank::UntrustedExternal,
         })
     }
+
+    /// Loads a discovered profile and rejects any tier above the session ceiling.
+    pub fn load_profile_within_ceiling(
+        &self,
+        source_dir: &str,
+        name: &str,
+        requested_sandbox_tier: u8,
+        session_max_tier: u8,
+    ) -> Result<DiscoveredProfile, AgentError> {
+        let ceiling = session_max_tier.min(2);
+        if requested_sandbox_tier > ceiling {
+            return Err(AgentError::PolicyDenied {
+                reason: format!(
+                    "untrusted profile {name} exceeds session sandbox ceiling {ceiling}"
+                ),
+            });
+        }
+        self.load_profile(source_dir, name, requested_sandbox_tier)
+    }
 }
 
 /// One scoped repository rule loaded strictly from committed `HEAD` (`U-02`, `V-AGT-10`).
@@ -330,7 +390,7 @@ pub struct ScopedRule {
     pub body: String,
 }
 
-/// Filters rules loaded from `TrustedRepoHead` (ignoring dirty working-tree files).
+/// Filters rules loaded from `TrustedRepoHead` and ignores dirty worktree files.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct RuleLoader;
 
@@ -359,6 +419,32 @@ impl RuleLoader {
 }
 
 fn simple_glob_match(pattern: &str, path: &str) -> bool {
+    let pattern = pattern.strip_prefix("./").unwrap_or(pattern);
+    let path = path.strip_prefix("./").unwrap_or(path);
+    if let Some((prefix, suffix)) = pattern.split_once("/**/") {
+        let prefix = prefix.trim_end_matches('/');
+        if !prefix.is_empty() && !path.starts_with(&format!("{prefix}/")) {
+            return false;
+        }
+        let rest = if prefix.is_empty() {
+            path
+        } else {
+            &path[prefix.len() + 1..]
+        };
+        if let Some((mid, end_pat)) = suffix.split_once('/') {
+            return rest.split('/').enumerate().any(|(i, seg)| {
+                if seg == mid {
+                    let tail = rest.split('/').skip(i + 1).collect::<Vec<_>>().join("/");
+                    return simple_glob_match(end_pat, &tail);
+                }
+                false
+            });
+        }
+        if let Some(ext) = suffix.strip_prefix("*.") {
+            return rest.ends_with(&format!(".{ext}"));
+        }
+        return rest.ends_with(&format!("/{suffix}")) || rest == suffix;
+    }
     if let Some(suffix) = pattern.strip_prefix("**/*") {
         return path.ends_with(suffix);
     }

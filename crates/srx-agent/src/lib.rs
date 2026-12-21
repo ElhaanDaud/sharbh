@@ -5,15 +5,24 @@
 
 pub mod cas;
 pub mod edit;
+pub mod goal;
 pub mod loop_exec;
 pub mod prompt;
 pub mod runtime;
 pub mod types;
 
-pub use cas::{CheckpointLedger, FileTurnCheckpoint, MemoryCasStore, sha256_blob};
+pub use cas::{
+    CheckpointLedger, DEFAULT_MAX_CAS_BYTES, FileTurnCheckpoint, MemoryCasStore, sha256_blob,
+};
 pub use edit::{
     EditFallbackMode, FreshAnchor, HashAnchorOutcome, HashAnchoredEdit, apply_hash_anchored_edit,
     compute_line_anchor, fresh_anchors,
+};
+pub use goal::{
+    AgentSessionSnapshot, BtwOutcome, CompactionReport, GoalHaltReason, GoalRunOutcome,
+    GoalStartRequest, MAX_FILE_HISTORY_DIGESTS, MAX_SNAPSHOT_FILE_BYTES, MAX_TOOL_CALLS_PER_TURN,
+    ModeTransitionAuthority, ModeTransitionRecord, READ_ONLY_TOOLS,
+    SESSION_SNAPSHOT_SCHEMA_VERSION, SteerHandle, TranscriptEntry, is_context_overflow_error,
 };
 pub use loop_exec::{
     AgentLoopConfig, AgentLoopRunner, AgentRunOutcome, AgentToolCall, AgentTurnEvent,
@@ -23,6 +32,7 @@ pub use prompt::{
     AssembledPrompt, BtwResponse, BtwRunner, CrossAgentDiscovery, DiscoveredProfile,
     InstructionPayload, MAX_INLINE_SKILL_STUBS, MAX_INLINE_SKILL_TOKENS, MINIMAL_HELLO_TAX_TOKENS,
     PromptAssembler, RuleLoader, ScopedRule, SkillStub, TaintLane, TaintTracker, approx_tokens,
+    cached_secret_matcher,
 };
 pub use runtime::{
     CompactionGuard, ForgeOriginPolicy, GoalLoopGuard, HyperplanOutcome, HyperplanRequest,
@@ -32,11 +42,12 @@ pub use runtime::{
 };
 pub use types::{
     AccountHandle, AccountProfileStore, AccountProvider, AcpClient, AcpEvent, AgentError,
-    BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheRetention, CasStore, CreatedIssue,
-    FencedSessionPivot, ForgeKind, ForgeProvider, InboxMode, IssueSummary, IssueTrackerProvider,
-    MapCompleteness, MapNodeSummary, MapProvider, MapQueryRequest, MapQueryResponse, McpBridge,
-    McpScopePolicy, OSC7501_FALLBACK_WINDOW_MS, OnnxProvider, PivotSource, PreCompressHook,
-    PreCompressSnapshot, PromptBudget, PullRequestSummary, QuotaTracker, QuotaWindow,
-    RedactedSessionId, RepoInspector, RuleApplyMode, SwarmRoleDescriptor, SwarmRoleId,
-    SwarmRoleRegistry, ToolExecRecord, ToolExecState, ToolProvider, ToolResult, ToolStub,
+    BlobDigest, BrowserSnapshotRef, ByoExecutionTier, CacheRetention, CasStore, CommandRunner,
+    CreatedIssue, DefaultPreCompressHook, FencedSessionPivot, ForgeKind, ForgeProvider, InboxMode,
+    IssueSummary, IssueTrackerProvider, MapCompleteness, MapNodeSummary, MapProvider,
+    MapQueryRequest, MapQueryResponse, McpBridge, McpScopePolicy, OSC7501_FALLBACK_WINDOW_MS,
+    OnnxProvider, PivotSource, PreCompressHook, PreCompressSnapshot, PromptBudget,
+    PullRequestSummary, QuotaTracker, QuotaWindow, RedactedSessionId, RepoInspector, RuleApplyMode,
+    SwarmRoleDescriptor, SwarmRoleId, SwarmRoleRegistry, ToolExecRecord, ToolExecState,
+    ToolProvider, ToolResult, ToolStub,
 };
