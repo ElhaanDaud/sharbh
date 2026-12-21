@@ -67,6 +67,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`v0.12.0`, pushed `2026-12-19`):** Continuation repo `pvolok/dekit` (renamed from `pvolok/mprocs`) holds `2,857` GitHub stars under the `MIT` license.
+* **Per-process PTY isolation:** Replaced interleaved line-prefix logging with dedicated pseudo-terminal panes and independent scrollback buffers per supervised command.
+* **Declarative config and auto-import:** Supports `mprocs.yaml` / JSON configs and `--npm` script discovery from `package.json`.
+* **Scriptable control endpoint:** Added `--server <addr:port>` and `--ctl '<json>'` TCP JSON control for programmatic process management and key forwarding.
+* **Scope boundary:** Keeps child PTY lifetimes bound to the TUI process, requiring external `tmux` nesting for detach/reattach durability.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `mprocs.yaml` / JSON | Config file | Declares process names, shell commands, `cwd`, and `env` maps. | Unified `.srx/` process-group manifest attached to CoW worktrees. |
+| `--npm` | CLI flag | Auto-loads scripts straight from `package.json` into the sidebar. | Project-aware task discovery inside `srx-pty` and `srx` CLI. |
+| `--server <addr:port>` | CLI flag | Exposes optional TCP JSON control listener for automation. | Partitioned `UDS` RPC sockets (`client`, `worker`, `admin`) with peer auth. |
+| `--ctl '<json>'` | CLI flag | Sends JSON commands to start, stop, restart, or type into panes. | Capability-gated `srx` CLI IPC with `Cedar` policy enforcement. |
+| Live TUI pane actions | TUI | Starts, stops, restarts, adds, or removes commands interactively. | Persistent `srx-pty` sessions rendered across GPU, `Ratatui` TUI, and web. |
+| Child scrollback | PTY | Dedicated scrollback buffer per running command inside the TUI. | Durable daemon-owned PTY buffers with `OSC 133`/`7501` status badges. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Define process list:** The developer writes `mprocs.yaml` (or passes `--npm`) listing API servers, bundlers, watchers, and interactive CLIs.
+2. **Launch TUI supervisor:** Running `mprocs` starts each command in its own PTY pane with isolated scrollback and live restart controls.
+3. **Script via `--ctl`:** External editors or agents dispatch JSON commands over `--server` TCP to restart services or send keystrokes.
+4. **Harden in Sharbh:** Sharbh builds persistent `pty` and `pipe` supervision inside `srx-pty` with daemon durability, peer-authenticated `UDS` IPC, CoW worktree scoping, and group teardown watchdogs.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Repository snapshot:** `2,857` GitHub stars, release `v0.12.0`, pushed `2026-12-19`, license `MIT` (`pvolok/dekit`).
@@ -85,12 +117,67 @@ flowchart LR
 
 ---
 
+## SWOT Analysis
+
+* **Strengths:** Fast `MIT` Rust TUI, isolated PTY scrollback per command, clean `mprocs.yaml` and `--ctl` ergonomics, and active `v0.12.0` cadence (`2,857` stars).
+* **Weaknesses:** Exiting the TUI kills every child process, raw TCP `--server` lacks peer auth, no CoW worktree scoping, and zero OS sandboxing.
+* **Opportunities:** Validates parallel dev-server UX that Sharbh delivers persistently inside `srx-pty` beside diffs, port forwarding, and `OSC 7501` status badges.
+* **Threats:** Nested `tmux` workarounds fragment developer ergonomics, and unauthenticated TCP control listeners expose keystroke injection on localhost.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Any local process can connect to an unauthenticated `--server` TCP port. | Use `UDS` IPC enforcing `SO_PEERCRED`/`LOCAL_PEERCRED` and `LOCAL_PEERPID`. |
+| Tampering | Unauthenticated `--ctl` JSON can inject arbitrary keystrokes into active shells. | Require per-launch capability tokens and `Cedar` policy authorization per call. |
+| Repudiation | Raw pane scrollback lacks audit records for automated restarts or commands. | Log control RPC invocations and exit statuses in `srx-audit.db`. |
+| Information Disclosure | Child processes inherit full host environment secrets without isolation. | Scope worker environments and protect credentials behind host egress proxies. |
+| Denial of Service | Closing the TUI terminates active servers, or runaway children orphan ports. | Persist PTYs in `srxd` and enforce `SIGTERM` -> 3 s -> `SIGKILL` group cleanup. |
+| Elevation of Privilege | Commands run directly on the host filesystem without sandbox limits. | Run supervised task groups inside scoped worktrees and OS sandboxes. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | `mprocs` / `dekit` (`v0.12.0`) | `tmux` + Line Runners | Sharbh `srx-pty` Daemon |
+| --- | --- | --- | --- |
+| License | `MIT` | `ISC` (`tmux`) / `MIT` runners | Core `MIT` |
+| Runtime stack | Single Rust TUI binary | C daemon + Node/shell scripts | Native Rust `srx-pty` (`<15 MB` base RSS) |
+| Detach / reattach | None (needs `tmux` nesting) | Native detach/reattach | Native daemon persistence across clients |
+| Control plane security | Unauthenticated TCP JSON | Local Unix socket | Peer-auth `UDS` + `Cedar` capability tokens |
+| Air-gap / offline mode | Fully offline | Fully offline | Fully offline |
+| Operating cost / TCO | Free; extra `tmux` friction | Config drift across tools | Zero nesting; unified ADE + worktree groups |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Full-stack developer:** Needs API servers, bundlers, and test watchers running side by side with isolated logs and single-key restarts.
+* **Automation / agent engineer:** Needs scriptable process control to restart servers and read status without brittle screen-scraping hacks.
+* **Remote SSH operator:** Needs running dev servers to survive dropped laptops, closed GUIs, and flaky SSH connections.
+* **Switching friction and migration:** Importing `mprocs.yaml` entries into `.srx/` removes `tmux` nesting churn while preserving declarative process lists.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Accidental service teardown | User closes TUI window or SSH drops | All dev servers and watchers die | High | Host PTYs inside persistent `srxd` daemon decoupled from UI lifetimes. |
+| Local keystroke injection | Untrusted script sends `--ctl` JSON to TCP port | Arbitrary shell command execution | Critical | Remove raw TCP listener; enforce peer-auth `UDS` and capability checks. |
+| Cross-branch port collision | Multiple tasks run inside one working tree | Flaky tests and overwritten artifacts | High | Scope supervised groups to isolated CoW worktrees with dynamic port allocation. |
+| Missing status signal | Raw PTY output hides exit codes or hangs | Operator or agent waits on dead process | Medium | Parse `OSC 133`/`7501` semantic states and display live exit badges. |
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
 * Clean, fast `MIT` Rust TUI for supervising parallel dev servers, bundlers, and watchers with isolated scrollback and one-key restarts.
 * Declarative `mprocs.yaml` and `--ctl` JSON scripting validate the ergonomics of machine-controlled sibling processes.
-* Cross-platform native binary installs easily across `Cargo`, Homebrew, `npm`, and Linux distros.
+* Cross-platform native binary installs across `Cargo`, Homebrew, `npm`, and Linux distros.
 
 ### How Sharbh Outperforms or Uses It
 * **Persistent supervision inside `srx-pty`:** Integrates `mprocs`-style parallel command supervision (interactive `pty` plus file-backed `pipe` processes) natively in `srx-pty` (`<15 MB` base RSS). Closing GUIs or `SSH` clients never kills running servers.
@@ -117,4 +204,8 @@ flowchart LR
 
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 1)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [VT / Terminal ADR](../../adr/0005-vt.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

@@ -46,17 +46,17 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 2180 | 3587 | 0 | 0 | 1875 | 158 | 7800 |
+| `feature` | 2181 | 3587 | 0 | 0 | 1875 | 158 | 7801 |
 | `pain-point` | 681 | 4821 | 0 | 0 | 1 | 39 | 5542 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **2861** | **8568** | **0** | **0** | **1961** | **233** | **13623** |
+| **Total** | **2862** | **8568** | **0** | **0** | **1961** | **233** | **13624** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-2861 items wait for maintainer approval before implementation.
+2862 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -536,6 +536,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-MINI-SWE-AGENT-012` | `feature` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | Historical contrast with SWE-agent | `dossier` | `cargo xtask track approve FEAT-MINI-SWE-AGENT-012` |
 | `FEAT-MINI-SWE-AGENT-013` | `feature` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | Proves a lean ~100-line bash loop reaches top SWE-bench Verified scores with minimal sc... | `dossier` | `cargo xtask track approve FEAT-MINI-SWE-AGENT-013` |
 | `FEAT-MINI-SWE-AGENT-014` | `feature` | [mini-swe-agent](../dossiers/mini-swe-agent/README.md) | Flat linear histories make checkpointing, debugging, and replay straightforward. | `dossier` | `cargo xtask track approve FEAT-MINI-SWE-AGENT-014` |
+| `FEAT-MPROCS-020` | `feature` | [mprocs](../dossiers/mprocs/README.md) | Cross-platform native binary installs across Cargo, Homebrew, npm, and Linux distros. | `dossier` | `cargo xtask track approve FEAT-MPROCS-020` |
 | `FEAT-MULTICA-008` | `feature` | [multica](../dossiers/multica/README.md) | Daemon CLI discovery | `dossier` | `cargo xtask track approve FEAT-MULTICA-008` |
 | `FEAT-MULTICA-009` | `feature` | [multica](../dossiers/multica/README.md) | Headless SSH onboarding | `dossier` | `cargo xtask track approve FEAT-MULTICA-009` |
 | `FEAT-MYAGENTS-001` | `feature` | [myagents](../dossiers/myagents/README.md) | Zero-token conditional tasks (Command Detector) | `dossier` | `cargo xtask track approve FEAT-MYAGENTS-001` |
@@ -2929,7 +2930,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (1052 features)
+### 3.1 Terminal and Multiplexer (1053 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -3549,6 +3550,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-MPROCS-017` | [mprocs](../dossiers/mprocs/README.md) | Clean, fast MIT Rust TUI for supervising parallel dev servers, bundlers, and watchers w... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-MPROCS-018` | [mprocs](../dossiers/mprocs/README.md) | Declarative mprocs.yaml and --ctl JSON scripting validate the ergonomics of machine-con... | `Supersede` | `approved` | `srx-kernel` |
 | `FEAT-MPROCS-019` | [mprocs](../dossiers/mprocs/README.md) | Cross-platform native binary installs easily across Cargo, Homebrew, npm, and Linux dis... | `Supersede` | `approved` | `srx-kernel` |
+| `FEAT-MPROCS-020` | [mprocs](../dossiers/mprocs/README.md) | Cross-platform native binary installs across Cargo, Homebrew, npm, and Linux distros. | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-MYAGENTS-010` | [myagents](../dossiers/myagents/README.md) | Hybrid Tauri + Node/TS stack | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-OMP-001` | [omp](../dossiers/omp/README.md) | Replaces brittle whole-file rewrites and line-number search/replace blocks with content... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-OMP-002` | [omp](../dossiers/omp/README.md) | Models address target lines by explicit short content hash rather than fragile line num... | `Supersede` | `approved` | `srx-sandbox` |
@@ -16931,7 +16933,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [mlx-lm](../dossiers/mlx-lm/README.md) | `Interop` | [ml-explore/mlx-lm](https://github.com/ml-explore/mlx-lm) | `tier4-interop` | 17 | 9 | 0 | 0 | 9 |
 | [models-dev](../dossiers/models-dev/README.md) | `Foundation` | [anomalyco/models.dev](https://github.com/anomalyco/models.dev) | `tier3-foundation` | 17 | 14 | 1 | 0 | 31 |
 | [moonbit](../dossiers/moonbit/README.md) | `Interop` | [moonbitlang/moonbit-docs](https://github.com/moonbitlang/moonbit-docs) | `tier4-interop` | 17 | 15 | 0 | 20 | 7 |
-| [mprocs](../dossiers/mprocs/README.md) | `Supersede` | [pvolok/dekit](https://github.com/pvolok/dekit) | `tier2-supersede` | 19 | 14 | 0 | 0 | 32 |
+| [mprocs](../dossiers/mprocs/README.md) | `Supersede` | [pvolok/dekit](https://github.com/pvolok/dekit) | `tier2-supersede` | 20 | 14 | 0 | 1 | 32 |
 | [ms-crewai-mastra](../dossiers/ms-crewai-mastra/README.md) | `Disqualified` | [microsoft/agent-framework](https://github.com/microsoft/agent-framework) | `none` | 17 | 8 | 0 | 8 | 15 |
 | [multica](../dossiers/multica/README.md) | `Supersede` | [multica-ai/multica](https://github.com/multica-ai/multica) | `tier2-supersede` | 9 | 7 | 0 | 2 | 13 |
 | [myagents](../dossiers/myagents/README.md) | `Supersede` | [hAcKlyc/MyAgents](https://github.com/hAcKlyc/MyAgents) | `tier2-supersede` | 12 | 3 | 0 | 15 | 0 |

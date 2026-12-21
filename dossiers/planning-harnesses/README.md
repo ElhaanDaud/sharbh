@@ -73,6 +73,38 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified umbrella snapshot (`2026-12-20`):** Covers `20` planning, spec-workflow, and loop-runner repositories (`planning-with-files` `28,688` stars, `loop-engineering` `11,943`, `ralph-claude-code` `9,751`, `100x-engineer-skill` `8,132`, `ouroboros` `6,451`, `agy-fast` `6,005`, `claude-code-spec-workflow` `3,846`).
+* **File-backed continuity:** Tools such as `backlog.md`, `agent-os`, and `planning-with-files` moved plans and test logs out of chat buffers into Git-tracked Markdown.
+* **Bounded loop controls:** `ralph-claude-code`, `fractal`, and `toryo` added exit detection, recursive depth/cost caps, and quality-ratchet auto-reverts.
+* **Rust acceleration pockets:** `moai-adk`, `funzzy`, and `claude-code-tools` introduced native Rust watchers, worktree lanes, and `Tantivy` session search.
+* **Context trimming proxies:** `tokentamer` and `agy-fast` emerged to shrink upload payloads and repeated turns via proxy or MCP layers.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| Markdown task boards | `backlog.md` / `planning-with-files` | Plain text task and progress files persisted across context resets. | Typed `SQLite` + `git`/`jj` Task DAG linked to `ChangeId` worktrees. |
+| Staged workflow rules | `claude-code-spec-workflow` / `moai-adk` | Enforces requirements, design, tasks, code, and review stages. | Compiled Task DAG IR with fail-closed `srx-oracle` stage gates. |
+| Exit detection | `ralph-claude-code` | Detects completion signals to stop infinite shell loop retries. | Deterministic `srx-kernel` circuit breakers and exit verification. |
+| Depth / cost caps | `fractal` | Bounds recursive subtask delegation by depth, cost, and wall clock. | Per-task lease budgets and token caps enforced in `srx-kernel`. |
+| Quality ratchet | `toryo` | Commits improvements and reverts regressions across external CLIs. | Transactional `HolisticCheckpoint` rollbacks and Refinery queues. |
+| Transcript indexing | `claude-code-tools` | Uses `Tantivy` to search prior agent sessions for handoff context. | Built-in `srx-memory` hybrid search and structured handoff packets. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Write spec and tasks:** The developer authors Markdown requirements, design notes, and task lists inside repo folders (`backlog.md`, `agent-os`, spec skills).
+2. **Drive loop runner:** A shell loop, watcher, or MCP plugin (`ralph-claude-code`, `funzzy`, `fractal`) invokes external coding CLIs repeatedly until exit signals fire.
+3. **Review and hand off:** Operators inspect diffs, revert failing steps (`toryo`), or search `Tantivy` histories to survive context compaction.
+4. **Unify inside Sharbh:** Sharbh replaces drifting Markdown boards and shell loops with typed Task DAGs, AST-aware `srx-context` slicing, and isolated `srx-oracle` verification.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Harvest adoption highlights:** `ralph-claude-code` (`9,751` stars), `agy-fast` (`6,005` stars), `fractal` (`805` stars), `funzzy` (`331` stars) reflect strong demand for deterministic loop control.
@@ -97,6 +129,61 @@ flowchart LR
 * **Fragmented tool adapters:** Each harness maintains separate hooks, slash commands, and config layouts for Claude Code, Codex, Cursor, and Gemini CLI.
 * **Self-modification risk:** Unbounded evolution loops and reviewed self-edits lack deterministic holdout proofs (`srx-oracle`) against reward hacking.
 * **Proxy latency and blind compression:** External token compressors can drop critical type signatures or error lines when they lack AST awareness.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Strong developer adoption (`planning-with-files` `28,688` stars, `loop-engineering` `11,943`, `ralph-claude-code` `9,751`), durable file-backed continuity, and practical loop exit/ratchet ideas.
+* **Weaknesses:** Plain Markdown drifts from concurrent Git worktrees, prompt-only gates can be gamed, tool hooks fragment across CLIs, and shell loops lack SQLite circuit breakers.
+* **Opportunities:** Supplies field-tested loop, ratchet, and handoff patterns that Sharbh promotes into typed Rust primitives (`srx-orchestrate`, `srx-oracle`, `srx-memory`).
+* **Threats:** Runaway retry loops burn API budgets rapidly, and blind token-trimming proxies drop critical type signatures or compiler errors.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | Self-declared `"DONE"` text from an LLM mimics genuine task completion. | Require external `srx-oracle` verification envelopes signed outside agent reach. |
+| Tampering | Autonomous loops can modify tests or Markdown boards to pass checks. | Mount blind holdout tests read-only outside agent write namespaces. |
+| Repudiation | Shell loops and ad-hoc Markdown edits lose link between task ID and commit. | Bind every Task DAG node to immutable `ChangeId` and `srx-audit.db` receipts. |
+| Information Disclosure | External token-compression proxies inspect full repo context payloads. | Run Tree-sitter AST slicing (`srx-context`) locally inside `srxd`. |
+| Denial of Service | Unbounded recursive delegation or retry loops exhaust provider quotas. | Enforce hard depth, cost, and wall-clock circuit breakers inside `srx-kernel`. |
+| Elevation of Privilege | Prompt-driven skill files rely on model compliance instead of OS sandboxes. | Enforce `Landlock`/microVM sandboxes and `Cedar` policies fail-closed. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Planning Harnesses (`20` repos) | Shell Loop Wrappers (`ralph` / scripts) | Sharbh (`srx-orchestrate` + `srx-oracle`) |
+| --- | --- | --- | --- |
+| License | Mixed `MIT` / `Apache-2.0` / unverified | Mostly `MIT` shell scripts | Core `MIT` |
+| State storage | Plain Markdown files in Git | Ephemeral stdout + log files | Typed `SQLite` + `git`/`jj` Task DAG |
+| Footprint / runtime | Multi-vendor Node/Python/Shell sprawl | Minimal shell + external CLIs | Single native Rust daemon (`<50 MB` target) |
+| Air-gap / offline mode | Depends on underlying CLI model | Depends on underlying CLI model | Full offline mode with local `srx-llm` |
+| Gate enforcement | Prompt-only instructions | Exit phrase / script checks | Isolated blind holdout `srx-oracle` |
+| Operating cost / TCO | High quota burn on stuck loops | Unbounded retry spend risk | Bounded leases + AST slicing cut waste |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Autonomous-loop engineer:** Needs overnight execution that stops reliably on completion or stall without burning API quota.
+* **Tech lead (multi-agent):** Needs parallel worktree tasks synchronized strictly to real Git revisions instead of stale Markdown checklists.
+* **Security reviewer:** Needs OS-level verification gates so loops cannot forge completion or weaken tests during self-edit passes.
+* **Switching friction and migration:** Teams reduce cross-CLI hook churn by replacing per-vendor skill packs with Sharbh's canonical `.agents/` rules and typed Task DAG.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Runaway quota burn | Retry loop lacks durable cost or turn cap | Large unexpected API bill | High | Enforce SQLite-backed turn, cost, and wall-clock circuit breakers in `srx-kernel`. |
+| Forged completion | Model outputs `"DONE"` without passing tests | Broken branch enters review or `main` | Critical | Require independent `srx-oracle` pass receipt before advancing Task DAG state. |
+| Board-to-branch drift | Parallel agents edit Markdown tasks concurrently | Merge conflicts and lost task status | Medium | Replace plain text boards with transactional `SQLite` DAG bound to `ChangeId`. |
+| Broken context slicing | Regex proxy removes type signatures or trace lines | Agent loops on missing compiler context | High | Use AST-aware Tree-sitter slicing inside `srx-context` with raw `CAS` recovery. |
 
 ---
 
@@ -142,4 +229,8 @@ flowchart LR
 * [Superpowers Dossier](../superpowers/README.md)
 * [Gas Town and Beads Dossier](../gas-town-beads/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [Search ADR](../../adr/0003-search.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Shulini ADR](../../adr/0009-shulini.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)

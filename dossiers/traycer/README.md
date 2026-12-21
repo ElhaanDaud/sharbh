@@ -65,6 +65,37 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **Verified snapshot (`desktop-v1.5.4`, pushed `2026-12-20`):** Upstream sustains daily-active commits with `1,912` GitHub stars (`MIT` desktop core; proprietary Sync and managed inference).
+* **Extension-to-desktop pivot:** Retired its legacy VS Code extension to launch standalone Electron `traycer-desktop` owning terminals, files, diffs, and plans.
+* **Epic Mode and mini-specs:** Added structured breakdown workflows (`/traycer-epic-brief`, `/traycer-tech-plan`) generating PRDs, edge-case clarifications, and phased tickets.
+* **BYOA parallel worktrees:** Coordinates external agent CLIs (`Claude Code`, `Codex`, `Cursor`, `OpenCode`) across concurrent Git worktrees with inline diff panes.
+* **Phase verification loop:** Checks completed phase diffs against original mini-spec acceptance criteria before advancing.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Surface | Scope | Upstream Mechanism | Sharbh Clean-Room Replacement |
+| --- | --- | --- | --- |
+| `/traycer-epic-brief` | Skill | Turns rough goals into structured Epic Mode mini-spec briefs. | Canonical `.agents/` planning workflow linked to typed Task DAG IR. |
+| `/traycer-tech-plan` | Skill | Produces scoped technical plans and phase ticket breakdowns. | Compiled Task DAG nodes persisted in `srx-kernel.db` with `ChangeId`. |
+| BYOA CLI roster | Execution | Dispatches tickets to `Claude Code`, `Codex`, `Cursor`, or `OpenCode`. | Native `srx-agent` primary runtime plus optional `ACP` escape hatch. |
+| Worktree panes | Workspace | Spawns standard Git worktrees with bundled terminal and diff panes. | APFS `clonefile` / Linux `FICLONE` CoW worktrees with `gpui` panes. |
+| Sync & inference tier | Cloud | Proprietary commercial service for multi-device sync and routing. | End-to-end encrypted `iroh` P2P sync and local `srx-llm` routing. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Clarify intent:** The developer runs `/traycer-epic-brief` and `/traycer-tech-plan` in `traycer-desktop` to generate reviewable mini-specs and edge-case notes.
+2. **Dispatch to BYOA:** Traycer assigns phased tickets to external CLIs (`Claude Code`, `Codex`, `Cursor`, `OpenCode`) running inside parallel Git worktrees.
+3. **Verify phase diff:** Completed diffs are checked against mini-spec acceptance criteria before starting the next phase.
+4. **Replace Electron core in Sharbh:** Sharbh delivers the spec-verify loop inside a native pure-Rust `gpui` ADE with CoW worktrees, isolated `srx-oracle` holdouts, and encrypted `iroh` sync.
+
+---
+
 ## Empirical Metrics & Benchmarks
 
 * **Adoption baseline:** Release `desktop-v1.5.4` holds `1,912` GitHub stars with daily-active commits pushed `2026-12-20`.
@@ -80,6 +111,61 @@ flowchart LR
 * **Proprietary Sync/inference tiers:** Multi-device continuity and managed model routing sit behind closed commercial services.
 * **No formal oracle separation:** Spec verification lacks isolated mount-namespace `srx-oracle` holdout attestations.
 * **Standard Git worktree cost:** Lacks APFS `clonefile` / Linux `FICLONE` CoW cloning and transactional SQLite lease fencing.
+
+---
+
+## SWOT Analysis
+
+* **Strengths:** Thoughtful standalone Epic Mode UX, compact mini-specs reducing prompt drift, clear 4-stage phase verification, and daily-active `MIT` desktop cadence (`1,912` stars).
+* **Weaknesses:** Heavy Electron + Node.js overhead, delegates core execution to third-party CLIs, proprietary Sync/inference tiers, and standard non-CoW Git worktrees.
+* **Opportunities:** Reinforces Sharbh's native spec-plan-execute-verify workflow while proving demand for unified diff, artifact, and terminal workspaces.
+* **Threats:** Multi-device continuity stays locked behind commercial cloud services, and missing oracle isolation lets external CLIs self-approve weak phase diffs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Upstream Exposure | Sharbh Mitigation |
+| --- | --- | --- |
+| Spoofing | External BYOA CLIs run with independent auth states outside one trust plane. | Centralize session identity and capability tokens inside `srxd`. |
+| Tampering | External agents can edit tests and phase specs inside the same worktree. | Isolate blind holdout checks inside read-only `srx-oracle` namespaces. |
+| Repudiation | Phase verification lacks signed proof receipts bound to immutable tree hashes. | Store signed `VerificationEnvelope` records inside `srx-audit.db` and refs. |
+| Information Disclosure | Optional proprietary Sync routes plans and context through vendor servers. | Replace vendor cloud sync with end-to-end encrypted `iroh` P2P mailboxes. |
+| Denial of Service | Multiple Electron windows plus external Node/CLI workers exhaust laptop RAM. | Run one native `gpui` shell and `<50 MB` idle pure-Rust `srxd` daemon. |
+| Elevation of Privilege | Delegated CLIs inherit broad host rights unless configured individually. | Enforce fail-closed `Landlock`/microVM sandboxes and `Cedar` policies natively. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Capability / Dimension | Traycer (`desktop-v1.5.4`) | Standalone BYOA CLI + `tmux` | Sharbh Pure-Rust ADE (`gpui` + `srxd`) |
+| --- | --- | --- | --- |
+| License | `MIT` desktop; proprietary Sync | Mixed OSS / proprietary CLIs | Core `MIT` including P2P sync |
+| Runtime stack | Electron (Chromium + Node.js) | Terminal + multiple agent CLIs | Native pure-Rust `gpui` + `srxd` |
+| Idle RSS / footprint | Heavy Electron baseline (`Unmeasured`) | Multiple CLI processes | Target `<50 MB` idle `srxd` RSS |
+| Worktree cloning | Standard Git worktrees | Manual Git worktree setup | APFS `clonefile` / `FICLONE` CoW clones |
+| Air-gap / offline mode | Limited; Sync tier is cloud SaaS | Depends on CLI backend | Full offline mode + local `iroh` P2P |
+| Operating cost / TCO | Free core; paid Sync/inference tiers | Multiple CLI subscriptions | Zero proprietary sync paywall |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Tech lead (spec-driven):** Needs compact mini-specs and edge-case clarifications before dispatching parallel work to agents.
+* **Multi-agent developer:** Needs side-by-side PTY, plan, and phase-diff verification inside one window instead of juggling terminals.
+* **Privacy-first team:** Needs multi-device workspace sync across desktop, web, and mobile without proprietary cloud subscriptions.
+* **Switching friction and migration:** Teams keep familiar `Claude Code`/`Codex` access via optional `ACP` escape hatches while eliminating Electron overhead and sync lock-in.
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Cause | Effect | Severity | Detection & Sharbh Prevention |
+| --- | --- | --- | --- | --- |
+| Weak phase verification | External CLI inspects and validates its own edits | Defective code passes to next phase | Critical | Run isolated `srx-oracle` holdouts outside agent write permissions. |
+| Electron RAM pressure | Chromium shell plus multiple concurrent BYOA CLIs | Laptop swaps or freezes under load | High | Deliver native `gpui` UI and lean pure-Rust `srxd` worker pool. |
+| Sync vendor lock-in | Continuity tied to proprietary Sync/inference tier | Cost or outage halts multi-device work | Medium | Ship built-in encrypted `iroh` P2P sync under `MIT` core. |
+| Worktree disk overhead | Standard Git checkouts duplicate files per branch | Slow task startup and wasted disk | Medium | Create instant APFS `clonefile` / Linux `FICLONE` CoW worktrees. |
 
 ---
 
@@ -114,4 +200,9 @@ flowchart LR
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 7, Section 18.1)
 * [OpenSpec Dossier](../openspec/README.md)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
+* [UI ADR](../../adr/0001-ui.md)
+* [Transport ADR](../../adr/0006-transport.md)
+* [Sandbox ADR](../../adr/0007-sandbox.md)
+* [Shulini ADR](../../adr/0009-shulini.md)
+* [Kernel Specification](../../specs/kernel.md)
 * [Design Directory Index](../README.md)
