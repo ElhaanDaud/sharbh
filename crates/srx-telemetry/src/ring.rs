@@ -138,6 +138,7 @@ impl RotatingSinkConfig {
 
 /// Aggregated 1-minute micro-rollup across a single [`SpanBucket`].
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MinuteRollup {
     pub minute_unix_s: i64,
     pub bucket: String,
@@ -148,6 +149,7 @@ pub struct MinuteRollup {
 
 /// Compact summary surfaced by `srx diag top`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DiagTopReport {
     pub buffered_spans: usize,
     pub emitted_spans_total: u64,

@@ -6,16 +6,90 @@ use srx_proto::{ActiveSpanBuckets, AdeSpanEvent};
 
 const REDACTED_MARKER: &str = "[REDACTED:SRX]";
 
-const SPOOFED_ATTR_KEYS: &[&str] = &["srx.policy_applied", "srx.telemetry_role"];
+/// Maximum attributes retained per scrubbed telemetry span.
+pub const MAX_SPAN_ATTRS: usize = 64;
+/// Maximum UTF-8 byte length of a scrubbed span operation name.
+pub const MAX_SPAN_OP_BYTES: usize = 256;
+/// Maximum UTF-8 byte length of a scrubbed span attribute key.
+pub const MAX_SPAN_KEY_BYTES: usize = 128;
+/// Maximum UTF-8 byte length of a scrubbed span attribute value.
+pub const MAX_SPAN_VAL_BYTES: usize = 2_048;
 
-const PROMPT_ATTR_KEYS: &[&str] = &[
-    "gen_ai.prompt",
-    "gen_ai.completion",
+const PROMPT_ALNUM_KEYS: &[&str] = &[
+    "genaiprompt",
+    "genaicompletion",
     "prompt",
     "completion",
-    "tool.args",
-    "raw_prompt",
+    "toolargs",
+    "rawprompt",
+    "systemprompt",
+    "userprompt",
+    "llmprompt",
 ];
+
+fn canonical_key_alnum(raw: &str) -> String {
+    raw.chars()
+        .filter(char::is_ascii_alphanumeric)
+        .map(|c| c.to_ascii_lowercase())
+        .collect()
+}
+
+fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    if input.len() <= max_bytes {
+        return input.to_owned();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    input[..end].to_owned()
+}
+
+fn strip_control_and_bidi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for nc in chars.by_ref() {
+                        if ('@'..='~').contains(&nc) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    let _ = chars.next();
+                    let mut prev_esc = false;
+                    for nc in chars.by_ref() {
+                        if nc == '\x07' || (prev_esc && nc == '\\') {
+                            break;
+                        }
+                        prev_esc = nc == '\x1b';
+                    }
+                }
+                _ => {}
+            }
+            continue;
+        }
+        if matches!(
+            c,
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        ) {
+            continue;
+        }
+        if matches!(c, '\r' | '\n' | '\t') {
+            out.push(' ');
+            continue;
+        }
+        if c.is_control() {
+            continue;
+        }
+        out.push(c);
+    }
+    out
+}
 
 fn redact_auth_scheme(input: &str, scheme: &str, redactions: &mut usize) -> String {
     let lower = input.to_ascii_lowercase();
@@ -161,7 +235,8 @@ pub fn scrub_text_value(raw: &str) -> (String, usize) {
     let (stage1, hits) = LinearSecretMatcher::new().redact(raw);
     let mut redactions = hits as usize;
     let stage2 = redact_bearer_and_emails(&stage1, &mut redactions);
-    (stage2, redactions)
+    let stage3 = strip_control_and_bidi(&stage2);
+    (stage3, redactions)
 }
 
 /// Strips spoofed boundary headers (`CMP-18`), drops prompt text unless opted in,
@@ -172,25 +247,40 @@ pub fn scrub_span_event(
     stamp_policy_applied: bool,
 ) -> (AdeSpanEvent, usize) {
     let mut redactions = 0usize;
-    let (operation, op_hits) = scrub_text_value(&event.operation);
+    let (op_raw, op_hits) = scrub_text_value(&event.operation);
+    let operation = truncate_utf8(&op_raw, MAX_SPAN_OP_BYTES);
     redactions += op_hits;
 
-    let mut attrs = Vec::with_capacity(event.attrs.len() + usize::from(stamp_policy_applied));
+    let mut attrs = Vec::with_capacity(
+        event.attrs.len().min(MAX_SPAN_ATTRS) + usize::from(stamp_policy_applied),
+    );
     for (k, v) in &event.attrs {
         let trimmed_k = k.trim();
         let lower = trimmed_k.to_ascii_lowercase();
-        if SPOOFED_ATTR_KEYS.contains(&lower.as_str()) {
+        let alnum = canonical_key_alnum(trimmed_k);
+        if matches!(alnum.as_str(), "srxpolicyapplied" | "srxtelemetryrole")
+            || lower.starts_with("srx.")
+            || lower.starts_with("srx_")
+            || lower.starts_with("srx-")
+        {
             redactions += 1;
             continue;
         }
-        if !include_prompt_text && PROMPT_ATTR_KEYS.contains(&lower.as_str()) {
+        if !include_prompt_text && PROMPT_ALNUM_KEYS.contains(&alnum.as_str()) {
             redactions += 1;
             continue;
         }
-        let (clean_k, key_hits) = scrub_text_value(trimmed_k);
-        let (clean_v, hits) = scrub_text_value(v);
+        if attrs.len() >= MAX_SPAN_ATTRS {
+            redactions += 1;
+            continue;
+        }
+        let (clean_k_raw, key_hits) = scrub_text_value(trimmed_k);
+        let (clean_v_raw, hits) = scrub_text_value(v);
         redactions += key_hits + hits;
-        attrs.push((clean_k, clean_v));
+        attrs.push((
+            truncate_utf8(&clean_k_raw, MAX_SPAN_KEY_BYTES),
+            truncate_utf8(&clean_v_raw, MAX_SPAN_VAL_BYTES),
+        ));
     }
 
     if stamp_policy_applied {

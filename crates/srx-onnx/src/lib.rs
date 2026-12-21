@@ -218,10 +218,22 @@ impl OnnxRuntimeGuard {
                 "max_bytes must be between 1 and {MAX_ONNX_ARTIFACT_BYTES}"
             )));
         }
-        if rel_path.trim().is_empty() || rel_path.chars().any(char::is_control) {
+        if rel_path.trim().is_empty()
+            || rel_path.starts_with('/')
+            || rel_path.starts_with('\\')
+            || rel_path.contains('\\')
+            || rel_path.as_bytes().get(1) == Some(&b':')
+            || rel_path.split('/').any(|seg| seg == "..")
+            || rel_path.chars().any(char::is_control)
+        {
             return Err(OnnxError::ConfinedIo(
-                "rel_path must be non-empty and free of control characters".to_owned(),
+                "rel_path must be safe workspace-relative without control characters".to_owned(),
             ));
+        }
+        if expected_sha256 == &[0u8; 32] {
+            return Err(OnnxError::DigestMismatch {
+                rel_path: rel_path.to_owned(),
+            });
         }
         let root =
             ConfinedDir::open(cache_root).map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
@@ -229,6 +241,11 @@ impl OnnxRuntimeGuard {
         let bytes = fs
             .read_capped_under(&root, rel_path, max_bytes.saturating_add(1))
             .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
+        if bytes.is_empty() {
+            return Err(OnnxError::ConfinedIo(
+                "artifact must not be empty".to_owned(),
+            ));
+        }
         if bytes.len() as u64 > max_bytes {
             return Err(OnnxError::ArtifactTooLarge {
                 rel_path: rel_path.to_owned(),
@@ -240,7 +257,7 @@ impl OnnxRuntimeGuard {
             .iter()
             .zip(expected_sha256.iter())
             .fold(0u8, |acc, (&a, &b)| acc | (a ^ b));
-        if diff != 0 {
+        if core::hint::black_box(diff) != 0 {
             return Err(OnnxError::DigestMismatch {
                 rel_path: rel_path.to_owned(),
             });

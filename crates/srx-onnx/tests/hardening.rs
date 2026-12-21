@@ -177,3 +177,36 @@ fn offline_embedder_caps_input_size_and_is_deterministic() {
         })
     );
 }
+
+#[test]
+fn verify_artifact_rejects_zero_digest_empty_file_and_unsafe_paths() {
+    let guard = OnnxRuntimeGuard::new();
+    let dir = unique_dir("paths");
+    if let Err(e) = fs::write(dir.join("empty.onnx"), b"") {
+        panic!("write empty failed: {e}");
+    }
+    let valid_digest = compute_sha256(b"non-empty");
+    assert!(matches!(
+        guard.verify_artifact_sha256_bounded(&dir, "empty.onnx", &[0u8; 32], 64),
+        Err(OnnxError::DigestMismatch { .. })
+    ));
+    assert!(matches!(
+        guard.verify_artifact_sha256_bounded(&dir, "empty.onnx", &valid_digest, 64),
+        Err(OnnxError::ConfinedIo(_))
+    ));
+    for bad_path in [
+        "../model.onnx",
+        "/etc/passwd",
+        r"sub\model.onnx",
+        "C:model.onnx",
+    ] {
+        assert!(
+            matches!(
+                guard.verify_artifact_sha256_bounded(&dir, bad_path, &valid_digest, 64),
+                Err(OnnxError::ConfinedIo(_))
+            ),
+            "expected bad rel_path '{bad_path}' rejected"
+        );
+    }
+    let _ = fs::remove_dir_all(&dir);
+}

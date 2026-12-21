@@ -17,6 +17,7 @@ pub enum DbObjectKind {
 
 /// Summary row for one database schema object.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DbObjectSummary {
     pub schema_name: String,
     pub object_name: String,
@@ -26,6 +27,7 @@ pub struct DbObjectSummary {
 
 /// Read-only schema snapshot returned by [`DbIntrospect`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct DbSchemaSnapshot {
     pub session_id: SessionId,
     pub handle_alias: String,
@@ -238,5 +240,19 @@ impl ReadOnlyDbGuard {
             return Err(DbIntrospectError::ReadOnlyViolation);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn db_schema_types_reject_unknown_serde_fields() {
+        let bad_summary = r#"{"schema_name":"public","object_name":"users","kind":"Table","definition_digest":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"extra":1}"#;
+        assert!(serde_json::from_str::<DbObjectSummary>(bad_summary).is_err());
+
+        let bad_snap = r#"{"session_id":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"handle_alias":"db","objects":[],"trust_rank":"VerifiedArtifact","read_only_verified":true,"captured_ns":0,"extra":1}"#;
+        assert!(serde_json::from_str::<DbSchemaSnapshot>(bad_snap).is_err());
     }
 }

@@ -18,15 +18,46 @@ pub const DISTILLATION_ALLOWED_LICENSES: &[&str] = &[
     "CC-BY-4.0",
 ];
 
+/// Maximum number of `Bucket D` evidence digests permitted per distillation record.
+pub const MAX_DISTILL_EVIDENCE: usize = 64;
+/// Maximum number of taint labels permitted per distillation record.
+pub const MAX_DISTILL_TAINT_LABELS: usize = 64;
+/// Maximum byte length permitted for string fields in a distillation record.
+pub const MAX_DISTILL_FIELD_BYTES: usize = 512;
+
 /// Returns `true` when `spdx` matches one entry in [`DISTILLATION_ALLOWED_LICENSES`] exactly.
 pub fn is_allowed_distillation_license(spdx: &str) -> bool {
     DISTILLATION_ALLOWED_LICENSES.contains(&spdx)
+}
+
+fn has_control_or_bidi(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{061C}'
+                    | '\u{200E}'
+                    | '\u{200F}'
+                    | '\u{202A}'..='\u{202E}'
+                    | '\u{2066}'..='\u{2069}'
+            )
+    })
 }
 
 fn check_clean_nonempty(field_name: &str, value: &str) -> Result<(), TelemetryError> {
     if value.trim().is_empty() {
         return Err(TelemetryError::DistillationRejected(format!(
             "{field_name} must be non-empty"
+        )));
+    }
+    if value.len() > MAX_DISTILL_FIELD_BYTES {
+        return Err(TelemetryError::DistillationRejected(format!(
+            "{field_name} exceeds {MAX_DISTILL_FIELD_BYTES} bytes"
+        )));
+    }
+    if has_control_or_bidi(value) {
+        return Err(TelemetryError::DistillationRejected(format!(
+            "{field_name} contains control or bidi override characters"
         )));
     }
     let (_scrubbed, hits) = scrub_text_value(value);
@@ -69,14 +100,26 @@ pub fn validate_distillation_record(record: &DistillationRecord) -> Result<(), T
             record.outcome
         )));
     }
-    if record.verifier_evidence.is_empty() {
+    if record.verifier_evidence.is_empty() || record.verifier_evidence.len() > MAX_DISTILL_EVIDENCE
+    {
+        return Err(TelemetryError::DistillationRejected(format!(
+            "verifier_evidence count {} out of bounds (1..={MAX_DISTILL_EVIDENCE})",
+            record.verifier_evidence.len()
+        )));
+    }
+    if record.verifier_evidence.iter().any(|d| d.0 == [0u8; 32]) {
         return Err(TelemetryError::DistillationRejected(
-            "missing Bucket D verifier_evidence".to_owned(),
+            "verifier_evidence contains all-zero digest".to_owned(),
         ));
     }
-    if !record.base_commit_oid.is_canonical() {
+    if record.payload_digest.0 == [0u8; 32] {
         return Err(TelemetryError::DistillationRejected(
-            "base_commit_oid is not canonical".to_owned(),
+            "payload_digest must not be all-zero".to_owned(),
+        ));
+    }
+    if !record.base_commit_oid.is_canonical() || record.base_commit_oid.bytes == [0u8; 32] {
+        return Err(TelemetryError::DistillationRejected(
+            "base_commit_oid must be canonical and non-zero".to_owned(),
         ));
     }
     let consent_actor = record.human_consent_actor.as_deref().ok_or_else(|| {
@@ -89,10 +132,24 @@ pub fn validate_distillation_record(record: &DistillationRecord) -> Result<(), T
     check_clean_nonempty("source_model.provider", &record.source_model.provider)?;
     check_clean_nonempty("source_model.model_id", &record.source_model.model_id)?;
 
+    if record.taint_labels.len() > MAX_DISTILL_TAINT_LABELS {
+        return Err(TelemetryError::DistillationRejected(format!(
+            "taint_labels count {} exceeds {MAX_DISTILL_TAINT_LABELS}",
+            record.taint_labels.len()
+        )));
+    }
     for label in &record.taint_labels {
         check_clean_nonempty("taint_labels entry", label)?;
-        let lower = label.to_ascii_lowercase();
-        if lower.contains("holdout") || lower.contains("tainted") {
+        let alnum: String = label
+            .chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|c| c.to_ascii_lowercase())
+            .collect();
+        if alnum.contains("holdout")
+            || alnum.contains("tainted")
+            || alnum.contains("unscrubbed")
+            || alnum.contains("secret")
+        {
             return Err(TelemetryError::DistillationRejected(format!(
                 "disallowed taint label '{label}'"
             )));

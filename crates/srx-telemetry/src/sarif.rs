@@ -23,8 +23,12 @@ impl SarifSeverity {
     }
 }
 
+/// Maximum number of findings accepted in one SARIF `2.1.0` document.
+pub const MAX_SARIF_FINDINGS: usize = 4_096;
+
 /// Single diagnostic finding formatted into SARIF `2.1.0`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SarifFinding {
     pub rule_id: String,
     pub message: String,
@@ -60,6 +64,20 @@ pub fn build_sarif_log(
     tool_name: &str,
     findings: &[SarifFinding],
 ) -> Result<Value, TelemetryError> {
+    if tool_name.trim().is_empty()
+        || tool_name.len() > 128
+        || tool_name.chars().any(char::is_control)
+    {
+        return Err(TelemetryError::InvalidConfig(
+            "SARIF tool_name must be 1..=128 non-control bytes".to_owned(),
+        ));
+    }
+    if findings.len() > MAX_SARIF_FINDINGS {
+        return Err(TelemetryError::InvalidConfig(format!(
+            "SARIF finding count {} exceeds {MAX_SARIF_FINDINGS}",
+            findings.len()
+        )));
+    }
     let mut results = Vec::with_capacity(findings.len());
     for f in findings {
         let uri = validate_sarif_rel_path(&f.relative_path)?;

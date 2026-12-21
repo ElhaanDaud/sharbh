@@ -12,18 +12,24 @@ pub mod sarif;
 pub mod scrub;
 
 pub use distill::{
-    DISTILLATION_ALLOWED_LICENSES, export_clean_distillation_jsonl,
-    filter_clean_distillation_records, is_allowed_distillation_license,
-    validate_distillation_record,
+    DISTILLATION_ALLOWED_LICENSES, MAX_DISTILL_EVIDENCE, MAX_DISTILL_FIELD_BYTES,
+    MAX_DISTILL_TAINT_LABELS, export_clean_distillation_jsonl, filter_clean_distillation_records,
+    is_allowed_distillation_license, validate_distillation_record,
 };
 pub use error::TelemetryError;
-pub use otlp::{OtlpExportConfig, export_otlp_batch, map_span_to_otlp_json};
+pub use otlp::{
+    MAX_OTLP_BATCH_SPANS, MAX_OTLP_ENDPOINT_BYTES, OtlpExportConfig, export_otlp_batch,
+    map_span_to_otlp_json, validate_otlp_endpoint,
+};
 pub use ring::{
     DEFAULT_MAX_FILE_BYTES, DEFAULT_MAX_FILES, DiagTopReport, LocalTelemetryStore, MinuteRollup,
     RING_CAPACITY, RotatingSinkConfig, TelemetrySink,
 };
-pub use sarif::{SarifFinding, SarifSeverity, build_sarif_log};
-pub use scrub::{scrub_span_event, scrub_text_value, validate_active_span_buckets};
+pub use sarif::{MAX_SARIF_FINDINGS, SarifFinding, SarifSeverity, build_sarif_log};
+pub use scrub::{
+    MAX_SPAN_ATTRS, MAX_SPAN_KEY_BYTES, MAX_SPAN_OP_BYTES, MAX_SPAN_VAL_BYTES, scrub_span_event,
+    scrub_text_value, validate_active_span_buckets,
+};
 pub use srx_proto::{
     ActiveSpanBuckets, AdeSpanEvent, DistillationRecord, ScrubStatus, SourceModelMeta, SpanBucket,
 };

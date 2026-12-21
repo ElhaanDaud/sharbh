@@ -78,6 +78,54 @@ pub fn map_span_to_otlp_json(
     })
 }
 
+/// Maximum permitted byte length for an OTLP exporter endpoint URL.
+pub const MAX_OTLP_ENDPOINT_BYTES: usize = 512;
+/// Maximum spans permitted in a single OTLP export batch.
+pub const MAX_OTLP_BATCH_SPANS: usize = 4_096;
+
+/// Validates an opt-in OTLP endpoint (HTTPS remote or loopback HTTP only, no embedded credentials).
+pub fn validate_otlp_endpoint(endpoint: &str) -> Result<(), TelemetryError> {
+    if endpoint.is_empty()
+        || endpoint.len() > MAX_OTLP_ENDPOINT_BYTES
+        || !endpoint.is_ascii()
+        || endpoint.contains('@')
+        || endpoint
+            .bytes()
+            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+    {
+        return Err(TelemetryError::InvalidConfig(
+            "invalid OTLP endpoint URL".to_owned(),
+        ));
+    }
+    if let Some(rest) = endpoint.strip_prefix("https://") {
+        let host_port = rest.split('/').next().unwrap_or("");
+        if host_port.is_empty() || host_port.starts_with(':') {
+            return Err(TelemetryError::InvalidConfig(
+                "OTLP https endpoint missing host".to_owned(),
+            ));
+        }
+        return Ok(());
+    }
+    if let Some(rest) = endpoint.strip_prefix("http://") {
+        let host_port = rest.split('/').next().unwrap_or("");
+        let is_loopback = host_port == "127.0.0.1"
+            || host_port.starts_with("127.0.0.1:")
+            || host_port == "localhost"
+            || host_port.starts_with("localhost:")
+            || host_port == "[::1]"
+            || host_port.starts_with("[::1]:");
+        if is_loopback {
+            return Ok(());
+        }
+        return Err(TelemetryError::InvalidConfig(
+            "OTLP plaintext http:// endpoint allowed only on loopback".to_owned(),
+        ));
+    }
+    Err(TelemetryError::InvalidConfig(
+        "OTLP endpoint must use https:// or loopback http://".to_owned(),
+    ))
+}
+
 /// Builds a scrubbed OTLP JSON batch only when `config.enabled == true`.
 /// Always ignores ambient `OTEL_EXPORTER_OTLP_*` variables when disabled.
 pub fn export_otlp_batch(
@@ -86,6 +134,15 @@ pub fn export_otlp_batch(
 ) -> Result<Value, TelemetryError> {
     if !config.enabled {
         return Err(TelemetryError::OptInRequired);
+    }
+    if let Some(ep) = config.endpoint.as_deref() {
+        validate_otlp_endpoint(ep)?;
+    }
+    if events.len() > MAX_OTLP_BATCH_SPANS {
+        return Err(TelemetryError::InvalidConfig(format!(
+            "OTLP batch span count {} exceeds {MAX_OTLP_BATCH_SPANS}",
+            events.len()
+        )));
     }
     let spans: Vec<Value> = events
         .iter()
