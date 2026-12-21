@@ -1,0 +1,292 @@
+use srx_proto::{
+    AssuranceRank, Bucket, ChangeId, Disposition, Oid, RepoHashAlgo, Sha384Digest, Verdict,
+    VerificationStatus, VerifyLane,
+};
+use srx_verify::{
+    ADEBENCH_MAX_TOTAL_PTS, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
+    BenchSuite, FailureAttribution, MiriBoundarySample, SqliteVerifyCache, VerifyError,
+    evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark, evaluate_miri_boundary,
+};
+
+fn sample_oid(seed: u8) -> Oid {
+    Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [seed; 32],
+    }
+}
+
+fn clean_ademark() -> AdemarkSample {
+    AdemarkSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: sample_oid(1),
+        tree_sha384: Sha384Digest([2u8; 48]),
+        eval_utc: "2026-12-21T07:00:00Z".to_owned(),
+        duration_ms: 42,
+        cold_start_ms: 110,
+        srxd_idle_rss_mib: 38,
+        tui_idle_rss_mib: Some(22),
+        ui_idle_rss_mib: Some(210),
+        hello_tax_tokens: 720,
+        max_stub_tokens: 90,
+        net_tokens_per_task: 3_200,
+        typing_lag_p95_ms: 11,
+        network_cut_30s_recovered: true,
+        bare_cli_baseline_ok: true,
+        branding_uses_ademark: false,
+        recorded_ns: 1_000,
+    }
+}
+
+#[test]
+fn ademark_passes_clean_sample_and_is_deterministic() {
+    let _ = BenchSuite::Ademark;
+    let sample = clean_ademark();
+    let budget = AdemarkBudget::default();
+
+    let first = evaluate_ademark(&sample, &budget).unwrap_or_else(|e| panic!("first: {e}"));
+    let second = evaluate_ademark(&sample, &budget).unwrap_or_else(|e| panic!("second: {e}"));
+
+    assert_eq!(first.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(first.lane, VerifyLane::Lane2);
+    assert_eq!(first.envelope.status, VerificationStatus::Verified);
+    assert_eq!(first.envelope.verdict, Verdict::Pass);
+    assert_eq!(first.disposition, Disposition::ShipEligible);
+    assert_eq!(first.assurance_rank, AssuranceRank::ScopedExecutedClean);
+    assert_eq!(first.attribution, FailureAttribution::NotApplicable);
+    assert_eq!(first.envelope.envelope_id, second.envelope.envelope_id);
+    assert_eq!(
+        first.envelope.evidence_digest,
+        second.envelope.evidence_digest
+    );
+    assert_eq!(
+        first.envelope.pre_tree_sha384,
+        first.envelope.post_tree_sha384
+    );
+    assert!(first.envelope.read_only_verified);
+}
+
+#[test]
+fn ademark_blocks_hello_tax_stub_branding_rss_latency_and_net_cut() {
+    let mut sample = clean_ademark();
+    sample.branding_uses_ademark = true;
+    sample.hello_tax_tokens = 1_000;
+    sample.max_stub_tokens = 101;
+    sample.cold_start_ms = 150;
+    sample.srxd_idle_rss_mib = 50;
+    sample.tui_idle_rss_mib = Some(30);
+    sample.ui_idle_rss_mib = Some(251);
+    sample.typing_lag_p95_ms = 17;
+    sample.network_cut_30s_recovered = false;
+    sample.bare_cli_baseline_ok = false;
+    sample.net_tokens_per_task = 5_000;
+
+    let budget = AdemarkBudget {
+        max_net_tokens_per_task: Some(4_000),
+        ..AdemarkBudget::default()
+    };
+    let report = evaluate_ademark(&sample, &budget).unwrap_or_else(|e| panic!("eval: {e}"));
+
+    assert_eq!(report.envelope.status, VerificationStatus::Violated);
+    assert_eq!(report.envelope.verdict, Verdict::Fail);
+    assert_eq!(report.disposition, Disposition::Block);
+    assert_eq!(report.attribution, FailureAttribution::PolicyDenied);
+    let ids: Vec<&str> = report.findings.iter().map(|f| f.rule_id.as_str()).collect();
+    for expected in [
+        "ADEMARK-BRANDING-PROHIBITED",
+        "ADEMARK-HELLO-TAX",
+        "ADEMARK-STUB-BUDGET",
+        "ADEMARK-COLD-START",
+        "ADEMARK-RSS-SRXD",
+        "ADEMARK-RSS-TUI",
+        "ADEMARK-RSS-UI",
+        "ADEMARK-TYPING-LAG",
+        "ADEMARK-NET-CUT",
+        "ADEMARK-BASELINE",
+        "ADEMARK-NET-TOKENS",
+    ] {
+        assert!(
+            ids.contains(&expected),
+            "missing rule {expected} in {ids:?}"
+        );
+    }
+}
+
+#[test]
+fn ade_bench_validates_creds_dbt_tests_pass_rate_and_bounds() {
+    let _ = BenchSuite::AdeBench;
+    let base = AdeBenchSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: sample_oid(2),
+        tree_sha384: Sha384Digest([3u8; 48]),
+        eval_utc: "2026-12-21T07:01:00Z".to_owned(),
+        duration_ms: 88,
+        total_tickets: 20,
+        passed_tickets: 18,
+        failed_dbt_tests: 0,
+        min_pass_rate_bps: 9_000,
+        short_lived_proxy_creds_only: true,
+        dbt_manifest_sha256: [4u8; 32],
+        recorded_ns: 2_000,
+    };
+
+    let ok = evaluate_ade_bench(&base).unwrap_or_else(|e| panic!("ok: {e}"));
+    assert_eq!(ok.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(ok.lane, VerifyLane::Lane2);
+    assert_eq!(ok.disposition, Disposition::ShipEligible);
+
+    let mut bad = base.clone();
+    bad.short_lived_proxy_creds_only = false;
+    bad.failed_dbt_tests = 2;
+    bad.passed_tickets = 10;
+    let fail = evaluate_ade_bench(&bad).unwrap_or_else(|e| panic!("fail: {e}"));
+    assert_eq!(fail.disposition, Disposition::Block);
+    assert_eq!(fail.attribution, FailureAttribution::PolicyDenied);
+    assert_eq!(fail.findings.len(), 3);
+
+    let mut zero_tickets = base.clone();
+    zero_tickets.total_tickets = 0;
+    zero_tickets.passed_tickets = 0;
+    assert!(matches!(
+        evaluate_ade_bench(&zero_tickets),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let mut too_many_passed = base.clone();
+    too_many_passed.passed_tickets = 21;
+    assert!(matches!(
+        evaluate_ade_bench(&too_many_passed),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let mut bad_bps = base;
+    bad_bps.min_pass_rate_bps = 10_001;
+    assert!(matches!(
+        evaluate_ade_bench(&bad_bps),
+        Err(VerifyError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn adebench_memory_bans_llm_judge_and_enforces_55pt_bounds() {
+    let _ = BenchSuite::AdebenchMemory;
+    let base = AdebenchMemorySample {
+        change_id: ChangeId([3u8; 16]),
+        tree_oid: sample_oid(3),
+        tree_sha384: Sha384Digest([4u8; 48]),
+        eval_utc: "2026-12-21T07:02:00Z".to_owned(),
+        duration_ms: 55,
+        lane: VerifyLane::Lane1,
+        door_pts: 25,
+        updates_pts: 10,
+        time_pts: 10,
+        abstention_pts: 10,
+        min_total_pts: 50,
+        used_llm_judge: false,
+        recorded_ns: 3_000,
+    };
+
+    let ok = evaluate_adebench_memory(&base).unwrap_or_else(|e| panic!("ok: {e}"));
+    assert_eq!(ok.disposition, Disposition::ShipEligible);
+    assert_eq!(ok.metadata.get("total_pts").map(String::as_str), Some("55"));
+    assert_eq!(
+        ok.metadata.get("max_pts").map(String::as_str),
+        Some(ADEBENCH_MAX_TOTAL_PTS.to_string().as_str())
+    );
+
+    let mut judge_fail = base.clone();
+    judge_fail.used_llm_judge = true;
+    let j = evaluate_adebench_memory(&judge_fail).unwrap_or_else(|e| panic!("judge: {e}"));
+    assert_eq!(j.disposition, Disposition::Block);
+    assert_eq!(j.attribution, FailureAttribution::OracleDefect);
+
+    let mut low_score = base.clone();
+    low_score.door_pts = 10;
+    let l = evaluate_adebench_memory(&low_score).unwrap_or_else(|e| panic!("low: {e}"));
+    assert_eq!(l.disposition, Disposition::Block);
+    assert_eq!(l.findings[0].rule_id, "ADEBENCH-SCORE-BELOW-MIN");
+
+    let mut lane0 = base.clone();
+    lane0.lane = VerifyLane::Lane0;
+    assert!(matches!(
+        evaluate_adebench_memory(&lane0),
+        Err(VerifyError::InvalidInput(_))
+    ));
+
+    let mut over_door = base;
+    over_door.door_pts = 26;
+    assert!(matches!(
+        evaluate_adebench_memory(&over_door),
+        Err(VerifyError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn miri_boundary_enforces_stacked_borrows_and_allows_tree_borrows_advisory() {
+    let _ = BenchSuite::MiriBoundary;
+    let clean = MiriBoundarySample {
+        change_id: ChangeId([4u8; 16]),
+        tree_oid: sample_oid(4),
+        tree_sha384: Sha384Digest([5u8; 48]),
+        eval_utc: "2026-12-21T07:03:00Z".to_owned(),
+        duration_ms: 120,
+        crate_name: "srx-mobile".to_owned(),
+        stacked_borrows_exit_code: 0,
+        stacked_borrows_stderr: String::new(),
+        tree_borrows_advisory_warnings: vec!["Tree Borrows advisory: shared ref".to_owned()],
+        recorded_ns: 4_000,
+    };
+
+    let pass = evaluate_miri_boundary(&clean).unwrap_or_else(|e| panic!("clean: {e}"));
+    assert_eq!(pass.envelope.bucket, Bucket::Deterministic);
+    assert_eq!(pass.lane, VerifyLane::Lane1);
+    assert_eq!(pass.assurance_rank, AssuranceRank::DeterministicProof);
+    assert_eq!(pass.disposition, Disposition::ShipEligible);
+    assert_eq!(
+        pass.metadata
+            .get("tree_borrows_advisory_count")
+            .map(String::as_str),
+        Some("1")
+    );
+
+    let mut ub = clean.clone();
+    ub.stacked_borrows_exit_code = 1;
+    ub.stacked_borrows_stderr =
+        "error: Undefined Behavior: trying to retag from <1234> for SharedReadOnly permission"
+            .to_owned();
+    let fail = evaluate_miri_boundary(&ub).unwrap_or_else(|e| panic!("ub: {e}"));
+    assert_eq!(fail.envelope.status, VerificationStatus::Violated);
+    assert_eq!(fail.assurance_rank, AssuranceRank::DeterministicProof);
+    assert_eq!(fail.disposition, Disposition::Block);
+    assert_eq!(fail.findings[0].rule_id, "MIRI-STACKED-BORROWS-UB");
+
+    let mut non_leaf = clean;
+    non_leaf.crate_name = "srx-kernel".to_owned();
+    assert!(matches!(
+        evaluate_miri_boundary(&non_leaf),
+        Err(VerifyError::InvalidInput(_))
+    ));
+}
+
+#[test]
+fn sqlite_verify_cache_accepts_benchmark_and_miri_reports() {
+    let cache = SqliteVerifyCache::open_in_memory().unwrap_or_else(|e| panic!("cache: {e}"));
+    let ademark = evaluate_ademark(&clean_ademark(), &AdemarkBudget::default())
+        .unwrap_or_else(|e| panic!("ademark: {e}"));
+    let miri = evaluate_miri_boundary(&MiriBoundarySample {
+        change_id: ChangeId([5u8; 16]),
+        tree_oid: sample_oid(5),
+        tree_sha384: Sha384Digest([6u8; 48]),
+        eval_utc: "2026-12-21T07:04:00Z".to_owned(),
+        duration_ms: 90,
+        crate_name: "srx-sandbox-sys".to_owned(),
+        stacked_borrows_exit_code: 0,
+        stacked_borrows_stderr: String::new(),
+        tree_borrows_advisory_warnings: Vec::new(),
+        recorded_ns: 5_000,
+    })
+    .unwrap_or_else(|e| panic!("miri: {e}"));
+
+    assert!(cache.insert(&ademark, 10).unwrap_or(false));
+    assert!(cache.insert(&miri, 11).unwrap_or(false));
+    assert_eq!(cache.count().unwrap_or(0), 2);
+}

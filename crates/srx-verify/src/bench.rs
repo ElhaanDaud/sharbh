@@ -1,0 +1,784 @@
+//! Deterministic `Bucket D` evaluators for external benchmarks (`V-TEST-26`)
+//! and `Miri` unsafe-leaf boundary reports (`V-TEST-10`).
+
+use crate::engine::is_valid_rfc3339_utc;
+use crate::{CacheKey, FailureAttribution, VerificationFinding, VerifyError, VerifyReport};
+use serde::{Deserialize, Serialize};
+use srx_proto::{
+    AssuranceRank, Bucket, BufferRev, ByteOffset, ByteSpan, ChangeId, ContentDigest, Disposition,
+    EvidenceTier, Oid, ProtoVersion, Sha384Digest, Verdict, VerificationEnvelope,
+    VerificationStatus, VerifyLane,
+};
+use std::collections::BTreeMap;
+
+/// Maximum cold minimal hello-tax tokens (`specs/agent.md` `V-AGT-01`).
+pub const ADEMARK_MAX_HELLO_TAX_TOKENS: u32 = 1_000;
+/// Maximum startup `SKILL.md` stub size in tokens (`specs/agent.md` `V-AGT-01`).
+pub const ADEMARK_MAX_STUB_TOKENS: u32 = 100;
+/// Maximum `srxd` cold-start time in milliseconds (`specs/kernel.md`).
+pub const ADEMARK_MAX_COLD_START_MS: u64 = 150;
+/// Maximum `srxd` idle RSS in MiB (`specs/kernel.md`).
+pub const ADEMARK_MAX_SRXD_IDLE_RSS_MIB: u64 = 50;
+/// Maximum `srx-tui` idle RSS in MiB (`specs/surfaces.md` `INV-SURF-14`).
+pub const ADEMARK_MAX_TUI_IDLE_RSS_MIB: u64 = 30;
+/// Maximum `srx-ui` idle RSS in MiB (`specs/surfaces.md` `INV-SURF-14`).
+pub const ADEMARK_MAX_UI_IDLE_RSS_MIB: u64 = 250;
+/// Maximum p95 typing lag in milliseconds.
+pub const ADEMARK_MAX_TYPING_LAG_P95_MS: u64 = 16;
+
+/// Maximum `adebench` Door category score (`specs/verify.md` §3.5).
+pub const ADEBENCH_MAX_DOOR_PTS: u16 = 25;
+/// Maximum `adebench` Updates category score (`specs/verify.md` §3.5).
+pub const ADEBENCH_MAX_UPDATES_PTS: u16 = 10;
+/// Maximum `adebench` Time category score (`specs/verify.md` §3.5).
+pub const ADEBENCH_MAX_TIME_PTS: u16 = 10;
+/// Maximum `adebench` Abstention category score (`specs/verify.md` §3.5).
+pub const ADEBENCH_MAX_ABSTENTION_PTS: u16 = 10;
+/// Maximum `adebench` combined score (`specs/verify.md` §3.5).
+pub const ADEBENCH_MAX_TOTAL_PTS: u16 = 55;
+
+/// Audited FFI and OS leaf crates allowed to contain `#![deny(unsafe_code)]` (`validate.rs`).
+pub const ALLOWED_UNSAFE_LEAF_CRATES: &[&str] = &[
+    "srx-proto-sys",
+    "srx-pty-sys",
+    "srx-sandbox-sys",
+    "srx-pqc-sys",
+    "srx-mobile",
+];
+
+const MAX_ADVISORY_JOINED_BYTES: usize = 2_048;
+
+/// External benchmark or sanitizer suite covered by deterministic evaluators.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum BenchSuite {
+    Ademark,
+    AdeBench,
+    AdebenchMemory,
+    MiriBoundary,
+}
+
+/// Regression ceilings evaluated against an [`AdemarkSample`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdemarkBudget {
+    pub max_hello_tax_tokens: u32,
+    pub max_stub_tokens: u32,
+    pub max_cold_start_ms: u64,
+    pub max_srxd_idle_rss_mib: u64,
+    pub max_tui_idle_rss_mib: u64,
+    pub max_ui_idle_rss_mib: u64,
+    pub max_typing_lag_p95_ms: u64,
+    pub max_net_tokens_per_task: Option<u64>,
+}
+
+impl Default for AdemarkBudget {
+    fn default() -> Self {
+        Self {
+            max_hello_tax_tokens: ADEMARK_MAX_HELLO_TAX_TOKENS,
+            max_stub_tokens: ADEMARK_MAX_STUB_TOKENS,
+            max_cold_start_ms: ADEMARK_MAX_COLD_START_MS,
+            max_srxd_idle_rss_mib: ADEMARK_MAX_SRXD_IDLE_RSS_MIB,
+            max_tui_idle_rss_mib: ADEMARK_MAX_TUI_IDLE_RSS_MIB,
+            max_ui_idle_rss_mib: ADEMARK_MAX_UI_IDLE_RSS_MIB,
+            max_typing_lag_p95_ms: ADEMARK_MAX_TYPING_LAG_P95_MS,
+            max_net_tokens_per_task: None,
+        }
+    }
+}
+
+/// Sample emitted by an out-of-process `ADEMark` run (`specs/verify.md` §3.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdemarkSample {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub tree_sha384: Sha384Digest,
+    pub eval_utc: String,
+    pub duration_ms: u64,
+    pub cold_start_ms: u64,
+    pub srxd_idle_rss_mib: u64,
+    pub tui_idle_rss_mib: Option<u64>,
+    pub ui_idle_rss_mib: Option<u64>,
+    pub hello_tax_tokens: u32,
+    pub max_stub_tokens: u32,
+    pub net_tokens_per_task: u64,
+    pub typing_lag_p95_ms: u64,
+    pub network_cut_30s_recovered: bool,
+    pub bare_cli_baseline_ok: bool,
+    pub branding_uses_ademark: bool,
+    pub recorded_ns: i64,
+}
+
+/// Sample emitted by an out-of-process `ADE-bench` `dbt` run (`specs/verify.md` §3.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdeBenchSample {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub tree_sha384: Sha384Digest,
+    pub eval_utc: String,
+    pub duration_ms: u64,
+    pub total_tickets: u32,
+    pub passed_tickets: u32,
+    pub failed_dbt_tests: u32,
+    pub min_pass_rate_bps: u16,
+    pub short_lived_proxy_creds_only: bool,
+    pub dbt_manifest_sha256: [u8; 32],
+    pub recorded_ns: i64,
+}
+
+/// Sample emitted by an out-of-process `adebench` memory-recall run (`specs/verify.md` §3.5).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdebenchMemorySample {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub tree_sha384: Sha384Digest,
+    pub eval_utc: String,
+    pub duration_ms: u64,
+    pub lane: VerifyLane,
+    pub door_pts: u16,
+    pub updates_pts: u16,
+    pub time_pts: u16,
+    pub abstention_pts: u16,
+    pub min_total_pts: u16,
+    pub used_llm_judge: bool,
+    pub recorded_ns: i64,
+}
+
+/// Sample emitted by an out-of-process `cargo +nightly miri` run (`V-TEST-10`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MiriBoundarySample {
+    pub change_id: ChangeId,
+    pub tree_oid: Oid,
+    pub tree_sha384: Sha384Digest,
+    pub eval_utc: String,
+    pub duration_ms: u64,
+    pub crate_name: String,
+    pub stacked_borrows_exit_code: i32,
+    pub stacked_borrows_stderr: String,
+    pub tree_borrows_advisory_warnings: Vec<String>,
+    pub recorded_ns: i64,
+}
+
+fn zero_span() -> ByteSpan {
+    ByteSpan {
+        start: ByteOffset(0),
+        end: ByteOffset(0),
+        rev: BufferRev(0),
+    }
+}
+
+fn make_finding(
+    rule_id: &str,
+    assurance_rank: AssuranceRank,
+    attribution: FailureAttribution,
+    path: &str,
+    message: String,
+) -> VerificationFinding {
+    VerificationFinding {
+        rule_id: rule_id.to_owned(),
+        bucket: Bucket::Deterministic,
+        evidence_tier: EvidenceTier::BoundedProof,
+        assurance_rank,
+        attribution,
+        path: path.to_owned(),
+        span: zero_span(),
+        message,
+        replay_token: None,
+    }
+}
+
+fn validate_eval_utc(eval_utc: &str) -> Result<(), VerifyError> {
+    if !is_valid_rfc3339_utc(eval_utc) {
+        return Err(VerifyError::InvalidInput(format!(
+            "invalid RFC 3339 UTC timestamp: {eval_utc}"
+        )));
+    }
+    Ok(())
+}
+
+fn deterministic_digest(domain: &[u8], payload: &[u8]) -> [u8; 32] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(domain);
+    hasher.update(b"\0");
+    hasher.update(payload);
+    *hasher.finalize().as_bytes()
+}
+
+fn deterministic_envelope_id(verifier_id: &str, evidence_digest: [u8; 32]) -> [u8; 16] {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(b"srx.verify.envelope-id/v1\0");
+    hasher.update(verifier_id.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&evidence_digest);
+    let full = hasher.finalize();
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&full.as_bytes()[..16]);
+    out
+}
+
+struct ReportParams {
+    verifier_id: &'static str,
+    lane: VerifyLane,
+    change_id: ChangeId,
+    tree_oid: Oid,
+    tree_sha384: Sha384Digest,
+    eval_utc: String,
+    duration_ms: u64,
+    recorded_ns: i64,
+    rule_pack_sha256: [u8; 32],
+    lane_config_sha256: [u8; 32],
+    evidence_digest: [u8; 32],
+    assurance_rank: AssuranceRank,
+    findings: Vec<VerificationFinding>,
+    attribution_on_fail: FailureAttribution,
+    summary: String,
+    metadata: BTreeMap<String, String>,
+}
+
+fn build_report(params: ReportParams) -> VerifyReport {
+    let failed = !params.findings.is_empty();
+    let status = if failed {
+        VerificationStatus::Violated
+    } else {
+        VerificationStatus::Verified
+    };
+    let verdict = if failed { Verdict::Fail } else { Verdict::Pass };
+    let disposition = if failed {
+        Disposition::Block
+    } else {
+        Disposition::ShipEligible
+    };
+    let attribution = if failed {
+        params.attribution_on_fail
+    } else {
+        FailureAttribution::NotApplicable
+    };
+    let tool_version = env!("CARGO_PKG_VERSION").to_owned();
+    let envelope_id = deterministic_envelope_id(params.verifier_id, params.evidence_digest);
+
+    VerifyReport {
+        envelope: VerificationEnvelope {
+            schema_version: ProtoVersion::CURRENT,
+            envelope_id,
+            change_id: params.change_id,
+            tree_oid: params.tree_oid,
+            pre_tree_sha384: params.tree_sha384,
+            post_tree_sha384: params.tree_sha384,
+            bucket: Bucket::Deterministic,
+            tier: EvidenceTier::BoundedProof,
+            status,
+            verdict,
+            verifier_id: params.verifier_id.to_owned(),
+            tool_version: tool_version.clone(),
+            eval_utc: params.eval_utc,
+            duration_ms: params.duration_ms,
+            evidence_digest: ContentDigest(params.evidence_digest),
+            read_only_verified: true,
+            summary: params.summary,
+        },
+        lane: params.lane,
+        assurance_rank: params.assurance_rank,
+        disposition,
+        attribution,
+        cache_key: CacheKey {
+            tree_sha384: params.tree_sha384,
+            tool_id: params.verifier_id.to_owned(),
+            tool_version,
+            rule_pack_sha256: params.rule_pack_sha256,
+            lane_config_sha256: params.lane_config_sha256,
+        },
+        recorded_ns: params.recorded_ns,
+        replay_tokens: Vec::new(),
+        findings: params.findings,
+        metadata: params.metadata,
+    }
+}
+
+/// Evaluates an `ADEMark` benchmark sample into a deterministic `Bucket D` [`VerifyReport`].
+pub fn evaluate_ademark(
+    sample: &AdemarkSample,
+    budget: &AdemarkBudget,
+) -> Result<VerifyReport, VerifyError> {
+    validate_eval_utc(&sample.eval_utc)?;
+    let mut findings = Vec::new();
+    let rank = AssuranceRank::ScopedExecutedClean;
+
+    if sample.branding_uses_ademark {
+        findings.push(make_finding(
+            "ADEMARK-BRANDING-PROHIBITED",
+            rank,
+            FailureAttribution::PolicyDenied,
+            "ademark",
+            "ADEMark name cannot be used as Sharbh branding".to_owned(),
+        ));
+    }
+    if sample.hello_tax_tokens >= budget.max_hello_tax_tokens {
+        findings.push(make_finding(
+            "ADEMARK-HELLO-TAX",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "hello-tax tokens {} reached ceiling {}",
+                sample.hello_tax_tokens, budget.max_hello_tax_tokens
+            ),
+        ));
+    }
+    if sample.max_stub_tokens > budget.max_stub_tokens {
+        findings.push(make_finding(
+            "ADEMARK-STUB-BUDGET",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "max skill stub tokens {} exceeded ceiling {}",
+                sample.max_stub_tokens, budget.max_stub_tokens
+            ),
+        ));
+    }
+    if sample.cold_start_ms >= budget.max_cold_start_ms {
+        findings.push(make_finding(
+            "ADEMARK-COLD-START",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "cold start {} ms reached ceiling {} ms",
+                sample.cold_start_ms, budget.max_cold_start_ms
+            ),
+        ));
+    }
+    if sample.srxd_idle_rss_mib >= budget.max_srxd_idle_rss_mib {
+        findings.push(make_finding(
+            "ADEMARK-RSS-SRXD",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "srxd idle RSS {} MiB reached ceiling {} MiB",
+                sample.srxd_idle_rss_mib, budget.max_srxd_idle_rss_mib
+            ),
+        ));
+    }
+    if let Some(tui_rss) = sample.tui_idle_rss_mib
+        && tui_rss >= budget.max_tui_idle_rss_mib
+    {
+        findings.push(make_finding(
+            "ADEMARK-RSS-TUI",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "srx-tui idle RSS {tui_rss} MiB reached ceiling {} MiB",
+                budget.max_tui_idle_rss_mib
+            ),
+        ));
+    }
+    if let Some(ui_rss) = sample.ui_idle_rss_mib
+        && ui_rss > budget.max_ui_idle_rss_mib
+    {
+        findings.push(make_finding(
+            "ADEMARK-RSS-UI",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "srx-ui idle RSS {ui_rss} MiB exceeded ceiling {} MiB",
+                budget.max_ui_idle_rss_mib
+            ),
+        ));
+    }
+    if sample.typing_lag_p95_ms > budget.max_typing_lag_p95_ms {
+        findings.push(make_finding(
+            "ADEMARK-TYPING-LAG",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "typing lag p95 {} ms exceeded ceiling {} ms",
+                sample.typing_lag_p95_ms, budget.max_typing_lag_p95_ms
+            ),
+        ));
+    }
+    if !sample.network_cut_30s_recovered {
+        findings.push(make_finding(
+            "ADEMARK-NET-CUT",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            "30 s network-cut recovery check failed".to_owned(),
+        ));
+    }
+    if !sample.bare_cli_baseline_ok {
+        findings.push(make_finding(
+            "ADEMARK-BASELINE",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            "Bare CLI baseline comparison failed".to_owned(),
+        ));
+    }
+    if let Some(max_net) = budget.max_net_tokens_per_task
+        && sample.net_tokens_per_task > max_net
+    {
+        findings.push(make_finding(
+            "ADEMARK-NET-TOKENS",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ademark",
+            format!(
+                "net tokens per task {} exceeded ceiling {max_net}",
+                sample.net_tokens_per_task
+            ),
+        ));
+    }
+
+    let sample_bytes = serde_json::to_vec(sample)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize ademark sample: {e}")))?;
+    let budget_bytes = serde_json::to_vec(budget)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize ademark budget: {e}")))?;
+    let evidence_digest = deterministic_digest(b"srx.verify.bench.ademark/v1", &sample_bytes);
+    let lane_config_sha256 =
+        deterministic_digest(b"srx.verify.bench.ademark.cfg/v1", &budget_bytes);
+
+    let attribution_on_fail = findings
+        .first()
+        .map_or(FailureAttribution::CodeDefect, |f| f.attribution);
+    let summary = if findings.is_empty() {
+        format!(
+            "ADEMark passed: hello_tax={} cold_start_ms={} srxd_rss_mib={}",
+            sample.hello_tax_tokens, sample.cold_start_ms, sample.srxd_idle_rss_mib
+        )
+    } else {
+        format!("ADEMark failed with {} violation(s)", findings.len())
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("suite".to_owned(), "ADEMark".to_owned());
+    metadata.insert(
+        "hello_tax_tokens".to_owned(),
+        sample.hello_tax_tokens.to_string(),
+    );
+    metadata.insert("cold_start_ms".to_owned(), sample.cold_start_ms.to_string());
+    metadata.insert(
+        "srxd_idle_rss_mib".to_owned(),
+        sample.srxd_idle_rss_mib.to_string(),
+    );
+    metadata.insert(
+        "net_tokens_per_task".to_owned(),
+        sample.net_tokens_per_task.to_string(),
+    );
+
+    Ok(build_report(ReportParams {
+        verifier_id: "srx-verify-bench-ademark",
+        lane: VerifyLane::Lane2,
+        change_id: sample.change_id,
+        tree_oid: sample.tree_oid,
+        tree_sha384: sample.tree_sha384,
+        eval_utc: sample.eval_utc.clone(),
+        duration_ms: sample.duration_ms,
+        recorded_ns: sample.recorded_ns,
+        rule_pack_sha256: deterministic_digest(b"srx.verify.rule.ademark/v1", b"v1"),
+        lane_config_sha256,
+        evidence_digest,
+        assurance_rank: rank,
+        findings,
+        attribution_on_fail,
+        summary,
+        metadata,
+    }))
+}
+
+/// Evaluates an `ADE-bench` `dbt` sample into a deterministic `Bucket D` [`VerifyReport`].
+pub fn evaluate_ade_bench(sample: &AdeBenchSample) -> Result<VerifyReport, VerifyError> {
+    validate_eval_utc(&sample.eval_utc)?;
+    if sample.total_tickets == 0 {
+        return Err(VerifyError::InvalidInput(
+            "ADE-bench total_tickets must be greater than zero".to_owned(),
+        ));
+    }
+    if sample.passed_tickets > sample.total_tickets {
+        return Err(VerifyError::InvalidInput(
+            "ADE-bench passed_tickets cannot exceed total_tickets".to_owned(),
+        ));
+    }
+    if sample.min_pass_rate_bps > 10_000 {
+        return Err(VerifyError::InvalidInput(
+            "ADE-bench min_pass_rate_bps cannot exceed 10000".to_owned(),
+        ));
+    }
+
+    let mut findings = Vec::new();
+    let rank = AssuranceRank::ScopedExecutedClean;
+    let pass_rate_bps =
+        (u64::from(sample.passed_tickets) * 10_000) / u64::from(sample.total_tickets);
+
+    if !sample.short_lived_proxy_creds_only {
+        findings.push(make_finding(
+            "ADE-BENCH-STATIC-CREDS",
+            rank,
+            FailureAttribution::PolicyDenied,
+            "ade-bench",
+            "ADE-bench requires short-lived proxy credentials only".to_owned(),
+        ));
+    }
+    if sample.failed_dbt_tests > 0 {
+        findings.push(make_finding(
+            "ADE-BENCH-DBT-FAIL",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ade-bench",
+            format!("{} dbt test(s) failed", sample.failed_dbt_tests),
+        ));
+    }
+    if pass_rate_bps < u64::from(sample.min_pass_rate_bps) {
+        findings.push(make_finding(
+            "ADE-BENCH-PASS-RATE",
+            rank,
+            FailureAttribution::CodeDefect,
+            "ade-bench",
+            format!(
+                "pass rate {pass_rate_bps} bps below required {} bps",
+                sample.min_pass_rate_bps
+            ),
+        ));
+    }
+
+    let sample_bytes = serde_json::to_vec(sample)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize ade-bench sample: {e}")))?;
+    let evidence_digest = deterministic_digest(b"srx.verify.bench.ade-bench/v1", &sample_bytes);
+    let attribution_on_fail = findings
+        .first()
+        .map_or(FailureAttribution::CodeDefect, |f| f.attribution);
+    let summary = if findings.is_empty() {
+        format!(
+            "ADE-bench passed: {}/{} tickets ({pass_rate_bps} bps)",
+            sample.passed_tickets, sample.total_tickets
+        )
+    } else {
+        format!("ADE-bench failed with {} violation(s)", findings.len())
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("suite".to_owned(), "ADE-bench".to_owned());
+    metadata.insert(
+        "passed_tickets".to_owned(),
+        sample.passed_tickets.to_string(),
+    );
+    metadata.insert("total_tickets".to_owned(), sample.total_tickets.to_string());
+    metadata.insert("pass_rate_bps".to_owned(), pass_rate_bps.to_string());
+
+    Ok(build_report(ReportParams {
+        verifier_id: "srx-verify-bench-ade-bench",
+        lane: VerifyLane::Lane2,
+        change_id: sample.change_id,
+        tree_oid: sample.tree_oid,
+        tree_sha384: sample.tree_sha384,
+        eval_utc: sample.eval_utc.clone(),
+        duration_ms: sample.duration_ms,
+        recorded_ns: sample.recorded_ns,
+        rule_pack_sha256: sample.dbt_manifest_sha256,
+        lane_config_sha256: deterministic_digest(
+            b"srx.verify.bench.ade-bench.cfg/v1",
+            &sample.min_pass_rate_bps.to_be_bytes(),
+        ),
+        evidence_digest,
+        assurance_rank: rank,
+        findings,
+        attribution_on_fail,
+        summary,
+        metadata,
+    }))
+}
+
+/// Evaluates an `adebench` memory-recall sample into a deterministic `Bucket D` [`VerifyReport`].
+pub fn evaluate_adebench_memory(
+    sample: &AdebenchMemorySample,
+) -> Result<VerifyReport, VerifyError> {
+    validate_eval_utc(&sample.eval_utc)?;
+    if sample.lane == VerifyLane::Lane0 {
+        return Err(VerifyError::InvalidInput(
+            "adebench memory evaluation requires Lane1 or Lane2".to_owned(),
+        ));
+    }
+    if sample.door_pts > ADEBENCH_MAX_DOOR_PTS
+        || sample.updates_pts > ADEBENCH_MAX_UPDATES_PTS
+        || sample.time_pts > ADEBENCH_MAX_TIME_PTS
+        || sample.abstention_pts > ADEBENCH_MAX_ABSTENTION_PTS
+        || sample.min_total_pts > ADEBENCH_MAX_TOTAL_PTS
+    {
+        return Err(VerifyError::InvalidInput(
+            "adebench score exceeds category bounds (25/10/10/10 = 55)".to_owned(),
+        ));
+    }
+
+    let total_pts = sample.door_pts + sample.updates_pts + sample.time_pts + sample.abstention_pts;
+    let mut findings = Vec::new();
+    let rank = AssuranceRank::ScopedExecutedClean;
+
+    if sample.used_llm_judge {
+        findings.push(make_finding(
+            "ADEBENCH-LLM-JUDGE-BANNED",
+            rank,
+            FailureAttribution::OracleDefect,
+            "adebench",
+            "adebench scoring prohibits LLM judges (Bucket D token match only)".to_owned(),
+        ));
+    }
+    if total_pts < sample.min_total_pts {
+        findings.push(make_finding(
+            "ADEBENCH-SCORE-BELOW-MIN",
+            rank,
+            FailureAttribution::CodeDefect,
+            "adebench",
+            format!(
+                "adebench total {total_pts}/{ADEBENCH_MAX_TOTAL_PTS} below minimum {}",
+                sample.min_total_pts
+            ),
+        ));
+    }
+
+    let sample_bytes = serde_json::to_vec(sample)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize adebench sample: {e}")))?;
+    let evidence_digest = deterministic_digest(b"srx.verify.bench.adebench/v1", &sample_bytes);
+    let attribution_on_fail = findings
+        .first()
+        .map_or(FailureAttribution::CodeDefect, |f| f.attribution);
+    let summary = if findings.is_empty() {
+        format!("adebench passed: {total_pts}/{ADEBENCH_MAX_TOTAL_PTS} pts")
+    } else {
+        format!("adebench failed with {} violation(s)", findings.len())
+    };
+    let mut metadata = BTreeMap::new();
+    metadata.insert("suite".to_owned(), "adebench".to_owned());
+    metadata.insert("door_pts".to_owned(), sample.door_pts.to_string());
+    metadata.insert("updates_pts".to_owned(), sample.updates_pts.to_string());
+    metadata.insert("time_pts".to_owned(), sample.time_pts.to_string());
+    metadata.insert(
+        "abstention_pts".to_owned(),
+        sample.abstention_pts.to_string(),
+    );
+    metadata.insert("total_pts".to_owned(), total_pts.to_string());
+    metadata.insert("max_pts".to_owned(), ADEBENCH_MAX_TOTAL_PTS.to_string());
+
+    Ok(build_report(ReportParams {
+        verifier_id: "srx-verify-bench-adebench",
+        lane: sample.lane,
+        change_id: sample.change_id,
+        tree_oid: sample.tree_oid,
+        tree_sha384: sample.tree_sha384,
+        eval_utc: sample.eval_utc.clone(),
+        duration_ms: sample.duration_ms,
+        recorded_ns: sample.recorded_ns,
+        rule_pack_sha256: deterministic_digest(b"srx.verify.rule.adebench/v1", b"55pt"),
+        lane_config_sha256: deterministic_digest(
+            b"srx.verify.bench.adebench.cfg/v1",
+            &sample.min_total_pts.to_be_bytes(),
+        ),
+        evidence_digest,
+        assurance_rank: rank,
+        findings,
+        attribution_on_fail,
+        summary,
+        metadata,
+    }))
+}
+
+/// Evaluates an out-of-process `Miri` run over an allowed `unsafe` leaf crate (`V-TEST-10`).
+///
+/// Stacked Borrows errors fail closed; Tree Borrows warnings are recorded as non-blocking advisory output.
+pub fn evaluate_miri_boundary(sample: &MiriBoundarySample) -> Result<VerifyReport, VerifyError> {
+    validate_eval_utc(&sample.eval_utc)?;
+    if !ALLOWED_UNSAFE_LEAF_CRATES.contains(&sample.crate_name.as_str()) {
+        return Err(VerifyError::InvalidInput(format!(
+            "crate '{}' is not in ALLOWED_UNSAFE_LEAF_CRATES",
+            sample.crate_name
+        )));
+    }
+
+    let ub_detected = sample.stacked_borrows_exit_code != 0
+        || sample
+            .stacked_borrows_stderr
+            .contains("Undefined Behavior:")
+        || sample.stacked_borrows_stderr.contains("Stacked Borrows");
+
+    let mut findings = Vec::new();
+    let rank = AssuranceRank::DeterministicProof;
+    if ub_detected {
+        let detail = sample
+            .stacked_borrows_stderr
+            .lines()
+            .find(|line| !line.trim().is_empty())
+            .unwrap_or("non-zero Stacked Borrows exit code")
+            .trim();
+        findings.push(make_finding(
+            "MIRI-STACKED-BORROWS-UB",
+            rank,
+            FailureAttribution::CodeDefect,
+            &sample.crate_name,
+            format!(
+                "Stacked Borrows failed on {} (exit {}): {detail}",
+                sample.crate_name, sample.stacked_borrows_exit_code
+            ),
+        ));
+    }
+
+    let sample_bytes = serde_json::to_vec(sample)
+        .map_err(|e| VerifyError::InvalidInput(format!("serialize miri sample: {e}")))?;
+    let evidence_digest = deterministic_digest(b"srx.verify.miri/v1", &sample_bytes);
+    let summary = if ub_detected {
+        format!("Miri Stacked Borrows violation in {}", sample.crate_name)
+    } else {
+        format!(
+            "Miri Stacked Borrows clean for {} ({} advisory Tree Borrows warning(s))",
+            sample.crate_name,
+            sample.tree_borrows_advisory_warnings.len()
+        )
+    };
+
+    let mut metadata = BTreeMap::new();
+    metadata.insert("crate_name".to_owned(), sample.crate_name.clone());
+    metadata.insert(
+        "stacked_borrows_exit_code".to_owned(),
+        sample.stacked_borrows_exit_code.to_string(),
+    );
+    metadata.insert(
+        "tree_borrows_advisory_count".to_owned(),
+        sample.tree_borrows_advisory_warnings.len().to_string(),
+    );
+    if !sample.tree_borrows_advisory_warnings.is_empty() {
+        let mut joined = sample.tree_borrows_advisory_warnings.join(" | ");
+        if joined.len() > MAX_ADVISORY_JOINED_BYTES {
+            let mut cut = MAX_ADVISORY_JOINED_BYTES;
+            while cut > 0 && !joined.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            joined.truncate(cut);
+        }
+        metadata.insert("tree_borrows_advisory_warnings".to_owned(), joined);
+    }
+
+    Ok(build_report(ReportParams {
+        verifier_id: "srx-verify-miri",
+        lane: VerifyLane::Lane1,
+        change_id: sample.change_id,
+        tree_oid: sample.tree_oid,
+        tree_sha384: sample.tree_sha384,
+        eval_utc: sample.eval_utc.clone(),
+        duration_ms: sample.duration_ms,
+        recorded_ns: sample.recorded_ns,
+        rule_pack_sha256: deterministic_digest(b"srx.verify.rule.miri/v1", b"stacked-borrows"),
+        lane_config_sha256: deterministic_digest(
+            b"srx.verify.miri.cfg/v1",
+            sample.crate_name.as_bytes(),
+        ),
+        evidence_digest,
+        assurance_rank: rank,
+        findings,
+        attribution_on_fail: FailureAttribution::CodeDefect,
+        summary,
+        metadata,
+    }))
+}

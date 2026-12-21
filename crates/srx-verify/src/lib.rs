@@ -4,6 +4,7 @@
 //! Pure-Rust risk-tiered verification lanes and soundness controls (`srx-verify`).
 
 pub mod advisory;
+pub mod bench;
 pub mod dsse;
 pub mod engine;
 pub mod gates;
@@ -19,6 +20,15 @@ pub use advisory::{
     AdvisoryCache, AdvisoryCacheKey, AdvisoryRecord, AdvisoryScanOutcome, AdvisoryStore,
     CallGraphEvidence, MAX_ADVISORY_CACHE_ENTRIES, ReachabilityGap, ReachabilityState,
     ReachabilityVerdict, evaluate_sca_reachability,
+};
+pub use bench::{
+    ADEBENCH_MAX_ABSTENTION_PTS, ADEBENCH_MAX_DOOR_PTS, ADEBENCH_MAX_TIME_PTS,
+    ADEBENCH_MAX_TOTAL_PTS, ADEBENCH_MAX_UPDATES_PTS, ADEMARK_MAX_COLD_START_MS,
+    ADEMARK_MAX_HELLO_TAX_TOKENS, ADEMARK_MAX_SRXD_IDLE_RSS_MIB, ADEMARK_MAX_STUB_TOKENS,
+    ADEMARK_MAX_TUI_IDLE_RSS_MIB, ADEMARK_MAX_TYPING_LAG_P95_MS, ADEMARK_MAX_UI_IDLE_RSS_MIB,
+    ALLOWED_UNSAFE_LEAF_CRATES, AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample,
+    BenchSuite, MiriBoundarySample, evaluate_ade_bench, evaluate_adebench_memory, evaluate_ademark,
+    evaluate_miri_boundary,
 };
 pub use dsse::{
     DsseEnvelope, DsseSignature, IN_TOTO_DSSE_PAYLOAD_TYPE, IN_TOTO_STATEMENT_V1, InTotoStatement,

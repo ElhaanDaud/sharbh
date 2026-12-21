@@ -13,18 +13,20 @@ use srx_proto::{
 };
 use srx_sys::ConfinedDir;
 use srx_verify::{
-    AdvisoryCache, AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
+    AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
+    AdvisoryStore, AiBlameSpan, AssertionBalanceGate, CacheKey, CallGraphEvidence,
     DiffScopeCeiling, FailureAttribution, FileAssertionDelta, HunkSnapshot, MigrationCheck,
-    MutationReport, NonCargoComponent, NonceReplayStore, RawTurnInput, ReachabilityGap,
-    ReachabilityState, SqliteVerifyCache, SteLintBackend, SupplyChainError, SuppressionActor,
-    SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyReport,
-    audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
-    compute_file_assertion_delta, decode_base64_strict, encode_base64, evaluate_assertion_balance,
-    evaluate_diff_scope, evaluate_migration_sql, evaluate_mutation_report, evaluate_new_code_gate,
-    evaluate_sca_reachability, evaluate_suppression_event, export_offline_proof_bundle,
-    generate_cyclonedx_16_sbom_json, ingest_incident_alert, ingest_sarif_bytes,
-    normalized_code_token_hash, parse_deferred_register, record_replay_tape, replay_tape_offline,
-    scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    MiriBoundarySample, MutationReport, NonCargoComponent, NonceReplayStore, RawTurnInput,
+    ReachabilityGap, ReachabilityState, SqliteVerifyCache, SteLintBackend, SupplyChainError,
+    SuppressionActor, SuppressionEvent, TrustRoot, TrustRootSigner, VerifierBackend, VerifyError,
+    VerifyReport, audit_spdx_expression, audit_symbol_table, check_deferred_ratchet,
+    compute_file_assertion_delta, decode_base64_strict, encode_base64, evaluate_ade_bench,
+    evaluate_adebench_memory, evaluate_ademark, evaluate_assertion_balance, evaluate_diff_scope,
+    evaluate_migration_sql, evaluate_miri_boundary, evaluate_mutation_report,
+    evaluate_new_code_gate, evaluate_sca_reachability, evaluate_suppression_event,
+    export_offline_proof_bundle, generate_cyclonedx_16_sbom_json, ingest_incident_alert,
+    ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register, record_replay_tape,
+    replay_tape_offline, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
     verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
@@ -338,6 +340,138 @@ fn run_lanes_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn run_benchmarks_self_test() -> Result<(), String> {
+    let oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [8u8; 32],
+    };
+    let good_ademark = AdemarkSample {
+        change_id: ChangeId([1u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 12,
+        cold_start_ms: 90,
+        srxd_idle_rss_mib: 32,
+        tui_idle_rss_mib: Some(18),
+        ui_idle_rss_mib: Some(180),
+        hello_tax_tokens: 640,
+        max_stub_tokens: 80,
+        net_tokens_per_task: 2_500,
+        typing_lag_p95_ms: 8,
+        network_cut_30s_recovered: true,
+        bare_cli_baseline_ok: true,
+        branding_uses_ademark: false,
+        recorded_ns: 1,
+    };
+    let budget = AdemarkBudget::default();
+    let ademark_ok =
+        evaluate_ademark(&good_ademark, &budget).map_err(|e| format!("ademark ok: {e}"))?;
+    if ademark_ok.disposition != Disposition::ShipEligible {
+        return Err("ademark clean sample did not pass".to_owned());
+    }
+    let mut bad_ademark = good_ademark;
+    bad_ademark.hello_tax_tokens = 1_000;
+    let ademark_fail =
+        evaluate_ademark(&bad_ademark, &budget).map_err(|e| format!("ademark fail: {e}"))?;
+    if ademark_fail.disposition != Disposition::Block {
+        return Err("ademark hello-tax breach did not block".to_owned());
+    }
+
+    let good_ade_bench = AdeBenchSample {
+        change_id: ChangeId([2u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 25,
+        total_tickets: 10,
+        passed_tickets: 10,
+        failed_dbt_tests: 0,
+        min_pass_rate_bps: 9_000,
+        short_lived_proxy_creds_only: true,
+        dbt_manifest_sha256: [3u8; 32],
+        recorded_ns: 2,
+    };
+    let ab_ok = evaluate_ade_bench(&good_ade_bench).map_err(|e| format!("ade-bench ok: {e}"))?;
+    if ab_ok.disposition != Disposition::ShipEligible {
+        return Err("ade-bench clean sample did not pass".to_owned());
+    }
+    let mut bad_ade_bench = good_ade_bench;
+    bad_ade_bench.short_lived_proxy_creds_only = false;
+    let ab_fail = evaluate_ade_bench(&bad_ade_bench).map_err(|e| format!("ade-bench fail: {e}"))?;
+    if ab_fail.disposition != Disposition::Block {
+        return Err("ade-bench static-creds sample did not block".to_owned());
+    }
+
+    let good_mem = AdebenchMemorySample {
+        change_id: ChangeId([3u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 15,
+        lane: VerifyLane::Lane1,
+        door_pts: 24,
+        updates_pts: 9,
+        time_pts: 9,
+        abstention_pts: 10,
+        min_total_pts: 50,
+        used_llm_judge: false,
+        recorded_ns: 3,
+    };
+    let mem_ok = evaluate_adebench_memory(&good_mem).map_err(|e| format!("adebench ok: {e}"))?;
+    if mem_ok.disposition != Disposition::ShipEligible {
+        return Err("adebench clean sample did not pass".to_owned());
+    }
+    let mut bad_mem = good_mem;
+    bad_mem.used_llm_judge = true;
+    let mem_fail = evaluate_adebench_memory(&bad_mem).map_err(|e| format!("adebench fail: {e}"))?;
+    if mem_fail.disposition != Disposition::Block {
+        return Err("adebench llm-judge sample did not block".to_owned());
+    }
+    Ok(())
+}
+
+fn run_miri_self_test() -> Result<(), String> {
+    let oid = Oid {
+        algo: RepoHashAlgo::Sha256,
+        bytes: [9u8; 32],
+    };
+    let clean = MiriBoundarySample {
+        change_id: ChangeId([4u8; 16]),
+        tree_oid: oid,
+        tree_sha384: Sha384Digest([0u8; 48]),
+        eval_utc: "2026-12-21T00:00:00Z".to_owned(),
+        duration_ms: 30,
+        crate_name: "srx-mobile".to_owned(),
+        stacked_borrows_exit_code: 0,
+        stacked_borrows_stderr: String::new(),
+        tree_borrows_advisory_warnings: vec!["advisory: retag".to_owned()],
+        recorded_ns: 4,
+    };
+    let clean_report = evaluate_miri_boundary(&clean).map_err(|e| format!("miri clean: {e}"))?;
+    if clean_report.disposition != Disposition::ShipEligible {
+        return Err("miri clean sample did not pass".to_owned());
+    }
+    let mut ub = clean;
+    ub.stacked_borrows_exit_code = 1;
+    ub.stacked_borrows_stderr = "error: Undefined Behavior: Stacked Borrows".to_owned();
+    let ub_report = evaluate_miri_boundary(&ub).map_err(|e| format!("miri ub: {e}"))?;
+    if ub_report.disposition != Disposition::Block
+        || ub_report.envelope.status != VerificationStatus::Violated
+    {
+        return Err("miri Stacked Borrows UB did not block".to_owned());
+    }
+    let mut non_leaf = ub;
+    non_leaf.crate_name = "srx-kernel".to_owned();
+    if !matches!(
+        evaluate_miri_boundary(&non_leaf),
+        Err(VerifyError::InvalidInput(_))
+    ) {
+        return Err("miri non-leaf crate was not rejected".to_owned());
+    }
+    Ok(())
+}
+
 fn run_self_test() -> Result<String, String> {
     let backend = SteLintBackend::new(SteGlossary::default());
     let liveness = backend.run_liveness().map_err(|e| e.to_string())?;
@@ -378,8 +512,10 @@ fn run_self_test() -> Result<String, String> {
     run_appsec_self_test()?;
     run_sbom_self_test()?;
     run_lanes_self_test()?;
+    run_benchmarks_self_test()?;
+    run_miri_self_test()?;
     Ok(
-        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass"
+        "srx-verify self-test OK: liveness=pass diff_scope=pass assertion_balance=pass dsse_intoto=pass appsec=pass sbom_symbols=pass lanes=pass benchmarks=pass miri=pass"
             .to_owned(),
     )
 }
