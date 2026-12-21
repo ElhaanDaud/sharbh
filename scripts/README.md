@@ -44,9 +44,9 @@ flowchart LR
 | :--- | :--- | :--- | :--- |
 | `cargo xtask release dist` | Dual-mode release orchestrator | All buildable archives, native installers, manifests, `SHA256SUMS`; optional `--publish` | `cargo`, optional `zig`/`cargo-zigbuild`, `cargo-xwin`, `zstd`, `gzip`, `wix`, `gh` |
 | `cargo xtask release doctor` | Local toolchain audit | Ready or missing status for all 6 triples, packagers, and `gh` | `cargo`, `srx-xtask` (zero external crates) |
-| `cargo xtask release readiness` | Working-code release gate | Fails closed for stable `MINOR` or `MAJOR` with open tasks or test failures | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask release readiness` | Usable-ADE and working-code gate | Checks usable-ADE crates and tasks for `0.1.0-alpha.N+`; checks backlog and smoke tests for stable `0.1.0+` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release publish` | Zero-CI-minute release upload | Manifest bundle, notes, and GitHub Release via free `gh` CLI | `gh`, `tar`, `srx-xtask` (zero external crates) |
-| `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `release-manifest.yaml`, `SHA256SUMS` | `cargo`, `srx-xtask` (zero external crates) |
+| `cargo xtask release assemble` | Manifest and checksum assembly | Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix, `SHA256SUMS`; `--bundle` stages archive and top-level copies | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release notes` | Release notes extraction | Markdown release notes from `CHANGELOG.md` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask version` | Version source and parity | Shows, verifies, or syncs `VERSION` across manifests, lockfiles, docs, and backlog | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask release prepare` | Guarded SemVer release helper | Updated `VERSION`, `Cargo.toml`, `CHANGELOG.md`, lockfiles, dry-run report | `cargo`, `git`, `srx-xtask` (zero external crates) |
@@ -118,10 +118,10 @@ Preview the full release plan without file writes:
 cargo xtask release dist --dry-run
 ```
 
-Assemble manifests and checksums from downloaded CI artifacts:
+Assemble manifests, top-level copies, bundle tarball, and checksums from downloaded CI artifacts:
 
 ```bash
-cargo xtask release assemble --out dist/v<VERSION>
+cargo xtask release assemble --out dist/v<VERSION> --bundle
 ```
 
 Upload an assembled directory to GitHub Releases with free `gh`:
@@ -177,7 +177,7 @@ git push origin v<VERSION>
 * **Pure-Rust tooling:** Keep all automation and packaging inside zero-dependency `crates/srx-xtask`. Keep `.githooks/*` as 4-line POSIX trampolines.
 * **Three isolated Cargo passes:** Build `srxd`, `srx-sandbox --bins --features proxy,jail`, and pass-3 binaries separately to block feature unification.
 * **Pure-Rust `.deb`, `.rpm`, and Arch packages:** `package/deb.rs` writes `.deb` and `.pkg.tar.zst` archives. `package/rpm.rs` writes `.rpm` packages with gzip CPIO payloads when `rpmbuild` is absent.
-* **Working-code release gate:** `release prepare` and `release publish` block stable `MINOR` and `MAJOR` releases until milestone tasks close and smoke tests pass.
+* **Usable-ADE and working-code gates:** `release readiness` checks usable-ADE crates and tasks for `0.1.0-alpha.N+`. `release prepare` and `release publish` also block stable `0.1.0+` until milestone tasks close and smoke tests pass.
 * **macOS universal bundles:** `merge_universal` emits lean 9-binary CLI archives and builds `Sharbh.app` (14 universal binaries) when desktop crates exist.
 * **macOS signing:** Use inside-out `codesign` with `--timestamp`. Never pass `--deep`.
 * **Linux checks:** Verify `GLIBC <= 2.35` and confirm `ldd` lists zero `libwebkit*`, `libgtk*`, or `libssl*`.

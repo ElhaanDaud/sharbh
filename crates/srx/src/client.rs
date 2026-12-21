@@ -25,6 +25,7 @@ impl fmt::Display for RpcClientError {
     }
 }
 
+#[cfg(unix)]
 fn parse_proto_error(err: ProtoError) -> RpcClientError {
     if let ProtoError::Io(ref raw) = err
         && let Ok(payload) = serde_json::from_str::<ErrorPayload>(raw)

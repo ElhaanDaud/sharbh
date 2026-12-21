@@ -1107,6 +1107,52 @@ fn working_code_gate_blocks_minor_major_and_allows_prerelease() {
     seed_valid_repo(&dir);
     let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
     let _ = fs::create_dir_all(dir.join("plan/tasks"));
+
+    // Pre-ADE 0.0.1 passes readiness; 0.1.0-alpha.1 fails closed without usable-ADE crates/tasks.
+    let pre_ade_args: Vec<String> = ["readiness", "--version", "0.0.1", "--skip-tests"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    srx_xtask::release::run(&dir, &pre_ade_args)
+        .unwrap_or_else(|e| panic!("expected pre-ADE 0.0.1 readiness to pass: {e}"));
+
+    let alpha_args: Vec<String> = ["readiness", "--version", "0.1.0-alpha.1", "--skip-tests"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(
+        srx_xtask::release::run(&dir, &alpha_args).is_err(),
+        "expected 0.1.0-alpha.1 readiness to fail closed when usable-ADE crates/tasks are missing"
+    );
+
+    // Seed usable-ADE core crates and completed required tasks.
+    let members_list: Vec<String> = USABLE_ADE_CORE_CRATES
+        .iter()
+        .map(|c| format!("    \"{c}\","))
+        .collect();
+    let root_toml = format!(
+        "[workspace]\nmembers = [\n{}\n]\n\n[workspace.package]\nversion = \"0.0.1\"\n",
+        members_list.join("\n")
+    );
+    let _ = fs::write(dir.join("Cargo.toml"), root_toml);
+    for c in USABLE_ADE_CORE_CRATES {
+        let name = c.trim_start_matches("crates/");
+        let _ = fs::create_dir_all(dir.join(c));
+        let _ = fs::write(
+            dir.join(c).join("Cargo.toml"),
+            format!("[package]\nname = \"{name}\"\nversion.workspace = true\n"),
+        );
+    }
+    for key in USABLE_ADE_CORE_TASKS
+        .iter()
+        .chain(USABLE_ADE_GA_EXTRA_TASKS.iter())
+    {
+        let content = format!(
+            "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01940000-0000-7000-8000-000000000001\"\nkey = \"{key}\"\nkind = \"task\"\ntitle = \"Task {key}\"\nstatus = \"done\"\npriority = \"p0\"\ndepends_on = []\nlabels = []\n```\n\n# {key}\n"
+        );
+        let _ = fs::write(dir.join("plan/tasks").join(format!("{key}.md")), content);
+    }
+
     let task_path = dir.join("plan/tasks/t-demo-gate.md");
     let make_task = |status: &str| {
         format!(
@@ -1164,6 +1210,14 @@ fn pure_rust_rpm_builder_produces_valid_lead_headers_and_cpio() {
     let _ = fs::create_dir_all(&doc_dir);
     let _ = fs::write(bin_dir.join("srx"), b"fake-srx-binary");
     let _ = fs::write(doc_dir.join("LICENSE"), b"MIT License\n");
+    // Deterministic 512 KB pseudo-random payload so compressed output exceeds 64 KB pipe buffer.
+    let mut state: u32 = 0x1234_5678;
+    let mut large = vec![0u8; 512 * 1024];
+    for byte in &mut large {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *byte = (state >> 24) as u8;
+    }
+    let _ = fs::write(bin_dir.join("srx-large"), &large);
 
     let out_x64 = dir.join("sharbh-v0.1.0-alpha.2-x86_64.rpm");
     srx_xtask::package::rpm::build_rpm_pure_rust(&stage, &out_x64, "0.1.0-alpha.2", "x86_64")
@@ -1216,17 +1270,27 @@ fn pure_rust_rpm_builder_produces_valid_lead_headers_and_cpio() {
     let Some(mut stdin) = child.stdin.take() else {
         panic!("missing gzip stdin");
     };
-    stdin
-        .write_all(&bytes[payload_off..])
-        .unwrap_or_else(|e| panic!("write gzip stdin: {e}"));
-    drop(stdin);
-    let output = child
-        .wait_with_output()
-        .unwrap_or_else(|e| panic!("wait gzip -dc: {e}"));
+    let payload_slice = &bytes[payload_off..];
+    let (write_res, output_res) = std::thread::scope(|s| {
+        let writer = s.spawn(move || {
+            let res = stdin.write_all(payload_slice);
+            drop(stdin);
+            res
+        });
+        let output_res = child.wait_with_output();
+        let write_res = match writer.join() {
+            Ok(res) => res,
+            Err(_) => panic!("gzip -dc writer thread panicked"),
+        };
+        (write_res, output_res)
+    });
+    let output = output_res.unwrap_or_else(|e| panic!("wait gzip -dc: {e}"));
     assert!(output.status.success(), "gzip -dc failed");
+    write_res.unwrap_or_else(|e| panic!("write gzip stdin: {e}"));
     assert!(output.stdout.starts_with(b"070701"));
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(text.contains("./usr/bin/srx"));
+    assert!(text.contains("./usr/bin/srx-large"));
     assert!(text.contains("./usr/share/doc/sharbh/LICENSE"));
     assert!(text.contains("TRAILER!!!"));
 
@@ -1363,6 +1427,48 @@ fn milestone_backlog_gate_scopes_prerelease_and_native_packaging() {
     };
     assert!(ga_err.contains("t-mobile"));
     assert!(ga_err.contains("t-verify"));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn release_assemble_bundle_stages_tarball_and_top_level_manifests() {
+    let dir = temp_dir("release-assemble-bundle");
+    seed_valid_repo(&dir);
+    let _ = fs::write(dir.join("VERSION"), "0.0.1\n");
+
+    let out_dir = dir.join("dist/v0.0.1");
+    if let Err(e) = fs::create_dir_all(&out_dir) {
+        panic!("mkdir out_dir: {e}");
+    }
+    let _ = fs::write(
+        out_dir.join("sharbh-cli-v0.0.1-aarch64-apple-darwin.tar.gz"),
+        b"archive-arm64",
+    );
+
+    let out_str = out_dir.to_string_lossy().into_owned();
+    let args: Vec<String> = ["assemble", "--out", out_str.as_str(), "--bundle"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    srx_xtask::release::run(&dir, &args)
+        .unwrap_or_else(|e| panic!("release assemble --bundle failed: {e}"));
+
+    for rel in [
+        "sharbh-manifests-v0.0.1.tar.gz",
+        "PKGBUILD",
+        ".SRCINFO",
+        "sharbh.nuspec",
+        "sharbh.nix",
+        "flake.nix",
+        "release-v0.0.1.json",
+        "SHA256SUMS",
+    ] {
+        assert!(out_dir.join(rel).is_file(), "missing expected {rel}");
+    }
+    let sums = fs::read_to_string(out_dir.join("SHA256SUMS")).unwrap_or_default();
+    assert!(sums.contains("sharbh-manifests-v0.0.1.tar.gz"));
+    assert!(sums.contains("PKGBUILD"));
+    assert!(sums.contains("release-v0.0.1.json"));
 
     let _ = fs::remove_dir_all(&dir);
 }

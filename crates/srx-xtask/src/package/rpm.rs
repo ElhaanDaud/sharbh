@@ -262,13 +262,20 @@ fn gzip_compress(data: &[u8]) -> Result<Vec<u8>, String> {
     let Some(mut stdin) = child.stdin.take() else {
         return Err("Failed to open gzip stdin.".to_owned());
     };
-    stdin
-        .write_all(data)
-        .map_err(|e| format!("Failed to write gzip stdin: {e}"))?;
-    drop(stdin);
-    let output = child
-        .wait_with_output()
-        .map_err(|e| format!("Failed waiting for gzip: {e}"))?;
+    let (write_res, output_res) = std::thread::scope(|s| {
+        let writer = s.spawn(move || {
+            let res = stdin.write_all(data);
+            drop(stdin);
+            res
+        });
+        let output_res = child.wait_with_output();
+        let write_res = match writer.join() {
+            Ok(res) => res.map_err(|e| format!("Failed to write gzip stdin: {e}")),
+            Err(_) => Err("gzip writer thread panicked.".to_owned()),
+        };
+        (write_res, output_res)
+    });
+    let output = output_res.map_err(|e| format!("Failed waiting for gzip: {e}"))?;
     if !output.status.success() {
         return Err(format!(
             "gzip exited with code {}: {}",
@@ -276,6 +283,7 @@ fn gzip_compress(data: &[u8]) -> Result<Vec<u8>, String> {
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
+    write_res?;
     Ok(output.stdout)
 }
 

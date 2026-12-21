@@ -72,6 +72,9 @@ jobs:
           cargo xtask version check
           cargo xtask docs check
 
+      - name: Enforce usable-ADE release gate
+        run: cargo xtask release readiness --version "${{ steps.meta.outputs.version }}" --skip-tests
+
   build-linux-windows:
     needs: plan
     runs-on: ubuntu-22.04
@@ -87,15 +90,15 @@ jobs:
       - name: Cache Rust build artifacts
         uses: Swatinem/rust-cache@v2
 
-      - name: Install Linux packaging tools (zstd, rpm)
+      - name: Install Linux packaging tools and Windows cross-linker (zstd, rpm, clang, lld)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends zstd rpm
+          sudo apt-get install -y --no-install-recommends zstd rpm clang lld
 
       - name: Install Zig for GLIBC 2.35 Linux ARM64 cross-compile
         uses: goto-bus-stop/setup-zig@v2
         with:
-          version: 0.13.0
+          version: 0.14.1
 
       - name: Install cargo-zigbuild and cargo-xwin
         uses: taiki-e/install-action@v2
@@ -239,14 +242,7 @@ jobs:
           OUT="dist/v${{ needs.plan.outputs.version }}"
           VER="${{ needs.plan.outputs.version }}"
           cargo xtask release notes --version "${VER}" > release-notes.md
-          cargo xtask release assemble --out "${OUT}"
-          tar -czf "${OUT}/sharbh-manifests-v${VER}.tar.gz" -C "${OUT}" manifests
-          cp "${OUT}/manifests/aur/PKGBUILD" "${OUT}/PKGBUILD"
-          cp "${OUT}/manifests/aur/.SRCINFO" "${OUT}/.SRCINFO"
-          cp "${OUT}/manifests/chocolatey/sharbh.nuspec" "${OUT}/sharbh.nuspec"
-          cp "${OUT}/manifests/nix/sharbh.nix" "${OUT}/sharbh.nix"
-          cp "${OUT}/manifests/nix/flake.nix" "${OUT}/flake.nix"
-          cargo xtask release assemble --out "${OUT}"
+          cargo xtask release assemble --out "${OUT}" --bundle
 
       - name: Attest build provenance (public repos only; free tier)
         if: github.event.repository.private == false
@@ -375,7 +371,8 @@ jobs:
           for crate in \
             srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store \
             srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx-icons \
-            srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui \
-            srx-relay srx-mobile srx; do
+            srx-editor srx-kit srx-lint srx-vcs srx-mcp srx-llm srx-agent \
+            srx-tui srx-relay srx-mobile srx-index-sys srx-onnx srx-index \
+            srx-verify srx-oracle srx-ui srx-web srx-drive srx; do
             cargo publish --locked -p "${crate}" || echo "WARNING: skipped or already published ${crate}"
           done

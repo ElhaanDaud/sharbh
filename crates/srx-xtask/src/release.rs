@@ -990,7 +990,7 @@ fn print_usage() {
     println!(
         "  dist [--out <dir>] [--triple <t>]... [--host-only] [--strict-all] [--profile dist|release] [--skip-manifests] [--skip-relay] [--publish] [--draft] [--dry-run]"
     );
-    println!("  assemble [--out <dir>] [--dry-run]");
+    println!("  assemble [--out <dir>] [--bundle] [--dry-run]");
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  readiness [--version <semver>] [--skip-tests]");
     println!("  notes [--version <semver>]");
@@ -1298,7 +1298,10 @@ pub fn check_working_code_readiness(
     target: &SemVer,
     skip_tests: bool,
 ) -> Result<(), String> {
-    check_milestone_backlog_ready(repo_root, target)?;
+    check_usable_ade_gate(repo_root, target)?;
+    if requires_working_code_gate(target) {
+        check_milestone_backlog_ready(repo_root, target)?;
+    }
     if skip_tests {
         return Ok(());
     }
@@ -1388,9 +1391,13 @@ fn cmd_readiness(repo_root: &Path, args: &[String]) -> Result<(), String> {
         Some(v) => v,
         None => {
             let current = parse_semver(&dispatch::read_version(repo_root)?)?;
-            SemVer {
-                pre: None,
-                ..current
+            if is_pre_ade_version(&current) {
+                parse_semver("0.1.0-alpha.1")?
+            } else {
+                SemVer {
+                    pre: None,
+                    ..current
+                }
             }
         }
     };
@@ -1398,7 +1405,7 @@ fn cmd_readiness(repo_root: &Path, args: &[String]) -> Result<(), String> {
     println!(
         "OK: working-code readiness checks passed for v{target}{}",
         if skip_tests {
-            " (backlog only; --skip-tests)"
+            " (gates only; --skip-tests)"
         } else {
             ""
         }
@@ -1425,11 +1432,17 @@ fn publish_release_dir(
     if dry_run {
         println!("[publish {tag}] Dry-run plan (0 GitHub Actions minutes via free `gh` CLI):");
         if let Ok(ver) = parse_semver(version)
-            && requires_working_code_gate(&ver)
+            && !is_pre_ade_version(&ver)
         {
-            match check_milestone_backlog_ready(repo_root, &ver) {
-                Ok(()) => println!("  - Working-code gate: [READY]"),
-                Err(reason) => println!("  - Working-code gate: [BLOCKED] {reason}"),
+            match check_usable_ade_gate(repo_root, &ver) {
+                Ok(()) => println!("  - Usable-ADE gate: [READY]"),
+                Err(reason) => println!("  - Usable-ADE gate: [BLOCKED] {reason}"),
+            }
+            if requires_working_code_gate(&ver) {
+                match check_milestone_backlog_ready(repo_root, &ver) {
+                    Ok(()) => println!("  - Working-code gate: [READY]"),
+                    Err(reason) => println!("  - Working-code gate: [BLOCKED] {reason}"),
+                }
             }
         }
         println!(
@@ -1446,10 +1459,13 @@ fn publish_release_dir(
         return Ok(());
     }
 
-    if let Ok(ver) = parse_semver(version)
-        && requires_working_code_gate(&ver)
-    {
-        check_working_code_readiness(repo_root, &ver, false)?;
+    if let Ok(ver) = parse_semver(version) {
+        if !is_pre_ade_version(&ver) {
+            check_usable_ade_gate(repo_root, &ver)?;
+        }
+        if requires_working_code_gate(&ver) {
+            check_working_code_readiness(repo_root, &ver, false)?;
+        }
     }
 
     if !dispatch::command_exists("gh") {
@@ -1527,6 +1543,7 @@ fn publish_release_dir(
 fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let version = dispatch::read_version(repo_root)?;
     let mut out_dir = repo_root.join("dist").join(format!("v{version}"));
+    let mut bundle = false;
     let mut dry_run = false;
 
     let mut i = 0;
@@ -1536,10 +1553,28 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 let raw = next_val(args, &mut i, "--out")?;
                 out_dir = package::resolve_abs_path(Path::new(raw))?;
             }
+            "--bundle" => bundle = true,
             "--dry-run" => dry_run = true,
             other => return Err(format!("Unknown release assemble argument '{other}'.")),
         }
         i += 1;
+    }
+
+    if bundle {
+        if dry_run {
+            package::manifests::assemble_dir(&version, &out_dir, true)?;
+            println!(
+                "[dry-run] Would stage sharbh-manifests-v{version}.tar.gz and top-level manifests"
+            );
+        } else {
+            package::manifests::stage_release_bundle(&version, &out_dir)?;
+            package::sign_sha256sums_if_configured(&out_dir)?;
+            println!(
+                "==> Assembled release bundle and SHA256SUMS in {}",
+                out_dir.display()
+            );
+        }
+        return Ok(());
     }
 
     package::manifests::assemble_dir(&version, &out_dir, dry_run)?;

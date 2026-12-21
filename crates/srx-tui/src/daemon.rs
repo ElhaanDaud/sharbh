@@ -6,14 +6,14 @@ use srx_kit::{SlashDispatchEnvelope, SwarmSlashCommand};
 use srx_proto::{
     CMD_APPROVAL_LIST, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_LIST,
     CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_UPDATE_CARD, LiveSessionInfo,
-    LocalRpcClient, PendingApprovalRecord, SocketPlane, WorktreeRecord, rpc_kind,
+    LocalRpcClient, PendingApprovalRecord, SocketPlane, rpc_kind,
 };
 use srx_proto::{
     LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse,
     PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposalBatch, PlanProposeRequest,
     PlanProposeResponse, RunCreateReq, RunRecord, RunUpdateReq, SwarmEventSubscribeRequest,
     SwarmPushEvent, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
-    WorktreeDiffReq, WorktreeDiffResp,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
 };
 use std::path::{Path, PathBuf};
 

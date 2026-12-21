@@ -14,22 +14,30 @@ use srx_proto::rpc_kind::{
     CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
     CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD, SWARM_EVENT_PUSH, SWARM_EVENT_SUBSCRIBE,
 };
+#[cfg(unix)]
 use srx_proto::{
-    ClientHello, DoctorLocalResponse, EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN,
-    FrameFlags, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO, LlmEngineMode, LlmInferChunk,
-    LlmInferRequest, LlmStatusResponse, MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, ProtoVersion,
-    Ready, Reject, ResetQuarantineRequest, RollbackRequest, RpcEnvelope, ServerHandshakeReply,
-    SocketPlane, StreamSeqTracker, SwarmEventSubscribeRequest, UnixUdsTransport, decode_ext_tlv,
-    decode_frame, decode_handshake_msg, decode_worker_frame, decode_worker_frame_header,
-    encode_ext_tlv, encode_frame, encode_handshake_msg, encode_worker_frame,
+    ClientHello, FRAME_HEADER_LEN, KIND_CLIENT_HELLO, KIND_READY, KIND_SERVER_HELLO,
+    MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, Ready, Reject, ServerHandshakeReply,
+    StreamSeqTracker, UnixUdsTransport, decode_frame, decode_handshake_msg, decode_worker_frame,
+    decode_worker_frame_header, encode_frame, encode_handshake_msg, encode_worker_frame,
+};
+use srx_proto::{
+    DoctorLocalResponse, EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FrameFlags, LlmEngineMode,
+    LlmInferChunk, LlmInferRequest, LlmStatusResponse, ProtoVersion, ResetQuarantineRequest,
+    RollbackRequest, RpcEnvelope, SocketPlane, SwarmEventSubscribeRequest, decode_ext_tlv,
+    encode_ext_tlv,
 };
 use std::collections::HashMap;
+#[cfg(unix)]
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
+#[cfg(unix)]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(unix)]
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
+#[cfg(unix)]
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Notify, Semaphore, mpsc, oneshot};
 
