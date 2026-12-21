@@ -39,6 +39,11 @@
 * **Noise robustness (`v5` -> `v6.3`):** `v5` cut execution time `~10%`; `v6` / `v6.3` substantially reduced false triggers on non-stationary background noise (keyboards, fans, traffic) and simplified ONNX graph operators.
 * **Speech-probability hysteresis:** Uses separate start (`threshold`) and end (`min_silence_duration_ms`) thresholds plus padding (`speech_pad_ms`) to prevent clipped word starts/ends.
 * **Zero cloud telemetry:** Runs 100% locally on PCM frames before STT transcription.
+* **Simplified `v6.3` ONNX graph:** Stripped complex control-flow `If` nodes to widen compatibility across ONNX Runtime, OpenVINO, and lightweight runtimes.
+* **Deterministic frame windows:** Processes fixed `512`-sample (`32 ms`) chunks at `16 kHz` or `256`-sample chunks at `8 kHz` for consistent streaming behavior.
+* **Stateful `VADIterator` loop:** Carries hidden LSTM recurrent state across consecutive frames with minimal heap allocation overhead.
+* **Barge-in interruption trigger:** Fires speech-start hysteresis immediately when a user speaks during TTS playback to cancel active synthesis cleanly.
+* **Shared runtime discipline:** Reuses `sherpa-onnx`'s single ONNX Runtime instance inside `srx-voice` instead of bundling duplicate native runtimes.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,71 @@ flowchart LR
 * **Speech detection only (no speaker ID / wake word):** Needs downstream `sherpa-onnx` diarization or keyword spotting if multi-speaker tracking is needed.
 * **Requires ONNX Runtime (`ort` / `sherpa-onnx`):** Pure-Rust dependency-free alternatives exist experimentally, though Silero `.onnx` remains the reliability standard.
 * **Fixed `8`/`16 kHz` rates:** Host audio pipeline must resample `44.1`/`48 kHz` microphone streams cleanly.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Permissive `MIT` code and `.onnx` weights (`10,936` stars, `v6.3`) at only `~2 MB` disk footprint. | Speech detection only — omits speaker diarization, wake words, and keyword spotting. |
+| `~180–240 µs` (`150x–165x` real time) per `32 ms` chunk on one CPU thread with zero GPU needed. | Pulling `ort` solely for a `2 MB` model adds heavy ONNX Runtime binaries unless shared. |
+| Simplified `v6.3` graph (no `If` nodes) cuts false triggers on keyboards, fans, and traffic. | Default silence thresholds clip soft trailing syllables or trigger on loud switches until tuned. |
+| Start/end hysteresis plus `speech_pad_ms` prevents clipped syllables and stops silence hallucinations. | Fixed `8`/`16 kHz` mono inputs require clean resampling from `44.1`/`48 kHz` microphones. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Share `sherpa-onnx`'s single ONNX Runtime inside lazy `srx-voice` for zero extra runtime bloat. | Duplicate ONNX Runtime bundling inflates installer size needlessly across crates. |
+| Gate continuous mic streams locally before ASR to save CPU and enable instant TTS barge-in. | Untuned default mic thresholds frustrate users on mechanical keyboards or noisy rooms. |
+| Pin `v6.3` `.onnx` SHA-256 digests in user cache for reproducible offline deployments. | Experimental pure-Rust VADs may reduce ONNX deps long-term if noise robustness matches. |
+| Reuse the same `~2 MB` model cleanly across Desktop, Mobile, Tablet, and low-power TV targets. | Streaming raw mic audio straight to cloud STT skips local privacy and cost savings. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Deploy `Silero VAD v6.3` (`MIT`) inside `srx-voice` sharing `sherpa-onnx`'s single ONNX Runtime (`ADR-0002`, `FF-028`).
+* **WO (Weaknesses + Opportunities):** Expose simple `.srx/voice.yaml` hysteresis presets and reuse `sherpa-onnx` for diarization or keyword spotting when needed.
+* **ST (Strengths + Threats):** Keep 100% local silence gating ahead of ASR so raw silence and background noise never trigger cloud or CPU transcription.
+* **WT (Weaknesses + Threats):** Never link a second standalone ONNX Runtime just for VAD or ship unpinned `.onnx` weights without SHA-256 verification.
+
+## Competitive Positioning and TCO
+
+| Dimension | Silero VAD (`v6.3`) | Direct Rivals (energy RMS / cloud VAD) | Sharbh (`srx-voice` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` code and `.onnx` weights; \$0 license, tiny `~2 MB` model. | Energy RMS: high false triggers. Cloud: egress/API cost. | `MIT` core running `Silero v6.3` inside shared `srx-voice`. |
+| **Idle Footprint** | `~180–240 µs` per `32 ms` chunk (`150x–165x` RT) on 1 CPU thread. | Energy RMS: negligible, poor noise rejection. | Zero idle bytes when `srx-voice` is stopped; shared runtime. |
+| **Offline / Air-Gap** | 100% offline local PCM scoring (zero network calls). | Cloud VAD requires continuous mic upload. | 100% air-gapped local gating ahead of STT. |
+| **Extensibility** | `threshold`, `min_silence_duration_ms`, `speech_pad_ms`, `VADIterator`. | Cloud APIs add vendor lock-in. | Configurable `.srx/voice.yaml` presets + barge-in cancel. |
+| **Governance / License** | `MIT` (`snakers4/silero-vad`, `10,936` stars). | Mixed/proprietary alternatives. | `MIT` core repository with pinned SHA-256 model digest. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Voice Pipeline Builder** | Drop silence and prevent Whisper hallucinations with minimal CPU load. | Linking `ort` solely for VAD bloats installers unnecessarily. | Low: standard `.onnx` graph runs in `sherpa-onnx` or `ort`. | Pre-integrated inside `srx-voice` sharing `sherpa-onnx`'s runtime. |
+| **Noisy-Office Developer** | Dictate prompts near mechanical keyboards and fans without false triggers. | Default thresholds need calibration per microphone environment. | Low: plain YAML threshold values adjust cleanly anytime. | Calibrated `.srx/voice.yaml` presets + push-to-talk default. |
+| **Mobile / Edge Engineer** | Gate speech continuously on battery-constrained iOS, Android, or TV hardware. | Must resample `44.1`/`48 kHz` mics cleanly to `16 kHz` mono. | Low: `~2 MB` `MIT` model fits every mobile/edge target. | Unified `srx-voice` resampler + `v6.3` graph across surfaces. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Silero VAD | Current Mitigation (`v6.3`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Substituted `.onnx` file manipulates speech detection or crashes worker. | Open `MIT` release artifacts on GitHub. | Verify pinned SHA-256 digest before loading model into runtime. |
+| **Tampering** | Crafted PCM input or `NaN` floats perturb LSTM hidden state. | Bounded synchronous `f32` inference on fixed `512`-sample frames. | Clamp/sanitize resampled PCM frames and reset `VADIterator` on error. |
+| **Repudiation** | Silent clipping drops words from dictated command without notice. | Configurable `speech_pad_ms` boundary margin. | Show live waveform/transcript preview before submitting prompt. |
+| **Information Disclosure** | Background mic audio streams continuously off-device during silence. | 100% local offline scoring; zero network I/O. | Push-to-talk default, local-only silence drop, zero egress in `srx-voice`. |
+| **Denial of Service** | Loud fan/keyboard loops keep downstream STT firing continuously. | `v6.3` cuts non-stationary noise false triggers sharply. | Hysteresis + max utterance cap + `ResourceLeaseBroker` CPU limit. |
+| **Elevation of Privilege** | Malformed `.onnx` graph exploits ONNX Runtime C++ parser bug. | Pure math graph; `v6.3` removed complex `If` nodes. | Execute inside sandboxed out-of-process `srx-voice` worker only. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Duplicate ONNX Runtime bloats package size** | Low | Medium | Tens of MB wasted on duplicate native libraries. | CI binary/installer artifact size check. | Share `sherpa-onnx`'s single runtime instance inside `srx-voice`. |
+| **Mechanical keyboard triggers false speech** | Low | High | Wasted STT decode cycles and stray partial words. | High false-start rate during quiet typing. | Raise `vad_start_threshold` or use push-to-talk preset. |
+| **Soft trailing syllable clipped too early** | Low | Medium | Truncated final word in dictated prompts. | Missing word endings in final transcript. | Increase `min_silence_duration_ms` and `speech_pad_ms` in YAML. |
+| **Wrong mic sample rate garbles VAD scores** | Medium | Medium | Missed speech detection on `44.1`/`48 kHz` mics. | Audio stream metadata mismatch check. | Resample strictly to `16 kHz` mono `512`-sample chunks first. |
+| **Corrupted `.onnx` file breaks worker boot** | Medium | Low | Dictation unavailable until cache refreshes. | SHA-256 checksum failure on worker start. | Quarantine bad file and re-fetch verified `v6.3` artifact. |
+| **Speech overlaps TTS playback causing echo** | Low | Medium | Agent transcribes its own spoken summary aloud. | Barge-in echo loop detection. | Apply echo suppression or mute VAD during non-barge-in TTS. |
 
 ---
 

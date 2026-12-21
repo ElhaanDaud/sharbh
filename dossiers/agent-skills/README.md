@@ -46,6 +46,8 @@ The Agent Skills open standard (`SKILL.md`, donated by Anthropic to the Linux Fo
 * **Level 3 (Execution, zero idle tokens):** Opens `references/`, `assets/`, or executes `scripts/` strictly on demand so script source stays out of context and only stdout enters the turn.
 * **Multi-agent portability:** Shares one directory format across `Claude Code`, `Cursor`, `Codex`, `Gemini CLI`, `GitHub Copilot`, and Sharbh `.agents/skills/`.
 * **Execution boundary gap:** Standard `SKILL.md` bundles omit cryptographic pinning, leaving mutable `scripts/` open to TOCTOU tampering.
+* **Canonical repo layout:** Stores each bundle at `.agents/skills/<skill-name>/SKILL.md` alongside optional `scripts/`, `references/`, and `assets/` siblings synced via `cargo xtask flow agents render`.
+* **Advisory `allowed-tools` gap:** Frontmatter `allowed-tools` declarations stay advisory prose unless host policy engines (`Cedar`) enforce capability bounds mechanically.
 
 ```mermaid
 flowchart LR
@@ -98,6 +100,71 @@ flowchart LR
 * **Advisory prose ceiling:** Markdown checklists cannot enforce OS sandboxing or TDD ordering under context pressure.
 * **Description collisions (pain point):** Broad YAML descriptions cause wrong skills to activate or override each other.
 * **Unenforced `allowed-tools`:** Relying solely on frontmatter `allowed-tools` fails unless backed by kernel-level `Cedar` policy evaluation.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Massive open ecosystem (`209,999` stars, `Apache-2.0` / AAIF) supported across major coding agents. | Standard bundles omit cryptographic pinning, leaving mutable `scripts/` open to TOCTOU tampering. |
+| Three-tier progressive disclosure (`~50–100` tok stub, lazy body, `0` idle tok `scripts/`/`references/`). | Frontmatter `allowed-tools` is advisory only unless backed by kernel-level `Cedar` policies. |
+| Simple human-auditable Markdown + YAML layout compatible with small local LLM context windows. | Broad YAML `description` fields collide across `50+` installed skills and mis-trigger workflows. |
+| Strict kebab-case `name` (`<= 64` chars) and `description` (`<= 1,024` chars) keep discovery uniform. | Ecosystem skills calling `npx`/`uvx` fetch unverified remote code outside lockfile pinning. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Hash trusted skill bundles into immutable `CAS` with optional `Sigstore` `(OIDC issuer, subject, repo)` pins. | Mutable workspace `scripts/` allow post-review modification between inspection and execution. |
+| Execute `scripts/` via pinned file descriptors inside `srx-sandbox` with zero host API keys. | Third-party skill packs may embed prompt injections or silently request ambient network egress. |
+| Compile critical skill preconditions into deterministic Rust `Task DAG IR` gates rather than prose alone. | Overlapping trigger descriptions degrade routing accuracy as skill catalogs grow past `50+`. |
+| Keep `.agents/skills/` canonical and synced across Core-6 agent runtimes cleanly via `cargo xtask`. | Unenforced `allowed-tools` creates false security assurance for enterprise reviewers. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Adopt `SKILL.md` (`AAIF`) as Sharbh's `Foundation` playbook format with lazy Level 1–3 loading inside `srx-agent`.
+* **WO (Weaknesses + Opportunities):** Add `CAS` hashing, optional `Sigstore` attestation, pinned-FD `scripts/` execution, and `Cedar`-enforced capability bounds.
+* **ST (Strengths + Threats):** Keep base prompts lean (`<= 8` inline stubs in Zone 0) while banning unpinned `npx`/`uvx` launchers and ambient network egress.
+* **WT (Weaknesses + Threats):** Never execute `scripts/` from mutable untrusted paths or trust `allowed-tools` prose without mechanical `srx-sandbox` isolation.
+
+## Competitive Positioning and TCO
+
+| Dimension | Agent Skills (`SKILL.md`) | Direct Rivals (monolithic prompts / bespoke plugins) | Sharbh (`.agents/skills/` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` AAIF open spec; \$0 license with portable bundles. | Monolithic prompts: high recurring token burn. Bespoke: lock-in. | `MIT` core adding `CAS` + `Sigstore` + `Cedar` over open `SKILL.md`. |
+| **Idle Footprint** | `~50–100` tok/stub; `0` idle tok `scripts/`/`references/`. | Full prompts burn thousands of idle tokens every turn. | Zone 0 capped with lazy `CAS` blob fetch on match only. |
+| **Offline / Air-Gap** | 100% offline plain Markdown and local scripts. | Cloud marketplaces depend on network registries. | 100% offline `CAS`-pinned bundles with zero `npx`/`uvx`. |
+| **Extensibility** | `SKILL.md`, `scripts/`, `references/`, `assets/`, `allowed-tools`. | Vendor plugin SDKs lock tools to one host. | Open `SKILL.md` + compiled `Task DAG IR` precondition hooks. |
+| **Governance / License** | `Apache-2.0` / AAIF (`anthropics/skills`, `209,999` stars). | Proprietary/fragmented extension formats. | `MIT` core repo with `Sigstore` verification option. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Workflow Author** | Package repeatable engineering playbooks once for `Claude Code`, `Codex`, `Gemini`, and `Cursor`. | Broad descriptions collide across large skill catalogs; prose checks get skipped. | Low: standard `.agents/skills/` directories stay portable across tools. | Open `SKILL.md` loader + compiled `Task DAG IR` precondition hooks. |
+| **AppSec Reviewer** | Approve team skills safely without TOCTOU `scripts/` tampering or `npx`/`uvx` downloads. | Standard bundles lack cryptographic pins and real `allowed-tools` enforcement. | Low: wrap existing `SKILL.md` bundles with `CAS` + `Sigstore` hashes. | Pinned-FD `srx-sandbox` execution + `Cedar` capability limits. |
+| **Local-LLM User** | Keep dozens of specialized playbooks available inside tight local context windows. | Trigger accuracy across `50+` overlapping skills remains `Unmeasured`. | Low: tiny YAML stubs need zero rewrites across providers. | Strict Level 1–3 progressive disclosure keeping idle context lean. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `SKILL.md` | Current Mitigation (Open Spec) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious skill copies trusted `name` or calls unpinned `npx`/`uvx` package. | Lowercase kebab-case `name` validation (`<= 64` chars). | Verify `CAS` hash + optional `Sigstore` `(OIDC issuer, subject, repo)` bundle. |
+| **Tampering** | Editable `scripts/` modified between human review and execution (TOCTOU). | None inside base directory spec. | Execute strictly from immutable `CAS`-pinned file descriptors. |
+| **Repudiation** | Skill script runs destructive commands with no link to bundle digest. | Git history on local skill folder only. | Record `(skill_hash, script_fd_digest, exit_code)` inside `srx-audit` WAL. |
+| **Information Disclosure** | Third-party skill script reads host API keys or opens `srxd` sockets. | Advisory `allowed-tools` YAML key only. | Run inside `srx-sandbox` with zero host API keys and zero `srxd` sockets. |
+| **Denial of Service** | Oversized `SKILL.md` (`>500` lines) or `50+` stubs crowd prompt context. | Recommends keeping bodies under `500` lines manually. | Enforce stub budget, lazy Level 2/3 loading, and script timeouts. |
+| **Elevation of Privilege** | Skill claims broad `allowed-tools` or attempts to bypass `srx-oracle`. | Relies on host permission engine outside spec. | Enforce `Cedar` deny-wins policies regardless of frontmatter claims. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **TOCTOU edit modifies `scripts/` post-review** | Critical | Medium | Unreviewed code executes with skill privileges. | `CAS` digest mismatch on pinned-FD open. | Abort execution fail-closed and require re-review / re-pin. |
+| **Skill invokes unpinned `npx`/`uvx` remote code** | Critical | High | Supply-chain malware runs during skill execution. | Static skill audit flagging network launchers. | Block unpinned launchers; require local pinned binaries inside sandbox. |
+| **Broad YAML descriptions collide and misfire** | Medium | High | Wrong playbook loads and corrupts task steps. | Unexpected `/skill` activation trace in UI. | Narrow descriptions (`<= 1,024` chars) and support explicit `/skill` invoke. |
+| **Advisory `allowed-tools` trusted without `Cedar`** | High | Medium | Skill invokes forbidden shell or network tools. | `Cedar` audit check on skill runtime grant. | Treat frontmatter strictly as requested max; enforce with `Cedar`. |
+| **Full skill bodies dumped into base prompt** | Medium | Medium | Bloated token cost and lost context window. | Zone 0 token meter exceeds cap. | Load Level 1 stubs only at boot; fetch bodies lazily on trigger. |
+| **LLM skips mandatory TDD/check step in prose** | High | High | Broken or unverified patch marks task complete. | Failed `srx-verify` / `srx-oracle` gate. | Compile critical skill preconditions into `Task DAG IR` gates. |
 
 ---
 

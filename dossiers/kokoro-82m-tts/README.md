@@ -38,6 +38,11 @@
 * **Permissive open-weight training provenance:** Trained primarily on public-domain and openly licensed audio datasets under **`Apache-2.0`**, clearing commercial redistribution.
 * **Multi-language preset packs:** Loads tiny voice-style vectors per preset speaker without swapping the base `82M` acoustic weights.
 * **FP16/INT8 ONNX portability:** Quantizes cleanly from `~300 MB` FP32 down to `~164 MB` FP16 / smaller int8 ONNX graphs executing rapidly on commodity CPUs.
+* **Zero-shot cloning omission:** Ships `54+` fixed preset voices across `8` languages and intentionally omits voice cloning to avoid deepfake misuse.
+* **Permissive vs. GPL G2P split:** Pairs `misaki` phonemization with an optional `espeak-ng` (`GPL-3.0`) fallback that permissive bundles must strictly exclude.
+* **Python-free `sherpa-onnx` execution:** Runs identically inside `sherpa-onnx` (`v2.0.4`) or `ort` C/Rust workers without Python or PyTorch installed.
+* **Real-time desktop efficiency:** Synthesizes at `36x–96x` real time on GPUs inside `<2 GB` VRAM and fast real time on Apple Silicon and desktop CPUs.
+* **External cache separation:** Keeps `~164–300 MB` model weights outside base Sharbh installers inside a SHA-256-verified user cache.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,71 @@ flowchart LR
 * **Static voices only:** Does not support custom voice cloning.
 * **Paused upstream repo cadence:** No new pushes since `2025-08-06`; model weights remain stable and widely supported through `sherpa-onnx`.
 * **External weights:** Weights download separately into user cache — never committed or bundled inside Sharbh release archives.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Compact `82M`-parameter `Apache-2.0` code and weights (`10,920` stars) rivaling cloud TTS on English narration. | Optional `espeak-ng` (`GPL-3.0`) G2P fallback contaminates permissive bundles if included. |
+| Quantizes to `~164 MB` FP16 (`~300 MB` FP32), running `36x–96x` real time on GPUs inside `<2 GB` VRAM. | No new upstream repo pushes since `2025-08-06` (weights remain stable inside `sherpa-onnx`). |
+| Ships `54+` preset voices across `8` languages; omits zero-shot cloning (lowering deepfake risk). | Static preset voices only — cannot synthesize custom user-cloned voices. |
+| Runs Python-free through `sherpa-onnx` / `ort` across Desktop, Mobile, Tablet, and WebGPU/WASM. | External weights (`~164–300 MB`) are too large to bundle inside base Sharbh installers. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Deliver opt-in offline agent voice readouts inside lazy `srx-voice` via `sherpa-onnx`. | Bundling `GPL-3.0` `espeak-ng` silently breaks Sharbh's `MIT` license compliance. |
+| Replace `espeak-ng` with permissive lexicon/G2P frontends (or optional user-supplied path at runtime). | Paused upstream development means new language/prosody fixes depend on community forks. |
+| Keep base installers slim by fetching verified SHA-256 ONNX weights only on user opt-in. | Cloud neural TTS vendors push newer expressive voices with zero local download step. |
+| Run concise wallboard/IDE status alerts offline with zero per-character cloud billing. | Unverified third-party weight mirrors could serve tampered or mislicensed model files. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Offer user-opted `Kokoro-82M` (`Apache-2.0`) inside lazy `srx-voice` via `sherpa-onnx` for fast private offline narration.
+* **WO (Weaknesses + Opportunities):** Keep base installers weight-free, verify SHA-256 digests on opt-in downloads, and strictly exclude bundled `GPL-3.0` `espeak-ng`.
+* **ST (Strengths + Threats):** Keep zero-egress offline privacy and \$0 per-character cost so private code summaries never hit cloud TTS SaaS vendors.
+* **WT (Weaknesses + Threats):** Track `sherpa-onnx` ONNX packaging closely to absorb community G2P improvements despite paused upstream `hexgrad/kokoro` commits.
+
+## Competitive Positioning and TCO
+
+| Dimension | Kokoro-82M (`Apache-2.0`) | Direct Rivals (`piper-tts` / cloud TTS SaaS) | Sharbh (`srx-voice` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` code + weights; \$0 license and \$0 per-character fees. | Cloud TTS: recurring per-character billing. `piper-tts`: permissive/mixed voices. | `MIT` core with opt-in cached `Kokoro-82M` (`0` bundled weights). |
+| **Idle Footprint** | `~164 MB` FP16 / `~300 MB` FP32; `<2 GB` VRAM; `36x–96x` RT GPU. | Cloud: zero local RAM, network RTT. | Zero bytes in `<50 MB` `srxd`; lazy `srx-voice` exits idle. |
+| **Offline / Air-Gap** | 100% offline synthesis via `sherpa-onnx` / `ort`. | Cloud APIs require internet and upload text. | 100% air-gapped local readout with zero telemetry. |
+| **Extensibility** | `54+` preset voices, `8` languages, FP32/FP16/INT8 ONNX. | Cloud APIs offer cloning and dynamic emotion flags. | `.srx/voice.yaml` `tts_voice` selector + `sherpa-onnx`. |
+| **Governance / License** | `Apache-2.0` (`hexgrad/kokoro`, `10,920` stars; strip `espeak-ng`). | Mixed GPL/proprietary licenses across rivals. | `MIT` core repo strictly excluding bundled `espeak-ng`. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Hands-Free Developer** | Hear concise build/agent status summaries aloud offline with natural English prosody. | Base installers bloat if `300 MB` weights ship bundled; cloud leaks text. | Low: standard ONNX weights swap cleanly inside `sherpa-onnx`. | Opt-in cached `Kokoro-82M` (`~164 MB` FP16) inside lazy `srx-voice`. |
+| **Compliance / Legal Lead** | Ship local TTS without `GPL-3.0` `espeak-ng` or uncleared voice-cloning datasets. | Default Python/ONNX bundles often sneak `espeak-ng` into artifacts. | Low: open `Apache-2.0` weight provenance clears commercial checks. | Non-GPL G2P boundary verified by CI non-Cargo SBOM gates. |
+| **Mobile / Edge Operator** | Generate spoken wallboard alerts on devices with `<2 GB` VRAM or CPU-only cores. | Upstream repo slowed after `2025-08-06`, needing stable runtime wrapping. | Low: `sherpa-onnx` abstracts ONNX graph execution across OSes. | Unified `srx-voice` runtime spanning Desktop, Mobile, Tablet, and TV. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in Kokoro-82M | Current Mitigation (`Apache-2.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Malicious mirror supplies fake `Kokoro-82M` ONNX file in user cache. | Hugging Face model card and official releases. | Verify pinned SHA-256 digest before loading any weight into `srx-voice`. |
+| **Tampering** | Adversarial text or Unicode string crashes G2P or ONNX vocoder. | Static decoder-only graph with preset voice vectors. | Sanitize/length-cap readout text and isolate execution in `srx-voice`. |
+| **Repudiation** | Spoken readout omits critical error context compared to printed diff. | Local waveform playback of caller-supplied text. | Keep spoken audio strictly as a companion to canonical text logs/diffs. |
+| **Information Disclosure** | Sending terminal/code summaries to cloud TTS leaks secrets externally. | 100% local offline synthesis; zero cloud telemetry. | Enforce zero-egress `srx-voice` so private summaries never leave host. |
+| **Denial of Service** | Giant pasted output queues minutes of TTS synthesis saturating CPU/RAM. | Fast `36x–96x` real-time GPU synthesis. | Cap readout length, allow instant VAD barge-in cancel, and limit worker RAM. |
+| **Elevation of Privilege** | Bundled `espeak-ng` or Python package introduces native exploit surface. | Runs pure ONNX graph via `sherpa-onnx` without Python. | Exclude Python and bundled `espeak-ng`; sandbox `srx-voice` worker. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`GPL-3.0` `espeak-ng` sneaks into release** | Critical | Medium | Breaks `MIT` permissive redistribution compliance. | CI non-Cargo SBOM license audit failure. | Strip `espeak-ng` immediately; use permissive G2P or user-supplied path. |
+| **Out-of-domain word mispronounced without `espeak-ng`** | Low | High | Slightly awkward pronunciation on rare jargon/names. | User listening feedback during readout. | Maintain small permissive pronunciation overrides in `.srx/voice.yaml`. |
+| **Weights bloat base Sharbh installer** | Medium | Medium | Slow downloads for text-only developers. | CI release artifact size budget failure. | Keep weights strictly opt-in in user cache outside release archive. |
+| **Tampered ONNX weight fails integrity check** | High | Low | Synthesis crash or corrupted audio output. | SHA-256 mismatch before `sherpa-onnx` load. | Quarantine bad file and re-fetch verified digest explicitly. |
+| **Long agent message floods audio queue** | Low | High | Annoying multi-minute monologue blocking alerts. | Character-length guard inside `srx-voice`. | Summarize briefly for TTS and stop immediately on barge-in/cancel. |
+| **Paused upstream repo misses new bug fix** | Low | Medium | Minor phonetic issues remain unpatched in `82M`. | Community issue backlog since `2025-08-06`. | Swap newer `Apache-2.0` TTS weights (`Matcha`/`VITS`) via `sherpa-onnx`. |
 
 ---
 

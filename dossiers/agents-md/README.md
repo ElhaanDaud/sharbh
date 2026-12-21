@@ -39,6 +39,10 @@
 * **Hierarchical precedence:** Walks from repo root down to the active working directory so monorepo packages carry targeted test and style guidance.
 * **Low token footprint when curated:** Compact bulleted invariants keep Zone 0 system prompts predictable across turns and maximize provider KV-cache reuse.
 * **AAIF open governance:** Broadly adopted across competing model vendors and open-source tools to end fragmented per-vendor instruction files (`CLAUDE.md`, `.cursorrules`, `.clinerules`, `GEMINI.md`).
+* **Single-source runtime rendering:** Keeps `.agents/rules/` canonical and generates `CLAUDE.md` and `GEMINI.md` via `cargo xtask flow agents render` to prevent silent rule drift.
+* **Drift verification in CI:** Detects hand-edited or stale generated shim files automatically with `cargo xtask flow agents check`.
+* **No executable frontmatter:** Stays deliberately plain Markdown with zero embedded YAML hooks or script-execution blocks to minimize implicit execution risks.
+* **Strict trust downgrade (`TrustRank::RepoUnverified`):** Treats cloned-repository `AGENTS.md` strictly as advisory prose that can never weaken `Cedar` policies, sandboxes, or egress tiers.
 
 ```mermaid
 flowchart LR
@@ -99,6 +103,71 @@ flowchart LR
 * **No automatic drift check:** Rules silently rot as scripts and crates rename unless verified in CI (`srx-docgen` / `srx-flow`).
 * **Prompt-injection surface:** Cloned external repos can insert adversarial instructions inside `AGENTS.md`.
 * **Token tax on bloated files:** Loading huge root + nested Markdown files on every turn burns quota and dilutes model attention.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Universal `MIT` vendor-neutral convention (`26,131` stars) supported across major CLIs, IDEs, and web agents. | Advisory prose only — cannot enforce permissions, license gates, or OS sandboxes alone. |
+| Plain Markdown with zero proprietary SDK schema; diffs and nests cleanly inside Git monorepos. | Cloned-repo `AGENTS.md` acts as an indirect prompt-injection vector if treated as trusted policy. |
+| Hierarchical root-to-package scoping keeps build/test guidance concise and boosts KV-cache reuse. | Teams bloat files past thousands of tokens with stale rules that burn quota on every turn. |
+| Zero hidden script-execution blocks; works uniformly across local and cloud coding agents. | Legacy filenames (`CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`) still require rendering shims. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Render all Core-6 runtime front doors cleanly from one canonical `.agents/rules/` source. | Treating untrusted repo Markdown as high-trust overrides lets attackers weaken safety gates. |
+| Cap inline Zone 0 budget (`<= 1,000` tokens) and push long procedures into lazy `SKILL.md` bundles. | Silent rot occurs when scripts or crates rename without CI drift checks (`agents check`). |
+| Classify every repo `AGENTS.md` strictly as `TrustRank::RepoUnverified` under `Cedar`. | Conflicting nested instructions dilute model attention and waste per-turn tokens. |
+| Pair concise Markdown rules with deterministic `cargo xtask` checks that enforce invariants mechanically. | Vendor-specific config formats (`.kiro/`, `.claude/settings.json`) try to recapture lock-in. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Keep `AGENTS.md` as Sharbh's `Foundation` repo convention rendered across Core-6 runtimes via `cargo xtask flow agents render`.
+* **WO (Weaknesses + Opportunities):** Enforce Zone 0 token caps (`<= 1,000` tok) and CI drift gates (`agents check`) backed by mechanical `Cedar` policies.
+* **ST (Strengths + Threats):** Keep rules strictly plain non-executable Markdown classified as `TrustRank::RepoUnverified` so cloned repos cannot weaken security.
+* **WT (Weaknesses + Threats):** Never maintain divergent hand-edited copies across `CLAUDE.md`/`GEMINI.md`/`.cursorrules` or execute embedded snippets automatically.
+
+## Competitive Positioning and TCO
+
+| Dimension | `AGENTS.md` (`MIT`) | Direct Rivals (`.cursorrules` / `.kiro/` / `CLAUDE.md`) | Sharbh (`.agents/` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `MIT` open convention; \$0 license with zero tooling lock-in. | Vendor-specific rule files duplicate upkeep across tools. | Single canonical `.agents/rules/` rendered free to Core-6 runtimes. |
+| **Idle Footprint** | Inline token tax scales with file length; Sharbh caps Zone 0 `<= 1,000` tok. | Bloated rule dumps multiply token cost on every turn. | Hard Zone 0 budget (`<= 1,000` tok) + lazy `SKILL.md` stubs. |
+| **Offline / Air-Gap** | 100% offline plain Markdown checked into Git. | Same plain text; proprietary schemas tie to vendor IDEs. | 100% offline local rendering and CI drift verification. |
+| **Extensibility** | Root + nested `<pkg>/AGENTS.md` overrides; zero executable blocks. | `.kiro/` adds proprietary specs/hooks; `.claude/` adds JSON. | Pairs plain `AGENTS.md` with `SKILL.md`, `hooks.yaml`, and `Cedar`. |
+| **Governance / License** | `MIT` (`agentsmd/agents.md`, `26,131` stars; AAIF standard). | Proprietary or single-vendor conventions. | `MIT` core repo with zero vendor lock-in. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Polyglot Team Lead** | Write build, test, and commit rules once and share them across every developer's agent. | Vendors keep reading `CLAUDE.md`, `GEMINI.md`, and `.cursorrules` separately. | Low: plain Markdown transfers cleanly with zero migration tool. | One-command `cargo xtask flow agents render` / `check` across Core-6. |
+| **Security Engineer** | Accept contributor PRs without cloned-repo instructions disabling policy gates. | Naive agents let `AGENTS.md` override system security rules silently. | Low: classify repo files cleanly without changing repo format. | Strict `TrustRank::RepoUnverified` floor enforced by `Cedar` policies. |
+| **Token-Budget Operator** | Keep base system prompts small so local and cloud models stay sharp and affordable. | Teams append stale prose until `AGENTS.md` costs thousands of tokens/turn. | Low: split procedures into lazy `SKILL.md` directories cleanly. | Zone 0 `<= 1,000` token cap + automated CI check for stale drift. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `AGENTS.md` | Current Mitigation (Open Spec) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Cloned repo places malicious nested `AGENTS.md` impersonating global rules. | Hierarchical directory scoping only; no trust tags. | Tag repo rules `TrustRank::RepoUnverified` below `UserGlobal` `Cedar` floor. |
+| **Tampering** | Indirect prompt injection inside repo `AGENTS.md` tries to skip tests or weaken security. | Plain Markdown excludes executable hook syntax. | Never grant `AGENTS.md` authority over `Cedar`, sandbox, or egress tiers. |
+| **Repudiation** | Divergent hand-edited shim files cause different agents to follow different rules. | None inside convention itself; relies on repo discipline. | CI `cargo xtask flow agents check` blocks unrendered drift on every commit. |
+| **Information Disclosure** | Adversarial instruction in `AGENTS.md` asks agent to print `.env` or secrets. | Plain text convention only; relies on host policy engine. | Host `Cedar` + `ByoProxyInjected` deny secret reads/egress regardless of prompt. |
+| **Denial of Service** | Massive multi-thousand-token `AGENTS.md` drains context and quota every turn. | Recommends keeping files concise manually. | Enforce Zone 0 `<= 1,000` token cap with overflow warnings in `srx-agent`. |
+| **Elevation of Privilege** | Tool automatically executes shell snippets embedded inside Markdown code fences. | Convention forbids hidden executable syntax by design. | Treat all Markdown code blocks strictly as inert text data. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Cloned repo injects malicious rule text** | High | High | Agent attempts unsafe command or secret exfiltration. | `Cedar` policy denial on `RepoUnverified`-triggered action. | Ignore unsafe instruction; keep `UserGlobal` security floor immutable. |
+| **File bloats past thousands of tokens** | Medium | High | High API cost, slow turns, and diluted model focus. | Zone 0 token meter exceeds `1,000` token budget. | Trim stale rules and move long playbooks into lazy `SKILL.md` files. |
+| **Shims drift (`CLAUDE.md` vs. `GEMINI.md`)** | Medium | High | Different agents run contradictory commands/rules. | `cargo xtask flow agents check` CI failure. | Edit `.agents/rules/` only and run `cargo xtask flow agents render`. |
+| **Prose rule assumed to enforce hard security** | High | Medium | Contributor skips test/license gate when LLM forgets prose. | Failed CI check or PR review discovery. | Compile hard invariants into `Cedar` policies and `cargo xtask` hooks. |
+| **Contradictory nested `<pkg>/AGENTS.md`** | Low | Medium | Agent oscillates between root and crate build flags. | Duplicate/conflicting command output during task run. | Deduplicate shared rules to root; keep crate files strictly delta-only. |
+| **Auto-run of fenced shell snippet in docs** | Critical | Low | Arbitrary host execution when opening untrusted repo. | Static review / sandbox policy deny alert. | Never execute Markdown code blocks automatically without explicit consent. |
 
 ---
 

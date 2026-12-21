@@ -39,6 +39,11 @@
 * **Integrated `Silero VAD` segmentation:** Chops continuous `16 kHz` mono PCM audio into speech segments before ASR decoding, dropping silence cleanly.
 * **Neural TTS backends:** Executes **Kokoro-82M**, **Matcha**, and **VITS** locally with zero cloud synthesis APIs or billing.
 * **Cross-platform embedded reach:** Compiles cleanly on Raspberry Pi 5, RK3588 NPUs, Intel NPUs, Apple Silicon, desktops, and phones.
+* **Hardware execution providers:** Routes inference graphs across `cpu`, `coreml`, `cuda`, `tensorrt`, `openvino`, and `nnapi` via runtime config strings.
+* **Official Rust API wrappers:** Exposes stable C ABI consumed by `rust-api-examples/` and `sherpa-rs` behind Sharbh's `VoiceEngine` trait.
+* **Lazy worker isolation:** Runs strictly inside on-demand `srx-voice` workers so core `srxd` stays under `50 MB` idle RSS when voice sits unused.
+* **Non-GPL packaging boundary:** Strips prebuilt TTS archives bundling statically linked `GPL-3.0` `espeak-ng` so Sharbh distributions remain `MIT`-clean.
+* **Digest-pinned weight cache:** Stores external STT/TTS/VAD models outside base binaries with mandatory SHA-256 verification before ONNX load.
 
 ```mermaid
 flowchart LR
@@ -104,6 +109,71 @@ flowchart LR
 * **Non-Cargo C++/ONNX Runtime stack:** Sits outside `cargo-deny` inspection and requires non-Cargo SBOM verification.
 * **Static `espeak-ng` licensing trap:** Default TTS bundles require careful license vetting to strip `GPL-3.0` phonemizers.
 * **Model download UX:** Voice weights live outside the base binary and require verified digest fetching into local user cache.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Unified `Apache-2.0` C/Rust voice runtime (`16,727` stars, `v2.0.4`) covering STT, TTS, VAD, diarization, and KWS. | Non-Cargo C++/ONNX Runtime stack sits outside `cargo-deny` and needs non-Cargo SBOM verification. |
+| Supports streaming `Zipformer`, offline `Parakeet-TDT`/`Moonshine`/`SenseVoice`, `Kokoro`, `Matcha`, `VITS`, and `Silero VAD`. | Prebuilt TTS archives sometimes bundle statically linked `GPL-3.0` `espeak-ng`, risking license contamination. |
+| Hardware providers span `cpu`, `coreml`, `cuda`, `tensorrt`, `openvino`, and `nnapi` across desktop, mobile, and NPUs. | Full ONNX Runtime dynamic libs add tens of MB if bundled unconditionally inside core installers. |
+| Cleanly replaces archived `whisper-rs` with Python-free streaming ASR and local speech synthesis. | External model weights live outside base binaries and require verified SHA-256 cache downloads. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Deploy `sherpa-onnx` as Sharbh's primary `Foundation` voice backend inside lazy, crash-isolated `srx-voice`. | Accidentally bundling `GPL-3.0` `espeak-ng` phonemizers violates Sharbh's permissive `MIT` distribution. |
+| Share one ONNX Runtime instance across `Zipformer`, `Parakeet-TDT`, `Silero VAD`, and `Kokoro-82M` TTS. | Bundled ONNX Runtime CVEs require tracking separate C++ advisories outside `Cargo.lock`. |
+| Schedule voice RAM/NPU budgets cleanly under `ResourceLeaseBroker` and exit cleanly when idle. | Loading ONNX Runtime into `<50 MB` `srxd` startup breaks idle RSS and cold-start targets. |
+| Serve private voice dictation and spoken summaries offline across Desktop, Mobile, Tablet, and TV. | Cloud speech APIs compete on zero-install UX despite latency, cost, and privacy downsides. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Wrap `sherpa-onnx` (`v2.0.4`) behind `VoiceEngine` inside lazy `srx-voice` (`ADR-0002`, `FF-028`) sharing one ONNX Runtime across STT/VAD/TTS.
+* **WO (Weaknesses + Opportunities):** Enforce non-GPL builds (zero `espeak-ng`), non-Cargo SBOM checks, and digest-pinned user-cache weight downloads.
+* **ST (Strengths + Threats):** Keep all voice decoding 100% offline locally so private microphone audio and summaries never touch cloud SaaS APIs.
+* **WT (Weaknesses + Threats):** Never link ONNX Runtime into core `srxd` or distribute unvetted prebuilt TTS archives without license scanning.
+
+## Competitive Positioning and TCO
+
+| Dimension | `sherpa-onnx` (`v2.0.4`) | Direct Rivals (`whisper-rs` / cloud STT APIs) | Sharbh (`srx-voice` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` C/Rust runtime; \$0 license with zero per-minute audio billing. | Cloud STT/TTS: recurring per-minute fees. `whisper-rs`: archived/narrower. | `MIT` core spawning lazy `srx-voice` (`sherpa-onnx`, zero `espeak-ng`). |
+| **Idle Footprint** | `srx-voice` RTF and RSS remain `Unmeasured` until Checkpoint `0C`. | Cloud: zero local RAM, network RTT. | Zero bytes in `<50 MB` `srxd`; lazy worker exits when idle. |
+| **Offline / Air-Gap** | 100% offline streaming/offline ASR, VAD, TTS, diarization, and KWS. | Cloud APIs require internet and upload audio. | 100% air-gapped dictation and spoken summaries locally. |
+| **Extensibility** | `Zipformer`, `Moonshine`, `Parakeet-TDT`, `Kokoro`, `Silero`, 6 EPs. | Narrower single-model libraries. | Unified `VoiceEngine` trait + `.srx/voice.yaml` selectors. |
+| **Governance / License** | `Apache-2.0` (`k2-fsa/sherpa-onnx`, `16,727` stars; strip `espeak-ng`). | Mixed archived/proprietary licenses. | `MIT` core repo with non-Cargo SBOM check excluding GPL. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Privacy-First Developer** | Dictate prompts and hear concise agent readouts with zero audio leaving laptop. | Managing model downloads, SHA-256 checks, and large ONNX libs manually. | Low: open ONNX models and `.srx/voice.yaml` stay portable. | One-toggle lazy `srx-voice` running `Zipformer` + `Parakeet-TDT` + `Kokoro`. |
+| **Mobile / Edge Builder** | Run fast streaming voice triggers across iOS, Android, and ARM NPU boards. | Separate Python voice stacks fail mobile and edge memory targets. | Low: stable C ABI / `sherpa-rs` compiles across 6 execution providers. | Shared `srx-voice` backend across Desktop, Mobile, Tablet, and TV. |
+| **License Compliance Lead** | Ship local TTS/STT cleanly under `MIT` without hidden `GPL-3.0` linkage. | Prebuilt TTS bundles occasionally link `espeak-ng` statically. | Low: explicit non-GPL phonemizer filter strips `espeak-ng`. | CI non-Cargo SBOM gate blocking `GPL-3.0` `espeak-ng` archives. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in `sherpa-onnx` | Current Mitigation (`v2.0.4`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Tampered ONNX model archive substitutes malicious graph weights. | Official release archives and model cards. | Mandatory SHA-256 digest pinning before loading any cached model. |
+| **Tampering** | Crafted audio frame or malformed model triggers C++/ONNX bug. | Active upstream maintenance (`v2.0.4`) and bounds checks. | Run inside disposable `Tier2OsSandbox` `srx-voice` worker — never `srxd`. |
+| **Repudiation** | Dictated prompt triggers unintended agent command without review trail. | Live transcript output before downstream execution. | Confirm dictated text in editor/prompt; log executed tool spans in `srx-audit`. |
+| **Information Disclosure** | Continuous mic capture or accidental cloud fallback leaks sensitive speech. | 100% local offline inference; zero cloud API calls. | Push-to-talk default, `Silero VAD` gating, and zero egress inside `srx-voice`. |
+| **Denial of Service** | Unbounded ASR decoding or large TTS buffer exhausts RAM/NPU. | Streaming `Zipformer` and `Silero VAD` silence trimming. | `ResourceLeaseBroker` caps RAM/NPU, sets timeouts, and unloads idle worker. |
+| **Elevation of Privilege** | C++ ONNX Runtime memory flaw runs inside privileged main daemon. | Separate library API with zero shell execution. | Out-of-process `srx-voice` sandboxed with zero secrets or `srxd` sockets. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Prebuilt TTS archive bundles `GPL-3.0` `espeak-ng`** | Critical | Medium | Violates `MIT` redistribution compliance across releases. | CI non-Cargo SBOM license check failure. | Strip `espeak-ng` archive immediately; use permissive G2P or user-supplied path. |
+| **ONNX Runtime crash faults voice worker** | Medium | Low | Active dictation stops; core IDE/daemon keeps running. | Non-zero exit code from `srx-voice` worker. | Restart lazy worker cleanly and fall back to keyboard input seamlessly. |
+| **Base installer bloats from bundled ONNX libs** | Low | High | Larger downloads for users who never use voice. | CI installer artifact size budget check. | Ship `srx-voice` and model weights as optional lazy downloads. |
+| **Tampered model file fails load or alters text** | High | Low | Corrupted transcripts or worker crash on startup. | SHA-256 checksum mismatch before `ort` load. | Quarantine bad cache entry and re-fetch verified digest explicitly. |
+| **Wrong execution provider stalls on laptop** | Low | Medium | High latency or failed NPU init on unsupported GPU. | Provider initialization error in worker logs. | Fall back cleanly from `coreml`/`cuda`/`openvino` to CPU provider. |
+| **Noisy mic triggers continuous ASR decoding** | Low | Medium | Wasted CPU and garbage partial transcripts. | High false-positive VAD rate warning. | Tune `Silero VAD` hysteresis thresholds in `.srx/voice.yaml`. |
 
 ---
 

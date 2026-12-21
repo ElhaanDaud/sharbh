@@ -9178,7 +9178,7 @@ items:
     title: "Minimal, human-auditable open standard governed neutrally under AAIF and supported acro..."
     summary: "Minimal, human-auditable open standard governed neutrally under AAIF and supported across major coding agents."
     origin: dossier
-    origin_ref: dossiers/agent-skills/README.md#L107
+    origin_ref: dossiers/agent-skills/README.md#L174
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -9198,7 +9198,7 @@ items:
     title: Three-tier progressive disclosure preserves scarce prompt context even in small local L...
     summary: Three-tier progressive disclosure preserves scarce prompt context even in small local LLM windows.
     origin: dossier
-    origin_ref: dossiers/agent-skills/README.md#L108
+    origin_ref: dossiers/agent-skills/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -9209,6 +9209,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f864993241e2ae09
+  - id: FEAT-AGENT-SKILLS-017
+    kind: feature
+    source_slug: agent-skills
+    source_name: Agent Skills (SKILL.md)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Canonical repo layout
+    summary: "Stores each bundle at .agents/skills/<skill-name>/SKILL.md alongside optional scripts/, references/, and assets/ siblings synced via cargo xtask flow agents render."
+    origin: dossier
+    origin_ref: dossiers/agent-skills/README.md#L49
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38e9856e0dbb6411
+  - id: FEAT-AGENT-SKILLS-018
+    kind: feature
+    source_slug: agent-skills
+    source_name: Agent Skills (SKILL.md)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Advisory allowed-tools gap
+    summary: Frontmatter allowed-tools declarations stay advisory prose unless host policy engines (Cedar) enforce capability bounds mechanically.
+    origin: dossier
+    origin_ref: dossiers/agent-skills/README.md#L50
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78e3ceb9fe3b7ab7
   - id: FEAT-AGENT-SUBSTRATE-001
     kind: feature
     source_slug: agent-substrate
@@ -10258,7 +10298,7 @@ items:
     title: "Universal MIT vendor-neutral convention (26k+ stars) unifying build, test, and style in..."
     summary: "Universal MIT vendor-neutral convention (26k+ stars) unifying build, test, and style instructions across competing coding agents."
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L109
+    origin_ref: dossiers/agents-md/README.md#L178
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -10278,7 +10318,7 @@ items:
     title: Simple plain-Markdown nesting works seamlessly inside Git version control and diffs.
     summary: Simple plain-Markdown nesting works seamlessly inside Git version control and diffs.
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L110
+    origin_ref: dossiers/agents-md/README.md#L179
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -10289,6 +10329,86 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: d48cd540afe9821e
+  - id: FEAT-AGENTS-MD-013
+    kind: feature
+    source_slug: agents-md
+    source_name: AGENTS.md (agentsmd/agents.md)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Single-source runtime rendering
+    summary: Keeps .agents/rules/ canonical and generates CLAUDE.md and GEMINI.md via cargo xtask flow agents render to prevent silent rule drift.
+    origin: dossier
+    origin_ref: dossiers/agents-md/README.md#L42
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 76b33e961a35dda8
+  - id: FEAT-AGENTS-MD-014
+    kind: feature
+    source_slug: agents-md
+    source_name: AGENTS.md (agentsmd/agents.md)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Drift verification in CI
+    summary: Detects hand-edited or stale generated shim files automatically with cargo xtask flow agents check.
+    origin: dossier
+    origin_ref: dossiers/agents-md/README.md#L43
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 228b3157f3c64e24
+  - id: FEAT-AGENTS-MD-015
+    kind: feature
+    source_slug: agents-md
+    source_name: AGENTS.md (agentsmd/agents.md)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: No executable frontmatter
+    summary: Stays deliberately plain Markdown with zero embedded YAML hooks or script-execution blocks to minimize implicit execution risks.
+    origin: dossier
+    origin_ref: dossiers/agents-md/README.md#L44
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0627d7aea8c23786
+  - id: FEAT-AGENTS-MD-016
+    kind: feature
+    source_slug: agents-md
+    source_name: AGENTS.md (agentsmd/agents.md)
+    verdict: Foundation
+    domain: Security and Sandboxing
+    title: Strict trust downgrade (TrustRank::RepoUnverified)
+    summary: "Treats cloned-repository AGENTS.md strictly as advisory prose that can never weaken Cedar policies, sandboxes, or egress tiers."
+    origin: dossier
+    origin_ref: dossiers/agents-md/README.md#L45
+    sharbh_owner: srx-agent
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6e060c46b06c3ff6
   - id: FEAT-AGTX-001
     kind: feature
     source_slug: agtx
@@ -48378,7 +48498,7 @@ items:
     title: egm-drift-report produces concise divergence-only output rather than verbose summaries ...
     summary: egm-drift-report produces concise divergence-only output rather than verbose summaries of matching code.
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L128
+    origin_ref: dossiers/egm/README.md#L195
     sharbh_owner: srx-verify
     sharbh_spec: specs/agent.md
     status: approved
@@ -48618,7 +48738,7 @@ items:
     title: Concise Apache-2.0 7-skill design directly addresses confirmation bias during design re...
     summary: Concise Apache-2.0 7-skill design directly addresses confirmation bias during design review and silent doc-vs-code drift.
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L127
+    origin_ref: dossiers/egm/README.md#L194
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -48629,6 +48749,46 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 41396dbc2d332722
+  - id: FEAT-EGM-017
+    kind: feature
+    source_slug: egm
+    source_name: EGM (Elephant-Goldfish Model)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Entrypoint workflow command (/egm)
+    summary: "Initializes or resumes brainstorm, draft, review, resolve, bootstrap, and drift-report runs uniformly across host runtimes."
+    origin: dossier
+    origin_ref: dossiers/egm/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 59aaa75335d20b33
+  - id: FEAT-EGM-018
+    kind: feature
+    source_slug: egm
+    source_name: EGM (Elephant-Goldfish Model)
+    verdict: Foundation
+    domain: Skills and Specs
+    title: Portable reviewer personas
+    summary: "Ships dedicated lenses (egm-design, egm-codebase-details, egm-synthesizer, egm-structural) mapping straight onto Sharbh's .agents/ subagents."
+    origin: dossier
+    origin_ref: dossiers/egm/README.md#L50
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8393bf799ea2683d
   - id: FEAT-EMDASH-001
     kind: feature
     source_slug: emdash
@@ -74198,7 +74358,7 @@ items:
     title: "Delivers near-commercial offline English narration at 82M parameters (~164 MB FP16), 36..."
     summary: "Delivers near-commercial offline English narration at 82M parameters (~164 MB FP16), 36x–96x real-time GPU speed, and clean Apache-2.0 weight licensing."
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L113
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L183
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -74218,7 +74378,7 @@ items:
     title: Runs smoothly through sherpa-onnx with zero Python interpreter.
     summary: Runs smoothly through sherpa-onnx with zero Python interpreter.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L114
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L184
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -74229,6 +74389,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 2419cba016dc4d0e
+  - id: FEAT-KOKORO-82M-TTS-012
+    kind: feature
+    source_slug: kokoro-82m-tts
+    source_name: Kokoro-82M TTS (hexgrad/kokoro)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Zero-shot cloning omission
+    summary: Ships 54+ fixed preset voices across 8 languages and intentionally omits voice cloning to avoid deepfake misuse.
+    origin: dossier
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L41
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 75141704d80e57e1
+  - id: FEAT-KOKORO-82M-TTS-013
+    kind: feature
+    source_slug: kokoro-82m-tts
+    source_name: Kokoro-82M TTS (hexgrad/kokoro)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Permissive vs. GPL G2P split
+    summary: Pairs misaki phonemization with an optional espeak-ng (GPL-3.0) fallback that permissive bundles must strictly exclude.
+    origin: dossier
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L42
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2cca8a96d89a1788
+  - id: FEAT-KOKORO-82M-TTS-014
+    kind: feature
+    source_slug: kokoro-82m-tts
+    source_name: Kokoro-82M TTS (hexgrad/kokoro)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Python-free sherpa-onnx execution
+    summary: Runs identically inside sherpa-onnx (v2.0.4) or ort C/Rust workers without Python or PyTorch installed.
+    origin: dossier
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L43
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4ab7661ce1bc4720
+  - id: FEAT-KOKORO-82M-TTS-015
+    kind: feature
+    source_slug: kokoro-82m-tts
+    source_name: Kokoro-82M TTS (hexgrad/kokoro)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Real-time desktop efficiency
+    summary: Synthesizes at 36x–96x real time on GPUs inside <2 GB VRAM and fast real time on Apple Silicon and desktop CPUs.
+    origin: dossier
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L44
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3349ec73c7ff225e
+  - id: FEAT-KOKORO-82M-TTS-016
+    kind: feature
+    source_slug: kokoro-82m-tts
+    source_name: Kokoro-82M TTS (hexgrad/kokoro)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: External cache separation
+    summary: Keeps ~164–300 MB model weights outside base Sharbh installers inside a SHA-256-verified user cache.
+    origin: dossier
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L45
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: df03de9d48c5dba7
   - id: FEAT-KUBE-RS-001
     kind: feature
     source_slug: kube-rs
@@ -120018,7 +120278,7 @@ items:
     title: "One actively maintained Apache-2.0 (16.7k+ stars, v2.0.4) C/Rust runtime covering STT, ..."
     summary: "One actively maintained Apache-2.0 (16.7k+ stars, v2.0.4) C/Rust runtime covering STT, TTS, VAD, diarization, and keyword spotting across desktop, mobile, and edge NPUs."
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L114
+    origin_ref: dossiers/sherpa-onnx/README.md#L184
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -120038,7 +120298,7 @@ items:
     title: "Cleanly replaces archived tazz4843/whisper-rs with faster streaming Zipformer, Moonshin..."
     summary: "Cleanly replaces archived tazz4843/whisper-rs with faster streaming Zipformer, Moonshine, and Parakeet-TDT models."
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L115
+    origin_ref: dossiers/sherpa-onnx/README.md#L185
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -120049,6 +120309,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 2e322907e721ac00
+  - id: FEAT-SHERPA-ONNX-015
+    kind: feature
+    source_slug: sherpa-onnx
+    source_name: sherpa-onnx (k2-fsa/sherpa-onnx)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Hardware execution providers
+    summary: "Routes inference graphs across cpu, coreml, cuda, tensorrt, openvino, and nnapi via runtime config strings."
+    origin: dossier
+    origin_ref: dossiers/sherpa-onnx/README.md#L42
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2510cdb1adf227f8
+  - id: FEAT-SHERPA-ONNX-016
+    kind: feature
+    source_slug: sherpa-onnx
+    source_name: sherpa-onnx (k2-fsa/sherpa-onnx)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Official Rust API wrappers
+    summary: "Exposes stable C ABI consumed by rust-api-examples/ and sherpa-rs behind Sharbh's VoiceEngine trait."
+    origin: dossier
+    origin_ref: dossiers/sherpa-onnx/README.md#L43
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d639463be2bfef3b
+  - id: FEAT-SHERPA-ONNX-017
+    kind: feature
+    source_slug: sherpa-onnx
+    source_name: sherpa-onnx (k2-fsa/sherpa-onnx)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Lazy worker isolation
+    summary: Runs strictly inside on-demand srx-voice workers so core srxd stays under 50 MB idle RSS when voice sits unused.
+    origin: dossier
+    origin_ref: dossiers/sherpa-onnx/README.md#L44
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a297bad7c005f1ac
+  - id: FEAT-SHERPA-ONNX-018
+    kind: feature
+    source_slug: sherpa-onnx
+    source_name: sherpa-onnx (k2-fsa/sherpa-onnx)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Non-GPL packaging boundary
+    summary: Strips prebuilt TTS archives bundling statically linked GPL-3.0 espeak-ng so Sharbh distributions remain MIT-clean.
+    origin: dossier
+    origin_ref: dossiers/sherpa-onnx/README.md#L45
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d66e258072539c4d
+  - id: FEAT-SHERPA-ONNX-019
+    kind: feature
+    source_slug: sherpa-onnx
+    source_name: sherpa-onnx (k2-fsa/sherpa-onnx)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Digest-pinned weight cache
+    summary: Stores external STT/TTS/VAD models outside base binaries with mandatory SHA-256 verification before ONNX load.
+    origin: dossier
+    origin_ref: dossiers/sherpa-onnx/README.md#L46
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 30a2f860df4db54c
   - id: FEAT-SIGSTORE-001
     kind: feature
     source_slug: sigstore
@@ -120518,7 +120878,7 @@ items:
     title: MIT-licensed ~2 MB model running 150x–165x faster than real time (~0.2 ms per 32 ms chu...
     summary: MIT-licensed ~2 MB model running 150x–165x faster than real time (~0.2 ms per 32 ms chunk) on a single CPU thread.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L113
+    origin_ref: dossiers/silero-vad/README.md#L183
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -120538,7 +120898,7 @@ items:
     title: Eliminates wasted STT compute and prevents Whisper silence hallucinations automatically.
     summary: Eliminates wasted STT compute and prevents Whisper silence hallucinations automatically.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L114
+    origin_ref: dossiers/silero-vad/README.md#L184
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -120549,6 +120909,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 11d841748a5793f0
+  - id: FEAT-SILERO-VAD-014
+    kind: feature
+    source_slug: silero-vad
+    source_name: Silero VAD (snakers4/silero-vad)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Simplified v6.3 ONNX graph
+    summary: "Stripped complex control-flow If nodes to widen compatibility across ONNX Runtime, OpenVINO, and lightweight runtimes."
+    origin: dossier
+    origin_ref: dossiers/silero-vad/README.md#L42
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 191e1bcd59380261
+  - id: FEAT-SILERO-VAD-015
+    kind: feature
+    source_slug: silero-vad
+    source_name: Silero VAD (snakers4/silero-vad)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Deterministic frame windows
+    summary: Processes fixed 512-sample (32 ms) chunks at 16 kHz or 256-sample chunks at 8 kHz for consistent streaming behavior.
+    origin: dossier
+    origin_ref: dossiers/silero-vad/README.md#L43
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9800f522ff87c93b
+  - id: FEAT-SILERO-VAD-016
+    kind: feature
+    source_slug: silero-vad
+    source_name: Silero VAD (snakers4/silero-vad)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Stateful VADIterator loop
+    summary: Carries hidden LSTM recurrent state across consecutive frames with minimal heap allocation overhead.
+    origin: dossier
+    origin_ref: dossiers/silero-vad/README.md#L44
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6d738ff5e78fbec
+  - id: FEAT-SILERO-VAD-017
+    kind: feature
+    source_slug: silero-vad
+    source_name: Silero VAD (snakers4/silero-vad)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Barge-in interruption trigger
+    summary: Fires speech-start hysteresis immediately when a user speaks during TTS playback to cancel active synthesis cleanly.
+    origin: dossier
+    origin_ref: dossiers/silero-vad/README.md#L45
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 933b0a2d07a0726a
+  - id: FEAT-SILERO-VAD-018
+    kind: feature
+    source_slug: silero-vad
+    source_name: Silero VAD (snakers4/silero-vad)
+    verdict: Foundation
+    domain: Voice and Accessibility
+    title: Shared runtime discipline
+    summary: "Reuses sherpa-onnx's single ONNX Runtime instance inside srx-voice instead of bundling duplicate native runtimes."
+    origin: dossier
+    origin_ref: dossiers/silero-vad/README.md#L46
+    sharbh_owner: srx-voice
+    sharbh_spec: ""
+    status: pending-approval
+    priority: medium
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b74895dfff329348
   - id: FEAT-SKILL-CATALOGS-001
     kind: feature
     source_slug: skill-catalogs
@@ -146798,7 +147258,7 @@ items:
     title: No execution of scripts/ from mutable untrusted paths or unpinned npx/uvx launchers.
     summary: No execution of scripts/ from mutable untrusted paths or unpinned npx/uvx launchers.
     origin: dossier
-    origin_ref: dossiers/agent-skills/README.md#L117
+    origin_ref: dossiers/agent-skills/README.md#L184
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -146818,7 +147278,7 @@ items:
     title: No ambient network egress or srx-oracle bypass permissions for third-party skills.
     summary: No ambient network egress or srx-oracle bypass permissions for third-party skills.
     origin: dossier
-    origin_ref: dossiers/agent-skills/README.md#L118
+    origin_ref: dossiers/agent-skills/README.md#L185
     sharbh_owner: srx-oracle
     sharbh_spec: ""
     status: pending-approval
@@ -146838,7 +147298,7 @@ items:
     title: No full unused skill bodies dumped into baseline system prompts.
     summary: No full unused skill bodies dumped into baseline system prompts.
     origin: dossier
-    origin_ref: dossiers/agent-skills/README.md#L119
+    origin_ref: dossiers/agent-skills/README.md#L186
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -147858,7 +148318,7 @@ items:
     title: Advisory prose only
     summary: "Cannot enforce hard permissions, license gates, or sandbox boundaries without backing Cedar policies and OS confinement."
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L98
+    origin_ref: dossiers/agents-md/README.md#L102
     sharbh_owner: srx-agent
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -147878,7 +148338,7 @@ items:
     title: No automatic drift check
     summary: Rules silently rot as scripts and crates rename unless verified in CI (srx-docgen / srx-flow).
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L99
+    origin_ref: dossiers/agents-md/README.md#L103
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -147898,7 +148358,7 @@ items:
     title: Prompt-injection surface
     summary: Cloned external repos can insert adversarial instructions inside AGENTS.md.
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L100
+    origin_ref: dossiers/agents-md/README.md#L104
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -147918,7 +148378,7 @@ items:
     title: Token tax on bloated files
     summary: Loading huge root + nested Markdown files on every turn burns quota and dilutes model attention.
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L101
+    origin_ref: dossiers/agents-md/README.md#L105
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -147938,7 +148398,7 @@ items:
     title: Granting cloned-repo AGENTS.md text the privilege to override user or org security poli...
     summary: Granting cloned-repo AGENTS.md text the privilege to override user or org security policies.
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L119
+    origin_ref: dossiers/agents-md/README.md#L188
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -147958,7 +148418,7 @@ items:
     title: Loading bloated multi-thousand-token AGENTS.md dumps unconditionally into Zone 0.
     summary: Loading bloated multi-thousand-token AGENTS.md dumps unconditionally into Zone 0.
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L120
+    origin_ref: dossiers/agents-md/README.md#L189
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -147978,7 +148438,7 @@ items:
     title: "Maintaining divergent hand-edited copies across CLAUDE.md, GEMINI.md, and .cursorrules."
     summary: "Maintaining divergent hand-edited copies across CLAUDE.md, GEMINI.md, and .cursorrules."
     origin: dossier
-    origin_ref: dossiers/agents-md/README.md#L121
+    origin_ref: dossiers/agents-md/README.md#L190
     sharbh_owner: srx-agent
     sharbh_spec: specs/agent.md
     status: approved
@@ -177278,7 +177738,7 @@ items:
     title: Skill-level enforcement only
     summary: "In plain CLI agents, the hard fresh-context Goldfish invariant depends on manually opening a separate session; accidental memory bleed voids the guarantee."
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L118
+    origin_ref: dossiers/egm/README.md#L120
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -177298,7 +177758,7 @@ items:
     title: Token multiplier
     summary: "Multi-lens review loops invoke repeated fresh reads of specs and mapped source files, raising cost against unfiltered repos."
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L119
+    origin_ref: dossiers/egm/README.md#L121
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -177318,7 +177778,7 @@ items:
     title: Unverified prose findings
     summary: "Without SCIP/LSP symbol indexes, egm-drift-report can flag false divergences on macro-generated code or dynamic wiring."
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L120
+    origin_ref: dossiers/egm/README.md#L122
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: approved
@@ -177398,7 +177858,7 @@ items:
     title: "No \"self-review\" executed inside the same context window that authored the spec or patch."
     summary: "No \"self-review\" executed inside the same context window that authored the spec or patch."
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L137
+    origin_ref: dossiers/egm/README.md#L204
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -177418,7 +177878,7 @@ items:
     title: No write access granted to Goldfish reviewers over target files or mutable DEFERRED.md/...
     summary: No write access granted to Goldfish reviewers over target files or mutable DEFERRED.md/audit ledgers.
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L138
+    origin_ref: dossiers/egm/README.md#L205
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -177438,7 +177898,7 @@ items:
     title: No dumping full monorepos into drift passes when srx-index isolates exact mapped files.
     summary: No dumping full monorepos into drift passes when srx-index isolates exact mapped files.
     origin: dossier
-    origin_ref: dossiers/egm/README.md#L139
+    origin_ref: dossiers/egm/README.md#L206
     sharbh_owner: srx-index
     sharbh_spec: ""
     status: pending-approval
@@ -196818,7 +197278,7 @@ items:
     title: espeak-ng G2P license boundary
     summary: Must substitute a permissive lexicon/G2P frontend (or let users supply optional external espeak-ng at runtime) to preserve MIT distribution.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L102
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L107
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196838,7 +197298,7 @@ items:
     title: Static voices only
     summary: Does not support custom voice cloning.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L103
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L108
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196858,7 +197318,7 @@ items:
     title: Paused upstream repo cadence
     summary: No new pushes since 2025-08-06; model weights remain stable and widely supported through sherpa-onnx.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L104
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L109
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196878,7 +197338,7 @@ items:
     title: External weights
     summary: Weights download separately into user cache — never committed or bundled inside Sharbh release archives.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L105
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L110
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196898,7 +197358,7 @@ items:
     title: Bundling GPL-3.0 espeak-ng inside permissive desktop/mobile release packages.
     summary: Bundling GPL-3.0 espeak-ng inside permissive desktop/mobile release packages.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L122
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L192
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196918,7 +197378,7 @@ items:
     title: Shipping 300 MB model weights directly inside base Sharbh installers.
     summary: Shipping 300 MB model weights directly inside base Sharbh installers.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L123
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L193
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -196938,7 +197398,7 @@ items:
     title: Sending private terminal/code summaries to cloud TTS SaaS vendors by default.
     summary: Sending private terminal/code summaries to cloud TTS SaaS vendors by default.
     origin: dossier
-    origin_ref: dossiers/kokoro-82m-tts/README.md#L124
+    origin_ref: dossiers/kokoro-82m-tts/README.md#L194
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -230978,7 +231438,7 @@ items:
     title: Non-Cargo C++/ONNX Runtime stack
     summary: Sits outside cargo-deny inspection and requires non-Cargo SBOM verification.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L104
+    origin_ref: dossiers/sherpa-onnx/README.md#L109
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -230998,7 +231458,7 @@ items:
     title: Static espeak-ng licensing trap
     summary: Default TTS bundles require careful license vetting to strip GPL-3.0 phonemizers.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L105
+    origin_ref: dossiers/sherpa-onnx/README.md#L110
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231018,7 +231478,7 @@ items:
     title: Model download UX
     summary: Voice weights live outside the base binary and require verified digest fetching into local user cache.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L106
+    origin_ref: dossiers/sherpa-onnx/README.md#L111
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231038,7 +231498,7 @@ items:
     title: Bundling prebuilt TTS archives containing statically linked GPL-3.0 espeak-ng.
     summary: Bundling prebuilt TTS archives containing statically linked GPL-3.0 espeak-ng.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L123
+    origin_ref: dossiers/sherpa-onnx/README.md#L193
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231058,7 +231518,7 @@ items:
     title: Loading ONNX Runtime into the core <50 MB srxd process at startup.
     summary: Loading ONNX Runtime into the core <50 MB srxd process at startup.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L124
+    origin_ref: dossiers/sherpa-onnx/README.md#L194
     sharbh_owner: srxd
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231078,7 +231538,7 @@ items:
     title: Relying on cloud speech APIs for private voice dictation.
     summary: Relying on cloud speech APIs for private voice dictation.
     origin: dossier
-    origin_ref: dossiers/sherpa-onnx/README.md#L125
+    origin_ref: dossiers/sherpa-onnx/README.md#L195
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231538,7 +231998,7 @@ items:
     title: Speech detection only (no speaker ID / wake word)
     summary: Needs downstream sherpa-onnx diarization or keyword spotting if multi-speaker tracking is needed.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L103
+    origin_ref: dossiers/silero-vad/README.md#L108
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231558,7 +232018,7 @@ items:
     title: Requires ONNX Runtime (ort / sherpa-onnx)
     summary: "Pure-Rust dependency-free alternatives exist experimentally, though Silero .onnx remains the reliability standard."
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L104
+    origin_ref: dossiers/silero-vad/README.md#L109
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231578,7 +232038,7 @@ items:
     title: Fixed 8/16 kHz rates
     summary: Host audio pipeline must resample 44.1/48 kHz microphone streams cleanly.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L105
+    origin_ref: dossiers/silero-vad/README.md#L110
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231598,7 +232058,7 @@ items:
     title: "Spawning a duplicate ONNX Runtime just for VAD instead of sharing srx-voice's runtime."
     summary: "Spawning a duplicate ONNX Runtime just for VAD instead of sharing srx-voice's runtime."
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L122
+    origin_ref: dossiers/silero-vad/README.md#L192
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -231618,7 +232078,7 @@ items:
     title: Streaming raw microphone audio continuously to cloud STT APIs without local silence gat...
     summary: Streaming raw microphone audio continuously to cloud STT APIs without local silence gating.
     origin: dossier
-    origin_ref: dossiers/silero-vad/README.md#L123
+    origin_ref: dossiers/silero-vad/README.md#L193
     sharbh_owner: srx-voice
     sharbh_spec: specs/surfaces.md
     status: approved

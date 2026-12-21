@@ -46,6 +46,8 @@ The Elephant-Goldfish Model (**EGM**, `v0.2.0`, inspired by Dave Rensin's framew
 * **Folder-level bootstrap (`egm-bootstrap`):** Scaffolds concise per-directory READMEs giving future Elephant and Goldfish passes grounded architectural boundaries.
 * **Symbol-grounded review target:** Pairs best with `srx-index` (`Tree-sitter` + `SCIP`/`LSP`) so reviewers cite verified symbols instead of guessing.
 * **Strict read-only review boundary:** Confirms Goldfish auditors critique artifacts strictly from cold file reads without editing source files or suppressing findings.
+* **Entrypoint workflow command (`/egm`):** Initializes or resumes brainstorm, draft, review, resolve, bootstrap, and drift-report runs uniformly across host runtimes.
+* **Portable reviewer personas:** Ships dedicated lenses (`egm-design`, `egm-codebase-details`, `egm-synthesizer`, `egm-structural`) mapping straight onto Sharbh's `.agents/` subagents.
 
 ```mermaid
 flowchart LR
@@ -118,6 +120,71 @@ flowchart LR
 * **Skill-level enforcement only:** In plain CLI agents, the hard fresh-context Goldfish invariant depends on manually opening a separate session; accidental memory bleed voids the guarantee.
 * **Token multiplier:** Multi-lens review loops invoke repeated fresh reads of specs and mapped source files, raising cost against unfiltered repos.
 * **Unverified prose findings:** Without `SCIP`/`LSP` symbol indexes, `egm-drift-report` can flag false divergences on macro-generated code or dynamic wiring.
+
+---
+
+## SWOT Analysis
+
+| Strengths | Weaknesses |
+| :--- | :--- |
+| Concise `Apache-2.0` 7-skill framework (`27,690` stars, `v0.2.0`) targeting confirmation bias directly. | Skill-level enforcement only — plain CLIs rely on user discipline to open fresh sessions. |
+| Hard Elephant/Goldfish split exposes unstated assumptions, missing edge cases, and hand-waved specs. | Multi-lens fresh reads multiply token spend against unfiltered large repositories. |
+| `egm-drift-report` outputs strictly divergences (missing features, incomplete structs, drift) with zero fluff. | Without `SCIP`/`LSP` symbol indexes, prose drift checks trigger macro false positives. |
+| Portable reviewer personas (`egm-design`, `egm-codebase-details`, `egm-synthesizer`, `egm-structural`). | Unisolated reviewers risk editing target files or mutable `DEFERRED.md` / audit ledgers. |
+
+| Opportunities | Threats |
+| :--- | :--- |
+| Mechanically enforce empty-transcript, read-only Goldfish workers inside `srx-verify` + `srx-agent`. | Accidental memory bleed from drafting chat silently destroys Goldfish independence. |
+| Ground `egm-drift-report` in `srx-index` (`Tree-sitter` + `SCIP`/`LSP`) to locate exact symbol drift. | Unfiltered monorepo reviews burn expensive frontier API quotas without slicing. |
+| Persist accepted/deferred/rejected dispositions inside `srx-audit.db` keyed by `(ChangeId, spec_hash)`. | Circular review loops spin indefinitely without hard iteration caps in `egm-review-loop`. |
+| Route minimal spec + symbol-subgraph slices onto cheap local models via `srx-llm` / `llama-server`. | Catch-rate delta vs. same-session self-review stays `Unmeasured` until CI evals run. |
+
+### Strategic Takeaways
+
+* **SO (Strengths + Opportunities):** Embed EGM (`Apache-2.0`) as Sharbh's `Foundation` review protocol inside `srx-verify` + `srx-agent` with `srx-index` symbol grounding.
+* **WO (Weaknesses + Opportunities):** Enforce empty transcripts, read-only worktree mounts, and capped `egm-review-loop` iterations mechanically in `srx-kernel`.
+* **ST (Strengths + Threats):** Keep divergence-only `egm-drift-report` outputs paired with `srx-index` slicing so local small models run reviews affordably.
+* **WT (Weaknesses + Threats):** Never run "self-review" inside the authoring context window or grant Goldfish reviewers write access to target files or audit ledgers.
+
+## Competitive Positioning and TCO
+
+| Dimension | EGM (`v0.2.0`) | Direct Rivals (self-review / PR review bots) | Sharbh (`srx-verify` Target) |
+| :--- | :--- | :--- | :--- |
+| **Pricing / TCO** | `Apache-2.0` 7 Markdown skills; \$0 license; multi-lens token cost scales with slicing. | Self-review: cheaper, misses blind spots. Bots: per-seat SaaS. | `MIT` core slicing symbol subgraphs onto local `srx-llm` models. |
+| **Idle Footprint** | Zero daemon overhead; defect catch-rate delta remains `Unmeasured` in CI. | SaaS bots add external webhook infra. | Zero idle bytes; empty-transcript worker exits after review. |
+| **Offline / Air-Gap** | 100% offline Markdown skills usable with local models. | Hosted PR bots upload diffs to cloud SaaS. | 100% air-gapped cold reviews via `srx-llm` / `llama-server`. |
+| **Extensibility** | `7` core skills, `/egm`, custom Goldfish reviewer personas. | Fixed SaaS review checklists. | `.agents/` personas + `srx-index` + `srx-audit.db` dispositions. |
+| **Governance / License** | `Apache-2.0` (`google/elephant-goldfish-model`, `27,690` stars). | Proprietary closed PR-bot SaaS tools. | `MIT` core repository with strict permissive crate allowlist. |
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Spec & Architecture Author** | Expose unstated assumptions and missing contracts before writing implementation code. | Same-session self-review suffers confirmation bias; manual session splits break. | Low: portable Markdown skills work across `Claude Code`, `Codex`, `Antigravity`. | Mechanical empty-transcript Goldfish worker launched by `srx-kernel`. |
+| **Tech Lead Auditing Drift** | Spot missing features, incomplete structs, and doc-vs-code drift accurately. | Unfiltered prose reviews hit macro false positives and burn excess tokens. | Low: `egm-drift-report` outputs plain structured Markdown findings. | `srx-index` symbol-grounded drift reports over exact mapped files. |
+| **AI Quality Manager** | Track accepted, deferred, and rejected findings across iterations without silent edits. | Unisolated reviewers can edit source or `DEFERRED.md` directly. | Low: dispositions map straight to SQLite rows keyed by `(ChangeId, spec_hash)`. | Read-only worktree mount + immutable `srx-audit.db` disposition trail. |
+
+## STRIDE Threat Model
+
+| Threat Category | Attack Vector in EGM | Current Mitigation (`v0.2.0`) | Sharbh Architectural Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Elephant session pretends to be a fresh Goldfish reviewer via shared memory. | Prompt rule requiring fresh zero-memory session. | Mechanically spawn empty-transcript worker with zero Elephant recall access. |
+| **Tampering** | Reviewer silently modifies target source files or `DEFERRED.md` to hide gaps. | Read-only convention inside reviewer personas. | Enforce OS read-only worktree mount and deny writes to `srx-audit.db`. |
+| **Repudiation** | Dispositions vanish across chat threads leading to circular re-litigation. | Explicit `egm-resolve` disposition tracking in prose. | Persist accepted/deferred/rejected entries by `(ChangeId, spec_hash)` in SQLite. |
+| **Information Disclosure** | Full monorepo sent to cloud reviewers across multi-lens passes. | No built-in symbol slicer inside Markdown skills. | Slice minimal spec + `srx-index` subgraph; route locally via `srx-llm`. |
+| **Denial of Service** | Unbounded `egm-review-loop` cycles burn tokens and never converge. | Iteration cap rule inside `egm-review-loop`. | Hard `srx-flow` retry and dollar circuit breakers terminate non-converging loops. |
+| **Elevation of Privilege** | Reviewer follows prompt injection inside spec to invoke write/shell tools. | Read-only intent across Goldfish skill instructions. | Enforce `Cedar` read-only tool profile inside `Tier2OsSandbox`. |
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Shared chat history breaks Goldfish independence** | High | High | Confirmation bias lets critical spec gaps ship unchallenged. | Worker-isolation assertion on empty transcript flag. | Spawn fresh read-only worker strictly through `srx-kernel`. |
+| **Multi-lens loop blows API token budget** | Medium | High | Steep unexpected spend on large repo reviews. | Token/cost meter spike during `egm-review-loop`. | Slice files via `srx-index`, route to `srx-llm`, and cap iterations. |
+| **Macro-generated code triggers false drift alert** | Low | High | Reviewer noise wastes `egm-resolve` triage time. | `SCIP`/`LSP` cross-check shows symbol exists. | Ground `egm-drift-report` in `srx-index` expanded symbol graphs. |
+| **Reviewer edits target file or audit ledger** | High | Medium | Silent suppression of real defects or unreviewed patch. | Read-only mount write error or Git diff alert. | Mount worktree read-only and enforce `Cedar` read-only role. |
+| **Loop fails to converge across rounds** | Medium | Medium | Repeated circular critiques stall feature delivery. | `egm-review-loop` iteration cap reached. | Escalate unresolved disagreement to human via `ask_question`. |
+| **Deferred findings lost across releases** | Medium | Medium | Known spec gaps forgotten until production bug hits. | Missing disposition rows in `srx-audit.db`. | Key every disposition deterministically by `(ChangeId, spec_hash)`. |
 
 ---
 
