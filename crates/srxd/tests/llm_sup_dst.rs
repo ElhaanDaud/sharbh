@@ -691,3 +691,123 @@ async fn sup_and_server_hardening_model_symlinks_run_dirs_approval_and_build_pla
     let _ = std::fs::remove_dir_all(&work_dir);
     let _ = std::fs::remove_dir_all(&fake_keys);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn graceful_stop_local_does_not_record_crash() {
+    use std::os::unix::fs::PermissionsExt;
+
+    if std::env::var_os("SRX_TEST_MOCK_LOCAL_PATH").is_none() {
+        let bin_dir = temp_dir("mock-local-bin");
+        let mock_local = bin_dir.join("srx-llm-local");
+        let script = "#!/bin/sh\ntrap 'exit 0' TERM\nwhile :; do sleep 1; done\n";
+        std::fs::write(&mock_local, script).unwrap_or_else(|e| panic!("write mock local: {e}"));
+        std::fs::set_permissions(&mock_local, std::fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod mock local: {e}"));
+
+        let exe = std::env::current_exe().unwrap_or_else(|e| panic!("current_exe: {e}"));
+        let orig_path = std::env::var_os("PATH").unwrap_or_default();
+        let new_path = format!("{}:{}", bin_dir.display(), orig_path.to_string_lossy());
+        let status = std::process::Command::new(exe)
+            .arg("--exact")
+            .arg("graceful_stop_local_does_not_record_crash")
+            .arg("--test-threads=1")
+            .env("PATH", new_path)
+            .env("SRX_TEST_MOCK_LOCAL_PATH", "1")
+            .status()
+            .unwrap_or_else(|e| panic!("re-exec test: {e}"));
+        let _ = std::fs::remove_dir_all(&bin_dir);
+        assert!(status.success(), "child test failed: {status}");
+        return;
+    }
+
+    let state_dir = temp_dir("graceful-local-state");
+    let work_dir = temp_dir("graceful-local-ws");
+    let model = write_valid_gguf(&work_dir);
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        work_dir.clone(),
+    ))
+    .unwrap_or_else(|e| panic!("open runtime: {e}"));
+    let sup = rt.sup_handle();
+
+    // Generation 1: spawn then gracefully stop; must NOT record a crash.
+    let (tx1, rx1) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::SpawnLlmLocal {
+            model_path: model.to_string_lossy().into_owned(),
+            reply: tx1,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send spawn 1: {e}"));
+    let spawn1 = rx1.await.unwrap_or_else(|e| panic!("recv spawn 1: {e}"));
+    assert!(spawn1.is_ok(), "spawn 1 failed: {spawn1:?}");
+
+    let (stx1, srx1) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::StopWorker {
+            worker_id: WORKER_ID_LLM_LOCAL,
+            grace_ms: 500,
+            reply: stx1,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send stop 1: {e}"));
+    assert!(srx1.await.unwrap_or(false), "stop 1 returned false");
+
+    // Generation 2: spawn immediately (verifies reap/gen-isolated AtomicBool) then gracefully stop.
+    let (tx2, rx2) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::SpawnLlmLocal {
+            model_path: model.to_string_lossy().into_owned(),
+            reply: tx2,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send spawn 2: {e}"));
+    let spawn2 = rx2.await.unwrap_or_else(|e| panic!("recv spawn 2: {e}"));
+    assert!(spawn2.is_ok(), "spawn 2 failed: {spawn2:?}");
+
+    // Respawn directly over live generation 2 to exercise reap_or_kill_existing.
+    let (tx3, rx3) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::SpawnLlmLocal {
+            model_path: model.to_string_lossy().into_owned(),
+            reply: tx3,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send spawn 3: {e}"));
+    let spawn3 = rx3.await.unwrap_or_else(|e| panic!("recv spawn 3: {e}"));
+    assert!(spawn3.is_ok(), "spawn 3 failed: {spawn3:?}");
+
+    let (stx3, srx3) = oneshot::channel();
+    sup.tx
+        .send(SupCmd::StopWorker {
+            worker_id: WORKER_ID_LLM_LOCAL,
+            grace_ms: 500,
+            reply: stx3,
+        })
+        .await
+        .unwrap_or_else(|e| panic!("send stop 3: {e}"));
+    assert!(srx3.await.unwrap_or(false), "stop 3 returned false");
+
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    {
+        let kernel_arc = rt.kernel_store_arc();
+        let kernel = kernel_arc.lock().unwrap_or_else(|_| panic!("kernel lock"));
+        let health = kernel
+            .get_worker_health(WORKER_ID_LLM_LOCAL)
+            .unwrap_or_else(|e| panic!("get_worker_health: {e}"));
+        if let Some(h) = health {
+            assert!(
+                h.crash_timestamps_ns.is_empty(),
+                "expected 0 crashes, got {:?}",
+                h
+            );
+            assert_ne!(h.state, srx_kernel::WorkerState::Backoff);
+            assert_ne!(h.state, srx_kernel::WorkerState::Quarantined);
+        }
+    }
+
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&work_dir);
+}

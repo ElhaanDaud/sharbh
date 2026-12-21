@@ -505,6 +505,10 @@ impl Supervisor {
     }
 
     fn reap_or_kill_existing(&mut self, wid: WorkerId) {
+        if wid == WORKER_ID_LLM_LOCAL {
+            self.local_crash_recorded.store(true, Ordering::Release);
+            self.pipe_stdin_tx = None;
+        }
         if let Some(mut prev) = self.children.remove(&wid)
             && prev.try_wait().ok().flatten().is_none()
         {
@@ -811,7 +815,8 @@ impl Supervisor {
         .map_err(|e| ("spawn_failed".to_owned(), e))?;
 
         self.reap_or_kill_existing(WORKER_ID_LLM_LOCAL);
-        self.local_crash_recorded.store(false, Ordering::Release);
+        let gen_crash_recorded = Arc::new(AtomicBool::new(false));
+        self.local_crash_recorded = Arc::clone(&gen_crash_recorded);
         let mut handle = spawn_confined_process(&plan)
             .map_err(|e| ("spawn_failed".to_owned(), e.to_string()))?;
 
@@ -853,7 +858,7 @@ impl Supervisor {
             let active_reqs = Arc::clone(&self.active_pipe_reqs);
             let kernel_db = Arc::clone(&self.kernel_db);
             let audit_db = Arc::clone(&self.audit_db);
-            let crash_recorded = Arc::clone(&self.local_crash_recorded);
+            let crash_recorded = gen_crash_recorded;
             std::thread::spawn(move || {
                 let mut seq_tracker = StreamSeqTracker::new();
                 let mut hdr_buf = [0u8; FRAME_HEADER_LEN];
@@ -1152,6 +1157,7 @@ impl Supervisor {
 
     async fn stop_worker(&mut self, worker_id: WorkerId, grace_ms: u64) -> bool {
         if worker_id == WORKER_ID_LLM_LOCAL {
+            self.local_crash_recorded.store(true, Ordering::Release);
             self.pipe_stdin_tx = None;
         }
         let Some(mut handle) = self.children.remove(&worker_id) else {

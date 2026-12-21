@@ -16,7 +16,7 @@ Low-latency triage (`Quick`), inline edit predictions (`EditPredict`), and priva
 
 Phase 1 delivers a minimal baseline with open-source `Interop` runtimes (`llama-server`, `Ollama`, `mlx-lm`, and `vllm`) behind airgap, stream, and memory-lease walls. It reuses current Sharbh components: `LlmTransport`, `GrammarValidator`, `srx-sandbox`, `srx-kernel` lease helpers, `srx_kernel::ResourceLeaseBroker` (which `srxd` hosts), `LinearSecretMatcher`, and `DeclassificationReceipt`.
 
-Phase 2 builds an optional, crash-isolated `srx-llm-local` binary (`mistralrs-core` and `llguidance`) inside `crates/srx-llm` to preserve the frozen workspace cap (44 crates). It enters default use only after it passes 16 GiB parity gates against `llama-server` (and `mlx-lm` on Apple Silicon). Typed contracts use `serde::DeserializeOwned`, `schemars::JsonSchema`, a blanket `SrxContract` trait, and `GrammarValidator` with engine grammar constraints. Sharbh does not build a custom agentic language for Phase 3.
+Phase 2 builds an optional, crash-isolated `srx-llm-local` binary (`llguidance`, `MappedWeightFile`, and a `LocalInferEngine` trait seam) inside `crates/srx-llm` to preserve the frozen workspace cap (44 crates). Published `mistralrs-core 0.8.1` requires `hf-hub` and `reqwest` unconditionally, so Sharbh defers it until an offline GGUF backend passes `deny.toml`. The binary enters default use only after it passes 16 GiB parity gates against `llama-server` (and `mlx-lm` on Apple Silicon). Typed contracts use `serde::DeserializeOwned`, `schemars::JsonSchema`, a blanket `SrxContract` trait, and `GrammarValidator` with engine grammar constraints. Sharbh does not build a custom agentic language for Phase 3.
 
 ## The Problem
 
@@ -130,7 +130,7 @@ flowchart TD
     SrxLlm --> Cas["WeightCasStore (0700 dir, 0400 files)"]
     subgraph Sandbox["srx-sandbox (Zero-Network Profile and Per-Model RO Subpath)"]
         SupLlama["SupervisedAirgap llama-server (Phase 1)"]
-        LocalBin["srx-llm-local (Phase 2: mistralrs-core and llguidance)"]
+        LocalBin["srx-llm-local (Phase 2: LocalInferEngine and llguidance)"]
     end
     Sbox -->|"Spawn and confine"| Sandbox
     Router -->|"Phase 1: UDS or isolated loopback"| SupLlama
@@ -281,7 +281,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
 
 | Risk | Impact | Mitigation |
 | :--- | :--- | :--- |
-| `mistralrs-core` Metal maturity on Apple Silicon or compile bloat | Slower decode than `llama-server`/`mlx-lm`; slow builds | Isolate `srx-llm-local` behind `local-infer` feature and separate target directory; retain `llama-server` until parity gates pass |
+| Pure-Rust GGUF backend dependency risk or Metal maturity | Slower decode than `llama-server`/`mlx-lm`; banned `hf-hub` or `reqwest` deps | Isolate `srx-llm-local` behind `local-infer`, `LocalInferEngine`, and separate target dir; retain `llama-server` until parity gates pass |
 | `file_size_bytes * 1.25 + kv_estimate` underestimates MoE/scratchpad RAM | OOM or swap spike on non-dense or MoE architectures | Reserve `2.5 GiB` spike margin; keep `8K` initial cap; trigger `HeaderFitPredictor` only if Phase 1 hits size misses |
 | Grammar-mask latency or `< 99.5%` valid tool-call JSON | Higher TTFT or rejected tool calls | Track `grammar_mask_ms` and `GrammarRejected` in `compute_receipts.ext_jcs`; trigger `sap.rs` only if Phase 1 misses `99.5%` |
 | Prompt injection against `3B–4B` local models | Unauthorized tool calls or exfiltration attempts | Keep `AgentPolicyGate`, `Cedar`, and `HashAnchoredEdit` outside the decoder; deny `CallMcp` and egress under `AirgapLocal` |
@@ -397,7 +397,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
   * Add `hyper-util = { version = "0.1", default-features = false, features = ["client", "client-legacy", "http1", "tokio"] }`.
   * Add `http-body-util = "0.1"`.
   * Add `schemars = { version = "0.8", default-features = false, features = ["derive", "impl_json_schema"] }`.
-  * Keep `allow-git = []` in `deny.toml`. Defer crates.io `mistralrs-core` and `llguidance` version pins to Phase 2 entry.
+  * Keep `allow-git = []` in `deny.toml`. Defer crates.io `llguidance` and offline GGUF backend version pins to Phase 2 entry.
 
 ### Phase 1B: Protocol, Platform Leaves, Sandbox, Proxy, and Store
 
@@ -858,7 +858,7 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
   * Add `[[bin]] name = "srx-llm-local" path = "src/local.rs" required-features = ["local-infer"]`.
   * Add optional `srx-sandbox = { workspace = true, optional = true }` and `"dep:srx-sandbox"` to `local-infer` (default `srx-llm` builds exclude it).
   * Add `"io-std"` to `tokio` features in `crates/srx-llm/Cargo.toml` for async `tokio::io::stdin()` and `stdout()`.
-  * Pin crates.io `mistralrs-core` and `llguidance` at Phase 2 entry (`default-features = false`, built-in tools feature off, no `hf-hub`).
+  * Pin crates.io `llguidance` at Phase 2 entry (`default-features = false`, no `hf-hub`). Keep `mistralrs-core 0.8.1` excluded because it requires `hf-hub` and `reqwest`. Wrap backend inference behind `LocalInferEngine`.
   * Declare `pub mod ipc;` in `lib.rs` with zero `local-infer` `cfg` attributes.
   * In `crates/srx-llm/src/main.rs`, add Phase 2 `bench-pipe --model <path> --worker-bin <path>`. Spawn `--worker-bin` with `std::process::Command` and `Stdio::piped()` inside `std::thread::spawn`. Speak line-delimited JSON with `srx-xtask` on its own `stdin`/`stdout`. Translate commands to binary `srx_proto` frames on `--worker-bin`:
     * Requests: `{"op":"load"}` -> `0x0323`, `{"op":"soft_unload"}` -> `0x0321` (`grant_id: [0u8; 16]`, `grace_ms: 2_000`), `{"op":"quit"}` -> close `stdin` and wait. For `{"op":"infer",...}`, send `0x031F`: `{"op":"infer","id":1,"prompt":"...","max_tokens":256,"intent":"quick","model_label":"local","grammar_json":null,"cancel_after_ms":null}`. Parse `intent` strings manually into `ModelIntent`. Map `grammar_json` to `GrammarConstraint::None` or `JsonSchema(s)` and forward `model_label` into `WorkerInferReq` (optional `0x0320` cancel).
@@ -874,8 +874,8 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
   * Define `WorkerRequest` (`Load { model_path: String }`, `Infer { req: WorkerInferReq }`, `Cancel { req_id: u64 }`, `LeaseRevoke { revoke: LeaseRevoke }`) and `WorkerEvent` (`Chunk { chunk: StreamChunk }`, `Error { code: String, message: String }`, `CancelAck { ok: bool }`, `LoadAck { ok: bool }`, `LeaseRevokeAck { ack: LeaseRevokeAck }`, `HeadroomReport { metal_recommended_mib: u32, used_mib: u32 }`). Correlate events with `EXT_TAG_REQ_ID`.
   * Run an async reader task so large payloads do not block `Cancel` or `LeaseRevoke`.
 * `crates/srx-llm/src/local.rs` (`Create`):
-  * Keep `#![forbid(unsafe_code)]`. Direct all logs and `mistralrs-core` diagnostics to `stderr` so `stdout` carries only binary frames. On `CMD_WORKER_LEASE_REVOKE` (`0x0321`, and advisory `grace_ms: 0`), reclaim clean `mmap` pages on CPU with `srx_sandbox::MappedWeightFile::reclaim_clean_pages`.
-  * Wrap `mistralrs-core` with split-envelope `llguidance` (`<<<SRX_TOOL_JSON>>>`).
+  * Keep `#![forbid(unsafe_code)]`. Direct all logs and backend diagnostics to `stderr` so `stdout` carries only binary frames. On `CMD_WORKER_LEASE_REVOKE` (`0x0321`, and advisory `grace_ms: 0`), reclaim clean `mmap` pages on CPU with `srx_sandbox::MappedWeightFile::reclaim_clean_pages`.
+  * Wrap `LocalInferEngine` with split-envelope `llguidance` (`<<<SRX_TOOL_JSON>>>`).
   * Partition two priority KV slots (`Slot 0` `<= 2K`, `Slot 1` `8K–14K`, `<= 50 ms` token-boundary preemption).
   * Report Metal active-memory headroom over `WorkerEvent::HeadroomReport`.
 

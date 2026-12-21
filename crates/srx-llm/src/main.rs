@@ -488,21 +488,23 @@ mod serve_impl {
     use srx_llm::{
         AuthKind, LeaseRevoke, LeaseRevokeAck, LlmError, PoolSyncSink, PoolSyncUpdate,
         RouteDecision, RouterState, RuntimeClass, SrxdWorkerClient, StickyCredentialPool,
-        TokenRefresher, WeightCasStore, WorkerFrame, default_weights_dir, encode_req_id,
-        estimate_model_mib, extract_req_id, select_route, verify_model,
+        TokenRefresher, WeightCasStore, WorkerFrame, WorkerInferReq, default_weights_dir,
+        encode_req_id, estimate_model_mib, extract_req_id, select_route, verify_model,
     };
     use srx_proto::rpc_kind::{
         CMD_AUDIT_ENVELOPE, CMD_LEASE_RELEASE, CMD_LEASE_REQUEST, CMD_LLM_CANCEL,
         CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC,
         CMD_LLM_REGISTER, CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
         CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
-        CMD_SUP_VERIFY_PORT, CMD_WORKER_HEADROOM, CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+        CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM,
+        CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
     };
     use srx_proto::{
         ComputeReceiptDto, DoctorLocalResponse, ErrorPayload, FrameFlags, LlmInferChunk,
         LlmInferRequest, ModelImportRequest, PressureLevel, ProtoVersion, ResetQuarantineRequest,
         ResourceGrantDto, ResourceRequestDto, RouteExplainRequest, RouteExplainResponse,
-        RpcEnvelope, SpawnLlamaResp, WORKER_ID_LLAMA_SERVER_BYTES, WORKER_ID_LLM_LOCAL_BYTES,
+        RpcEnvelope, SpawnLlamaResp, StreamChunk, WORKER_ID_LLAMA_SERVER_BYTES,
+        WORKER_ID_LLM_LOCAL_BYTES,
     };
     use std::collections::HashMap;
     use std::sync::{Arc, Mutex};
@@ -541,6 +543,11 @@ mod serve_impl {
                     client.call_json(CMD_LLM_POOL_SYNC, &payload).await;
             });
         }
+    }
+
+    enum SupervisedTransport {
+        Http(HyperLocalClient),
+        LocalPipe,
     }
 
     #[derive(Clone)]
@@ -1276,10 +1283,10 @@ mod serve_impl {
             state.standard_profile,
         );
 
-        let transport_client = match decision {
+        let transport = match decision {
             RouteDecision::Local(RuntimeClass::SupervisedAirgap, _) => {
                 match ensure_supervised_worker(&state, &req.model_id).await {
-                    Ok(c) => c,
+                    Ok(t) => t,
                     Err((code, msg)) => {
                         if state
                             .active_cancels
@@ -1374,7 +1381,7 @@ mod serve_impl {
                     format!("http://{}:{}", eng.host, eng.port)
                 };
                 match HyperLocalClient::new(url, kind, None, None, None, 0) {
-                    Ok(c) => c,
+                    Ok(c) => SupervisedTransport::Http(c),
                     Err(e) => {
                         if state
                             .active_cancels
@@ -1439,62 +1446,39 @@ mod serve_impl {
             }
         };
 
-        let messages_json =
-            serde_json::json!([{ "role": "user", "content": req.prompt }]).to_string();
         let grammar = match req.grammar_json {
             Some(s) if !s.is_empty() => GrammarConstraint::JsonSchema(s),
             _ => GrammarConstraint::None,
         };
-        let llm_req = LlmRequest {
-            session: SessionId(req.session),
-            idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id),
-            prefix_hash: BlobDigest(ContentDigest::compute(req.prompt.as_bytes())),
-            model_id: req.model_id,
-            intent: req.intent,
-            cache_retention: req.cache_retention,
-            grammar,
-            max_output_tokens: req.max_tokens,
-            messages_json,
-            declassification_receipt_b64: req.declassification_receipt_b64,
-            upstream_host: req.upstream_host,
-            upstream_scheme: req.upstream_scheme,
-        };
         let started = std::time::Instant::now();
-        let mut rx = match transport_client
-            .stream(
-                &AccountHandle("supervised-local".to_owned()),
-                llm_req,
-                cancel,
-            )
-            .await
-        {
-            Ok(rx) => rx,
-            Err(err) => {
-                if state
-                    .active_cancels
-                    .lock()
-                    .ok()
-                    .and_then(|mut m| m.remove(&req_id))
-                    .is_some()
-                {
-                    send_err_reply(
-                        &state.client,
-                        CMD_LLM_INFER,
-                        Some(req_id),
-                        "llm_unavailable",
-                        &err.to_string(),
+        match transport {
+            SupervisedTransport::Http(transport_client) => {
+                let messages_json =
+                    serde_json::json!([{ "role": "user", "content": req.prompt }]).to_string();
+                let llm_req = LlmRequest {
+                    session: SessionId(req.session),
+                    idempotency_key: derive_idem_key(&state.boot_nonce, &req.session, req_id),
+                    prefix_hash: BlobDigest(ContentDigest::compute(req.prompt.as_bytes())),
+                    model_id: req.model_id,
+                    intent: req.intent,
+                    cache_retention: req.cache_retention,
+                    grammar,
+                    max_output_tokens: req.max_tokens,
+                    messages_json,
+                    declassification_receipt_b64: req.declassification_receipt_b64,
+                    upstream_host: req.upstream_host,
+                    upstream_scheme: req.upstream_scheme,
+                };
+                let mut rx = match transport_client
+                    .stream(
+                        &AccountHandle("supervised-local".to_owned()),
+                        llm_req,
+                        cancel,
                     )
-                    .await;
-                }
-                clear_fg_if_active(&state, req.intent);
-                return;
-            }
-        };
-
-        while let Some(item) = rx.recv().await {
-            match item {
-                Ok(chunk) => {
-                    if chunk.done {
+                    .await
+                {
+                    Ok(rx) => rx,
+                    Err(err) => {
                         if state
                             .active_cancels
                             .lock()
@@ -1502,6 +1486,41 @@ mod serve_impl {
                             .and_then(|mut m| m.remove(&req_id))
                             .is_some()
                         {
+                            send_err_reply(
+                                &state.client,
+                                CMD_LLM_INFER,
+                                Some(req_id),
+                                "llm_unavailable",
+                                &err.to_string(),
+                            )
+                            .await;
+                        }
+                        clear_fg_if_active(&state, req.intent);
+                        return;
+                    }
+                };
+
+                while let Some(item) = rx.recv().await {
+                    match item {
+                        Ok(chunk) => {
+                            if chunk.done {
+                                if state
+                                    .active_cancels
+                                    .lock()
+                                    .ok()
+                                    .and_then(|mut m| m.remove(&req_id))
+                                    .is_some()
+                                {
+                                    send_json_reply(
+                                        &state.client,
+                                        CMD_LLM_INFER,
+                                        Some(req_id),
+                                        &LlmInferChunk { req_id, chunk },
+                                    )
+                                    .await;
+                                }
+                                break;
+                            }
                             send_json_reply(
                                 &state.client,
                                 CMD_LLM_INFER,
@@ -1510,53 +1529,222 @@ mod serve_impl {
                             )
                             .await;
                         }
-                        break;
+                        Err(LlmError::StreamCancelled) => {
+                            if state
+                                .active_cancels
+                                .lock()
+                                .ok()
+                                .and_then(|mut m| m.remove(&req_id))
+                                .is_some()
+                            {
+                                send_err_reply(
+                                    &state.client,
+                                    CMD_LLM_INFER,
+                                    Some(req_id),
+                                    "stream_cancelled",
+                                    "stream cancelled",
+                                )
+                                .await;
+                            }
+                            break;
+                        }
+                        Err(err) => {
+                            if state
+                                .active_cancels
+                                .lock()
+                                .ok()
+                                .and_then(|mut m| m.remove(&req_id))
+                                .is_some()
+                            {
+                                send_err_reply(
+                                    &state.client,
+                                    CMD_LLM_INFER,
+                                    Some(req_id),
+                                    "llm_unavailable",
+                                    &err.to_string(),
+                                )
+                                .await;
+                            }
+                            break;
+                        }
                     }
-                    send_json_reply(
-                        &state.client,
-                        CMD_LLM_INFER,
-                        Some(req_id),
-                        &LlmInferChunk { req_id, chunk },
-                    )
-                    .await;
                 }
-                Err(LlmError::StreamCancelled) => {
-                    if state
-                        .active_cancels
-                        .lock()
-                        .ok()
-                        .and_then(|mut m| m.remove(&req_id))
-                        .is_some()
-                    {
-                        send_err_reply(
-                            &state.client,
-                            CMD_LLM_INFER,
-                            Some(req_id),
-                            "stream_cancelled",
-                            "stream cancelled",
-                        )
-                        .await;
+            }
+            SupervisedTransport::LocalPipe => {
+                let worker_req = WorkerInferReq {
+                    req_id: 0,
+                    model_label: req.model_id.clone(),
+                    prompt: req.prompt.clone(),
+                    grammar,
+                    max_tokens: req.max_tokens,
+                    intent: req.intent,
+                };
+                let mut pipe_stream = match state.client.call_worker_infer_stream(worker_req).await
+                {
+                    Ok(s) => s,
+                    Err(err) => {
+                        if state
+                            .active_cancels
+                            .lock()
+                            .ok()
+                            .and_then(|mut m| m.remove(&req_id))
+                            .is_some()
+                        {
+                            send_err_reply(
+                                &state.client,
+                                CMD_LLM_INFER,
+                                Some(req_id),
+                                "llm_unavailable",
+                                &err.to_string(),
+                            )
+                            .await;
+                        }
+                        clear_fg_if_active(&state, req.intent);
+                        return;
                     }
-                    break;
-                }
-                Err(err) => {
-                    if state
-                        .active_cancels
-                        .lock()
-                        .ok()
-                        .and_then(|mut m| m.remove(&req_id))
-                        .is_some()
-                    {
-                        send_err_reply(
-                            &state.client,
-                            CMD_LLM_INFER,
-                            Some(req_id),
-                            "llm_unavailable",
-                            &err.to_string(),
-                        )
-                        .await;
+                };
+                let pipe_req_id = pipe_stream.req_id;
+                loop {
+                    tokio::select! {
+                        () = cancel.cancelled() => {
+                            let _ = tokio::time::timeout(
+                                Duration::from_millis(200),
+                                state.client.call_json::<_, serde_json::Value>(
+                                    CMD_WORKER_CANCEL,
+                                    &serde_json::json!({ "req_id": pipe_req_id }),
+                                ),
+                            )
+                            .await;
+                            if state
+                                .active_cancels
+                                .lock()
+                                .ok()
+                                .and_then(|mut m| m.remove(&req_id))
+                                .is_some()
+                            {
+                                send_err_reply(
+                                    &state.client,
+                                    CMD_LLM_INFER,
+                                    Some(req_id),
+                                    "stream_cancelled",
+                                    "stream cancelled",
+                                )
+                                .await;
+                            }
+                            break;
+                        }
+                        maybe_frame = pipe_stream.rx.recv() => {
+                            match maybe_frame {
+                                Some(wf) if wf.flags.contains(FrameFlags::ERROR) => {
+                                    let err = serde_json::from_slice::<ErrorPayload>(&wf.env.body_bytes)
+                                        .unwrap_or_else(|_| ErrorPayload {
+                                            code: "llm_unavailable".to_owned(),
+                                            message: String::from_utf8_lossy(&wf.env.body_bytes).into_owned(),
+                                        });
+                                    if err.code == "worker_crashed" || err.code == "worker_not_running" {
+                                        let mut res_guard = state.resident.lock().await;
+                                        if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
+                                            *res_guard = None;
+                                        }
+                                        drop(res_guard);
+                                        if let Ok(mut g) = state.active_grants.lock() {
+                                            g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
+                                        }
+                                    }
+                                    if state
+                                        .active_cancels
+                                        .lock()
+                                        .ok()
+                                        .and_then(|mut m| m.remove(&req_id))
+                                        .is_some()
+                                    {
+                                        send_err_reply(
+                                            &state.client,
+                                            CMD_LLM_INFER,
+                                            Some(req_id),
+                                            &err.code,
+                                            &err.message,
+                                        )
+                                        .await;
+                                    }
+                                    break;
+                                }
+                                Some(wf) => {
+                                    let Ok(chunk) = serde_json::from_slice::<StreamChunk>(&wf.env.body_bytes) else {
+                                        if state
+                                            .active_cancels
+                                            .lock()
+                                            .ok()
+                                            .and_then(|mut m| m.remove(&req_id))
+                                            .is_some()
+                                        {
+                                            send_err_reply(
+                                                &state.client,
+                                                CMD_LLM_INFER,
+                                                Some(req_id),
+                                                "llm_unavailable",
+                                                "invalid StreamChunk from srx-llm-local",
+                                            )
+                                            .await;
+                                        }
+                                        break;
+                                    };
+                                    if chunk.done {
+                                        if state
+                                            .active_cancels
+                                            .lock()
+                                            .ok()
+                                            .and_then(|mut m| m.remove(&req_id))
+                                            .is_some()
+                                        {
+                                            send_json_reply(
+                                                &state.client,
+                                                CMD_LLM_INFER,
+                                                Some(req_id),
+                                                &LlmInferChunk { req_id, chunk },
+                                            )
+                                            .await;
+                                        }
+                                        break;
+                                    }
+                                    send_json_reply(
+                                        &state.client,
+                                        CMD_LLM_INFER,
+                                        Some(req_id),
+                                        &LlmInferChunk { req_id, chunk },
+                                    )
+                                    .await;
+                                }
+                                None => {
+                                    let mut res_guard = state.resident.lock().await;
+                                    if res_guard.as_ref().is_some_and(|r| r.worker_id == WORKER_ID_LLM_LOCAL_BYTES) {
+                                        *res_guard = None;
+                                    }
+                                    drop(res_guard);
+                                    if let Ok(mut g) = state.active_grants.lock() {
+                                        g.remove(&WORKER_ID_LLM_LOCAL_BYTES);
+                                    }
+                                    if state
+                                        .active_cancels
+                                        .lock()
+                                        .ok()
+                                        .and_then(|mut m| m.remove(&req_id))
+                                        .is_some()
+                                    {
+                                        send_err_reply(
+                                            &state.client,
+                                            CMD_LLM_INFER,
+                                            Some(req_id),
+                                            "llm_unavailable",
+                                            "srx-llm-local stream closed unexpectedly",
+                                        )
+                                        .await;
+                                    }
+                                    break;
+                                }
+                            }
+                        }
                     }
-                    break;
                 }
             }
         }
@@ -1616,7 +1804,7 @@ mod serve_impl {
     async fn ensure_supervised_worker(
         state: &ServeState,
         model_id: &str,
-    ) -> Result<HyperLocalClient, (String, String)> {
+    ) -> Result<SupervisedTransport, (String, String)> {
         let (sha256, model_path) =
             if model_id.len() == 64 && model_id.bytes().all(|b| b.is_ascii_hexdigit()) {
                 (
@@ -1644,6 +1832,9 @@ mod serve_impl {
             && r.model_sha256 == sha256
             && now.saturating_add(30_000_000_000) < r.expires_ns
         {
+            if r.worker_id == WORKER_ID_LLM_LOCAL_BYTES {
+                return Ok(SupervisedTransport::LocalPipe);
+            }
             return HyperLocalClient::new(
                 r.endpoint_url
                     .clone()
@@ -1654,6 +1845,7 @@ mod serve_impl {
                 r.api_key.clone(),
                 0,
             )
+            .map(SupervisedTransport::Http)
             .map_err(|e| ("llm_unavailable".to_owned(), e.to_string()));
         }
 
@@ -1713,13 +1905,16 @@ mod serve_impl {
                 false
             };
             if load_ok {
-                let _: Result<serde_json::Value, _> = state
-                    .client
-                    .call_json(
-                        CMD_SUP_STOP_WORKER,
-                        &serde_json::json!({ "worker_id": WORKER_ID_LLM_LOCAL_BYTES, "grace_ms": 2000u64 }),
-                    )
-                    .await;
+                *res_guard = Some(ResidentWorker {
+                    worker_id: WORKER_ID_LLM_LOCAL_BYTES,
+                    model_sha256: sha256,
+                    grant_id: grant.grant_id,
+                    expires_ns: grant.expires_ns,
+                    endpoint_url: None,
+                    uds_path: None,
+                    api_key: None,
+                });
+                return Ok(SupervisedTransport::LocalPipe);
             }
             let _: Result<serde_json::Value, _> = state
                 .client
@@ -1810,7 +2005,7 @@ mod serve_impl {
             }
         };
         *res_guard = Some(resident);
-        Ok(client)
+        Ok(SupervisedTransport::Http(client))
     }
 
     async fn request_lease(

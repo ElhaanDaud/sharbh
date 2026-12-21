@@ -2,7 +2,9 @@
 
 #![cfg(unix)]
 
-use crate::LlmError;
+use crate::ipc::validate_worker_infer_caps;
+use crate::{LlmError, StreamChunk, WorkerInferReq};
+use srx_proto::rpc_kind::CMD_WORKER_INFER;
 use srx_proto::{
     ClientHello, EXT_TAG_REQ_ID, ErrorPayload, ExtTlvEntry, FRAME_HEADER_LEN, FrameFlags,
     HandshakeAuth, MAX_FRAME_BYTES, MAX_HANDSHAKE_FRAME_BYTES, ProtoVersion, Ready, RpcEnvelope,
@@ -23,8 +25,11 @@ use tokio::sync::{mpsc, oneshot};
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_PENDING_RPCS: usize = 256;
 
+type PendingMap = Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerFrame>>>>;
+type PendingStreamMap = Arc<Mutex<HashMap<u64, mpsc::Sender<WorkerFrame>>>>;
+
 struct PendingGuard {
-    pending: Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerFrame>>>>,
+    pending: PendingMap,
     req_id: u64,
 }
 
@@ -34,6 +39,26 @@ impl Drop for PendingGuard {
             g.remove(&self.req_id);
         }
     }
+}
+
+struct StreamPendingGuard {
+    pending_streams: PendingStreamMap,
+    req_id: u64,
+}
+
+impl Drop for StreamPendingGuard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.pending_streams.lock() {
+            g.remove(&self.req_id);
+        }
+    }
+}
+
+/// Active streaming `CMD_WORKER_INFER` handle tied to one correlated `req_id`.
+pub struct WorkerInferStream {
+    pub req_id: u64,
+    pub rx: mpsc::Receiver<WorkerFrame>,
+    _guard: StreamPendingGuard,
 }
 
 /// Outbound frame queued to the `worker.sock` writer task.
@@ -48,7 +73,8 @@ pub struct WorkerFrame {
 pub struct SrxdWorkerClient {
     out_tx: mpsc::Sender<WorkerFrame>,
     next_req_id: Arc<AtomicU64>,
-    pending: Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerFrame>>>>,
+    pending: PendingMap,
+    pending_streams: PendingStreamMap,
 }
 
 impl SrxdWorkerClient {
@@ -97,9 +123,10 @@ impl SrxdWorkerClient {
 
         let (out_tx, mut out_rx) = mpsc::channel::<WorkerFrame>(64);
         let (in_tx, in_rx) = mpsc::channel::<WorkerFrame>(64);
-        let pending: Arc<Mutex<HashMap<u64, oneshot::Sender<WorkerFrame>>>> =
-            Arc::new(Mutex::new(HashMap::new()));
+        let pending: PendingMap = Arc::new(Mutex::new(HashMap::new()));
         let pending_reader = Arc::clone(&pending);
+        let pending_streams: PendingStreamMap = Arc::new(Mutex::new(HashMap::new()));
+        let pending_streams_reader = Arc::clone(&pending_streams);
 
         tokio::spawn(async move {
             let mut send_seq = 0u64;
@@ -157,12 +184,35 @@ impl SrxdWorkerClient {
                         let _ = tx.send(wf);
                         continue;
                     }
+                    let is_terminal = wf.flags.contains(FrameFlags::ERROR)
+                        || (wf.env.kind == CMD_WORKER_INFER
+                            && serde_json::from_slice::<StreamChunk>(&wf.env.body_bytes)
+                                .is_ok_and(|c| c.done));
+                    let stream_tx = pending_streams_reader.lock().ok().and_then(|mut g| {
+                        if is_terminal {
+                            g.remove(&req_id)
+                        } else {
+                            g.get(&req_id).cloned()
+                        }
+                    });
+                    if let Some(tx) = stream_tx {
+                        if tx.send(wf).await.is_err()
+                            && !is_terminal
+                            && let Ok(mut g) = pending_streams_reader.lock()
+                        {
+                            g.remove(&req_id);
+                        }
+                        continue;
+                    }
                 }
                 if in_tx.send(wf).await.is_err() {
                     break;
                 }
             }
             if let Ok(mut g) = pending_reader.lock() {
+                g.clear();
+            }
+            if let Ok(mut g) = pending_streams_reader.lock() {
                 g.clear();
             }
         });
@@ -172,6 +222,7 @@ impl SrxdWorkerClient {
                 out_tx,
                 next_req_id: Arc::new(AtomicU64::new(1)),
                 pending,
+                pending_streams,
             },
             in_rx,
         ))
@@ -229,6 +280,58 @@ impl SrxdWorkerClient {
         }
         serde_json::from_slice(&reply.env.body_bytes).map_err(|e| LlmError::TransportFailed {
             detail: format!("decode rpc reply: {e}"),
+        })
+    }
+
+    /// Sends one streaming `CMD_WORKER_INFER` request and returns its correlated chunk stream.
+    pub async fn call_worker_infer_stream(
+        &self,
+        mut req: WorkerInferReq,
+    ) -> Result<WorkerInferStream, LlmError> {
+        validate_worker_infer_caps(&req)?;
+        let pipe_req_id = self.next_req_id.fetch_add(1, Ordering::Relaxed);
+        req.req_id = pipe_req_id;
+        let body_bytes = serde_json::to_vec(&req).map_err(|e| LlmError::TransportFailed {
+            detail: format!("encode worker infer: {e}"),
+        })?;
+        let ext_bytes = encode_req_id(pipe_req_id);
+        let (tx, rx) = mpsc::channel(64);
+        {
+            let mut g = self
+                .pending_streams
+                .lock()
+                .map_err(|_| LlmError::TransportFailed {
+                    detail: "pending stream map poisoned".to_owned(),
+                })?;
+            if g.len() >= MAX_PENDING_RPCS {
+                return Err(LlmError::TransportFailed {
+                    detail: "too many pending worker streams".to_owned(),
+                });
+            }
+            g.insert(pipe_req_id, tx);
+        }
+        let guard = StreamPendingGuard {
+            pending_streams: Arc::clone(&self.pending_streams),
+            req_id: pipe_req_id,
+        };
+        self.out_tx
+            .send(WorkerFrame {
+                flags: FrameFlags::empty(),
+                env: RpcEnvelope {
+                    proto_version: ProtoVersion::CURRENT,
+                    kind: CMD_WORKER_INFER,
+                    body_bytes,
+                    ext_bytes,
+                },
+            })
+            .await
+            .map_err(|_| LlmError::TransportFailed {
+                detail: "worker socket writer closed".to_owned(),
+            })?;
+        Ok(WorkerInferStream {
+            req_id: pipe_req_id,
+            rx,
+            _guard: guard,
         })
     }
 
