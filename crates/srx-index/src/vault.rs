@@ -1,5 +1,6 @@
 //! Secret-scrubbed multi-CLI `ai-vault` search and safe external conversation importer (`FF-005`, `FF-119`).
 
+use crate::store::is_bidi_override;
 use crate::types::{IndexError, MAX_INDEX_BLOB_BYTES, TranscriptImportRecord};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -115,9 +116,13 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         ));
     }
     let raw = path.to_string_lossy();
-    if raw.contains('\0') || raw.chars().any(char::is_control) {
+    if raw.contains('\0')
+        || raw
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
+    {
         return Err(IndexError::InvalidInput(
-            "import path contains control characters".to_owned(),
+            "import path contains control or BiDi characters".to_owned(),
         ));
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -153,9 +158,12 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         ".cookies",
         ".pem",
         ".key",
+        ".p8",
+        ".jwk",
         ".p12",
         ".pfx",
         ".jks",
+        ".keystore",
         ".kdbx",
         ".ppk",
     ];
@@ -175,9 +183,24 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         || lower_name == "id_ed25519"
         || lower_name == "id_ecdsa"
         || lower_name == "id_dsa"
+        || lower_name == "authorized_keys"
         || lower_name == ".netrc"
+        || lower_name == "_netrc"
         || lower_name == "netrc"
+        || lower_name == ".npmrc"
+        || lower_name == ".pgpass"
+        || lower_name == ".pypirc"
+        || lower_name == ".git-credentials"
+        || lower_name == ".my.cnf"
+        || lower_name == ".vault-token"
+        || lower_name == ".htpasswd"
+        || lower_name == ".pip.conf"
+        || lower_name == ".mcp.json"
+        || lower_name == "credentials"
         || lower_name == "credentials.json"
+        || lower_name == "master.key"
+        || lower_name == "terraform.tfstate"
+        || lower_name == "shadow"
         || lower_name == "auth.json"
         || lower_name == "token.json"
         || lower_name == "cookies"
@@ -210,6 +233,9 @@ pub fn validate_external_import_path(path: &Path) -> Result<(), IndexError> {
         let seg = comp.as_os_str().to_string_lossy().to_ascii_lowercase();
         if seg == ".git"
             || seg == ".srx"
+            || seg == ".ssh"
+            || seg == ".aws"
+            || seg == ".gnupg"
             || seg == ".env"
             || seg.starts_with(".env.")
             || seg == "indexeddb"
@@ -574,18 +600,22 @@ pub fn parse_external_conversation_bytes(
     let trimmed_session = session_key.trim();
     if trimmed_tool.is_empty()
         || trimmed_tool.len() > MAX_VAULT_SOURCE_TOOL_BYTES
-        || trimmed_tool.chars().any(char::is_control)
+        || trimmed_tool
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
     {
         return Err(IndexError::InvalidInput(
-            "source_tool must be 1..=64 bytes without control chars".to_owned(),
+            "source_tool must be 1..=64 bytes without control or BiDi chars".to_owned(),
         ));
     }
     if trimmed_session.is_empty()
         || trimmed_session.len() > MAX_VAULT_SESSION_KEY_BYTES
-        || trimmed_session.chars().any(char::is_control)
+        || trimmed_session
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
     {
         return Err(IndexError::InvalidInput(
-            "session_key must be 1..=128 bytes without control chars".to_owned(),
+            "session_key must be 1..=128 bytes without control or BiDi chars".to_owned(),
         ));
     }
     let (clean_tool, mut redactions) = scrub_vault_text(trimmed_tool);

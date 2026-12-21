@@ -29,6 +29,55 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+pub(crate) fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_db_path(path: &Path) -> Result<(), IndexError> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err(IndexError::InvalidInput(
+            "database path must be non-empty and free of control or BiDi chars".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
     let mut os: OsString = base.as_os_str().to_owned();
     os.push(suffix);
@@ -62,8 +111,66 @@ fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
     }
 }
 
+fn open_sqlite_nofollow_0600(path: &Path) -> Result<(Connection, PathBuf), IndexError> {
+    validate_db_path(path)?;
+    let wal_path = sidecar_path(path, "-wal");
+    let shm_path = sidecar_path(path, "-shm");
+    let journal_path = sidecar_path(path, "-journal");
+    reject_if_symlink_or_nonfile(path)?;
+    reject_if_symlink_or_nonfile(&wal_path)?;
+    reject_if_symlink_or_nonfile(&shm_path)?;
+    reject_if_symlink_or_nonfile(&journal_path)?;
+
+    let resolved = resolve_nofollow_db_path(path);
+    reject_if_symlink_or_nonfile(&resolved)?;
+    reject_if_symlink_or_nonfile(&sidecar_path(&resolved, "-wal"))?;
+    reject_if_symlink_or_nonfile(&sidecar_path(&resolved, "-shm"))?;
+    reject_if_symlink_or_nonfile(&sidecar_path(&resolved, "-journal"))?;
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .mode(0o600)
+            .custom_flags(UNIX_O_NOFOLLOW)
+            .open(&resolved)
+            .map_err(|e| {
+                IndexError::InvalidInput(format!(
+                    "refused or failed opening srx-index.db '{}': {e}",
+                    resolved.display()
+                ))
+            })?;
+        let meta = file.metadata().map_err(|e| IndexError::Storage {
+            detail: format!("stat srx-index.db failed: {e}"),
+        })?;
+        if !meta.file_type().is_file() {
+            return Err(IndexError::InvalidInput(format!(
+                "refusing non-regular database file: {}",
+                resolved.display()
+            )));
+        }
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| IndexError::Storage {
+                detail: format!("set_permissions 0600 on srx-index.db failed: {e}"),
+            })?;
+    }
+
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE
+        | OpenFlags::SQLITE_OPEN_CREATE
+        | OpenFlags::SQLITE_OPEN_NOFOLLOW
+        | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(&resolved, flags).map_err(storage_err)?;
+    Ok((conn, resolved))
+}
+
 fn is_valid_token(value: &str) -> bool {
-    !value.trim().is_empty() && !value.chars().any(char::is_control)
+    !value.trim().is_empty()
+        && !value
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
 }
 
 const SCHEMA_SQL: &str = r#"
@@ -162,40 +269,16 @@ impl SqliteSearchIndex {
     /// Opens or creates an on-disk `srx-index.db` (`0600` on Unix) with WAL and foreign keys enabled.
     pub fn open(path: &Path, embedder: Arc<dyn EmbeddingProvider>) -> Result<Self, IndexError> {
         let _ = ensure_vec_registered();
-        let wal_path = sidecar_path(path, "-wal");
-        let shm_path = sidecar_path(path, "-shm");
-        reject_if_symlink_or_nonfile(path)?;
-        reject_if_symlink_or_nonfile(&wal_path)?;
-        reject_if_symlink_or_nonfile(&shm_path)?;
-
-        let resolved = resolve_nofollow_db_path(path);
-        let resolved_wal = sidecar_path(&resolved, "-wal");
-        let resolved_shm = sidecar_path(&resolved, "-shm");
-        let conn = Connection::open_with_flags(
-            &resolved,
-            OpenFlags::SQLITE_OPEN_READ_WRITE
-                | OpenFlags::SQLITE_OPEN_CREATE
-                | OpenFlags::SQLITE_OPEN_NOFOLLOW
-                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )
-        .map_err(storage_err)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
-                && meta.file_type().is_file()
-            {
-                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
-                    .map_err(|e| IndexError::Storage {
-                        detail: format!("set_permissions 0600 on srx-index.db failed: {e}"),
-                    })?;
-            }
-        }
+        #[cfg_attr(not(unix), allow(unused_variables))]
+        let (conn, resolved) = open_sqlite_nofollow_0600(path)?;
         let idx = Self::init(conn, false, embedder)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for sidecar in [&resolved_wal, &resolved_shm] {
+            let resolved_wal = sidecar_path(&resolved, "-wal");
+            let resolved_shm = sidecar_path(&resolved, "-shm");
+            let resolved_journal = sidecar_path(&resolved, "-journal");
+            for sidecar in [&resolved_wal, &resolved_shm, &resolved_journal] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
                 {
@@ -219,11 +302,14 @@ impl SqliteSearchIndex {
         path: &Path,
         embedder: Arc<dyn EmbeddingProvider>,
     ) -> Result<(Self, bool), IndexError> {
+        validate_db_path(path)?;
         let wal_path = sidecar_path(path, "-wal");
         let shm_path = sidecar_path(path, "-shm");
+        let journal_path = sidecar_path(path, "-journal");
         reject_if_symlink_or_nonfile(path)?;
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
+        reject_if_symlink_or_nonfile(&journal_path)?;
 
         let healthy = match Self::open(path, Arc::clone(&embedder)) {
             Ok(idx) => {
@@ -246,12 +332,15 @@ impl SqliteSearchIndex {
         let shadow_path = sidecar_path(path, &shadow_name);
         let shadow_wal = sidecar_path(&shadow_path, "-wal");
         let shadow_shm = sidecar_path(&shadow_path, "-shm");
+        let shadow_journal = sidecar_path(&shadow_path, "-journal");
         reject_if_symlink_or_nonfile(&shadow_path)?;
         reject_if_symlink_or_nonfile(&shadow_wal)?;
         reject_if_symlink_or_nonfile(&shadow_shm)?;
+        reject_if_symlink_or_nonfile(&shadow_journal)?;
         let _ = std::fs::remove_file(&shadow_path);
         let _ = std::fs::remove_file(&shadow_wal);
         let _ = std::fs::remove_file(&shadow_shm);
+        let _ = std::fs::remove_file(&shadow_journal);
 
         {
             let shadow = Self::open(&shadow_path, Arc::clone(&embedder))?;
@@ -259,10 +348,13 @@ impl SqliteSearchIndex {
         }
         let _ = std::fs::remove_file(&shadow_wal);
         let _ = std::fs::remove_file(&shadow_shm);
+        let _ = std::fs::remove_file(&shadow_journal);
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
+        reject_if_symlink_or_nonfile(&journal_path)?;
         let _ = std::fs::remove_file(&wal_path);
         let _ = std::fs::remove_file(&shm_path);
+        let _ = std::fs::remove_file(&journal_path);
 
         reject_if_symlink_or_nonfile(path)?;
         std::fs::rename(&shadow_path, path).map_err(|e| IndexError::Storage {

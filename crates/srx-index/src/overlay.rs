@@ -1,6 +1,6 @@
 //! Shared-base per-worktree delta overlays and skeleton-first reads (`V-IDX-11`).
 
-use crate::store::SqliteSearchIndex;
+use crate::store::{SqliteSearchIndex, is_bidi_override};
 use crate::types::{
     IndexError, MAX_INDEX_BLOB_BYTES, MAX_SEARCH_LIMIT, RRF_K, SKELETON_LINE_THRESHOLD, SearchHit,
     SearchIndex, SkeletonReadResult,
@@ -19,6 +19,35 @@ pub const MAX_OVERLAY_FILES_PER_WORKTREE: usize = 1_024;
 pub const MAX_GITIGNORE_BYTES: u64 = 64 * 1024;
 /// Maximum rules parsed from a root `.gitignore` file.
 pub const MAX_GITIGNORE_RULES: usize = 512;
+const MAX_OVERLAY_ID_BYTES: usize = 256;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
 
 fn normalize_rel_path(rel_path: &str) -> String {
     let slash = rel_path.replace('\\', "/");
@@ -43,22 +72,46 @@ pub fn is_excluded_index_path(rel_path: &str) -> bool {
         if matches!(
             seg.as_str(),
             ".git"
+                | ".srx"
+                | ".ssh"
+                | ".aws"
+                | ".gnupg"
                 | "target"
                 | "node_modules"
                 | ".env"
                 | ".npmrc"
                 | ".pypirc"
                 | ".netrc"
+                | "_netrc"
+                | ".pgpass"
+                | ".git-credentials"
+                | ".my.cnf"
+                | ".vault-token"
+                | ".htpasswd"
+                | ".pip.conf"
+                | ".mcp.json"
                 | "id_rsa"
                 | "id_ed25519"
                 | "id_ecdsa"
+                | "id_dsa"
+                | "authorized_keys"
+                | "credentials"
+                | "credentials.json"
+                | "master.key"
+                | "terraform.tfstate"
+                | "shadow"
+                | "secrets"
         ) || seg.starts_with(".env.")
+            || seg.starts_with("secrets.")
             || seg.ends_with(".env")
             || seg.ends_with(".pem")
             || seg.ends_with(".key")
+            || seg.ends_with(".p8")
+            || seg.ends_with(".jwk")
             || seg.ends_with(".p12")
             || seg.ends_with(".pfx")
             || seg.ends_with(".jks")
+            || seg.ends_with(".keystore")
             || seg.ends_with(".kdbx")
         {
             return true;
@@ -138,9 +191,33 @@ impl GitignoreMatcher {
         {
             return Self::default();
         }
-        let Ok(file) = std::fs::File::open(&path) else {
+        let file = {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                let Ok(f) = std::fs::OpenOptions::new()
+                    .read(true)
+                    .custom_flags(UNIX_O_NOFOLLOW)
+                    .open(&path)
+                else {
+                    return Self::default();
+                };
+                f
+            }
+            #[cfg(not(unix))]
+            {
+                let Ok(f) = std::fs::File::open(&path) else {
+                    return Self::default();
+                };
+                f
+            }
+        };
+        let Ok(open_meta) = file.metadata() else {
             return Self::default();
         };
+        if !open_meta.file_type().is_file() || open_meta.len() > MAX_GITIGNORE_BYTES {
+            return Self::default();
+        }
         let mut buf = Vec::new();
         if file
             .take(MAX_GITIGNORE_BYTES.saturating_add(1))
@@ -283,9 +360,14 @@ fn segment_glob_match(pattern: &str, text: &str) -> bool {
 }
 
 fn validate_id(value: &str, field: &str) -> Result<(), IndexError> {
-    if value.trim().is_empty() || value.chars().any(char::is_control) {
+    if value.trim().is_empty()
+        || value.len() > MAX_OVERLAY_ID_BYTES
+        || value
+            .chars()
+            .any(|c| char::is_control(c) || is_bidi_override(c))
+    {
         return Err(IndexError::InvalidInput(format!(
-            "{field} must be non-empty and free of control characters"
+            "{field} must be 1..={MAX_OVERLAY_ID_BYTES} bytes and free of control or BiDi characters"
         )));
     }
     Ok(())
