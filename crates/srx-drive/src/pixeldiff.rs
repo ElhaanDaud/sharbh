@@ -123,6 +123,11 @@ fn validate_diff_inputs(
             rhs_h: rhs.height,
         });
     }
+    if lhs.width == 0 || lhs.height == 0 {
+        return Err(DriveError::Surface(
+            "RGBA image dimensions must be non-zero".to_owned(),
+        ));
+    }
     if lhs.width > MAX_DIFF_IMAGE_DIM || lhs.height > MAX_DIFF_IMAGE_DIM {
         return Err(DriveError::Surface(format!(
             "RGBA image dimension {}x{} exceeds {MAX_DIFF_IMAGE_DIM} px cap",

@@ -1046,3 +1046,75 @@ fn ff067_ver_surf_55_workload_and_kiosk_morph_over_uds() {
         let _ = fs::remove_dir_all(&dir);
     }
 }
+
+#[test]
+fn drive_hardening_guards_reject_c1_bidi_backslash_synthetic_resp_and_empty_images() {
+    use srx_drive::protocol::MAX_DRIVE_ERROR_BYTES;
+    use srx_drive::{DriveResponse, diff_images_visual};
+
+    let guard = DriveTransportGuard::new();
+    assert!(guard.validate_endpoint("/tmp/srx\u{0085}.sock").is_err());
+    assert!(guard.validate_endpoint("/tmp/srx\u{202E}.sock").is_err());
+    assert!(guard.validate_endpoint("/tmp/srx\\bad.sock").is_err());
+
+    let synthetic = DriveResponse {
+        opcode: DriveOpcode::SubmitSyntheticReceipt.as_u16(),
+        ok: true,
+        payload: Vec::new(),
+        error: None,
+    };
+    let encoded_syn = synthetic
+        .encode()
+        .unwrap_or_else(|e| panic!("encode synthetic: {e}"));
+    assert_eq!(
+        DriveResponse::decode(&encoded_syn),
+        Err(DriveError::SyntheticReceiptForbidden)
+    );
+
+    let big_payload = DriveResponse {
+        opcode: DriveOpcode::Ping.as_u16(),
+        ok: true,
+        payload: vec![0u8; MAX_DRIVE_REQUEST_BYTES + 1],
+        error: None,
+    };
+    assert!(big_payload.encode().is_err());
+
+    let big_error = DriveResponse {
+        opcode: DriveOpcode::Ping.as_u16(),
+        ok: false,
+        payload: Vec::new(),
+        error: Some("e".repeat(MAX_DRIVE_ERROR_BYTES + 1)),
+    };
+    assert!(big_error.encode().is_err());
+
+    let bad_err_resp = DriveResponse {
+        opcode: DriveOpcode::Ping.as_u16(),
+        ok: false,
+        payload: Vec::new(),
+        error: Some("bad\u{202E}err".to_owned()),
+    };
+    let encoded_bad = bad_err_resp
+        .encode()
+        .unwrap_or_else(|e| panic!("encode bad err: {e}"));
+    assert!(DriveResponse::decode(&encoded_bad).is_err());
+
+    let zero_zero = RgbaImage {
+        width: 0,
+        height: 0,
+        pixels: Vec::new(),
+    };
+    let zero_four = RgbaImage {
+        width: 0,
+        height: 4,
+        pixels: Vec::new(),
+    };
+    let four_zero = RgbaImage {
+        width: 4,
+        height: 0,
+        pixels: Vec::new(),
+    };
+    for img in [&zero_zero, &zero_four, &four_zero] {
+        assert!(diff_images(img, img, PixelDiffConfig::default()).is_err());
+        assert!(diff_images_visual(img, img, PixelDiffConfig::default()).is_err());
+    }
+}

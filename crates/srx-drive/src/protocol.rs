@@ -18,6 +18,30 @@ pub const DRIVE_OPCODE_MAX: u16 = 0x0EFF;
 pub const REQUIRED_UNIX_SOCKET_MODE: u32 = 0o600;
 /// Maximum serialized `DriveRequest` size (`64 KiB`).
 pub const MAX_DRIVE_REQUEST_BYTES: usize = 64 * 1024;
+/// Maximum byte length of `DriveResponse.error`.
+pub const MAX_DRIVE_ERROR_BYTES: usize = 4_096;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+#[cfg(unix)]
+fn sanitize_drive_error(raw: &str) -> String {
+    let mut out = String::new();
+    for c in raw.chars() {
+        if c.is_control() || is_bidi_override(c) {
+            continue;
+        }
+        if out.len() + c.len_utf8() > MAX_DRIVE_ERROR_BYTES {
+            break;
+        }
+        out.push(c);
+    }
+    out
+}
 /// Maximum frame count accepted by `DriveRunner::run_bench`.
 pub const MAX_DRIVE_FRAMES: u64 = 1_000_000;
 /// Maximum morph cycle count accepted by `DriveRunner::run_morph_stability`.
@@ -159,13 +183,15 @@ impl DriveTransportGuard {
     /// Blocks network transports and accepts only local absolute Unix domain socket paths.
     pub fn validate_endpoint(&self, endpoint: &str) -> Result<(), DriveError> {
         if endpoint.is_empty()
-            || endpoint.bytes().any(|b| b < 0x20 || b == 0x7F)
-            || endpoint.chars().any(char::is_whitespace)
+            || endpoint
+                .chars()
+                .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
         {
             return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
         }
         let path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
         if path.contains("://")
+            || path.contains('\\')
             || !path.starts_with('/')
             || path.starts_with("//")
             || path.ends_with('/')
@@ -333,6 +359,20 @@ pub struct DriveResponse {
 impl DriveResponse {
     /// Encodes the response into bounded `postcard` bytes.
     pub fn encode(&self) -> Result<Vec<u8>, DriveError> {
+        if self.payload.len() > MAX_DRIVE_REQUEST_BYTES {
+            return Err(DriveError::Codec(format!(
+                "drive response payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
+            )));
+        }
+        if self
+            .error
+            .as_deref()
+            .is_some_and(|e| e.len() > MAX_DRIVE_ERROR_BYTES)
+        {
+            return Err(DriveError::Codec(format!(
+                "drive response error exceeds {MAX_DRIVE_ERROR_BYTES} B cap"
+            )));
+        }
         let bytes = postcard::to_stdvec(self).map_err(|e| DriveError::Codec(e.to_string()))?;
         if bytes.len() > MAX_DRIVE_REQUEST_BYTES {
             return Err(DriveError::Codec(format!(
@@ -362,8 +402,20 @@ impl DriveResponse {
                 "drive response payload exceeds {MAX_DRIVE_REQUEST_BYTES} B cap"
             )));
         }
-        if resp.opcode != 0 && DriveOpcode::from_u16(resp.opcode).is_none() {
-            return Err(DriveError::InvalidOpcode(resp.opcode));
+        if resp.error.as_deref().is_some_and(|e| {
+            e.len() > MAX_DRIVE_ERROR_BYTES
+                || e.chars().any(|c| c.is_control() || is_bidi_override(c))
+        }) {
+            return Err(DriveError::Codec(
+                "drive response error exceeds cap or contains control/BiDi chars".to_owned(),
+            ));
+        }
+        if resp.opcode != 0 {
+            let parsed =
+                DriveOpcode::from_u16(resp.opcode).ok_or(DriveError::InvalidOpcode(resp.opcode))?;
+            if parsed == DriveOpcode::SubmitSyntheticReceipt {
+                return Err(DriveError::SyntheticReceiptForbidden);
+            }
         }
         Ok(resp)
     }
@@ -373,7 +425,7 @@ impl DriveResponse {
 mod uds {
     use super::{
         DriveError, DriveOpcode, DriveRequest, DriveResponse, DriveRunner, DriveTransportGuard,
-        MAX_DRIVE_REQUEST_BYTES, REQUIRED_UNIX_SOCKET_MODE,
+        MAX_DRIVE_REQUEST_BYTES, REQUIRED_UNIX_SOCKET_MODE, sanitize_drive_error,
     };
     use srx_icons::theme::ThemeId;
     use srx_kit::{IntentEffect, UiIntent};
@@ -462,14 +514,31 @@ mod uds {
 
             let listener = UnixListener::bind(&path)
                 .map_err(|e| DriveError::Surface(format!("UDS bind failed: {e}")))?;
-            fs::set_permissions(&path, Permissions::from_mode(REQUIRED_UNIX_SOCKET_MODE))
-                .map_err(|e| DriveError::Surface(format!("UDS chmod 0600 failed: {e}")))?;
-            let meta = fs::symlink_metadata(&path)
-                .map_err(|e| DriveError::Surface(format!("UDS stat failed: {e}")))?;
+            if let Err(err) =
+                fs::set_permissions(&path, Permissions::from_mode(REQUIRED_UNIX_SOCKET_MODE))
+            {
+                drop(listener);
+                let _ = fs::remove_file(&path);
+                return Err(DriveError::Surface(format!("UDS chmod 0600 failed: {err}")));
+            }
+            let meta = match fs::symlink_metadata(&path) {
+                Ok(m) => m,
+                Err(err) => {
+                    drop(listener);
+                    let _ = fs::remove_file(&path);
+                    return Err(DriveError::Surface(format!("UDS stat failed: {err}")));
+                }
+            };
             if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
+                drop(listener);
+                let _ = fs::remove_file(&path);
                 return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
             }
-            guard.validate_unix_mode(meta.mode())?;
+            if let Err(err) = guard.validate_unix_mode(meta.mode()) {
+                drop(listener);
+                let _ = fs::remove_file(&path);
+                return Err(err);
+            }
             Ok(Self {
                 listener,
                 path,
@@ -515,7 +584,7 @@ mod uds {
                         opcode: 0,
                         ok: false,
                         payload: Vec::new(),
-                        error: Some(err.to_string()),
+                        error: Some(sanitize_drive_error(&err.to_string())),
                     };
                     if let Ok(encoded) = resp.encode() {
                         let _ = write_framed(&mut stream, &encoded);
@@ -556,13 +625,15 @@ mod uds {
                             opcode: opcode.as_u16(),
                             ok: false,
                             payload: Vec::new(),
-                            error: Some(format!("unexpected morph effect: {other:?}")),
+                            error: Some(sanitize_drive_error(&format!(
+                                "unexpected morph effect: {other:?}"
+                            ))),
                         },
                         Err(err) => DriveResponse {
                             opcode: opcode.as_u16(),
                             ok: false,
                             payload: Vec::new(),
-                            error: Some(err.to_string()),
+                            error: Some(sanitize_drive_error(&err.to_string())),
                         },
                     }
                 }
