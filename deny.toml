@@ -26,7 +26,7 @@ allow = [
 
 exceptions = [
   { crate = "ring", allow = ["MIT", "ISC", "OpenSSL"] },
-  { crate = "webpki-roots@>=0.26.11", allow = ["CDLA-Permissive-2.0"] },
+  { crate = "webpki-roots:>=0.26.11", allow = ["CDLA-Permissive-2.0"] },
   # Scoped Zlib exceptions (OSI-approved permissive, NOTICE attributed).
   { crate = "zlib-rs", allow = ["Zlib"] },
   { crate = "foldhash", allow = ["Zlib"] },
@@ -91,7 +91,7 @@ deny = [
   { crate = "gtk4-sys", reason = "LGPL dynamic link banned inside Sharbh core binaries." },
   { crate = "webkit2gtk-sys", reason = "LGPL WebKitGTK dynamic link banned inside Sharbh core binaries." },
   { crate = "fltk-sys", reason = "LGPL dynamic link banned inside Sharbh core binaries." },
-  { crate = "webpki-roots@<0.26.11", reason = "Versions below 0.26.11 carry MPL-2.0." },
+  { crate = "webpki-roots:<0.26.11", reason = "Versions below 0.26.11 carry MPL-2.0." },
 ]
 
 [sources]
