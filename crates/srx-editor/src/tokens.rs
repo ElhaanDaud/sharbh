@@ -1,19 +1,43 @@
-//! `TokenStore` with `min_quality` merging, incremental edit shifting, `MirrorText`,
-//! bounded fallback syntax highlighting (`INV-SURF-15`), and native `tree-sitter` bridge
-//! (zero `wasmtime`, zero `onig`).
+//! Provides `TokenStore` with `min_quality` merges, incremental edit shifts, and `MirrorText`.
+//! Includes resumable `TokenizeCursor`, bounded fallback syntax highlight (`INV-SURF-15`),
+//! and a native `tree-sitter` bridge (no `wasmtime`, no `onig`, `wasm32`-safe).
 
 use crate::buffer::{BufferError, TextBuffer, TextEdit};
 use srx_proto::{BufferRev, ByteOffset};
 use std::ops::Range;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Instant;
 
-/// Default line byte cap for fallback DFA syntax highlighting (`INV-SURF-15`).
+/// Default maximum line length in bytes for fallback DFA syntax highlight (`INV-SURF-15`).
 pub const DEFAULT_SYNTECT_MAX_LINE_BYTES: usize = 4_096;
 
-/// Default incremental tokenization time slice (`1 ms`, RSCode `TokenStore` pattern).
+/// Default time slice for incremental tokenization (`1 ms`, RSCode `TokenStore` pattern).
 pub const DEFAULT_TOKENIZE_BUDGET: Duration = Duration::from_micros(1_000);
 
-/// Optional MIT fallback highlighter trait (`specs/surfaces.md` Section 2.1).
+/// Maps a syntax scope name to a deterministic `u16` scope identifier.
+///
+/// Supports exact names and dotted prefixes such as `"keyword.control"`.
+pub fn scope_id_for_name(scope: &str) -> u16 {
+    let root = scope.split('.').next().unwrap_or(scope);
+    match root {
+        "comment" | "line_comment" | "block_comment" => 1,
+        "keyword" | "storage" | "fn" | "let" | "pub" | "return" => 2,
+        "string" | "string_literal" | "char_literal" => 3,
+        "number" | "integer" | "float" | "integer_literal" | "float_literal" => 4,
+        "type" | "type_identifier" | "primitive_type" => 5,
+        "function" | "method" | "function_item" | "call_expression" => 6,
+        "variable" | "identifier" | "parameter" => 7,
+        "operator" => 8,
+        "punctuation" => 9,
+        "constant" | "boolean" | "boolean_literal" => 10,
+        "attribute" | "attribute_item" => 11,
+        "macro" | "macro_invocation" => 12,
+        _ => 0,
+    }
+}
+
+/// Optional trait for MIT fallback highlighters (`specs/surfaces.md` Section 2.1).
 pub trait SyntaxFallback: Send + Sync {
     fn supports_extension(&self, ext: &str) -> bool;
     fn highlight_line(
@@ -56,9 +80,12 @@ impl SyntaxFallback for BoundedFallbackHighlighter {
         if text.len() > cap || text.is_empty() {
             return Vec::new();
         }
-        // Lightweight keyword/comment scanner that stays linear and bounded.
         let trimmed = text.trim_start();
-        if trimmed.starts_with("//") || trimmed.starts_with('#') {
+        if trimmed.starts_with("//")
+            || (trimmed.starts_with('#')
+                && !trimmed.starts_with("#[")
+                && !trimmed.starts_with("#!["))
+        {
             let lead = text.len() - trimmed.len();
             return vec![(
                 ByteOffset(lead as u64)..ByteOffset(text.len() as u64),
@@ -69,7 +96,37 @@ impl SyntaxFallback for BoundedFallbackHighlighter {
         let mut idx = 0usize;
         let bytes = text.as_bytes();
         while idx < bytes.len() {
-            if bytes[idx].is_ascii_alphabetic() || bytes[idx] == b'_' {
+            if bytes[idx] == b'"' {
+                let start = idx;
+                idx += 1;
+                while idx < bytes.len() {
+                    if bytes[idx] == b'\\' && idx + 1 < bytes.len() {
+                        idx += 2;
+                    } else if bytes[idx] == b'"' {
+                        idx += 1;
+                        break;
+                    } else {
+                        idx += 1;
+                    }
+                }
+                out.push((
+                    ByteOffset(start as u64)..ByteOffset(idx as u64),
+                    "string".to_owned(),
+                ));
+            } else if bytes[idx].is_ascii_digit() {
+                let start = idx;
+                while idx < bytes.len()
+                    && (bytes[idx].is_ascii_alphanumeric()
+                        || bytes[idx] == b'_'
+                        || bytes[idx] == b'.')
+                {
+                    idx += 1;
+                }
+                out.push((
+                    ByteOffset(start as u64)..ByteOffset(idx as u64),
+                    "number".to_owned(),
+                ));
+            } else if bytes[idx].is_ascii_alphabetic() || bytes[idx] == b'_' {
                 let start = idx;
                 while idx < bytes.len()
                     && (bytes[idx].is_ascii_alphanumeric() || bytes[idx] == b'_')
@@ -94,7 +151,7 @@ impl SyntaxFallback for BoundedFallbackHighlighter {
     }
 }
 
-/// Token provenance quality rank for `min_quality` arbitration.
+/// Quality rank for `min_quality` token arbitration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[repr(u8)]
 pub enum TokenQuality {
@@ -129,7 +186,81 @@ impl MirrorText {
     }
 }
 
-/// Incremental token store enforcing `min_quality` precedence and byte-offset shifting.
+/// Resumable line cursor for deterministic incremental tokenization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenizeCursor {
+    pub rev: BufferRev,
+    pub next_line: u64,
+    pub byte_offset: ByteOffset,
+    pub done: bool,
+}
+
+impl TokenizeCursor {
+    /// Creates a cursor positioned at line `0` for `rev`.
+    pub const fn start(rev: BufferRev) -> Self {
+        Self {
+            rev,
+            next_line: 0,
+            byte_offset: ByteOffset(0),
+            done: false,
+        }
+    }
+}
+
+/// Minimal syntax-node span for the pure-Rust token extractor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyntaxNodeSpan<'a> {
+    pub range: Range<ByteOffset>,
+    pub kind: &'a str,
+    pub is_leaf: bool,
+}
+
+/// Extracts `TreeSitter`-quality tokens with no overlaps from ordered syntax nodes.
+///
+/// Skips nodes outside `range`. Bounds CPU work with `max_tokens` and `max_visited`.
+pub fn extract_syntax_tokens<'a>(
+    nodes: impl IntoIterator<Item = SyntaxNodeSpan<'a>>,
+    range: Range<ByteOffset>,
+    max_tokens: usize,
+    max_visited: usize,
+    scope_for_kind: impl Fn(&str) -> Option<u16>,
+) -> Vec<TokenSpan> {
+    if range.start.0 >= range.end.0 || max_tokens == 0 || max_visited == 0 {
+        return Vec::new();
+    }
+    let mut out: Vec<TokenSpan> = Vec::new();
+    let mut last_end = 0u64;
+
+    for (visited, node) in nodes.into_iter().enumerate() {
+        if visited >= max_visited || out.len() >= max_tokens {
+            break;
+        }
+        if node.range.start.0 >= node.range.end.0 {
+            continue;
+        }
+        if node.range.end.0 <= range.start.0 || node.range.start.0 >= range.end.0 {
+            continue;
+        }
+        if node.range.start.0 < last_end {
+            continue;
+        }
+        let Some(scope_id) = scope_for_kind(node.kind) else {
+            continue;
+        };
+        if !node.is_leaf && scope_id == 0 {
+            continue;
+        }
+        last_end = node.range.end.0;
+        out.push(TokenSpan {
+            range: node.range,
+            scope_id,
+            quality: TokenQuality::TreeSitter,
+        });
+    }
+    out
+}
+
+/// Incremental token store that enforces `min_quality` precedence and shifts byte offsets.
 #[derive(Debug, Clone, Default)]
 pub struct TokenStore {
     rev: BufferRev,
@@ -152,75 +283,286 @@ impl TokenStore {
         &self.tokens
     }
 
-    /// Inserts or replaces tokens strictly where `span.quality >= min_quality`.
+    /// Returns the subslice of tokens that overlap `range` in `O(log T)` time.
+    pub fn tokens_in_range(&self, range: Range<ByteOffset>) -> &[TokenSpan] {
+        if range.start.0 >= range.end.0 {
+            return &[];
+        }
+        let start = self
+            .tokens
+            .partition_point(|tok| tok.range.end.0 <= range.start.0);
+        let end = self
+            .tokens
+            .partition_point(|tok| tok.range.start.0 < range.end.0);
+        if start >= end {
+            &[]
+        } else {
+            &self.tokens[start..end]
+        }
+    }
+
+    /// Inserts or replaces tokens only where `span.quality >= min_quality`.
+    ///
+    /// Rejects stale revisions (`rev < self.rev`). Keeps spans sorted with no overlaps.
+    /// Keeps lower-quality spans intact when an existing span blocks a new span.
     pub fn apply_tokens(
         &mut self,
         rev: BufferRev,
         min_quality: TokenQuality,
         incoming: &[TokenSpan],
     ) {
+        if rev < self.rev {
+            return;
+        }
         self.rev = rev;
-        for tok in incoming {
-            if tok.quality < min_quality || tok.range.start.0 >= tok.range.end.0 {
-                continue;
+
+        let mut cands: Vec<(usize, &TokenSpan)> = incoming
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.quality >= min_quality && t.range.start.0 < t.range.end.0)
+            .collect();
+        if cands.is_empty() {
+            return;
+        }
+        cands.sort_by_key(|(idx, t)| (t.range.start.0, *idx));
+
+        // Resolve intra-incoming overlaps: higher quality wins; later index wins ties.
+        let mut clean_incoming: Vec<(usize, TokenSpan)> = Vec::with_capacity(cands.len());
+        for (orig_idx, tok) in cands {
+            let mut blocked = false;
+            while let Some((last_idx, last_tok)) = clean_incoming.last() {
+                if last_tok.range.end.0 <= tok.range.start.0 {
+                    break;
+                }
+                if (tok.quality, orig_idx) > (last_tok.quality, *last_idx) {
+                    clean_incoming.pop();
+                } else {
+                    blocked = true;
+                    break;
+                }
             }
-            // Drop any existing lower-or-equal quality tokens overlapping this span.
-            self.tokens.retain(|existing| {
-                let overlaps = existing.range.start.0 < tok.range.end.0
-                    && tok.range.start.0 < existing.range.end.0;
-                !overlaps || existing.quality > tok.quality
-            });
-            let blocked_by_higher = self.tokens.iter().any(|existing| {
-                existing.range.start.0 < tok.range.end.0
-                    && tok.range.start.0 < existing.range.end.0
-                    && existing.quality > tok.quality
-            });
-            if !blocked_by_higher {
-                self.tokens.push(tok.clone());
+            if !blocked {
+                clean_incoming.push((orig_idx, tok.clone()));
             }
         }
-        self.tokens
-            .sort_by_key(|t| (t.range.start.0, t.range.end.0));
+
+        let mut merged: Vec<TokenSpan> =
+            Vec::with_capacity(self.tokens.len().saturating_add(clean_incoming.len()));
+        let mut e_idx = 0usize;
+        let mut cached_blocker: Option<(u64, TokenQuality)> = None;
+
+        for (_, inc) in clean_incoming {
+            while e_idx < self.tokens.len() && self.tokens[e_idx].range.end.0 <= inc.range.start.0 {
+                merged.push(self.tokens[e_idx].clone());
+                e_idx += 1;
+            }
+            if let Some((b_end, b_q)) = cached_blocker
+                && inc.range.start.0 < b_end
+                && inc.quality < b_q
+            {
+                continue;
+            }
+            let mut scan = e_idx;
+            let mut blocker: Option<(u64, TokenQuality)> = None;
+            while scan < self.tokens.len() && self.tokens[scan].range.start.0 < inc.range.end.0 {
+                let existing = &self.tokens[scan];
+                if existing.quality > inc.quality {
+                    blocker = match blocker {
+                        Some((prev_end, prev_q)) => {
+                            if (existing.range.end.0, existing.quality) > (prev_end, prev_q) {
+                                Some((existing.range.end.0, existing.quality))
+                            } else {
+                                Some((prev_end, prev_q))
+                            }
+                        }
+                        None => Some((existing.range.end.0, existing.quality)),
+                    };
+                }
+                scan += 1;
+            }
+            if blocker.is_some() {
+                cached_blocker = blocker;
+            } else {
+                // Accept new span and remove stored spans that overlap (<= quality).
+                e_idx = scan;
+                cached_blocker = None;
+                merged.push(inc);
+            }
+        }
+
+        while e_idx < self.tokens.len() {
+            merged.push(self.tokens[e_idx].clone());
+            e_idx += 1;
+        }
+        self.tokens = merged;
     }
 
     /// Shifts or invalidates stored spans after a single [`TextEdit`].
     pub fn apply_edit(&mut self, new_rev: BufferRev, edit: &TextEdit) {
-        let start = edit.range.start.0;
-        let old_end = edit.range.end.0;
-        if old_end < start {
+        if edit.range.end.0 < edit.range.start.0 {
             return;
         }
-        let new_len = edit.replacement.len() as u64;
-        let old_len = old_end.saturating_sub(start);
+        let _ = self.apply_batch(new_rev, std::slice::from_ref(edit));
+    }
 
-        self.tokens.retain_mut(|tok| {
-            if tok.range.end.0 <= start {
-                true
-            } else if tok.range.start.0 >= old_end {
-                tok.range.start.0 = tok
-                    .range
-                    .start
-                    .0
-                    .saturating_sub(old_len)
-                    .saturating_add(new_len);
-                tok.range.end.0 = tok
-                    .range
-                    .end
-                    .0
-                    .saturating_sub(old_len)
-                    .saturating_add(new_len);
-                true
-            } else {
-                // Span overlaps the edited region; drop for incremental retokenization.
-                false
+    /// Validates edits for overlaps first, then shifts stored spans atomically.
+    pub fn apply_batch(
+        &mut self,
+        new_rev: BufferRev,
+        edits: &[TextEdit],
+    ) -> Result<(), BufferError> {
+        if edits.is_empty() {
+            self.rev = new_rev;
+            return Ok(());
+        }
+        let mut sorted: Vec<(u64, u64, u64)> = Vec::with_capacity(edits.len());
+        for edit in edits {
+            if edit.range.end.0 < edit.range.start.0 {
+                return Err(BufferError::OutOfBounds {
+                    requested: edit.range.start.0,
+                    len: edit.range.end.0,
+                });
             }
-        });
+            sorted.push((
+                edit.range.start.0,
+                edit.range.end.0,
+                edit.replacement.len() as u64,
+            ));
+        }
+        sorted.sort_by_key(|&(s, e, _)| (s, e));
+        for pair in sorted.windows(2) {
+            let (s1, e1, _) = pair[0];
+            let (s2, e2, _) = pair[1];
+            if (s1 == s2 && e1 == e2 && s1 == e1) || s2 < e1 {
+                return Err(BufferError::OverlappingEdits);
+            }
+        }
+
+        let mut e_idx = 0usize;
+        let mut delta: i128 = 0;
+        let mut out: Vec<TokenSpan> = Vec::with_capacity(self.tokens.len());
+
+        for mut tok in self.tokens.drain(..) {
+            while e_idx < sorted.len() && sorted[e_idx].1 <= tok.range.start.0 {
+                let (es, ee, rlen) = sorted[e_idx];
+                delta = delta
+                    .saturating_add(rlen as i128)
+                    .saturating_sub((ee - es) as i128);
+                e_idx += 1;
+            }
+            // Remove spans that overlap an edit, plus zero-width edits inside a span.
+            let overlaps = e_idx < sorted.len() && {
+                let (es, ee, _) = sorted[e_idx];
+                if es == ee {
+                    es > tok.range.start.0 && es < tok.range.end.0
+                } else {
+                    es < tok.range.end.0 && tok.range.start.0 < ee
+                }
+            };
+            if overlaps {
+                continue;
+            }
+            let new_start = (tok.range.start.0 as i128).saturating_add(delta).max(0);
+            let new_end = (tok.range.end.0 as i128).saturating_add(delta).max(0);
+            tok.range.start.0 = u64::try_from(new_start).unwrap_or(u64::MAX);
+            tok.range.end.0 = u64::try_from(new_end).unwrap_or(u64::MAX);
+            if tok.range.start.0 < tok.range.end.0 {
+                out.push(tok);
+            }
+        }
+
+        self.tokens = out;
         self.rev = new_rev;
+        Ok(())
+    }
+
+    /// Runs deterministic resumable tokenization without `Instant::now()`.
+    ///
+    /// Resets the cursor when `cursor.rev != mirror.rev` or when `byte_offset` is invalid.
+    ///
+    /// Processes at least one line per call when `!cursor.done && max_lines > 0` even if `max_bytes == 0`.
+    pub fn tokenize_slice(
+        &mut self,
+        mirror: &MirrorText,
+        highlighter: &dyn SyntaxFallback,
+        mut cursor: TokenizeCursor,
+        max_line_bytes: usize,
+        max_lines: u64,
+        max_bytes: u64,
+    ) -> TokenizeCursor {
+        let text_len = mirror.text.len();
+        let off_usize = usize::try_from(cursor.byte_offset.0).unwrap_or(usize::MAX);
+        if cursor.rev != mirror.rev
+            || off_usize > text_len
+            || !mirror.text.is_char_boundary(off_usize)
+        {
+            cursor = TokenizeCursor::start(mirror.rev);
+        }
+        if cursor.done || max_lines == 0 {
+            return cursor;
+        }
+
+        let start_byte = usize::try_from(cursor.byte_offset.0).unwrap_or(text_len);
+        if start_byte >= text_len {
+            cursor.byte_offset = ByteOffset(text_len as u64);
+            cursor.done = true;
+            return cursor;
+        }
+
+        let mut byte_cursor = start_byte;
+        let mut line_no = cursor.next_line;
+        let mut lines_done = 0u64;
+        let mut bytes_done = 0u64;
+        let mut batch = Vec::new();
+        let rest = &mirror.text[start_byte..];
+
+        for chunk in rest.split_inclusive('\n') {
+            if lines_done > 0 && (lines_done >= max_lines || bytes_done >= max_bytes) {
+                break;
+            }
+            let line = chunk.strip_suffix('\n').unwrap_or(chunk);
+            let line_len = line.len() as u64;
+            let spans = highlighter.highlight_line(line_no, line, max_line_bytes);
+            for (range, scope) in spans {
+                if range.start.0 >= range.end.0 || range.end.0 > line_len {
+                    continue;
+                }
+                let rs = range.start.0 as usize;
+                let re = range.end.0 as usize;
+                if !line.is_char_boundary(rs) || !line.is_char_boundary(re) {
+                    continue;
+                }
+                batch.push(TokenSpan {
+                    range: ByteOffset((byte_cursor as u64).saturating_add(range.start.0))
+                        ..ByteOffset((byte_cursor as u64).saturating_add(range.end.0)),
+                    scope_id: scope_id_for_name(&scope),
+                    quality: TokenQuality::Heuristic,
+                });
+            }
+            byte_cursor = byte_cursor.saturating_add(chunk.len());
+            bytes_done = bytes_done.saturating_add(chunk.len() as u64);
+            line_no = line_no.saturating_add(1);
+            lines_done = lines_done.saturating_add(1);
+        }
+
+        if !batch.is_empty() {
+            self.apply_tokens(mirror.rev, TokenQuality::Heuristic, &batch);
+        } else if lines_done > 0 && mirror.rev >= self.rev {
+            self.rev = mirror.rev;
+        }
+
+        TokenizeCursor {
+            rev: mirror.rev,
+            next_line: line_no,
+            byte_offset: ByteOffset(byte_cursor.min(text_len) as u64),
+            done: byte_cursor >= text_len,
+        }
     }
 
     /// Runs bounded line tokenization on a `MirrorText` snapshot until `budget` elapses.
     ///
-    /// Returns the number of lines processed.
+    /// On `wasm32`, uses a deterministic line budget without `std::time::Instant`.
+    /// Returns the count of processed lines.
     pub fn tokenize_with_budget(
         &mut self,
         mirror: &MirrorText,
@@ -229,7 +571,11 @@ impl TokenStore {
         max_line_bytes: usize,
         budget: Duration,
     ) -> u64 {
+        #[cfg(not(target_arch = "wasm32"))]
         let started = Instant::now();
+        #[cfg(target_arch = "wasm32")]
+        let max_lines = (budget.as_micros() / 50).clamp(1, 512) as u64;
+
         let mut processed = 0u64;
         let mut byte_cursor = 0u64;
         let mut batch = Vec::new();
@@ -238,18 +584,28 @@ impl TokenStore {
             let line_no = idx as u64;
             let line_len = line.len() as u64;
             if line_no >= start_line {
+                #[cfg(not(target_arch = "wasm32"))]
                 if processed > 0 && started.elapsed() >= budget {
                     break;
                 }
+                #[cfg(target_arch = "wasm32")]
+                if processed >= max_lines {
+                    break;
+                }
                 let spans = highlighter.highlight_line(line_no, line, max_line_bytes);
-                for (range, _scope) in spans {
+                for (range, scope) in spans {
                     if range.start.0 >= range.end.0 || range.end.0 > line_len {
+                        continue;
+                    }
+                    let rs = range.start.0 as usize;
+                    let re = range.end.0 as usize;
+                    if !line.is_char_boundary(rs) || !line.is_char_boundary(re) {
                         continue;
                     }
                     batch.push(TokenSpan {
                         range: ByteOffset(byte_cursor.saturating_add(range.start.0))
                             ..ByteOffset(byte_cursor.saturating_add(range.end.0)),
-                        scope_id: 1,
+                        scope_id: scope_id_for_name(&scope),
                         quality: TokenQuality::Heuristic,
                     });
                 }
@@ -260,7 +616,7 @@ impl TokenStore {
 
         if !batch.is_empty() {
             self.apply_tokens(mirror.rev, TokenQuality::Heuristic, &batch);
-        } else if processed > 0 {
+        } else if processed > 0 && mirror.rev >= self.rev {
             self.rev = mirror.rev;
         }
         processed
@@ -270,30 +626,52 @@ impl TokenStore {
 /// Native `tree-sitter` edit-translation bridge (zero `wasmtime`, excluded on `wasm32`).
 #[cfg(all(feature = "native-ts", not(target_arch = "wasm32")))]
 pub mod native_ts {
+    use super::{SyntaxNodeSpan, TokenSpan, extract_syntax_tokens};
     use crate::buffer::{BufferError, TextBuffer, TextEdit};
     use srx_proto::ByteOffset;
+    use std::ops::Range;
 
-    /// Converts a typed [`TextEdit`] into a `tree_sitter::InputEdit` for incremental reparsing.
+    /// Converts a typed [`TextEdit`] into a `tree_sitter::InputEdit` for incremental reparse.
+    ///
+    /// Uses [`TextBuffer::byte_to_line_byte_col`] (`O(log N)` on `RopeBuffer`).
     pub fn to_input_edit(
         buf: &dyn TextBuffer,
         edit: &TextEdit,
     ) -> Result<tree_sitter::InputEdit, BufferError> {
+        let len = buf.len_bytes().0;
+        if edit.range.end.0 < edit.range.start.0 {
+            return Err(BufferError::OutOfBounds {
+                requested: edit.range.start.0,
+                len: edit.range.end.0,
+            });
+        }
         let start_byte =
             usize::try_from(edit.range.start.0).map_err(|_| BufferError::OutOfBounds {
                 requested: edit.range.start.0,
-                len: buf.len_bytes().0,
+                len,
             })?;
         let old_end_byte =
             usize::try_from(edit.range.end.0).map_err(|_| BufferError::OutOfBounds {
                 requested: edit.range.end.0,
-                len: buf.len_bytes().0,
+                len,
             })?;
-        let new_end_byte = start_byte.saturating_add(edit.replacement.len());
+        let new_end_byte =
+            start_byte
+                .checked_add(edit.replacement.len())
+                .ok_or(BufferError::OutOfBounds {
+                    requested: edit
+                        .range
+                        .start
+                        .0
+                        .saturating_add(edit.replacement.len() as u64),
+                    len,
+                })?;
 
-        let prefix = buf.slice_utf8(ByteOffset(0)..edit.range.start)?;
-        let removed = buf.slice_utf8(edit.range.clone())?;
-        let start_position = point_after(tree_sitter::Point::new(0, 0), &prefix);
-        let old_end_position = point_after(start_position, &removed);
+        let (start_row, start_col) = buf.byte_to_line_byte_col(edit.range.start)?;
+        let (old_end_row, old_end_col) = buf.byte_to_line_byte_col(edit.range.end)?;
+
+        let start_position = point_from_u64(start_row, start_col.0, len)?;
+        let old_end_position = point_from_u64(old_end_row, old_end_col.0, len)?;
         let new_end_position = point_after(start_position, &edit.replacement);
 
         Ok(tree_sitter::InputEdit {
@@ -306,14 +684,94 @@ pub mod native_ts {
         })
     }
 
+    /// Walks the tree iteratively to extract `TreeSitter` tokens with no overlaps inside `range`.
+    pub fn extract_tree_tokens(
+        tree: &tree_sitter::Tree,
+        range: Range<ByteOffset>,
+        max_tokens: usize,
+        scope_for_kind: impl Fn(&str) -> Option<u16>,
+    ) -> Vec<TokenSpan> {
+        if range.start.0 >= range.end.0 || max_tokens == 0 {
+            return Vec::new();
+        }
+        let max_visited = max_tokens.saturating_mul(16).max(65_536);
+        let mut cursor = tree.walk();
+        let mut collected: Vec<SyntaxNodeSpan<'_>> = Vec::new();
+        let mut visited = 0usize;
+
+        'walk: loop {
+            if visited >= max_visited || collected.len() >= max_tokens {
+                break;
+            }
+            visited += 1;
+            let node = cursor.node();
+            let ns = node.start_byte() as u64;
+            let ne = node.end_byte() as u64;
+            let outside = ne <= range.start.0 || ns >= range.end.0;
+
+            if !outside {
+                let is_leaf = node.child_count() == 0;
+                let mapped = scope_for_kind(node.kind()).filter(|&id| id != 0);
+                if mapped.is_some() {
+                    collected.push(SyntaxNodeSpan {
+                        range: ByteOffset(ns)..ByteOffset(ne),
+                        kind: node.kind(),
+                        is_leaf,
+                    });
+                    if !is_leaf {
+                        // Treat mapped parent nodes as atomic to prevent overlap.
+                        if !cursor.goto_next_sibling() {
+                            loop {
+                                if !cursor.goto_parent() {
+                                    break 'walk;
+                                }
+                                if cursor.goto_next_sibling() {
+                                    break;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+                if cursor.goto_first_child() {
+                    continue;
+                }
+            }
+
+            if !cursor.goto_next_sibling() {
+                loop {
+                    if !cursor.goto_parent() {
+                        break 'walk;
+                    }
+                    if cursor.goto_next_sibling() {
+                        break;
+                    }
+                }
+            }
+        }
+
+        extract_syntax_tokens(collected, range, max_tokens, max_visited, scope_for_kind)
+    }
+
+    fn point_from_u64(row: u64, col: u64, len: u64) -> Result<tree_sitter::Point, BufferError> {
+        let r = usize::try_from(row).map_err(|_| BufferError::OutOfBounds {
+            requested: row,
+            len,
+        })?;
+        let c = usize::try_from(col).map_err(|_| BufferError::OutOfBounds {
+            requested: col,
+            len,
+        })?;
+        Ok(tree_sitter::Point::new(r, c))
+    }
+
     fn point_after(mut pt: tree_sitter::Point, text: &str) -> tree_sitter::Point {
         for chunk in text.split_inclusive('\n') {
-            if let Some(without_nl) = chunk.strip_suffix('\n') {
-                let _ = without_nl;
-                pt.row += 1;
+            if chunk.ends_with('\n') {
+                pt.row = pt.row.saturating_add(1);
                 pt.column = 0;
             } else {
-                pt.column += chunk.len();
+                pt.column = pt.column.saturating_add(chunk.len());
             }
         }
         pt

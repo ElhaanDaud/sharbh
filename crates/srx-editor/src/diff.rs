@@ -1,12 +1,26 @@
-//! Pure-Rust line diff engine with moved-block detection and `HashAnchoredAnnotation`
-//! re-anchoring (`design/roadmap.md` §3.2, `specs/README.md`, `crates/srx-store/src/ddl.rs`).
+//! Provides a line and word diff engine in pure Rust. Deduplicates moved blocks and
+//! re-anchors `HashAnchoredAnnotation` (`design/roadmap.md` §3.2, `FF-041`).
 
 use crate::buffer::TextBuffer;
 use serde::{Deserialize, Serialize};
 use srx_proto::{ByteOffset, Oid, TrustRank};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
 
-/// Line edit operation inside a diff hunk.
+/// Default maximum line length in bytes for inline word diff.
+pub const DEFAULT_WORD_DIFF_MAX_LINE_BYTES: usize = 4_096;
+
+/// Default limit on DP table cells for word diff.
+pub const DEFAULT_WORD_DIFF_MAX_CELLS: usize = 65_536;
+
+/// Default limit on DP table cells for line diff.
+const LINE_DIFF_MAX_CELLS: usize = 250_000;
+
+/// Maximum total bytes to hash during annotation anchor search.
+const MAX_REANCHOR_HASH_BYTES: usize = 16 * 1024 * 1024;
+
+/// Line or word edit operation inside a diff.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum DiffOp {
     Equal,
@@ -41,7 +55,7 @@ pub struct MovedLineBlock {
     pub line_count: u32,
 }
 
-/// Result of comparing two line sequences.
+/// Output from a line-sequence diff.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DiffReport {
     pub hunks: Vec<DiffHunk>,
@@ -50,9 +64,18 @@ pub struct DiffReport {
     pub deleted_lines: u32,
 }
 
-/// Computes a pure-Rust line diff with prefix/suffix trimming and moved-block detection.
+/// Word-diff segment with **line-relative** UTF-8 `ByteOffset` ranges.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WordDiffSegment {
+    pub op: DiffOp,
+    pub old_range: Option<Range<ByteOffset>>,
+    pub new_range: Option<Range<ByteOffset>>,
+    pub text: String,
+}
+
+/// Computes a line diff in pure Rust. Trims shared prefix and suffix lines and detects moved blocks.
 ///
-/// Clean-room implementation inspired by `Apache-2.0` RSCode `diff`.
+/// Clean-room implementation adapted from the RSCode diff design (`Apache-2.0`).
 pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
     let old_lines: Vec<&str> = split_lines_no_trailing_empty(old);
     let new_lines: Vec<&str> = split_lines_no_trailing_empty(new);
@@ -78,7 +101,7 @@ pub fn compute_line_diff(old: &str, new: &str) -> DiffReport {
 
     let old_mid = &old_lines[prefix..old_end];
     let new_mid = &new_lines[prefix..new_end];
-    let ops = lcs_diff_ops(old_mid, new_mid);
+    let ops = lcs_diff_ops(old_mid, new_mid, LINE_DIFF_MAX_CELLS);
 
     let mut hunks = Vec::new();
     let mut added_lines = 0u32;
@@ -180,28 +203,251 @@ pub fn compute_buffer_diff(
     Ok(compute_line_diff(&old_text, &new_text))
 }
 
+/// Computes an inline word diff with default byte and DP-cell caps.
+pub fn compute_word_diff(old_line: &str, new_line: &str) -> Vec<WordDiffSegment> {
+    compute_word_diff_bounded(
+        old_line,
+        new_line,
+        DEFAULT_WORD_DIFF_MAX_LINE_BYTES,
+        DEFAULT_WORD_DIFF_MAX_CELLS,
+    )
+}
+
+/// Computes a bounded inline word diff over UAX #29 word boundaries.
+///
+/// `old_range` and `new_range` are line-relative UTF-8 `ByteOffset` ranges.
+/// Join `Equal` and `Delete` segments to build `old_line`. Join `Equal` and `Insert` segments to build `new_line`.
+pub fn compute_word_diff_bounded(
+    old_line: &str,
+    new_line: &str,
+    max_line_bytes: usize,
+    max_dp_cells: usize,
+) -> Vec<WordDiffSegment> {
+    if old_line.is_empty() && new_line.is_empty() {
+        return Vec::new();
+    }
+    if old_line == new_line {
+        return vec![WordDiffSegment {
+            op: DiffOp::Equal,
+            old_range: Some(ByteOffset(0)..ByteOffset(old_line.len() as u64)),
+            new_range: Some(ByteOffset(0)..ByteOffset(new_line.len() as u64)),
+            text: old_line.to_owned(),
+        }];
+    }
+
+    // Fast path for oversized lines: trim byte-level prefix and suffix with zero token allocation.
+    if old_line.len() > max_line_bytes || new_line.len() > max_line_bytes {
+        let old_b = old_line.as_bytes();
+        let new_b = new_line.as_bytes();
+        let min_len = old_b.len().min(new_b.len());
+        let mut pref = 0usize;
+        while pref < min_len && old_b[pref] == new_b[pref] {
+            pref += 1;
+        }
+        while pref > 0 && (!old_line.is_char_boundary(pref) || !new_line.is_char_boundary(pref)) {
+            pref -= 1;
+        }
+        let max_suf = min_len - pref;
+        let mut suf = 0usize;
+        while suf < max_suf && old_b[old_b.len() - 1 - suf] == new_b[new_b.len() - 1 - suf] {
+            suf += 1;
+        }
+        while suf > 0
+            && (!old_line.is_char_boundary(old_b.len() - suf)
+                || !new_line.is_char_boundary(new_b.len() - suf))
+        {
+            suf -= 1;
+        }
+        let mut out = Vec::new();
+        if pref > 0 {
+            push_word_seg(
+                &mut out,
+                DiffOp::Equal,
+                Some(0..pref),
+                Some(0..pref),
+                &old_line[..pref],
+            );
+        }
+        let old_mid_end = old_b.len() - suf;
+        let new_mid_end = new_b.len() - suf;
+        if pref < old_mid_end {
+            push_word_seg(
+                &mut out,
+                DiffOp::Delete,
+                Some(pref..old_mid_end),
+                None,
+                &old_line[pref..old_mid_end],
+            );
+        }
+        if pref < new_mid_end {
+            push_word_seg(
+                &mut out,
+                DiffOp::Insert,
+                None,
+                Some(pref..new_mid_end),
+                &new_line[pref..new_mid_end],
+            );
+        }
+        if suf > 0 {
+            push_word_seg(
+                &mut out,
+                DiffOp::Equal,
+                Some(old_mid_end..old_b.len()),
+                Some(new_mid_end..new_b.len()),
+                &old_line[old_mid_end..],
+            );
+        }
+        return out;
+    }
+
+    let old_toks: Vec<(usize, &str)> = old_line.split_word_bound_indices().collect();
+    let new_toks: Vec<(usize, &str)> = new_line.split_word_bound_indices().collect();
+
+    let mut prefix = 0usize;
+    while prefix < old_toks.len()
+        && prefix < new_toks.len()
+        && old_toks[prefix].1 == new_toks[prefix].1
+    {
+        prefix += 1;
+    }
+
+    let mut old_end = old_toks.len();
+    let mut new_end = new_toks.len();
+    while old_end > prefix && new_end > prefix && old_toks[old_end - 1].1 == new_toks[new_end - 1].1
+    {
+        old_end -= 1;
+        new_end -= 1;
+    }
+
+    let mut out: Vec<WordDiffSegment> = Vec::new();
+
+    if prefix > 0 {
+        let end_b = old_toks[prefix - 1].0 + old_toks[prefix - 1].1.len();
+        push_word_seg(
+            &mut out,
+            DiffOp::Equal,
+            Some(0..end_b),
+            Some(0..end_b),
+            &old_line[..end_b],
+        );
+    }
+
+    let old_words: Vec<&str> = old_toks[prefix..old_end].iter().map(|&(_, s)| s).collect();
+    let new_words: Vec<&str> = new_toks[prefix..new_end].iter().map(|&(_, s)| s).collect();
+    let ops = lcs_diff_ops(&old_words, &new_words, max_dp_cells);
+
+    let mut oi = prefix;
+    let mut ni = prefix;
+    for op in ops {
+        match op {
+            DiffOp::Equal => {
+                let (os, ot) = old_toks[oi];
+                let (ns, nt) = new_toks[ni];
+                push_word_seg(
+                    &mut out,
+                    DiffOp::Equal,
+                    Some(os..os + ot.len()),
+                    Some(ns..ns + nt.len()),
+                    ot,
+                );
+                oi += 1;
+                ni += 1;
+            }
+            DiffOp::Delete => {
+                let (os, ot) = old_toks[oi];
+                push_word_seg(&mut out, DiffOp::Delete, Some(os..os + ot.len()), None, ot);
+                oi += 1;
+            }
+            DiffOp::Insert => {
+                let (ns, nt) = new_toks[ni];
+                push_word_seg(&mut out, DiffOp::Insert, None, Some(ns..ns + nt.len()), nt);
+                ni += 1;
+            }
+        }
+    }
+
+    if old_end < old_toks.len() {
+        let os = old_toks[old_end].0;
+        let ns = new_toks[new_end].0;
+        push_word_seg(
+            &mut out,
+            DiffOp::Equal,
+            Some(os..old_line.len()),
+            Some(ns..new_line.len()),
+            &old_line[os..],
+        );
+    }
+
+    out
+}
+
+fn push_word_seg(
+    out: &mut Vec<WordDiffSegment>,
+    op: DiffOp,
+    old_range: Option<Range<usize>>,
+    new_range: Option<Range<usize>>,
+    text: &str,
+) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(last) = out.last_mut()
+        && last.op == op
+    {
+        if let (Some(lr), Some(nr)) = (last.old_range.as_mut(), old_range.as_ref()) {
+            lr.end = ByteOffset(nr.end as u64);
+        }
+        if let (Some(lr), Some(nr)) = (last.new_range.as_mut(), new_range.as_ref()) {
+            lr.end = ByteOffset(nr.end as u64);
+        }
+        last.text.push_str(text);
+        return;
+    }
+    out.push(WordDiffSegment {
+        op,
+        old_range: old_range.map(|r| ByteOffset(r.start as u64)..ByteOffset(r.end as u64)),
+        new_range: new_range.map(|r| ByteOffset(r.start as u64)..ByteOffset(r.end as u64)),
+        text: text.to_owned(),
+    });
+}
+
 fn split_lines_no_trailing_empty(text: &str) -> Vec<&str> {
     if text.is_empty() {
         return Vec::new();
     }
-    text.split('\n')
+    let body = text.strip_suffix('\n').unwrap_or(text);
+    body.split('\n')
         .map(|l| l.strip_suffix('\r').unwrap_or(l))
         .collect()
 }
 
-fn lcs_diff_ops(old: &[&str], new: &[&str]) -> Vec<DiffOp> {
+fn lcs_diff_ops<T: Eq>(old: &[T], new: &[T], max_dp_cells: usize) -> Vec<DiffOp> {
     let n = old.len();
     let m = new.len();
-    // Guard memory for very large middle sections: fall back to delete-all/insert-all.
-    if n.saturating_mul(m) > 250_000 {
-        let mut out = Vec::with_capacity(n + m);
+    if n == 0 {
+        return vec![DiffOp::Insert; m];
+    }
+    if m == 0 {
+        return vec![DiffOp::Delete; n];
+    }
+    let Some(cells) = n
+        .checked_add(1)
+        .and_then(|r| r.checked_mul(m.checked_add(1)?))
+    else {
+        let mut out = Vec::with_capacity(n.saturating_add(m));
+        out.extend(std::iter::repeat_n(DiffOp::Delete, n));
+        out.extend(std::iter::repeat_n(DiffOp::Insert, m));
+        return out;
+    };
+    if cells > max_dp_cells {
+        let mut out = Vec::with_capacity(n.saturating_add(m));
         out.extend(std::iter::repeat_n(DiffOp::Delete, n));
         out.extend(std::iter::repeat_n(DiffOp::Insert, m));
         return out;
     }
 
     let cols = m + 1;
-    let mut dp = vec![0u32; (n + 1) * cols];
+    let mut dp = vec![0u32; cells];
     for i in (0..n).rev() {
         for j in (0..m).rev() {
             let val = if old[i] == new[j] {
@@ -244,6 +490,7 @@ fn detect_moved_blocks(
     inserted_list: &[(u32, &str)],
 ) -> Vec<MovedLineBlock> {
     let mut blocks = Vec::new();
+    let mut used_old_lines: HashSet<u32> = HashSet::new();
     let mut i = 0usize;
     while i < inserted_list.len() {
         let (new_start, text) = inserted_list[i];
@@ -258,13 +505,21 @@ fn detect_moved_blocks(
         let mut best_old = 0u32;
         let mut best_len = 0u32;
         for &old_start in old_candidates {
+            if used_old_lines.contains(&old_start) {
+                continue;
+            }
             let mut len = 1u32;
             while i.saturating_add(len as usize) < inserted_list.len() {
+                let Some(target_new) = new_start.checked_add(len) else {
+                    break;
+                };
+                let Some(target_old) = old_start.checked_add(len) else {
+                    break;
+                };
                 let (next_new, next_text) = inserted_list[i + (len as usize)];
-                if next_new != new_start.saturating_add(len) {
+                if next_new != target_new || used_old_lines.contains(&target_old) {
                     break;
                 }
-                let target_old = old_start.saturating_add(len);
                 let matches_old = deleted_map
                     .get(next_text)
                     .is_some_and(|olds| olds.binary_search(&target_old).is_ok());
@@ -273,12 +528,17 @@ fn detect_moved_blocks(
                 }
                 len = len.saturating_add(1);
             }
-            if len > best_len {
+            if len > best_len || (len == best_len && len > 0 && old_start < best_old) {
                 best_len = len;
                 best_old = old_start;
             }
         }
         if best_len >= 2 {
+            for offset in 0..best_len {
+                if let Some(line_no) = best_old.checked_add(offset) {
+                    used_old_lines.insert(line_no);
+                }
+            }
             blocks.push(MovedLineBlock {
                 old_start: best_old,
                 new_start,
@@ -292,7 +552,7 @@ fn detect_moved_blocks(
     blocks
 }
 
-/// Inline review comment anchored to a BLAKE3 line-slice prefix (`specs/README.md`, `diff_annotations`).
+/// Inline review comment anchored to a BLAKE3 line-slice prefix (`specs/README.md`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HashAnchoredAnnotation {
     pub annotation_id: [u8; 16],
@@ -305,7 +565,7 @@ pub struct HashAnchoredAnnotation {
     pub body: String,
 }
 
-/// Result of attempting to re-anchor a [`HashAnchoredAnnotation`] onto updated buffer text.
+/// Status returned after an attempt to anchor a [`HashAnchoredAnnotation`] in updated buffer text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AnnotationAnchorStatus {
     Exact,
@@ -321,7 +581,29 @@ pub fn compute_line_blake3_prefix(slice: &str) -> [u8; 8] {
     prefix
 }
 
+fn hash_line_window(lines: &[&str], budget: &mut usize) -> Option<[u8; 8]> {
+    let mut hasher = blake3::Hasher::new();
+    for (idx, line) in lines.iter().enumerate() {
+        let step = line.len().saturating_add(usize::from(idx > 0));
+        if step > *budget {
+            return None;
+        }
+        *budget -= step;
+        if idx > 0 {
+            hasher.update(b"\n");
+        }
+        hasher.update(line.as_bytes());
+    }
+    let digest = hasher.finalize();
+    let mut prefix = [0u8; 8];
+    prefix.copy_from_slice(&digest.as_bytes()[..8]);
+    Some(prefix)
+}
+
 /// Re-anchors an annotation against `new_text` (`1`-based inclusive line numbers).
+///
+/// Computes BLAKE3 hashes incrementally and searches outward from the original anchor.
+/// Limits total hashed bytes to prevent CPU exhaustion.
 pub fn reanchor_annotation(
     annotation: &HashAnchoredAnnotation,
     new_text: &str,
@@ -338,31 +620,65 @@ pub fn reanchor_annotation(
         return AnnotationAnchorStatus::Orphaned;
     }
 
+    let max_start = lines.len() - span_len;
     let exact_start = (annotation.line_start - 1) as usize;
-    if let Some(exact_end) = exact_start.checked_add(span_len)
-        && exact_end <= lines.len()
-    {
-        let joined = lines[exact_start..exact_end].join("\n");
-        if compute_line_blake3_prefix(&joined) == annotation.line_blake3_prefix {
+    let mut budget = MAX_REANCHOR_HASH_BYTES;
+
+    if exact_start <= max_start {
+        let Some(prefix) =
+            hash_line_window(&lines[exact_start..exact_start + span_len], &mut budget)
+        else {
+            return AnnotationAnchorStatus::Orphaned;
+        };
+        if prefix == annotation.line_blake3_prefix {
             return AnnotationAnchorStatus::Exact;
+        }
+    } else {
+        // File shrunk past exact_start; check max_start before walking outward.
+        let Some(prefix) = hash_line_window(&lines[max_start..max_start + span_len], &mut budget)
+        else {
+            return AnnotationAnchorStatus::Orphaned;
+        };
+        if prefix == annotation.line_blake3_prefix {
+            return relocated_status(max_start, span_len);
         }
     }
 
-    for start_idx in 0..=(lines.len() - span_len) {
-        if start_idx == exact_start {
-            continue;
+    let center = exact_start.min(max_start);
+    let max_dist = center.max(max_start.saturating_sub(center));
+    for dist in 1..=max_dist {
+        if let Some(cand) = center.checked_sub(dist)
+            && cand != exact_start
+        {
+            let Some(prefix) = hash_line_window(&lines[cand..cand + span_len], &mut budget) else {
+                return AnnotationAnchorStatus::Orphaned;
+            };
+            if prefix == annotation.line_blake3_prefix {
+                return relocated_status(cand, span_len);
+            }
         }
-        let joined = lines[start_idx..start_idx + span_len].join("\n");
-        if compute_line_blake3_prefix(&joined) == annotation.line_blake3_prefix {
-            let Ok(new_start) = u32::try_from(start_idx.saturating_add(1)) else {
+        if let Some(cand) = center.checked_add(dist)
+            && cand <= max_start
+            && cand != exact_start
+        {
+            let Some(prefix) = hash_line_window(&lines[cand..cand + span_len], &mut budget) else {
                 return AnnotationAnchorStatus::Orphaned;
             };
-            let Ok(new_end) = u32::try_from(start_idx.saturating_add(span_len)) else {
-                return AnnotationAnchorStatus::Orphaned;
-            };
-            return AnnotationAnchorStatus::Relocated { new_start, new_end };
+            if prefix == annotation.line_blake3_prefix {
+                return relocated_status(cand, span_len);
+            }
         }
     }
 
     AnnotationAnchorStatus::Orphaned
+}
+
+fn relocated_status(start_idx: usize, span_len: usize) -> AnnotationAnchorStatus {
+    let Ok(new_start) = u32::try_from(start_idx.saturating_add(1)) else {
+        return AnnotationAnchorStatus::Orphaned;
+    };
+    let Ok(new_end) = u32::try_from(start_idx.saturating_add(span_len)) else {
+        return AnnotationAnchorStatus::Orphaned;
+    };
+    AnnotationAnchorStatus::Relocated { new_start, new_end }
 }

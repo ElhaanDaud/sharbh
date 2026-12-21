@@ -571,3 +571,550 @@ fn editor_hardening_glob_redos_checkpoint_digest_unicode_search_and_diff_bounds(
     );
     assert!(modal.leader_hud("wo").is_empty());
 }
+
+#[test]
+fn buffer_coordinates_line_endings_bom_and_multi_cursor() {
+    use srx_editor::{DEFAULT_MULTI_CURSOR_LIMIT, MultiCursorState};
+
+    // Coordinate helpers stay LF-only even with standalone \r, \x0C, CJK, and emoji.
+    let tricky = "a\x0Cb\r中\n🚀z\n";
+    let buf = RopeBuffer::from_str(tricky);
+    assert_eq!(buf.len_lines(), 3);
+    assert_eq!(buf.line_byte_range(0), Some(ByteOffset(0)..ByteOffset(8)));
+    assert_eq!(buf.line_byte_range(1), Some(ByteOffset(8)..ByteOffset(14)));
+    assert_eq!(buf.line_byte_range(2), Some(ByteOffset(14)..ByteOffset(14)));
+    assert_eq!(buf.line_byte_range(3), None);
+    assert_eq!(buf.byte_to_line(ByteOffset(8)), Ok(1));
+    assert_eq!(
+        buf.byte_to_line_byte_col(ByteOffset(12)),
+        Ok((1, ByteOffset(4)))
+    );
+    assert_eq!(
+        buf.byte_to_line_byte_col(ByteOffset(9)),
+        Err(BufferError::InvalidBoundary(ByteOffset(9)))
+    );
+
+    // Empty buffer line 0 returns 0..0.
+    let empty = RopeBuffer::new();
+    assert_eq!(empty.line_byte_range(0), Some(ByteOffset(0)..ByteOffset(0)));
+    assert_eq!(empty.line_byte_range(1), None);
+
+    // First-newline detection and chunk-boundary-safe CRLF/LF serialization.
+    let mut lf_mixed = RopeBuffer::from_str("line1\nline2\r\n");
+    assert_eq!(lf_mixed.encoding().line_ending, LineEnding::Lf);
+    assert_eq!(lf_mixed.to_bytes(), b"line1\nline2\n");
+    let standalone_cr = RopeBuffer::from_str("a\rb\nc\r");
+    assert_eq!(standalone_cr.to_bytes(), b"a\rb\nc\r");
+
+    // Chunk boundary split between \r and \n across a > 1 KiB CRLF document.
+    let mut crlf_raw = Vec::from(b"\xEF\xBB\xBF".as_slice());
+    for i in 0..300 {
+        crlf_raw.extend_from_slice(format!("row-{i:03}\r\n").as_bytes());
+    }
+    let mut crlf_buf =
+        RopeBuffer::from_bytes(&crlf_raw).unwrap_or_else(|e| panic!("crlf utf8: {e}"));
+    assert_eq!(crlf_buf.encoding().line_ending, LineEnding::Crlf);
+    assert!(crlf_buf.encoding().utf8_bom);
+    // Insert bare LF and verify to_bytes normalizes it to CRLF without doubling existing CRLF.
+    let _ = crlf_buf.apply_batch(
+        BufferRev(0),
+        &[TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "x\n".into(),
+        }],
+    );
+    let saved = crlf_buf.to_bytes();
+    assert!(saved.starts_with(b"\xEF\xBB\xBFx\r\nrow-000\r\n"));
+    assert!(!saved.windows(3).any(|w| w == b"\r\r\n"));
+    assert!(!saved.starts_with(b"\xEF\xBB\xBF\xEF\xBB\xBF"));
+    // Mutating to insert a BOM does not emit a double BOM on save.
+    let _ = lf_mixed.apply_batch(
+        BufferRev(0),
+        &[TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "\u{FEFF}".into(),
+        }],
+    );
+    let lf_saved = lf_mixed.to_bytes();
+    assert!(lf_saved.starts_with(b"\xEF\xBB\xBF"));
+    assert!(!lf_saved.starts_with(b"\xEF\xBB\xBF\xEF\xBB\xBF"));
+
+    // MultiCursorState::normalize preserves adjacent non-empty ranges, merges overlaps & duplicates,
+    // preserves directionality, tracks primary, and enforces DEFAULT_MULTI_CURSOR_LIMIT.
+    let mut mc = MultiCursorState {
+        primary: 2,
+        selections: vec![
+            CursorSelection {
+                anchor: CharOffset(3),
+                head: CharOffset(6),
+                preferred_col: Some(2),
+            },
+            CursorSelection {
+                anchor: CharOffset(0),
+                head: CharOffset(3),
+                preferred_col: None,
+            },
+            CursorSelection {
+                anchor: CharOffset(5),
+                head: CharOffset(4),
+                preferred_col: Some(1),
+            },
+            CursorSelection::caret(CharOffset(8)),
+            CursorSelection::caret(CharOffset(8)),
+        ],
+    };
+    mc.normalize();
+    assert_eq!(mc.selections.len(), 3);
+    assert_eq!(mc.primary, 1);
+    assert_eq!(mc.selections[0].ordered(), (CharOffset(0), CharOffset(3)));
+    assert_eq!(mc.selections[1].anchor, CharOffset(6));
+    assert_eq!(mc.selections[1].head, CharOffset(3));
+    assert_eq!(mc.selections[1].preferred_col, None);
+    assert_eq!(mc.selections[2], CursorSelection::caret(CharOffset(8)));
+
+    let many = (0..DEFAULT_MULTI_CURSOR_LIMIT + 50)
+        .map(|i| CursorSelection::caret(CharOffset(i as u64)))
+        .collect();
+    let mut capped = MultiCursorState {
+        primary: DEFAULT_MULTI_CURSOR_LIMIT + 10,
+        selections: many,
+    };
+    capped.normalize();
+    assert_eq!(capped.selections.len(), DEFAULT_MULTI_CURSOR_LIMIT);
+
+    // Multi-cursor replace uses char deltas (emoji/CJK safe) and fails closed on OOB.
+    let mut mb = RopeBuffer::from_str("aa bb cc");
+    let cursors = MultiCursorState {
+        primary: 0,
+        selections: vec![
+            CursorSelection {
+                anchor: CharOffset(0),
+                head: CharOffset(2),
+                preferred_col: None,
+            },
+            CursorSelection {
+                anchor: CharOffset(3),
+                head: CharOffset(5),
+                preferred_col: None,
+            },
+        ],
+    };
+    let (rev, next_mc) = mb
+        .apply_multi_cursor_replace(&cursors, "🚀")
+        .unwrap_or_else(|e| panic!("multi replace: {e}"));
+    assert_eq!(rev, BufferRev(1));
+    assert_eq!(
+        mb.slice_utf8(ByteOffset(0)..mb.len_bytes()).ok().as_deref(),
+        Some("🚀 🚀 cc")
+    );
+    assert_eq!(next_mc.selections[0], CursorSelection::caret(CharOffset(1)));
+    assert_eq!(next_mc.selections[1], CursorSelection::caret(CharOffset(3)));
+
+    let oob_cursors = MultiCursorState::new(CursorSelection::caret(CharOffset(999)));
+    assert!(matches!(
+        mb.apply_multi_cursor_replace(&oob_cursors, "x"),
+        Err(BufferError::OutOfBounds { .. })
+    ));
+
+    // Stepping colliding carets backward merges them cleanly.
+    let stepped = mb
+        .step_multi_cursor_grapheme(
+            &MultiCursorState {
+                primary: 0,
+                selections: vec![
+                    CursorSelection::caret(CharOffset(0)),
+                    CursorSelection::caret(CharOffset(1)),
+                ],
+            },
+            false,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("step multi: {e}"));
+    assert_eq!(stepped.selections.len(), 1);
+    assert_eq!(stepped.selections[0], CursorSelection::caret(CharOffset(0)));
+}
+
+#[test]
+fn word_diff_moved_block_dedup_and_streaming_reanchor() {
+    use srx_editor::{compute_word_diff, compute_word_diff_bounded};
+
+    let old_line = "let alpha = foo(1, 2); // old";
+    let new_line = "let beta = foo(1, 3); // new";
+    let segs = compute_word_diff(old_line, new_line);
+    let recon_old: String = segs
+        .iter()
+        .filter(|s| s.op != DiffOp::Insert)
+        .map(|s| s.text.as_str())
+        .collect();
+    let recon_new: String = segs
+        .iter()
+        .filter(|s| s.op != DiffOp::Delete)
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(recon_old, old_line);
+    assert_eq!(recon_new, new_line);
+
+    // Oversized line skips DP and still reconstructs losslessly.
+    let long_a = format!("pre {} post", "a ".repeat(2_200));
+    let long_b = format!("pre {} post", "b ".repeat(2_200));
+    let bsegs = compute_word_diff_bounded(&long_a, &long_b, 4_096, 65_536);
+    let brecon_a: String = bsegs
+        .iter()
+        .filter(|s| s.op != DiffOp::Insert)
+        .map(|s| s.text.as_str())
+        .collect();
+    let brecon_b: String = bsegs
+        .iter()
+        .filter(|s| s.op != DiffOp::Delete)
+        .map(|s| s.text.as_str())
+        .collect();
+    assert_eq!(brecon_a, long_a);
+    assert_eq!(brecon_b, long_b);
+
+    // Moved-block detection claims each deleted block at most once.
+    let old_dup = "x\ny\nkeep1\nkeep2\nkeep3\n";
+    let new_dup = "keep1\nkeep2\nkeep3\nx\ny\nsep\nx\ny\n";
+    let rep = compute_line_diff(old_dup, new_dup);
+    assert_eq!(
+        rep.moved_blocks.len(),
+        1,
+        "deleted block claimed twice: {:?}",
+        rep.moved_blocks
+    );
+
+    // Re-anchoring chooses the occurrence closest to the original anchor.
+    let target = "alpha();\nbeta();";
+    let ann = HashAnchoredAnnotation {
+        annotation_id: [9u8; 16],
+        file_path: "a.rs".into(),
+        base_oid: Oid::from_slice(RepoHashAlgo::Sha256, &[7u8; 32])
+            .unwrap_or_else(|| panic!("valid oid")),
+        line_start: 8,
+        line_end: 9,
+        line_blake3_prefix: compute_line_blake3_prefix(target),
+        trust_rank: TrustRank::OperatorSigned,
+        body: "nearest".into(),
+    };
+    let doc = "alpha();\nbeta();\n1\n2\n3\n4\n5\n6\nalpha();\nbeta();\n";
+    assert_eq!(
+        reanchor_annotation(&ann, doc),
+        AnnotationAnchorStatus::Relocated {
+            new_start: 9,
+            new_end: 10
+        }
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(128))]
+
+    #[test]
+    fn word_diff_lossless_round_trip(
+        a in "[a-zA-Z0-9_ é🚀.,;]{0,48}",
+        b in "[a-zA-Z0-9_ é🚀.,;]{0,48}"
+    ) {
+        let segs = srx_editor::compute_word_diff(&a, &b);
+        let recon_a: String = segs
+            .iter()
+            .filter(|s| s.op != DiffOp::Insert)
+            .map(|s| s.text.as_str())
+            .collect();
+        let recon_b: String = segs
+            .iter()
+            .filter(|s| s.op != DiffOp::Delete)
+            .map(|s| s.text.as_str())
+            .collect();
+        prop_assert_eq!(recon_a, a);
+        prop_assert_eq!(recon_b, b);
+    }
+}
+
+#[test]
+fn token_store_merge_range_batch_cursor_and_extractor() {
+    use srx_editor::{SyntaxNodeSpan, TokenizeCursor, extract_syntax_tokens, scope_id_for_name};
+
+    assert_eq!(scope_id_for_name("keyword.control"), 2);
+    assert_eq!(scope_id_for_name("string"), 3);
+    assert_eq!(scope_id_for_name("number"), 4);
+    assert_eq!(scope_id_for_name("unknown_node"), 0);
+
+    // No-hole guarantee: blocked incoming span must NOT drop lower-quality existing span.
+    let mut store = TokenStore::new();
+    store.apply_tokens(
+        BufferRev(2),
+        TokenQuality::Heuristic,
+        &[
+            TokenSpan {
+                range: ByteOffset(0)..ByteOffset(6),
+                scope_id: 1,
+                quality: TokenQuality::Heuristic,
+            },
+            TokenSpan {
+                range: ByteOffset(6)..ByteOffset(12),
+                scope_id: 5,
+                quality: TokenQuality::Semantic,
+            },
+        ],
+    );
+    // Stale revision rejected completely.
+    store.apply_tokens(
+        BufferRev(1),
+        TokenQuality::Heuristic,
+        &[TokenSpan {
+            range: ByteOffset(0)..ByteOffset(20),
+            scope_id: 9,
+            quality: TokenQuality::Semantic,
+        }],
+    );
+    assert_eq!(store.rev(), BufferRev(2));
+    assert_eq!(store.tokens().len(), 2);
+
+    // TreeSitter span [0..10) is blocked by Semantic [6..12), so Heuristic [0..6) stays intact.
+    store.apply_tokens(
+        BufferRev(3),
+        TokenQuality::Heuristic,
+        &[TokenSpan {
+            range: ByteOffset(0)..ByteOffset(10),
+            scope_id: 2,
+            quality: TokenQuality::TreeSitter,
+        }],
+    );
+    assert_eq!(store.tokens().len(), 2);
+    assert_eq!(store.tokens()[0].range, ByteOffset(0)..ByteOffset(6));
+    assert_eq!(store.tokens()[1].range, ByteOffset(6)..ByteOffset(12));
+
+    // O(log T) tokens_in_range handles inverted, empty, and viewport queries cleanly.
+    assert!(
+        store
+            .tokens_in_range(ByteOffset(8)..ByteOffset(4))
+            .is_empty()
+    );
+    assert!(
+        store
+            .tokens_in_range(ByteOffset(4)..ByteOffset(4))
+            .is_empty()
+    );
+    assert_eq!(store.tokens_in_range(ByteOffset(7)..ByteOffset(9)).len(), 1);
+
+    // Atomic apply_batch rejects overlapping edits and shifts disjoint edits in one pass.
+    assert_eq!(
+        store.apply_batch(
+            BufferRev(4),
+            &[
+                TextEdit {
+                    range: ByteOffset(0)..ByteOffset(4),
+                    replacement: "x".into(),
+                },
+                TextEdit {
+                    range: ByteOffset(2)..ByteOffset(5),
+                    replacement: "y".into(),
+                },
+            ],
+        ),
+        Err(BufferError::OverlappingEdits)
+    );
+    assert_eq!(store.rev(), BufferRev(3));
+
+    store
+        .apply_batch(
+            BufferRev(4),
+            &[TextEdit {
+                range: ByteOffset(0)..ByteOffset(0),
+                replacement: "ab".into(),
+            }],
+        )
+        .unwrap_or_else(|e| panic!("apply_batch: {e}"));
+    assert_eq!(store.tokens()[0].range, ByteOffset(2)..ByteOffset(8));
+    assert_eq!(store.tokens()[1].range, ByteOffset(8)..ByteOffset(14));
+
+    // Large 10,000-span merge finishes quickly on a fresh store.
+    let mut perf_store = TokenStore::new();
+    let many: Vec<TokenSpan> = (0..10_000u64)
+        .map(|i| TokenSpan {
+            range: ByteOffset(i * 4)..ByteOffset(i * 4 + 3),
+            scope_id: 2,
+            quality: TokenQuality::TreeSitter,
+        })
+        .collect();
+    let started = std::time::Instant::now();
+    perf_store.apply_tokens(BufferRev(5), TokenQuality::Heuristic, &many);
+    assert_eq!(perf_store.tokens().len(), 10_000);
+    assert!(started.elapsed() < Duration::from_secs(1));
+
+    // Resumable TokenizeCursor handles EOF without trailing newline and resets on stale rev.
+    let mut cstore = TokenStore::new();
+    let mirror = MirrorText {
+        rev: BufferRev(1),
+        text: "let x = 42;\nlet s = \"hi\"".into(),
+    };
+    let hi = BoundedFallbackHighlighter::default();
+    let cur1 = cstore.tokenize_slice(
+        &mirror,
+        &hi,
+        TokenizeCursor::start(BufferRev(1)),
+        4_096,
+        1,
+        4_096,
+    );
+    assert!(!cur1.done);
+    assert_eq!(cur1.next_line, 1);
+    let cur2 = cstore.tokenize_slice(&mirror, &hi, cur1, 4_096, 10, 4_096);
+    assert!(cur2.done);
+    assert!(cstore.tokens().iter().any(|t| t.scope_id == 2));
+    assert!(cstore.tokens().iter().any(|t| t.scope_id == 3));
+    assert!(cstore.tokens().iter().any(|t| t.scope_id == 4));
+    let mirror2 = MirrorText {
+        rev: BufferRev(2),
+        text: "fn ok() {}".into(),
+    };
+    let cur3 = cstore.tokenize_slice(&mirror2, &hi, cur2, 4_096, 10, 4_096);
+    assert!(cur3.done);
+    assert_eq!(cur3.rev, BufferRev(2));
+
+    // Pure-Rust syntax node extractor enforces range pruning, non-overlap, and caps.
+    let extracted = extract_syntax_tokens(
+        [
+            SyntaxNodeSpan {
+                range: ByteOffset(0)..ByteOffset(2),
+                kind: "comment",
+                is_leaf: true,
+            },
+            SyntaxNodeSpan {
+                range: ByteOffset(4)..ByteOffset(10),
+                kind: "string",
+                is_leaf: false,
+            },
+            SyntaxNodeSpan {
+                range: ByteOffset(5)..ByteOffset(8),
+                kind: "identifier",
+                is_leaf: true,
+            },
+            SyntaxNodeSpan {
+                range: ByteOffset(20)..ByteOffset(25),
+                kind: "keyword",
+                is_leaf: true,
+            },
+        ],
+        ByteOffset(3)..ByteOffset(15),
+        10,
+        100,
+        |k| match scope_id_for_name(k) {
+            0 => None,
+            id => Some(id),
+        },
+    );
+    assert_eq!(extracted.len(), 1);
+    assert_eq!(extracted[0].scope_id, 3);
+}
+
+#[cfg(all(feature = "native-ts", not(target_arch = "wasm32")))]
+#[test]
+fn native_ts_to_input_edit_matches_lf_only_points() {
+    use srx_editor::tokens::native_ts::to_input_edit;
+
+    let buf = RopeBuffer::from_str("a\x0Cb\r中\n🚀z\n");
+    let ie = to_input_edit(
+        &buf,
+        &TextEdit {
+            range: ByteOffset(8)..ByteOffset(12),
+            replacement: "hi\n!".into(),
+        },
+    )
+    .unwrap_or_else(|e| panic!("to_input_edit: {e}"));
+    assert_eq!(ie.start_byte, 8);
+    assert_eq!(ie.old_end_byte, 12);
+    assert_eq!(ie.new_end_byte, 12);
+    assert_eq!(ie.start_position.row, 1);
+    assert_eq!(ie.start_position.column, 0);
+    assert_eq!(ie.old_end_position.row, 1);
+    assert_eq!(ie.old_end_position.column, 4);
+    assert_eq!(ie.new_end_position.row, 2);
+    assert_eq!(ie.new_end_position.column, 1);
+}
+
+#[test]
+fn wave2_regressions_blocker_clearing_reanchor_word_ranges_and_trailing_nl() {
+    // 1. TokenStore::apply_tokens clears cached_blocker after replacing a blocking span.
+    let mut store = TokenStore::new();
+    store.apply_tokens(
+        BufferRev(1),
+        TokenQuality::Heuristic,
+        &[TokenSpan {
+            range: ByteOffset(5)..ByteOffset(100),
+            scope_id: 5,
+            quality: TokenQuality::Semantic,
+        }],
+    );
+    store.apply_tokens(
+        BufferRev(2),
+        TokenQuality::Heuristic,
+        &[
+            TokenSpan {
+                range: ByteOffset(0)..ByteOffset(6),
+                scope_id: 1,
+                quality: TokenQuality::Heuristic,
+            },
+            TokenSpan {
+                range: ByteOffset(6)..ByteOffset(10),
+                scope_id: 2,
+                quality: TokenQuality::Semantic,
+            },
+            TokenSpan {
+                range: ByteOffset(10)..ByteOffset(20),
+                scope_id: 3,
+                quality: TokenQuality::Heuristic,
+            },
+        ],
+    );
+    assert_eq!(store.tokens().len(), 2);
+    assert_eq!(store.tokens()[0].range, ByteOffset(6)..ByteOffset(10));
+    assert_eq!(store.tokens()[1].range, ByteOffset(10)..ByteOffset(20));
+
+    // 2. reanchor_annotation checks max_start when file shrinks past exact_start.
+    let ann_shrunk = HashAnchoredAnnotation {
+        annotation_id: [11u8; 16],
+        file_path: "b.rs".into(),
+        base_oid: Oid::from_slice(RepoHashAlgo::Sha256, &[8u8; 32])
+            .unwrap_or_else(|| panic!("valid oid")),
+        line_start: 4,
+        line_end: 5,
+        line_blake3_prefix: compute_line_blake3_prefix("three\nfour"),
+        trust_rank: TrustRank::OperatorSigned,
+        body: "shrunk".into(),
+    };
+    assert_eq!(
+        reanchor_annotation(&ann_shrunk, "one\ntwo\nthree\nfour\n"),
+        AnnotationAnchorStatus::Relocated {
+            new_start: 3,
+            new_end: 4
+        }
+    );
+
+    // 3. Trailing newline does not create a phantom empty line in compute_line_diff.
+    let d_nl = compute_line_diff("", "a\nb\n");
+    assert_eq!(d_nl.added_lines, 2);
+
+    // 4. WordDiffSegment ranges slice exact UTF-8 bytes on both normal and oversized lines.
+    for (old_s, new_s, max_b) in [
+        ("fn é_old(x) {}", "fn é_new(x) {}", 4_096usize),
+        ("prefix 🚀 old suffix", "prefix 🚀 new suffix", 8usize),
+    ] {
+        let segs = srx_editor::compute_word_diff_bounded(old_s, new_s, max_b, 65_536);
+        for seg in segs {
+            if let Some(r) = seg.old_range {
+                assert_eq!(&old_s[r.start.0 as usize..r.end.0 as usize], seg.text);
+            }
+            if let Some(r) = seg.new_range {
+                assert_eq!(&new_s[r.start.0 as usize..r.end.0 as usize], seg.text);
+            }
+        }
+    }
+
+    // 5. MultiCursorState::normalize deduplicates before enforcing DEFAULT_MULTI_CURSOR_LIMIT.
+    let mut dup_mc = srx_editor::MultiCursorState {
+        primary: 0,
+        selections: vec![CursorSelection::caret(CharOffset(1)); 1_100],
+    };
+    dup_mc.add_cursor(CursorSelection::caret(CharOffset(50)));
+    assert_eq!(dup_mc.selections.len(), 2);
+}

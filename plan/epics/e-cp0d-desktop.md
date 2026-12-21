@@ -5,7 +5,7 @@ id = "01a293eb-a792-7846-bce8-c371c174102e"
 key = "e-cp0d-desktop"
 kind = "epic"
 title = "3-OS Native Desktop Workbench"
-status = "backlog"
+status = "todo"
 priority = "p1"
 
 [ext]
