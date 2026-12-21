@@ -52,7 +52,7 @@ No crate links `openssl-sys`, `native-tls`, or `aws-lc-rs`. Network clients use 
 | Crate | Primary Role | Idle RSS Budget | Lazy Spawn Rule | Primary Backend |
 | :--- | :--- | :--- | :--- | :--- |
 | `srx-agent` | Agent loop, prompt budget, `CAS` pipeline, `MCP` and `ACP` adapters | `<40 MB` | Start on first session turn | First-party Rust + `rmcp 3.15.x` + `ACP v2` |
-| `srx-llm` | Unified transport, account pool, fallback ladder, local engines | `<50 MB` + VRAM lease | Start on first model call | `opencode-ai` (`MIT`), `mistral.rs`, `llguidance` |
+| `srx-llm` | Unified transport, account pool, fallback ladder, local engines | `<25 MiB` + VRAM lease | Start on first model call | Phase 1 `Interop` (`hyper 1.x`); Phase 2 `srx-llm-local` (`mistralrs-core`, `llguidance`) |
 | `srx-index` | Hybrid search, `Codemap`, `Auto-Wiki`, LRU LSP pool | `<30 MB` (LSP separate) | Start on first search or symbol query | Bundled SQLite FTS5 + `sqlite-vec` + `Tree-sitter` + `SCIP` |
 | `srx-dream` | Sleep-time consolidation and `.srx/taste.md` extraction | `0 MB` idle (`Batch`) | Start only when host is idle | First-party Rust over `srx-index` and `srx-vcs` |
 | `srx-debug` | `DAP` temporary probes and hypothesis verification | `0 MB` idle | Start on explicit debug request | First-party Rust over `DAP` adapter |
@@ -63,7 +63,7 @@ LSP child processes stay outside the `<30 MB` `srx-index` manager budget. `srx-i
 flowchart TD
     UI["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile (Universal and TV)"] -->|"srx-proto postcard"| Daemon["srxd Control Plane (srx-kernel.db)"]
     Daemon --> Agent["srx-agent (under 40 MB idle)"]
-    Daemon --> Llm["srx-llm (under 50 MB + VRAM lease)"]
+    Daemon --> Llm["srx-llm (under 25 MiB + VRAM lease)"]
     Daemon --> Index["srx-index (under 30 MB idle)"]
     Daemon --> Dream["srx-dream (Batch priority)"]
     Daemon --> Debug["srx-debug (DAP probes)"]
@@ -169,9 +169,12 @@ Intent fallback ladders map task intents onto ordered model lists:
 * **`Standard`:** Balanced coding model for routine implementation loops.
 * **`Deep`:** High-capacity frontier model for architecture and multi-file root-cause work.
 * **`Verify`:** Distinct model family from the author model for cold review and critique.
-* **`Local-Private`:** Zero-egress local engine forced automatically under `EgressTier::AirgapLocal`.
+* **`EditPredict`:** Low-latency local inline edit predictions (`<=2K` context, `3B–4B Q4` default) with `<=50 ms` cancel.
+* **`Local-Private`:** Zero-egress local engine forced automatically under `EgressTier::AirgapLocal` and forbidden from cloud escalation under every tier.
 
-`srx-llm` runs `mistral.rs` natively with `llguidance` grammar-constrained decoding for valid tool JSON and patch envelopes. Speculative draft-conditioned decoding follows research in [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2). Optional local engines include external `llama-server`, `mlx-lm`, and `Exo` pools.
+Phase 1 runs `Interop` local engines (`llama-server`, `Ollama`, `mlx-lm`, `lm-studio`, `vllm`) behind `HyperLocalClient` (`hyper 1.x` over TCP or `TokioIo` UDS). Phase 2 gates the optional `srx-llm-local` `[[bin]]` (`mistralrs-core` and `llguidance` behind `--features local-infer`, separate `target/local-infer`) on 16 GiB parity gates against `llama-server` (and `mlx-lm` on Apple Silicon). Speculative draft-conditioned decoding follows research in [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2).
+
+`LlmTransport::stream()` returns an incremental `mpsc` receiver of `Result<StreamChunk, LlmError>` with `CancelToken` and delivers final `LlmUsage` on the terminal chunk. On capability, grammar, or verification stalls in `InternetRelay`, `CloudEscalationCard` gates escalation on `LinearSecretMatcher` and a signed `DeclassificationReceipt`. User configuration uses `schema_version = 1` under `[llm]` (`engine`, `standard_profile`, `weight_cache_quota_gib`, `llama_server_path`).
 
 `Lead-Worker` routing assigns planning and final critique to a `Deep` lead model and bulk implementation steps to a `Quick` or `Standard` worker model. `Fusion` mode fans out identical high-stakes prompts across distinct model families and reconciles candidates through `Verify` criteria.
 
@@ -179,7 +182,7 @@ Intent fallback ladders map task intents onto ordered model lists:
 
 `srx-llm` bundles a pinned `models.dev` (`MIT`) offline catalog snapshot. That catalog supplies context windows, modality flags, and token pricing to the 5 SQLite breakers without outbound metadata fetches.
 
-`ResourceLeaseBroker` manages GPU VRAM and Apple unified memory leases. Under memory pressure or idle expiry, `srxd` sends a cooperative unload request and waits `5 s` for soft unload acknowledgment before forced process termination.
+`ResourceLeaseBroker` manages GPU VRAM and Apple unified memory leases. Under memory pressure or idle expiry, `srxd` sends a cooperative unload request and waits `2 s` for soft unload acknowledgment before forced process stop and reap (`<=5 s`).
 
 ### 1.6 `srx-index` Execution Model
 

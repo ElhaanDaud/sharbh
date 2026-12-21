@@ -5,17 +5,17 @@
 * **Status:** Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Date:** 2026-12-19
-* **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`); `psychoscript` removed.
+* **Scope:** Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`).
 
 ## Context
 
 Sharbh isolates durable user-installed extensions from host OS access without duplicating policy engines. This ADR defers `WASI 0.3` (`wasmtime 48.0.x` LTS) to `v0.4.0` and keeps formal policy checks in `srx-verify`.
 
-Sharbh removed `psychoscript` (confined JS bytecode VM) from scope to focus on one typed extension runtime and `AgentPolicyGate`.
+Sharbh keeps one typed extension runtime and `AgentPolicyGate` to avoid a second untyped script VM.
 
 ## Decision
 
-Sharbh defers `srx-wasm` and `srx-wit` to `v0.4.0`, cuts `psychoscript`, and removes `OPA`/`Z3` from `srx-policy`:
+Sharbh defers `srx-wasm` and `srx-wit` to `v0.4.0` and removes `OPA`/`Z3` from `srx-policy`:
 
 1. **Durable extensions (`srx-wasm`, `v0.4.0`):** Run on **`WASI 0.3` (`wasmtime >= 48.0.12` LTS)** with AOT `.cwasm` and `sharbh:core@1.0.0`. Enforce `fuel` caps, `16 MiB` `put-blob` caps, and immutable CAS FD loads.
 2. **Formal policy checks (`srx-verify`):** Run `cedar-policy-symcc 0.8+` against external `cvc5` (`BSD-3-Clause`, `Interop`) inside `VerifyLane::Lane1`, not inside `srx-policy`.
@@ -49,7 +49,6 @@ Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter b
 
 ## Alternatives Rejected
 
-* **`psychoscript` (`MIT`, removed from scope):** Weaker ABI typing and lacks shared `srx-wit` portability to `wasmCloud`.
 * **`OPA`/`Z3` inside `srx-policy`:** Pulls extra policy engines and banned `z3-sys` instead of `Cedar` plus out-of-process `cvc5` in `srx-verify`.
 
 ## Addendum (`2026-12-21`, `design/swarm.md`)

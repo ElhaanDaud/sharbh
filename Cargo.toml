@@ -87,6 +87,11 @@ srx-oracle = { path = "crates/srx-oracle", version = "0.1.0-alpha.2" }
 srx-index-sys = { path = "crates/srx-index-sys", version = "0.1.0-alpha.2" }
 srx-onnx = { path = "crates/srx-onnx", version = "0.1.0-alpha.2" }
 async-trait = "0.1"
+bytes = "1"
+hyper = { version = "1.6", default-features = false, features = ["client", "http1"] }
+hyper-util = { version = "0.1", default-features = false, features = ["client", "client-legacy", "http1", "tokio"] }
+http-body-util = "0.1"
+schemars = { version = "0.8", default-features = false, features = ["derive", "impl_json_schema"] }
 ropey = "1.6"
 unicode-segmentation = "1.12"
 tree-sitter = "0.25"

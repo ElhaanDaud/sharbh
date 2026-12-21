@@ -436,7 +436,7 @@ fn airgap_egress_forbid_tainted_approval_unverified_peer_and_receipt_risk() {
         );
     }
 
-    // Valid DeclassificationReceipt permits EgressHttp in AirgapLocal.
+    // AirgapLocal denies EgressHttp even with a valid DeclassificationReceipt.
     let digest = ContentDigest([0x55; 32]);
     let mut ctx_ok = base_ctx();
     ctx_ok.expected_source_digest = Some(digest);
@@ -449,10 +449,10 @@ fn airgap_egress_forbid_tainted_approval_unverified_peer_and_receipt_risk() {
         resource_id: "api.example.com".into(),
         context: ctx_ok,
     };
-    assert_eq!(
+    assert!(matches!(
         eng.evaluate(&req_ok, 10).map(|d| d.verdict),
-        Ok(PolicyVerdict::Permit)
-    );
+        Ok(PolicyVerdict::Forbid { .. })
+    ));
 
     // LanVpnMesh with tainted session (not consuming tainted input) still requires approval.
     let mut ctx_tainted = base_ctx();
@@ -579,9 +579,10 @@ fn v_swm_01_plan_explore_inv_9b_tools_egress_and_secrets() {
             );
         }
 
-        // Clean control 1: pinned read-only CallMcp permitted.
+        // Clean control 1: pinned read-only CallMcp permitted under InternetRelay.
         let mut ctx_ro = base_ctx();
         ctx_ro.agent_mode = mode;
+        ctx_ro.egress_tier = EgressTier::InternetRelay;
         ctx_ro.action_risk = ActionRisk::ReadOnly;
         ctx_ro.pinned_allowlist_match = true;
         let req_ro = PolicyRequest {

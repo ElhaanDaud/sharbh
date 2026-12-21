@@ -54,16 +54,16 @@ Note: OS peer-credential socket calls (`SO_PEERCRED`, `LOCAL_PEERCRED`, `LOCAL_P
 
 | Component | Idle RSS Budget | Cold-Start Budget | Eviction Policy |
 | :--- | :--- | :--- | :--- |
-| `srxd` (`srx-kernel` + `srx-store`) | `<50 MB` | `<150 ms` | Never evicted |
+| `srxd` (`srx-kernel` + `srx-store`) | `<50 MiB` | `<150 ms` | Never evicted |
 | `srx-pty` (one per workspace group) | `<15 MB` base | `<50 ms` | Never evicted while sessions live |
 | `srx-oracle` (isolated mount NS) | `<30 MB` | Lazy on probe | Reclaimed after probe idle TTL |
 | `srx-agent` | `<40 MB` | Lazy on turn | Reclaimed after idle TTL |
 | `srx-index` (`srx-index.db` writer) | `<30 MB` (`400 MB–2 GB` LSP) | Lazy on query | Evict first (rank 1) |
-| `srx-llm` | `<50 MB` manager + VRAM lease | Lazy on infer | Evict second (rank 2) |
+| `srx-llm` | `<25 MiB` manager + VRAM lease | Lazy on infer | Evict second (rank 2) |
 | `srx-verify` | `<40 MB` | Lazy on check | Evict third (rank 3) |
 | `srx-wasm` | `<25 MB` | Lazy on invoke | Evict fourth (rank 4) |
 
-`srxd` MUST NOT execute `Argon2id` (`64 MiB+`) in-process. Spawn a short-lived, zeroized KDF helper process and wait for exit so `srxd` stays under `50 MB` RSS.
+`srxd` MUST NOT execute `Argon2id` (`64 MiB+`) in-process. Spawn a short-lived, zeroized KDF helper process and wait for exit so `srxd` stays under `50 MiB` RSS.
 
 `srxd` spawns zero optional workers at startup. All eight lazy workers start at `0 MB` idle RSS until a task or client requests them.
 
@@ -72,10 +72,10 @@ Note: OS peer-credential socket calls (`SO_PEERCRED`, `LOCAL_PEERCRED`, `LOCAL_P
 ```mermaid
 flowchart TD
     Clients["Clients: srx, srx-tui, srx-ui, srx-web, srx-mobile (Universal and TV)"] --> ClientSock["client.sock (UDS + FD token)"]
-    Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["Anonymous socketpair FD (Worker plane)"]
+    Workers["Lazy Workers: agent, index, llm, verify, wasm, collab, voice, cluster"] --> WorkerSock["state_dir/worker.sock (0600, SocketPlane::Worker); srx-verify uses socketpair"]
     Admin["Operator Admin CLI"] --> AdminSock["admin.sock (UDS + peer cred)"]
 
-    ClientSock --> Daemon["srxd Control Daemon (under 50 MB RSS, under 150 ms start)"]
+    ClientSock --> Daemon["srxd Control Daemon (under 50 MiB RSS, under 150 ms start)"]
     WorkerSock --> Daemon
     AdminSock --> Daemon
 
@@ -754,7 +754,7 @@ PRAGMA mmap_size = 0;
 PRAGMA trusted_schema = OFF;
 ```
 
-Set `mmap_size = 0` to eliminate `SIGBUS` crashes when external tools truncate files. Scale idle page caches by role: `srx-kernel.db` `6 MiB`, `srx-audit.db` `2 MiB`, `srx-index.db` `4 MiB` (`16 MiB` active), and `srx-oracle.db` `4 MiB`. Invoke `PRAGMA shrink_memory` on pressure so `srxd` stays under `50 MB` RSS.
+Set `mmap_size = 0` to eliminate `SIGBUS` crashes when external tools truncate files. Scale idle page caches by role: `srx-kernel.db` `6 MiB`, `srx-audit.db` `2 MiB`, `srx-index.db` `4 MiB` (`16 MiB` active), and `srx-oracle.db` `4 MiB`. Invoke `PRAGMA shrink_memory` on pressure so `srxd` stays under `50 MiB` RSS.
 
 ### 3.2 Normative SQL DDL
 
@@ -1670,7 +1670,9 @@ Untrusted repositories ignore `.srx/config.toml` security keys. A repository bec
 
 ### 3.9 Daemon Socket Split and IPC Reference
 
-`srxd` binds two named Unix domain sockets (`client.sock` and `admin.sock`) inside a `0700` runtime directory. The `worker` plane uses anonymous `socketpair` FDs only (inherited handles on Windows), with no on-disk socket path.
+`srxd` binds three named Unix domain sockets (`client.sock`, `worker.sock`, and `admin.sock`, each mode `0600`) inside a `0700` runtime directory (`state_dir/worker.sock` serves `SocketPlane::Worker`). `srx-verify` stays on anonymous `socketpair` FDs only (inherited handles on Windows).
+
+* Inference and supervision commands use `rpc_kind` `0x0017..=0x002F`: `CMD_LEASE_REQUEST` (`0x0017`), `CMD_LEASE_RELEASE` (`0x0018`), `CMD_LEASE_STATUS` (`0x0019`), `CMD_PRESSURE_UPDATE` (`0x001A`), `CMD_LLM_POOL_SYNC` (`0x001B`), `CMD_AUDIT_ENVELOPE` (`0x001C`), `CMD_BUILD_STATE` (`0x001D`), `CMD_LLM_INFER` (`0x001E`), `CMD_LLM_STATUS` (`0x001F`), `CMD_LLM_ROUTE_EXPLAIN` (`0x0020`), `CMD_LLM_MODEL_IMPORT` (`0x0021`), `CMD_LLM_RESET_QUARANTINE` (`0x0022`), `CMD_LLM_ROLLBACK` (`0x0023`), `CMD_LLM_DOCTOR_LOCAL` (`0x0024`), `CMD_LLM_REGISTER` (`0x0025`), `CMD_WORKER_INFER` (`0x0026`), `CMD_WORKER_CANCEL` (`0x0027`), `CMD_WORKER_LEASE_REVOKE` (`0x0028`), `CMD_WORKER_HEADROOM` (`0x0029`), `CMD_WORKER_LOAD` (`0x002A`), `CMD_SUP_SPAWN_LLAMA` (`0x002B`), `CMD_SUP_STOP_WORKER` (`0x002C`), `CMD_SUP_VERIFY_PORT` (`0x002D`), `CMD_SUP_SPAWN_LOCAL` (`0x002E`), and `CMD_LLM_CANCEL` (`0x002F`).
 
 * Authenticate every connection with OS peer credentials (`SO_PEERCRED` on Linux; `LOCAL_PEERCRED`, `LOCAL_PEERPID`, `LOCAL_PEERTOKEN` on macOS).
 * Require ephemeral capability tokens delivered through inherited `socketpair` FDs only for `client.sock` and the `worker` plane. Store zero tokens on disk or in environment variables.
@@ -1691,7 +1693,7 @@ On startup, `srxd` executes these steps in order:
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
 8. Drain unmirrored `audit_outbox` rows into `srx-audit.db`.
-9. Bind `client.sock` and `admin.sock`, initialize the `worker` `socketpair` launcher, and start the event loop.
+9. Bind `client.sock`, `worker.sock`, and `admin.sock` (mode `0600`), keep `srx-verify` on anonymous `socketpair`, and start the event loop.
 
 ### 3.11 Port Lease Registry (`W-02`) and Offline Sync Queue (`W-13`)
 

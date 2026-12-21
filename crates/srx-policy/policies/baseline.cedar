@@ -133,27 +133,30 @@ forbid (
     context.voiceConfirmed && !context.humanApproved
 };
 
-// Invariant 5a: Forbid agent outbound egress, secret injection, and plugin install in AirgapLocal unless declassified.
+// Invariant 5a: Forbid non-human outbound egress, MCP calls, secret injection, and plugin install in AirgapLocal.
+// Normative caller rule: future srx-mcp / AgentPolicyGate callers block stdio MCP under EgressTier::AirgapLocal.
+// Native Sharbh tools stay enabled. Worker IPC skips EgressHttp.
 @id("inv-5a-airgap-forbid-egress")
 forbid (
-    principal is Srx::Agent,
+    principal,
     action in [
         Srx::Action::"EgressHttp",
         Srx::Action::"CallA2a",
+        Srx::Action::"CallMcp",
         Srx::Action::"InjectSecret",
         Srx::Action::"InstallPlugin"
     ],
     resource
 ) when {
-    context.axes.egressTier == "AirgapLocal" &&
-    !context.declassified
+    (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
+    context.axes.egressTier == "AirgapLocal"
 };
 
 // Invariant 5: Require approval advice for outbound egress, secret injection, and plugins.
 @id("inv-5-egress-require-approval")
 @advice("require_approval")
 permit (
-    principal is Srx::Agent,
+    principal,
     action in [
         Srx::Action::"EgressHttp",
         Srx::Action::"CallA2a",
@@ -162,6 +165,7 @@ permit (
     ],
     resource
 ) when {
+    (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
     context.axes.egressTier != "AirgapLocal"
 };
 

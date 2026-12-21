@@ -1,0 +1,72 @@
+# ADR-0011: Local-First Hybrid LLM Inference
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.1.0-alpha.2`
+* **Status:** Accepted
+* **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
+* **Date:** 2026-12-21
+* **Scope:** Local-first hybrid LLM routing, `srxd`-owned supervision, 16 GiB `ResourceLeaseBroker`, gated Phase 2 `srx-llm-local`, and Phase 3 DSL rejection
+
+## Context
+
+Sharbh depends on closed cloud LLM APIs for default code workflows. That creates remote latency, repeated token cost, and source egress risk on local tasks. On a 16 GiB unified-memory laptop, OS and Rust build tools share RAM with local models, so uncoordinated model loads trigger OOM kills and swap thrash.
+
+Local endpoints also require strict airgap walls. Ambient daemons (`Ollama`, `mlx-lm`) can retain internet access or `:cloud` tags and allocate memory outside `srxd`.
+
+## Decision
+
+Sharbh adopts a local-first hybrid inference architecture across two gated phases and rejects a custom Phase 3 agentic DSL:
+
+1. **Local-first route rules:** `ModelIntent::Quick`, `EditPredict`, and `LocalPrivate` run locally by default. `Standard` offers a `/setup` choice between `Local-Only` and `Hybrid`. `Deep` stays an opt-in cloud fallback. `EgressTier::AirgapLocal` allows only `SupervisedAirgap` workers and forbids `CallMcp`, outbound HTTP, A2A, secret injection, and plugin install for `Srx::Agent`, `Srx::Worker`, and `Srx::Plugin` with no `declassified` bypass. `ModelIntent::LocalPrivate` forbids cloud escalation under every `EgressTier`.
+2. **`srxd`-owned supervision and single HTTP stack:** `srxd` supervises `srx-llm serve`, `llama-server` (Phase 1), and `srx-llm-local` (Phase 2) inside `srx-sandbox`. Phase 1 uses `Interop` runtimes (`llama-server`, `Ollama`, `mlx-lm`, `lm-studio`, `vllm`) over `HyperLocalClient` (`hyper 1.x` over TCP or `TokioIo` UDS). `srx-llm` stays `<25 MiB` idle RSS and `#![forbid(unsafe_code)]`, keeps an empty reserved `cloud-transport = []` feature gate, and never links `srx-store`, `rusqlite`, or `cedar-policy`.
+3. **16 GiB `ResourceLeaseBroker`:** `srxd` hosts `srx_kernel::ResourceLeaseBroker` over `resource_grants` and allows at most one heavy GPU lease (`>512 MiB`, `Active` or `Revoking`) on `<=16 GiB` hosts. Active-build hosts cap LLM memory at `<=4.5 GiB` (`4_831_838_208` bytes) with a **`3B–4B Q4`** default. Idle hosts allow `<=6.5 GiB` (`6_979_321_856` bytes) for opt-in `7B Q4`. Hosts above `16 GiB` reserve `8 GiB` (`8_589_934_592` bytes). `soft_unload` uses a `2 s` grace timeout, and forced reap finishes inside `5 s`.
+4. **Gated Phase 2 pure-Rust worker:** `srx-llm-local` ships as a feature-gated `[[bin]]` inside `crates/srx-llm` (`required-features = ["local-infer"]`, separate `--target-dir target/local-infer`) to preserve the frozen 44-crate workspace cap. It embeds `mistralrs-core` and `llguidance` over safe inherited `stdin`/`stdout` pipes (`0x0026..=0x002A`). Promotion requires `>=85%` decode tok/s and `<=105%` peak RSS against `llama-server` (and `mlx-lm` on Apple Silicon), `>=99.5%` valid tool-call JSON, `>=95%` semantic accuracy, and `0` OOMs.
+5. **No Phase 3 custom agentic DSL:** Typed contracts reuse `serde::DeserializeOwned`, `schemars::JsonSchema`, a blanket `SrxContract` trait inside `srx-agent`, and `GrammarValidator` with engine grammar constraints. Passive tighten-only `.srx/config.toml` holds fallback ladders, `Cedar` enforces policy, and `srx-kernel::dag` holds agent DAGs.
+
+## Consequences
+
+### Positive
+
+* Cuts remote latency, token cost, and source egress for frequent local tasks.
+* Enforces fail-closed `AirgapLocal` and `LocalPrivate` boundaries without a `declassified` bypass.
+* Coordinates GPU/unified-memory pressure inside `srxd` across Rust builds and local models.
+* Preserves the 44-crate cap and keeps default `srx-llm` and `srx-agent` builds free of GPU crates.
+
+### Trade-offs and Mitigations
+
+* Phase 1 relies on external `Interop` binaries (`llama-server`, `Ollama`, `mlx-lm`, `vllm`). Mitigate with lazy discovery, `WeightCasStore` SHA-256 verification, and `srx llm rollback --to-interop`.
+* Conservative Phase 1 sizing (`file_size_bytes * 1.25 + kv_estimate`) can overestimate or miss MoE scratchpads. Mitigate with a `2.5 GiB` spike reserve, `8K` initial cap, and conditional Phase 2 header fit prediction.
+* `mistralrs-core` adds compile cost and Metal maturity risk. Mitigate with `local-infer` isolation, separate `target/local-infer`, and mandatory 16 GiB parity gates.
+
+## First-Party Library and Fork Path
+
+`srx-llm` wraps `LlmTransport` behind a first-party trait and isolates `mistralrs-core` and `llguidance` inside `srx-llm-local`. If `mistralrs-core` stalls or fails 16 GiB parity gates, supervised `llama-server` remains the default runtime.
+
+## Future Enhancements
+
+* Add `HeaderFitPredictor` (`fit.rs`) and `$XDG_CACHE_HOME/srx/llm-calibration.json` if Phase 1 misses headroom bounds.
+* Add minimal JSON repair (`sap.rs`) if valid tool-call JSON drops below `99.5%`.
+* Add AST lookup hints (`BufferNgramDrafter`), a second control channel for `stdin`/`stdout` cancel, and Unix `SCM_RIGHTS` FD loads if benchmarks require them.
+* Add outbound TLS (`hyper-rustls`) inside `srx-proxy` for remote cloud upstreams.
+
+## Alternatives Rejected
+
+* **Custom Phase 3 agentic language:** Adds compiler, typechecker, LSP, and debugger cost at `v0.1.0-alpha.2`, and small local models lack data to train on for custom DSLs.
+* **Dedicated 45th crate for `srx-llm-local`:** Breaks the frozen 44-crate cap without extra OS isolation beyond a separate binary.
+* **Ambient `Ollama` or `mlx-lm` under `AirgapLocal`:** Runs outside `srx-sandbox` and `ResourceLeaseBroker` and risks `:cloud` tag egress.
+* **C++ FFI linkage (`llama-cpp-2`):** Breaks `#![forbid(unsafe_code)]`, pulls C++/GPU toolchains into default Rust builds, and lets C++ faults abort `srx-llm`.
+* **`7B Q4` active-build default and neural draft models on 16 GiB:** Exceeds the `<=4.5 GiB` active-build memory cap and risks Jetsam or swap thrash.
+
+## Exit Trigger
+
+Retain supervised `llama-server` as default and hold Phase 2 promotion if `srx-llm-local` falls below `85%` decode tok/s, exceeds `105%` peak RSS, misses `>=99.5%` valid tool-call JSON, or triggers OOM kills during the 30-minute 16 GiB soak.
+
+## Cross-References
+
+* [ADR Index](./README.md)
+* [ADR-0006: Agent Runtime and LLM Transport](./0006-transport.md)
+* [ADR-0007: PTC and Extension Boundary](./0007-sandbox.md)
+* [Local-First Hybrid LLM Inference Design](../design/inference.md)
+* [Normative Agent Specification](../specs/agent.md)
+* [Normative Kernel Specification](../specs/kernel.md)
+* [Normative Protocol Specification](../specs/proto.md)

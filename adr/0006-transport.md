@@ -9,7 +9,7 @@
 
 ## Context
 
-Linking multiple LLM SDKs or agent frameworks creates duplicate HTTP stacks, mismatched retry logic, and inflated binaries. Sharbh keeps `<50 MB` idle RSS, rolling MSRV `1.92.0+` (latest stable `1.100.x`), `rustls`-only TLS, and zero API keys in child environments.
+Linking multiple LLM SDKs or agent frameworks creates duplicate HTTP stacks, mismatched retry logic, and inflated binaries. Sharbh keeps `<50 MiB` idle RSS, rolling MSRV `1.92.0+` (latest stable `1.100.x`), `rustls`-only TLS, and zero API keys in child environments.
 
 Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose` `oi-kit` (`Apache-2.0`), and a custom `reqwest` client.
 
@@ -17,14 +17,16 @@ Candidates include `opencode-ai` (`MIT`), `genai` (`MIT OR Apache-2.0`), `Goose`
 
 Sharbh builds a **first-party pure-Rust agent loop** inside `srx-agent`. Sharbh adopts **`opencode-ai`** (`MIT`, `packages/ai-rs/`) as the single **`LlmTransport`** backend inside `srx-llm`.
 
-`srx-llm` patches `opencode-ai` `.no_auth()` to block ambient credential reads, disables `rustls-ring`/`websocket`, and supplies Sharbh's local-CA transport. It routes traffic strictly through the two-tier `srx-proxy` (`--broker` sole OS Keyring holder with `oo7` on Linux, `--session` stripping `x-srx-*`). It bundles the 38-provider `models.dev` snapshot and maps HTTP `529` to `Cooldown`. It exposes `LlmTransport::stream(..., cancel)` with `idempotency_key` and keeps `v0.1.0` `srx-llm` lean (`<25 MB` RSS), isolating `mistral.rs` + `llguidance` behind `srx-llm --features local-infer` (no 45th crate).
+`srx-llm` patches `opencode-ai` `.no_auth()` to block ambient credential reads, disables `rustls-ring`/`websocket`, and supplies Sharbh's local-CA transport. It routes traffic strictly through the two-tier `srx-proxy` (`--broker` sole OS Keyring holder with `oo7` on Linux, `--session` stripping `x-srx-*`). It bundles the 38-provider `models.dev` snapshot and maps HTTP `529` to `Cooldown`. It updates `LlmTransport::stream()` to return an incremental `mpsc` receiver of `Result<StreamChunk, LlmError>` with `CancelToken` and `idempotency_key`. It keeps `v0.1.0` `srx-llm` lean (`<25 MiB` RSS), reserves an empty `cloud-transport = []` feature gate for optional `opencode-ai` linkage later, and isolates `mistralrs-core` + `llguidance` behind `srx-llm --features local-infer` (no 45th crate).
+
+**Phase 1 `Interop` bootstrap:** Phase 1 does not link `opencode-ai`. It uses `HyperLocalClient` (`hyper 1.x` over TCP or `TokioIo` UDS) for local `Interop` engines (`llama-server`, `Ollama`, `mlx-lm`, `lm-studio`, `vllm`) and loopback `srx-proxy` calls (see [ADR-0011](./0011-inference.md)).
 
 ## Consequences
 
 ### Positive
 
 * Ships 38 feature-gated providers (`all-providers`), bundled `models.dev` metadata, SSE/WebSocket/Bedrock framing, and prompt-cache deltas.
-* Enforces Rust Edition 2024, Cargo resolver 3, rolling MSRV `1.92.0+` (above `opencode-ai` `1.88.0`), `#![deny(unsafe_code)]`, `await_holding_lock = "deny"`, and `rustls` defaults.
+* Enforces Rust Edition 2024, Cargo resolver 3, rolling MSRV `1.92.0+` (above `opencode-ai` `1.88.0`), `#![forbid(unsafe_code)]`, `await_holding_lock = "deny"`, and `rustls` defaults.
 * Includes deterministic `tear-pbt` property tests and `opencode-ai-replay` cassette fixtures for offline CI.
 * Keeps Sharbh's Task DAG IR, `Cedar` policy, `CAS` compaction, and `srx-oracle` holdouts decoupled from external agent loops.
 
@@ -59,12 +61,13 @@ Read-only planning proposals reuse existing `rpc_kind::PLAN_PROPOSE` (`0x0133`) 
 
 ## Exit Trigger
 
-Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![deny(unsafe_code)]`, or adds non-permissive dependencies.
+Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![forbid(unsafe_code)]`, or adds non-permissive dependencies.
 
 ## Cross-References
 
 * [ADR Index](./README.md)
 * [ADR-0009: Two-Track Architecture](./0009-shulini.md)
+* [ADR-0011: Local-First Hybrid LLM Inference](./0011-inference.md)
 * [Transport Research Brief](../research/transport.md)
 * [Decoding Research Brief](../research/decoding.md)
 * [`opencode-ai` Dossier](../dossiers/opencode-ai/README.md)

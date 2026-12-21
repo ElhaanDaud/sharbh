@@ -1659,8 +1659,8 @@ Decoder rules:
 
 | Platform | Transport | `Client` | `Worker` | `Admin` |
 | :--- | :--- | :--- | :--- | :--- |
-| Linux | Unix Domain Socket (`AF_UNIX`) | `$XDG_RUNTIME_DIR/srx/client.sock` (`0600`) | Anonymous `socketpair` FD only | `$XDG_RUNTIME_DIR/srx/admin.sock` (`0600`) |
-| macOS | Unix Domain Socket (`AF_UNIX`) | `$TMPDIR/srx-$UID/client.sock` (`0600`) | Anonymous `socketpair` FD only | `$TMPDIR/srx-$UID/admin.sock` (`0600`) |
+| Linux | Unix Domain Socket (`AF_UNIX`) | `$XDG_RUNTIME_DIR/srx/client.sock` (`0600`) | `state_dir/worker.sock` (`0600`); `srx-verify` uses anonymous `socketpair` | `$XDG_RUNTIME_DIR/srx/admin.sock` (`0600`) |
+| macOS | Unix Domain Socket (`AF_UNIX`) | `$TMPDIR/srx-$UID/client.sock` (`0600`) | `state_dir/worker.sock` (`0600`); `srx-verify` uses anonymous `socketpair` | `$TMPDIR/srx-$UID/admin.sock` (`0600`) |
 | Windows | Named Pipe | `\\.\pipe\srx-client-<sid>` (DACL current user) | Inherited duplicate handle | `\\.\pipe\srx-admin-<sid>` (DACL current user) |
 
 Parent directories MUST carry mode `0700` on Unix and owner-only DACLs on Windows. Symlinked socket paths fail closed via `O_NOFOLLOW` or `lstat` checks before bind or connect.
@@ -1698,13 +1698,17 @@ Capability bits in `client_caps` and `session_caps`:
 
 * Repeated entries encode `(tag: u16 LE, flags: u8, len: u32 LE, value: [u8; len])`.
 * Bit `0` (`0x01`) sets `MUST_UNDERSTAND`. Unknown tags with bit `0 == 0` skip safely. Unknown tags with bit `0 == 1` return `ProtoError::UnsupportedExtension(tag)` (`Reject` code `1014`).
-* Trace context propagates optional `trace_id` (`16 B`) and `span_id` (`8 B`) in a non-critical TLV entry across all surfaces.
+* Trace context propagates optional `trace_id` (`16 B`) and `span_id` (`8 B`) in non-critical TLV `EXT_TAG_TRACE_CTX` (`0x0001`, `TraceId([u8; 16])` then `SpanId([u8; 8])`).
+* Request correlation uses non-critical TLV `EXT_TAG_REQ_ID` (`0x0002`, 8 raw LE bytes for `u64`).
+* `FrameFlags::WORKER_LARGE_INLINE` (`1 << 7`) allows inline `SocketPlane::Worker` frames up to `MAX_FRAME_BYTES` (`16 MiB`) with `handshake == false`.
+* `#![no_std]` handshake and worker codec helpers: `ServerHandshakeReply`, `encode_handshake_msg`, `decode_handshake_msg`, `encode_worker_frame`, `decode_worker_frame_header`, and `decode_worker_frame`.
+* `srx_proto::llm` defines shared identity and enum types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`, `PressureLevel`, `LeaseState`, `LlmEngineMode`, `StandardProfile`, `WORKER_ID_*_BYTES`) and strict `#[serde(deny_unknown_fields)]` RPC/audit DTOs (`MemoryPressureSample`, `ResourceRequestDto`, `ResourceGrantDto`, `LlmUsage`, `StreamChunk`, `LlmInferRequest`, `LlmInferChunk`, `LlmStatusResponse`, `RouteExplainRequest`, `RouteExplainResponse`, `ModelImportRequest`, `ModelImportResponse`, `ResetQuarantineRequest`, `RollbackRequest`, `DoctorLocalResponse`, `SpawnLlamaResp`, `HeadroomReport`, `ErrorPayload`, `RouteDecisionDto`, `WorkerHealthDto`, `ComputeReceiptDto`).
 
 Partitioned `RpcEnvelope::kind: u16` ranges:
 
 | Range | Domain / Owner | Reserved Notable IDs |
 | :--- | :--- | :--- |
-| `0x0000..=0x00FF` | Handshake and `srx-pty` control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER` |
+| `0x0000..=0x00FF` | Handshake, `srx-pty`, and local LLM control | `0x0001..=0x0009` `CMD_*`; `0x000A` `CMD_OPEN_VIEWPORT_SHM`; `0x000B` `CMD_REBIND_VIEWPORT_SHM`; `0x000C` `CMD_ADOPT_HANDOVER`; `0x0010..=0x0016` `srxd` baseline; `0x0017..=0x001A` `CMD_LEASE_*` / `CMD_PRESSURE_UPDATE`; `0x001B..=0x0025` `CMD_LLM_POOL_SYNC` / `CMD_AUDIT_ENVELOPE` / `CMD_BUILD_STATE` / `CMD_LLM_*`; `0x0026..=0x002A` `CMD_WORKER_*`; `0x002B..=0x002F` `CMD_SUP_*` / `CMD_LLM_CANCEL` |
 | `0x0100..=0x01FF` | Kernel, Task DAG, leases, inbox, plan | `0x0110..=0x0113` `PROJECT_*` / `ACTIVITY_*`; `0x0120` `TAB_REF_RESOLVE`; `0x0130..=0x013F` `PLAN_*` (`LIST`, `GET`, `MUTATE`, `PROPOSE`, `DISPATCH`, `SYNC`, `DELTA`) |
 | `0x0200..=0x02FF` | Policy, receipts, sandbox, proxy | `0x0210..=0x0217` `PreviewProxy` and `SessionGrant`; `ApprovalReceipt`, `DeclassificationReceipt`, `SessionTierOverride` |
 | `0x0300..=0x03FF` | Agent loop, turns, `CAS`, LLM, MCP | `/context` and `read_cas_span` |

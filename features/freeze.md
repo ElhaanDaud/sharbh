@@ -74,7 +74,7 @@ flowchart LR
 | `FF-035` | Centralized shared-process MCP manager (`rmcp 3.15.x`) | ORCA `src/main/mcp-servers`, `src/cli/mcp` | `srx-mcp`, `srx-sandbox` | `v0.1.0` | Foundation (MCP spec) + Supersede host. Isolate stdio servers in `srx-sandbox` and grant each tool explicitly. |
 | `FF-036` | Transactional `SKILL.md` installer and verifier | ORCA `src/main/skills`, `src/cli/skills` | `srx-mcp`, `srx-policy` | `v0.1.0` | Supersede. Stage in temp dirs, check schema and SHA-256, and swap atomically. Run zero scripts during install. |
 | `FF-037` | Managed CLI registry and age-gated updater | ORCA `src/main/managed-agent-cli`, `src/main/agent-cli-update` | `srx-agent`, `srx-sys` | `v0.2.0` | Supersede. Enforce release-age delay, `--ignore-scripts`, Sigstore/provenance check, `AirgapLocal` block, and user opt-in. |
-| `FF-038` | Lean LLM router (`opencode-ai` `.no_auth()` + loopback HTTP `v0.1.0`; `--features local-infer` `v0.2.0+`) | OpenCode `packages/ai-rs`, `packages/ai`; ORCA `src/main/text-generation` | `srx-llm` | `v0.1.0` | Foundation (`opencode-ai`). Keep `v0.1.0` below `25 MB` RSS. Isolate `mistral.rs` and `llguidance` behind `--features local-infer` (no 45th crate). |
+| `FF-038` | Lean LLM router (Phase 1 `Interop` HTTP/UDS; gated `--features local-infer` Phase 2 `srx-llm-local` `[[bin]]`) | OpenCode `packages/ai-rs`, `packages/ai`; ORCA `src/main/text-generation` | `srx-llm` | `v0.1.0` | Phase 1 `Interop` (`hyper 1.x`, empty `cloud-transport = []`). Keep `v0.1.0` below `25 MiB` RSS. Isolate `srx-llm-local` (`mistralrs-core` and `llguidance`) behind `--features local-infer` to preserve the 44-crate cap. |
 | `FF-039` | Codemode sandboxed tool chaining | OpenCode `packages/codemode` | `srx-agent`, `srx-wasm`, `srx-wit` | `v0.4.0` | Supersede. Run scripts inside `wasmtime` (`WASI 0.3` AOT) with fuel limits and typed WIT capabilities. |
 | `FF-040` | Formal verification and self-refine oracle pipeline | Sharbh core (`research/verification.md`) | `srx-verify`, `srx-oracle`, `srx-dream` | `v0.2.0` | Supersede + Interop (`cvc5`, Lean 4, Kani). Keep verifier output deterministic and isolated from model prompts. |
 
@@ -239,7 +239,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | Parent Crate | Sub-Binaries / Feature Gates | Milestone |
 | :--- | :--- | :--- |
 | `srx-sandbox` | `srx-proxy` (`--features proxy`, holds OS-keyring broker + HTTPS egress), `srx-jail` (`--features jail`) | `v0.1.0` (`0B`) |
-| `srx-llm` | Default lean HTTP router (`<25 MB` RSS); optional `--features local-infer` (`mistral.rs`, `llguidance`) | `v0.1.0` (`0C`) / `v0.2.0+` |
+| `srx-llm` | Default lean HTTP/UDS router (`<25 MiB` RSS); optional `srx-llm-local` `[[bin]]` behind `--features local-infer` (preserves 44-crate cap) | `v0.1.0` (`0C`) / `v0.2.0+` |
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
 | `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.3.0` / `v0.4.0` |
 

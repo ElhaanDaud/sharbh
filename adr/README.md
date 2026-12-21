@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.1.0-alpha.2`
-* **Status:** All 10 Accepted
+* **Status:** All 11 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These ten records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These eleven records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 10 | **Version:** `0.1.0-alpha.2`
+* **Accepted Records:** 11 | **Version:** `0.1.0-alpha.2`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -19,10 +19,11 @@ These ten records lock Sharbh's foundation crates and runtime boundaries. Each r
 | [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `srx-editor` text storage and offset conversions |
 | [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `srx-pty` `VtBackend` trait and terminal escape parsing |
 | [ADR-0006](./0006-transport.md) | Agent Runtime and LLM Transport | **Accepted** | `srx-agent` loop and `srx-llm` `LlmTransport` |
-| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`); `psychoscript` removed. |
+| [ADR-0007](./0007-sandbox.md) | PTC and Extension Boundary | **Accepted** | Deferred `v0.4.0` `srx-wasm` (`WASI 0.3` AOT) and `srx-policy` (`Cedar`, zero `OPA`/`Z3`). |
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Sandbox Interop | **Accepted** | Optional out-of-process `Tier1MicroVm` `SandboxProvider` using `microsoft/nvx` (`MIT`, `Interop`) on Windows WHP and Linux KVM. |
 | [ADR-0009](./0009-shulini.md) | Two-Track Architecture (Track A Baseline and Track B Shulini) | **Accepted** | Track A Rust baseline isolation and excluded Track B (`srx-sn`, `srx-sbc`, `Shulini`, `Pratyangira`) |
 | [ADR-0010](./0010-pqc.md) | Track A Post-Quantum Cryptography Trust Plane | **Accepted** | Track A hybrid PQC TLS 1.3 (`X25519MLKEM768`), external non-LTO `srx-pqc-sys` archive, `srx-policy`/`srx-relay`/`srx-sandbox` trust-plane boundaries, and `G17.1`–`G17.7` |
+| [ADR-0011](./0011-inference.md) | Local-First Hybrid LLM Inference | **Accepted** | Local-first hybrid LLM routing, `srxd`-owned supervision, 16 GiB `ResourceLeaseBroker`, gated Phase 2 `srx-llm-local`, and Phase 3 DSL rejection |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -47,6 +48,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Interop | **Accepted** | Out-of-process `microsoft/nvx` (`Interop`, zero `GPL-2.0` bundle) | `MIT` (external guest kernel) | `srx-sandbox` Windows WHP `Tier1MicroVm` |
 | [ADR-0009](./0009-shulini.md) | Two-Track Architecture | **Accepted** | Track A Rust baseline + excluded Track B (`srx-sn` ISO C11, `srx-sbc`) | `MIT` | [design/shulini.md](../design/shulini.md) (`G0`–`G17`) |
 | [ADR-0010](./0010-pqc.md) | Track A PQC Trust Plane | **Accepted** | `ring` + `libcrux-ml-kem` `CryptoProvider`, external `-fno-lto` `srx-pqc-sys` (`.a`) | `Apache-2.0` / `MIT` | `OQ-6` closed; `G17.1`–`G17.7` |
+| [ADR-0011](./0011-inference.md) | Local-First Hybrid LLM Inference | **Accepted** | Phase 1 `Interop` (`hyper 1.x`); gated Phase 2 `srx-llm-local` (`mistralrs-core` + `llguidance`) | `MIT` / `Apache-2.0` | [design/inference.md](../design/inference.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -62,6 +64,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0008](./0008-microvm.md) | Alpha CLI churn; external Linux guest kernel | Pin CLI version; external SHA-256/`sigstore` image | Switch `SandboxProvider` to `Firecracker`/`microsandbox` | Warm VM pools, unified `sigstore` manifest, VSOCK `srx-proto` |
 | [ADR-0009](./0009-shulini.md) | Dual-track drift; C11 toolchain pin; bus factor | `G16` `N-1` decoders, `OQ-1` digests, `G0`/`G2`/`G14` stop-losses | Pure-Rust Track A stays intact if gates fail | `OQ-5` native emitters vs. C11, RFC split, SLSA attestation |
 | [ADR-0010](./0010-pqc.md) | External `.a` build; `CryptoProvider` churn; raw dumps | Pre-strip `objdump`, ACVP KATs, `< 32 B` armor headers | Swap to PQCA `mldsa-native`/`mlkem-native` | Close `OQ-7`, `v0.4.0` `WIT` padded crypto calls |
+| [ADR-0011](./0011-inference.md) | External `Interop` binaries; `mistralrs-core` compile cost | `WeightCasStore`, `2.5 GiB` spike reserve, `local-infer` gate | Retain supervised `llama-server` as default | `HeaderFitPredictor`, `sap.rs`, `SCM_RIGHTS`, outbound TLS |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -77,6 +80,7 @@ flowchart LR
     ADR8["ADR-0008: nvx MicroVM Interop"] --> S8["srx-sandbox Windows WHP Tier 1"]
     ADR9["ADR-0009: Two-Track Shulini"] --> S9["Excluded Track B (srx-sn + srx-sbc)"]
     ADR10["ADR-0010: Track A PQC"] --> S10["ring + libcrux + srx-pqc-sys (.a)"]
+    ADR11["ADR-0011: Local-First Inference"] --> S11["srxd leases + Phase 1 Interop + Phase 2 srx-llm-local"]
 ```
 
 ## Cross-References

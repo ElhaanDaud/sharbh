@@ -353,11 +353,11 @@ Sharbh propagates 128-bit `TraceId` and 64-bit `SpanId` across `srx-agent -> srx
   * Add a Phase 1 `Interop` bootstrap clause.
 * [adr/0007-sandbox.md](../adr/0007-sandbox.md) (`Modify`):
   * Remove references to cut `psychoscript`.
-* `adr/0009-inference.md` (`Create`) and [adr/README.md](../adr/README.md) (`Modify`):
+* [adr/0011-inference.md](../adr/0011-inference.md) (`Create`) and [adr/README.md](../adr/README.md) (`Modify`):
   * Include the header fields that `AGENTS.md` Section 4 requires (`# Title`, `Author`, `Version`, `Status`, `Standard: ASD-STE100 Issue 9`).
   * Record local-first route rules, `srxd`-owned supervision, `srx_kernel::ResourceLeaseBroker` in `srxd`, and the `3B–4B Q4` active-build default.
   * Record Phase 2 deferral and rejection of a Phase 3 DSL.
-  * Register `ADR-0009` in `adr/README.md`.
+  * Register `ADR-0011` in `adr/README.md`.
 * [specs/agent.md](../specs/agent.md) (`Modify`):
   * Change the idle RSS limit for `srx-llm` (lines 55, 66) from `< 50 MB` to `< 25 MiB`.
   * Change the `soft_unload` grace timeout on line 182 from `5 s` to `2 s`.
