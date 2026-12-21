@@ -1,5 +1,6 @@
 //! Zero-dependency pure-Rust GUI verification runner (`K-INV-15`, swatches, workloads).
 
+use std::fs;
 use std::path::Path;
 use std::process::Command;
 
@@ -34,8 +35,23 @@ pub const FORBIDDEN_SURFACE_CRATES: &[&str] = &[
     "onig_sys",
 ];
 
+/// Crates that must appear in `deny.toml` `[bans].deny` for GUI/surface hygiene.
+pub const REQUIRED_DENY_BANS: &[&str] = &[
+    "gtk4-sys",
+    "webkit2gtk-sys",
+    "fltk-sys",
+    "mupdf",
+    "uniffi",
+    "cbindgen",
+    "libduckdb-sys",
+    "openssl-sys",
+    "native-tls",
+    "aws-lc-rs",
+    "onig",
+];
+
 fn print_usage() {
-    println!("Usage: cargo xtask gui <wall|check|swatches|workloads|all>");
+    println!("Usage: cargo xtask gui <wall|check|swatches|workloads|tier0|all>");
 }
 
 /// Dispatches `cargo xtask gui` subcommands.
@@ -50,11 +66,13 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "check" => run_check(repo_root),
         "swatches" => run_swatches(repo_root),
         "workloads" => run_workloads(repo_root),
+        "tier0" => run_tier0(repo_root),
         "all" => {
             run_wall(repo_root)?;
             run_check(repo_root)?;
             run_swatches(repo_root)?;
-            run_workloads(repo_root)
+            run_workloads(repo_root)?;
+            run_tier0(repo_root)
         }
         other => {
             print_usage();
@@ -161,6 +179,139 @@ pub fn run_swatches(repo_root: &Path) -> Result<(), String> {
         &["run", "-p", "srx-drive", "--", "swatches", "--cvd-safe"],
         "srx-drive swatches --cvd-safe",
     )
+}
+
+/// Verifies every crate in [`REQUIRED_DENY_BANS`] is declared in `deny.toml`.
+pub fn check_deny_toml_bans(deny_text: &str) -> Result<(), String> {
+    let mut missing: Vec<&str> = Vec::new();
+    for name in REQUIRED_DENY_BANS {
+        let needle = format!("crate = \"{name}\"");
+        if !deny_text.contains(&needle) {
+            missing.push(name);
+        }
+    }
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(format!(
+            "Missing required GUI/surface ban(s) in deny.toml: {}",
+            missing.join(", ")
+        ))
+    }
+}
+
+/// Recursively verifies `srx-kit/src` contains no wall-clock calls (`Instant::now`, `SystemTime::now`).
+pub fn check_kit_clock_hygiene(kit_src_dir: &Path) -> Result<(), String> {
+    let entries = fs::read_dir(kit_src_dir)
+        .map_err(|e| format!("Failed reading {}: {e}", kit_src_dir.display()))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("Failed reading dir entry: {e}"))?;
+        let path = entry.path();
+        if path.is_dir() {
+            check_kit_clock_hygiene(&path)?;
+            continue;
+        }
+        if path.extension().and_then(|s| s.to_str()) != Some("rs") {
+            continue;
+        }
+        let text = fs::read_to_string(&path)
+            .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+        for forbidden in ["Instant::now", "SystemTime::now"] {
+            if text.contains(forbidden) {
+                return Err(format!(
+                    "Forbidden wall-clock token '{forbidden}' in {}",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Runs Tier-0 GUI hygiene gates: `deny.toml` bans, `srx-kit` clock hygiene, `srx-ui` state/srxcap round-trip, and web/tv dry-runs.
+pub fn run_tier0(repo_root: &Path) -> Result<(), String> {
+    let deny_path = repo_root.join("deny.toml");
+    let deny_text = fs::read_to_string(&deny_path)
+        .map_err(|e| format!("Failed reading {}: {e}", deny_path.display()))?;
+    check_deny_toml_bans(&deny_text)?;
+
+    check_kit_clock_hygiene(&repo_root.join("crates/srx-kit/src"))?;
+
+    let tmp_dir = std::env::temp_dir().join(format!("srx-gui-tier0-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&tmp_dir);
+    fs::create_dir_all(&tmp_dir)
+        .map_err(|e| format!("Failed creating {}: {e}", tmp_dir.display()))?;
+    let ui_state = tmp_dir.join("ui-state.json");
+    let srxcap_dir = tmp_dir.join("srxcap");
+
+    let roundtrip_res = (|| -> Result<(), String> {
+        let output = Command::new("cargo")
+            .args(["run", "-p", "srx-ui", "--", "--smoke-render", "--cvd-safe"])
+            .arg("--ui-state")
+            .arg(&ui_state)
+            .arg("--srxcap-dir")
+            .arg(&srxcap_dir)
+            .current_dir(repo_root)
+            .output()
+            .map_err(|e| format!("Failed spawning srx-ui tier0 smoke: {e}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "srx-ui tier0 smoke failed: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for required in [
+            "cvd_safe=true",
+            "rotated_corrupt=false",
+            "srx-ui srxcap: bytes=",
+        ] {
+            if !stdout.contains(required) {
+                return Err(format!(
+                    "srx-ui tier0 smoke output missing '{required}':\n{stdout}"
+                ));
+            }
+        }
+        let state_len = fs::metadata(&ui_state)
+            .map_err(|e| format!("Missing {}: {e}", ui_state.display()))?
+            .len();
+        if state_len == 0 {
+            return Err(format!("Empty ui-state file: {}", ui_state.display()));
+        }
+        let srxcap_file = srxcap_dir.join("smoke.srxcap");
+        let srxcap_len = fs::metadata(&srxcap_file)
+            .map_err(|e| format!("Missing {}: {e}", srxcap_file.display()))?
+            .len();
+        if srxcap_len == 0 {
+            return Err(format!("Empty srxcap file: {}", srxcap_file.display()));
+        }
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    roundtrip_res?;
+
+    crate::package::run(
+        repo_root,
+        &[
+            "--target".to_owned(),
+            "web".to_owned(),
+            "--dry-run".to_owned(),
+        ],
+    )?;
+    crate::package::run(
+        repo_root,
+        &[
+            "--target".to_owned(),
+            "tv".to_owned(),
+            "--dry-run".to_owned(),
+        ],
+    )?;
+
+    println!(
+        "OK: GUI Tier-0 hygiene passed (deny bans, srx-kit clock hygiene, srx-ui state/srxcap round-trip, web/tv dry-run)."
+    );
+    Ok(())
 }
 
 /// Runs `srx-drive workloads --json` and asserts `"all_passed":true`.

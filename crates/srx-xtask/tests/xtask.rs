@@ -796,3 +796,56 @@ fn gui_dependency_wall_checks_exact_crate_tokens() {
         assert!(err.contains(bad), "expected {bad} in error: {err}");
     }
 }
+
+#[test]
+fn gui_tier0_deny_bans_and_clock_hygiene_helpers_catch_drift() {
+    let mut full_deny = String::new();
+    for name in srx_xtask::gui::REQUIRED_DENY_BANS {
+        full_deny.push_str(&format!("{{ crate = \"{name}\", reason = \"test\" }},\n"));
+    }
+    assert!(srx_xtask::gui::check_deny_toml_bans(&full_deny).is_ok());
+
+    let missing_gtk = full_deny.replace("crate = \"gtk4-sys\"", "crate = \"other\"");
+    let err = match srx_xtask::gui::check_deny_toml_bans(&missing_gtk) {
+        Ok(()) => panic!("missing gtk4-sys ban must fail"),
+        Err(msg) => msg,
+    };
+    assert!(
+        err.contains("gtk4-sys"),
+        "expected gtk4-sys in error: {err}"
+    );
+
+    let dir = temp_dir("gui-clock-hygiene");
+    let _ = fs::create_dir_all(&dir);
+    let rs_path = dir.join("clock.rs");
+    let _ = fs::write(&rs_path, "pub fn tick(ms: u64) -> u64 { ms }\n");
+    assert!(srx_xtask::gui::check_kit_clock_hygiene(&dir).is_ok());
+
+    let _ = fs::write(
+        &rs_path,
+        "pub fn bad() { let _ = std::time::Instant::now(); }\n",
+    );
+    let err = match srx_xtask::gui::check_kit_clock_hygiene(&dir) {
+        Ok(()) => panic!("Instant::now must fail"),
+        Err(msg) => msg,
+    };
+    assert!(
+        err.contains("Instant::now"),
+        "expected Instant::now in error: {err}"
+    );
+
+    let _ = fs::write(
+        &rs_path,
+        "pub fn bad() { let _ = std::time::SystemTime::now(); }\n",
+    );
+    let err = match srx_xtask::gui::check_kit_clock_hygiene(&dir) {
+        Ok(()) => panic!("SystemTime::now must fail"),
+        Err(msg) => msg,
+    };
+    assert!(
+        err.contains("SystemTime::now"),
+        "expected SystemTime::now in error: {err}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

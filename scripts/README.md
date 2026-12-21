@@ -65,6 +65,7 @@ flowchart LR
 | `cargo xtask flow` | Worktrees, Refinery queue, doors | `~/Knowledge/worktrees/sharbh-<slug>`, 6 runtime doors | `git`, `cargo`, `srx-flow` (zero external crates) |
 | `cargo xtask backlog` | Git-native `plan/` backlog | `plan/epics/*.md`, `plan/tasks/*.md`, synced `plan/README.md` | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask research` | Academic research engine | `research/catalog.yaml`, `receipts.jsonl`, 12 domain briefs | `cargo`, `srx-research` (zero external crates), `curl` |
+| `cargo xtask gui` | GUI wall, swatches, workloads, Tier 0 | `K-INV-15` wall, 22-theme base and CVD swatches, `W1`-`W4` and `VER-SURF` JSON | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask validate` | Pure-Rust repository check | Rejects `.sh`/`.ps1` under `scripts/`; checks TOML, WiX, SVGs, hooks | `cargo`, `srx-xtask` (zero external crates) |
 | `cargo xtask install-hooks` | Git hook setup | Sets `core.hooksPath=.githooks` and mode `0755` | `git`, `cargo` |
 | `cargo xtask install-tools` | Local tool install | Builds and installs `srx-*` binaries into `~/.local/bin` | `cargo` |

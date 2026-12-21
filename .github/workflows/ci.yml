@@ -59,9 +59,11 @@ jobs:
       - name: Smoke-test srx-ui desktop, kiosk-tv, and srx-drive
         run: |
           cargo run -p srx-ui -- --smoke-render
+          cargo run -p srx-ui -- --smoke-render --cvd-safe
           cargo run -p srx-ui -- --kiosk-tv --smoke-render
           cargo run -p srx-drive -- smoke
           cargo run -p srx-drive -- swatches
+          cargo run -p srx-drive -- swatches --cvd-safe
           cargo run -p srx-drive -- bench --frames 120
           cargo run -p srx-drive -- workloads --json
 

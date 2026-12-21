@@ -343,3 +343,112 @@ fn inv_gui_10_live_uds_server_roundtrip_and_mode_enforcement() {
     drop(server);
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn cli_serve_and_send_roundtrip_over_0600_uds() {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+    use std::process::{Command, Stdio};
+    use std::thread;
+    use std::time::Duration;
+
+    let bin = env!("CARGO_BIN_EXE_srx-drive");
+    let dir = format!("/tmp/srx-drv-cli-{}", std::process::id());
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    fs::set_permissions(&dir, Permissions::from_mode(0o700))
+        .unwrap_or_else(|e| panic!("chmod dir: {e}"));
+    let sock_path = format!("{dir}/d.sock");
+
+    let mut server = Command::new(bin)
+        .args([
+            "serve",
+            "--sock",
+            &sock_path,
+            "--requests",
+            "3",
+            "--theme",
+            "sharbh-dark",
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap_or_else(|e| panic!("spawn srx-drive serve: {e}"));
+
+    let mut ready = false;
+    for _ in 0..300 {
+        if Path::new(&sock_path).exists() {
+            ready = true;
+            break;
+        }
+        if let Ok(Some(status)) = server.try_wait() {
+            let out = server
+                .wait_with_output()
+                .unwrap_or_else(|e| panic!("wait_with_output: {e}"));
+            let _ = fs::remove_dir_all(&dir);
+            panic!(
+                "srx-drive serve exited early with {status}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    if !ready {
+        let _ = server.kill();
+        let _ = server.wait();
+        let _ = fs::remove_dir_all(&dir);
+        panic!("timed out waiting for {sock_path}");
+    }
+
+    let cases: [(&str, &str); 3] = [
+        ("ping", "payload=pong"),
+        ("telemetry", "[startup] boot"),
+        ("workloads", "\"all_passed\":true"),
+    ];
+    for (cmd, expected_needle) in cases {
+        let output = match Command::new(bin)
+            .args(["send", "--sock", &sock_path, cmd])
+            .output()
+        {
+            Ok(o) => o,
+            Err(e) => {
+                let _ = server.kill();
+                let _ = server.wait();
+                let _ = fs::remove_dir_all(&dir);
+                panic!("spawn send {cmd}: {e}");
+            }
+        };
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        if !output.status.success()
+            || !stdout.contains("ok=true")
+            || !stdout.contains(expected_needle)
+        {
+            let _ = server.kill();
+            let _ = server.wait();
+            let _ = fs::remove_dir_all(&dir);
+            panic!(
+                "send {cmd} failed (status={}):\nstdout={stdout}\nstderr={stderr}",
+                output.status
+            );
+        }
+    }
+
+    let serve_out = server
+        .wait_with_output()
+        .unwrap_or_else(|e| panic!("wait srx-drive serve: {e}"));
+    let _ = fs::remove_dir_all(&dir);
+    let serve_stdout = String::from_utf8_lossy(&serve_out.stdout);
+    let serve_stderr = String::from_utf8_lossy(&serve_out.stderr);
+    assert!(
+        serve_out.status.success(),
+        "serve failed (status={}):\nstdout={serve_stdout}\nstderr={serve_stderr}",
+        serve_out.status
+    );
+    assert!(
+        serve_stdout.contains("handled=3"),
+        "expected handled=3 in serve stdout: {serve_stdout}"
+    );
+}
