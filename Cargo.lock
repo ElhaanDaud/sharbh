@@ -7650,6 +7650,7 @@ dependencies = [
  "proptest",
  "ropey",
  "serde",
+ "serde_json",
  "srx-proto",
  "thiserror 2.0.21",
  "tree-sitter",

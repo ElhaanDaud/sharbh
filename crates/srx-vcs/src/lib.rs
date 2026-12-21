@@ -14,6 +14,7 @@ mod gix_reader;
 mod refinery;
 mod runner;
 mod schema;
+mod swimlane;
 mod types;
 
 pub use audit::{ConfigAudit, ConfigAuditFinding, ConfigAuditReport, ConfigAuditSeverity};
@@ -44,4 +45,8 @@ pub use runner::{
     zero_oid_hex,
 };
 pub use schema::{validate_canonical_oid, validate_sql_oid_check, validate_uuid16};
+pub use swimlane::{
+    ConflictChoice, MergeRegion, MergeViewError, SwimlaneCommit, SwimlaneEdge, SwimlaneEdgeKind,
+    SwimlaneGraph, SwimlaneRow, ThreeWayMergeView,
+};
 pub use types::*;

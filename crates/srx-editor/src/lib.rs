@@ -9,11 +9,17 @@
 
 pub mod buffer;
 pub mod diff;
+pub mod formatter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs_source;
 pub mod height;
+pub mod json_edit;
+pub mod markdown;
 pub mod modal;
+pub mod notebook;
 pub mod search;
+pub mod tabular;
+pub mod test_explorer;
 pub mod tokens;
 
 pub use buffer::{
@@ -26,13 +32,29 @@ pub use diff::{
     WordDiffSegment, compute_buffer_diff, compute_line_blake3_prefix, compute_line_diff,
     compute_word_diff, compute_word_diff_bounded, reanchor_annotation,
 };
+pub use formatter::{
+    DEFAULT_FORMATTER_TIMEOUT_MS, FORMATTER_PRESET_COUNT, FORMATTER_PRESETS, FormatterError,
+    FormatterExecutionPlan, FormatterPreset, FormatterSandboxPolicy, MAX_FORMATTER_STDIN_BYTES,
+    build_formatter_sandbox_plan, formatter_for_extension, lookup_formatter_preset,
+};
 #[cfg(not(target_arch = "wasm32"))]
 pub use fs_source::{DEFAULT_MAX_WALK_DEPTH, FsWorkspaceSource, search_workspace_fs};
 pub use height::{FenwickHeightIndex, HeightIndex};
+pub use json_edit::{
+    JsonEditError, JsonFieldSchema, JsonValueKind, JsoncDocument, MAX_JSONC_BYTES, MAX_JSONC_DEPTH,
+};
+pub use markdown::{
+    MAX_LATEX_NESTING_DEPTH, MAX_MARKDOWN_WYSIWYG_BYTES, MarkdownBlock, MarkdownError,
+    ParsedMarkdownDoc, parse_safe_markdown, sanitize_latex_expr,
+};
 pub use modal::{
     DefaultModalEngine, GhostPredictionState, GotoQuery, HelixSubMode, KeymapMode, LeaderHudEntry,
     ModalEngine, PartialAcceptKind, TabArbitrationPolicy, TabDecision, VimSubMode,
     accept_prediction_partial, arbitrate_tab,
+};
+pub use notebook::{
+    KernelSpawnPlan, MAX_CELL_OUTPUT_BYTES, MAX_NOTEBOOK_BYTES, MAX_NOTEBOOK_CELLS, NotebookCell,
+    NotebookCellKind, NotebookDocument, NotebookError, NotebookTrustGrant, SanitizedCellOutput,
 };
 pub use search::{
     BINARY_SNIFF_BYTES, FuzzyMatch, GitIgnoreRules, GlobFilterSet, GlobPattern,
@@ -44,6 +66,15 @@ pub use search::{
     search_workspace_entries, search_workspace_source,
 };
 pub use srx_proto::{BufferRev, ByteOffset, ByteSpan, CharOffset, Utf16UnitOffset};
+pub use tabular::{
+    MAX_TABULAR_CELL_BYTES, MAX_TABULAR_COLS, MAX_TABULAR_SCAN_BYTES, MAX_TABULAR_WINDOW_ROWS,
+    TabularCell, TabularDelimiter, TabularError, TabularWindow, parse_tabular_window,
+};
+pub use test_explorer::{
+    CoveragePrefixNode, CoveragePrefixTree, FileCoverageSummary, MAX_COVERAGE_INPUT_BYTES,
+    TestCaseNode, TestCaseStatus, TestExplorerError, TestExplorerModel, parse_lcov,
+    parse_llvm_json_coverage,
+};
 pub use tokens::{
     BoundedFallbackHighlighter, DEFAULT_SYNTECT_MAX_LINE_BYTES, DEFAULT_TOKENIZE_BUDGET,
     MirrorText, SyntaxFallback, SyntaxNodeSpan, TokenQuality, TokenSpan, TokenStore,

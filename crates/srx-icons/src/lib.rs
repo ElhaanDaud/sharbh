@@ -9,6 +9,7 @@
 
 pub mod glyphs;
 pub mod palette;
+pub mod repo_icon;
 pub mod theme;
 
 pub use glyphs::{
@@ -17,6 +18,10 @@ pub use glyphs::{
 pub use palette::{
     ColorToken, Rgb, ThemeVariant, contrast_ratio, meets_wcag_aa, meets_wcag_aaa,
     relative_luminance,
+};
+pub use repo_icon::{
+    MAX_REPO_ICON_DIM, MAX_REPO_ICON_RASTER_BYTES, MAX_REPO_ICON_SVG_BYTES, REPO_ICON_CANDIDATES,
+    RepoIconError, RepoIconFormat, ValidatedRepoIcon, select_repo_icon, validate_repo_icon,
 };
 
 use glyphs::{ALL_GLYPH_SPECS, GLYPH_ENTRIES};
