@@ -7937,6 +7937,7 @@ dependencies = [
  "ratatui",
  "serde",
  "serde_json",
+ "srx-editor",
  "srx-icons",
  "srx-kernel",
  "srx-kit",

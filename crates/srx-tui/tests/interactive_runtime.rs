@@ -1,0 +1,386 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use srx_kernel::PathRedactionContext;
+use srx_proto::{
+    ApprovalCard, ContentDigest, ReportKind, ReportSymptomKind, SessionId, Sha256Digest,
+};
+use srx_tui::{
+    ApprovalModal, DEFAULT_TUI_VIEW_LINES, DiffScopeMode, ReportField, TuiApp, TuiLoopAction,
+    dispatch_submitted_line, handle_key_event, read_tui_file_window, search_tui_workspace,
+};
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static DIR_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn temp_dir(label: &str) -> PathBuf {
+    let seq = DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+    let dir =
+        std::env::temp_dir().join(format!("srx-tui-int-{label}-{}-{seq}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+    dir
+}
+
+fn key(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
+    KeyEvent::new(code, modifiers)
+}
+
+fn type_text(
+    app: &mut TuiApp,
+    text: &str,
+    ctx: &PathRedactionContext,
+    root: Option<&std::path::Path>,
+) {
+    for ch in text.chars() {
+        assert_eq!(
+            handle_key_event(
+                app,
+                key(KeyCode::Char(ch), KeyModifiers::NONE),
+                ctx,
+                root,
+                None
+            ),
+            TuiLoopAction::Continue
+        );
+    }
+}
+
+fn sample_approval_card(scope: &str) -> ApprovalCard {
+    ApprovalCard {
+        request_id: [1u8; 16],
+        session_id: SessionId([2u8; 16]),
+        worktree_label: "wt-main".to_owned(),
+        agent_label: "agent-1".to_owned(),
+        action_digest: ContentDigest([3u8; 32]),
+        challenge_nonce: [4u8; 32],
+        card_display_digest: Sha256Digest([5u8; 32]),
+        determining_policy_ids: vec!["inv-5-egress-require-approval".to_owned()],
+        scope_summary: scope.to_owned(),
+        command_preview: "curl https://example.com".to_owned(),
+        diff_hunks: Vec::new(),
+        impacted_file_count: 1,
+        impacted_symbol_count: 1,
+        top_impacted_paths: vec!["src/lib.rs".to_owned()],
+        action_risk: 2,
+        reversible: true,
+        tainted: false,
+        session_scope_eligible: true,
+        prompt_options: vec!["Allow once".to_owned(), "Deny".to_owned()],
+        arming_deadzone_ms: 400,
+        expires_ns: 9_999_999_999,
+    }
+}
+
+#[test]
+fn workspace_search_and_slash_command_filter_and_scrub() {
+    let dir = temp_dir("search");
+    fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+    fs::create_dir_all(dir.join("ignored")).unwrap_or_else(|e| panic!("mkdir ignored: {e}"));
+    fs::create_dir_all(dir.join(".srx")).unwrap_or_else(|e| panic!("mkdir .srx: {e}"));
+    fs::create_dir_all(dir.join(".git")).unwrap_or_else(|e| panic!("mkdir .git: {e}"));
+
+    fs::write(dir.join(".gitignore"), "ignored/\n").unwrap_or_else(|e| panic!("gitignore: {e}"));
+    fs::write(
+        dir.join("src/a.rs"),
+        "fn main() {\n    let k = \"Needle sk-1234567890abcdefghijklmnop\";\n}\n",
+    )
+    .unwrap_or_else(|e| panic!("write a.rs: {e}"));
+    fs::write(dir.join("src/b.rs"), "pub fn needle() {}\n")
+        .unwrap_or_else(|e| panic!("write b.rs: {e}"));
+    fs::write(dir.join("ignored/c.rs"), "needle ignored\n")
+        .unwrap_or_else(|e| panic!("write c.rs: {e}"));
+    fs::write(dir.join(".env"), "TOKEN=needle\n").unwrap_or_else(|e| panic!("write .env: {e}"));
+    fs::write(dir.join(".env.local"), "SECRET=needle\n")
+        .unwrap_or_else(|e| panic!("write .env.local: {e}"));
+    fs::write(dir.join(".srx/cfg.toml"), "needle = 1\n")
+        .unwrap_or_else(|e| panic!("write .srx: {e}"));
+    fs::write(dir.join(".git/config"), "needle = 1\n")
+        .unwrap_or_else(|e| panic!("write .git: {e}"));
+    fs::write(dir.join("src/bin.dat"), b"needle\0\x01\x02")
+        .unwrap_or_else(|e| panic!("write bin: {e}"));
+
+    #[cfg(unix)]
+    {
+        let outside = temp_dir("outside");
+        fs::write(outside.join("leak.rs"), "needle outside\n")
+            .unwrap_or_else(|e| panic!("write leak: {e}"));
+        let _ = std::os::unix::fs::symlink(outside.join("leak.rs"), dir.join("src/link.rs"));
+    }
+
+    let (hits, scanned, truncated) =
+        search_tui_workspace(&dir, "needle", false).unwrap_or_else(|e| panic!("search: {e}"));
+    assert_eq!(hits.len(), 2);
+    assert!(scanned >= 2);
+    assert!(!truncated);
+    assert_eq!(hits[0].rel_path, "src/a.rs");
+    assert_eq!(hits[0].line, 2);
+    assert_eq!(hits[1].rel_path, "src/b.rs");
+
+    let (exact, _, _) =
+        search_tui_workspace(&dir, "needle", true).unwrap_or_else(|e| panic!("case search: {e}"));
+    assert_eq!(exact.len(), 1);
+    assert_eq!(exact[0].rel_path, "src/b.rs");
+
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    dispatch_submitted_line(&mut app, "/search needle", &ctx, Some(&dir), None);
+    let joined = app.chat_lines.join("\n");
+    assert!(joined.contains("Found 2 matches"));
+    assert!(joined.contains("src/a.rs:2:"));
+    assert!(!joined.contains("sk-1234567890abcdefghijklmnop"));
+
+    dispatch_submitted_line(&mut app, "/search -c needle", &ctx, Some(&dir), None);
+    assert!(app.chat_lines.iter().any(|l| l.contains("Found 1 matches")));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn read_file_window_enforces_confinement_and_slash_open() {
+    let dir = temp_dir("open");
+    fs::create_dir_all(dir.join("src")).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+    fs::write(dir.join(".env"), "KEY=secret\n").unwrap_or_else(|e| panic!("write .env: {e}"));
+    fs::write(dir.join("src/bin.dat"), b"abc\0def").unwrap_or_else(|e| panic!("write bin: {e}"));
+    let mut lines = String::new();
+    for i in 1..=60 {
+        lines.push_str(&format!("row {i}\n"));
+    }
+    fs::write(dir.join("src/data.txt"), lines).unwrap_or_else(|e| panic!("write data: {e}"));
+
+    #[cfg(unix)]
+    {
+        let outside = temp_dir("open-out");
+        fs::write(outside.join("secret.txt"), "nope\n")
+            .unwrap_or_else(|e| panic!("write outside: {e}"));
+        let _ = std::os::unix::fs::symlink(outside.join("secret.txt"), dir.join("src/sym.txt"));
+        assert!(read_tui_file_window(&dir, "src/sym.txt", 1, DEFAULT_TUI_VIEW_LINES).is_err());
+    }
+
+    assert!(read_tui_file_window(&dir, "../etc/passwd", 1, 10).is_err());
+    assert!(read_tui_file_window(&dir, "/etc/passwd", 1, 10).is_err());
+    assert!(read_tui_file_window(&dir, ".env", 1, 10).is_err());
+    assert!(read_tui_file_window(&dir, "src/bin.dat", 1, 10).is_err());
+
+    let excerpt = read_tui_file_window(&dir, "src/data.txt", 10, 5)
+        .unwrap_or_else(|e| panic!("excerpt: {e}"));
+    assert_eq!(excerpt.start_line, 10);
+    assert_eq!(excerpt.total_lines, 60);
+    assert_eq!(excerpt.lines.len(), 5);
+    assert_eq!(excerpt.lines[0], (10, "row 10".to_owned()));
+
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+    dispatch_submitted_line(&mut app, "/open src/data.txt 58", &ctx, Some(&dir), None);
+    let joined = app.chat_lines.join("\n");
+    assert!(joined.contains("src/data.txt (from line 58, 60 total lines)"));
+    assert!(joined.contains("  58 | row 58"));
+    assert!(joined.contains("  60 | row 60"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn handle_key_event_routes_modals_chat_steer_diff_and_standalone() {
+    let mut app = TuiApp::new();
+    let ctx = PathRedactionContext::default();
+
+    // Plain message and Alt+Enter steer.
+    type_text(&mut app, "hello world", &ctx, None);
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.chat_lines.iter().any(|l| l == "> hello world"));
+
+    type_text(&mut app, "focus tests", &ctx, None);
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Enter, KeyModifiers::ALT),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.chat_lines.iter().any(|l| l == "[steer] focus tests"));
+
+    // ApprovalModal captures keys and Esc fails closed to Deny.
+    app.approval_modal = Some(ApprovalModal::new(sample_approval_card("egress call")));
+    app.composer.buffer.clear();
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('x'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.composer.buffer.is_empty());
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Down, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.approval_modal.is_none());
+    assert!(
+        app.chat_lines
+            .iter()
+            .any(|l| l == "[approval] egress call -> Deny (Esc)")
+    );
+
+    // ApprovalModal Enter confirms selected option.
+    app.approval_modal = Some(ApprovalModal::new(sample_approval_card("allow task")));
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Up, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Enter, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(
+        app.chat_lines
+            .iter()
+            .any(|l| l == "[approval] allow task -> Allow once")
+    );
+
+    // ReportComposerModal typing, field cycling, kind/symptom toggle, preview, and close.
+    app.open_report_composer(ReportKind::Bug, ctx.clone());
+    type_text(&mut app, "Bug title", &ctx, None);
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(
+        app.report_modal.as_ref().map(|m| m.active_field),
+        Some(ReportField::Body)
+    );
+    type_text(&mut app, "Details here", &ctx, None);
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Tab, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(
+        app.report_modal.as_ref().map(|m| m.active_field),
+        Some(ReportField::Symptom)
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char(' '), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(
+        app.report_modal.as_ref().and_then(|m| m.symptom_kind),
+        Some(ReportSymptomKind::Regression)
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('p'), KeyModifiers::CONTROL),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(
+        app.report_modal
+            .as_ref()
+            .and_then(|m| m.preview_sha256)
+            .is_some()
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.report_modal.is_none());
+
+    // Diff review slash round-trip.
+    app.diff_review.hunks = vec!["@@ -1 +1 @@".to_owned()];
+    dispatch_submitted_line(&mut app, "/diff-reject-all", &ctx, None, None);
+    assert!(app.diff_review.hunks.is_empty());
+    dispatch_submitted_line(&mut app, "/diff-undo", &ctx, None, None);
+    assert_eq!(app.diff_review.hunks.len(), 1);
+    dispatch_submitted_line(&mut app, "/diff-scope", &ctx, None, None);
+    assert_eq!(app.diff_review.scope, DiffScopeMode::CumulativeUnreviewed);
+
+    // Standalone daemon commands fail softly with notices.
+    dispatch_submitted_line(&mut app, "/map auth", &ctx, None, None);
+    dispatch_submitted_line(&mut app, "/workers", &ctx, None, None);
+    assert!(
+        app.chat_lines
+            .iter()
+            .filter(|l| l.contains("Standalone mode"))
+            .count()
+            >= 2
+    );
+
+    // Double-Esc cancels turn; Ctrl+Q quits.
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Esc, KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(
+        app.chat_lines
+            .iter()
+            .any(|l| l == "[turn] Cancel requested.")
+    );
+    assert_eq!(
+        handle_key_event(
+            &mut app,
+            key(KeyCode::Char('q'), KeyModifiers::CONTROL),
+            &ctx,
+            None,
+            None
+        ),
+        TuiLoopAction::Quit
+    );
+}

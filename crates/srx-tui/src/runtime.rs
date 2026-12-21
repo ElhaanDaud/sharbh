@@ -1,10 +1,15 @@
 //! Interactive crossterm/Ratatui terminal event loop used by the unified `srx` binary.
 
-use crate::app::{LayoutMode, SubmitAction, TuiApp};
+use crate::app::{
+    ApprovalDecisionOption, DiffReviewController, DiffScopeMode, LayoutMode, SlashCommandResult,
+    SubmitAction, TuiApp,
+};
 use crate::daemon::DaemonBridge;
 use crate::render::render_app;
+use crate::report::ReportField;
 use crate::theme::detect_runtime_theme;
-use crossterm::event::{self, Event, KeyCode, KeyModifiers};
+use crate::workspace::{DEFAULT_TUI_VIEW_LINES, read_tui_file_window, search_tui_workspace};
+use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyModifiers};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -12,10 +17,18 @@ use crossterm::terminal::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 use srx_kernel::PathRedactionContext;
+use srx_policy::LinearSecretMatcher;
+use srx_proto::{ReportKind, ReportSymptomKind, SwarmEventSubscribeRequest};
 use std::env;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
+
+/// Maximum UTF-8 bytes accepted in the interactive composer buffer (`4 KiB`).
+pub const MAX_COMPOSER_BUF_BYTES: usize = 4_096;
+const MAX_REPORT_TITLE_BYTES: usize = 256;
+const MAX_REPORT_BODY_BYTES: usize = 8_192;
+const MAX_SEARCH_DISPLAY_HITS: usize = 15;
 
 /// Options passed from the unified `srx` binary into the interactive TUI loop.
 #[derive(Debug, Clone, Default)]
@@ -27,6 +40,13 @@ pub struct TuiRunOptions {
     pub state_dir: Option<PathBuf>,
 }
 
+/// Control action returned by [`handle_key_event`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TuiLoopAction {
+    Continue,
+    Quit,
+}
+
 struct RawTerminalGuard;
 
 impl Drop for RawTerminalGuard {
@@ -34,6 +54,420 @@ impl Drop for RawTerminalGuard {
         let _ = disable_raw_mode();
         let mut stdout = io::stdout();
         let _ = execute!(stdout, LeaveAlternateScreen, crossterm::cursor::Show);
+    }
+}
+
+fn next_symptom(current: Option<ReportSymptomKind>) -> ReportSymptomKind {
+    match current {
+        Some(ReportSymptomKind::Crash) => ReportSymptomKind::WrongResult,
+        Some(ReportSymptomKind::WrongResult) => ReportSymptomKind::Regression,
+        Some(ReportSymptomKind::Regression) => ReportSymptomKind::DocOrSpecDefect,
+        Some(ReportSymptomKind::DocOrSpecDefect) => ReportSymptomKind::SecurityPolicy,
+        Some(ReportSymptomKind::SecurityPolicy) | None => ReportSymptomKind::Crash,
+    }
+}
+
+fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent) {
+    let Some(modal) = app.approval_modal.as_mut() else {
+        return;
+    };
+    let len = ApprovalDecisionOption::ALL.len();
+    match key.code {
+        KeyCode::Down | KeyCode::Tab | KeyCode::Char('j') => {
+            modal.select_next();
+        }
+        KeyCode::Up | KeyCode::Char('k') => {
+            modal.selected_index = (modal.selected_index + len - 1) % len;
+        }
+        KeyCode::Enter => {
+            let decision = modal.confirm();
+            let scope = modal.card.scope_summary.clone();
+            app.approval_modal = None;
+            app.push_chat_line(&format!("[approval] {scope} -> {}", decision.label()));
+        }
+        KeyCode::Esc => {
+            modal.selected_index = 2; // Fail-closed default: Deny.
+            let decision = modal.confirm();
+            let scope = modal.card.scope_summary.clone();
+            app.approval_modal = None;
+            app.push_chat_line(&format!("[approval] {scope} -> {} (Esc)", decision.label()));
+        }
+        _ => {}
+    }
+}
+
+fn handle_report_modal_key(app: &mut TuiApp, key: KeyEvent) {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    match key.code {
+        KeyCode::Esc => {
+            app.close_report_composer();
+            app.push_chat_line("[report] Closed.");
+        }
+        KeyCode::Tab => {
+            if let Some(modal) = app.report_modal.as_mut() {
+                modal.active_field = modal.active_field.next();
+            }
+        }
+        KeyCode::Char('p') if ctrl => {
+            let msg = if let Some(modal) = app.report_modal.as_mut() {
+                match modal.prepare_preview(&LinearSecretMatcher::new()) {
+                    Ok(sha) => format!(
+                        "[report] Preview ready (sha256={}..., redactions={}+{}).",
+                        &sha[..sha.len().min(12)],
+                        modal.path_redaction_count,
+                        modal.secret_redaction_count
+                    ),
+                    Err(e) => format!("[report] {e}"),
+                }
+            } else {
+                return;
+            };
+            app.push_chat_line(&msg);
+        }
+        KeyCode::Backspace => {
+            if let Some(modal) = app.report_modal.as_mut() {
+                match modal.active_field {
+                    ReportField::Title => {
+                        let mut next = modal.title.clone();
+                        next.pop();
+                        modal.set_title(next);
+                    }
+                    ReportField::Body => {
+                        let mut next = modal.body.clone();
+                        next.pop();
+                        modal.set_body(next);
+                    }
+                    ReportField::Kind | ReportField::Symptom => {}
+                }
+            }
+        }
+        KeyCode::Char(' ') | KeyCode::Enter => {
+            let Some(modal) = app.report_modal.as_mut() else {
+                return;
+            };
+            match modal.active_field {
+                ReportField::Kind => {
+                    if modal.kind == ReportKind::Bug {
+                        modal.kind = ReportKind::Feature;
+                        modal.set_symptom(None);
+                    } else {
+                        modal.kind = ReportKind::Bug;
+                        modal.set_symptom(Some(ReportSymptomKind::WrongResult));
+                    }
+                }
+                ReportField::Symptom => {
+                    if modal.kind == ReportKind::Bug {
+                        let next = next_symptom(modal.symptom_kind);
+                        modal.set_symptom(Some(next));
+                    }
+                }
+                ReportField::Title if key.code == KeyCode::Char(' ') => {
+                    if modal.title.len() < MAX_REPORT_TITLE_BYTES {
+                        let mut next = modal.title.clone();
+                        next.push(' ');
+                        modal.set_title(next);
+                    }
+                }
+                ReportField::Body => {
+                    let ch = if key.code == KeyCode::Enter {
+                        '\n'
+                    } else {
+                        ' '
+                    };
+                    if modal.body.len() < MAX_REPORT_BODY_BYTES {
+                        let mut next = modal.body.clone();
+                        next.push(ch);
+                        modal.set_body(next);
+                    }
+                }
+                ReportField::Title => {}
+            }
+        }
+        KeyCode::Char(c) if !ctrl => {
+            if let Some(modal) = app.report_modal.as_mut() {
+                match modal.active_field {
+                    ReportField::Title => {
+                        if modal.title.len().saturating_add(c.len_utf8()) <= MAX_REPORT_TITLE_BYTES
+                        {
+                            let mut next = modal.title.clone();
+                            next.push(c);
+                            modal.set_title(next);
+                        }
+                    }
+                    ReportField::Body => {
+                        if modal.body.len().saturating_add(c.len_utf8()) <= MAX_REPORT_BODY_BYTES {
+                            let mut next = modal.body.clone();
+                            next.push(c);
+                            modal.set_body(next);
+                        }
+                    }
+                    ReportField::Kind | ReportField::Symptom => {}
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Processes one keyboard event with strict modal priority and fail-closed defaults.
+pub fn handle_key_event(
+    app: &mut TuiApp,
+    key: KeyEvent,
+    ctx: &PathRedactionContext,
+    workspace_root: Option<&Path>,
+    bridge: Option<&DaemonBridge>,
+) -> TuiLoopAction {
+    if app.approval_modal.is_some() {
+        handle_approval_modal_key(app, key);
+        return TuiLoopAction::Continue;
+    }
+    if app.report_modal.is_some() {
+        handle_report_modal_key(app, key);
+        return TuiLoopAction::Continue;
+    }
+    if app.leader_hud.active {
+        match key.code {
+            KeyCode::Esc => app.cancel_leader(),
+            KeyCode::Char(c) => {
+                let _ = app.handle_leader_key(c, ctx.clone());
+            }
+            _ => app.cancel_leader(),
+        }
+        return TuiLoopAction::Continue;
+    }
+
+    match (key.code, key.modifiers) {
+        (KeyCode::Char('q'), mods) if mods.contains(KeyModifiers::CONTROL) => {
+            return TuiLoopAction::Quit;
+        }
+        (KeyCode::Char('k'), mods) if mods.contains(KeyModifiers::CONTROL) => {
+            app.open_leader();
+        }
+        (KeyCode::Tab, KeyModifiers::NONE) => {
+            app.active_pane = app.active_pane.next();
+        }
+        (KeyCode::BackTab, _) => app.composer.shift_tab(),
+        (KeyCode::Enter, mods) if mods.contains(KeyModifiers::ALT) => {
+            if let Some(SubmitAction::Steer(text)) = app.composer.submit_steer() {
+                if text.starts_with('/') {
+                    dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
+                } else {
+                    app.push_chat_line(&format!("[steer] {text}"));
+                }
+            }
+        }
+        (KeyCode::Enter, _) => {
+            if let Some(SubmitAction::Queue(text)) = app.composer.submit_queue() {
+                dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
+            }
+        }
+        (KeyCode::Esc, _) => {
+            if let Some(SubmitAction::CancelTurn) = app.composer.tap_escape() {
+                app.push_chat_line("[turn] Cancel requested.");
+            }
+        }
+        (KeyCode::Backspace, _) => {
+            app.composer.buffer.pop();
+        }
+        (KeyCode::Char(c), mods)
+            if !mods.contains(KeyModifiers::CONTROL)
+                && app.composer.buffer.len().saturating_add(c.len_utf8())
+                    <= MAX_COMPOSER_BUF_BYTES =>
+        {
+            app.composer.buffer.push(c);
+        }
+        _ => {}
+    }
+    TuiLoopAction::Continue
+}
+
+/// Dispatches a submitted composer line (plain prompt or slash command) into `app` and `bridge`.
+pub fn dispatch_submitted_line(
+    app: &mut TuiApp,
+    text: &str,
+    ctx: &PathRedactionContext,
+    workspace_root: Option<&Path>,
+    bridge: Option<&DaemonBridge>,
+) {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return;
+    }
+    if !trimmed.starts_with('/') {
+        app.push_chat_line(&format!("> {trimmed}"));
+        return;
+    }
+    let (cmd, rest) = match trimmed.split_once(char::is_whitespace) {
+        Some((c, r)) => (c, r.trim()),
+        None => (trimmed, ""),
+    };
+
+    match cmd {
+        "/search" => {
+            let Some(root) = workspace_root else {
+                app.push_chat_line("[search] No workspace directory configured.");
+                return;
+            };
+            let (case_sensitive, query) = if let Some(after) = rest.strip_prefix("-c") {
+                if after.is_empty() {
+                    (true, "")
+                } else if after.starts_with(char::is_whitespace) {
+                    (true, after.trim())
+                } else {
+                    (false, rest)
+                }
+            } else {
+                (false, rest)
+            };
+            if query.is_empty() {
+                app.push_chat_line("[search] Usage: /search [-c] <query>");
+                return;
+            }
+            match search_tui_workspace(root, query, case_sensitive) {
+                Ok((hits, files_scanned, truncated)) => {
+                    let suffix = if truncated { " (truncated)" } else { "" };
+                    app.push_chat_line(&format!(
+                        "[search] Found {} matches in {files_scanned} files{suffix}.",
+                        hits.len()
+                    ));
+                    for hit in hits.iter().take(MAX_SEARCH_DISPLAY_HITS) {
+                        app.push_chat_line(&format!(
+                            "  {}:{}: {}",
+                            hit.rel_path,
+                            hit.line,
+                            hit.preview.trim()
+                        ));
+                    }
+                    if hits.len() > MAX_SEARCH_DISPLAY_HITS {
+                        app.push_chat_line(&format!(
+                            "  ({} more matches omitted.)",
+                            hits.len() - MAX_SEARCH_DISPLAY_HITS
+                        ));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[search] {e}")),
+            }
+        }
+        "/open" => {
+            let Some(root) = workspace_root else {
+                app.push_chat_line("[open] No workspace directory configured.");
+                return;
+            };
+            let mut parts = rest.split_whitespace();
+            let Some(rel_path) = parts.next() else {
+                app.push_chat_line("[open] Usage: /open <rel_path> [line]");
+                return;
+            };
+            let start_line = match parts.next() {
+                Some(raw) => match raw.parse::<usize>() {
+                    Ok(n) if n >= 1 => n,
+                    _ => {
+                        app.push_chat_line("[open] Line number must be a positive integer.");
+                        return;
+                    }
+                },
+                None => 1,
+            };
+            match read_tui_file_window(root, rel_path, start_line, DEFAULT_TUI_VIEW_LINES) {
+                Ok(excerpt) => {
+                    app.push_chat_line(&format!(
+                        "[open] {} (from line {}, {} total lines)",
+                        excerpt.rel_path, excerpt.start_line, excerpt.total_lines
+                    ));
+                    for (line_no, content) in excerpt.lines {
+                        app.push_chat_line(&format!("{line_no:>4} | {content}"));
+                    }
+                }
+                Err(e) => app.push_chat_line(&format!("[open] {e}")),
+            }
+        }
+        "/diff-reject-all" => match app.diff_review.reject_all() {
+            Ok(toast) => app.push_chat_line(&format!(
+                "[diff] Rejected all hunks. Run /diff-undo within {} s to restore.",
+                toast.ttl_ms / 1_000
+            )),
+            Err(e) => app.push_chat_line(&format!("[diff] {e}")),
+        },
+        "/diff-undo" => {
+            let toast_id = app.diff_review.active_toast.as_ref().map(|t| t.toast_id);
+            match toast_id {
+                Some(id) => match app.diff_review.restore_toast(id) {
+                    Ok(()) => app.push_chat_line("[diff] Restored rejected hunks."),
+                    Err(e) => app.push_chat_line(&format!("[diff] {e}")),
+                },
+                None => app.push_chat_line("[diff] No active undo toast."),
+            }
+        }
+        "/diff-scope" => {
+            let next = match app.diff_review.scope {
+                DiffScopeMode::LastTurnOnly => DiffScopeMode::CumulativeUnreviewed,
+                DiffScopeMode::CumulativeUnreviewed => DiffScopeMode::LastTurnOnly,
+            };
+            app.diff_review.set_scope(next);
+            let label = match next {
+                DiffScopeMode::LastTurnOnly => "LastTurnOnly",
+                DiffScopeMode::CumulativeUnreviewed => "CumulativeUnreviewed",
+            };
+            app.push_chat_line(&format!("[diff] Scope: {label}."));
+        }
+        "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe" => {
+            if let Some(b) = bridge {
+                if let Err(e) = b.dispatch_worker_slash(app, trimmed) {
+                    app.push_chat_line(&format!("[srxd] {e}"));
+                }
+            } else {
+                app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+            }
+        }
+        "/plan-create" | "/plan-status" | "/plan-dep" => {
+            if let Some(b) = bridge {
+                if let Err(e) = b.dispatch_plan_slash(app, trimmed) {
+                    app.push_chat_line(&format!("[srxd] {e}"));
+                }
+            } else {
+                app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+            }
+        }
+        "/plan-apply" => {
+            if let Some(b) = bridge {
+                match b.apply_active_proposal(app, None) {
+                    Ok(srx_proto::PlanProposalApplyResponse::Applied { applied_count, .. }) => {
+                        app.push_chat_line(&format!(
+                            "[srxd] Applied proposal: {applied_count} entries."
+                        ));
+                    }
+                    Ok(srx_proto::PlanProposalApplyResponse::Conflict { conflicts }) => {
+                        app.push_chat_line(&format!(
+                            "[srxd] Proposal conflict: {} entries.",
+                            conflicts.len()
+                        ));
+                    }
+                    Err(e) => app.push_chat_line(&format!("[srxd] {e}")),
+                }
+            } else {
+                app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+            }
+        }
+        _ => match app.handle_slash_command(trimmed, ctx.clone()) {
+            SlashCommandResult::SwarmDispatch(env) => {
+                if let Some(b) = bridge {
+                    if let Err(e) = b.dispatch_swarm_into(app, &env) {
+                        app.push_chat_line(&format!("[srxd] {e}"));
+                    }
+                } else {
+                    app.push_chat_line("[srxd] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::None => {
+                app.push_chat_line(
+                    "[tui] Unknown command. Use /search, /open, /report, /mini, /context, /theme, /diff-scope.",
+                );
+            }
+            SlashCommandResult::OpenedReport(_)
+            | SlashCommandResult::ToggledContext
+            | SlashCommandResult::ToggledMini(_)
+            | SlashCommandResult::ThemeChanged(_) => {}
+        },
     }
 }
 
@@ -56,9 +490,10 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
         .with_theme(resolved, output_cap, icon_mode)
         .with_layout_mode(layout_mode);
 
+    let workspace_root = env::current_dir().ok();
     let default_ctx = PathRedactionContext {
-        repo_root: env::current_dir()
-            .ok()
+        repo_root: workspace_root
+            .as_ref()
             .map(|p| p.to_string_lossy().into_owned()),
         home_dir: env::var("HOME").ok().filter(|s| !s.is_empty()),
     };
@@ -74,80 +509,28 @@ pub fn run_interactive(opts: &TuiRunOptions) -> io::Result<()> {
             && last_sync.elapsed() >= Duration::from_secs(2)
         {
             let _ = b.sync_into(&mut app);
+            let _ = b.drain_swarm_events_into(
+                &mut app,
+                &SwarmEventSubscribeRequest {
+                    run_id: None,
+                    max_events: 16,
+                },
+                Duration::from_millis(25),
+            );
             last_sync = Instant::now();
         }
         terminal.draw(|f| render_app(f, &app))?;
         if event::poll(Duration::from_millis(100))?
             && let Event::Key(key) = event::read()?
+            && handle_key_event(
+                &mut app,
+                key,
+                &default_ctx,
+                workspace_root.as_deref(),
+                bridge.as_ref(),
+            ) == TuiLoopAction::Quit
         {
-            if app.leader_hud.active {
-                match key.code {
-                    KeyCode::Esc => app.cancel_leader(),
-                    KeyCode::Char(c) => {
-                        let _ = app.handle_leader_key(c, default_ctx.clone());
-                    }
-                    _ => app.cancel_leader(),
-                }
-                continue;
-            }
-            match (key.code, key.modifiers) {
-                (KeyCode::Char('q'), KeyModifiers::CONTROL) => break,
-                (KeyCode::Char('k'), KeyModifiers::CONTROL) => app.open_leader(),
-                (KeyCode::Tab, KeyModifiers::NONE) => {
-                    app.active_pane = app.active_pane.next();
-                }
-                (KeyCode::BackTab, _) => app.composer.shift_tab(),
-                (KeyCode::Enter, KeyModifiers::ALT) => {
-                    let _ = app.composer.submit_steer();
-                }
-                (KeyCode::Enter, _) => {
-                    if let Some(SubmitAction::Queue(text)) = app.composer.submit_queue()
-                        && text.starts_with('/')
-                    {
-                        let cmd = text.split_whitespace().next().unwrap_or("");
-                        if matches!(
-                            cmd,
-                            "/workers" | "/worker-status" | "/verify-self-test" | "/relay-probe"
-                        ) {
-                            if let Some(b) = bridge.as_ref() {
-                                if let Err(e) = b.dispatch_worker_slash(&mut app, &text) {
-                                    app.push_chat_line(&format!("[srxd] {e}"));
-                                }
-                            } else {
-                                app.push_chat_line(
-                                    "[srxd] standalone mode (no --state-dir configured)",
-                                );
-                            }
-                        } else if matches!(cmd, "/plan-create" | "/plan-status" | "/plan-dep") {
-                            if let Some(b) = bridge.as_ref() {
-                                if let Err(e) = b.dispatch_plan_slash(&mut app, &text) {
-                                    app.push_chat_line(&format!("[srxd] {e}"));
-                                }
-                            } else {
-                                app.push_chat_line(
-                                    "[srxd] standalone mode (no --state-dir configured)",
-                                );
-                            }
-                        } else {
-                            let _ = app.handle_slash_command(&text, default_ctx.clone());
-                        }
-                    }
-                }
-                (KeyCode::Esc, _) => {
-                    if app.approval_modal.is_none() && app.report_modal.is_some() {
-                        app.close_report_composer();
-                    } else if app.approval_modal.is_none() {
-                        let _ = app.composer.tap_escape();
-                    }
-                }
-                (KeyCode::Backspace, _) => {
-                    app.composer.buffer.pop();
-                }
-                (KeyCode::Char(c), _) => {
-                    app.composer.buffer.push(c);
-                }
-                _ => {}
-            }
+            break;
         }
     }
     Ok(())
