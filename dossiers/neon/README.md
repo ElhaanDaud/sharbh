@@ -12,46 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Neon disaggregates PostgreSQL compute from a custom copy-on-write storage engine written in Rust. This separation delivers serverless autoscaling, scale-to-zero, instant point-in-time recovery, and copy-on-write database branching with full upstream PostgreSQL C extension compatibility.
-
-* **Stateless PostgreSQL compute nodes:** Runs standard PostgreSQL compute processes handling SQL parsing, query planning, and buffer caching while streaming mutations outward as WAL rather than storing durable pages on local disk.
-* **Quorum `Safekeepers` (WAL durability):** A WAL proposer inside compute broadcasts records to multiple `Safekeepers` across availability zones; commits succeed once a quorum (such as 2 of 3) persists the WAL durably.
-* **Rust `Pageserver` engine:** Consumes WAL asynchronously from `Safekeepers` and materializes immutable copy-on-write 8 KiB database pages on demand via `GetPage@LSN`.
-* **256 MiB stripe sharding:** Shards large databases across multiple `Pageservers` in 256 MiB page stripes to scale beyond single-node disk limits.
-* **Object-storage durability tier:** Offloads immutable historical layer files asynchronously to S3 or Azure Blob Storage, keeping cloud object latency off the transaction commit path.
-* **Copy-on-write branching:** Creates isolated schema-and-data branches by pointing at a parent LSN without copying physical disk bytes, supporting full C `.so` extensions (`pgvector`, `PostGIS`, `pgcrypto`).
-* **Point-in-time recovery:** Serves `GetPage@LSN` queries at historical LSNs directly from immutable layer history.
-* **Scale-to-zero idle compute:** Suspends idle compute containers while keeping durable WAL and page layers warm on `Pageservers` and object storage.
-* **`mcp-server-neon` agent bridge:** Translates `MCP` calls into Neon Management API requests to spawn, inspect, migrate, and delete temporary branches.
-* **Docker proxy (`neon_local`):** Exposes `localhost:5432` locally, provisioning one ephemeral cloud branch per container from `PARENT_BRANCH_ID` and deleting it on shutdown.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | `neonctl` manages cloud projects/branches; `neon_local` and Rust storage binaries support local/dev stacks. |
-| TUI | None | No full-screen TUI client; pairs with `psql` or SQL clients. |
-| Desktop GUI | None | No native desktop GUI. |
-| IDE | Partial | Integrates with coding agents via `mcp-server-neon` (`MIT`). |
-| Web | Full | Neon Cloud Console (proprietary SaaS) manages branches, monitoring, SQL editor, and roles. |
-| Mobile | None | No mobile client. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | `neonctl` controls cloud projects/branches; `neon_local` and Rust storage bins serve dev stacks. |
+| **TUI** | None | No full-screen TUI; pairs with `psql` or SQL clients. |
+| **Desktop GUI** | None | No native desktop GUI. |
+| **IDE** | Partial | Connects to coding agents through `mcp-server-neon` (`MIT`). |
+| **Web** | Full | `Neon Cloud` Console (proprietary SaaS) manages branches, monitoring, SQL, and roles. |
+| **Mobile** | None | No mobile client. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Required cloud credentials:** `NEON_API_KEY`, `NEON_PROJECT_ID`, and `PARENT_BRANCH_ID` authenticate `neonctl`, `mcp-server-neon`, and `neon_local` against Neon's cloud control plane.
-* **Wire protocol:** Standard PostgreSQL wire protocol (`postgres://`) with pooled and direct connection strings (`-pooler` hostname suffix).
-* **Self-host reality:** While `pageserver` and `safekeepers` are `Apache-2.0` Rust crates, operating the full multi-service control plane without Neon Cloud is heavy and non-turnkey for solo laptops.
-* **Corporate ownership note:** Acquired by Databricks in May 2025; managed serverless Postgres and Lakebase operate as proprietary cloud offerings.
+* **Required cloud credentials:** `NEON_API_KEY`, `NEON_PROJECT_ID`, and `PARENT_BRANCH_ID` authenticate `neonctl`, `mcp-server-neon`, and `neon_local`.
+* **Wire protocol:** Standard `postgres://` URLs with direct and pooled (`-pooler` suffix) endpoints.
+* **Self-host reality:** `pageserver` and `safekeepers` are `Apache-2.0` Rust crates, yet full self-hosting is heavy for solo laptops.
+* **Ownership note:** Acquired by `Databricks` in May `2025`; managed serverless Postgres and `Lakebase` run as proprietary SaaS.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`Neon` (`release-proxy-8853`, `Apache-2.0` storage core, `MIT` `mcp-server-neon`) splits stateless `PostgreSQL` compute from a `Rust` copy-on-write storage engine for instant branching, scale-to-zero, and full `C` extension compatibility.
+
+* **Stateless `PostgreSQL` compute:** Runs standard `PG` compute processes streaming `WAL` outward instead of storing durable pages locally.
+* **Quorum `Safekeepers`:** Broadcasts `WAL` records across AZs; commits complete once a quorum (`2` of `3`) persists them durably.
+* **`Rust` `Pageserver` engine:** Consumes `WAL` asynchronously and serves `8 KiB` CoW pages on demand via `GetPage@LSN`.
+* **`256 MiB` stripe sharding:** Shards large databases across `Pageservers` in `256 MiB` stripes beyond single-disk limits.
+* **Object-storage durability:** Offloads immutable layer files to `S3` or `Azure Blob` off the commit latency path.
+* **Copy-on-write branching:** Creates isolated schema+data branches by referencing a parent `LSN` with full `pgvector`/`PostGIS`/`pgcrypto` `.so` support.
+* **Point-in-time recovery:** Serves `GetPage@LSN` queries at past `LSN`s straight from immutable layer history.
+* **Scale-to-zero compute:** Suspends idle compute pods while keeping `WAL` and layers warm in storage.
+* **`mcp-server-neon` bridge:** Maps `MCP` calls to Management `API` requests to create, inspect, migrate, and delete branches (`MIT`).
+* **Docker `neon_local` proxy:** Exposes `localhost:5432` backed by an ephemeral cloud branch destroyed on shutdown.
 
 ```mermaid
 flowchart LR
@@ -62,44 +58,141 @@ flowchart LR
   Page --> S3["Cloud Object Storage (S3 / Azure Blob)"]
 ```
 
-* Keeping object storage off the commit path and sharding immutable page layers in Rust makes sub-second database branching practical while requiring cloud control-plane orchestration for turnkey use.
+---
+
+## Release Notes and Feature Evolution
+
+* **`Databricks` acquisition (May `2025`):** Kept `neondatabase/neon` `Apache-2.0` while evolving managed serverless Postgres and `Lakebase` SaaS.
+* **`release-proxy-8853` (`23,534` stars, pushed `2026-08-31`):** Active `Apache-2.0` core alongside `MIT` `mcp-server-neon` and `neon_local`.
+* **Sharbh intake status (verified `2026-12-20`):** Optional `DbBranchProvider` **`Interop`** backend marked `Degraded` offline.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `NEON_API_KEY` | Secret | Authenticates Management `API` | Sealed in host egress proxy |
+| `NEON_PROJECT_ID` | Config | Scopes target project | Pinned in `DbBranchProvider` |
+| `PARENT_BRANCH_ID` | Env var | Base `LSN` for ephemeral branch | Protected against writes |
+| `-pooler` hostname | DSN | Selects pooled `PG` endpoint | Standard `postgres://` |
+| Offline mode flag | Sharbh | Marks Neon `Degraded` offline | Falls back to `SQLite`/`Dolt` |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select `DbBranchProvider`:** Teams with Neon accounts opt in behind Sharbh's frozen `DbBranchProvider` trait.
+2. **Seal `NEON_API_KEY`:** Host egress proxy injects credentials so worker shells never read raw `API` keys.
+3. **Branch per worktree:** Spawn an ephemeral child branch from `PARENT_BRANCH_ID` with `Cedar` blocking writes to prod parents.
+4. **Test migrations + `.so` exts:** Run `pgvector`/`PostGIS` integration tests against real `PostgreSQL` wire protocol.
+5. **Degrade gracefully offline:** Solo offline mode switches cleanly to `SQLite` snapshots or `Dolt`/`DoltgreSQL`.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `23,534` GitHub stars, release `release-proxy-8853`, pushed `2026-08-31`, license `Apache-2.0`.
-* **Branching latency:** Existing Sharbh notes cite sub-500 ms copy-on-write branching on Neon Cloud; exact latency depends on control-plane RTT and cold-start compute wakeup.
-* **Benchmark note:** No local self-hosted `pageserver` + `safekeeper` RSS or throughput benchmark is recorded inside Sharbh.
+* **Branching latency:** Existing Sharbh notes cite `<500 ms` CoW branching on `Neon Cloud`; exact timing hinges on control-plane RTT and compute wake.
+* **Benchmark note:** Sharbh records no local self-hosted `pageserver` + `safekeeper` RSS or throughput benchmark (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Mandatory cloud control plane:** Turnkey branching (`mcp-server-neon`, `neon_local`) depends on `NEON_API_KEY` and cloud reachability, breaking offline air-gapped laptops.
-* **Databricks/SaaS boundary:** Managed serverless Postgres and Lakebase are proprietary cloud SaaS services, creating long-term vendor-policy watch items.
-* **Heavy self-hosted cluster:** Operating `pageserver`, `safekeepers`, `storage_broker`, and object storage locally exceeds solo developer machine simplicity.
-* **Docker + Node wrappers:** `neon_local` and `mcp-server-neon` add Docker and Node.js runtime dependencies outside Rust.
-* **Credential blast radius:** Exposing `NEON_API_KEY` directly to child agent workers risks accidental deletion or mutation of parent/production branches.
+* **Mandatory cloud control plane:** Turnkey branching (`mcp-server-neon`, `neon_local`) needs `NEON_API_KEY` and internet, breaking offline laptops.
+* **`Databricks`/SaaS boundary:** Managed serverless Postgres and `Lakebase` are proprietary SaaS with long-term policy watch items.
+* **Heavy self-hosted cluster:** Operating `pageserver`, `safekeepers`, `storage_broker`, and object storage exceeds laptop simplicity.
+* **`Docker` + `Node` wrappers:** `neon_local` and `mcp-server-neon` add `Docker` and `Node.js` outside pure Rust.
+* **Credential blast radius:** Exposing `NEON_API_KEY` to workers risks deleting or mutating parent/production branches.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `release-proxy-8853` as of `2026-12-20`; `NEON_API_KEY` blast radius stays top risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Full `PostgreSQL` + `C` `.so` compatibility; fast CoW branching (`23,534` stars, `Apache-2.0` core); `MIT` `mcp-server-neon`. |
+| **Weaknesses** | Cloud control-plane dependency (`NEON_API_KEY`); heavy self-host cluster; `Docker`/`Node` wrappers; proprietary SaaS layer. |
+| **Opportunities** | Plug behind `DbBranchProvider` for DB-per-worktree `PG` testing with offline `Dolt`/`SQLite` fallback (`FF-DB-004`). |
+| **Threats** | `NEON_API_KEY` leaking to workers and deleting prod branches, or offline work hanging on cloud calls. |
+
+### Strategic Takeaways
+
+* **SO:** Expose `Neon` behind Sharbh's frozen `DbBranchProvider` trait, marked `Degraded` when offline (`FF-DB-004`).
+* **WO:** Default offline/air-gapped branching to local `SQLite` snapshots or `Dolt`/`DoltgreSQL` (`Apache-2.0`) (`ADR-0001`, `ADR-0002`).
+* **ST:** Seal `NEON_API_KEY` inside the host egress proxy and block parent/prod writes with `Cedar` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never embed `pageserver`/`safekeepers` inside `srxd` or require cloud `API` keys for solo work (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Neon` (`Apache-2.0` + SaaS `Interop`) | `Dolt` / `DoltgreSQL` (`Apache-2.0`) | `SQLite` Snapshot (`MIT`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` core + SaaS billing | `Apache-2.0` (`$0` self-host) | Public domain / `MIT` (`$0`) | Local-first |
+| **Idle Footprint** | Cloud scale-to-zero / heavy cluster | Local Go DB server | Zero daemon (file copy) | `<50 MB` idle `srxd` |
+| **Offline / Air-Gap** | `Degraded` offline (`NEON_API_KEY`) | Full offline local | Full `AirgapLocal` | Never hangs |
+| **PG `.so` Parity** | Full `pgvector`/`PostGIS`/`pgcrypto` | Partial PG wire parity | N/A (`SQLite` dialect) | Pluggable trait |
+| **Sharbh Status** | Optional `DbBranchProvider` | Companion offline target | Built-in local default | Sealed proxy key |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Postgres App Dev** | Branch real `PG` + `pgvector` per PR. | Local Docker clones eat disk. | Zero; reuse `Neon Cloud`. | `DbBranchProvider` plug-in. |
+| **Security Engineer** | Stop rogue prod branch deletes. | Raw `NEON_API_KEY` in workers. | Low; seal key in proxy. | `Cedar` parent-write block. |
+| **Offline Developer** | Test migrations with no internet. | Cloud control plane hangs. | Zero; `Degraded` fallback. | Local `SQLite`/`Dolt`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Worker overrides `PARENT_BRANCH_ID`. | Pinned project/parent config. | Lock parent ID in host trust root. |
+| **Tampering** | Agent migrates prod parent branch. | Ephemeral child branches. | Deny parent writes via `Cedar`. |
+| **Repudiation** | Disputed branch delete/merge. | Cloud audit logs. | Record branch ID + `LSN` in receipt. |
+| **Information Disclosure** | `NEON_API_KEY` leaks in child env. | Host egress proxy. | Zero raw keys inside sandboxes. |
+| **Denial of Service** | Orphan branches drain cloud quota. | `neon_local` shutdown cleanup. | Add TTL reap inside `DbBranchProvider`. |
+| **Elevation of Privilege** | Over-scoped org `API` key used. | Project-scoped tokens. | Issue least-privilege branch tokens. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Prod/parent branch mutated** | Critical | Low | Data loss / outage | `Cedar` parent guard | Restore via `GetPage@LSN` PITR. |
+| **`NEON_API_KEY` leaked in env** | Critical | Medium | Full project takeover | Secret scan / proxy rule | Rotate key; seal off-guest. |
+| **Offline laptop hangs on cloud** | Medium | High | Stalled local loop | `Degraded` probe flag | Auto-switch to `SQLite`/`Dolt`. |
+| **Orphaned cloud branch billing** | Medium | High | Extra SaaS charges | Branch TTL monitor | Delete branches on worktree close. |
+| **Cold compute wake delay** | Low | Medium | Slow first test query | Query timer log | Warm branch during build phase. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* True upstream PostgreSQL compute compatibility (including native C `.so` extensions like `pgvector` and `PostGIS`) paired with fast copy-on-write branching.
-* Fits DB-per-worktree migration testing cleanly for teams already running Neon Cloud.
-* Clean Rust `Pageserver` architecture demonstrates decoupled WAL durability and immutable layer storage.
+
+* True upstream `PostgreSQL` compute compatibility (`pgvector`, `PostGIS`, `C` `.so` extensions) paired with fast CoW branching.
+* Fits DB-per-worktree migration tests cleanly for teams already on `Neon Cloud`.
+* Clean `Rust` `Pageserver` architecture showing decoupled `WAL` durability and immutable layer storage.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional `Interop` `DbBranchProvider` backend:** Teams with Neon accounts select Neon behind Sharbh's frozen `DbBranchProvider` trait, marked **`Degraded` when offline** so solo local mode never hangs waiting on cloud APIs.
-* **Offline-first local alternatives:** Uses local SQLite snapshots or optional `Dolt`/`DoltgreSQL` (`Apache-2.0`) when `Airgap-Local` or offline branching is required without `NEON_API_KEY`.
-* **Proxy secret isolation:** Keeps `NEON_API_KEY` strictly inside the host credential-injecting egress proxy and gates `mcp-server-neon` calls through `Cedar` policies blocking writes to production parent branches.
+
+* **Optional `Interop` `DbBranchProvider` backend:** Teams on Neon select it behind Sharbh's frozen `DbBranchProvider` trait, marked `Degraded` offline so solo local mode never hangs (`ADR-0001`, `ADR-0006`, `FF-DB-004`).
+* **Offline-first local alternatives:** Uses local `SQLite` snapshots or optional `Dolt`/`DoltgreSQL` (`Apache-2.0`) when `AirgapLocal` or offline branching needs zero `NEON_API_KEY` (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Proxy secret isolation:** Keeps `NEON_API_KEY` inside the `srx-sandbox` host egress proxy and gates `mcp-server-neon` via `Cedar` blocking writes to prod parent branches (`ADR-0004`, `ADR-0005`, `ADR-0007`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * No cloud control-plane requirement (`NEON_API_KEY`) for local worktree isolation or offline coding.
 * No embedded `pageserver`/`safekeeper` cluster inside `srxd`.
-* No raw `NEON_API_KEY` injected into child worker environments.
+* No raw `NEON_API_KEY` injected into child worker envs.
 
 ---
 

@@ -16,31 +16,38 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Full | `drizzle-kit` handles migration generation (`generate`), execution (`migrate`), pushes (`push`), and introspection (`pull`). |
-| **TUI** | None | CLI prompts only; visual inspection moves to browser-based Drizzle Studio. |
-| **Desktop GUI** | None | No native desktop database client ships. |
-| **IDE** | Indirect | Pure TypeScript schema definitions use native TS LSP autocompletion and diagnostics. |
-| **Web** | Partial | Closed-source Drizzle Studio serves a local browser table/query viewer. |
+| **CLI** | Full | `drizzle-kit` runs migration `generate`, `migrate`, `push`, and `pull` commands. |
+| **TUI** | None | CLI prompts only; visual views use browser `Drizzle Studio`. |
+| **Desktop GUI** | None | No native desktop DB client ships. |
+| **IDE** | Indirect | Pure `TypeScript` schemas get native `TS` `LSP` completion and diagnostics. |
+| **Web** | Partial | Closed-source `Drizzle Studio` serves a local browser table/query viewer. |
 | **Mobile** | None | Backend/data-layer library only. |
 | **Tablet** | None | Not applicable. |
 | **TV** | None | Not applicable. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Drizzle v1.0 progression (`2025-2026`):** Release candidates roll out Relational Queries v2 (`defineRelations()`), updated driver codecs, and stronger serverless cold-start ergonomics after the core team joined PlanetScale.
-* **Zero-binary SQL-first design:** Compiles TS builders directly to SQL strings without bundling native Rust/C query engines, easing Cloudflare Workers, Deno, Bun, and Vercel Edge deploys.
-* **Proprietary Studio/Gateway split:** Local dev use of Drizzle Studio stays free, while remote, embedded, or B2B hosted Studio/Gateway deployments require commercial licensing.
-* **`drizzle-kit` openness caveat:** Historical GitHub issues questioned complete in-repo source openness for `drizzle-kit` despite `MIT` npm metadata; confirm exact package contents before CI pinning.
+* **Drizzle `v1.0` path (`2025-2026`):** Release candidates add Relational Queries `v2` (`defineRelations()`) and edge driver codecs after joining `PlanetScale`.
+* **Zero-binary `SQL`-first build:** Compiles `TS` builders straight to `SQL` strings with no native Rust/C query engine for `Workers`, `Deno`, `Bun`, or `Vercel Edge`.
+* **Proprietary `Studio`/`Gateway` split:** Local dev `Studio` stays free; remote, embedded, or B2B hosted `Studio`/`Gateway` needs commercial terms.
+* **`drizzle-kit` openness note:** Historical issues questioned full in-repo source openness despite `MIT` `npm` tags; verify digests per release.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **TypeScript-as-schema:** Defines PostgreSQL (`pgTable`), MySQL (`mysqlTable`), and SQLite (`sqliteTable`) tables directly in typed TS modules so IDE LSP checks catch column mismatches at compile time without a separate DSL step.
-* **Transparent SQL-first query builder:** Mirrors native SQL joins, CTEs, and transactions closely (`select()`, `insert()`, `update()`) to avoid ORM magic and hidden N+1 query explosions.
-* **Declarative diff migrations (`drizzle-kit`):** Snapshots schema states and emits inspectable SQL migration files compatible with standard Git review (`drizzle-kit generate`, `drizzle-kit migrate`).
-* **Relational Queries v2 (`defineRelations`):** Unifies nested relation fetches with type-safe joins without generating bloated intermediate runtime wrappers.
-* **Multi-driver edge support:** Targets `libsql`, `neon-http`, `planetscale-serverless`, `better-sqlite3`, and `postgres.js` natively with minimal bundle overhead.
+`Drizzle` (`0.45.4`, `Apache-2.0` ORM) is a zero-binary `SQL`-first `TypeScript` ORM paired with `drizzle-kit` CLI migrations and proprietary `Drizzle Studio`/`Gateway`.
+
+* **`TypeScript`-as-schema:** Defines `pgTable`, `mysqlTable`, and `sqliteTable` tables in typed `TS` modules checked directly by the `TS` `LSP`.
+* **Transparent `SQL`-first builder:** Mirrors native `select()`, `insert()`, `update()`, joins, and `CTE`s to avoid hidden `N+1` ORM queries.
+* **Declarative diff migrations:** `drizzle-kit generate` and `drizzle-kit migrate` emit inspectable `SQL` files for `Git` review.
+* **Relational Queries `v2`:** `defineRelations()` unifies nested relation fetches with type-safe joins and lean runtime code.
+* **Multi-driver edge support:** Targets `libsql`, `neon-http`, `planetscale-serverless`, `better-sqlite3`, and `postgres.js` cleanly.
+* **Zero native engine binary:** Cuts bundle size and edge cold-start lag versus legacy `Prisma v6`.
+* **Destructive `drizzle-kit push`:** Applies schema diffs straight to live DBs—dangerous without `Cedar` gating or CoW DB branches.
+* **Raw `SQL` escape hatch (`sql.raw()`):** Bypasses parameterized queries unless flagged by static `ast-grep-core` rules.
+* **Closed `Studio`/`Gateway`:** Proprietary local/hosted UI components stay excluded from `MIT` Sharbh packages.
+* **`drizzle-kit` audit caveat:** Pin verified `npm` digests and check source availability before CI use.
 
 ```mermaid
 flowchart LR
@@ -54,28 +61,116 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+* **`v1.0` RCs & `PlanetScale` transition:** Introduced `defineRelations()` (`Relational Queries v2`) and updated serverless drivers.
+* **`0.45.4` (`36,610` stars, pushed `2026-12-18`):** Active `Apache-2.0` release across `PostgreSQL`, `MySQL`, `SQLite`, and edge drivers.
+* **Sharbh intake status (verified `2026-12-20`):** Optional out-of-process `CLI` **`Interop`** only; `Studio`/`Gateway` excluded.
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Cmd | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `drizzle-kit generate` | CLI cmd | Emits `Git`-tracked `SQL` files | Preferred over direct `push` |
+| `drizzle-kit push` | CLI cmd | Direct live schema mutation | Blocked without `Cedar` approve |
+| `sql.raw()` | ORM API | Raw unparameterized `SQL` string | Flagged in `VerifyLane 0` |
+| `Drizzle Studio` / `Gateway` | UI/server | Proprietary commercial terms | Excluded from `MIT` core |
+| `npm` digest pin | SBOM | Verifies `drizzle-kit` package | Checked per release |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Generate `SQL` migrations:** Existing `TS` repos run pinned `drizzle-kit generate` out-of-process behind `AgentPolicyGate`.
+2. **Test on CoW DB branch:** `DbBranchProvider` (`Dolt`/`DoltgreSQL`) isolates agent migrations off shared databases.
+3. **Scan `sql.raw()` locally:** `<200 ms` `VerifyLane 0` `ast-grep-core` rules flag unsafe raw `SQL` interpolation.
+4. **Gate `drizzle-kit push`:** `Cedar` blocks unreviewed destructive pushes against production or unbranched DBs.
+5. **Inspect read-only in Rust:** Sharbh uses native Rust `AST` guards and `READ ONLY` transactions instead of proprietary `Studio`.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
 * **Adoption and release pace:** `36,610` GitHub stars (`drizzle-team/drizzle-orm`, release `0.45.4`, pushed `2026-12-18`).
-* **Edge cold-start advantage:** Zero native engine binary reduces bundle weight and cold-start overhead relative to legacy Prisma v6 (`Unmeasured` independently inside Sharbh CI).
-* **Migration diff accuracy:** Exact drift rates on complex PostgreSQL enums/indexes remain `Unmeasured`.
+* **Edge cold-start advantage:** Zero native engine binary shrinks bundle size and cold start versus legacy `Prisma v6` (`Unmeasured` inside Sharbh CI).
+* **Migration diff accuracy:** Drift rates on complex `PostgreSQL` enums/indexes stay `Unmeasured`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Proprietary Studio/Gateway boundary:** Closed-source local/hosted UI components cannot be embedded or redistributed inside `MIT` Sharbh packages.
-* **`drizzle-kit` license-audit nuance:** Historical source-availability concerns mean automated SBOM pipelines should pin verified npm digests and confirm licenses per release.
-* **Destructive `push` risk:** Running `drizzle-kit push` directly against shared databases can drop columns or data without explicit `Cedar` policy gating and CoW DB branches.
-* **SQL injection via `sql.raw()`:** Escape-hatch raw string interpolation bypasses parameterized queries unless flagged by static `ast-grep-core` rules.
+* **Proprietary `Studio`/`Gateway`:** Closed components cannot be embedded or redistributed inside `MIT` Sharbh packages.
+* **`drizzle-kit` openness nuance:** Historical source-availability concerns require verified `npm` digest pinning per release.
+* **Destructive `push` risk:** Running `drizzle-kit push` against shared DBs drops columns/data without `Cedar` gates and CoW branches.
+* **`SQL` injection via `sql.raw()`:** Raw interpolation bypasses parameters unless caught by `ast-grep-core`.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `0.45.4` as of `2026-12-20`; `sql.raw()` and destructive `push` dominate risk.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Node.js/TS runtime scope:** External CLI tooling sits outside Sharbh's zero-dependency Rust core.
-* **No built-in CoW database branching:** Relies on external `Dolt`, `DoltgreSQL`, `Neon`, or `Supabase` branches for safe agent migration sandboxing.
-* **JS/TS-only ecosystem:** Inapplicable to Rust (`sqlx`), Go, or Python backends.
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Huge `Apache-2.0` adoption (`36,610` stars, `0.45.4`); zero-binary `SQL`-first edge speed; clean `TS` `LSP` schemas; no cloud OAuth. |
+| **Weaknesses** | Proprietary `Studio`/`Gateway`; `drizzle-kit` openness history; no built-in DB branching; `TS`/`JS`-only scope. |
+| **Opportunities** | Wrap pinned `drizzle-kit` safely with `DbBranchProvider` (`Dolt`) and `<200 ms` `ast-grep-core` `sql.raw()` lints (`FF-DB-001`). |
+| **Threats** | Agents running destructive `push` on shared DBs or introducing `sql.raw()` injection bugs. |
+
+### Strategic Takeaways
+
+* **SO:** Run pinned `drizzle-kit` out-of-process behind `AgentPolicyGate` for existing `TS` repos (`FF-DB-001`).
+* **WO:** Pair migrations with `DbBranchProvider` (`Dolt`/`DoltgreSQL`) and Rust `READ ONLY` SQL inspection (`ADR-0001`, `ADR-0002`, `ADR-0007`).
+* **ST:** Flag `sql.raw()` automatically in `<200 ms` `VerifyLane 0` `ast-grep-core` scans and gate `push` via `Cedar` (`ADR-0004`, `ADR-0005`).
+* **WT:** Never embed closed-source `Drizzle Studio`/`Gateway` inside Sharbh's `MIT` installer (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Drizzle` (`Apache-2.0` `Interop`) | `Prisma v7` (`Apache-2.0`) | `sqlx` (`MIT`/`Apache-2.0`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `Apache-2.0` (`Studio` paid) | `Apache-2.0` (`mcp.prisma.io` paid) | Permissive OSS (`$0`) | Clean OSS core |
+| **Idle Footprint** | Zero-binary `TS` library | `Node.js` CLI / `TS` compiler | Zero daemon (compile-time) | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Full local DB support | Full local DB support | Full `AirgapLocal` | Local-first |
+| **SQL Safety** | `sql.raw()` escape hatch | Typed client / `$queryRawUnsafe` | Compile-time checked `SQL` | Static lint gate |
+| **Sharbh Status** | Optional CLI `Interop` | Companion CLI `Interop` | Companion Rust path | `ast-grep` guarded |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Edge TS Developer** | Ship tiny `SQL`-first bundles. | Heavy ORM binaries hurt cold start. | Zero; keep `drizzle-orm`. | Pinned CLI `Interop`. |
+| **Security Engineer** | Catch `sql.raw()` and bad `push`. | Raw string escapes slip review. | Low; `<200 ms` AST rule. | `VerifyLane 0` + `Cedar`. |
+| **Rust Backend Eng** | Stay pure-Rust with no `Node.js`. | `Drizzle` is `JS`/`TS`-only. | Zero; use `sqlx`. | Native Rust default. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Tampered `drizzle-kit` `npm` build. | Digest pinning in lockfile. | Audit package source per release. |
+| **Tampering** | Agent runs `drizzle-kit push` live. | CoW branch workflow. | Gate `push` via `Cedar` approval. |
+| **Repudiation** | Disputed generated `SQL` change. | `Git`-tracked `.sql` files. | Log migration hash in receipt. |
+| **Information Disclosure** | DB URL exposed to worker env. | Host secret isolation. | Seal DSN in host egress proxy. |
+| **Denial of Service** | Unindexed query hits edge DB. | Transparent `SQL` builder. | Inspect plans on `DbBranchProvider`. |
+| **Elevation of Privilege** | `sql.raw()` enables `SQL` inject. | Static `ast-grep-core` rule. | Require parameterized bindings. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unreviewed `drizzle-kit push`** | Critical | Medium | Dropped columns/data | `Cedar` CLI arg gate | Restore from CoW DB branch. |
+| **`sql.raw()` injection ships** | Critical | Medium | DB read/write compromise | `VerifyLane 0` `ast-grep` | Replace with parameterized query. |
+| **`Studio`/`Gateway` bundled** | High | Low | Proprietary license breach | Packaging audit CI | Exclude closed UI from releases. |
+| **`drizzle-kit` source discrepancy** | Medium | Medium | Audit/supply-chain gap | Digest/SBOM check | Pin verified `npm` tarballs. |
+| **Complex PG enum diff error** | Low | Medium | Failed migration apply | Branch dry-run test | Edit generated `.sql` explicitly. |
 
 ---
 
@@ -83,20 +178,20 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Lightweight zero-binary SQL-first TypeScript ergonomics (`Apache-2.0`) ideal for serverless and edge stacks.
-* Clean inspectable SQL migrations without proprietary cloud OAuth requirements.
+* Lightweight zero-binary `SQL`-first `TypeScript` ergonomics (`Apache-2.0`) suited to serverless and edge stacks.
+* Clean inspectable `SQL` migrations without proprietary cloud `OAuth` requirements.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Optional out-of-process CLI `Interop` only:** For TypeScript repos using Drizzle, Sharbh invokes pinned `drizzle-kit` commands behind explicit CLI boundaries and `AgentPolicyGate` (`ADR-0001`, `ADR-0004`, `FF-DB-001`).
-* **Native Rust SQL inspection + `sqlx`:** Replaces proprietary Drizzle Studio with read-only Rust AST SQL guards and `READ ONLY` transactions, pairing with `DbBranchProvider` (`Dolt`/`DoltgreSQL`) for safe agent rollback (`ADR-0002`, `ADR-0003`, `ADR-0007`).
-* **Static `sql.raw()` guardrails:** Catches unsafe raw SQL interpolation automatically during `<200 ms` `VerifyLane 0` `ast-grep-core` scans (`ADR-0005`, `ADR-0006`, `ADR-0008`).
+* **Optional out-of-process CLI `Interop` only:** For `TS` repos on `Drizzle`, runs pinned `drizzle-kit` behind explicit CLI boundaries and `srx-sandbox` `AgentPolicyGate` (`ADR-0001`, `ADR-0004`, `FF-DB-001`).
+* **Native Rust `SQL` inspection and `sqlx`:** Replaces proprietary `Drizzle Studio` with read-only Rust `AST` guards and `READ ONLY` transactions paired with `DbBranchProvider` (`Dolt`/`DoltgreSQL`) (`ADR-0002`, `ADR-0003`, `ADR-0007`).
+* **Static `sql.raw()` guardrails:** Catches unsafe raw `SQL` interpolation in `<200 ms` `VerifyLane 0` `ast-grep-core` scans (`ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never embed closed-source Drizzle Studio/Gateway binaries inside Sharbh's `MIT` installer.
+* Never embed closed-source `Drizzle Studio`/`Gateway` binaries inside Sharbh's `MIT` installer.
 * Never run unreviewed `drizzle-kit push` against production or unbranched databases.
-* Never assume `sql.raw()` usage is safe without parameterized AST checks.
+* Never treat `sql.raw()` as safe without parameterized `AST` checks.
 
 ---
 

@@ -12,46 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-Fire (`justrach/firelang`, `v0.0.3.9`) is an `MIT`-licensed experimental programming language built explicitly for AI coding agents and iterative contract-preserving optimization loops.
-
-* **Checkable Design-by-Contract clauses:** Embeds `requires` preconditions and `ensures` postconditions directly beside function signatures so automated verifiers check agent edits statically or dynamically.
-* **Automated prover hooks:** Targets formal verification workflows (`Z3`, `Lean`) verifying behavioral equivalence before promoting candidate optimizations.
-* **Dual native + `WASM` compilation:** Emits standalone native binaries (Linux, macOS, Windows on `x64`/`arm64`) using `Zig` for linking, plus `WebAssembly` modules with TypeScript declarations and JS wrappers.
-* **Zero heavy runtime:** Compiled binaries run standalone with no Python or JavaScript VM requirement.
-* **Built-in package manager (`fire pkg` / `fire add`):** Fetches small reusable packages (such as `ringkit`, `bytekit`, `debounce`) verified locally via `SHA-256` digests.
-* **Agent-friendly compiler diagnostics:** Aims for unambiguous compiler feedback enabling automated generate-check-refine cycles without human parsing.
-* **Composable optimization kernels:** Structures small units so successive agent runs swap faster or lower-memory implementations while holding contract signatures fixed.
-* **Interactive browser playground:** Executes and tests compiled `WASM` modules directly inside the browser (`firelang.si`).
-* **Active early prototyping:** Rapid `v0.0.x` commits (`pushed 2026-12-20`, `113` stars) reflect active experimental exploration.
-* **Permissive `MIT` license:** Cleanly compatible with optional `WASI` guest execution and architectural study.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | `fire` compiler/package CLI (`build`, `check`, `pkg`, `add`) targeting native and `WASM`. |
-| TUI | None | Compiler stdout diagnostics only. |
-| Desktop GUI | None | No standalone desktop ADE. |
-| IDE | Partial | Early editor syntax/tooling; far smaller than `rust-analyzer`. |
-| Web | Full | Interactive browser playground (`firelang.si`) executing compiled `WASM` modules. |
-| Mobile | None | No native mobile IDE. |
-| Tablet | None | No tablet client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | `fire` compiler and package CLI (`build`, `check`, `pkg`, `add`) for native and `WASM`. |
+| **TUI** | None | Compiler stdout diagnostics only. |
+| **Desktop GUI** | None | No standalone desktop ADE. |
+| **IDE** | Partial | Early editor syntax tooling; far smaller than `rust-analyzer`. |
+| **Web** | Full | Browser playground (`firelang.si`) running compiled `WASM` modules. |
+| **Mobile** | None | No native mobile IDE. |
+| **Tablet** | None | No tablet client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Cross-platform linker:** Native builds rely on `Zig` as the underlying linker/toolchain targeting Linux, macOS, and Windows across `x64` and `arm64`.
-* **Digest-verified packages:** `fire add` checks downloaded packages against local `SHA-256` hashes before linking.
-* **External solver tools:** Heavy formal verification hooks invoke external `Z3` or `Lean 4` binaries (kept out-of-process per Sharbh Section 17.2).
-* **Pre-1.0 churn:** Version `v0.0.3.9` signals fast-moving grammar and stdlib changes unfit for core ADE infrastructure.
+* **Cross-platform linker:** Native builds call `Zig` for `Linux`, `macOS`, and `Windows` (`x64`/`arm64`).
+* **Digest-verified packages:** `fire add` checks fetched packages against local `SHA-256` hashes before linking.
+* **External solver hooks:** Formal checks call external `Z3` or `Lean 4` binaries (kept out-of-process).
+* **Pre-`1.0` churn:** `v0.0.3.9` signals fast-moving grammar and stdlib changes unfit for core ADE crates.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+`Fire` (`v0.0.3.9`, `MIT`, `113` stars) is an experimental agent-native language pairing `requires`/`ensures` contracts with `Zig`-linked native binaries, `WASM` modules, and `SHA-256`-checked packages.
+
+* **Design-by-Contract clauses:** Embeds `requires` preconditions and `ensures` postconditions beside function signatures for automated checking.
+* **Automated prover hooks:** Targets `Z3` and `Lean 4` workflows to prove behavioral equivalence before promoting optimizations.
+* **Native + `WASM` targets:** Emits standalone binaries via `Zig` (`x64`/`arm64`) plus `WASM` modules with `.d.ts` and `JS` wrappers.
+* **Zero heavy runtime:** Compiled artifacts run standalone with no `Python` or `JS` VM needed.
+* **Built-in package tool (`fire pkg`):** `fire add` fetches small units (`ringkit`, `bytekit`, `debounce`) checked by `SHA-256` digests.
+* **Agent-ready diagnostics:** Emits unambiguous compiler errors built for automated generate-check-refine loops.
+* **Contract-locked optimization:** Structures tiny units so agents swap faster code while holding contract signatures fixed.
+* **Interactive browser sandbox:** Runs compiled `WASM` modules live inside `firelang.si`.
+* **Early prototype velocity:** `v0.0.3.9` (`113` stars, pushed `2026-12-20`) reflects active experimental churn.
+* **Permissive `MIT` license:** Clean fit for optional `WASI` guest execution inside `srx-wasm`.
 
 ```mermaid
 flowchart LR
@@ -63,43 +59,140 @@ flowchart LR
   WASM --> Host["Sharbh srx-wasm (wasmtime + fuel Caps)"]
 ```
 
-* Pairing contract-checked compilation with `WASM` emission makes Fire straightforward to run as an isolated guest while keeping experimental compilers outside `srxd`.
+---
+
+## Release Notes and Feature Evolution
+
+* **Contract-preserving optimization loop:** Built `requires`/`ensures` syntax, `Z3`/`Lean 4` hooks, and `SHA-256` `fire pkg` adds.
+* **`v0.0.3.9` (`113` stars, pushed `2026-12-20`):** Active `MIT` pre-`1.0` release with `Zig` native and `WASM` backends.
+* **Sharbh intake status (verified `2026-12-20`):** Optional target and `WASI` guest **`Interop`** inside `srx-wasm` (`fuel` + memory caps).
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Cmd | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `fire build` / `check` | CLI cmd | Compiles native (`Zig`) or `WASM` | Discovered via `srx doctor` |
+| `fire add` (`SHA-256`) | Pkg cmd | Verifies package digest locally | Supply-chain hygiene |
+| `requires` / `ensures` | Syntax | Function contract clauses | Cached in `srx-verify` Tier 2 |
+| `srx-wasm` `fuel` cap | Runtime | Stops infinite loops / OOM | Mandatory for guest `WASM` |
+| Prover cache key | Sharbh | `(ast_hash, spec_hash, solver, flags)` | Skips repeat `Z3`/`Lean` runs |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Discover compiler optionally:** `srx doctor` detects external `fire` and `Zig` installs; nothing is bundled in `srxd`.
+2. **Cache prover checks:** `srx-verify` Tier 2 runs `Z3`/`Lean 4` keyed by `(ast_hash, spec_hash, solver_version, flags)`.
+3. **Run `WASM` safely:** Execute emitted `WASM` inside `srx-wasm` (`wasmtime 48.0.x` LTS) with strict `fuel` and memory caps.
+4. **Generalize to mainstream code:** Apply the same propose-verify-bench-promote loop to `Rust`, `C`, `Python`, and `TS` via `srx-oracle` and `hyperfine`.
+5. **Avoid forced rewrites:** Existing repos keep primary languages without porting into pre-`1.0` `Fire`.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `113` GitHub stars, release `v0.0.3.9`, pushed `2026-12-20`, license `MIT`.
-* **Adoption stage:** Very early experimental (`v0.0.3.9`, `113` stars) with small library and debugger coverage.
-* **Benchmark note:** Sharbh contains no measured execution-speed or verification-time benchmark comparing Fire against Rust + `Verus` or `Kani`.
+* **Adoption stage:** Very early experimental (`v0.0.3.9`, `113` stars) with limited library and debugger coverage.
+* **Benchmark note:** Sharbh holds no measured execution-speed or proof-time comparison of `Fire` vs. `Rust` + `Verus` or `Kani` (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **Early-stage ecosystem:** Tiny standard/third-party library catalog, limited debuggers, and unstable `0.0.x` grammar prevent use as a host ADE language.
-* **Heavy external prover latency:** Invoking `Z3` or `Lean 4` adds compile-time spikes and non-Cargo binary dependencies (Section 17.2).
-* **Narrow algorithmic sweet spot:** Optimized for small contract-checked kernels rather than large GUI, PTY, or OS-daemon codebases.
-* **No host-level isolation alone:** Agent-generated `WASM` outputs still require `wasmtime` `fuel` and linear-memory caps to prevent infinite loops or OOM DoS.
-* **`Zig` toolchain dependency:** Native linking pulls an external `Zig` toolchain outside Rust's Cargo ecosystem.
+* **Early-stage ecosystem:** Tiny library catalog, sparse debuggers, and unstable `0.0.x` grammar block core ADE use.
+* **Heavy prover latency:** `Z3`/`Lean 4` calls add compile spikes and non-Cargo binary deps.
+* **Narrow kernel sweet spot:** Fits small contract kernels better than large GUI, PTY, or daemon apps.
+* **Unmetered `WASM` DoS risk:** Emitted `WASM` still needs `wasmtime` `fuel` and linear-memory caps to block loops or OOM.
+* **`Zig` toolchain weight:** Native linking pulls an external `Zig` install outside `Cargo`.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `v0.0.3.9` as of `2026-12-20`; pre-`1.0` churn and unmetered guests dominate risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | Clean `MIT` contract-first design (`113` stars, `v0.0.3.9`); `SHA-256` `fire pkg`; dual `Zig` native + `WASM` targets; zero heavy VM. |
+| **Weaknesses** | Pre-`1.0` unstable grammar; tiny ecosystem; external `Zig`/`Z3`/`Lean 4` deps; narrow kernel scope. |
+| **Opportunities** | Run `WASM` outputs in `srx-wasm` and port the propose-verify-bench loop to `Rust`/`C`/`Python`/`TS` (`FF-FRM-002`). |
+| **Threats** | Rewriting stable services onto unstable `0.0.x` tooling and unmetered guest `WASM` causing hangs or OOM. |
+
+### Strategic Takeaways
+
+* **SO:** Discover `fire` via `srx doctor` and execute emitted `WASM` inside `srx-wasm` with `fuel` and memory caps (`FF-FRM-002`).
+* **WO:** Apply the propose-verify-bench-promote loop to `Rust`, `C`, `Python`, and `TS` via `srx-oracle`, `bolero`/`proptest`, and `hyperfine` (`ADR-0001`, `ADR-0002`).
+* **ST:** Cache `Z3`/`Lean 4` checks in `srx-verify` Tier 2 keyed by `(ast_hash, spec_hash, solver_version, flags)` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Never bundle experimental compilers or `Lean 4` toolchains inside `srxd` (`ADR-0003`, `ADR-0006`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Fire` (`MIT` `Interop`) | `Rust` + `Kani`/`Verus` | `Sharbh srx-wasm` (`MIT`) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` (`$0` OSS) | `MIT`/`Apache-2.0` (`$0`) | `MIT` core (`$0`) | Clean `MIT` core |
+| **Idle Footprint** | External `fire` + `Zig` CLI | External `cargo` tools | `wasmtime 48.0.x` LTS | `<50 MB` idle RSS |
+| **Offline / Air-Gap** | Full offline post-fetch | Full offline | Full `AirgapLocal` | Local-first |
+| **Ecosystem Maturity** | Pre-`1.0` (`113` stars) | Mature production stack | LTS sandbox host | Low churn risk |
+| **Sharbh Status** | Optional `WASI` guest `Interop` | Companion verifiers | Built-in `fuel` host | Zero rewrite tax |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Algorithm Optimizer** | Loop agents over proven kernels. | Unchecked edits break specs. | High to rewrite app; low in `Rust`. | Mainstream `srx-oracle` loop. |
+| **Language Researcher** | Test `WASM` contract compilers. | Needs safe `WASM` runner. | Zero; run in `srx-wasm`. | `fuel` + memory caps. |
+| **Rust Maintainer** | Avoid unstable `0.0.x` deps. | `fire` grammar shifts fast. | Zero; external only. | Zero compiler in `srxd`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Tampered package in `fire add`. | Local `SHA-256` hash check. | Pin lock hashes in repo. |
+| **Tampering** | Optimization breaks hidden spec. | `requires`/`ensures` checks. | Pair with blind `srx-oracle`. |
+| **Repudiation** | Disputed prover pass result. | Cached prover key tuple. | Record proof digest in receipt. |
+| **Information Disclosure** | Guest `WASM` reads host files. | `wasmtime` capability wall. | Grant zero unrequested dirs. |
+| **Denial of Service** | Infinite loop inside guest `WASM`. | `srx-wasm` `fuel` + mem cap. | Abort cleanly on fuel exhaustion. |
+| **Elevation of Privilege** | Native binary runs unconfined. | `WASM` target preferred. | Sandbox native runs in `srx-sandbox`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unmetered `WASM` hang/OOM** | High | Medium | Worker stall | `srx-wasm` `fuel` trap | Kill guest and report limit hit. |
+| **Pre-`1.0` grammar breaks build** | Medium | High | Failed compile | Version pin check | Keep out of core ADE paths. |
+| **Slow `Z3`/`Lean 4` verify spike** | Medium | High | Long agent wait | Tier 2 timeout | Cache by `(ast, spec, solver)`. |
+| **Missing `Zig` linker locally** | Low | High | Native build fails | `srx doctor` probe | Target `WASM` or skip native. |
+| **Spec gap passes bad speedup** | High | Medium | Wrong kernel promoted | Differential `proptest` | Pair with blind holdout tests. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Makes contract-preserving iterative optimization by chained AI agents a first-class language primitive.
-* `SHA-256`-verified package adds and dual native/`WASM` targets align cleanly with reproducible guest sandboxing.
-* Permissive `MIT` license enables transparent evaluation and guest experimentation.
+
+* Makes contract-preserving iterative optimization by chained AI agents a first-class primitive.
+* `SHA-256`-verified package adds and dual native/`WASM` targets fit reproducible guest sandboxing.
+* Permissive `MIT` license enables transparent evaluation and guest experiments.
 
 ### How Sharbh Outperforms or Uses It
-* **Optional target & `WASI` guest (`Interop`):** Discovers `fire` via `srx doctor`; never bundles the compiler inside Sharbh's `MIT` archives. Executes compiled `WASM` modules in `srx-wasm` (`wasmtime 48.0.x` LTS with `fuel` + memory caps) and caches `Z3`/`Lean` runs inside `srx-verify` Tier 2 keyed by `(ast_hash, spec_hash, solver_version, flags)`.
-* **Generalized optimization for mainstream languages:** Applies Fire's *"propose -> verify contract -> benchmark -> promote"* loop to **Rust, C, Python, and TypeScript** using `srx-oracle` blind holdouts, `bolero`/`proptest` differential checks, and `hyperfine`/bench gates—no language rewrite required.
+
+* **Optional target and `WASI` guest (`Interop`):** Discovers `fire` via `srx doctor` without bundling it in Sharbh's `MIT` archives; runs `WASM` inside `srx-wasm` (`wasmtime 48.0.x` LTS, `fuel` + memory caps) and caches `Z3`/`Lean` inside `srx-verify` Tier 2 keyed by `(ast_hash, spec_hash, solver_version, flags)` (`ADR-0001`, `ADR-0006`, `FF-FRM-002`).
+* **Generalized optimization for mainstream languages:** Applies the propose-verify-bench-promote loop to `Rust`, `C`, `Python`, and `TS` via `srx-oracle` blind holdouts, `bolero`/`proptest`, and `hyperfine`—no language rewrite needed (`ADR-0002`, `ADR-0004`, `ADR-0005`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* No experimental compilers or heavy `Lean 4` toolchains linked into `srxd`.
-* No forcing repos off Rust, Python, TypeScript, or Go to obtain contract-checked optimization loops.
-* No un-metered `WASM` guest execution lacking `fuel` and memory caps.
+
+* No experimental compilers or heavy `Lean 4` toolchains linked into `srxd` (`ADR-0003`, `ADR-0008`).
+* No forcing repos off `Rust`, `Python`, `TypeScript`, or `Go` for contract-checked optimization loops.
+* No unmetered `WASM` guest runs lacking `fuel` and memory caps (`ADR-0007`).
 
 ---
 

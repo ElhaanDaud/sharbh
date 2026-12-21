@@ -12,43 +12,42 @@
 
 ---
 
-## Core Concepts & Technical Mechanisms
-
-With no official Godot Foundation MCP server, game developers rely on third-party permissive bridges spanning headless GDScript CLI workflows and live `.NET` editor `RQL` automation on macOS and Linux.
-
-* **`Coding-Solo/godot-mcp` (`MIT`, external CLI bridge):** Runs over `stdio` via `npx` (`@coding-solo/godot-mcp`) without keeping the Godot editor open, launching the Godot binary plus bundled `godot_operations.gd` scripts.
-* **Headless scene and project ops:** Provides ~14 core tools for launching the editor, running projects in debug mode, capturing console errors, creating scenes, adding nodes, loading sprites, and updating Godot 4.4+ UID structures.
-* **`IvanMurzak/Godot-MCP` (`Apache-2.0`, in-editor C# addon):** Targets Godot 4.3+ `.NET`/Mono builds, hooking directly into the live running editor with Roslyn dynamic code execution and custom C# tool registration.
-* **Unified `RQL` mutation layer:** Exposes `rql-query`, `rql-mutate`, and `rql-schema` alongside tool families for `script`, `game`, `screenshot`, `console`, `reflection`, `runtime-errors`, `session`, and `skills`.
-* **Text-native asset friendliness:** Godot stores scenes (`.tscn`) and resources (`.tres`) as readable text files well suited to Git diffs and agentic patching.
-* **Relay and loopback flexibility:** `IvanMurzak/Godot-MCP` connects over local loopback or self-hosted `GameDev-MCP-Server` (optional commercial `ai-game.dev` relay exists externally).
-* **Engine governance boundary:** Godot Foundation's June 30, 2026 policy bans autonomous AI pull requests to engine core while keeping game-level MCP tooling open.
-
----
-
 ## Surface Audit
 
 | Surface | Support | Notes |
-| --- | --- | --- |
-| CLI | Full | `Coding-Solo/godot-mcp` invokes Godot CLI headlessly over `stdio` via `npx`. |
-| TUI | None | Standard MCP JSON-RPC `stdio` streams and Godot stdout/stderr logs; no TUI. |
-| Desktop GUI | Partial | `IvanMurzak/Godot-MCP` operates as an in-editor addon inside the running Godot Desktop Editor. |
-| IDE | Full | Attaches as an MCP server to Claude, Cursor, Cline, VS Code, and ACP/MCP hosts. |
-| Web | None | No browser-based Godot MCP studio UI (external cloud relays excluded from offline workflows). |
-| Mobile | None | No mobile MCP host client. |
-| Tablet | None | No tablet MCP host client. |
-| TV | None | No TV surface. |
+| :--- | :--- | :--- |
+| **CLI** | Full | `Coding-Solo/godot-mcp` calls `Godot CLI` headlessly over `stdio` via `npx`. |
+| **TUI** | None | `MCP` `JSON-RPC` `stdio` streams and `Godot` logs only; no TUI. |
+| **Desktop GUI** | Partial | `IvanMurzak/Godot-MCP` runs inside the live `Godot Desktop Editor`. |
+| **IDE** | Full | Attaches as an `MCP` server to `Claude`, `Cursor`, `Cline`, `VS Code`, and `ACP` hosts. |
+| **Web** | None | No browser `Godot MCP` studio UI (external relays excluded offline). |
+| **Mobile** | None | No mobile `MCP` host client. |
+| **Tablet** | None | No tablet `MCP` host client. |
+| **TV** | None | No TV surface. |
 
-### Hidden Flags, Environment Variables & Community Wrappers
+### Hidden Flags, Environment Variables, and Wrappers
 
-* **Godot binary override:** `GODOT_PATH` selects the target Godot 4.x executable when multiple standard and `.NET` builds coexist on macOS or Linux.
-* **Debug launch capture:** Running projects via debug launch tools streams structured stdout/stderr and GDScript parse errors back to the agent loop.
-* **UID maintenance (Godot 4.4+):** Exposes utilities to read and update `.uid` resource references after file moves or scene generation.
-* **License hygiene split:** Community directory includes mixed-license hybrids such as `youichi-uda/godot-mcp-pro` (`MIT` addon plus proprietary backend); Sharbh defaults strictly to `MIT` and `Apache-2.0` servers.
+* **Godot binary override:** `GODOT_PATH` picks the target `Godot 4.x` executable when standard and `.NET` builds coexist.
+* **Debug launch capture:** Debug launch tools stream `stdout`/`stderr` and `GDScript` parse errors back to agents.
+* **UID helpers (`Godot 4.4+`):** Updates `.uid` resource references after moves or scene generation.
+* **License hygiene split:** Excludes mixed-license hybrids like `youichi-uda/godot-mcp-pro` (`MIT` addon + proprietary backend) from default templates.
 
 ---
 
-## Architecture
+## Core Concepts and Technical Mechanisms
+
+With no official `Godot Foundation` `MCP` server, developers use permissive community bridges across headless `GDScript` `CLI` ops (`Coding-Solo/godot-mcp`, `MIT`) and live `.NET` `RQL` editing (`IvanMurzak/Godot-MCP`, `Apache-2.0`).
+
+* **Headless `Coding-Solo` bridge:** Runs `npx` `@coding-solo/godot-mcp` over `stdio` with `godot_operations.gd`, editor closed (`MIT`).
+* **~`14` core headless tools:** Launches editor, runs debug mode, captures errors, creates scenes, adds nodes, loads sprites, and updates `UID`s.
+* **Live `IvanMurzak` `.NET` addon:** Hooks running `Godot 4.3+` Mono editors with `Roslyn` dynamic `C#` execution (`Apache-2.0`).
+* **Unified `RQL` layer:** Offers `rql-query`, `rql-mutate`, and `rql-schema` beside `script`, `game`, `screenshot`, and `console` tools.
+* **Text-native `.tscn`/`.tres`:** Readable scene/resource files suit `Git` diffs and clean agent patches.
+* **Loopback or self-hosted relay:** Connects over loopback or self-hosted `GameDev-MCP-Server` (paid `ai-game.dev` stays optional).
+* **Engine governance wall:** June `30`, `2026` policy bans autonomous AI PRs to engine core while allowing game-level `MCP` tooling.
+* **Stale push watch (`2026-04-16`):** `Coding-Solo` (`7,193` stars) sat `8` months behind Dec `2026`, needing `Godot 4.x` compatibility checks.
+* **`Roslyn` arbitrary code risk:** Dynamic `C#` runs host code inside the editor unless gated by `Cedar` and sandboxes.
+* **Mixed-license trap:** Keeps `godot-mcp-pro` proprietary backends out of OSS default templates.
 
 ```mermaid
 flowchart LR
@@ -61,45 +60,141 @@ flowchart LR
   Ed --> VCS
 ```
 
-* External `stdio` attachment keeps `Node.js`, `.NET` SDKs, and Roslyn compilers completely outside `srxd` and respects Godot Foundation's governance boundary.
+---
+
+## Release Notes and Feature Evolution
+
+* **Godot Foundation AI policy (June `30`, `2026`):** No official `MCP` server; bans autonomous engine-core AI PRs while permitting game-level `MCP`.
+* **Snapshot (`7,193` stars, pushed `2026-04-16`):** `Coding-Solo/godot-mcp` (`MIT`) leads stars; `IvanMurzak/Godot-MCP` (`Apache-2.0`) covers live `.NET`/`RQL`.
+* **Sharbh intake status (verified `2026-12-20`):** Optional out-of-process `stdio` `MCP` **`Interop`** limited to `MIT`/`Apache-2.0` servers.
 
 ---
 
-## Empirical Metrics & Benchmarks
+## Application Settings, Keybindings, and Configuration Schema
+
+| Control / Key / Env | Scope | Default / Behavior | Sharbh Mapping |
+| :--- | :--- | :--- | :--- |
+| `GODOT_PATH` | Env var | Selects `Godot 4.x` binary | Pins standard vs. `.NET` |
+| `@coding-solo/godot-mcp` | `stdio` `MCP` | Headless `godot_operations.gd` | External `npx` `Interop` |
+| `rql-query` / `mutate` | `IvanMurzak` | Live `.NET` editor `RQL` API | Gated by `Cedar` policy |
+| `.uid` / `.tscn` / `.tres` | VCS files | Text-native Godot assets | Diffed in `srx-vcs` |
+| `godot-mcp-pro` backend | License | Mixed `MIT` + proprietary | Excluded from defaults |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Select permissive bridge:** Pick `MIT` `Coding-Solo` (headless) or `Apache-2.0` `IvanMurzak` (live `.NET`).
+2. **Pin `GODOT_PATH` & version:** Test compatibility against newer `Godot 4.x` given `2026-04-16` push date.
+3. **Gate `Roslyn` mutations:** Wrap dynamic `C#` and scene writes behind `AgentPolicyGate` and `Cedar`.
+4. **Capture diffs and logs:** Store `.tscn`/`.tres` diffs, `stdout`/`stderr`, and crash traces inside `srx-vcs` and `VerificationEnvelope`.
+5. **Respect engine policy:** Keep game-level `MCP` tooling separate from engine-core contributions.
+
+---
+
+## Empirical Metrics and Benchmarks
 
 * **Repository snapshot:** `7,193` GitHub stars, pushed `2026-04-16`, SPDX license `MIT` (`Coding-Solo/godot-mcp`).
-* **Maintenance cadence note:** `Coding-Solo/godot-mcp` last pushed `2026-04-16` (8 months stale relative to December 2026), warranting pin and compatibility checks against newer Godot 4.x releases.
-* **Benchmark note:** Sharbh contains no measured scene-mutation latency comparison between headless GDScript CLI operations and live in-editor C# `RQL` calls.
+* **Maintenance cadence:** Last push `2026-04-16` (`8` months stale vs. Dec `2026`), meriting pin checks against newer `Godot 4.x`.
+* **Benchmark note:** Sharbh holds no measured latency comparison between headless `GDScript` CLI ops and live `C#` `RQL` calls (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs, Security & User Pain Points
+## Security Posture, CVEs, and User Pain Points
 
-* **No official upstream server:** Fragmented community servers diverge in tool schemas, maintenance cadence, and license cleanliness.
-* **Runtime split (`Node.js` vs `.NET`):** `Coding-Solo` needs `Node.js` (`npx`), whereas `IvanMurzak` requires the Godot `.NET` edition and .NET SDK even for GDScript-centric teams.
-* **Headless viewport blind spot:** Headless `godot_operations.gd` edits `.tscn` trees reliably but cannot capture live viewport screenshots or runtime physics anomalies without launching a window.
-* **Roslyn arbitrary code risk:** In-editor dynamic C# execution executes arbitrary host code inside the editor process unless gated by strict `Cedar` policies and workspace sandboxes.
-* **Mixed-license trap:** Proprietary commercial backends (such as `godot-mcp-pro`) break pure open-source offline reproducibility if mistakenly templated as defaults.
+* **No official upstream server:** Community repos diverge in schemas, cadence, and license cleanliness.
+* **`Node.js` vs. `.NET` split:** `Coding-Solo` needs `Node.js`/`npx`; `IvanMurzak` needs `.NET` SDK + Mono editor.
+* **Headless viewport blind spot:** Headless scripts edit `.tscn` cleanly yet miss live viewport screenshots and physics bugs.
+* **`Roslyn` arbitrary code risk:** Dynamic `C#` runs arbitrary host code inside the editor unless gated by `Cedar` and sandboxes.
+* **Mixed-license trap:** Proprietary backends (`godot-mcp-pro`) break pure OSS templates if defaulted.
+* **CVEs and advisories:** No specific NVD CVE identifier is verified for `Coding-Solo/godot-mcp` as of `2026-12-20`; unconfined `Roslyn` exec stays top risk.
+
+---
+
+## SWOT Analysis
+
+| Quadrant | Evidence-Backed Assessment |
+| :--- | :--- |
+| **Strengths** | `MIT` engine with text-native `.tscn`/`.tres`; headless `MIT` (`7,193` stars) and live `.NET` `Apache-2.0` choices; no engine lock-in. |
+| **Weaknesses** | No official server; `8`-month stale push (`2026-04-16`); `Node.js`/`.NET` split; `Roslyn` host-exec risk; mixed-license clones. |
+| **Opportunities** | Wrap `MIT`/`Apache-2.0` bridges over `stdio` with `srx-vcs` diffs and `Cedar`-gated mutations (`FF-GAM-002`). |
+| **Threats** | Unconfined `Roslyn` `C#` exec compromising host machines and proprietary hybrids sneaking into starter templates. |
+
+### Strategic Takeaways
+
+* **SO:** Attach `Coding-Solo/godot-mcp` (`MIT`) or `IvanMurzak/Godot-MCP` (`Apache-2.0`) over `stdio` `MCP` (`FF-GAM-002`).
+* **WO:** Keep `Node.js`, `.NET`, and `Roslyn` runtimes completely outside Sharbh's `MIT` pure-Rust core (`ADR-0001`, `ADR-0006`).
+* **ST:** Gate scene edits and `Roslyn` dynamic code behind `AgentPolicyGate`, `Cedar`, and sandboxes (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **WT:** Exclude proprietary-backend hybrids from defaults and respect Godot's June `2026` core-PR policy (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+
+---
+
+## Competitive Positioning and TCO
+
+| Dimension | `Godot MCP` (`MIT`/`Apache-2.0` `Interop`) | `Unity MCP` (Proprietary Host) | `Bevy` + `BRP` (Rust) | Sharbh Target |
+| :--- | :--- | :--- | :--- | :--- |
+| **Pricing / License** | `MIT` engine + OSS bridges (`$0`) | Proprietary engine / gateway | `MIT`/`Apache-2.0` (`$0`) | Permissive OSS |
+| **Idle Footprint** | `Node.js`/`npx` or `.NET` editor | Multi-GB Editor + bridges | Native Rust engine | `<50 MB` idle `srxd` |
+| **Offline / Air-Gap** | Full offline local execution | Local relay works offline | Full offline | Local-first |
+| **Asset Diffability** | Text-native `.tscn`/`.tres`/`.uid` | Fragile `.unity` `YAML` + `.meta` | Typed Rust ECS | Clean `Git` diffs |
+| **Sharbh Status** | Optional `stdio` `Interop` | Optional `MCP` `Interop` | Companion engine | `Cedar`-gated |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Primary Job (JTBD) | Current Friction | Switching Cost / Lock-In | Sharbh Wedge |
+| :--- | :--- | :--- | :--- | :--- |
+| **Indie Godot Dev** | Generate scenes and fix errors. | Headless lacks screenshots. | Zero; pick `MIT` or `Apache-2.0`. | `srx-vcs` + log envelope. |
+| **Security Engineer** | Confine `Roslyn` dynamic `C#`. | Editor exec hits host OS. | Low; `Cedar` mutate gate. | Sandboxed worker scope. |
+| **OSS Maintainer** | Avoid hidden paid backends. | Mixed-license clones confuse. | Zero; template allowlist. | Strict `MIT`/`Apache-2.0`. |
+
+---
+
+## STRIDE Threat Model
+
+| Category | Threat Scenario | Current Mitigation | Residual Gap |
+| :--- | :--- | :--- | :--- |
+| **Spoofing** | Rogue `npx` pkg mimics server. | Explicit pinned package. | Pin version digest locally. |
+| **Tampering** | Broken `.tscn`/`.uid` refs. | Headless Godot `4.4+` helper. | Diff assets in `srx-vcs` pre-merge. |
+| **Repudiation** | Disputed scene/script mutation. | Stdout/crash logs. | Record diff + log in envelope. |
+| **Information Disclosure** | External relay sees game source. | Loopback/self-host option. | Block `ai-game.dev` in `AirgapLocal`. |
+| **Denial of Service** | Infinite game loop stalls runner. | Debug launch stop. | Enforce outer `srx-verify` timeout. |
+| **Elevation of Privilege** | `Roslyn` `C#` runs host commands. | External addon only. | Gate dynamic exec via `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Blast Radius | Detection | Recovery |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Unconfined `Roslyn` `C#` exec** | Critical | Medium | Host filesystem/net compromise | `Cedar` policy gate | Deny dynamic exec without approve. |
+| **Stale `Coding-Solo` vs. `Godot 4.x`** | Medium | High | Tool schema / `.uid` error | Smoke check / pin | Upgrade pin or use `IvanMurzak`. |
+| **Proprietary hybrid templated** | High | Low | Non-OSS default template | License CI audit | Keep only `MIT`/`Apache-2.0`. |
+| **Missing viewport check headless** | Low | High | Visual/physics bug slips | Manual/live review | Pair live run on UI scenes. |
+| **Missing `GODOT_PATH` binary** | Low | Medium | Bridge fails startup | `srx doctor` probe | Prompt user to set `GODOT_PATH`. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Sits atop a fully `MIT` cross-platform game engine with Git-friendly `.tscn` and `.tres` text serialization.
-* Gives teams both editor-closed headless CLI automation (`Coding-Solo`, `MIT`) and rich live-editor `RQL` queries with screenshot capture (`IvanMurzak`, `Apache-2.0`).
+
+* Sits atop a `MIT` cross-platform engine with `Git`-friendly `.tscn` and `.tres` text assets.
+* Offers both editor-closed headless CLI ops (`Coding-Solo`, `MIT`) and live-editor `RQL` + screenshots (`IvanMurzak`, `Apache-2.0`).
 
 ### How Sharbh Outperforms or Uses It
-* **Optional out-of-process `Interop`:** Connects over `stdio` MCP to `Coding-Solo/godot-mcp` or `IvanMurzak/Godot-MCP` without bundling `Node.js`, `.NET`, or Roslyn in `srxd`.
-* **Policy-gated mutations:** Wraps scene edits and Roslyn dynamic execution behind `AgentPolicyGate`, `Cedar` rules, and sandboxed worker scopes.
-* **Unified diff and log capture:** Stores `.tscn`/`.tres` diffs, Godot stdout/stderr traces, and crash reports inside `srx-vcs` and `VerificationEnvelope`.
-* **Strict license hygiene:** Recommends exclusively `MIT` and `Apache-2.0` servers, excluding proprietary-backend hybrids from default templates.
+
+* **Optional out-of-process `Interop`:** Connects over `stdio` `MCP` to `Coding-Solo/godot-mcp` or `IvanMurzak/Godot-MCP` without bundling `Node.js`, `.NET`, or `Roslyn` in `srxd` (`ADR-0001`, `ADR-0006`, `FF-GAM-002`).
+* **Policy-gated mutations:** Wraps scene edits and `Roslyn` dynamic runs behind `AgentPolicyGate`, `Cedar`, and sandboxed worker scopes (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Unified diff/log capture and license hygiene:** Stores `.tscn`/`.tres` diffs and crash traces in `srx-vcs`/`VerificationEnvelope`, templating solely `MIT`/`Apache-2.0` servers (`ADR-0002`, `ADR-0003`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
+
 * No `Node.js` or `.NET` SDK runtimes bundled inside Sharbh's `MIT` pure-Rust core.
-* No proprietary commercial MCP backends disguised inside open-source starter templates.
-* No unconfined Roslyn arbitrary code execution bypassing `Cedar` authorization.
-* Respects Godot Foundation's June 2026 policy by keeping game-level MCP tooling strictly separate from engine-core contributions.
+* No proprietary commercial `MCP` backends hidden inside open-source starter templates.
+* No unconfined `Roslyn` arbitrary code execution bypassing `Cedar` authorization.
+* Respects `Godot Foundation`'s June `2026` policy separating game-level `MCP` from engine-core contributions.
 
 ---
 
