@@ -16,31 +16,36 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Partial | Companion bridges (`delta-claude`) connect terminal agents such as Claude Code into DeltaDB and ACP flows. |
-| **TUI** | None | Delta targets a thread-first graphical desktop shell rather than a terminal UI. |
-| **Desktop GUI** | Full | Standalone Rust/GPUI multiplayer application for agentic coding threads, virtual worktrees, and embedded browser tabs. |
-| **IDE** | Full | Acts as an agent-first IDE and forge; standard Git teammates stay interoperable without switching to Delta. |
-| **Web** | Partial | Uses shareable links for multiplayer thread access; exact standalone web parity remains `Undisclosed`. |
+| **CLI** | Partial | Companion bridge `delta-claude` (`AGPL-3.0`) routes `Claude Code` into `DeltaDB` and `ACP`. |
+| **TUI** | None | Targets a thread-first graphical desktop shell rather than a terminal UI. |
+| **Desktop GUI** | Full | Standalone Rust/`GPUI` multiplayer app for threads, virtual worktrees, and browser tabs. |
+| **IDE** | Full | Agent-first IDE and forge; standard Git teammates remain interoperable without Delta. |
+| **Web** | Partial | Shareable links enable multiplayer threads; standalone web parity remains `Undisclosed`. |
 | **Mobile** | None | No native mobile client verified as of December 2026. |
 | **Tablet** | None | No native tablet client verified as of December 2026. |
 | **TV** | None | No TV client ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **`delta-claude` bridge (`AGPL-3.0`):** Routes Claude Code tool calls, edits, and conversations into DeltaDB over Agent Client Protocol (ACP) hooks.
-* **GPUI WebAssembly path:** Embedded browser tab support inside Delta drove WebAssembly compilation work in standalone `gpui`.
-* **Internal binary opacity:** Exact storage-engine layout and wire decomposition of the closed-source `delta.dev` binary remain `Undisclosed` as of December 2026.
-* **Model routing options:** Supports bring-your-own-key (BYOK), subscription passthrough, and hosted Zed model routing.
+* **`delta-claude` bridge (`AGPL-3.0`):** Routes `Claude Code` tool calls, edits, and chats into `DeltaDB` via `ACP` hooks.
+* **`GPUI` WebAssembly path:** Embedded browser tabs drove WebAssembly compilation work inside standalone `gpui`.
+* **Binary opacity:** Storage-engine layout and wire protocol of closed `delta.dev` remain `Undisclosed` as of December 2026.
+* **Model routing:** Supports BYOK, subscription passthrough, and hosted Zed model routing.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Thread-first multiplayer workspace:** Replaces a static file-tree layout with live CRDT-backed conversation threads shared by humans and coding agents.
-* **Virtual worktrees:** Isolates each agent session inside a lightweight repository clone so concurrent threads avoid workspace collisions.
-* **DeltaDB provenance store:** Captures micro-operations, edits, and messages between Git commits to link every modified code span back to the exact prompt and reasoning step ("Agent Blame").
-* **Continuous engineering model:** Preserves live causal history instead of relying on manual context-handoff notes or static prompt summaries.
-* **Git interoperability layer:** Keeps standard Git repositories readable for teammates outside Delta while storing richer provenance underneath.
+* **Thread-first multiplayer workspace:** Replaces static file trees with live `CRDT`-backed conversation threads shared by humans and agents.
+* **Virtual worktrees:** Isolates each agent session inside a lightweight repo `clone` to stop workspace collisions.
+* **`DeltaDB` provenance store:** Logs micro-operations between `Git` commits to link modified spans to prompts (`Agent Blame`).
+* **Continuous engineering model:** Preserves live causal history instead of manual context-handoff notes or static summaries.
+* **`Git` interoperability layer:** Keeps standard `Git` repos readable outside `Delta` while storing richer provenance separately.
+* **`ACP` companion bridge (`delta-claude`):** Connects external `Claude Code` sessions under `AGPL-3.0` copyleft terms.
+* **Embedded `WASM` browser tabs:** Extends standalone `gpui` desktop chrome with WebAssembly-backed browser views.
+* **Hosted multiplayer sharing:** Publishes shareable links tied to `Zed Industries` cloud `Terms of Service`.
+* **Closed `DeltaDB` risk:** Remains `Proprietary` as of December `2026` despite public statements about future open-sourcing.
+* **Conversation-first bias:** Favors chat threads over deterministic `debugging`, `diff` triage, or headless `CI` workflows.
 
 ```mermaid
 flowchart LR
@@ -54,30 +59,112 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **August `2026` launch (`delta.dev`)** | Shipped proprietary Rust/`GPUI` multiplayer desktop app with `DeltaDB`. | Introduced `Agent Blame` edit-to-prompt provenance. |
+| **`delta-claude` companion (`AGPL-3.0`)** | Routed `Claude Code` sessions into `DeltaDB` over `ACP`. | Created copyleft exclusion boundary for `MIT` projects. |
+| **December `2026` status** | No OSI-licensed `DeltaDB` release verified as of December 2026. | Kept provenance format closed and vendor-coupled. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Mode | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| BYOK / subscription / hosted | Model routing | Selects API keys, subscriptions, or Zed-hosted routing. |
+| `delta-claude` `ACP` hook | External CLI | Connects `Claude Code` tool events into `DeltaDB`. |
+| Shareable thread links | Cloud collab | Exposes multiplayer rooms under Zed Early Access terms. |
+| **Internal `DeltaDB` schema** | Closed binary | Storage layout and wire framing remain `Undisclosed`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Open thread-first workspace:** Team launches a multiplayer `CRDT` thread backed by a virtual worktree.
+2. **Connect agents via `ACP`:** Developer attaches `Claude Code` (`delta-claude`) or hosted models to the room.
+3. **Log sub-commit provenance:** `DeltaDB` captures micro-operations and prompt links between standard Git commits.
+4. **Review `Agent Blame`:** Reviewers trace every edited code span back to its originating prompt and thread.
+5. **Interoperate via standard Git:** Teammates outside Delta read ordinary Git commits from the same repository.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Adoption and latency:** Exact active user counts, DeltaDB write amplification, and CRDT sync latency remain `Undisclosed`.
-* **Storage overhead vs. `srx-audit.db`:** Disk footprint per 10,000 agent operations compared to Sharbh `ChangeId`-keyed SQLite WAL logs remains `Unmeasured`.
-* **Provenance survival across rebase:** Automated measurements of Agent Blame retention after complex Git rebases remain `Unmeasured`.
+* **Adoption & sync latency:** Active user counts, `DeltaDB` write amplification, and CRDT sync latency remain `Undisclosed`.
+* **Storage overhead vs. `srx-audit.db`:** Disk footprint per 10,000 agent ops vs. `ChangeId`-keyed SQLite WAL remains `Unmeasured`.
+* **Rebase survival:** Automated `Agent Blame` retention across complex Git rebases remains `Unmeasured`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **No published CVEs verified:** No public CVE list exists for the closed-source Delta binary as of December 2026; audit visibility stays restricted.
-* **`AGPL-3.0` copyleft hazard:** Companion repository `zed-industries/delta-claude` carries `AGPL-3.0` network copyleft and cannot link into or copy into Sharbh's `MIT` core.
-* **Closed-source DeltaDB risk:** Despite public plans to open-source DeltaDB later, no OSI-licensed release existed by December 2026.
-* **Shared-log data exposure:** Storing full unredacted prompts and tool transcripts inside replicated multiplayer CRDT logs creates secret-leakage and PII risk unless redacted at ingestion.
-* **Cloud service tie-in:** Hosted Delta collaboration services bind teams to Zed Industries Terms of Service and the Delta Early Access Agreement.
+* **Closed binary opacity:** No public CVE list exists for `delta.dev` as of December 2026; audit visibility is restricted.
+* **`AGPL-3.0` copyleft hazard:** `zed-industries/delta-claude` carries network copyleft and cannot enter `MIT` Sharbh core.
+* **Closed `DeltaDB` status:** No OSI-licensed release existed by December 2026 despite open-sourcing plans.
+* **Shared-log secret exposure:** Replicating unredacted prompts and transcripts across CRDT rooms risks secret/PII leakage.
+* **Cloud service tie-in:** Hosted rooms bind teams to Zed Terms of Service and Early Access terms.
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **Proprietary desktop shell:** Closed binary distribution conflicts with a fully auditable, local-first open-source ADE.
-* **OID fragility risk:** Provenance keyed naively to Git SHA-1 or SHA-256 commit OIDs breaks after rebases and amends unless anchored to an immutable change identifier.
-* **Conversation-first bias:** Optimizing heavily for chat threads reduces ergonomics for manual deterministic debugging, low-level diff inspection, and headless CI runs.
-* **No unified blind holdout verifier:** Lacks an independent `srx-oracle` verification lane, `Cedar` policy engine, or sequential Refinery merge queue.
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Fast Rust/`GPUI` UX; `Agent Blame` edit-to-prompt provenance; live multiplayer human+agent threads; Git interoperability. |
+| **Weaknesses** | Proprietary closed binary and `DeltaDB`; `AGPL-3.0` `delta-claude` bridge; unredacted shared-log risk; no blind `srx-oracle` or `Refinery`. |
+| **Opportunities** | Edit-to-prompt provenance keyed on rebase-stable `ChangeId` fills a huge review gap for agentic teams. |
+| **Threats** | Pure-Rust `MIT` Sharbh (`srx-vcs` + `srx-audit.db` + `srx-collab`) delivers open `ChangeId` provenance, `iroh`/MLS airlock, and zero copyleft. |
+
+### Strategic Takeaways
+
+* Key edit-to-prompt provenance on immutable `ChangeId` + `(oid_algo, oid_bytes)` so `Git 3.0` (`SHA-256`) and `jj` rebases never orphan attribution.
+* Separate rewindable checkpoints from immutable `srx-audit.db` logs and disable raw prompt telemetry by default.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Zed Delta + `DeltaDB`** | Proprietary (`delta-claude` `AGPL-3.0`) | Rust/`GPUI` + `WASM` (`Unmeasured` RSS); cloud-linked collab | Early Access / Zed ToS lock-in; closed provenance DB |
+| **Standard `Git` + external chat** | OSS Git + mixed chat | Low disk overhead; zero sub-commit provenance | Manual handoff notes & lost prompt context |
+| **Sharbh (`srx-vcs` + `srx-audit.db`)** | Pure-Rust **`MIT`** open ADE | `ChangeId` SQLite WAL + `iroh`/MLS; full `Airgap-Local` | Zero license cost; open rebase-stable provenance |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Code reviewer** | Trace why an agent changed a span back to its originating prompt. | Low switching cost: adopt open `ChangeId` provenance inside `srx-vcs`. |
+| **Multiplayer engineering team** | Co-edit threads with agents without leaking secrets into shared logs. | Strong pull off proprietary Delta rooms to `iroh`/MLS airlocked `srx-collab`. |
+| **Open-source / compliance lead** | Keep provenance logs free of closed binaries and `AGPL-3.0` hooks. | Hard blocker in Delta/`delta-claude`; satisfied by `MIT` Sharbh core. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Delta / DeltaDB | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Hosted thread links rely on cloud account authentication. | Authenticate `srx-collab` rooms via `iroh` + MLS keypairs. |
+| **Tampering** | Naively keyed OID provenance breaks across rebases/amends. | Anchor attribution to immutable `ChangeId` + patch/AST hashes. |
+| **Repudiation** | Rewindable history risks hiding prior agent actions. | Keep `srx-audit.db`, circuit breakers, and oracle probes non-rewindable. |
+| **Information Disclosure** | Unredacted prompts/transcripts replicate across CRDT logs. | Disable raw prompt telemetry by default; encrypt optional stores. |
+| **Denial of Service** | Unbounded CRDT micro-op logs bloat storage/sync traffic. | Compact bounded WAL stores inside `srx-audit.db`. |
+| **Elevation of Privilege** | Collaborators inside shared rooms influence sandboxed agents. | Airlock `srx-collab` via `Srx::Peer` `Cedar` attenuation. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Rebase orphans `Agent Blame` links** | Medium | High | Attribution miss | Key provenance on `ChangeId` + `(oid_algo, oid_bytes)`. |
+| **Secret leaks inside replicated CRDT log** | Critical | Medium | Redaction scanner | Scrub secrets at ingestion; exclude raw prompts by default. |
+| **`AGPL-3.0` `delta-claude` taints core** | Critical | Low | `cargo-deny` / audit | Implement clean-room `MIT` `ACP v2` hooks directly. |
+| **Rollback erases security audit trail** | High | Medium | Immutable log check | Keep `srx-audit.db` outside `HolisticCheckpoint` rewind scope. |
 
 ---
 
@@ -85,19 +172,19 @@ flowchart LR
 
 ### What Makes It Effective Today
 
-* Elevates code review from raw unattributed diffs to edit-to-prompt provenance ("Agent Blame") inside live threads.
-* Captures sub-commit edit history between Git snapshots while keeping standard Git repositories readable.
-* Proves multiplayer humans and ACP agents can co-edit over isolated virtual worktrees.
+* Elevates review from raw unattributed diffs to edit-to-prompt provenance (`Agent Blame`) inside live threads.
+* Captures sub-commit edit history between Git snapshots while keeping standard Git repos readable.
+* Shows multiplayer humans and `ACP` agents can co-edit over isolated virtual worktrees.
 
 ### How Sharbh Outperforms or Uses It
 
-* **Clean-room `ChangeId` provenance (`srx-vcs` + `srx-audit.db`):** Stores edit-to-prompt provenance keyed on immutable `ChangeId` plus patch and AST hashes with tagged `(oid_algo, oid_bytes)` entries so Git 3.0 (`SHA-256` + `reftable`) and `jj` rebases never orphan attribution (`ADR-0001`, `ADR-0003`, `FF-VCS-002`).
-* **Strict separation of rewindable and immutable logs:** Keeps raw prompts disabled by default in telemetry, encrypts optional raw thread stores separately, and prevents `HolisticCheckpoint` rollbacks from rewinding `srx-audit.db`, circuit breakers, or `srx-oracle` probes (`ADR-0004`, `ADR-0007`).
-* **Local-first multiplayer airlock (`srx-collab`):** Runs collaborative rooms over `iroh` and MLS with authenticated keypairs and `Srx::Peer` `Cedar` attenuation, airlocked away from `srx-sandbox` (`ADR-0002`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
+* **Clean-room `ChangeId` provenance (`srx-vcs` + `srx-audit.db`):** Keys edit-to-prompt provenance on immutable `ChangeId` plus patch/AST hashes and `(oid_algo, oid_bytes)` so `Git 3.0` (`SHA-256` + `reftable`) and `jj` rebases never orphan attribution (`ADR-0001`, `ADR-0003`, `FF-VCS-002`).
+* **Rewindable vs. immutable split:** Disables raw prompt telemetry by default, encrypts optional stores, and blocks `HolisticCheckpoint` from rewinding `srx-audit.db`, circuit breakers, or `srx-oracle` probes (`ADR-0004`, `ADR-0007`).
+* **Local-first multiplayer airlock (`srx-collab`):** Runs collaborative rooms over `iroh` + MLS with `Srx::Peer` `Cedar` attenuation airlocked away from `srx-sandbox` (`ADR-0002`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* Never depend on proprietary binaries, closed cloud backends, or unverified future open-sourcing promises for provenance storage.
+* Never depend on proprietary binaries, closed cloud backends, or unverified open-sourcing promises for provenance storage.
 * Never include or link `AGPL-3.0` companions (`delta-claude`) inside Sharbh's `MIT` workspace.
 * Never replicate unredacted prompts, tokens, or secrets across shared CRDT logs.
 

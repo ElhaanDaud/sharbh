@@ -12,15 +12,41 @@
 
 ---
 
+## Surface Audit
+
+| Surface | Support | Notes |
+| :--- | :--- | :--- |
+| **CLI** | Full | `socket-cli` (`MIT`) scans dependencies; `Socket Firewall` (`sfw`) wraps package managers. |
+| **TUI** | None | Ships no full-screen interactive terminal UI; emits formatted CLI text. |
+| **Desktop GUI** | None | No standalone native desktop client ships. |
+| **IDE** | Partial | Connects via `socket-mcp` inside `VS Code`, `Cursor`, and `Claude Desktop`. |
+| **Web** | Full | Primary SaaS console manages risk alerts, org rules, threat feeds, PR checks, and reports. |
+| **Mobile** | None | No native mobile app ships. |
+| **Tablet** | None | No native tablet app ships. |
+| **TV** | None | No TV client ships. |
+
+### Hidden Flags, Environment Variables, and Wrappers
+
+* **`Socket Firewall` (`sfw`):** Intercepts `npm`, `yarn`, `pnpm`, `pip`, `uv`, and `cargo` package installs inline.
+* **`socket-mcp` integration:** Exposes package risk scores, archive inspection, and threat feeds directly to AI coding agents.
+* **Enterprise proxy mode:** *Socket Firewall Enterprise* supports on-premise HTTPS proxy deployment with custom license/security policies.
+
+---
+
 ## Core Concepts & Technical Mechanisms
 
-Socket inspects open-source package code behavior rather than CVE lists alone. It stops supply-chain attacks, typosquat packages, and hostile install scripts before malicious code runs on developer laptops or CI runners.
+Socket inspects open-source package code behavior beyond `CVE` lists to catch supply-chain attacks, typosquats, and hostile install scripts before execution.
 
-* **Behavioral package analysis:** Detects risky capabilities inside archives, such as install hooks, shell exec, env var reads, network probes, and obfuscated code.
-* **Typosquat and clone checks:** Flags look-alike names and hallucinated package names before lockfile updates merge.
-* **Socket Firewall (`sfw`):** Intercepts package-manager installs (`npm`, `yarn`, `pnpm`, `pip`, `uv`, `cargo`) and blocks known malware inline.
-* **Socket CLI:** Scans dependency trees, inspects organization policies, and applies dependency patches from the terminal.
-* **Socket MCP Server:** Lets AI agents query package risk scores, inspect archive files, and check threat feeds before they add dependencies.
+* **Behavioral package analysis:** Flags install hooks, `shell exec`, `env` probes, network calls, and obfuscated archive code.
+* **Typosquat & clone checks:** Catches look-alike and hallucinated package names before lockfile updates merge.
+* **`Socket Firewall` (`sfw`):** Proxies `npm`, `yarn`, `pnpm`, `pip`, `uv`, and `cargo` metadata/tarballs inline.
+* **`socket-cli` (`MIT`):** Scans dependency trees, inspects org policies, and applies patches from the terminal.
+* **`Socket` `MCP` server (`socket-mcp`):** Lets AI agents check risk scores and archive contents before adding deps.
+* **Build-time blind spot:** Registry proxies miss arbitrary host execution inside Rust `build.rs` and `proc-macro` crates.
+* **Enterprise `HTTPS` proxy:** Deploys on-premise `CA`-backed interception for organization-wide package policies.
+* **License split:** `socket-cli` uses `MIT`, while `sfw-free` uses custom non-OSI terms excluded from `MIT` core.
+* **Heuristic bypass gap:** Static rules miss delayed payloads, native blobs, or novel obfuscation techniques.
+* **Offline metadata gap:** Online threat-feed lookups slow air-gapped or offline builds without structural sandboxing.
 
 ```mermaid
 flowchart LR
@@ -37,72 +63,136 @@ flowchart LR
 
 ---
 
-## Surface Audit
+## Release Notes and Feature Evolution
 
-| Surface | Availability | Notes |
+| Milestone | Observed Change | Architectural Impact |
 | :--- | :--- | :--- |
-| `CLI` | Yes | `socket-cli` (`MIT`) scans dependencies and policies; **Socket Firewall** (`sfw`) wraps package managers. |
-| `TUI` | No | Socket provides no full-screen interactive terminal interface. Output uses formatted CLI text. |
-| `Desktop GUI` | No | Socket ships no standalone native desktop client. |
-| `IDE` | Partial | Connects via `socket-mcp` inside VS Code, Cursor, and Claude Desktop. No heavy native IDE plugin. |
-| `Web` | Yes | Primary SaaS console manages risk alerts, org rules, threat feeds, PR checks, and reports. |
-| `Mobile` | No | Socket offers no native mobile app. |
-| `Tablet` | No | Socket offers no native tablet app. |
-| `TV` | No | Socket offers no native TV client. |
+| **Behavioral analyzer & `socket-cli`** | Published `MIT` CLI scanner paired with closed cloud behavioral scoring. | Moved supply-chain triage ahead of reactive CVE advisories. |
+| **`Socket Firewall` (`sfw`)** | Intercepted `npm`, `yarn`, `pnpm`, `pip`, `uv`, and `cargo` installs live. | Blocked known malware before install hooks executed (`sfw-free` custom terms). |
+| **`socket-mcp` & Enterprise Firewall** | Added agent MCP checks and on-premise HTTPS proxy deployment. | Brought risk lookups to AI coding loops with commercial licensing. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Tool | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `sfw` wrapper | Workstation / CI | Intercepts package-manager registry fetches inline. |
+| `socket-mcp` | IDE / agent | Exposes risk lookups and archive inspection to agents. |
+| Firewall Enterprise policy | Org proxy | Configures license/security rules and on-prem HTTPS CA. |
+| **Behavioral scoring config** | Closed SaaS | Detection weights and threat-feed rules remain `Undisclosed`. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Wrap package manager:** Operator routes `npm`/`pip`/`uv`/`cargo` through `sfw` or enterprise HTTPS proxy.
+2. **Query before install:** Coding agent invokes `socket-mcp` to inspect package risk scores and archive contents.
+3. **Block known threats:** Firewall halts typosquats or flagged install scripts before execution.
+4. **Manage org policies:** Security team reviews PR checks and risk feeds inside the web console.
+5. **Isolate `build.rs` separately:** Rust teams still need OS sandboxing for `build.rs` and proc-macros during compile.
 
 ---
 
 ## Empirical Metrics and Benchmarks
 
-* **Install-time interception:** Proxies `npm`, `pip`, and `cargo` metadata/tarball requests in real time before package install scripts execute (`Unmeasured` exact millisecond latency overhead inside Sharbh CI).
-* **Enterprise deployment scope:** *Socket Firewall Enterprise* adds configurable license/security policies and on-premise HTTPS proxy deployment (`socket.dev`).
-* **License split:** `socket-cli` carries `MIT`, while `sfw-free` carries custom non-OSI license terms.
+* **Install-time interception:** Proxies `npm`, `pip`, and `cargo` metadata/tarballs in real time (`Unmeasured` exact ms overhead inside Sharbh CI).
+* **Enterprise deployment:** *Socket Firewall Enterprise* adds on-premise HTTPS proxy deployment (`socket.dev`).
+* **Pricing & false-positive rates:** Commercial seat pricing and novel-payload miss rates remain `Undisclosed`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Custom firewall license terms:** `sfw-free` restricts redistribution/embedding inside `MIT` open-source ADEs.
-* **Closed behavioral risk engine:** Detection heuristics for typosquatting, obfuscated install scripts, and exfiltration remain proprietary cloud SaaS.
-* **Proxy trust & cert pinning:** On-premise HTTPS proxy interception requires local CA management and strict loopback/egress isolation.
-* **Noisy denial UX risk:** Multi-screen security warnings without concise remediation reasons encourage developers to pass bypass flags.
+* **Custom firewall license:** `sfw-free` carries custom non-OSI terms blocking embedding inside `MIT` ADEs.
+* **Closed behavioral engine:** Detection heuristics for typosquatting, obfuscation, and exfiltration stay proprietary cloud SaaS.
+* **Proxy trust & CA pinning:** On-prem HTTPS interception demands local CA lifecycle management and egress isolation.
+* **Build-time host gap:** `build.rs` and proc-macros still execute full host code during Rust compilation.
+* **Noisy denial UX risk:** Multi-screen warnings without concise fixes encourage bypass flags.
+* **CVE record:** No verified single CVE advisory appeared in this snapshot (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs & Limitations
+## SWOT Analysis
 
-* **Heuristic bypass gap:** Static behavioral rules miss delayed payloads, native binary blobs, or clever code obfuscation.
-* **Build-time blind spots:** Registry proxies guard download and install hooks well, but Rust `build.rs` and proc-macros run full host code during compile.
-* **Proprietary cloud backend:** Full risk scores, threat feeds, and firewall rules depend on Socket SaaS endpoints and custom license terms.
-* **Network round-trip latency:** Online metadata lookups slow offline builds and air-gapped developer setups.
-* **No unified ADE receipt:** Firewall blocks lack cryptographic linkage to local agent policy decisions and operator override records.
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Moves defense ahead of CVEs via behavioral checks; `sfw` blocks known malware inline; `socket-mcp` guards AI deps; `socket-cli` is `MIT`. |
+| **Weaknesses** | Proprietary cloud feeds; custom `sfw-free` terms; misses `build.rs`/proc-macro host execution; online latency in air-gapped builds. |
+| **Opportunities** | Combining capability-starved `OUT_DIR`-only sandboxes with `DeclassificationReceipt` stops zero-day payloads even offline. |
+| **Threats** | Structural pure-Rust containment (`srx-sandbox` + single-hop `AgentPolicyGate`) defeats novel malware without threat-feed round-trips. |
+
+### Strategic Takeaways
+
+* Isolate install hooks, `build.rs`, and proc-macros inside `OUT_DIR`-only sandboxes with zero network and zero secret envs.
+* Print concise 3-line block notices with exact capability, package path, and signed `DeclassificationReceipt` command.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **Socket (`socket.dev`)** | Proprietary SaaS (`socket-cli` `MIT`, `sfw-free` custom) | Proxy + cloud threat feeds; degraded offline | Commercial Enterprise pricing `Undisclosed`; SaaS/CA lock-in |
+| **Aikido `SafeChain`** | `AGPL-3.0-or-later` dual license | CLI install wrapper only | Copyleft barrier for `MIT` core |
+| **Sharbh (`srx-sandbox`)** | Pure-Rust **`MIT`** structural sandbox | `OUT_DIR`-only, zero net/secrets; full `Airgap-Local` | Zero license cost; stops zero-day payloads offline |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Rust / polyglot dev** | Stop hostile install hooks, `build.rs`, and proc-macros from stealing secrets. | Low switching cost: turn on `srx-sandbox` `OUT_DIR`-only builds locally. |
+| **AI agent operator** | Prevent hallucinated/typosquatted packages before lockfile commits. | Easy shift from `socket-mcp` to `AgentPolicyGate` + lockfile checks. |
+| **Air-gapped enterprise team** | Block novel supply-chain payloads with zero cloud threat-feed lookup. | Strong pull off SaaS proxies to structural OS confinement. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in Socket | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Hallucinated or typosquatted package names enter lockfiles. | Require lockfile review + single-hop `AgentPolicyGate` (`Cedar`). |
+| **Tampering** | Hostile `build.rs` or proc-macros modify files outside `OUT_DIR`. | Restrict writes strictly to `OUT_DIR` inside `srx-sandbox`. |
+| **Repudiation** | Ad-hoc bypass flags override firewall warnings untracked. | Issue signed `DeclassificationReceipt` for any scoped exception. |
+| **Information Disclosure** | Install hooks or `build.rs` read env secrets and phone home. | Deny outbound network and strip secret env vars by default. |
+| **Denial of Service** | Online metadata proxy lookups stall offline/air-gapped builds. | Enforce structural containment offline with zero feed round-trip. |
+| **Elevation of Privilege** | Novel obfuscated payloads evade static behavioral rules. | Confine execution via `Landlock`/`seccomp`/Seatbelt/microVM. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Zero-day `build.rs` steals `~/.ssh`/env** | Critical | Medium | Sandbox block | Confine `build.rs`/proc-macros with zero net and zero secrets. |
+| **Developer bypasses noisy warning** | High | High | Override log | Emit crisp 3-line block notice + scoped `DeclassificationReceipt`. |
+| **Custom `sfw-free` license enters core** | High | Low | `cargo-deny` / audit | Never bundle `sfw-free`; build pure-Rust `MIT` isolation. |
+| **Air-gapped build hangs on feed timeout** | Medium | High | Timeout metric | Rely on offline structural sandboxing first. |
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
-* Moves defense past reactive CVEs by flags on install scripts, env probes, network calls, typosquats, and obfuscated code.
-* Protects AI code loops through `socket-mcp` so agents verify package safety before edit commit.
-* Intercepts hostile package installs before execution on laptops via **Socket Firewall**.
+
+* Moves defense past reactive CVEs by flagging install scripts, env probes, network calls, typosquats, and obfuscation.
+* Protects AI code loops via `socket-mcp` before edits commit.
+* Intercepts hostile package installs before execution via `Socket Firewall`.
 
 ### How Sharbh Outperforms or Uses It
-* **Capability-starved pure-Rust sandbox:**
-  * Isolates package install hooks AND Rust `build.rs` scripts and proc-macros inside one `OUT_DIR`-only sandbox.
-  * Denies outbound network access and strips secret environment variables by default, so zero-day malware cannot exfiltrate credentials.
-* **Single-hop `AgentPolicyGate` integration:**
-  * Routes every package install, override, and MCP safety check through one deny-wins `Cedar` hop.
-  * Issues a signed **`DeclassificationReceipt`** whenever an operator grants a scoped exception for network or host access.
-* **Structured 3-line block notice:**
-  * Prints exact capability violated, target package or crate path, and one explicit command to inspect or grant a scoped receipt.
-* **Zero cloud requirement for isolation:**
-  * Structural containment blocks novel payloads even offline with zero threat-feed round-trip.
+
+* **Capability-starved pure-Rust sandbox (`srx-sandbox`):** Isolates package install hooks, Rust `build.rs` scripts, and proc-macros inside an `OUT_DIR`-only sandbox with zero network and zero secret env vars (`ADR-0004`, `ADR-0006`, `FF-SEC-001`).
+* **Single-hop `AgentPolicyGate`:** Evaluates installs, overrides, and MCP checks through one deny-wins `Cedar` hop, issuing signed **`DeclassificationReceipt`** records for scoped exceptions (`ADR-0002`, `ADR-0007`).
+* **3-line notice & offline containment:** Prints exact capability, package path, and exception command—blocking novel payloads offline with zero threat-feed round-trip (`ADR-0001`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
-* Never trusts heuristic risk scores alone if a tool permits host-level install hooks, `build.rs`, or proc-macros.
-* Never grants build scripts default access to network sockets or developer secrets.
-* Never requires proprietary SaaS firewall terms for local endpoint isolation.
-* Never swallows policy denials behind noisy multi-screen logs or silent bypass flags.
+
+* Never trust heuristic risk scores alone when host-level install hooks, `build.rs`, or proc-macros run unconfined.
+* Never grant build scripts default access to network sockets or developer secrets.
+* Never require proprietary SaaS firewall terms for local endpoint isolation.
+* Never bury policy denials behind noisy multi-screen logs or silent bypass flags.
 
 ---
 

@@ -16,31 +16,36 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Full | `opencode auth login` manages single-account provider credentials; plugins hook CLI calls. |
-| **TUI** | Full | `/connect` menu inside OpenCode TUI selects providers and enters API keys or OAuth flows. |
-| **Desktop GUI** | Indirect | Inherited by OpenCode desktop wrappers without dedicated pool dashboards. |
-| **IDE** | Indirect | Used alongside editor integrations (`opencode.nvim`, ACP bridges) consuming the same SQLite store. |
-| **Web** | None | No standalone credential-pool management portal ships. |
+| **CLI** | Full | `opencode auth login` manages single-account credentials; plugins hook CLI requests. |
+| **TUI** | Full | `/connect` menu in OpenCode TUI selects providers and enters API keys or OAuth flows. |
+| **Desktop GUI** | Partial | Inherited by OpenCode desktop wrappers without dedicated pool dashboards. |
+| **IDE** | Partial | Reused by `opencode.nvim` and ACP bridges reading the same SQLite store. |
+| **Web** | None | No standalone credential-pool portal ships. |
 | **Mobile** | None | No mobile client ships. |
 | **Tablet** | None | No tablet client ships. |
 | **TV** | None | No TV surface ships. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Direct API-key login:** `opencode auth login anthropic --method key` bypasses deprecated community packages such as `opencode-anthropic-auth`.
-* **Source-verified `AccountTable` schema:** `opencode/packages/core/src/account/sql.ts` defines `access_token` and `refresh_token` as plaintext `text().notNull()` columns, with `AccountStateTable` storing only one `active_account_id`.
-* **Fallback gap in `route/auth.ts`:** `opencode/packages/ai/src/route/auth.ts` executes `Credential.orElse()` strictly on `MissingCredentialError`, skipping HTTP `429`, `529`, or quota errors.
-* **Missing pool in `opencode-ai`:** `opencode/packages/ai-rs/crates/opencode-ai/src/auth/` holds `aws_sigv4.rs` and `google_adc.rs` only, without cooldown timers or cache pinning.
+* **Direct API-key login:** `opencode auth login anthropic --method key` bypasses deprecated packages such as `opencode-anthropic-auth`.
+* **Source-verified `AccountTable` schema:** `opencode/packages/core/src/account/sql.ts` stores `access_token` and `refresh_token` as plaintext `text().notNull()`, with one `active_account_id`.
+* **Fallback gap (`route/auth.ts`):** `Credential.orElse()` runs strictly on `MissingCredentialError`, skipping HTTP `429`, `529`, or quota errors.
+* **Rust auth module gap:** `opencode-ai/src/auth/` holds `aws_sigv4.rs` and `google_adc.rs` only, without cooldowns or cache pinning.
 
 ---
 
-## Core Concepts and Technical Mechanisms
+## Core Concepts & Technical Mechanisms
 
-* **Alias-based failover (`@thelioo/opencode-balancer`, `MIT`):** Maps aliases (`work`, `personal`, `backup`) and switches accounts on HTTP `429`, `500`, `502`, `503`, `504`, or `529`.
-* **Cooldown quarantine (`bulutmuf/opencode-failover`, `MIT`):** Separates transient `429` rate limits from exhausted or revoked keys via exponential backoff timers.
-* **Sticky dual-pool routing (`NoeFabris/opencode-antigravity-auth`, `MIT`):** Tracks sticky accounts and separate quota pools per model family (targets unofficial IDE OAuth channels).
-* **Fallback ladders (`@usful/opencode-multi-model-fallback`, `@calvinti12/opencode-key-rotator`):** Replays failed prompts across ordered fallback models and agent preference lists.
-* **Intent-based profiles (`OmO`, `SUL-1.0`):** Groups model chains under profiles (`Capable`, `Deep Work`) while relying on external plugins or proxies for credential rotation.
+* **Alias-based failover (`@thelioo/opencode-balancer`, `MIT`):** Maps aliases (`work`, `personal`, `backup`) and switches on `429`, `500`, `502`, `503`, `504`, or `529`.
+* **Cooldown quarantine (`bulutmuf/opencode-failover`, `MIT`):** Separates transient `429` limits from revoked keys via exponential backoff timers.
+* **Sticky dual-pool routing (`NoeFabris/opencode-antigravity-auth`, `MIT`):** Tracks sticky accounts and quota pools per model (targets unofficial `IDE` `OAuth` channels).
+* **Fallback ladders (`opencode-multi-model-fallback`, `opencode-key-rotator`):** Replays failed prompts across ordered fallback models and preference lists.
+* **Intent-based profiles (`OmO`, `SUL-1.0`):** Groups model chains (`Capable`, `Deep Work`) while outsourcing key rotation to external plugins.
+* **Plaintext `AccountTable` storage:** Keeps raw `access_token` and `refresh_token` unencrypted in `SQLite` `text().notNull()` columns.
+* **Single `active_account_id` constraint:** Core `AccountStateTable` holds only one active account without multi-account pooling.
+* **Narrow `Credential.orElse()` trigger:** Handles only `MissingCredentialError`, ignoring live HTTP `429`/`529` exhaustion errors.
+* **KV-cache discount exposure:** Naive round-robin key rotation busts prompt prefix caches, losing `80-90%` provider discounts.
+* **Concurrent `OAuth` refresh race:** Parallel subagents refreshing single-use `OAuth` tokens simultaneously revoke sibling sessions mid-run.
 
 ```mermaid
 flowchart LR
@@ -53,29 +58,113 @@ flowchart LR
 
 ---
 
+## Release Notes and Feature Evolution
+
+| Milestone | Observed Change | Architectural Impact |
+| :--- | :--- | :--- |
+| **`opencode v2.6.4` core audit** | Verified plaintext `AccountTable` and `MissingCredentialError`-only fallback. | Exposed concrete security and pooling gaps for `srx-llm`. |
+| **Community rotation plugins** | Shipped `opencode-balancer`, `opencode-failover`, and `opencode-key-rotator` (`MIT`). | Filled HTTP `429`/`529` gap externally in TS/Bun. |
+| **`opencode-anthropic-auth` retirement** | Replaced deprecated package with `opencode auth login anthropic --method key`. | Highlighted third-party auth plugin churn risk. |
+
+---
+
+## Application Settings, Keybindings, and Configuration Schema
+
+| Setting / Command / Table | Scope | Behavior & Notes |
+| :--- | :--- | :--- |
+| `opencode auth login <p> --method key` | CLI | Adds direct API key credentials without deprecated plugins. |
+| `/connect` | TUI overlay | Selects active provider and completes login or key entry. |
+| `AccountTable` / `AccountStateTable` | SQLite | Stores plaintext tokens and a single `active_account_id`. |
+| Plugin alias maps | TS/Bun config | Maps `work`, `personal`, `backup` keys and backoff timers. |
+
+---
+
+## Developer Workflow Analysis
+
+1. **Authenticate provider:** Operator runs `opencode auth login` or `/connect` to store keys in SQLite.
+2. **Add rotation plugin:** User installs `opencode-balancer` or `opencode-failover` to handle `429`/`529` limits.
+3. **Map aliases & ladders:** Config orders fallback accounts and model profiles across work/personal pools.
+4. **Hit transient quota error:** Plugin quarantines the rate-limited key and retries on the next alias.
+5. **Debug stale tokens:** Parallel subagents risk refresh races or broken KV-cache prefixes across switches.
+
+---
+
 ## Empirical Metrics and Benchmarks
 
-* **Prompt-cache discount impact:** Naive round-robin account rotation busts server-side prompt KV-cache prefixes, forfeiting `80-90%` cache discounts reported by major providers.
-* **Refresh-race reproduction:** Concurrent subagent refresh collisions against single-use OAuth refresh tokens remain `Unmeasured` quantitatively inside Sharbh CI harnesses.
-* **Failover latency vs. `srx-llm`:** Exact millisecond switchover overhead of Bun/TS plugin hooks versus in-process Rust pool routing remains `Unmeasured`.
+* **Prompt-cache discount impact:** Naive round-robin rotation busts KV-cache prefixes, forfeiting `80-90%` cache discounts reported by major providers.
+* **Refresh-race reproduction:** Concurrent subagent collisions on single-use OAuth refresh tokens remain `Unmeasured` inside Sharbh CI.
+* **Switchover latency vs. `srx-llm`:** Bun/TS plugin hook latency vs. in-process Rust pool routing remains `Unmeasured`.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Plaintext SQLite token storage:** Storing raw `access_token` and `refresh_token` columns unencrypted exposes credentials to any same-UID process reading local disk state.
-* **Single-use OAuth refresh races:** Parallel subagents refreshing the same OAuth token concurrently revoke sibling sessions mid-run.
-* **Unofficial OAuth ToS hazards:** IDE-channel scraping plugins (`opencode-antigravity-auth`) risk account suspension and break abruptly on private endpoint changes.
-* **Plugin deprecation churn:** Third-party auth packages (such as `opencode-anthropic-auth`) become unmaintained and force migration back to built-in CLI commands.
-* **Costly KV-cache thrashing:** Rotating keys per request instead of pinning by prefix hash multiplies token billing on long coding sessions.
+* **Plaintext SQLite tokens:** Unencrypted `access_token`/`refresh_token` columns expose credentials to any same-UID process.
+* **Single-use OAuth refresh races:** Concurrent subagents refreshing one token invalidate sibling sessions mid-run.
+* **Unofficial OAuth ToS risk:** IDE-channel scraping plugins (`opencode-antigravity-auth`) risk account suspension and break abruptly.
+* **Plugin deprecation churn:** Third-party auth plugins go unmaintained, forcing manual migration.
+* **KV-cache billing blowup:** Rotating keys per request instead of pinning by prefix hash multiplies token costs.
+* **CVE record:** No verified single CVE advisory appeared in this snapshot (`Unmeasured`).
 
 ---
 
-## Architectural Trade-offs and Limitations
+## SWOT Analysis
 
-* **No OS keyring integration:** Core SQLite storage trades hardware-backed secret protection for convenience.
-* **Fragmented plugin surface:** Credential rotation logic spreads across independent npm packages with inconsistent error semantics.
-* **Zero local-model spillback:** Plugins swap between cloud keys rather than degrading gracefully onto on-device inference (`srx-llm`).
+| Dimension | Analysis |
+| :--- | :--- |
+| **Strengths** | Practical `429`/`529` cooldown quarantine, alias failover, and ordered fallback ladders keep multi-agent runs alive. |
+| **Weaknesses** | Plaintext SQLite tokens; no single-flight OAuth lock; KV-cache busting on naive rotation; unofficial OAuth ToS risk; fragmented npm plugins. |
+| **Opportunities** | Native Rust pooling with OS-keyring custody and `sticky-cache` pinning slashes both security risk and token spend. |
+| **Threats** | Built-in `srx-llm` + `srx-sandbox` removes every community plugin gap inside one audited `MIT` binary. |
+
+### Strategic Takeaways
+
+* Default to `sticky-cache` pinning keyed on session + prefix hash inside `srx-llm`, rotating only on exhaustion or `429`/`529`.
+* Seal all API keys and OAuth tokens inside the OS keyring behind a single-flight Rust refresh mutex.
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License & Runtime | Footprint & Air-Gap | Total Cost / Lock-In |
+| :--- | :--- | :--- | :--- |
+| **OpenCode plugins (`TS`/`Bun`)** | `MIT` plugins (`OmO` `SUL-1.0`) | External Bun/npm plugins (`Unmeasured` ms); cloud keys only | Zero license fee; `80-90%` cache-discount loss on naive rotation |
+| **External proxy gateways** | Mixed OSS/proprietary | Separate local/cloud proxy daemon | Added ops/credential-concentration risk |
+| **Sharbh (`srx-llm` + `srx-sandbox`)** | Pure-Rust **`MIT`** built-in pool | In-process Rust + OS keyring; local spillback (`Airgap-Local`) | Zero license cost; preserves prompt KV-cache discounts |
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+| Persona | Core Job-to-be-Done | Switching Friction & Migration Path |
+| :--- | :--- | :--- |
+| **Heavy multi-agent user** | Survive `429`/`529` rate limits without losing prompt cache discounts. | Low switching cost: configure `sticky-cache` intent ladders inside `srx-llm`. |
+| **Security engineer** | Remove plaintext `access_token` / `refresh_token` rows from disk SQLite. | Strong push to OS-keyring + host egress proxy in `srx-sandbox`. |
+| **Enterprise / team lead** | Avoid unofficial OAuth scraping plugins that risk account bans. | Immediate switch to official BYOK/PKCE single-flight flows. |
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in OpenCode Auth | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Plaintext SQLite tokens can be copied by any same-UID process. | Store secrets exclusively inside the OS keyring behind `srx-sandbox`. |
+| **Tampering** | Concurrent OAuth refreshes corrupt single-use refresh tokens. | Guard PKCE/DPoP refreshes with one Rust single-flight mutex. |
+| **Repudiation** | Plugin switches hide which account or fallback ran a task. | Log non-secret account alias and route reason in `srx-audit.db`. |
+| **Information Disclosure** | Bearer tokens sit inside SQLite and child subprocess envs. | Inject keys only in the host egress proxy; strip child envs. |
+| **Denial of Service** | `429`/`529` storms stall single-account `route/auth.ts`. | Apply cooldown quarantine, ordered ladders, and local spillback. |
+| **Elevation of Privilege** | Unofficial third-party npm auth plugins run arbitrary JS code. | Remove external auth plugins; own pooling natively in `MIT` Rust. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Parallel subagents kill OAuth session** | High | High | `401` refresh error | Serialize refreshes via one Rust single-flight mutex. |
+| **Round-robin rotation busts KV cache** | Medium | High | Cache-hit metric drop | Default to `sticky-cache` prefix pinning in `srx-llm`. |
+| **Same-UID malware reads SQLite tokens** | Critical | Medium | Disk audit | Seal all keys inside OS keyring; zero plaintext SQLite tokens. |
+| **Unofficial OAuth plugin breaks/bans acct** | High | High | `403` / ToS notice | Support official API keys and compliant OAuth flows only. |
 
 ---
 
@@ -88,10 +177,9 @@ flowchart LR
 
 ### How Sharbh Outperforms or Uses It
 
-* **OS-keyring host egress proxy (`srx-sandbox`):** Seals API keys and OAuth tokens in the OS keyring; zero bearer tokens appear in SQLite tables or child process environments (`ADR-0004`, `ADR-0006`, `FF-LLM-002`).
-* **Cache-affinity sticky pinning (`srx-llm`):** Defaults to `sticky-cache` pinning keyed on session and prefix hash, rotating only on proactive header exhaustion, `429`, `529`, or auth errors (`ADR-0001`, `ADR-0002`).
-* **Single-flight atomic OAuth refresh:** Guards PKCE and DPoP refresh operations with one Rust mutex so parallel Task DAG workers never invalidate sibling sessions (`ADR-0003`).
-* **Intent ladders + local spillback:** Pairs ordered profiles (`Quick`, `Standard`, `Deep`, `Verify`, `Local-Private`) with local inference fallback and 5 SQLite circuit breakers (`ADR-0005`, `ADR-0007`, `ADR-0008`).
+* **OS-keyring host egress proxy (`srx-sandbox`):** Seals API keys and OAuth tokens in the OS keyring; zero bearer tokens appear in SQLite or child envs (`ADR-0004`, `ADR-0006`, `FF-LLM-002`).
+* **Cache-affinity sticky pinning (`srx-llm`):** Defaults to `sticky-cache` pinning keyed on session and prefix hash, rotating only on proactive exhaustion, `429`, `529`, or auth errors (`ADR-0001`, `ADR-0002`).
+* **Single-flight OAuth & local spillback:** Guards PKCE/DPoP refreshes with one Rust mutex and pairs ordered intent ladders (`Quick`, `Standard`, `Deep`, `Verify`, `Local-Private`) with 5 SQLite circuit breakers (`ADR-0003`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
