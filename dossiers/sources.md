@@ -127,6 +127,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `lobehub/lobe-chat` | [lobehub](./lobehub/README.md) | Renamed to `lobehub/lobehub` (verified 2026-12-21) |
 | `explodinggradients/ragas` | [ragas](./ragas/README.md) | Transferred to `vibrantlabsai/ragas` (verified 2026-12-21) |
 | `jxnl/instructor` | [instructor](./instructor/README.md) | Transferred to `567-labs/instructor` (verified 2026-12-21) |
+| `jerryjliu/llama_index` | [llama-index](./llama-index/README.md) | Transferred to `run-llama/llama_index` (verified 2026-12-21) |
+| `microsoft/guidance` | [guidance](./guidance/README.md) | Transferred to `guidance-ai/guidance` (verified 2026-12-21) |
+| `get-convex/chef` | [convex-chef](./convex-chef/README.md) | Transferred to `convex/chef` (verified 2026-12-21) |
 
 ---
 

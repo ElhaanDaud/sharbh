@@ -328,6 +328,7 @@
 | Cloudflare OS | [cloudflare-os](./cloudflare-os/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Scion | [scion](./scion/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Centaur | [centaur](./centaur/README.md) | Open-source, **Apache-2.0 OR MIT** | **Supersede** |
+| Lima | [lima](./lima/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
 
@@ -450,6 +451,9 @@
 | any-agent | [any-agent](./any-agent/README.md) | Open-source, **Apache-2.0** *(soft deprecated)* | **Supersede** |
 | mcp-agent | [mcp-agent](./mcp-agent/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Instructor | [instructor](./instructor/README.md) | Open-source, **MIT** | **Supersede** |
+| LlamaIndex | [llama-index](./llama-index/README.md) | Open-source, **MIT** | **Supersede** |
+| CAMEL | [camel](./camel/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Mirascope | [mirascope](./mirascope/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -487,6 +491,7 @@
 | OSWorld | [osworld](./osworld/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Firecrawl | [firecrawl](./firecrawl/README.md) | Open-source copyleft, **AGPL-3.0** | **Disqualified** |
 | Agent S | [agent-s](./agent-s/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| EvalPlus | [evalplus](./evalplus/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -500,6 +505,7 @@
 | MoonBit | [moonbit](./moonbit/README.md) | **Apache-2.0** core libs; **Source-Available** compiler | **Interop** |
 | LMQL | [lmql](./lmql/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | DSPy | [dspy](./dspy/README.md) | Open-source, **MIT** | **Supersede** |
+| Guidance | [guidance](./guidance/README.md) | Open-source, **MIT** | **Supersede** |
 
 ### 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)
 
@@ -535,6 +541,7 @@
 | DeepEval | [deepeval](./deepeval/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Helicone | [helicone](./helicone/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Ragas | [ragas](./ragas/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| MLflow | [mlflow](./mlflow/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -585,6 +592,7 @@
 | Impeccable | [impeccable](./impeccable/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | screenshot-to-code | [screenshot-to-code](./screenshot-to-code/README.md) | Open-source, **MIT** | **Supersede** |
 | Dyad | [dyad](./dyad/README.md) | Split: **Apache-2.0** + `src/pro/` **FSL-1.1-Apache-2.0** | **Disqualified** |
+| Chef by Convex | [convex-chef](./convex-chef/README.md) | Open-source, **Apache-2.0** *(root `LICENSE`; `package.json` `MIT`)* | **Supersede** |
 
 ### 12. CI/CD, Build, Monorepo & Release Automation (Domain D)
 

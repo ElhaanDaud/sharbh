@@ -280,6 +280,7 @@
 | **Cloudflare OS** (`cloudflare-os`) | Open-source, **Apache-2.0** | TypeScript (Workers) | Self-hostable company OS on Cloudflare Workers with sandboxed apps (`12,117` stars). | **Interop** | Optional remote Workers target via `srx-remote`; local-first `srx-wasm` default (see [cloudflare-os](../dossiers/cloudflare-os/README.md)). |
 | **Scion** (`scion`) | Open-source, **Apache-2.0** | Go | Parallel isolated container testbed with normalized telemetry (`2,237` stars). | **Interop** | Optional remote benchmark target via `srx-remote`; native `OTLP` telemetry (see [scion](../dossiers/scion/README.md)). |
 | **Centaur** (`centaur`) | Open-source, **Apache-2.0 OR MIT** | Rust | Multiplayer Rust agent runtime with Slack threads and K8s sandboxes (`1,498` stars). | **Supersede** | Local-first zero-Docker default plus optional `srx-cluster` and `srx-collab` (see [centaur](../dossiers/centaur/README.md)). |
+| **Lima** (`lima`) | Open-source, **Apache-2.0** | Go CLI + Apple `vz` / QEMU | Linux VMs with file sharing, port forwarding, `containerd`/`nerdctl`/`k8s` templates, and CycloneDX SBOMs (`22,695` stars). | **Interop** | Default to native Rust `srx-sandbox`; allow optional external `SandboxProvider` target for existing Lima VMs (see [lima](../dossiers/lima/README.md)). |
 
 ---
 
@@ -410,6 +411,9 @@
 | **any-agent** (`any-agent`) | Open-source, **Apache-2.0** *(soft deprecated)* | Python 3.11+ facade over 7 SDKs | Unified eval/tracing facade over 7 frameworks (`MCP`, `A2A`); graduated lean loop to `mozilla-ai/tinyagent` (`1,269` stars). | **Supersede** | Follow the distilled lesson with one lean first-party `srx-agent` trait in pure Rust (see [any-agent](../dossiers/any-agent/README.md)). |
 | **mcp-agent** (`mcp-agent`) | Open-source, **Apache-2.0** | Python async (+ optional Temporal) | `MCP`-first composable agent patterns (`MCPApp`) with Temporal pause/resume durability (`8,608` stars). | **Supersede** | Replace Python + Temporal with pure-Rust `rmcp` and embedded SQLite checkpoints in `srxd` (see [mcp-agent](../dossiers/mcp-agent/README.md)). |
 | **Instructor** (`instructor`) | Open-source, **MIT** | Python + Pydantic v2 | Schema-first LLM extraction with validation retries, streaming iterables, and Decisions API (`14,205` stars). | **Supersede** | Enforce single-pass schemas via Rust types and `llguidance` inside `srx-llm` (see [instructor](../dossiers/instructor/README.md)). |
+| **LlamaIndex** (`llama-index`) | Open-source, **MIT** | Python monorepo | Modular RAG/indexing framework shifting focus toward commercial `LlamaParse`, `LiteParse`, and `ParseBench` (`53,323` stars). | **Supersede** | Replace Python plugin sprawl with pure-Rust local `srx-index`, `srx-memory`, and `srx-orch` (see [llama-index](../dossiers/llama-index/README.md)). |
+| **CAMEL** (`camel`) | Open-source, **Apache-2.0** | Python + `mcp` | Role-playing multi-agent society framework for synthetic data, automation, and world simulation (`18,150` stars). | **Supersede** | Replace unbounded role-play chatter with deterministic policy-gated Rust worker DAGs in `srx-orch` (see [camel](../dossiers/camel/README.md)). |
+| **Mirascope** (`mirascope`) | Open-source, **MIT** | Python + TypeScript (Bun) | Anti-framework SDK with `@llm.call`, `@llm.tool`, Pydantic `.parse()`, and explicit `.resume()` loops (`1,542` stars). | **Supersede** | Adopt thin explicit-loop clarity natively in Rust `srx-llm` with `Cedar` gates and `llguidance` (see [mirascope](../dossiers/mirascope/README.md)). |
 
 ### 8C. Memory, QA/Browser, SRE & Evaluation Harnesses
 
@@ -447,6 +451,7 @@
 | **OSWorld** (`osworld`) | Open-source, **Apache-2.0** | Python + VMware / KVM / AWS VMs | Real-OS multimodal computer-use benchmark (`OSWorld-Verified`, parallel AWS under `1 hour`; `3,323` stars). | **Interop** | External `srx-computer` benchmark suite with blocked host-LAN/metadata egress (see [osworld](../dossiers/osworld/README.md)). |
 | **Firecrawl** (`firecrawl`) | Open-source copyleft, **AGPL-3.0** | TypeScript `apps/api` + CLI + Docker | Web-to-Markdown/JSON extraction, Firecrawl Local `MCP`, and Alexandria cloud data (`222,646` stars). | **Disqualified** | Exclude `AGPL-3.0` strictly; build SSRF-safe `MIT` HTML-to-Markdown extraction in Rust (see [firecrawl](../dossiers/firecrawl/README.md)). |
 | **Agent S** (`agent-s`) | Open-source, **Apache-2.0** | Swift desktop app + Python `gui-agents` | Computer-use agent with *Sandbox on This Mac* + Ollama mode and `72.60%` OSWorld claim (`13,270` stars). | **Supersede** | Build cross-OS pure-Rust `srx-computer` using `AccessKit` diffs and `Cedar` gates (see [agent-s](../dossiers/agent-s/README.md)). |
+| **EvalPlus** (`evalplus`) | Open-source, **Apache-2.0** | Python + Docker (`ganler/evalplus`) | Expanded `HumanEval+`/`MBPP+` correctness and `EvalPerf` efficiency code-synthesis benchmarks (`1,853` stars). | **Interop** | Optional out-of-process `srx-eval` benchmark target inside isolated container (see [evalplus](../dossiers/evalplus/README.md)). |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -460,6 +465,7 @@
 | **MoonBit** (`moonbitlang/*`) | **Apache-2.0** core libs; **Source-Available** compiler | Typed WASM/JS/native toolchain | Strict types and WASM output tuned for sandboxed LLM execution. | **Interop** | External WASI guest compiler; never link source-available compiler code into core. |
 | **LMQL** (`eth-sri/lmql`) | Open-source, **Apache-2.0** | Python/SQL-superset query lang | Token-level constraint-guided decoding combining control flow and logit masks. | **Supersede** | Constraint-guided decoding implemented natively via MIT Rust `llguidance` (Section 15) with zero Python. |
 | **DSPy** (`dspy`) | Open-source, **MIT** | Python + native `lm15` engines | Declarative LM programming, GEPA prompt optimization, and LiteLLM removal (`39,603` stars). | **Supersede** | Enforce typed contracts via Rust types + `llguidance` and zero LiteLLM inside `srx-llm` (see [dspy](../dossiers/dspy/README.md)). |
+| **Guidance** (`guidance`) | Open-source, **MIT** | Python / Jupyter + `llguidance` | Constrained-generation DSL (`gen()`, `select()`, regex/CFG) pinning Rust `llguidance==1.6.1` (`21,834` stars). | **Supersede** | Embed Rust `llguidance` directly as `Foundation` inside `srx-llm` without Python/Jupyter overhead (see [guidance](../dossiers/guidance/README.md)). |
 
 ---
 
@@ -497,6 +503,7 @@
 | **DeepEval** (`deepeval`) | Open-source, **Apache-2.0** | Python / Pytest / local NLP | Pytest-style local LLM evaluation metrics (G-Eval, relevancy, hallucination, task completion; `20,379` stars). | **Interop** | Optional CI eval target paired with zero-LLM `Lane0` and sealed `Blind Oracle` checks (see [deepeval](../dossiers/deepeval/README.md)). |
 | **Helicone** (`helicone`) | Open-source, **Apache-2.0** | TypeScript + ClickHouse + Docker | `100+`-model AI Gateway with fallbacks, prompt versioning, session traces, and PostHog export (`6,324` stars). | **Interop** | Optional external enterprise gateway/trace sink; keep local-first SQLite + `OTLP` default (see [helicone](../dossiers/helicone/README.md)). |
 | **Ragas** (`ragas`) | Open-source, **Apache-2.0** | Python library + `quickstart` CLI | RAG evaluation toolkit with Aspect Critique, traditional metrics, and synthetic test generation (`16,657` stars). | **Interop** | Optional CI eval target scoring scrubbed SQLite FTS5/`sqlite-vec` retrieval traces (see [ragas](../dossiers/ragas/README.md)). |
+| **MLflow** (`mlflow`) | Open-source, **Apache-2.0** | Python server + React UI + Docker/K8s | Open-source AI engineering platform with GenAI tracing, evaluation, prompt registry, and AI Gateway (`29,320` stars). | **Interop** | Optional outbound `OTLP` trace sink for enterprise MLflow servers; local `srx-audit.db` stays primary (see [mlflow](../dossiers/mlflow/README.md)). |
 
 ---
 
@@ -551,6 +558,7 @@
 | **Figma & Design Bridges Cluster (3 repos)** (`design-bridges`) | Mixed *(grouped cluster)* | TS MCP / Figma plugins | Covers `stitch-skills`, `figma-context-mcp`, `cursor-talk-to-figma-mcp`, and `design-os-figma-plugin`. | **Interop** | Optional external MCP bridges for existing Figma seat holders (see [design-bridges](../dossiers/design-bridges/README.md)). |
 | **screenshot-to-code** (`screenshot-to-code`) | Open-source, **MIT** | Python FastAPI + React/Vite + Playwright | Converts screenshots, Figma exports, and recordings to 6 frontend stacks with multi-model variants (`81,880` stars). | **Supersede** | Integrate repo-token-aware visual synthesis and sandboxed previews natively in `srx-design` (see [screenshot-to-code](../dossiers/screenshot-to-code/README.md)). |
 | **Dyad** (`dyad`) | Split: **Apache-2.0** + `src/pro/` **FSL-1.1-Apache-2.0** | TypeScript desktop app (macOS/Windows) | Zero-signup local AI app builder with BYO API keys and Ollama support (`22,650` stars, `CLA.md`). | **Disqualified** | Exclude `FSL-1.1-Apache-2.0` Pro modules strictly; build uniform `MIT` local app generation in `srx-design` (see [dyad](../dossiers/dyad/README.md)). |
+| **Chef by Convex** (`convex-chef`) | Open-source, **Apache-2.0** *(root `LICENSE`; `package.json` `MIT`)* | TypeScript (Remix + Vite + Convex) | Backend-aware full-stack AI app builder forked from `bolt.diy` `stable`, tied to Convex control plane (`4,599` stars). | **Supersede** | Build offline-first, backend-agnostic full-stack workflows in `srx-orch` and `srx-ui` (see [convex-chef](../dossiers/convex-chef/README.md)). |
 
 ---
 
