@@ -1,20 +1,26 @@
+#[cfg(unix)]
 use srx_kernel::{TaskLeaseStore, apply_worker_crash};
-use srx_proto::rpc_kind::{
-    CMD_AUDIT_ENVELOPE, CMD_LEASE_REQUEST, CMD_LLM_STATUS, CMD_WORKER_HEADROOM,
+use srx_proto::rpc_kind::CMD_AUDIT_ENVELOPE;
+#[cfg(unix)]
+use srx_proto::rpc_kind::{CMD_LEASE_REQUEST, CMD_LLM_STATUS, CMD_WORKER_HEADROOM};
+#[cfg(unix)]
+use srx_proto::{
+    ClientHello, FrameFlags, HandshakeAuth, LlmStatusResponse, ProtoVersion, Ready,
+    ServerHandshakeReply, StreamSeqTracker, decode_handshake_msg, decode_worker_frame,
+    decode_worker_frame_header, encode_handshake_msg, encode_worker_frame,
 };
 use srx_proto::{
-    ClientHello, EXT_TAG_TRACE_CTX, ExtTlvEntry, FrameFlags, HandshakeAuth, LlmStatusResponse,
-    ProtoVersion, Ready, RouteDecisionDto, RpcEnvelope, ServerHandshakeReply, SessionId,
-    SocketPlane, StreamSeqTracker, decode_handshake_msg, decode_worker_frame,
-    decode_worker_frame_header, encode_ext_tlv, encode_handshake_msg, encode_worker_frame,
+    EXT_TAG_TRACE_CTX, ExtTlvEntry, RouteDecisionDto, RpcEnvelope, SessionId, SocketPlane,
+    encode_ext_tlv,
 };
-use srxd::sup::{
-    ApprovalLedger, ApprovalSession, SupCmd, WORKER_ID_LLAMA_SERVER, WORKER_ID_LLM_LOCAL,
-    check_escalation_payload,
-};
+use srxd::sup::{ApprovalLedger, ApprovalSession, SupCmd, check_escalation_payload};
+#[cfg(unix)]
+use srxd::sup::{WORKER_ID_LLAMA_SERVER, WORKER_ID_LLM_LOCAL};
 use srxd::{DAEMON_PROTO_VERSION, DaemonConfig, DaemonRuntime};
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+#[cfg(unix)]
+use std::time::{Duration, Instant};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::oneshot;
 
 fn temp_dir(tag: &str) -> PathBuf {
@@ -53,6 +59,7 @@ fn write_mock_llama(dir: &std::path::Path, trap_term: bool) -> PathBuf {
     script_path
 }
 
+#[cfg(unix)]
 fn write_valid_gguf(dir: &std::path::Path) -> PathBuf {
     let model = dir.join("tiny.gguf");
     std::fs::write(&model, b"GGUF\x03\x00\x00\x00stubweights")

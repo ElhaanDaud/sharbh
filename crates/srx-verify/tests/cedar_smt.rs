@@ -4,11 +4,13 @@
 //! Integration tests for `DEF-004`: deterministic SMT-LIB2 `Cedar` proofs,
 //! live `CedarPolicyEngine` witnesses, and `Q4`-pinned `cvc5` `Interop` execution.
 
+#[cfg(unix)]
 use sha2::{Digest, Sha256};
 use srx_policy::{CEDAR_BASELINE_POLICIES_SRC, CedarPolicyEngine};
+#[cfg(unix)]
+use srx_proto::{AssuranceRank, EvidenceTier};
 use srx_proto::{
-    AssuranceRank, ChangeId, Disposition, EvidenceTier, Oid, RepoHashAlgo, Sha384Digest,
-    UnknownReason, VerificationStatus,
+    ChangeId, Disposition, Oid, RepoHashAlgo, Sha384Digest, UnknownReason, VerificationStatus,
 };
 use srx_verify::{
     BASELINE_FORBID_INVARIANT_IDS, CedarSmtError, Cvc5BinaryPin, Cvc5RunnerConfig,
@@ -18,6 +20,7 @@ use srx_verify::{
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(unix)]
 fn hex_32(bytes: &[u8]) -> String {
     let mut h = Sha256::new();
     h.update(bytes);

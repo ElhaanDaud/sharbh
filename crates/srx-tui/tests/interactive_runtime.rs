@@ -4,8 +4,8 @@ use srx_proto::{
     ApprovalCard, ContentDigest, ReportKind, ReportSymptomKind, SessionId, Sha256Digest,
 };
 use srx_tui::{
-    ApprovalModal, DEFAULT_TUI_VIEW_LINES, DiffScopeMode, ReportField, TuiApp, TuiLoopAction,
-    dispatch_submitted_line, handle_key_event, read_tui_file_window, search_tui_workspace,
+    ApprovalModal, DiffScopeMode, ReportField, TuiApp, TuiLoopAction, dispatch_submitted_line,
+    handle_key_event, read_tui_file_window, search_tui_workspace,
 };
 use std::fs;
 use std::path::PathBuf;
@@ -150,6 +150,7 @@ fn read_file_window_enforces_confinement_and_slash_open() {
 
     #[cfg(unix)]
     {
+        use srx_tui::DEFAULT_TUI_VIEW_LINES;
         let outside = temp_dir("open-out");
         fs::write(outside.join("secret.txt"), "nope\n")
             .unwrap_or_else(|e| panic!("write outside: {e}"));

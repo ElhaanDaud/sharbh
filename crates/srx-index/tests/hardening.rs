@@ -2,7 +2,7 @@
 #![deny(rust_2018_idioms)]
 
 use srx_index::{
-    GitignoreMatcher, SqliteSearchIndex, is_excluded_index_path, parse_external_conversation_bytes,
+    SqliteSearchIndex, is_excluded_index_path, parse_external_conversation_bytes,
     validate_external_import_path,
 };
 use srx_onnx::OfflineEmbedder;
@@ -75,6 +75,7 @@ fn gitignore_loader_ignores_symlinked_gitignore() {
 
     #[cfg(unix)]
     {
+        use srx_index::GitignoreMatcher;
         let gi = dir.join(".gitignore");
         std::os::unix::fs::symlink(&secret_target, &gi)
             .unwrap_or_else(|e| panic!("symlink .gitignore: {e}"));

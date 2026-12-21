@@ -1,22 +1,34 @@
 //! Integration tests for bounded NDJSON stdio MCP `2025-03-26` wire codecs, transport, and pinned client.
 
-use serde_json::{Value, json};
+#[cfg(unix)]
+use serde_json::Value;
+use serde_json::json;
+#[cfg(unix)]
 use sha2::{Digest, Sha256};
 use srx_mcp::{
-    JsonRpcControlRequest, JsonRpcRequest, JsonRpcResponse, MCP_PROTOCOL_VERSION, McpControlMethod,
-    McpError, McpMethod, McpServerSpec, StdioMcpClient, StdioMcpTransport, decode_request_frame,
-    encode_control_request_frame, encode_request_frame, encode_response_frame,
-    read_bounded_ndjson_line, scrub_inbound_json_value,
+    JsonRpcControlRequest, JsonRpcRequest, JsonRpcResponse, McpControlMethod, McpError, McpMethod,
+    StdioMcpTransport, decode_request_frame, encode_control_request_frame, encode_request_frame,
+    encode_response_frame, read_bounded_ndjson_line, scrub_inbound_json_value,
 };
+#[cfg(unix)]
+use srx_mcp::{MCP_PROTOCOL_VERSION, McpServerSpec, StdioMcpClient};
+#[cfg(unix)]
 use srx_proto::ContentDigest;
+#[cfg(unix)]
 use std::collections::BTreeMap;
+#[cfg(unix)]
 use std::fs::{self, File};
-use std::io::{BufReader, Read};
+use std::io::BufReader;
+#[cfg(unix)]
+use std::io::Read;
+#[cfg(unix)]
 use std::path::Path;
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 const FAKE_SECRET: &str = "sk-1234567890abcdefghijklmnop";
 
+#[cfg(unix)]
 fn sha256_file(path: &Path) -> ContentDigest {
     let mut file = File::open(path).unwrap_or_else(|e| panic!("open failed: {e}"));
     let mut hasher = Sha256::new();
