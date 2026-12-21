@@ -11,7 +11,7 @@ use srx_proto::{
     ProtoVersion, RepoHashAlgo, Sha384Digest, TrustRank, UnknownReason, Verdict,
     VerificationEnvelope, VerificationStatus, VerifyLane,
 };
-use srx_sys::ConfinedDir;
+use srx_sys::{ConfinedDir, OsFs};
 use srx_verify::{
     AdeBenchSample, AdebenchMemorySample, AdemarkBudget, AdemarkSample, AdvisoryCache,
     AdvisoryStore, AiBlameSpan, AssertionBalanceGate, COMPSIG_MLDSA65_ED25519_LABEL, CacheKey,
@@ -33,14 +33,14 @@ use srx_verify::{
     evaluate_rp2350_pqc_budget, evaluate_sca_reachability, evaluate_smt_policy_proof,
     evaluate_suppression_event, evaluate_verus_proof, export_offline_proof_bundle,
     generate_cyclonedx_16_sbom_json, hash_confined_tree_sha384, ingest_incident_alert,
-    ingest_sarif_bytes, normalized_code_token_hash, parse_deferred_register, record_replay_tape,
-    replay_tape_offline, run_cedar_invariant_witness_checks, run_cvc5_formal_proof,
-    scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
+    ingest_sarif_bytes, is_valid_rfc3339_utc, normalized_code_token_hash, parse_deferred_register,
+    record_replay_tape, replay_tape_offline, run_cedar_invariant_witness_checks,
+    run_cvc5_formal_proof, scan_secrets_lane0, sign_suppression_event, validate_lean4_proof_source,
     verify_hybrid_release_manifest, verify_offline_proof_bundle,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::env;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -49,6 +49,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 const MAX_CLI_FILES: usize = 256;
 const MAX_CLI_FILE_BYTES: u64 = 256 * 1024;
 const MAX_CLI_DEPTH: usize = 8;
+const MAX_CLI_SPDX: usize = 512;
 
 fn print_help() {
     println!("srx-verify - Risk-tiered verification worker for Sharbh");
@@ -62,6 +63,7 @@ fn print_help() {
     println!(
         "  srx-verify cedar-proof [--cvc5 <path> --cvc5-sha256 <hex>] [--timeout-ms <ms>] [--policy <path>] [--emit-smt2 <path>] [--json]"
     );
+    println!("  srx-verify cache --db <path> [--clear] [--json]");
     println!("  srx-verify --self-test");
     println!("  srx-verify --help");
     println!("  srx-verify --version");
@@ -72,6 +74,66 @@ fn next_flag<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a st
     args.get(*i)
         .map(String::as_str)
         .ok_or_else(|| format!("missing value for {flag}"))
+}
+
+fn set_once<T>(slot: &mut Option<T>, val: T, flag: &str) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("duplicate flag {flag}"));
+    }
+    *slot = Some(val);
+    Ok(())
+}
+
+fn ensure_existing_regular_file(path: &Path, label: &str) -> Result<(), String> {
+    let meta = fs::symlink_metadata(path).map_err(|e| format!("cannot inspect '{label}': {e}"))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!("'{label}' must be a regular non-symlink file"));
+    }
+    Ok(())
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
 }
 
 fn now_utc_and_ns() -> (String, i64) {
@@ -112,8 +174,22 @@ fn to_hex(bytes: &[u8]) -> String {
 }
 
 fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>, String> {
-    let meta = fs::symlink_metadata(path).map_err(|e| format!("cannot inspect '{label}': {e}"))?;
-    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+    ensure_existing_regular_file(path, label)?;
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(unix_o_nofollow())
+            .open(path)
+            .map_err(|e| format!("cannot open '{label}': {e}"))?
+    };
+    #[cfg(not(unix))]
+    let file = std::fs::File::open(path).map_err(|e| format!("cannot open '{label}': {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("cannot inspect opened '{label}': {e}"))?;
+    if !meta.file_type().is_file() {
         return Err(format!("'{label}' must be a regular non-symlink file"));
     }
     if meta.len() > max_bytes {
@@ -123,7 +199,6 @@ fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>,
             meta.len()
         ));
     }
-    let file = File::open(path).map_err(|e| format!("cannot open '{label}': {e}"))?;
     let mut buf = Vec::with_capacity(meta.len().min(64 * 1024) as usize);
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
@@ -132,6 +207,28 @@ fn read_capped_file(path: &Path, max_bytes: u64, label: &str) -> Result<Vec<u8>,
         return Err(format!("'{label}' grew beyond {max_bytes} B limit"));
     }
     Ok(buf)
+}
+
+fn write_confined_atomic_file(out_path: &Path, bytes: &[u8], label: &str) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(out_path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(format!("{label} target must not be a symlink or non-file"));
+    }
+    let file_name = out_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| !n.is_empty() && *n != "." && *n != "..")
+        .ok_or_else(|| format!("{label} target must end with a single valid UTF-8 file name"))?;
+    let parent = match out_path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let confined =
+        ConfinedDir::open(parent).map_err(|e| format!("cannot open {label} directory: {e}"))?;
+    srx_sys::NativeFs
+        .write_atomic_under(&confined, file_name, bytes)
+        .map_err(|e| format!("failed to write {label} file: {e}"))
 }
 
 fn discover_cli_files(workspace: &Path) -> Result<Vec<String>, String> {
@@ -191,22 +288,34 @@ fn run_cli_verify(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--workspace" => {
-                workspace = Some(PathBuf::from(next_flag(args, &mut i, "--workspace")?))
-            }
+            "--workspace" => set_once(
+                &mut workspace,
+                PathBuf::from(next_flag(args, &mut i, "--workspace")?),
+                "--workspace",
+            )?,
             "--path" => paths.push(next_flag(args, &mut i, "--path")?.to_owned()),
-            "--cache-db" => cache_db = Some(PathBuf::from(next_flag(args, &mut i, "--cache-db")?)),
-            "--deferred" => {
-                deferred_path = Some(PathBuf::from(next_flag(args, &mut i, "--deferred")?))
-            }
+            "--cache-db" => set_once(
+                &mut cache_db,
+                PathBuf::from(next_flag(args, &mut i, "--cache-db")?),
+                "--cache-db",
+            )?,
+            "--deferred" => set_once(
+                &mut deferred_path,
+                PathBuf::from(next_flag(args, &mut i, "--deferred")?),
+                "--deferred",
+            )?,
             "--max-deferred" => {
                 let raw = next_flag(args, &mut i, "--max-deferred")?;
-                max_deferred = Some(
-                    raw.parse::<usize>()
-                        .map_err(|_| format!("invalid --max-deferred value: {raw}"))?,
-                );
+                let parsed = raw
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --max-deferred value: {raw}"))?;
+                set_once(&mut max_deferred, parsed, "--max-deferred")?;
             }
-            "--eval-utc" => eval_utc_arg = Some(next_flag(args, &mut i, "--eval-utc")?.to_owned()),
+            "--eval-utc" => set_once(
+                &mut eval_utc_arg,
+                next_flag(args, &mut i, "--eval-utc")?.to_owned(),
+                "--eval-utc",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown run option: {other}")),
         }
@@ -216,11 +325,25 @@ fn run_cli_verify(args: &[String]) -> Result<ExitCode, String> {
     let ws_root = workspace.ok_or_else(|| "missing required --workspace <dir>".to_owned())?;
     let (default_utc, now_ns) = now_utc_and_ns();
     let eval_utc = eval_utc_arg.unwrap_or(default_utc);
+    if !is_valid_rfc3339_utc(&eval_utc) {
+        return Err("--eval-utc must be a valid RFC 3339 UTC timestamp ending in Z".to_owned());
+    }
     let start = Instant::now();
 
     let selected_paths = if paths.is_empty() {
         discover_cli_files(&ws_root)?
     } else {
+        if paths.iter().any(|p| p.trim().is_empty()) {
+            return Err("--path value must be non-empty".to_owned());
+        }
+        paths.sort();
+        paths.dedup();
+        if paths.len() > MAX_CLI_FILES {
+            return Err(format!(
+                "explicit --path count {} exceeds maximum of {MAX_CLI_FILES}",
+                paths.len()
+            ));
+        }
         paths
     };
     if selected_paths.is_empty() {
@@ -333,7 +456,7 @@ fn run_cli_verify(args: &[String]) -> Result<ExitCode, String> {
 
     let eff_deferred = deferred_path.or_else(|| {
         let p = ws_root.join("DEFERRED.md");
-        p.is_file().then_some(p)
+        fs::symlink_metadata(&p).ok().map(|_| p)
     });
     if let Some(ref def_path) = eff_deferred {
         let bytes = read_capped_file(def_path, MAX_CLI_FILE_BYTES, "DEFERRED.md")?;
@@ -404,8 +527,16 @@ fn run_cli_sarif(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--file" => file_path = Some(PathBuf::from(next_flag(args, &mut i, "--file")?)),
-            "--root" => root_dir = Some(PathBuf::from(next_flag(args, &mut i, "--root")?)),
+            "--file" => set_once(
+                &mut file_path,
+                PathBuf::from(next_flag(args, &mut i, "--file")?),
+                "--file",
+            )?,
+            "--root" => set_once(
+                &mut root_dir,
+                PathBuf::from(next_flag(args, &mut i, "--root")?),
+                "--root",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown sarif option: {other}")),
         }
@@ -1137,11 +1268,16 @@ fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
                         "--spdx name and expression must be non-empty: '{raw}'"
                     ));
                 }
+                if spdx_specs.len() >= MAX_CLI_SPDX {
+                    return Err(format!("--spdx count exceeds maximum of {MAX_CLI_SPDX}"));
+                }
                 spdx_specs.push((name.trim().to_owned(), expr.trim().to_owned()));
             }
-            "--symbols" => {
-                symbols_path = Some(PathBuf::from(next_flag(args, &mut i, "--symbols")?));
-            }
+            "--symbols" => set_once(
+                &mut symbols_path,
+                PathBuf::from(next_flag(args, &mut i, "--symbols")?),
+                "--symbols",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown sbom flag '{other}'")),
         }
@@ -1206,7 +1342,7 @@ fn run_cli_sbom(args: &[String]) -> Result<ExitCode, String> {
 fn run_cli_cedar_proof(args: &[String]) -> Result<ExitCode, String> {
     let mut cvc5_path: Option<PathBuf> = None;
     let mut cvc5_sha256: Option<String> = None;
-    let mut timeout_ms = DEFAULT_CVC5_TIMEOUT_MS;
+    let mut timeout_ms_arg: Option<u64> = None;
     let mut policy_path: Option<PathBuf> = None;
     let mut emit_smt2_path: Option<PathBuf> = None;
     let mut as_json = false;
@@ -1214,25 +1350,39 @@ fn run_cli_cedar_proof(args: &[String]) -> Result<ExitCode, String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--cvc5" => cvc5_path = Some(PathBuf::from(next_flag(args, &mut i, "--cvc5")?)),
-            "--cvc5-sha256" => {
-                cvc5_sha256 = Some(next_flag(args, &mut i, "--cvc5-sha256")?.to_owned())
-            }
+            "--cvc5" => set_once(
+                &mut cvc5_path,
+                PathBuf::from(next_flag(args, &mut i, "--cvc5")?),
+                "--cvc5",
+            )?,
+            "--cvc5-sha256" => set_once(
+                &mut cvc5_sha256,
+                next_flag(args, &mut i, "--cvc5-sha256")?.to_owned(),
+                "--cvc5-sha256",
+            )?,
             "--timeout-ms" => {
                 let raw = next_flag(args, &mut i, "--timeout-ms")?;
-                timeout_ms = raw
+                let parsed = raw
                     .parse::<u64>()
                     .map_err(|_| format!("invalid --timeout-ms value: {raw}"))?;
+                set_once(&mut timeout_ms_arg, parsed, "--timeout-ms")?;
             }
-            "--policy" => policy_path = Some(PathBuf::from(next_flag(args, &mut i, "--policy")?)),
-            "--emit-smt2" => {
-                emit_smt2_path = Some(PathBuf::from(next_flag(args, &mut i, "--emit-smt2")?))
-            }
+            "--policy" => set_once(
+                &mut policy_path,
+                PathBuf::from(next_flag(args, &mut i, "--policy")?),
+                "--policy",
+            )?,
+            "--emit-smt2" => set_once(
+                &mut emit_smt2_path,
+                PathBuf::from(next_flag(args, &mut i, "--emit-smt2")?),
+                "--emit-smt2",
+            )?,
             "--json" => as_json = true,
             other => return Err(format!("unknown cedar-proof option: {other}")),
         }
         i += 1;
     }
+    let timeout_ms = timeout_ms_arg.unwrap_or(DEFAULT_CVC5_TIMEOUT_MS);
 
     let pin = match (cvc5_path, cvc5_sha256) {
         (None, None) => None,
@@ -1254,14 +1404,8 @@ fn run_cli_cedar_proof(args: &[String]) -> Result<ExitCode, String> {
     };
 
     if let Some(ref out_path) = emit_smt2_path {
-        if let Ok(meta) = fs::symlink_metadata(out_path)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
-        {
-            return Err("--emit-smt2 target must not be a symlink or non-file".to_owned());
-        }
         let artifact = emit_cedar_invariants_smt2(&policy_src).map_err(|e| e.to_string())?;
-        fs::write(out_path, artifact.script.as_bytes())
-            .map_err(|e| format!("failed to write --emit-smt2 file: {e}"))?;
+        write_confined_atomic_file(out_path, artifact.script.as_bytes(), "--emit-smt2")?;
     }
 
     let (eval_utc, now_ns) = now_utc_and_ns();
@@ -1304,6 +1448,60 @@ fn run_cli_cedar_proof(args: &[String]) -> Result<ExitCode, String> {
     } else {
         Ok(ExitCode::FAILURE)
     }
+}
+
+fn run_cli_cache(args: &[String]) -> Result<ExitCode, String> {
+    let mut db_path: Option<PathBuf> = None;
+    let mut do_clear = false;
+    let mut as_json = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--db" => set_once(
+                &mut db_path,
+                PathBuf::from(next_flag(args, &mut i, "--db")?),
+                "--db",
+            )?,
+            "--clear" => do_clear = true,
+            "--json" => as_json = true,
+            other => return Err(format!("unknown cache option: {other}")),
+        }
+        i += 1;
+    }
+
+    let db = db_path.ok_or_else(|| "missing required --db <path>".to_owned())?;
+    if do_clear {
+        ensure_existing_regular_file(&db, "verify_cache")?;
+        let cache = SqliteVerifyCache::open(&db).map_err(|e| e.to_string())?;
+        let cleared = cache.clear().map_err(|e| e.to_string())?;
+        if as_json {
+            println!(
+                "{}",
+                serde_json::json!({ "cleared": cleared, "entries": 0 })
+            );
+        } else {
+            println!("srx-verify cache: cleared={cleared} entries=0");
+        }
+    } else {
+        let cache = SqliteVerifyCache::open_read_only(&db).map_err(|e| e.to_string())?;
+        let stats = cache.stats().map_err(|e| e.to_string())?;
+        if as_json {
+            let payload = serde_json::json!({
+                "entries": stats.entries,
+                "capacity": stats.capacity,
+                "oldest_created_ns": stats.oldest_created_ns,
+                "newest_hit_ns": stats.newest_hit_ns,
+            });
+            println!("{payload}");
+        } else {
+            println!(
+                "srx-verify cache: entries={} capacity={}",
+                stats.entries, stats.capacity
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn run_cedar_smt_self_test() -> Result<(), String> {
@@ -1439,6 +1637,13 @@ fn main() -> ExitCode {
             }
         },
         ["cedar-proof", ..] => match run_cli_cedar_proof(&args[1..]) {
+            Ok(code) => code,
+            Err(e) => {
+                eprintln!("ERROR: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        ["cache", ..] => match run_cli_cache(&args[1..]) {
             Ok(code) => code,
             Err(e) => {
                 eprintln!("ERROR: {e}");

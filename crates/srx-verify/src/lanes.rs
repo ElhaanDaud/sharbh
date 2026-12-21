@@ -8,14 +8,44 @@ use crate::{
     MigrationCheckResult, MutationReport, StructuralRuleEngine, VerificationFinding, VerifyError,
     VerifyReport,
 };
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
 use srx_proto::{
     AssuranceRank, Bucket, BufferRev, ByteOffset, ByteSpan, ContentDigest, Disposition,
     EvidenceTier, Oid, ProtoVersion, RepoHashAlgo, Sha384Digest, UnknownReason, Verdict,
     VerificationEnvelope, VerificationStatus, VerifyLane,
 };
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use uuid::Uuid;
+
+fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
+    let mut os: OsString = base.as_os_str().to_owned();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), VerifyError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(VerifyError::SandboxViolation(format!(
+            "verify_cache path must be a regular non-symlink file: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Summary counters for a persistent or in-memory `verify_cache` database.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VerifyCacheStats {
+    pub entries: u64,
+    pub capacity: u64,
+    pub oldest_created_ns: Option<i64>,
+    pub newest_hit_ns: Option<i64>,
+}
 
 /// Maximum serialized JSON byte size permitted for one `verify_cache` row (`1 MiB`).
 pub const MAX_VERIFY_CACHE_JSON_BYTES: usize = 1024 * 1024;
@@ -88,6 +118,14 @@ impl SqliteVerifyCache {
     pub fn open_in_memory() -> Result<Self, VerifyError> {
         let conn = Connection::open_in_memory()
             .map_err(|e| VerifyError::Io(format!("open in-memory verify_cache: {e}")))?;
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n",
+        )
+        .map_err(|e| VerifyError::Io(format!("verify_cache pragma setup: {e}")))?;
         conn.execute_batch(VERIFY_CACHE_DDL)
             .map_err(|e| VerifyError::Io(format!("init verify_cache schema: {e}")))?;
         Ok(Self { conn })
@@ -95,18 +133,105 @@ impl SqliteVerifyCache {
 
     /// Opens or creates an on-disk `verify_cache` rejecting symlinks and non-regular files.
     pub fn open(path: &Path) -> Result<Self, VerifyError> {
-        if let Ok(meta) = std::fs::symlink_metadata(path)
-            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(path)?;
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let conn = Connection::open(path)
+            .map_err(|e| VerifyError::Io(format!("open verify_cache {}: {e}", path.display())))?;
+        #[cfg(unix)]
         {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
+                |e| {
+                    VerifyError::Io(format!(
+                        "set_permissions 0600 on verify_cache {}: {e}",
+                        path.display()
+                    ))
+                },
+            )?;
+        }
+        conn.execute_batch(
+            "PRAGMA journal_mode = WAL;\n\
+             PRAGMA foreign_keys = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n\
+             PRAGMA synchronous = NORMAL;\n",
+        )
+        .map_err(|e| VerifyError::Io(format!("verify_cache pragma setup: {e}")))?;
+        conn.execute_batch(VERIFY_CACHE_DDL)
+            .map_err(|e| VerifyError::Io(format!("init verify_cache schema: {e}")))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for sidecar in [&wal_path, &shm_path] {
+                if let Ok(meta) = std::fs::symlink_metadata(sidecar)
+                    && meta.file_type().is_file()
+                {
+                    std::fs::set_permissions(sidecar, std::fs::Permissions::from_mode(0o600))
+                        .map_err(|e| {
+                            VerifyError::Io(format!(
+                                "set_permissions 0600 on {}: {e}",
+                                sidecar.display()
+                            ))
+                        })?;
+                }
+            }
+        }
+        Ok(Self { conn })
+    }
+
+    /// Opens an existing on-disk `verify_cache` in strict read-only mode without creating files.
+    pub fn open_read_only(path: &Path) -> Result<Self, VerifyError> {
+        let meta = std::fs::symlink_metadata(path).map_err(|e| {
+            VerifyError::Io(format!("inspect verify_cache {}: {e}", path.display()))
+        })?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
             return Err(VerifyError::SandboxViolation(format!(
                 "verify_cache path must be a regular non-symlink file: {}",
                 path.display()
             )));
         }
-        let conn = Connection::open(path)
-            .map_err(|e| VerifyError::Io(format!("open verify_cache {}: {e}", path.display())))?;
-        conn.execute_batch(VERIFY_CACHE_DDL)
-            .map_err(|e| VerifyError::Io(format!("init verify_cache schema: {e}")))?;
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let conn = Connection::open_with_flags(
+            path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| {
+            VerifyError::Io(format!(
+                "open read-only verify_cache {}: {e}",
+                path.display()
+            ))
+        })?;
+        conn.execute_batch(
+            "PRAGMA query_only = ON;\n\
+             PRAGMA foreign_keys = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n",
+        )
+        .map_err(|e| VerifyError::Io(format!("read-only verify_cache pragma setup: {e}")))?;
+        let table_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'verify_cache'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(|e| VerifyError::Io(format!("verify verify_cache schema: {e}")))?;
+        if table_count != 1 {
+            return Err(VerifyError::InvalidInput(
+                "missing verify_cache table".to_owned(),
+            ));
+        }
         Ok(Self { conn })
     }
 
@@ -209,6 +334,33 @@ impl SqliteVerifyCache {
             .query_row("SELECT COUNT(*) FROM verify_cache", [], |row| row.get(0))
             .map_err(|e| VerifyError::Io(format!("count verify_cache: {e}")))?;
         Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// Returns summary counters for `verify_cache`.
+    pub fn stats(&self) -> Result<VerifyCacheStats, VerifyError> {
+        let (count, oldest, newest): (i64, Option<i64>, Option<i64>) = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*), MIN(created_ns), MAX(last_hit_ns) FROM verify_cache",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| VerifyError::Io(format!("stats verify_cache: {e}")))?;
+        Ok(VerifyCacheStats {
+            entries: u64::try_from(count).unwrap_or(0),
+            capacity: MAX_VERIFY_CACHE_ENTRIES as u64,
+            oldest_created_ns: oldest,
+            newest_hit_ns: newest,
+        })
+    }
+
+    /// Deletes all entries from `verify_cache` and returns the deleted row count.
+    pub fn clear(&self) -> Result<u64, VerifyError> {
+        let deleted = self
+            .conn
+            .execute("DELETE FROM verify_cache", [])
+            .map_err(|e| VerifyError::Io(format!("clear verify_cache: {e}")))?;
+        Ok(u64::try_from(deleted).unwrap_or(0))
     }
 }
 

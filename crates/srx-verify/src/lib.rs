@@ -62,7 +62,7 @@ pub use gates::{
     evaluate_diff_scope, verify_trust_root,
 };
 pub use lanes::{
-    MAX_VERIFY_CACHE_JSON_BYTES, SqliteVerifyCache, StructuralAssertionScanner,
+    MAX_VERIFY_CACHE_JSON_BYTES, SqliteVerifyCache, StructuralAssertionScanner, VerifyCacheStats,
     check_deferred_ratchet, compute_file_assertion_delta, evaluate_bug_refutation,
     evaluate_migration_sql, evaluate_mutation_report, parse_deferred_register,
     validate_lean4_proof_source,
