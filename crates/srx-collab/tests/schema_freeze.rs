@@ -38,3 +38,34 @@ fn srx_collab_db_schema_frozen() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn srx_collab_db_rejects_symlinks_and_sets_0600() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let dir = std::env::temp_dir().join(format!("srx-collab-nofollow-{}", Uuid::now_v7()));
+    let _ = fs::create_dir_all(&dir);
+
+    let real_db = dir.join("real-collab.db");
+    let link_db = dir.join("link-collab.db");
+    let db = CollabDb::open(&real_db).unwrap_or_else(|e| panic!("open real srx-collab.db: {e}"));
+    let mode = fs::metadata(&real_db)
+        .map(|m| m.permissions().mode() & 0o777)
+        .unwrap_or(0);
+    assert_eq!(mode, 0o600);
+    drop(db);
+
+    symlink(&real_db, &link_db).unwrap_or_else(|e| panic!("symlink collab db: {e}"));
+    assert!(CollabDb::open(&link_db).is_err());
+
+    let wal_target = dir.join("wal-target");
+    let _ = fs::write(&wal_target, b"x");
+    let db_with_wal_link = dir.join("wal-link-collab.db");
+    let wal_link = dir.join("wal-link-collab.db-wal");
+    let _ = fs::write(&db_with_wal_link, b"");
+    symlink(&wal_target, &wal_link).unwrap_or_else(|e| panic!("symlink collab wal: {e}"));
+    assert!(CollabDb::open(&db_with_wal_link).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

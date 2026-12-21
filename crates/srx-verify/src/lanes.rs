@@ -38,6 +38,21 @@ fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), VerifyError> {
     Ok(())
 }
 
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
+}
+
 /// Summary counters for a persistent or in-memory `verify_cache` database.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -140,19 +155,31 @@ impl SqliteVerifyCache {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
-        let conn = Connection::open(path)
-            .map_err(|e| VerifyError::Io(format!("open verify_cache {}: {e}", path.display())))?;
+        let resolved = resolve_nofollow_db_path(path);
+        let resolved_wal = sidecar_path(&resolved, "-wal");
+        let resolved_shm = sidecar_path(&resolved, "-shm");
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| VerifyError::Io(format!("open verify_cache {}: {e}", path.display())))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
-                |e| {
-                    VerifyError::Io(format!(
-                        "set_permissions 0600 on verify_cache {}: {e}",
-                        path.display()
-                    ))
-                },
-            )?;
+            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+                && meta.file_type().is_file()
+            {
+                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| {
+                        VerifyError::Io(format!(
+                            "set_permissions 0600 on verify_cache {}: {e}",
+                            path.display()
+                        ))
+                    })?;
+            }
         }
         conn.execute_batch(
             "PRAGMA journal_mode = WAL;\n\
@@ -169,7 +196,7 @@ impl SqliteVerifyCache {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for sidecar in [&wal_path, &shm_path] {
+            for sidecar in [&resolved_wal, &resolved_shm] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
                 {
@@ -202,9 +229,12 @@ impl SqliteVerifyCache {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
+        let resolved = resolve_nofollow_db_path(path);
         let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| {
             VerifyError::Io(format!(

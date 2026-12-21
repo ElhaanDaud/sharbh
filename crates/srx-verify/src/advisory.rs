@@ -6,7 +6,54 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use srx_proto::{AssuranceRank, Disposition, Sha384Digest, UnknownReason, VerificationStatus};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
+    let mut os: OsString = base.as_os_str().to_owned();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+fn validate_advisory_path(path: &Path) -> Result<(), VerifyError> {
+    if path.to_string_lossy().chars().any(char::is_control)
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(VerifyError::InvalidInput(
+            "advisory db path contains control char or parent traversal".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), VerifyError> {
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(VerifyError::InvalidInput(format!(
+            "advisory db path must be a regular non-symlink file: {}",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
+}
 
 /// Maximum cached advisory outcomes held inside [`AdvisoryCache`].
 pub const MAX_ADVISORY_CACHE_ENTRIES: usize = 4_096;
@@ -182,24 +229,71 @@ impl AdvisoryStore {
         updated_ns: i64,
         records: &[AdvisoryRecord],
     ) -> Result<Self, VerifyError> {
-        let conn = Connection::open(path)
-            .map_err(|e| VerifyError::Io(format!("open advisory db {}: {e}", path.display())))?;
+        validate_advisory_path(path)?;
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(path)?;
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let resolved = resolve_nofollow_db_path(path);
+        let resolved_wal = sidecar_path(&resolved, "-wal");
+        let resolved_shm = sidecar_path(&resolved, "-shm");
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| VerifyError::Io(format!("open advisory db {}: {e}", path.display())))?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+                && meta.file_type().is_file()
+            {
+                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| {
+                        VerifyError::Io(format!(
+                            "set_permissions 0600 on advisory db {}: {e}",
+                            path.display()
+                        ))
+                    })?;
+            }
+        }
+        conn.execute_batch(
+            "PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n",
+        )
+        .map_err(|e| VerifyError::Io(format!("advisory db pragma setup: {e}")))?;
         let store = Self { conn };
         store.init_with(advisory_db_sha256, updated_ns, records)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for sidecar in [&resolved_wal, &resolved_shm] {
+                if let Ok(meta) = std::fs::symlink_metadata(sidecar)
+                    && meta.file_type().is_file()
+                {
+                    std::fs::set_permissions(sidecar, std::fs::Permissions::from_mode(0o600))
+                        .map_err(|e| {
+                            VerifyError::Io(format!(
+                                "set_permissions 0600 on {}: {e}",
+                                sidecar.display()
+                            ))
+                        })?;
+                }
+            }
+        }
         Ok(store)
     }
 
     /// Opens an existing `srx-advisory.db` strictly in read-only mode.
     pub fn open_read_only(path: &Path) -> Result<Self, VerifyError> {
-        if path.to_string_lossy().chars().any(char::is_control)
-            || path
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-        {
-            return Err(VerifyError::InvalidInput(
-                "advisory db path contains control char or parent traversal".to_owned(),
-            ));
-        }
+        validate_advisory_path(path)?;
         let meta = std::fs::symlink_metadata(path)
             .map_err(|e| VerifyError::Io(format!("stat advisory db {}: {e}", path.display())))?;
         if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -207,13 +301,27 @@ impl AdvisoryStore {
                 "advisory db path must be a regular non-symlink file".to_owned(),
             ));
         }
+        let wal_path = sidecar_path(path, "-wal");
+        let shm_path = sidecar_path(path, "-shm");
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
+
+        let resolved = resolve_nofollow_db_path(path);
         let conn = Connection::open_with_flags(
-            path,
-            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_ONLY
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
         )
         .map_err(|e| VerifyError::Io(format!("open ro advisory db {}: {e}", path.display())))?;
-        conn.execute_batch("PRAGMA query_only = ON;")
-            .map_err(|e| VerifyError::Io(format!("set query_only pragma: {e}")))?;
+        conn.execute_batch(
+            "PRAGMA query_only = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
+             PRAGMA trusted_schema = OFF;\n",
+        )
+        .map_err(|e| VerifyError::Io(format!("set advisory ro pragmas: {e}")))?;
         Ok(Self { conn })
     }
 

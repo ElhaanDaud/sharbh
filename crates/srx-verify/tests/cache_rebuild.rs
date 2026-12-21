@@ -147,3 +147,59 @@ fn srx_advisory_db_drop_and_rebuild_deterministic() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[cfg(unix)]
+#[test]
+fn verify_and_advisory_dbs_reject_symlinks_and_set_0600() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let dir = std::env::temp_dir().join(format!("srx-verify-nofollow-{}", Uuid::now_v7()));
+    let _ = fs::create_dir_all(&dir);
+
+    let real_verify = dir.join("real-verify.db");
+    let link_verify = dir.join("link-verify.db");
+    let cache = SqliteVerifyCache::open(&real_verify)
+        .unwrap_or_else(|e| panic!("open real verify db: {e}"));
+    let mode = fs::metadata(&real_verify)
+        .map(|m| m.permissions().mode() & 0o777)
+        .unwrap_or(0);
+    assert_eq!(mode, 0o600);
+    drop(cache);
+
+    symlink(&real_verify, &link_verify).unwrap_or_else(|e| panic!("symlink verify db: {e}"));
+    assert!(SqliteVerifyCache::open(&link_verify).is_err());
+    assert!(SqliteVerifyCache::open_read_only(&link_verify).is_err());
+
+    let wal_target = dir.join("wal-target");
+    let _ = fs::write(&wal_target, b"x");
+    let verify_with_wal_link = dir.join("wal-link-verify.db");
+    let verify_wal_link = dir.join("wal-link-verify.db-wal");
+    let _ = fs::write(&verify_with_wal_link, b"");
+    symlink(&wal_target, &verify_wal_link).unwrap_or_else(|e| panic!("symlink verify wal: {e}"));
+    assert!(SqliteVerifyCache::open(&verify_with_wal_link).is_err());
+    assert!(SqliteVerifyCache::open_read_only(&verify_with_wal_link).is_err());
+
+    let real_adv = dir.join("real-advisory.db");
+    let link_adv = dir.join("link-advisory.db");
+    AdvisoryStore::create_for_test(&real_adv, [0x22; 32], 1_000, &[])
+        .unwrap_or_else(|e| panic!("create real advisory db: {e}"));
+    let adv_mode = fs::metadata(&real_adv)
+        .map(|m| m.permissions().mode() & 0o777)
+        .unwrap_or(0);
+    assert_eq!(adv_mode, 0o600);
+
+    symlink(&real_adv, &link_adv).unwrap_or_else(|e| panic!("symlink advisory db: {e}"));
+    assert!(AdvisoryStore::create_for_test(&link_adv, [0x22; 32], 1_000, &[]).is_err());
+    assert!(AdvisoryStore::open_read_only(&link_adv).is_err());
+
+    let adv_with_wal_link = dir.join("wal-link-advisory.db");
+    let adv_wal_link = dir.join("wal-link-advisory.db-wal");
+    AdvisoryStore::create_for_test(&adv_with_wal_link, [0x33; 32], 1_000, &[])
+        .unwrap_or_else(|e| panic!("create wal-link advisory db: {e}"));
+    let _ = fs::remove_file(&adv_wal_link);
+    symlink(&wal_target, &adv_wal_link).unwrap_or_else(|e| panic!("symlink advisory wal: {e}"));
+    assert!(AdvisoryStore::create_for_test(&adv_with_wal_link, [0x33; 32], 1_000, &[]).is_err());
+    assert!(AdvisoryStore::open_read_only(&adv_with_wal_link).is_err());
+
+    let _ = fs::remove_dir_all(&dir);
+}

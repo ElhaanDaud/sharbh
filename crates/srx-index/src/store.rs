@@ -15,7 +15,7 @@ use crate::vault::{
     truncate_vault_snippet,
 };
 use async_trait::async_trait;
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
+use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
 use sha2::{Digest, Sha256};
 use srx_index_sys::{
     SQLITE_VEC_VERSION, cosine_similarity, decode_f32_le, encode_f32_le, ensure_vec_registered,
@@ -26,6 +26,7 @@ use srx_proto::{ContentDigest, Oid, RepoHashAlgo, TrustRank};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
@@ -44,6 +45,21 @@ fn reject_if_symlink_or_nonfile(path: &Path) -> Result<(), IndexError> {
         )));
     }
     Ok(())
+}
+
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
 }
 
 fn is_valid_token(value: &str) -> bool {
@@ -152,21 +168,34 @@ impl SqliteSearchIndex {
         reject_if_symlink_or_nonfile(&wal_path)?;
         reject_if_symlink_or_nonfile(&shm_path)?;
 
-        let conn = Connection::open(path).map_err(storage_err)?;
+        let resolved = resolve_nofollow_db_path(path);
+        let resolved_wal = sidecar_path(&resolved, "-wal");
+        let resolved_shm = sidecar_path(&resolved, "-shm");
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(storage_err)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).map_err(
-                |e| IndexError::Storage {
-                    detail: format!("set_permissions 0600 on srx-index.db failed: {e}"),
-                },
-            )?;
+            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+                && meta.file_type().is_file()
+            {
+                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| IndexError::Storage {
+                        detail: format!("set_permissions 0600 on srx-index.db failed: {e}"),
+                    })?;
+            }
         }
         let idx = Self::init(conn, false, embedder)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            for sidecar in [&wal_path, &shm_path] {
+            for sidecar in [&resolved_wal, &resolved_shm] {
                 if let Ok(meta) = std::fs::symlink_metadata(sidecar)
                     && meta.file_type().is_file()
                 {
@@ -211,10 +240,15 @@ impl SqliteSearchIndex {
         };
         let _ = healthy;
 
-        let shadow_name = format!(".rebuild.{}", std::process::id());
+        static REBUILD_SEQ: AtomicU64 = AtomicU64::new(0);
+        let seq = REBUILD_SEQ.fetch_add(1, Ordering::Relaxed);
+        let shadow_name = format!(".rebuild.{}.{seq}", std::process::id());
         let shadow_path = sidecar_path(path, &shadow_name);
         let shadow_wal = sidecar_path(&shadow_path, "-wal");
         let shadow_shm = sidecar_path(&shadow_path, "-shm");
+        reject_if_symlink_or_nonfile(&shadow_path)?;
+        reject_if_symlink_or_nonfile(&shadow_wal)?;
+        reject_if_symlink_or_nonfile(&shadow_shm)?;
         let _ = std::fs::remove_file(&shadow_path);
         let _ = std::fs::remove_file(&shadow_wal);
         let _ = std::fs::remove_file(&shadow_shm);
@@ -225,9 +259,12 @@ impl SqliteSearchIndex {
         }
         let _ = std::fs::remove_file(&shadow_wal);
         let _ = std::fs::remove_file(&shadow_shm);
+        reject_if_symlink_or_nonfile(&wal_path)?;
+        reject_if_symlink_or_nonfile(&shm_path)?;
         let _ = std::fs::remove_file(&wal_path);
         let _ = std::fs::remove_file(&shm_path);
 
+        reject_if_symlink_or_nonfile(path)?;
         std::fs::rename(&shadow_path, path).map_err(|e| IndexError::Storage {
             detail: format!("atomic shadow swap failed: {e}"),
         })?;

@@ -4,10 +4,32 @@ use crate::{
     CollabError, ConflictPolicy, ContentDigest, EgressTier, IdempotencyKey, OfflineMutationKind,
     OfflineSyncReplay,
 };
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OpenFlags, params};
 use srx_store::{KernelStore, SyncQueueEntry, SyncQueueState, SyncQueueStore};
+use std::ffi::OsString;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+
+fn sidecar_path(base: &Path, suffix: &str) -> PathBuf {
+    let mut os: OsString = base.as_os_str().to_owned();
+    os.push(suffix);
+    PathBuf::from(os)
+}
+
+/// Canonicalizes an existing parent directory (so OS symlinks like macOS `/var -> /private/var`
+/// work under `SQLITE_OPEN_NOFOLLOW`) while keeping the leaf filename untouched.
+fn resolve_nofollow_db_path(path: &Path) -> PathBuf {
+    match (path.parent(), path.file_name()) {
+        (Some(parent), Some(name)) if !parent.as_os_str().is_empty() => {
+            if let Ok(canon_parent) = std::fs::canonicalize(parent) {
+                canon_parent.join(name)
+            } else {
+                path.to_path_buf()
+            }
+        }
+        _ => path.to_path_buf(),
+    }
+}
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
@@ -82,7 +104,7 @@ impl CollabDb {
             Err(e) => return Err(CollabError::Storage(format!("stat collab db: {e}"))),
         }
         for suffix in ["-wal", "-shm"] {
-            let sidecar = PathBuf::from(format!("{}{suffix}", path.display()));
+            let sidecar = sidecar_path(path, suffix);
             if let Ok(meta) = std::fs::symlink_metadata(&sidecar)
                 && (meta.file_type().is_symlink() || !meta.file_type().is_file())
             {
@@ -92,6 +114,9 @@ impl CollabDb {
                 )));
             }
         }
+        let resolved = resolve_nofollow_db_path(path);
+        let resolved_wal = sidecar_path(&resolved, "-wal");
+        let resolved_shm = sidecar_path(&resolved, "-shm");
         #[cfg(unix)]
         {
             use std::fs::OpenOptions;
@@ -102,13 +127,13 @@ impl CollabDb {
                     .create_new(true)
                     .mode(0o600)
                     .custom_flags(libc::O_NOFOLLOW)
-                    .open(path)
+                    .open(&resolved)
                     .map_err(|e| CollabError::Storage(format!("create collab db: {e}")))?;
             } else {
                 let file = OpenOptions::new()
                     .read(true)
                     .custom_flags(libc::O_NOFOLLOW)
-                    .open(path)
+                    .open(&resolved)
                     .map_err(|e| CollabError::Storage(format!("open collab db nofollow: {e}")))?;
                 let meta = file
                     .metadata()
@@ -120,14 +145,42 @@ impl CollabDb {
                     )));
                 }
             }
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-                .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
+            if let Ok(meta) = std::fs::symlink_metadata(&resolved)
+                && meta.file_type().is_file()
+            {
+                std::fs::set_permissions(&resolved, std::fs::Permissions::from_mode(0o600))
+                    .map_err(|e| CollabError::Storage(format!("chmod 0600 collab db: {e}")))?;
+            }
         }
         #[cfg(not(unix))]
         let _ = existed;
-        let conn = Connection::open(path)
-            .map_err(|e| CollabError::Storage(format!("open collab db: {e}")))?;
-        Self::init(conn, false)
+        let conn = Connection::open_with_flags(
+            &resolved,
+            OpenFlags::SQLITE_OPEN_READ_WRITE
+                | OpenFlags::SQLITE_OPEN_CREATE
+                | OpenFlags::SQLITE_OPEN_NOFOLLOW
+                | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )
+        .map_err(|e| CollabError::Storage(format!("open collab db: {e}")))?;
+        let db = Self::init(conn, false)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            for sidecar in [&resolved_wal, &resolved_shm] {
+                if let Ok(meta) = std::fs::symlink_metadata(sidecar)
+                    && meta.file_type().is_file()
+                {
+                    std::fs::set_permissions(sidecar, std::fs::Permissions::from_mode(0o600))
+                        .map_err(|e| {
+                            CollabError::Storage(format!(
+                                "chmod 0600 collab sidecar '{}': {e}",
+                                sidecar.display()
+                            ))
+                        })?;
+                }
+            }
+        }
+        Ok(db)
     }
 
     fn init(conn: Connection, is_memory: bool) -> Result<Self, CollabError> {
@@ -138,6 +191,9 @@ impl CollabDb {
         };
         conn.execute_batch(&format!(
             "{wal}PRAGMA foreign_keys = ON;\n\
+             PRAGMA busy_timeout = 5000;\n\
+             PRAGMA temp_store = MEMORY;\n\
+             PRAGMA mmap_size = 0;\n\
              PRAGMA trusted_schema = OFF;\n\
              PRAGMA synchronous = FULL;\n\
              {COLLAB_DB_DDL}"
