@@ -16,4 +16,6 @@ pub enum TelemetryError {
     Storage(String),
     #[error("telemetry serialization error: {0}")]
     Serialization(String),
+    #[error("distillation record rejected: {0}")]
+    DistillationRejected(String),
 }

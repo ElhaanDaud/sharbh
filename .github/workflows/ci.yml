@@ -89,7 +89,7 @@ jobs:
         if: matrix.os != 'windows-latest'
         run: cargo test -p srx-relay --test e2e_live_daemon -- --nocapture
 
-      - name: Smoke-test srx-verify, srx-oracle, srx-dream, srx-voice, and srx-computer self-tests
+      - name: Smoke-test srx-verify, srx-oracle, srx-dream, srx-voice, srx-computer, and srx-wasm self-tests
         run: |
           cargo run -p srx-verify -- --self-test
           cargo run -p srx-verify -- miri --audit-safety --workspace . --json
@@ -97,6 +97,7 @@ jobs:
           cargo run -p srx-dream -- --self-test
           cargo run -p srx-voice -- --self-test
           cargo run -p srx-computer -- --self-test
+          cargo run -p srx-wasm -- --self-test
 
       - name: Smoke-test srx-index hybrid FTS5 fallback
         run: cargo run -p srx-index -- smoke
@@ -133,7 +134,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-index-sys srx-onnx srx-index; do
+          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-remote srx-cluster srx-telemetry srx-wasm srx-wit srx-index-sys srx-onnx srx-index; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ]; then
               MODES="--no-default-features"
             else
@@ -244,6 +245,12 @@ jobs:
               if [ "$pkg" = "srx-collab" ]; then
                 if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|native-tls|reqwest|hyper|iroh|openssl-sys|srxd)([^[:alnum:]_-]|$)'; then
                   echo "Forbidden srx-collab crate detected in $pkg ($mode)"
+                  exit 1
+                fi
+              fi
+              if [ "$pkg" = "srx-remote" ] || [ "$pkg" = "srx-cluster" ] || [ "$pkg" = "srx-telemetry" ] || [ "$pkg" = "srx-wasm" ] || [ "$pkg" = "srx-wit" ]; then
+                if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(tokio|rustls|native-tls|reqwest|hyper|iroh|openssl-sys|srxd|kube|k8s-openapi|async-nats|spiffe)([^[:alnum:]_-]|$)'; then
+                  echo "Forbidden $pkg isolation crate detected in $pkg ($mode)"
                   exit 1
                 fi
               fi
