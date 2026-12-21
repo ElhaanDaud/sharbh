@@ -186,6 +186,26 @@ fn matches_prefix_boundary(clean_path: &str, prefix: &str) -> bool {
             && clean_path.as_bytes().get(prefix.len()) == Some(&b'/'))
 }
 
+/// Finds the first pinned allowlist rule matching `(host, path)` ignoring scheme.
+#[cfg(feature = "proxy")]
+pub(crate) fn match_pinned_allowlist_by_host_path<'a>(
+    host: &str,
+    path: &str,
+    allowlist: &'a [PinnedAllowRule],
+) -> Option<&'a PinnedAllowRule> {
+    if host.contains('@') || host.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return None;
+    }
+    if has_unsafe_path(path) {
+        return None;
+    }
+    let clean_path = path.split(['?', '#']).next().unwrap_or(path);
+    let h = host.to_ascii_lowercase();
+    allowlist
+        .iter()
+        .find(|r| r.host.eq_ignore_ascii_case(&h) && matches_prefix_boundary(clean_path, &r.path_prefix))
+}
+
 /// Finds the first pinned allowlist rule that matches `(scheme, host, path)`.
 pub fn match_pinned_allowlist<'a>(
     scheme: &str,
@@ -291,7 +311,7 @@ pub fn check_redirect(
     })
 }
 
-fn strip_port(authority: &str) -> &str {
+pub(crate) fn strip_port(authority: &str) -> &str {
     if authority.starts_with('[')
         && let Some((bracketed, _)) = authority.split_once(']')
     {

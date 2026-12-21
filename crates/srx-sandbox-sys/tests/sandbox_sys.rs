@@ -46,6 +46,10 @@ fn sbpl_profile_protects_plan_dir_and_denies_network() {
         read_only_mounts: vec!["/tmp/ro".to_owned()],
         deny_network: true,
         allow_loopback_port: Some(4321),
+        allow_loopback_bind: true,
+        allow_unix_socket_dir: Some("/tmp/srx-sock".to_owned()),
+        allow_metal: true,
+        metal_cache_dir: Some("/tmp/srx-metal".to_owned()),
     });
     assert!(profile.contains("(deny default)"));
     assert!(profile.contains("(literal \"/dev/null\")"));
@@ -57,6 +61,11 @@ fn sbpl_profile_protects_plan_dir_and_denies_network() {
     assert!(profile.contains("(deny file-write* (subpath \"/tmp/ro\"))"));
     assert!(profile.contains("(deny network*)"));
     assert!(profile.contains("(allow network-outbound (remote tcp \"localhost:4321\"))"));
+    assert!(profile.contains("(allow network-bind (local tcp \"localhost:*\"))"));
+    assert!(profile.contains("(allow network-bind (local unix-socket (subpath \"/tmp/srx-sock\")))"));
+    assert!(profile.contains("AGXDeviceUserClient"));
+    assert!(profile.contains("com.apple.MTLCompilerService"));
+    assert!(profile.contains("(allow file-read* file-write* (subpath \"/tmp/srx-metal\"))"));
 }
 
 #[test]
@@ -86,6 +95,12 @@ fn spawn_and_terminate_process_group() -> Result<(), Box<dyn std::error::Error>>
         clean_env: env,
         deny_network: false,
         allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+        restrict_socket_umask: false,
+        stdio_piped: false,
         use_seatbelt_if_available: false,
     })?;
     terminate_process_group(&mut handle, Duration::from_millis(50))?;
@@ -97,9 +112,64 @@ fn spawn_and_terminate_process_group() -> Result<(), Box<dyn std::error::Error>>
         clean_env: BTreeMap::new(),
         deny_network: false,
         allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+        restrict_socket_umask: false,
+        stdio_piped: false,
         use_seatbelt_if_available: false,
     })?;
     let _ = exited.wait()?;
     terminate_process_group(&mut exited, Duration::from_millis(10))?;
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn euid_and_mapped_weight_file_work() -> Result<(), Box<dyn std::error::Error>> {
+    use srx_sandbox_sys::MappedWeightFile;
+    let _uid = srx_sandbox_sys::current_euid()?;
+
+    let tmp = std::env::temp_dir().join(format!("srx-mmap-test-{}", std::process::id()));
+    std::fs::write(&tmp, b"GGUFtestweightdata")?;
+    let mapped = MappedWeightFile::open_readonly(&tmp)?;
+    assert_eq!(mapped.as_slice(), b"GGUFtestweightdata");
+    assert_eq!(mapped.len(), 18);
+    assert!(!mapped.is_empty());
+    mapped.reclaim_clean_pages()?;
+    drop(mapped);
+
+    let empty = std::env::temp_dir().join(format!("srx-mmap-empty-{}", std::process::id()));
+    std::fs::write(&empty, b"")?;
+    assert!(MappedWeightFile::open_readonly(&empty).is_err());
+
+    let link = std::env::temp_dir().join(format!("srx-mmap-link-{}", std::process::id()));
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(&tmp, &link)?;
+    assert!(MappedWeightFile::open_readonly(&link).is_err());
+
+    let _ = std::fs::remove_file(&link);
+    let _ = std::fs::remove_file(&empty);
+    let _ = std::fs::remove_file(&tmp);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_memory_and_listener_pid_probes() -> Result<(), Box<dyn std::error::Error>> {
+    let total = srx_sandbox_sys::total_memory_bytes()?;
+    let avail = srx_sandbox_sys::available_memory_bytes()?;
+    assert!(total > 0);
+    assert!(avail <= total);
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let port = listener.local_addr()?.port();
+    assert_eq!(
+        srx_sandbox_sys::listener_pid_for_port(port),
+        Some(std::process::id())
+    );
+    let exe = srx_sandbox_sys::proc_pidpath(std::process::id());
+    assert!(exe.is_some());
     Ok(())
 }

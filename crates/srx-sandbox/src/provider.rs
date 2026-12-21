@@ -220,6 +220,12 @@ impl SandboxProvider for LocalSandboxProvider {
             clean_env: spec.clean_env.clone(),
             deny_network: spec.egress_tier == EgressTier::AirgapLocal,
             allow_loopback_port,
+            allow_loopback_bind: false,
+            allow_unix_socket_dir: None,
+            allow_metal: false,
+            metal_cache_dir: None,
+            restrict_socket_umask: false,
+            stdio_piped: false,
             use_seatbelt_if_available: spec.requested_tier != SandboxTier::Tier3WorktreeOnly,
         };
 
@@ -270,6 +276,17 @@ impl SandboxProvider for LocalSandboxProvider {
     }
 
     fn terminate_tree(&self, handle: &SandboxHandle) -> Result<(), SandboxError> {
+        self.terminate_tree_with_grace(handle, Duration::from_millis(200))
+    }
+}
+
+impl LocalSandboxProvider {
+    /// Terminates a spawned process tree with an explicit `SIGTERM` grace duration.
+    pub fn terminate_tree_with_grace(
+        &self,
+        handle: &SandboxHandle,
+        grace: Duration,
+    ) -> Result<(), SandboxError> {
         let mut child = {
             let mut guard = self
                 .handles
@@ -278,7 +295,7 @@ impl SandboxProvider for LocalSandboxProvider {
             guard.remove(&handle.instance_id)
         };
         if let Some(ref mut proc_handle) = child {
-            terminate_process_group(proc_handle, Duration::from_millis(200))
+            terminate_process_group(proc_handle, grace)
                 .map_err(|e| SandboxError::HelperSpawnFailed(e.to_string()))?;
         }
         Ok(())

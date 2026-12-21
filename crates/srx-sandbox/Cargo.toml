@@ -17,6 +17,10 @@ proxy = [
     "dep:webpki-roots",
     "dep:argon2",
     "dep:rcgen",
+    "dep:bytes",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:http-body-util",
 ]
 
 [[bin]]
@@ -49,3 +53,10 @@ rustls = { version = "0.23", optional = true, default-features = false, features
 webpki-roots = { version = "1", optional = true }
 argon2 = { version = "0.5", optional = true, features = ["std"] }
 rcgen = { version = "0.13", optional = true, default-features = false, features = ["ring", "crypto", "pem"] }
+bytes = { workspace = true, optional = true }
+hyper = { workspace = true, optional = true, features = ["client", "server", "http1"] }
+hyper-util = { workspace = true, optional = true, features = ["server"] }
+http-body-util = { workspace = true, optional = true }
+
+[dev-dependencies]
+ed25519-dalek.workspace = true

@@ -1,18 +1,415 @@
 //! `current_thread` Tokio `ScopedReverseProxy` and opt-in ECDSA P-256 local-CA helper.
 
+use crate::ssrf::{match_pinned_allowlist_by_host_path, strip_port};
 use crate::{
     DEFAULT_MAX_BODY_BYTES, EgressProxy, ProxyConfig, ProxyMode, ProxySession, SandboxError,
     StreamingSecretScrubber, match_pinned_allowlist, parse_and_check_host_ip,
     strip_anti_spoof_headers,
 };
+use bytes::Bytes;
+use http_body_util::combinators::BoxBody;
+use http_body_util::{BodyExt, Full, Limited};
+use hyper::body::Incoming;
+use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST, TRANSFER_ENCODING};
+use hyper::service::service_fn;
+use hyper::{Request, Response, StatusCode};
+use hyper_util::rt::TokioIo;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
-use srx_policy::ScrubStatus;
+use serde::Deserialize;
+use srx_policy::{ContentDigest, DeclassificationReceipt, ScrubStatus, verify_declassification_receipt};
 use srx_proto::{EgressTier, SessionId};
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::SocketAddr;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const RECEIPT_HEADER: &str = "x-srx-declassification-receipt";
+
+/// Startup JSON configuration for Phase 1 `srx-proxy` loopback forwarding.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProxyRunConfig {
+    pub proxy: ProxyConfig,
+    pub upstream_base_url: String,
+}
+
+/// Strictly decodes an exact 64-character lowercase or uppercase hex string into `[u8; 32]`.
+pub fn decode_hex_32(hex: &str) -> Result<[u8; 32], SandboxError> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != 64 {
+        return Err(SandboxError::PolicyDenied(
+            "expected 64-character hex public key".into(),
+        ));
+    }
+    let mut out = [0u8; 32];
+    for (i, chunk) in bytes.as_chunks::<2>().0.iter().enumerate() {
+        let hi = hex_nibble(chunk[0])?;
+        let lo = hex_nibble(chunk[1])?;
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Result<u8, SandboxError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(SandboxError::PolicyDenied("invalid hex character".into())),
+    }
+}
+
+/// Strict inline RFC 4648 base64url decoder (accepts optional `=` padding).
+pub fn decode_base64url_strict(input: &str) -> Result<Vec<u8>, SandboxError> {
+    if input.is_empty() {
+        return Err(SandboxError::PolicyDenied("empty receipt header".into()));
+    }
+    let raw = input.as_bytes();
+    let trimmed = raw
+        .strip_suffix(b"==")
+        .or_else(|| raw.strip_suffix(b"="))
+        .unwrap_or(raw);
+    if trimmed.contains(&b'=') || trimmed.len() % 4 == 1 {
+        return Err(SandboxError::PolicyDenied(
+            "invalid base64url padding".into(),
+        ));
+    }
+    if raw.len() != trimmed.len() && !raw.len().is_multiple_of(4) {
+        return Err(SandboxError::PolicyDenied(
+            "invalid base64url padded length".into(),
+        ));
+    }
+    let mut out = Vec::with_capacity((trimmed.len() * 3) / 4);
+    let mut idx = 0usize;
+    while idx < trimmed.len() {
+        let rem = trimmed.len() - idx;
+        let a = b64url_val(trimmed[idx])?;
+        let b = b64url_val(trimmed[idx + 1])?;
+        out.push((a << 2) | (b >> 4));
+        if rem >= 3 {
+            let c = b64url_val(trimmed[idx + 2])?;
+            out.push(((b & 0x0F) << 4) | (c >> 2));
+            if rem >= 4 {
+                let d = b64url_val(trimmed[idx + 3])?;
+                out.push(((c & 0x03) << 6) | d);
+            } else if (c & 0x03) != 0 {
+                return Err(SandboxError::PolicyDenied(
+                    "non-zero trailing base64url bits".into(),
+                ));
+            }
+        } else if (b & 0x0F) != 0 {
+            return Err(SandboxError::PolicyDenied(
+                "non-zero trailing base64url bits".into(),
+            ));
+        }
+        idx += 4;
+    }
+    Ok(out)
+}
+
+fn b64url_val(b: u8) -> Result<u8, SandboxError> {
+    match b {
+        b'A'..=b'Z' => Ok(b - b'A'),
+        b'a'..=b'z' => Ok(b - b'a' + 26),
+        b'0'..=b'9' => Ok(b - b'0' + 52),
+        b'-' => Ok(62),
+        b'_' => Ok(63),
+        _ => Err(SandboxError::PolicyDenied(
+            "invalid base64url character".into(),
+        )),
+    }
+}
+
+/// Strictly parses `http://(127.0.0.1|[::1]):<nonzero-u16>` (optional trailing `/`).
+pub fn parse_upstream_loopback_addr(raw: &str) -> Result<SocketAddr, SandboxError> {
+    let trimmed = raw.strip_suffix('/').unwrap_or(raw);
+    let Some(authority) = trimmed.strip_prefix("http://") else {
+        return Err(SandboxError::PolicyDenied(
+            "upstream_base_url must use http:// loopback".into(),
+        ));
+    };
+    if authority.contains(['@', '/', '?', '#']) {
+        return Err(SandboxError::PolicyDenied(
+            "upstream_base_url must not contain userinfo, path, query, or fragment".into(),
+        ));
+    }
+    let addr: SocketAddr = authority.parse().map_err(|_| {
+        SandboxError::PolicyDenied("upstream_base_url must be 127.0.0.1:<port> or [::1]:<port>".into())
+    })?;
+    if !addr.ip().is_loopback() || addr.port() == 0 {
+        return Err(SandboxError::PolicyDenied(
+            "upstream_base_url must be loopback with non-zero port".into(),
+        ));
+    }
+    Ok(addr)
+}
+
+/// Verifies the signed `DeclassificationReceipt`, wire body digest, scope, TTL, and replay cache.
+pub fn verify_proxy_receipt(
+    receipt_b64: Option<&str>,
+    body_bytes: &[u8],
+    pubkey: &[u8; 32],
+    expected_scope: &str,
+    consumed: &Mutex<BTreeMap<[u8; 16], i64>>,
+    now_ns: i64,
+) -> Result<(), SandboxError> {
+    let Some(b64) = receipt_b64 else {
+        return Err(SandboxError::PolicyDenied(
+            "missing X-Srx-Declassification-Receipt header".into(),
+        ));
+    };
+    let json_bytes = decode_base64url_strict(b64)?;
+    let receipt: DeclassificationReceipt = serde_json::from_slice(&json_bytes).map_err(|e| {
+        SandboxError::PolicyDenied(format!("invalid declassification receipt JSON: {e}"))
+    })?;
+    let digest = ContentDigest(*blake3::hash(body_bytes).as_bytes());
+    verify_declassification_receipt(&receipt, pubkey, &digest, expected_scope, now_ns)
+        .map_err(|e| SandboxError::PolicyDenied(format!("receipt rejected: {e}")))?;
+
+    let mut guard = consumed
+        .lock()
+        .map_err(|_| SandboxError::HelperSpawnFailed("receipt replay map poisoned".into()))?;
+    guard.retain(|_, exp| *exp > now_ns);
+    if guard.contains_key(&receipt.receipt_id) {
+        return Err(SandboxError::PolicyDenied(
+            "replayed declassification receipt_id".into(),
+        ));
+    }
+    guard.insert(receipt.receipt_id, receipt.expires_ns);
+    Ok(())
+}
+
+type ProxyBody = BoxBody<Bytes, hyper::Error>;
+
+fn full_status_response(status: StatusCode, msg: &str) -> Response<ProxyBody> {
+    let body = Full::new(Bytes::copy_from_slice(msg.as_bytes()))
+        .map_err(|never| match never {})
+        .boxed();
+    Response::builder()
+        .status(status)
+        .header(CONTENT_LENGTH, msg.len())
+        .body(body)
+        .unwrap_or_else(|_| Response::new(Full::new(Bytes::new()).map_err(|n| match n {}).boxed()))
+}
+
+struct ProxyState {
+    cfg: ProxyConfig,
+    upstream: SocketAddr,
+    pubkey: [u8; 32],
+    consumed: Mutex<BTreeMap<[u8; 16], i64>>,
+}
+
+fn system_now_ns() -> i64 {
+    let dur = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
+    i64::try_from(dur.as_nanos()).unwrap_or(i64::MAX)
+}
+
+async fn handle_proxy_request(
+    req: Request<Incoming>,
+    state: Arc<ProxyState>,
+) -> Result<Response<ProxyBody>, hyper::Error> {
+    let host_headers: Vec<&str> = req
+        .headers()
+        .get_all(HOST)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .collect();
+    if host_headers.len() != 1 || req.headers().get_all(HOST).iter().count() != 1 {
+        return Ok(full_status_response(
+            StatusCode::FORBIDDEN,
+            "expected exactly one valid Host header",
+        ));
+    }
+    let raw_host = host_headers[0];
+    let host = strip_port(raw_host).to_ascii_lowercase();
+
+    let receipt_count = req.headers().get_all(RECEIPT_HEADER).iter().count();
+    if receipt_count > 1 {
+        return Ok(full_status_response(
+            StatusCode::FORBIDDEN,
+            "duplicate X-Srx-Declassification-Receipt header",
+        ));
+    }
+    let saved_receipt: Option<String> = match req.headers().get(RECEIPT_HEADER) {
+        Some(v) => match v.to_str() {
+            Ok(s) => Some(s.to_owned()),
+            Err(_) => {
+                return Ok(full_status_response(
+                    StatusCode::FORBIDDEN,
+                    "non-UTF-8 receipt header",
+                ));
+            }
+        },
+        None => None,
+    };
+
+    let raw_path = req
+        .uri()
+        .path_and_query()
+        .map(|pq| pq.as_str().to_owned())
+        .unwrap_or_else(|| "/".to_owned());
+    let Some(matched_rule) =
+        match_pinned_allowlist_by_host_path(&host, &raw_path, &state.cfg.allowlist)
+    else {
+        return Ok(full_status_response(
+            StatusCode::FORBIDDEN,
+            "target not in pinned allowlist",
+        ));
+    };
+    let scheme = matched_rule.scheme.to_ascii_lowercase();
+    let clean_path = raw_path.split(['?', '#']).next().unwrap_or(&raw_path);
+    let expected_scope = if host.contains(':') {
+        format!("{scheme}://[{host}]{clean_path}")
+    } else {
+        format!("{scheme}://{host}{clean_path}")
+    };
+
+    let max_body = if state.cfg.max_body_bytes == 0 {
+        DEFAULT_MAX_BODY_BYTES
+    } else {
+        state.cfg.max_body_bytes
+    };
+    let max_usize = usize::try_from(max_body).unwrap_or(usize::MAX);
+
+    let (parts, body) = req.into_parts();
+    let mut header_vec: Vec<(String, String)> = parts
+        .headers
+        .iter()
+        .filter_map(|(k, v)| v.to_str().ok().map(|s| (k.as_str().to_owned(), s.to_owned())))
+        .collect();
+
+    if let Err(err) =
+        validate_proxy_request(&state.cfg, &scheme, &host, &raw_path, 0, &mut header_vec)
+    {
+        let status = match err {
+            SandboxError::BodyTooLarge { .. } => StatusCode::PAYLOAD_TOO_LARGE,
+            _ => StatusCode::FORBIDDEN,
+        };
+        return Ok(full_status_response(status, &err.to_string()));
+    }
+
+    let body_bytes = match Limited::new(body, max_usize).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(_) => {
+            return Ok(full_status_response(
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "request body exceeds max_body_bytes",
+            ));
+        }
+    };
+
+    let now_ns = system_now_ns();
+    if let Err(err) = verify_proxy_receipt(
+        saved_receipt.as_deref(),
+        &body_bytes,
+        &state.pubkey,
+        &expected_scope,
+        &state.consumed,
+        now_ns,
+    ) {
+        return Ok(full_status_response(StatusCode::FORBIDDEN, &err.to_string()));
+    }
+
+    let stream = match tokio::net::TcpStream::connect(state.upstream).await {
+        Ok(s) => s,
+        Err(e) => {
+            return Ok(full_status_response(
+                StatusCode::BAD_GATEWAY,
+                &format!("upstream connect failed: {e}"),
+            ));
+        }
+    };
+    let io = TokioIo::new(stream);
+    let (mut sender, conn) = match hyper::client::conn::http1::handshake(io).await {
+        Ok(pair) => pair,
+        Err(e) => {
+            return Ok(full_status_response(
+                StatusCode::BAD_GATEWAY,
+                &format!("upstream handshake failed: {e}"),
+            ));
+        }
+    };
+    tokio::spawn(async move {
+        let _ = conn.await;
+    });
+
+    let mut out_builder = Request::builder().method(parts.method).uri(raw_path);
+    for (name, val) in header_vec {
+        let lower = name.to_ascii_lowercase();
+        if lower == TRANSFER_ENCODING.as_str()
+            || lower == CONNECTION.as_str()
+            || lower == CONTENT_LENGTH.as_str()
+        {
+            continue;
+        }
+        out_builder = out_builder.header(name, val);
+    }
+    out_builder = out_builder.header(CONTENT_LENGTH, body_bytes.len());
+    let out_req = match out_builder.body(
+        Full::new(body_bytes)
+            .map_err(|never| match never {})
+            .boxed(),
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            return Ok(full_status_response(
+                StatusCode::BAD_REQUEST,
+                &format!("build upstream request failed: {e}"),
+            ));
+        }
+    };
+
+    match sender.send_request(out_req).await {
+        Ok(resp) => Ok(resp.map(|b| b.boxed())),
+        Err(e) => Ok(full_status_response(
+            StatusCode::BAD_GATEWAY,
+            &format!("upstream request failed: {e}"),
+        )),
+    }
+}
+
+/// Runs the Phase 1 loopback `hyper 1.x` HTTP/1.1 reverse proxy on `127.0.0.1:0`.
+pub async fn run_loopback_proxy(
+    run_cfg: ProxyRunConfig,
+    pubkey: [u8; 32],
+    on_bound: impl FnOnce(SocketAddr),
+) -> Result<(), SandboxError> {
+    let upstream = parse_upstream_loopback_addr(&run_cfg.upstream_base_url)?;
+    let listener = ScopedProxySupervisor::bind_loopback(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
+    let local_addr = listener
+        .local_addr()
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("proxy local_addr failed: {e}")))?;
+    on_bound(local_addr);
+
+    let state = Arc::new(ProxyState {
+        cfg: run_cfg.proxy,
+        upstream,
+        pubkey,
+        consumed: Mutex::new(BTreeMap::new()),
+    });
+
+    loop {
+        let (stream, _) = listener
+            .accept()
+            .await
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("proxy accept failed: {e}")))?;
+        let io = TokioIo::new(stream);
+        let st = Arc::clone(&state);
+        tokio::spawn(async move {
+            let svc = service_fn(move |req| {
+                let st_inner = Arc::clone(&st);
+                handle_proxy_request(req, st_inner)
+            });
+            let _ = hyper::server::conn::http1::Builder::new()
+                .serve_connection(io, svc)
+                .await;
+        });
+    }
+}
 
 static CA_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 

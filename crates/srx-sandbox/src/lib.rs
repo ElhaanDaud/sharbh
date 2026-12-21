@@ -16,7 +16,11 @@ mod types;
 pub use preview::{LoopbackPreviewProxy, PREVIEW_COOKIE_NAME};
 pub use provider::{LocalSandboxProvider, MIN_KDF_MEMORY_KIB, run_doctor_probes};
 pub use scrub::StreamingSecretScrubber;
-pub use srx_sandbox_sys::{HostSandboxProbe, probe_host_sandbox, scrub_child_env};
+pub use srx_sandbox_sys::{
+    ChildProcessHandle, HostSandboxProbe, JailPlan, MappedWeightFile, available_memory_bytes,
+    current_euid, listener_pid_for_port, probe_host_sandbox, proc_pidpath, scrub_child_env,
+    spawn_confined_process, terminate_process_group, total_memory_bytes,
+};
 pub use ssrf::{
     DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_REDIRECTS, RedirectDecision, check_ip_allowed,
     check_redirect, match_pinned_allowlist, parse_and_check_host_ip, strip_anti_spoof_headers,

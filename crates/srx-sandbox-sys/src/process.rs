@@ -14,6 +14,12 @@ pub struct JailPlan {
     pub clean_env: BTreeMap<String, String>,
     pub deny_network: bool,
     pub allow_loopback_port: Option<u16>,
+    pub allow_loopback_bind: bool,
+    pub allow_unix_socket_dir: Option<String>,
+    pub allow_metal: bool,
+    pub metal_cache_dir: Option<String>,
+    pub restrict_socket_umask: bool,
+    pub stdio_piped: bool,
     pub use_seatbelt_if_available: bool,
 }
 
@@ -41,6 +47,21 @@ impl ChildProcessHandle {
             .wait()
             .map(|s| s.code().unwrap_or(-1))
             .map_err(|e| SandboxSysError::SpawnFailed(e.to_string()))
+    }
+
+    /// Takes the piped `stdin` handle if `stdio_piped` was enabled.
+    pub fn take_stdin(&mut self) -> Option<std::process::ChildStdin> {
+        self.child.stdin.take()
+    }
+
+    /// Takes the piped `stdout` handle if `stdio_piped` was enabled.
+    pub fn take_stdout(&mut self) -> Option<std::process::ChildStdout> {
+        self.child.stdout.take()
+    }
+
+    /// Takes the piped `stderr` handle if `stdio_piped` was enabled.
+    pub fn take_stderr(&mut self) -> Option<std::process::ChildStderr> {
+        self.child.stderr.take()
     }
 }
 
@@ -82,6 +103,10 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
             read_only_mounts: plan.read_only_mounts.clone(),
             deny_network: plan.deny_network,
             allow_loopback_port: plan.allow_loopback_port,
+            allow_loopback_bind: plan.allow_loopback_bind,
+            allow_unix_socket_dir: plan.allow_unix_socket_dir.clone(),
+            allow_metal: plan.allow_metal,
+            metal_cache_dir: plan.metal_cache_dir.clone(),
         });
         let mut c = std::process::Command::new("/usr/bin/sandbox-exec");
         c.arg("-p").arg(profile).arg(program).args(args);
@@ -102,16 +127,25 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
     cmd.current_dir(&plan.worktree_root);
     cmd.env_clear();
     cmd.envs(&scrubbed);
+    if plan.stdio_piped {
+        cmd.stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped());
+    }
 
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        // SAFETY: `setpgid(0, 0)` is async-signal-safe and allocates zero memory.
+        let restrict_umask = plan.restrict_socket_umask;
+        // SAFETY: `setpgid(0, 0)` and `umask(0o077)` are async-signal-safe and allocate zero memory.
         #[allow(unsafe_code)]
         unsafe {
-            cmd.pre_exec(|| {
+            cmd.pre_exec(move || {
                 if libc::setpgid(0, 0) != 0 {
                     return Err(std::io::Error::last_os_error());
+                }
+                if restrict_umask {
+                    libc::umask(0o077);
                 }
                 Ok(())
             });
@@ -150,7 +184,10 @@ pub fn terminate_process_group(
                 libc::kill(-handle.pgid, libc::SIGTERM)
             }
         };
-        let deadline = std::time::Instant::now() + grace;
+        let start = std::time::Instant::now();
+        let total_deadline = start + Duration::from_secs(5);
+        let max_grace = Duration::from_secs(5).saturating_sub(Duration::from_millis(250));
+        let deadline = start + grace.min(max_grace);
         while std::time::Instant::now() < deadline {
             if handle.try_wait()?.is_some() {
                 return Ok(());
@@ -167,8 +204,16 @@ pub fn terminate_process_group(
                 libc::kill(-handle.pgid, libc::SIGKILL)
             }
         };
-        let _ = handle.wait();
-        Ok(())
+        while std::time::Instant::now() < total_deadline {
+            if handle.try_wait()?.is_some() {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if handle.try_wait()?.is_some() {
+            return Ok(());
+        }
+        Err(SandboxSysError::SpawnFailed("reap timeout".into()))
     }
     #[cfg(windows)]
     {
@@ -193,12 +238,28 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
     };
     use std::path::Path;
 
+    if plan.restrict_socket_umask {
+        // SAFETY: `umask(0o077)` is async-signal-safe and restricts created sockets/files to the owner.
+        #[allow(unsafe_code)]
+        unsafe {
+            libc::umask(0o077);
+        }
+    }
+
     let abi = ABI::V5;
     let mut builder = Ruleset::default()
         .set_compatibility(CompatLevel::BestEffort)
         .handle_access(AccessFs::from_all(abi))
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock handle_access: {e}")))?;
     if plan.deny_network {
+        if !crate::probe::probe_host_sandbox()
+            .landlock_abi
+            .is_some_and(|v| v >= 4)
+        {
+            return Err(SandboxSysError::JailFailed(
+                "strict network denial requires Landlock ABI >= 4".into(),
+            ));
+        }
         builder = builder
             .handle_access(AccessNet::from_all(abi))
             .map_err(|e| SandboxSysError::JailFailed(format!("landlock handle_net: {e}")))?;
@@ -207,12 +268,29 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
         .create()
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock create: {e}")))?;
 
-    if plan.deny_network
-        && let Some(port) = plan.allow_loopback_port
+    if plan.deny_network {
+        if let Some(port) = plan.allow_loopback_port {
+            ruleset = ruleset
+                .add_rule(NetPort::new(port, AccessNet::ConnectTcp))
+                .map_err(|e| {
+                    SandboxSysError::JailFailed(format!("landlock net port {port}: {e}"))
+                })?;
+        }
+        if plan.allow_loopback_bind {
+            ruleset = ruleset
+                .add_rule(NetPort::new(0, AccessNet::BindTcp))
+                .map_err(|e| SandboxSysError::JailFailed(format!("landlock bind port 0: {e}")))?;
+        }
+    }
+
+    if let Some(sock_dir) = &plan.allow_unix_socket_dir
+        && Path::new(sock_dir).exists()
     {
+        let fd = PathFd::new(sock_dir)
+            .map_err(|e| SandboxSysError::JailFailed(format!("landlock sock_dir fd: {e}")))?;
         ruleset = ruleset
-            .add_rule(NetPort::new(port, AccessNet::ConnectTcp))
-            .map_err(|e| SandboxSysError::JailFailed(format!("landlock net port {port}: {e}")))?;
+            .add_rule(PathBeneath::new(fd, AccessFs::from_all(abi)))
+            .map_err(|e| SandboxSysError::JailFailed(format!("landlock sock_dir rule: {e}")))?;
     }
 
     for ro in ["/usr", "/bin", "/lib", "/lib64", "/etc", "/dev/null"] {

@@ -11,6 +11,10 @@ pub struct SbplConfig {
     pub read_only_mounts: Vec<String>,
     pub deny_network: bool,
     pub allow_loopback_port: Option<u16>,
+    pub allow_loopback_bind: bool,
+    pub allow_unix_socket_dir: Option<String>,
+    pub allow_metal: bool,
+    pub metal_cache_dir: Option<String>,
 }
 
 fn escape_sbpl_string(raw: &str) -> String {
@@ -77,14 +81,46 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
         }
     }
 
+    if cfg.allow_metal {
+        lines.push(
+            "(allow iokit-open (iokit-user-client-class \"AGXDeviceUserClient\") (iokit-user-client-class \"AGXSharedUserClient\") (iokit-user-client-class \"IOAccelerator\"))".to_owned(),
+        );
+        lines.push("(allow mach-lookup (global-name \"com.apple.MTLCompilerService\"))".to_owned());
+    }
+    if let Some(dir) = &cfg.metal_cache_dir {
+        for variant in expand_canonical_variants(dir) {
+            let escaped = escape_sbpl_string(&variant);
+            lines.push(format!("(allow file-read* file-write* (subpath \"{escaped}\"))"));
+        }
+    }
+
     if cfg.deny_network {
+        lines.push("(deny network*)".to_owned());
         if let Some(port) = cfg.allow_loopback_port {
-            lines.push("(deny network*)".to_owned());
             lines.push(format!(
                 "(allow network-outbound (remote tcp \"localhost:{port}\"))"
             ));
-        } else {
-            lines.push("(deny network*)".to_owned());
+        }
+        if cfg.allow_loopback_bind {
+            lines.push("(allow network-bind (local tcp \"localhost:*\"))".to_owned());
+            lines.push("(allow network-inbound (local tcp \"localhost:*\"))".to_owned());
+        }
+        if let Some(dir) = &cfg.allow_unix_socket_dir {
+            for variant in expand_canonical_variants(dir) {
+                let escaped = escape_sbpl_string(&variant);
+                lines.push(format!(
+                    "(allow network-bind (local unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow network-inbound (local unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow network-outbound (remote unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow file-read* file-write* (subpath \"{escaped}\"))"
+                ));
+            }
         }
     } else {
         lines.push("(allow network-outbound)".to_owned());

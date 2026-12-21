@@ -4,11 +4,16 @@
 //! Audited OS confinement, capability probe, and `pre_exec` leaf crate for `srx-sandbox`.
 
 mod env;
+mod memory;
 mod probe;
 mod process;
 mod sbpl;
 
 pub use env::{is_blocked_env_key, scrub_child_env};
+pub use memory::{
+    MappedWeightFile, available_memory_bytes, current_euid, listener_pid_for_port, proc_pidpath,
+    total_memory_bytes,
+};
 pub use probe::{HostSandboxProbe, probe_host_sandbox};
 #[cfg(all(target_os = "linux", feature = "jail"))]
 pub use process::apply_linux_jail_in_current_process;
@@ -29,4 +34,6 @@ pub enum SandboxSysError {
     SpawnFailed(String),
     #[error("Linux jail setup failed: {0}")]
     JailFailed(String),
+    #[error("platform capability unavailable: {0}")]
+    Unsupported(String),
 }

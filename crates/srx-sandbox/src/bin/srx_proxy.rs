@@ -5,6 +5,7 @@
 
 use srx_sandbox::MIN_KDF_MEMORY_KIB;
 use srx_sandbox::kdf::{MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync};
+use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_loopback_proxy};
 use std::io::{Read, Write};
 use std::process::ExitCode;
 use zeroize::Zeroizing;
@@ -18,17 +19,58 @@ fn main() -> ExitCode {
     if args.iter().any(|a| a == "--kdf-helper") {
         return run_kdf_helper();
     }
-    let listen = parse_flag(&args, "--listen").unwrap_or_else(|| "127.0.0.1:0".to_owned());
-    let mode = parse_flag(&args, "--mode").unwrap_or_else(|| "reverse-proxy".to_owned());
-    if mode != "reverse-proxy" && mode != "mitm" {
-        eprintln!("ERROR: invalid --mode value '{mode}'. Use 'reverse-proxy' or 'mitm'.");
+    let Some(pubkey_hex) = parse_flag(&args, "--receipt-pubkey-hex") else {
+        eprintln!("ERROR: missing required --receipt-pubkey-hex <64-hex>.");
         return ExitCode::FAILURE;
-    }
+    };
+    let Some(config_path) = parse_flag(&args, "--config-json") else {
+        eprintln!("ERROR: missing required --config-json <path>.");
+        return ExitCode::FAILURE;
+    };
+    let pubkey = match decode_hex_32(&pubkey_hex) {
+        Ok(k) => k,
+        Err(err) => {
+            eprintln!("ERROR: invalid --receipt-pubkey-hex: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let raw_cfg = match std::fs::read_to_string(&config_path) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERROR: failed to read --config-json '{config_path}': {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let run_cfg: ProxyRunConfig = match serde_json::from_str(&raw_cfg) {
+        Ok(c) => c,
+        Err(err) => {
+            eprintln!("ERROR: invalid --config-json payload: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
     if let Err(err) = srx_sandbox::proxy_server::build_rustls_client_config() {
         eprintln!("ERROR: TLS initialization failed: {err}");
         return ExitCode::FAILURE;
     }
-    println!("{{\"status\":\"ready\",\"mode\":\"{mode}\",\"listen\":\"{listen}\"}}");
+
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("ERROR: runtime init failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let res = rt.block_on(run_loopback_proxy(run_cfg, pubkey, |addr| {
+        println!("{{\"listen_addr\":\"{addr}\"}}");
+        let _ = std::io::stdout().flush();
+    }));
+    if let Err(err) = res {
+        eprintln!("ERROR: proxy exited with error: {err}");
+        return ExitCode::FAILURE;
+    }
     ExitCode::SUCCESS
 }
 
