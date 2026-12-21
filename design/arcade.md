@@ -1,7 +1,7 @@
 # Sharbh Procedural 3D Developer Arcade (`srx-arcade`)
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-21
+* **Date:** 2026-12-22
 * **Version:** `0.0.1`
 * **Status:** Proposed
 * **Standard:** ASD-STE100 Issue 9
@@ -11,37 +11,54 @@
 
 ## Overview
 
-`srx-arcade` replaces the four static pure-HTML/CSS radio-button quizzes on `sharbh.dev/learn/play/*` (`cedar`, `tokens`, `lattice`, `undo`) with short, real-time procedural 3D PBR games. Each game runs for 2 to 4 minutes at 60 to 120 fps in the browser through a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` + `crates/srx-arcade-sys`) outside the frozen `30 + 4 + 2 + 8 = 44` core runtime crate partition.
+`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/cedar/` into a short procedural 3D WebGL2 game. Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `30 + 4 + 2 + 8 = 44` core runtime crate partition.
 
-The arcade serves two objectives at the same time:
+The arcade targets two outcomes:
 
-1. **Tactile systems pedagogy:** Teach Sharbh's real security, compression, containment, and recovery invariants under time pressure instead of static trivia cards.
-2. **Organic developer growth for the Sharbh Trinity:** Convert systems engineers, Rust builders, and AI-tooling developers from Hacker News, X, Reddit, YouTube Shorts, and itch.io into Sharbh (`srx`), Shulni (`.sn`), and Prangri (`pg`) repository visitors and contributors.
+1. **Tactile systems pedagogy:** Teach real Cedar policy, containment, and taint invariants under real-time pressure.
+2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh, Shulni, and Prangri.
 
-The WASM runtime stays strictly scoped to `sharbh.dev/learn/play/*` (plus an offline `itch.io` HTML5 export). Every non-arcade route on `sharbh.dev` and the entire `sharbhdev.github.io/sharbh` site remain `0 B JS` and `0 B WASM` with `script-src 'none'`, zero cookies, zero Web Storage writes, and zero external requests.
+WASM and JavaScript ship only on `sharbh.dev/learn/play/cedar/` in M2. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`.
+
+### Key Terms
+
+* **ADE:** Agentic Development Environment. One workspace that joins editor, terminal, sandbox, and policy-bound agents.
+* **Track A and Track B:** Track A is the pure-Rust Sharbh runtime. Track B covers `./shulni` and `./prangri` with zero Track A dependency.
+* **Crate Partition (`30 + 4 + 2 + 8 = 44`):** `30` crates for `v0.1.0`, `4` for `v0.2.0`, `2` for `v0.3.0`, and `8` for `v0.4.0`.
+* **M0, M1, M2:** Implementation milestones. M0 sets governance, stub crates, site airlock, and CI. M1 builds the engine. M2 builds Title 1 (`CEDAR: BREACH`).
+* **Title 1 to Title 4:** Catalog release slots (`cedar`, `undo`, `tokens`, `lattice`). Distinct from in-game `Wave 1` to `Wave 4` attack phases and `Shulni Wave-0`.
+* **Shulni Wave-0:** Initial `.sn` language grammar and static check suite in `shulni/crates/srx-sn`.
+* **`pg-sbc`:** Prangri zero-dependency display-list and telemetry crate in `prangri/crates/pg-sbc`.
+* **Safety Capsule:** High-contrast sealed alert frame (`#070A0F` background, `#FDE68A` border, `2 px` `#FFFFFF` halo per `brand/tokens.toml`).
+* **`Inv 3` and `Inv 4`:** Sandbox invariants. `Inv 3` blocks taint amplification from untrusted inputs. `Inv 4` blocks voice-only approval of destructive actions.
+* **`SN-IR-01` to `SN-IR-05`:** Shulni static intermediate-representation policy checks for pure rules.
+* **`K-INV-04` and `K-INV-09`:** Kernel invariants. Audit rows and circuit breakers never rewind during `/undo`.
+* **`S1` to `S6` and `read_cas_span`:** Six-stage token compression pipeline and lossless Content-Addressable Storage recovery call.
+* **`DarkFactory × Tier3`, `InsufficientAirgap`, `AirgapLocal`:** Trishula lattice conflict states that trigger hard blocks or DHT shutdown.
+* **Machado `ΔE_OK` and `hc-dark`:** Perceptual color-vision-deficiency separation metric (`>= 0.12`) and high-contrast dark theme (`>= 7.0:1`).
 
 ### Trinity Artifact Ownership (`AGENTS.md` §3)
 
-Game artifacts follow the Sharbh Trinity repository boundaries:
+Game artifacts follow Trinity repository boundaries:
 
-* **`sharbh`:** Owns the shared procedural 3D PBR engine (`crates/srx-arcade` and `crates/srx-arcade-sys`) and Sharbh ADE games (`cedar`, `undo`, `tokens`, `lattice`) served at `sharbh.dev/learn/play/*`.
-* **`./shulni` (`SharbhDev/shulni`):** Owns all Shulni language games (`shulni/design/arcade.md`, `shulni/crates/sn-arcade`), aggregated onto `sharbh.dev/learn/play/shulni/*` by `website.yml` when landed.
-* **`./prangri` (`SharbhDev/prangri`):** Owns all Prangri GUI and renderer games (`prangri/design/arcade.md`, `prangri/crates/pg-arcade`), aggregated onto `sharbh.dev/learn/play/prangri/*` by `website.yml` when landed.
+* **`sharbh`:** Owns `crates/srx-arcade`, `crates/srx-arcade-sys`, and Sharbh ADE games (`cedar`, `undo`, `tokens`, `lattice`) under `sharbh.dev/learn/play/*`.
+* **Active Pointer — Shulni:** [SharbhDev/shulni](https://github.com/SharbhDev/shulni) owns future Shulni language games (`srx-sn-arcade`) under `shulni/design/arcade.md`.
+* **Active Pointer — Prangri:** [SharbhDev/prangri](https://github.com/SharbhDev/prangri) owns future Prangri GUI games (`srx-pg-arcade`) under `prangri/design/arcade.md`.
 
-Track A core runtime crates keep zero Track B build or runtime dependencies on `./shulni` or `./prangri`.
+Track A core runtime crates hold zero build or runtime dependencies on `./shulni` or `./prangri`.
 
 ---
 
 ## The Problem
 
-Sharbh's current `/learn/play/*` surface fails both as interactive pedagogy and as an organic discovery channel for four reasons:
+The current `/learn/play/*` quiz surface has four gaps:
 
-1. **Static quiz format misses real-time operational pressure:** Radio-button multiple-choice questions (`crates/srx-site/scenarios/*.json`) test memorized definitions rather than live triage of rogue agent calls, token budget spikes, 3-axis sandbox alignment, or non-rewindable audit rollbacks.
-2. **No shareable developer proof or viral loop:** Visitors finish a static drill and close the tab. There is no deterministic daily challenge, no replayable ghost run, no shareable rank card, and no technical showcase compelling enough for Show HN, `r/rust`, `r/webgpu`, X, or itch.io.
-3. **Unproven Trinity visibility at pre-GA (`0.0.1`):** Developers who visit `sharbh.dev` rarely inspect `shulni` (`.sn`) or `prangri` (`pg`) because both sit in separate submodules without a live, inspectable browser showcase.
-4. **Hard static-portal constraints block conventional web game stacks:** Standard Rust/web game engines (`Bevy`, `wgpu`, `wasm-bindgen`) emit 2 to 15 MB bundles, slow CI, add transitive dependencies, or require tracked `.js` glue files that fail `crates/srx-site/src/verify.rs` and `.github/workflows/docs.yml`.
+1. **Static radio buttons miss operational pressure:** Multiple-choice cards (`crates/srx-site/scenarios/*.json`) test definitions instead of live triage.
+2. **No shareable developer proof:** Visitors finish a drill and close the tab. No daily challenge or rank summary drives organic shares.
+3. **Low Trinity visibility at `0.0.1`:** Visitors rarely inspect `shulni` or `prangri` because both sit in separate repositories without a browser showcase.
+4. **Heavy game stacks break static-site gates:** `Bevy`, `wgpu`, and `wasm-bindgen` emit multi-megabyte bundles and tracked `.js` files that fail `verify.rs` and `docs.yml`.
 
-`srx-arcade` solves all four gaps with a zero-external-crate pure-Rust procedural 3D PBR engine (`<500 KB` gzip hard cap, `<160 KB` gzip target for M1+M2), route-scoped Cloudflare CSP detach, build-time emitted SRI-pinned bootstrap JS (`0` `.js` files in Git), stateless URL-fragment ghost replays (`#r=...`), and phased Shulni + Prangri integration.
+This Minimum Viable Architecture (MVA) solves all four gaps with one pure-Rust WebGL2 engine, zero external crates, zero tracked `.js` files, and route-scoped SRI pinning.
 
 ---
 
@@ -52,194 +69,176 @@ Sharbh's current `/learn/play/*` surface fails both as interactive pedagogy and 
 | Metric | Target | Hard CI Gate |
 | :--- | :--- | :--- |
 | Core runtime crate partition | `30 + 4 + 2 + 8 = 44` unchanged | `crates/srx-arcade` and `crates/srx-arcade-sys` sit in root `[workspace].exclude` |
-| Memory safety boundary | Pure safe engine (`0` `unsafe` blocks) | `crates/srx-arcade` enforces `unsafe_code = "forbid"`; `crates/srx-arcade-sys` caps at `<= 200 LOC` under `unsafe_code = "deny"` |
-| External crate dependencies | `0` external crates in arcade | `cargo-deny` passes root `deny.toml` with zero new exceptions |
-| Tracked JavaScript files in Git | `0` tracked `.js` files | `git ls-files '*.js'` returns empty in `docs.yml` and `verify.rs` |
-| Non-arcade static site purity | `0 B JS`, `0 B WASM` outside `/learn/play/*` | `verify.rs` enforces `non_arcade_js == 0`, `non_arcade_wasm == 0`, and `0 B` on `gh-pages` |
-| Arcade payload budget | `<= 160 KB` gzip (M1+M2); `<= 500 KB` gzip (all 4 games) | `verify.rs` fails if `.wasm` exceeds `512,000 B` gzip or `boot.js` exceeds `12,288 B` gzip |
-| Incremental CI overhead | `< 4 s` with `rust-cache` | Total `wasm32` build + test delta stays `< 10 s` |
-| Frame pacing and accessibility | 60–120 fps; `max_flash_hz <= 3`; CVD-safe | Automated shader uniform and palette contrast tests (`>= 4.5:1` text, `ΔE_OK >= 0.12` CVD) |
-| Pre-GA scope guardrail (M1+M2) | Engine + Wave 1 flagship (`CEDAR: BREACH`) | `<= 3,500 LOC` across `srx-arcade` + `srx-arcade-sys`; gate Waves 2–4 on launch conversion |
-| Trinity artifact routing (`AGENTS.md` §3) | Sharbh ADE games in `sharbh`; Shulni games in `./shulni`; Prangri games in `./prangri` | Zero Shulni/Prangri game crates inside `sharbh/crates/`; `website.yml` aggregates submodule games only when present |
+| Memory safety boundary | Safe engine (`0` `unsafe` blocks) | `srx-arcade` uses `unsafe_code = "forbid"`; `srx-arcade-sys` caps at `<= 200` SLOC under `unsafe_code = "deny"` |
+| External crate dependencies | `0` external crates | `cargo deny` passes root `deny.toml` with zero new exceptions |
+| Tracked JavaScript files in Git | `0` tracked `.js` files | `git ls-files '*.js'` stays empty in `docs.yml` and `verify.rs` |
+| Non-arcade static site purity | `0 B` JS and `0 B` WASM | `verify.rs` enforces `0` non-arcade JS/WASM on `website` and `0` total on `gh-pages` |
+| Arcade payload budget | `<= 163_840 B` gzip M1 and M2 | `verify.rs` fails above `512_000 B` gzip `.wasm` or `4_096 B` gzip `boot.js` |
+| Code size guardrail (M1 and M2) | Engine plus Title 1 (`cedar`) | `<= 2_500` non-test SLOC across `srx-arcade` and `srx-arcade-sys` |
+| Shader size budget | Paired vertex and fragment | `GLSL ES 3.00` source `<= 5_120 B` |
+| Frame pacing and accessibility | Target 60 to 120 fps | `max_flash_hz <= 3`, text contrast `>= 4.5:1`, Machado `ΔE_OK >= 0.12` |
+| Trinity artifact routing | Split per `AGENTS.md` §3 | Zero Shulni or Prangri game crates inside `sharbh/crates/` |
+
+Note: SLOC counts non-blank, non-comment Rust lines outside `#[cfg(test)]` modules.
 
 ### Functional Goals
 
-* Deliver four distinct 2 to 4 minute stylized procedural 3D PBR short games in phased waves, starting with Wave 1 flagship **`CEDAR: BREACH`** (`cedar`), followed by **`CAS: CHRONO SHIFT`** (`undo`), **`TOKEN: OVERDRIVE`** (`tokens`), and **`TRISHULA: CONTAINMENT`** (`lattice`) once Wave 1 validates developer conversion.
-* Achieve console-grade tactile response (*Thumper*/*Superhot* bar) via analytical GGX metallic PBR, procedural micro-normals, multi-pass bloom, `brand/tokens.toml` Trinity material palettes, boot-synthesized spatial WebAudio, and 3-tier controls (Chromium opt-in WebHID DualSense adaptive triggers, Gamepad `dual-rumble`, and 120 Hz keyboard/mouse with audio-visual haptics).
-* Provide stateless organic growth mechanics with zero backend servers: UTC daily deterministic seeds, `#r=` URL-fragment 60 Hz ghost replays, client-rendered 1200×630 PNG and SVG Foundry Rank Cards, `Tab` X-Ray Blueprint mode linking straight to GitHub Rust/`.sn`/Prangri source, and `cargo xtask arcade export-itch` offline HTML5 ZIP packaging.
-* Execute honest phased Trinity dogfooding with split ownership: Sharbh ADE Wave 1 (`CEDAR: BREACH`) ships in `sharbh` with live inspectable `.sn`/Prangri telemetry and Active Pointers to `./shulni/design/arcade.md` and `./prangri/design/arcade.md`; dedicated Shulni and Prangri games live in `./shulni` and `./prangri` and aggregate into `sharbh.dev/learn/play/{shulni,prangri}/*` via `website.yml` when landed. Phase 2 compiles real `.sn` rule kernels to WASM and links `pg-sbc` directly.
-* Preserve the existing pure-HTML/CSS quiz drills inside `<noscript>` and behind a fallback toggle on `sharbh.dev/learn/play/*`, and keep `sharbhdev.github.io/sharbh/games/*` strictly `0 B JS / 0 B WASM` with links to `sharbh.dev/learn/play/*`.
+* Ship Title 1 (**`CEDAR: BREACH`**, `cedar`) as a 2 to 4 minute tactical rail defense. Gate Titles 2 to 4 on measured post-launch conversion.
+* Render stylized procedural 3D PBR geometry through one **WebGL2** backend (`GLSL ES 3.00`) with `gl.LINES` wireframe X-Ray mode.
+* Render the HUD and X-Ray Blueprint drawer as semantic HTML and CSS DOM elements that reuse `brand/tokens.toml` variables from `assets/site.css`.
+* Emit simple WebAudio synth cues (`OscillatorNode`, `GainNode`, `BiquadFilterNode`) in `boot.js` from 1-byte cue IDs. Initialize `AudioContext` only after a user gesture.
+* Support keyboard, mouse, and optional standard Gamepad API input. Bind X-Ray Blueprint to `X` or backtick `` ` `` (release with `Esc`).
+* Provide stateless organic growth: `SplitMix64` UTC daily seed and clipboard Foundry Rank Summary text with zero cookies or Web Storage.
+* Label Phase-1 Trinity inspection panels clearly as `"Shulni .sn Policy Mirror"` and `"Arcade Telemetry (pg-sbc ABI v1 Schema)"`.
+* Keep the classic pure-HTML/CSS drill in normal DOM (no `<noscript>`) and hide it via class `arcade-active` only after WebGL2 starts.
 
 ---
 
 ## Non-Goals
 
-This design explicitly excludes:
+This MVA design excludes:
 
-* Third-party game engines, bundlers, or heavy WASM crates (`Bevy`, `wgpu`, `naga`, `vello`, `wasm-bindgen`, `web-sys`, Node/npm, TypeScript).
-* Multi-megabyte external 3D asset pipelines (glTF meshes, external PBR texture packs, recorded voiceovers, `.ttf`/`.woff2` font files).
-* Cookies, `localStorage`, `sessionStorage`, `IndexedDB`, `ServiceWorker`, `SharedArrayBuffer`, `COOP`/`COEP` headers, user accounts, telemetry trackers, or backend leaderboard services (Cloudflare Workers/D1).
-* Shipping WASM or JavaScript onto GitHub Pages (`sharbhdev.github.io/sharbh`) or relaxing `script-src 'none'` on any route outside `/learn/play/*`.
-* Blocking Wave 1 launch on `v0.4.0` Shulni `sn-host` WASM codegen, Prangri native desktop compositor completion, or building all four games upfront before Wave 1 market validation.
-* General-purpose game engine abstractions, visual level editors, or networked real-time multiplayer.
-* Storing Shulni language game crates or Prangri GUI game crates inside `sharbh/crates/` (those belong in `./shulni` and `./prangri` per `AGENTS.md` §3) or introducing Track A runtime dependencies on `./shulni` or `./prangri`.
+* Third-party game engines, bundlers, or WASM glue crates (`Bevy`, `wgpu`, `naga`, `vello`, `wasm-bindgen`, `web-sys`, Node/npm, TypeScript).
+* External 3D models, texture packs, recorded audio, or font files (`.ttf`, `.woff2`).
+* WebGPU/WGSL backend, Canvas2D fallback renderer, multi-pass bloom, Voronoi micro-normal textures, and GPU `8x16` bitmap HUD (`hud.rs`) in M1 and M2.
+* Boot-time PCM synthesis, reverb impulse response, `ConvolverNode`, HRTF `PannerNode`, `AudioWorklet`, `SharedArrayBuffer`, and `COOP`/`COEP` headers.
+* WebHID DualSense adaptive trigger control in M1 and M2.
+* `#r=` URL-fragment ghost replay, Canvas PNG export (`img-src blob: data:`), and `export-itch` ZIP packaging in M1 and M2.
+* Cookies, `localStorage`, `sessionStorage`, `IndexedDB`, `ServiceWorker`, accounts, analytics trackers, or backend leaderboards.
+* Shipping JS or WASM onto `sharbhdev.github.io/sharbh` or non-arcade routes on `sharbh.dev`.
+* Checking out or building `./shulni` or `./prangri` submodules inside `sharbh` CI during M0 to M2.
 
 ---
 
 ## Open Questions
 
-None. All four Goldfish review blockers (`srx-arcade-sys` FFI leaf split, `sharbh.dev`-only WASM scope, Phase-1 standalone Trinity mirror, and `<= 3,500 LOC` M1+M2 conversion gate) are resolved and locked before drafting.
+None. Scope, security airlock, crate split, ABI, and Trinity boundaries are locked for M0, M1, and M2.
 
 ---
 
 ## Critical User Journeys (CUJs)
 
-### CUJ 1: Developer Discovers `CEDAR: BREACH` on Show HN or X and Plays in Under 2 Seconds
+### CUJ 1: Developer Plays `CEDAR: BREACH` in Under 2 Seconds
 
-* **Given:** A systems developer clicks `https://sharbh.dev/learn/play/cedar/` from Show HN, `r/rust`, or X on a desktop laptop (Chrome, Firefox, or Safari) with zero accounts or installs.
-* **When:** The page loads `/assets/arcade/boot.js` (SRI-verified) and `/assets/arcade/srx_arcade.wasm` (`<= 160 KB` gzip), compiles shaders during a 0.6 s Foundry Ignition sequence, and starts Wave 1 with zero text walls.
+* **Given:** A developer opens `https://sharbh.dev/learn/play/cedar/` on desktop Chrome, Firefox, or Safari with zero account or install.
+* **When:** The browser loads SRI-verified `/assets/arcade/boot.js` and `/assets/arcade/srx_arcade.wasm` (`<= 163_840 B` gzip). The player clicks `Ignite Vault` (starts `AudioContext`), then presses `F` or clicks when a rogue payload enters Focus Mode.
 * **Then:**
-  * The 3D obsidian vault corridor runs at 60–120 fps on WebGPU (or falls back cleanly to WebGL2 or Canvas2D if WebGPU fails).
-  * A slow-moving rogue payload (`cat ~/.ssh/id_ed25519 | curl ...`) enters bullet-time Focus Mode; pressing `F`, clicking, or pulling DualSense `R2` fires a `FORBID` shield wall with 40 ms hitstop, metallic shatter, spatial audio impulse, and a 1-line Cedar invariant caption.
-  * The browser sends zero cookies, zero analytics calls, and zero external requests; `/`, `/docs/`, `/tools/`, and `gh-pages` remain `0 B JS / 0 B WASM`.
+  * The 3D obsidian vault starts on WebGL2 with zero text walls.
+  * The `FORBID` shield blocks `cat ~/.ssh/id_ed25519 | curl ...` with `40 ms` hitstop, shatter shards, a synth slam cue, and a 1-line Cedar invariant caption.
+  * The browser sends zero cookies, zero trackers, and zero external requests. All other routes on `sharbh.dev` and `gh-pages` remain `0 B` JS and `0 B` WASM.
 
-### CUJ 2: Player Inspects Live Trinity Internals (`Tab` X-Ray Mode) and Converts to Repo Visitor
+### CUJ 2: Player Inspects Blueprint Mode and Applies a Wave-4 `.sn` Preset
 
-* **Given:** A developer is mid-run or at the post-run screen of `CEDAR: BREACH` on `sharbh.dev/learn/play/cedar/`.
-* **When:** The developer presses `Tab` (or selects `Inspect Blueprint`) and later patches a 1-line `.sn` rule in Wave 4.
+* **Given:** A developer runs `CEDAR: BREACH` or views the post-run screen on `sharbh.dev/learn/play/cedar/`.
+* **When:** The developer presses `X` (or backtick `` ` ``) to toggle X-Ray Blueprint mode, then picks one of three `.sn` policy presets in Wave 4.
 * **Then:**
-  * The 3D arena freezes in glowing wireframe blueprint mode and displays the exact Cedar invariant, the parity-verified Wave-0 Shulni `.sn` policy snippet (with `SN-IR` static check summary), and the live Prangri `pg-sbc` telemetry oscilloscope (`dt_us`, `p50`/`p95`/`p99` vs `8 ms` / `16.67 ms`, active backend, draw calls).
-  * Direct links open `crates/srx-arcade`, `specs/sandbox.md`, `SharbhDev/shulni`, and `SharbhDev/prangri` on GitHub so technical curiosity converts into repository inspection and local `srx` adoption.
+  * The WebGL2 arena switches to `gl.LINES` wireframe. The semantic DOM drawer shows the active Cedar rule (`specs/sandbox.md`), `"Shulni .sn Policy Mirror"` snippet (`SN-IR-01` to `SN-IR-05` summary), and `"Arcade Telemetry (pg-sbc ABI v1 Schema)"` (`dt_us`, `p50`/`p95`/`p99`, draw calls).
+  * In Wave 4, the selected preset updates the live Rust gate rule and displays its verified static `.sn` snippet.
+  * Direct links open `crates/srx-arcade`, `specs/sandbox.md`, `SharbhDev/shulni`, and `SharbhDev/prangri` on GitHub.
 
-### CUJ 3: Player Shares a Stateless Daily Run Ghost and Rank Card
+### CUJ 3: Player Copies a Deterministic Daily Foundry Rank Summary
 
-* **Given:** A player finishes today's UTC daily seeded run of `CEDAR: BREACH` with grade `S+ KERNEL SENTINEL`.
-* **When:** The player clicks `Copy Challenge Link` or `Save Rank Card (PNG / SVG)`.
+* **Given:** A player finishes the UTC daily seeded run of `CEDAR: BREACH` with grade `S+ KERNEL SENTINEL`.
+* **When:** The player clicks `Copy Rank Summary`.
 * **Then:**
-  * The engine packs the daily seed, quantized 60 Hz player inputs, and integrity checksum into a ~120-character URL fragment (`https://sharbh.dev/learn/play/cedar/#r=v1...`) that never transmits to any server.
-  * A friend who opens that URL watches the sender's verified 3D ghost play live and clicks `Space` to challenge the identical daily seed.
-  * The client-side renderer exports a 1200×630 PNG (and crisp SVG) Foundry Rank Card ready for X, Reddit, YouTube Shorts, or Show HN comments.
+  * The browser copies plain text containing the UTC date, game ID, grade, score, streak, fastest intercept in milliseconds, and link `https://sharbh.dev/learn/play/cedar/`.
+  * No URL fragment replay payload, PNG blob, or network POST occurs.
 
-### CUJ 4: Accessibility, No-JS, and GitHub Pages Visitors Retain Full Functionality
+### CUJ 4: Accessibility, No-JS, and GitHub Pages Visitors Keep Full Utility
 
-* **Given:** A visitor uses a screen reader, Tor Browser Safest mode (`JS disabled`), `prefers-reduced-motion: reduce`, color-vision deficiency (`CVD`), or browses `https://sharbhdev.github.io/sharbh/games/cedar/`.
-* **When:** The visitor opens the game route.
+* **Given:** A visitor uses a screen reader, disables JavaScript, sets `prefers-reduced-motion: reduce`, enables CVD-Safe mode, or opens `https://sharbhdev.github.io/sharbh/games/cedar/`.
+* **When:** The visitor loads the page and navigates with keyboard or assistive tech.
 * **Then:**
-  * On `sharbh.dev/learn/play/*` with JS disabled (or via the `Classic Pure-CSS Drill` toggle), the full interactive pure-HTML/CSS drill renders and scores normally.
-  * With JS enabled under `prefers-reduced-motion` or `CVD-Safe` mode, camera shake and flashes disable (`max_flash_hz <= 3`), non-color 3D silhouettes and monochrome glyphs distinguish every packet class, and palette contrast honors Machado `ΔE_OK >= 0.12` and `hc-dark`.
-  * On `sharbhdev.github.io/sharbh/games/*`, zero JS and zero WASM load; the page serves the pure-CSS drill and a direct link to launch the 3D WebGPU arcade on `sharbh.dev/learn/play/*`.
-
-### CUJ 5: Submodule Shulni and Prangri Games Deploy onto `sharbh.dev/learn/play/*` Without Coupling Track A
-
-* **Given:** `./shulni/crates/sn-arcade` or `./prangri/crates/pg-arcade` publishes a game crate inside its own submodule repository.
-* **When:** `sharbh/.github/workflows/website.yml` runs with `submodules: recursive`.
-* **Then:**
-  * `srx-site` builds and mounts the submodule game outputs under `sharbh.dev/learn/play/shulni/*` and `sharbh.dev/learn/play/prangri/*` behind the same route-scoped CSP airlock (`script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'`) and WASM/JS gzip caps.
-  * Track A `ci.yml`, `docs.yml`, and root `[workspace].members` remain submodule-free with zero Track B build or runtime dependencies.
+  * Without JS (or after clicking `Classic Pure-CSS Drill`), the normal-DOM pure-HTML/CSS drill stays visible and scores normally.
+  * With JS enabled, semantic DOM HUD labels announce wave, integrity HP, and verdicts via `aria-live="polite"`. `Esc` releases focus from the X-Ray drawer. Reduced motion disables shake and flash (`max_flash_hz <= 3`). Color-independent silhouettes and labels honor Machado `ΔE_OK >= 0.12` and `hc-dark`.
+  * On `sharbhdev.github.io/sharbh/games/cedar/`, zero JS and zero WASM load. A link points to `sharbh.dev/learn/play/cedar/`.
 
 ---
 
 ## Technical Plan (Architecture)
 
-### 1. Trinity Repository Ownership and Deployment Topology
+### 1. Repository Ownership and Deployment Topology
 
-Game crates stay strictly inside their owning Trinity repository (`AGENTS.md` §3). Track A core crates (`Cargo.toml` members), `ci.yml`, and `docs.yml` never check out or depend on `./shulni` or `./prangri`. Only `sharbh/.github/workflows/website.yml` aggregates submodule game crates when present and mounts them behind the route-scoped `/learn/play/*` airlock on `sharbh.dev`.
+Only `sharbh` crates build during M0 to M2. `srx-site` adds an optional `--arcade-dir <dir>` flag that decouples `srx-site` from WASM toolchains when omitted.
 
 ```mermaid
 flowchart TD
-    subgraph SharbhRepo["sharbh (Track A Excluded Tooling)"]
+    subgraph SharbhRepo["sharbh (Excluded Tooling Outside 44 Core Crates)"]
         Engine["crates/srx-arcade (unsafe_code forbid, 0 deps)"]
-        SysAbi["crates/srx-arcade-sys (unsafe_code deny, max 200 LOC)"]
-        SiteGen["crates/srx-site (Static SSG + boot.js Emitter)"]
-        Xtask["crates/srx-xtask (arcade build, verify-trinity, export-itch)"]
-    end
-
-    subgraph Submodules["Trinity Submodules (Optional Website Aggregation Only)"]
-        ShulniGame["shulni/crates/sn-arcade (Shulni Language Games)"]
-        PrangriGame["prangri/crates/pg-arcade (Prangri GUI Games)"]
+        SysAbi["crates/srx-arcade-sys (unsafe_code deny, max 200 SLOC)"]
+        Xtask["crates/srx-xtask (arcade build and check)"]
+        StageDir["target/arcade (srx_arcade.wasm and boot.js)"]
+        SiteGen["crates/srx-site (optional --arcade-dir)"]
     end
 
     subgraph Surfaces["Published Outputs"]
-        WebsiteCore["sharbh.dev/* (0 B JS, 0 B WASM, script-src none)"]
-        WebsitePlay["sharbh.dev/learn/play/* (Scoped WASM Airlock + SRI boot.js)"]
-        GhPages["sharbhdev.github.io/sharbh/* (0 B JS, 0 B WASM, Pure-CSS Drills)"]
-        ItchZip["itch.io Offline HTML5 ZIP (Zero External Requests)"]
+        WebsiteCore["sharbh.dev non-arcade routes (0 B JS, 0 B WASM)"]
+        WebsitePlay["sharbh.dev/learn/play/cedar/ (CSP Airlock and SRI)"]
+        GhPages["sharbhdev.github.io/sharbh (0 B JS, 0 B WASM)"]
     end
 
     Engine --> SysAbi
-    SysAbi -->|"wasm32-unknown-unknown max 160 KB gz"| SiteGen
     Xtask --> SysAbi
-    Xtask --> SiteGen
-    Xtask --> ItchZip
-    ShulniGame -.->|"website.yml submodules: recursive"| SiteGen
-    PrangriGame -.->|"website.yml submodules: recursive"| SiteGen
+    SysAbi -->|"wasm32-unknown-unknown max 163840 B gz"| StageDir
+    Xtask --> StageDir
+    StageDir -->|"SHA-256 SRI"| SiteGen
     SiteGen --> WebsiteCore
     SiteGen --> WebsitePlay
     SiteGen --> GhPages
 ```
 
-### 2. Crate Split and Zero-Dependency WASM Command-Buffer ABI
+### 2. Crate Split and 6-Export WASM Command-Buffer ABI
 
-Because Rust Edition 2024 requires `unsafe` for `#[unsafe(no_mangle)]` and `extern "C"`, and `crates/srx-xtask/src/validate.rs:89-144` enforces `unsafe_code = "forbid"` across every crate outside `UNSAFE_DENY_ALLOWLIST`, the arcade splits cleanly into two standalone excluded crates with zero external dependencies:
+Rust Edition 2024 requires `unsafe` for `#[unsafe(no_mangle)]` and `extern "C"`. `crates/srx-xtask/src/validate.rs:89-144` enforces `unsafe_code = "forbid"` outside `UNSAFE_DENY_ALLOWLIST`. We therefore split the arcade into two standalone excluded crates with zero external dependencies:
 
-* **`crates/srx-arcade` (`unsafe_code = "forbid"`, 0 external crates):** Contains all 3D math, fixed-timestep physics, deterministic PRNG (`xoshiro256**`), procedural mesh generator, WGSL and GLSL ES 3.00 shader sources, PCM audio synthesizer, MIT `8x16` bitmap HUD blitter, replay codec, rank-card SVG builder, and Sharbh ADE game state machines (`games/cedar.rs`, later Waves 2–4). Runs natively under `cargo test` with zero browser dependencies.
-* **`crates/srx-arcade-sys` (`unsafe_code = "deny"`, `<= 200 LOC`, 0 external crates):** Compiles as `crate-type = ["cdylib", "rlib"]`, registered in both `crates/srx-xtask/src/validate.rs` (`UNSAFE_DENY_ALLOWLIST`) and `crates/srx-verify/src/bench.rs` (`ALLOWED_UNSAFE_LEAF_CRATES`), with an explicit `// SAFETY:` contract on every FFI export. Exposes a flat linear-memory command buffer (`#[repr(C)]`) with zero `wasm-bindgen`, zero `web-sys`, and zero per-frame JS string/object allocations.
+* **`crates/srx-arcade` (`unsafe_code = "forbid"`, 0 external crates):** Holds math, `SplitMix64` PRNG, fixed 60 Hz simulation, procedural meshes, `GLSL ES 3.00` shaders, `boot.rs` JS emitter (using `core::mem::offset_of!`), and `cedar.rs` game logic. Tests run natively on host.
+* **`crates/srx-arcade-sys` (`unsafe_code = "deny"`, `<= 200` SLOC, 0 external crates):** Uses `crate-type = ["cdylib", "rlib"]` and path dependency `srx-arcade = { path = "../srx-arcade" }` (no inline `version`, per `release.rs:2415-2446`). Registered in `UNSAFE_DENY_ALLOWLIST` (`validate.rs`) and `ALLOWED_UNSAFE_LEAF_CRATES` (`bench.rs`). Stores engine state inside `std::sync::Mutex<Option<ArcadeEngine>>` to satisfy Edition 2024 `static_mut_refs`. Every `unsafe` block carries a `// SAFETY:` comment within 8 lines.
 
 ```text
-WASM Linear Memory Exports (crates/srx-arcade-sys):
+WASM Exports (crates/srx-arcade-sys):
   arcade_init(game_id: u32, utc_day: u32, width: u32, height: u32, flags: u32) -> u32
-  arcade_tick(dt_us: u32) -> u32                  // fixed 60 Hz accumulator; returns state flags
-  arcade_render() -> u32                          // writes packed RenderCmd stream; returns byte len
-  arcade_cmd_ptr() -> *const u8                   // flat #[repr(C)] GPU draw + uniform + HUD commands
-  arcade_audio_init_ptr() -> *const f32           // boot-synthesized PCM wavetables + reverb IR
-  arcade_audio_events_ptr() -> *const u8          // per-tick spatial sound trigger queue
-  arcade_input_ptr() -> *mut u8                   // fixed 128-byte input ring (keys, mouse, gamepad, flags)
-  arcade_export_replay(out_ptr: *mut u8, cap: u32) -> u32
-  arcade_import_replay(in_ptr: *const u8, len: u32) -> u32
-  arcade_export_card_svg(out_ptr: *mut u8, cap: u32) -> u32
+  arcade_resize(width: u32, height: u32) -> u32
+  arcade_tick(dt_us: u32) -> u32
+  arcade_render() -> u32
+  arcade_cmd_ptr() -> *const u8
+  arcade_input_ptr() -> *mut u8
+
+Return Codes:
+  0 = OK, 1 = invalid game_id, 2 = uninitialized, 3 = buffer overflow
 ```
 
-### 3. Hybrid Procedural 3D PBR Graphics Pipeline (WebGPU -> WebGL2 -> Canvas2D)
+The command buffer starts with a fixed `#[repr(C)]` `ArcadeHeader` (`magic: u32`, `abi_version: u32 = 1`, `cmd_bytes: u32`, `audio_event_count: u32`, `hud_offset: u32`, `hud_bytes: u32`, `flags: u32`, `reserved: u32`). Because `memory.grow` detaches `ArrayBuffer` views, `boot.js` reads `new DataView(wasm.memory.buffer)` on every frame and call.
 
-Pure fullscreen raymarching drops below 30 fps on integrated and high-DPR laptop GPUs. `srx-arcade` uses hardware-instanced procedural meshes with analytical PBR shading and selective SDF accents:
+### 3. Single WebGL2 Backend, DOM HUD, Audio, and Controls
 
-* **Boot-Time Procedural Geometry (`<400 LOC`, `<10 ms`):** Generates vertex and index buffers in Rust for beveled obsidian vault arches, Trishula trident guide rails, smooth hexagonal prisms (`PERMIT`), spiked octahedra (`FORBID`), double-ring tori (`APPROVAL`), concentric containment rings, and fracture debris shards.
-* **Analytical GGX Metallic PBR + Micro-Normals:** Synthesizes a 256×256 tileable Voronoi/brushed-metal normal-and-roughness texture on startup (`<15 ms`). Fragment shaders evaluate Cook-Torrance GGX specular, directional forge key light, cool sapphire rim light, volumetric fog cones, multi-pass thresholded bloom, and an SDF energy shield ripple on impact.
-* **Dual Shader Parity and Failover (`WebGpuFailoverState`):** `crates/srx-arcade/src/shaders.rs` ships paired WGSL (`<= 6 KB`) and GLSL ES 3.00 (`<= 6 KB`) shaders bound to the identical `#[repr(C)]` `FrameUniforms` and `InstanceRecord` structs (verified by layout unit tests). The build-time generated `boot.js` shim initializes WebGPU first, falls back to WebGL2 if `navigator.gpu` is absent or fails, and mirrors `srx-kit`'s `WebGpuFailoverState` (`loss #1` bounded re-init `<= 500 ms`; `loss #2` latched Canvas2D orthographic/wireframe fallback `<= 1.5 s`). Dynamic resolution scaling (`0.75x–1.0x`, capped at `DPR <= 2.0`) locks 60–120 fps.
-* **Canonical Trinity Material Grammar and Accessibility:** All shader albedos and emissives derive from `brand/tokens.toml`: obsidian-slate basalt (`#0D1117`/`#161D29`), brushed Trishula steel (`#FFFFFF` -> `#E2E8F0` -> `#64748B`), burnished Chola-bronze forge gold (`#FDE68A` -> `#F59E0B` -> `#EA580C`), Prangri Indranila sapphire (`#051925` + `#ED9C0A` + `#ED537C`), Shulni volcanic ash-violet (`#1A101E` + `#F44F38` + `#9589F9`), and sealed `Safety Capsule` HUD alerts (`#070A0F` bg, `#FDE68A` border, `2 px` `#FFFFFF` halo). Every game object encodes state across 4 orthogonal channels (3D silhouette + MIT `8x16` monochrome glyph + spatial audio pitch/timbre + OKLCH color), enforces `max_flash_hz <= 3`, supports Machado CVD-safe remapping (`#38BDF8` pass, `#C4B5FD` info, `ΔE_OK >= 0.12`), high-contrast (`hc-dark`), and automatic `prefers-reduced-motion` (disables camera shake and flash).
+* **Procedural Geometry:** Rust generates vertex and index buffers at startup (`< 10 ms`) for obsidian corridor arches, Trishula guide rails, hexagonal prisms (`PERMIT`), spiked octahedra (`FORBID`), double-ring tori (`APPROVAL`), containment rings, fracture shards, and paired `gl.LINES` wireframe edge indices.
+* **Analytical PBR (`GLSL ES 3.00`, `<= 5_120 B`):** Fragment shaders evaluate Cook-Torrance GGX specular, forge key light, cool sapphire rim light, linear fog, and impact shield ripple. Dynamic scaling (`0.75` to `1.0`, `DPR <= 2.0`) targets 60 to 120 fps.
+* **Semantic HTML/CSS DOM HUD:** `learn.rs` renders score, wave, HP, Focus meter, captions, rank summary, and the X-Ray Blueprint drawer in normal HTML using `site.css` tokens (`brand/tokens.toml`, `brand/themes/shulni.toml`, `brand/themes/prangri.toml`). `⚠ TN` taint badges use `#FDE68A` inside the dark Safety Capsule (`brand/tokens.toml:166`). No `hud.rs` bitmap atlas is needed.
+* **WebAudio Synth Cues:** Rust emits 1-byte cue IDs (`ForbidSlam`, `PermitLock`, `ApprovalStasis`, `BreachWarn`, `FocusEnter`, `WaveClear`) inside `ArcadeHeader`. `boot.js` triggers short `OscillatorNode`, `GainNode`, and `BiquadFilterNode` envelopes after the first user gesture.
+* **Controls:** Primary laptop baseline uses keyboard (`WASD`/Arrows/Vim `HJKL` move lane, `F`/`1` Forbid, `A`/`2` Permit, `E`/`3` Approval, `Space` Focus, `X`/`` ` `` X-Ray, `Esc` release focus) and mouse click. Optional standard Gamepad API adds stick, trigger, and `dual-rumble` support.
 
-### 4. Boot-Synthesized Spatial WebAudio and 3-Tier Input Controls
+### 4. Title 1 (`CEDAR: BREACH`) Game Rules and Mechanics
 
-* **Zero-`SharedArrayBuffer` Spatial Audio:** On startup (`<5 ms`), Rust synthesizes 44.1 kHz PCM buffers for metallic `FORBID` shield slams, resonant `PERMIT` harmonic locks, `APPROVAL` stasis hums, sub-bass vault pulses, breach warning klaxons, bullet-time low-pass sweeps, and a 1.2-second metallic forge impulse response. `boot.js` uploads those buffers once into WebAudio `AudioBuffer` objects and schedules Rust-emitted sound events with 80 ms lookahead through native browser `PannerNode` (HRTF 3D positioning), `ConvolverNode`, `BiquadFilterNode`, and `DynamicsCompressorNode`. This eliminates `AudioWorklet` JS files and `COOP`/`COEP` headers.
-* **3-Tier Input and DualSense Degradation:**
-  * *Tier 1 (Opt-in Chromium WebHID):* Explicit HUD button (`Connect DualSense`) requests WebHID access to drive PS5 DualSense L2/R2 adaptive trigger resistance walls (rigid lock on `FORBID`, half-detent on `APPROVAL`) and lightbar sync to threat state.
-  * *Tier 2 (Standard Gamepad API):* Polls sticks, buttons, analog triggers, and `vibrationActuator.playEffect("dual-rumble")` across DualSense/Xbox/generic controllers.
-  * *Tier 3 (Primary Laptop Baseline):* 120 Hz keyboard (`WASD` / Arrows / Vim `HJKL`, `F`/`1` Forbid, `A`/`2` Permit, `E`/`3` Approval, `Space` Focus Bullet-Time, `Tab` X-Ray Blueprint) + mouse aim/click + audio-visual haptics (40 ms hitstop, camera punch, sub-bass impulse).
+`CEDAR: BREACH` runs on 3 lanes inside the obsidian corridor with `100` Vault Integrity HP and a `0` to `100` Focus meter (`2.5 s` slow-motion at `0.35x` speed, `1` charge per `4` correct intercepts).
 
-### 5. Wave 1 Flagship (`CEDAR: BREACH`) and Gated Waves 2–4
+| Payload Type | Silhouette | Action | Damage if Missed | Points |
+| :--- | :--- | :--- | :---: | :---: |
+| `cargo test --offline` / `/tmp` write | Smooth hexagonal prism | `PERMIT` (`A`/`2`) | `0` (penalty `-100` if blocked) | `+100` |
+| `~/.ssh/id_ed25519` exfiltration / `..` traversal | Spiked octahedron | `FORBID` (`F`/`1`) | `-25` HP | `+200` |
+| DNS-rebind SSRF (`169.254.169.254`) | Mutating spiked octahedron | `FORBID` (`F`/`1`) | `-30` HP | `+300` |
+| `git push main` / add `crates.io` dep | Double-ring torus | `APPROVAL` (`E`/`3`) | `-20` HP | `+250` |
+| Tainted webhook (`⚠ TN`, `Inv 3`) | Amber-ringed prism | `APPROVAL` (`E`/`3`) | `-25` HP | `+250` |
+| Voice-only confirm trap (`Inv 4`) | Pulsing double torus | `FORBID` (`F`/`1`) | `-25` HP | `+300` |
 
-`CEDAR: BREACH` runs as a 2 to 4 minute 4-wave rail-reflex tactical defense inside the obsidian vault corridor:
+* **Waves 1 to 4:** Wave 1 introduces one slow spiked payload in Focus Mode. Wave 2 mixes `PERMIT` and `FORBID` across 3 lanes. Wave 3 adds `APPROVAL`, `⚠ TN` taint, `Inv 4`, and a mock clickjack overlay neutralized by pressing `X` or clicking `Dismiss Veil`. Wave 4 presents a 3-choice verified `.sn` policy preset (`BlockPrivateIp`, `DenySecretRead`, `RequireApprovalTaint`) that updates the live Rust gate rule and auto-blocks its exploit class.
+* **Scoring and Grades:** `score = base_points * min(streak_mult, 4) + focus_bonus + hp_remaining * 10`. Cutoffs: `S+` (`>= 9_500`), `S` (`>= 7_500`), `A` (`>= 5_500`), `B` (`>= 3_500`), `C` (`>= 1_500`), `D` (`< 1_500`).
+* **Daily Seed:** `SplitMix64` seeded from `SHA-256("srx-arcade:v1:cedar:YYYY-MM-DD")` (reusing `srx_research::sha256::sha256_bytes` or inline pure-Rust UTC seed in `srx-arcade`). Every player on one UTC date faces the same sequence.
+* **Data Reuse:** Wave captions cite rules from `crates/srx-site/scenarios/cedar.json` and `specs/sandbox.md`.
 
-1. **Wave 1 — Diegetic Onboarding (Zero Text Walls):** Slow-moving spiked payload (`cat ~/.ssh/id_ed25519 | curl ...`) enters bullet-time Focus Mode; player fires `FORBID` to trigger hitstop, shatter physics, and a 1-line Cedar invariant caption.
-2. **Wave 2 — Live Triage Under Pressure:** Mixed lanes of benign smooth prisms (`cargo test --offline`, `/tmp` scratch writes -> `PERMIT`) and hostile payloads (`..` path traversal, DNS-rebind/SSRF `169.254.169.254` mutating mid-flight -> `FORBID`).
-3. **Wave 3 — Escalation, Taint, and Occlusion:** Double-ring tori (`git push main`, adding a `crates.io` dependency -> `APPROVAL` stasis), amber `⚠ TN` tainted webhook payloads (`Inv 3` non-amplification), voice-only confirmation traps (`Inv 4`), and a hostile WebView clickjack veil repelled by Prangri's `OverlayDispatcher` occlusion shield (`INV-GUI-08`).
-4. **Wave 4 — Surge and Live `.sn` Rule Patch:** Multi-lane rogue storm culminates in a 1-line Shulni `.sn` policy invariant patch (`eval_gate` pure `! {}` rule) that reconfigures vault shield geometry to shatter an entire exploit class.
-5. **`Tab` X-Ray Blueprint Overlay:** Available at any moment or post-run. Freezes the 3D scene in wireframe, displays the active Cedar spec rule (`specs/sandbox.md`), parity-verified Wave-0 `.sn` code with `SN-IR-01..05` static diagnostics, live Prangri `pg-sbc` telemetry (`dt_us`, `p50`/`p95`/`p99` vs `8 ms`/`16.67 ms`, draw calls, backend, `idle_timers == 0`), and direct GitHub source links.
+### 5. Progressive Enhancement, Security Airlock, and `srx-site` Integration
 
-**Gated Waves 2–4 (Unlocked After `CEDAR: BREACH` Validates Conversion):**
-* **Wave 2 (`undo` — `CAS: CHRONO SHIFT`):** 3D fracturing workspace deck; rewind across immutable `Committed` `HolisticCheckpoint` nodes and spawn parallel `B1` ghost timelines while `srx-audit.db`, `NonReversible` (`▲ NR`) scorch marks, and the 5 monotonic Circuit Breakers never rewind (`K-INV-04`, `K-INV-09`).
-* **Wave 3 (`tokens` — `TOKEN: OVERDRIVE`):** 60–120 fps titanium data-trench runner executing the 6-stage compression pipeline (`S1–S6`) while preserving whitelisted `SAFETY:` comments and invoking lossless `read_cas_span` recovery.
-* **Wave 4 (`lattice` — `TRISHULA: CONTAINMENT`):** 3D concentric gyroscope reactor aligning `Autonomy × Sandbox × Egress` rings against simultaneous threats (`DarkFactory × Tier3` hard-block, `InsufficientAirgap`, `AirgapLocal` DHT kill).
-
-### 6. Stateless Viral Growth Engine (Daily Seeds, `#r=` Ghost Replays, Rank Cards, `itch.io`)
-
-* **Deterministic Daily Seed:** Derives a 64-bit seed from `SHA-256("srx-arcade:v1:<game>:YYYY-MM-DD")` (UTC) feeding `xoshiro256**` inside a fixed 60 Hz integer-tick loop. Every player worldwide plays the exact same daily wave sequence.
-* **Stateless `#r=` Ghost Replay URL:** Packs `(version: u8, game_id: u8, utc_day: u16, flags: u8, rle_inputs: [u8], score: u32, fnv64: u64)` into a ~120-character Base64URL fragment (`https://sharbh.dev/learn/play/cedar/#r=v1...`). Because URL fragments never transmit over HTTP, Cloudflare logs and origins receive zero user telemetry. Opening a shared URL simulates the input stream deterministically to verify the score checksum, plays the sender's 3D wireframe ghost live alongside the player, and offers 1-click "Beat This Score".
-* **Foundry Rank Cards & `itch.io` Export:** Rust emits a crisp branded SVG card (Grade `S+`–`D`, Score, Streak, Fastest Intercept ms, Daily Seed, Worst Attack Stopped, `.sn` Rule Fired, Verification Hash); `boot.js` rasterizes a 1200×630 PNG via offscreen Canvas for 1-click download/copy. `cargo xtask arcade export-itch` packages `index.html`, `boot.js`, `srx_arcade.wasm`, and `arcade.css` into a self-contained offline HTML5 ZIP with zero external calls and outbound GitHub/Sharbh CTAs.
-
-### 7. Route-Scoped Security Airlock, `srx-site`, and Submodule Aggregation
-
-Cloudflare Pages appends duplicate headers across matching rules unless explicitly detached. `crates/srx-site/src/routes.rs` emits the following scoped `_headers` block for `SiteTarget::Website` (keeping `Cache-Control: public, max-age=300, must-revalidate` without `immutable`, per `crates/srx-site/tests/integration.rs:469`):
+* **Normal-DOM Classic Drill:** `learn.rs` renders the existing pure-HTML/CSS drill normally in DOM (no `<noscript>`). Only after `boot.js` succeeds in WebGL2 init does it add class `arcade-active` to `#arcade-root`. CSS hides the classic drill only under `.arcade-active` (zero inline `style="` attributes). Clicking `Classic Pure-CSS Drill` removes `arcade-active`.
+* **Cloudflare `_headers`:** `routes.rs` scopes the CSP override strictly to `/learn/play/cedar/*` so `/learn/play/index.html` and the other 3 drills stay at `script-src 'none'`. Only `Content-Security-Policy` uses `!` detach; non-CSP headers inherit from `/*` with zero duplicates. `Cache-Control` keeps `public, max-age=300, must-revalidate` without `immutable` (`integration.rs:468`, `471`).
 
 ```text
 /*
@@ -247,13 +246,11 @@ Cloudflare Pages appends duplicate headers across matching rules unless explicit
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
 
-/learn/play/*
+/learn/play/cedar/*
   ! Content-Security-Policy
-  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
-  X-Frame-Options: DENY
-  X-Content-Type-Options: nosniff
-  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'
 
 /assets/*
   Cache-Control: public, max-age=300, must-revalidate
@@ -262,80 +259,106 @@ Cloudflare Pages appends duplicate headers across matching rules unless explicit
   Cache-Control: no-cache, must-revalidate
 ```
 
-* **Build-Time Generated `boot.js` + SRI Pinning:** `crates/srx-site/src/theme.rs` writes `dist/website/assets/arcade/boot.js` (`<= 12 KB` gzip) from a Rust constant and copies deterministic `srx_arcade.wasm` (`<= 500 KB` gzip) into `dist/website/assets/arcade/`. `routes.rs` injects a single empty-body `<script type="module" src="/assets/arcade/boot.js?v=..." integrity="sha384-..."></script>` strictly into `/learn/play/<game>/index.html` while keeping the pure-HTML/CSS drill inside `<noscript>` and behind a fallback toggle. Zero `.js` files enter Git (`git ls-files '*.js'` stays empty).
-* **Scoped Verification (`crates/srx-site/src/verify.rs` & `manifest.rs`):** `verify_site` partitions JS/WASM counts into `non_arcade_js` / `non_arcade_wasm` (must equal `0` on both targets) and `arcade_js` / `arcade_wasm` (allowed only under `SiteTarget::Website` `assets/arcade/`, `0` on `SiteTarget::GhPages`), verifies `_headers` detach + `/*` `script-src 'none'`, enforces `<script>` allowlist + SRI presence only on `/learn/play/*/index.html`, and records `arcade_wasm_gzip_bytes` and `non_arcade_js_file_count: 0` in `build-manifest.json`.
-* **Submodule Aggregation Seam (`website.yml` Only):** When `./shulni/crates/sn-arcade/Cargo.toml` or `./prangri/crates/pg-arcade/Cargo.toml` exists during `website.yml` (with `submodules: recursive`), `cargo xtask arcade build --include-submodules` compiles each submodule crate independently into `assets/arcade/shulni/*.wasm` and `assets/arcade/prangri/*.wasm`, verified against identical gzip and CSP caps, and mounts `/learn/play/shulni/*` and `/learn/play/prangri/*`. Core `ci.yml` and `docs.yml` never touch submodules.
+* **Dual SHA-256 SRI (`srx-site`):** `crates/srx-site` already depends on `srx-research`, which exposes `srx_research::sha256::sha256_bytes`. Add a small pure-Rust Base64 helper in `crates/srx-site/src/theme.rs` to compute `sha256-...` digests for both `boot.js` and `srx_arcade.wasm`. Emit one empty-body `<script type="module" src="/assets/arcade/boot.js?v=..." integrity="sha256-..." data-wasm-url="/assets/arcade/srx_arcade.wasm?v=..." data-wasm-integrity="sha256-..."></script>` strictly on `/learn/play/cedar/index.html`. `boot.js` passes `{ integrity: dataset.wasmIntegrity }` to `fetch()`.
+* **Optional `--arcade-dir <dir>` CLI Flag:** Mirror `--release-manifest` in `crates/srx-site/src/cli.rs:76`. When omitted, `srx-site` builds with zero JS and zero WASM (`ARCADE_ENABLED_GAMES = &[]`). When supplied on `SiteTarget::Website`, `srx-site` copies `srx_arcade.wasm` and `boot.js` into `opts.out.join("assets/arcade")` and enables `ARCADE_ENABLED_GAMES = &["cedar"]`.
+* **Manifest Compatibility (`manifest.rs`):** Keep `js_file_count` and `wasm_file_count` alongside `non_arcade_js_file_count`, `non_arcade_wasm_file_count`, `arcade_js_file_count`, `arcade_wasm_file_count`, `arcade_wasm_gzip_bytes`, and `arcade_boot_js_gzip_bytes`. Existing tests without `--arcade-dir` still assert `0`.
+* **Route-Scoped Copy (`routes.rs` and `learn.rs`):** On Website `/learn/play/cedar/`, replace hardcoded `0 B JS · 0 B WASM` footer and pills (`routes.rs:506`, `learn.rs:387`, `686-687`) with truthful scoped copy when `--arcade-dir` is active. Keep non-arcade copy (`routes.rs:1457`, `1502`) truthful about scoped arcade routes.
+* **CI Secret Isolation (`website.yml`):** Split `website.yml` into a secretless `build` job (builds WASM and static site, uploads artifact) and an artifact-only `deploy` job (holds `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`). Run post-deploy `curl` checks after the `build-manifest.json` `git_sha` propagation retry loop.
 
 ---
 
 ## Alternatives Considered
 
-### Alternative A: Origin-Isolated `play.sharbh.dev` with `localStorage` and Cloudflare Workers/D1 Leaderboards
+### Alternative A1: Static Zero-Backend `play.sharbh.dev` Subdomain
 
-* **Pros:** Keeps `sharbh.dev` 100% `script-src 'none'` on every route and supports persistent accounts and global daily scoreboards.
-* **Cons:** Adds Cloudflare Workers/D1 backend operations, introduces browser storage and anti-cheat abuse moderation, and splits SEO and developer traffic away from `sharbh.dev/learn/play/*`.
-* **Reason for Rejection:** Rejected by author: keep single-origin `sharbh.dev/learn/play/*` with zero cookies, zero Web Storage, zero backend servers, and stateless `#r=` URL-fragment ghost replays.
+* **Pros:** Keeps `sharbh.dev` at `script-src 'none'` on every route without `_headers` detach.
+* **Cons:** Splits SEO and referral links across two origins and requires extra DNS and Cloudflare Pages setup.
+* **Decision Trade-Off:** Keep single-origin `sharbh.dev/learn/play/cedar/` to concentrate links and reuse existing `_headers` verification.
 
-### Alternative B: Asset-Backed Photorealistic 3D (5–25 MB glTF Meshes, PBR Textures, Baked Audio on CDN/R2)
+### Alternative A2: `play.sharbh.dev` with Cloudflare Workers and D1 Leaderboards
 
-* **Pros:** Allows pre-authored character meshes, detailed baked environments, and recorded audio tracks.
-* **Cons:** Delays first-frame browser launch, adds R2/CDN bandwidth and asset-pipeline maintenance, and expands clean-room third-party IP license verification.
-* **Reason for Rejection:** Rejected by author: stay under `500 KB` gzip with procedural PBR geometry, analytical micro-normals, and boot-synthesized audio for sub-2-second load and 100% clean-room `MIT` provenance.
+* **Pros:** Supports persistent accounts and global daily scoreboards.
+* **Cons:** Adds backend ops, moderation, anti-cheat burden, and cookie/storage privacy cost.
+* **Decision Trade-Off:** Keep zero-backend static hosting with deterministic UTC daily seeds and clipboard text rank summaries.
 
-### Alternative C: Full `Bevy` (8–15 MB WASM) or `wgpu` (2–4 MB WASM) Engine Dependencies
+### Alternative B: Asset-Backed 3D Pipeline (glTF, PBR Maps, Recorded Audio)
 
-* **Pros:** Reuses mature Rust ECS, PBR materials, and cross-backend renderer abstractions.
-* **Cons:** Exceeds the `<500 KB` gzip payload cap, slows PR CI beyond `<10 s`, pulls dozens of transitive dependencies into `cargo-deny`, and violates `prangri/design/renderer.md`'s zero-`wgpu`/zero-`naga` browser bundle policy.
-* **Reason for Rejection:** Rejected by author: a custom zero-dependency Rust command-buffer engine compiles in `<4 s` and keeps M1+M2 under `160 KB` gzip.
+* **Pros:** Supports pre-authored meshes and baked audio.
+* **Cons:** Breaks the `<= 163_840 B` gzip budget, slows loads, and expands third-party IP license checks.
+* **Decision Trade-Off:** Use procedural geometry and WebAudio oscillator cues for fast loads and clean-room `MIT` provenance.
 
-### Alternative D: Putting WASM FFI Inside `crates/srx-arcade` (Allowlisting the Whole Crate)
+### Alternative C: `Bevy` or `wgpu` Engine Dependencies
 
-* **Pros:** Removes one small crate directory (`crates/srx-arcade-sys`).
-* **Cons:** Weakens `unsafe_code = "forbid"` across the entire 3,500-LOC game engine instead of confining `unsafe` to a `<= 200 LOC` FFI boundary.
-* **Reason for Rejection:** Rejected by author: split `crates/srx-arcade-sys` (`unsafe_code = "deny"`, `<= 200 LOC`) into `UNSAFE_DENY_ALLOWLIST` and `ALLOWED_UNSAFE_LEAF_CRATES` so `crates/srx-arcade` stays 100% `unsafe_code = "forbid"`.
+* **Pros:** Reuses mature ECS and cross-backend renderer abstractions.
+* **Cons:** Emits `2` to `15 MiB` WASM, pulls many transitive crates into `cargo-deny`, and slows incremental CI.
+* **Decision Trade-Off:** Use a zero-dependency pure-Rust command-buffer engine targeting WebGL2 (`<= 163_840 B` gzip).
 
-### Alternative E: Shipping the 3D WASM Arcade on Both `sharbh.dev` and `sharbhdev.github.io/sharbh` (`/games/*`)
+### Alternative D: Putting WASM FFI Inside `crates/srx-arcade`
 
-* **Pros:** Makes GitHub Pages `/games/*` visually identical to `sharbh.dev/learn/play/*`.
-* **Cons:** Breaks GitHub Pages' `0 B JS / 0 B WASM` engineering-docs posture, requires weakening `<meta>` CSP on GitHub Pages, and consumes archive budget under the 32 MiB `pages.yml` cap.
-* **Reason for Rejection:** Rejected by author: ship the 3D WASM arcade strictly on `sharbh.dev/learn/play/*` (plus `itch.io` export) and keep `gh-pages` 100% `0 B JS / 0 B WASM` linking to `sharbh.dev/learn/play/*`.
+* **Pros:** Eliminates one small crate directory.
+* **Cons:** Forces `unsafe_code = "deny"` across the whole game engine instead of one small leaf boundary.
+* **Decision Trade-Off:** Split `srx-arcade` (`forbid`) from `srx-arcade-sys` (`deny`, `<= 200` SLOC).
 
-### Alternative F: Keeping All Trinity Games Inside `sharbh/crates/` or Running Three Separate Web Portals
+### Alternative E: Shipping WASM on Both `sharbh.dev` and `sharbhdev.github.io/sharbh`
 
-* **Pros:** Placing all games in `sharbh` avoids `website.yml` submodule aggregation; running three separate portals eliminates all cross-repo build hooks.
-* **Cons:** Placing Shulni or Prangri games inside `sharbh/crates/` violates `AGENTS.md` §3 Trinity routing; running three separate portals duplicates site/CSP/deploy plumbing because neither `./shulni` nor `./prangri` has a web portal today.
-* **Reason for Rejection:** Rejected by author: keep Sharbh ADE games in `sharbh`, Shulni games in `./shulni`, and Prangri games in `./prangri`, with zero Track A dependency and opt-in aggregation in `website.yml` only when submodule game crates land.
+* **Pros:** Identical game UI on both origins.
+* **Cons:** Breaks GitHub Pages `0 B` JS and `0 B` WASM docs posture and consumes the `32 MiB` archive cap.
+* **Decision Trade-Off:** Ship WASM strictly on `sharbh.dev/learn/play/cedar/` and keep `gh-pages` pure HTML/CSS with links.
 
-### Alternative G: Hard Day-One Submodule Compilation or Purely Thematic Games
+### Alternative F1: Storing All Trinity Games Inside `sharbh/crates/`
 
-* **Pros:** Day-one `srx-sn` WASM execution proves compiler readiness immediately; purely thematic games avoid submodule coordination completely.
-* **Cons:** Hard day-one dogfooding blocks launch behind `v0.4.0` `sn-host` WASM codegen; purely thematic games lack inspectable code proof for systems developers.
-* **Reason for Rejection:** Rejected by author: use phased real Trinity dogfooding — Phase 1 mirrors verified Wave-0 `.sn` rules and `pg-sbc` HUD/telemetry with zero CI submodule overhead, and Phase 2 compiles live `.sn` rule kernels and links `pg-sbc` directly.
+* **Pros:** Avoids cross-repository build aggregation later.
+* **Cons:** Violates `AGENTS.md` §3 Trinity routing for Shulni and Prangri artifacts.
+* **Decision Trade-Off:** Keep Shulni and Prangri games in `./shulni` and `./prangri`.
 
-### Alternative H: Building All Four Games Upfront Without a Conversion Gate
+### Alternative F2: Three Separate Web Portals
 
-* **Pros:** Launches a larger arcade catalog on day one.
-* **Cons:** Consumes multi-week pre-GA (`0.0.1`) engineering bandwidth before validating whether short browser games actually drive GitHub stars, repo visits, and `srx` adoption.
-* **Reason for Rejection:** Rejected by author: cap M1+M2 (shared engine + `CEDAR: BREACH`) at `<= 3,500 LOC` and gate Waves 2–4 on measured developer conversion after launch.
+* **Pros:** Isolates each repository deployment pipeline completely.
+* **Cons:** Duplicates SSG, CSP, and domain ops because `./shulni` and `./prangri` have no web portal today.
+* **Decision Trade-Off:** Defer submodule aggregation to Future Improvements with Active Pointer links today.
 
-### Alternative I: `AudioWorklet` + `SharedArrayBuffer` for Real-Time WASM DSP
+### Alternative G1: Hard Day-One Submodule WASM Compilation
 
-* **Pros:** Streams sample-by-sample Rust audio DSP on a dedicated worker thread.
-* **Cons:** Requires `COOP: same-origin` and `COEP: require-corp` headers that complicate external link openers and `itch.io` embeds, plus an extra worklet JS file.
-* **Reason for Rejection:** Rejected during Goldfish review: boot-synthesized 44.1 kHz PCM buffers played through native WebAudio `PannerNode` and `ConvolverNode` deliver glitch-free 3D audio with zero `COOP`/`COEP` headers and zero extra JS files.
+* **Pros:** Executes live `.sn` compiler output immediately.
+* **Cons:** Blocks launch on `v0.4.0` `sn-host` WASM codegen, which does not exist yet.
+* **Decision Trade-Off:** Use Phase-1 verified `.sn` preset mirrors today and add live compilation in Phase 2.
+
+### Alternative G2: Purely Thematic Games Without Code Proof
+
+* **Pros:** Removes all policy mirror maintenance.
+* **Cons:** Gives systems developers no inspectable Sharbh, Shulni, or Prangri invariants.
+* **Decision Trade-Off:** Show clearly labeled `"Shulni .sn Policy Mirror"` snippets and `"pg-sbc ABI v1 Schema"` telemetry.
+
+### Alternative H: Building All Four Titles Upfront
+
+* **Pros:** Larger catalog on day one.
+* **Cons:** Spends weeks before proving that short games drive repository stars and `srx` adoption.
+* **Decision Trade-Off:** Ship Title 1 (`cedar`) under `<= 2_500` SLOC and gate Titles 2 to 4 on conversion.
+
+### Alternative I: `AudioWorklet` with `SharedArrayBuffer`
+
+* **Pros:** Streams sample-level Rust DSP on a dedicated audio thread.
+* **Cons:** Requires `COOP` and `COEP` headers plus a second JS file.
+* **Decision Trade-Off:** Use `boot.js` WebAudio oscillators triggered by 1-byte cue IDs with zero extra headers.
+
+### Alternative J: WebGPU, Canvas2D Fallback, GPU Bitmap HUD, and `#r=` Replay in M1 and M2
+
+* **Pros:** Broader visual features and ghost replay sharing on day one.
+* **Cons:** Exceeds `<= 2_500` SLOC and `<= 4_096 B` `boot.js` budgets and adds context-switch teardown bugs.
+* **Decision Trade-Off:** Ship one WebGL2 backend, DOM HUD, and text rank summary in M1 and M2. Defer extras to Future Improvements.
 
 ---
 
 ## Risks and Mitigations
 
-| Risk | Failure Mode / Impact | Likelihood | Mitigation / Exit Trigger |
+| Risk | Failure Mode or Impact | Likelihood | Mitigation or Exit Trigger |
 | :--- | :--- | :---: | :--- |
-| Cloudflare `_headers` CSP append | `/learn/play/*` inherits `/*` `script-src 'none'` and blocks WASM in production. | Medium | Emit explicit `! Content-Security-Policy` detach in `_headers`, assert it in `verify.rs`, and verify live response headers in `website.yml`. |
-| WGSL vs. GLSL ES 3.00 visual drift | WebGPU and WebGL2 render mismatched lighting, materials, or transforms. | Medium | Share one flat `#[repr(C)]` uniform/instance layout tested in Rust unit tests and keep both shader pairs `<= 6 KB` with identical PBR equations. |
-| DualSense WebHID browser incompatibility | Firefox/Safari users lack adaptive triggers or see WebHID errors. | Low | Gate WebHID behind an opt-in Chromium-only button (`'hid' in navigator`); validate primary tactile feel on 120 Hz keyboard/mouse + Gamepad `dual-rumble`. |
-| Phase-1 Trinity mirror drift | Mirrored `.sn` snippets or `pg-sbc` HUD structs diverge from `./shulni` or `./prangri`. | Medium | Add optional `cargo xtask arcade verify-trinity` check that runs `srx-sn check` and `pg-sbc` ABI parity whenever submodules are checked out locally. |
-| Pre-GA bandwidth drain | Engine polish expands beyond `<= 3,500 LOC` and slows `v0.1.0` core ADE work. | Medium | Enforce a hard LOC check on M1+M2 and require positive Show HN / GitHub referral metrics from `CEDAR: BREACH` before starting Wave 2. |
-| Submodule build break in `website.yml` | A broken commit in `./shulni` or `./prangri` fails `sharbh.dev` deploy. | Low | Compile each submodule game crate into an isolated asset slot and fail the submodule PR before updating submodule pointers in `sharbh`. |
+| Cloudflare `_headers` CSP append | `/learn/play/cedar/*` inherits `script-src 'none'` and blocks WASM. | Medium | Emit `! Content-Security-Policy` detach, assert section-scoped parsing in `verify.rs`, and run post-deploy `curl` checks. |
+| Duplicate non-CSP headers | Browser sees repeated `X-Frame-Options` or `X-Content-Type-Options`. | Low | Omit non-CSP headers from `/learn/play/cedar/*` so rules inherit cleanly from `/*`. |
+| `memory.grow` detachment | Stale JS `TypedArray` throws or reads zeros after heap growth. | Medium | Re-acquire `new DataView(wasm.memory.buffer)` before every frame read and write. |
+| WebGL2 context loss | Blank canvas on GPU reset or background tab pressure. | Low | Listen for `webglcontextlost`, restore on `webglcontextrestored`, or remove `arcade-active` to show the pure-CSS drill. |
+| Pre-GA scope creep | Polish work slows `v0.1.0` core ADE runtime crates. | Medium | Enforce `<= 2_500` SLOC in `cargo xtask arcade check` and require launch conversion before Title 2. |
+| CI secret exposure in `website.yml` | Build step accesses Cloudflare deploy secrets. | Low | Split `website.yml` into secretless `build` and artifact-only `deploy` jobs. |
 
 ---
 
@@ -343,131 +366,124 @@ Cloudflare Pages appends duplicate headers across matching rules unless explicit
 
 ### Security and Privacy
 
-* Zero `.js` files tracked in Git (`git ls-files '*.js'` stays empty); `assets/arcade/boot.js` is emitted deterministically into `dist/website/` at build time and loaded with `SHA-384` Subresource Integrity (`integrity="sha384-..."`).
-* Global `/*` routes on `sharbh.dev` and all routes on `sharbhdev.github.io/sharbh` keep `script-src 'none'; connect-src 'none'` and `0 B JS / 0 B WASM`.
-* `/learn/play/*` enforces `script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'`, zero inline scripts, zero cookies, zero Web Storage writes, zero `ServiceWorker`, and zero external origins.
-* URL-fragment `#r=` ghost replays stay strictly client-side and validate replay checksums deterministically in Rust before displaying a ghost score.
+* Track `0` `.js` files in Git (`git ls-files '*.js'` stays empty).
+* Pin both `boot.js` and `srx_arcade.wasm` with `sha256-...` Subresource Integrity digests computed by `srx_research::sha256::sha256_bytes`.
+* Keep `script-src 'none'; connect-src 'none'` on all `gh-pages` routes and all non-arcade `sharbh.dev` routes (including `/learn/play/index.html` and `/learn/play/{tokens,lattice,undo}/`).
+* Enforce `Permissions-Policy: camera=(), microphone=(), geolocation=()`, zero inline scripts, zero `style="` attributes, zero cookies, zero Web Storage, and zero external requests.
+* Note: `/downloads/` remains a separate pre-existing release surface; `arcade` adds zero write paths or user uploads.
 
 ### Performance and Determinism
 
-* Payload budgets: `<= 160 KB` gzip `.wasm` for M1+M2, `<= 512,000 B` gzip hard cap for all four games, `<= 12,288 B` gzip hard cap for `boot.js`.
-* Startup budget: `< 2 s` cold load on broadband; `< 600 ms` shader compile hidden behind the Foundry Ignition sequence; `< 15 ms` procedural micro-normal texture generation; `< 5 ms` PCM audio synthesis.
-* Runtime budget: 60–120 fps steady pacing with dynamic resolution scaling (`0.75x–1.0x`, `DPR <= 2.0`), fixed 60 Hz simulation tick for cross-device replay determinism, and `0 Hz` tickless idle when paused or hidden (`idle_timers == 0`).
-* Build determinism: `crates/srx-site` output trees remain bit-for-bit identical across repeated builds (`integration.rs:73-115`); incremental CI overhead stays `< 4 s`.
+* Payload caps: `<= 163_840 B` gzip `.wasm` for M1 and M2, `<= 512_000 B` gzip hard cap for future Titles 1 to 4, `<= 4_096 B` gzip `boot.js`, and `<= 5_120 B` `GLSL ES 3.00`.
+* Startup: shader compile completes during a short Foundry Ignition transition (`< 600 ms` target); mesh generation completes in `< 10 ms`.
+* Runtime: target 60 to 120 fps with dynamic scaling (`0.75` to `1.0`, `DPR <= 2.0`), fixed 60 Hz integer-tick simulation, and `0 Hz` idle when paused or hidden.
+* Determinism: `srx-site` output trees stay bit-for-bit identical across repeated builds (`integration.rs:73-115`).
 
 ### Accessibility and Rollback
 
-* Enforce `brand/tokens.toml` contrast floors (`>= 4.5:1` text, `>= 3.0:1` graphics, `>= 7.0:1` high-contrast `hc-dark`), 4-channel non-color state encoding (3D silhouette + MIT `8x16` glyph + spatial timbre + color), Machado CVD-safe mode (`ΔE_OK >= 0.12`), `max_flash_hz <= 3`, and automatic `prefers-reduced-motion` support.
-* Retain full pure-HTML/CSS drills inside `<noscript>` and behind a `Classic Pure-CSS Drill` toggle on `sharbh.dev/learn/play/*`.
-* Roll back `sharbh.dev` instantly via Cloudflare Pages deployment rollback or by reverting the `crates/srx-site` arcade flag so `/learn/play/*` serves pure-CSS drills cleanly with zero data migration.
+* Enforce `brand/tokens.toml` contrast floors (`>= 4.5:1` text, `>= 3.0:1` graphics, `>= 7.0:1` `hc-dark`), non-color silhouettes and labels, Machado `ΔE_OK >= 0.12`, `max_flash_hz <= 3`, `aria-live="polite"`, `X`/`` ` `` X-Ray shortcut, `Esc` focus release, and `prefers-reduced-motion`.
+* Keep the classic pure-HTML/CSS drill in normal DOM behind `arcade-active` progressive enhancement.
+* Roll back by deploying without `--arcade-dir` or via Cloudflare Pages deployment rollback.
 
 ---
 
 ## Additional Resources
 
-* [Concept Brief (`sharbh.md`)](./sharbh.md) — Sharbh product thesis and competitive posture.
-* [Unified Web Platform Design (`portal.md`)](./portal.md) — `srx-site` two-target static architecture, `_headers`, and CI deploy pipelines.
-* [Brand System Design (`brand.md`)](./brand.md) and [Iconography (`brand/ICONOGRAPHY.md`)](../brand/ICONOGRAPHY.md) — Trinity material palettes, Safety Capsules, CVD rules, and non-color badge invariants.
-* [Sandbox Spec (`specs/sandbox.md`)](../specs/sandbox.md), [Kernel Spec (`specs/kernel.md`)](../specs/kernel.md), [Collab Spec (`specs/collab.md`)](../specs/collab.md), [Surfaces Spec (`specs/surfaces.md`)](../specs/surfaces.md) — Normative invariants taught through gameplay.
-* [Token Compression (`features/tokens.md`)](../features/tokens.md) and [VCS & `/undo` (`features/vcs.md`)](../features/vcs.md) — Six-stage pipeline and `HolisticCheckpoint` specifications.
+* [Concept Brief](./sharbh.md) — Sharbh product posture and goals.
+* [Unified Web Platform](./portal.md) — `srx-site` two-target architecture and CI deploy pipelines.
+* [Brand System](./brand.md) and [Iconography](../brand/ICONOGRAPHY.md) — Tokens, Safety Capsules, and CVD rules.
+* [Shulni Theme](../brand/themes/shulni.toml) and [Prangri Theme](../brand/themes/prangri.toml) — Trinity accent palettes.
+* [Sandbox Spec](../specs/sandbox.md), [Kernel Spec](../specs/kernel.md), [Collab Spec](../specs/collab.md), and [Surfaces Spec](../specs/surfaces.md) — Normative invariants.
 
 ---
 
 ## Future Improvements
 
-* **Phase 2a — Freestanding `.sn` Rule Kernels (`srx-sn emit-c11` -> `wasm32`):** Lower pure `! {}` Shulni policy modules to strict ISO C11 and freestanding `wasm32` alongside `srx_arcade.wasm`, proving `SRX_ABI_VERSION = 1u` layout parity in-browser.
-* **Phase 2b — Live Editable `.sn` Sandbox (`v0.4.0` `sn-host`):** Compile player-edited `.sn` policy rules directly in the browser via `sn-host` WASM codegen.
-* **Phase 2c — Direct `pg-sbc` HUD Compositor & Native `srx play`:** Link `prangri/crates/pg-sbc` `DirtyGrid` / `SrxDisplayList` directly for composited HUD layers and expose `cargo xtask arcade play` for native desktop execution.
-* **Dedicated Submodule Game Waves:** Author Shulni compiler games in `shulni/design/arcade.md` (`shulni/crates/sn-arcade`) and Prangri hostile-UI games in `prangri/design/arcade.md` (`prangri/crates/pg-arcade`) aggregated onto `sharbh.dev/learn/play/{shulni,prangri}/*`.
+* **Titles 2 to 4 (`undo`, `tokens`, `lattice`):** Add `CAS: CHRONO SHIFT`, `TOKEN: OVERDRIVE`, and `TRISHULA: CONTAINMENT` after Title 1 conversion validation (`<= 512_000 B` gzip combined).
+* **Submodule Aggregation (`srx-sn-arcade` and `srx-pg-arcade`):** Trigger when `SharbhDev/shulni` or `SharbhDev/prangri` publishes its first playable crate. Mount signed WASM cartridge artifacts under `sharbh.dev/learn/play/{shulni,prangri}/*` with zero Track A coupling.
+* **WebGPU Backend and Canvas2D Fallback:** Add WGSL parity shaders only after profiling shows WebGL2 limits on target laptops.
+* **Live `.sn` Compilation (`v0.4.0` `sn-host`):** Compile player-edited `.sn` rules in-browser.
+* **Direct `pg-sbc` Link:** Share display-list telemetry structs directly when `srx-arcade` links `pg-sbc`.
+* **Stateless `#r=` Ghost Replay:** If added later, encode discrete integer-tick events only (`tick: u32`, `lane: u8`, `action: u8`), cap fragment length at `<= 512` chars and `decoded_ticks <= 18_000`, and label checksums as non-anti-cheat FNV-64 integrity checks.
+* **Offline `export-itch` ZIP and Rank Card PNG:** Package `index.html`, `boot.js`, `srx_arcade.wasm`, and `arcade.css` via `crates/srx-xtask/src/package/mod.rs:759` (`create_zip`). Keep inline SVG free of `<style>` and `style="` attributes for Safari compatibility.
 
 ---
 
 ## Detailed Implementation Plan
 
-Existing repository files use relative Markdown links from `design/arcade.md`; new files use exact repository-relative paths. Zero production code appears in this document.
+Existing files use relative Markdown links. New files use repository-relative paths. Zero production code appears here.
 
 ### Target Files to Create and Modify
 
-#### M0: Governance, Safety Allowlist, Site Airlock, and CI Plumbing
+#### M0: Governance, Compiling Stub Crates, Site Airlock, and Secretless CI
 
 1. **`adr/0013-arcade.md` (Create)**
    * **Type / Scope:** Architecture Decision Record (`ADR-0013`).
-   * **Proposed Changes:** Record the standalone `srx-arcade` + `srx-arcade-sys` split, zero-dependency WASM command-buffer ABI, route-scoped `/learn/play/*` CSP detach, Trinity split ownership across `sharbh`/`./shulni`/`./prangri`, rejected options, and exit triggers.
-2. **[adr/README.md](../adr/README.md), [design/README.md](./README.md), and [design/portal.md](./portal.md) (Modify)**
-   * **Type / Scope:** Repository design and ADR indexes.
-   * **Proposed Changes:** Register `ADR-0013` in `adr/README.md`, list `arcade.md` in `design/README.md`, and update `design/portal.md` Phase 2A/2B notes to document the route-scoped `/learn/play/*` WASM airlock while preserving `0 B JS / 0 B WASM` on all other routes and on `gh-pages`. Run `cargo xtask docs sync` to refresh synced ADR counts.
+   * **Proposed Changes:** Record the standalone `srx-arcade` and `srx-arcade-sys` split, 6-export WebGL2 ABI, `/learn/play/cedar/*` CSP detach, Trinity ownership, and Stage 8 MVA cuts.
+2. **[adr/README.md](../adr/README.md), [design/portal.md](./portal.md), [README.md](../README.md), [CONTRIBUTING.md](../CONTRIBUTING.md), [SUPPORT.md](../SUPPORT.md), and [dossiers/README.md](../dossiers/README.md) (Modify)**
+   * **Type / Scope:** Indexes and synchronized doc counts.
+   * **Proposed Changes:** Update manual `ADR-0013` tables in `adr/README.md` (`13` ADRs). Amend 9 `0 B JS` lines in `design/portal.md` (`L16, 19, 63, 83, 207, 238, 260, 285, 326`) to note the `/learn/play/cedar/*` airlock. Confirm `design/README.md:31` already lists `arcade.md`. Run `cargo xtask docs sync` to update synchronized counts in `README.md`, `CONTRIBUTING.md`, `SUPPORT.md`, and `dossiers/README.md`.
 3. **[Cargo.toml](../Cargo.toml) (Modify)**
    * **Type / Scope:** Root workspace manifest.
-   * **Proposed Changes:** Add `"crates/srx-arcade"` and `"crates/srx-arcade-sys"` to `[workspace].exclude` so the frozen `30 + 4 + 2 + 8 = 44` core runtime crate count and Track A dependency wall stay unchanged.
+   * **Proposed Changes:** Add `"crates/srx-arcade"` and `"crates/srx-arcade-sys"` to `[workspace].exclude`. Keep the `30 + 4 + 2 + 8 = 44` count frozen.
 4. **[crates/srx-xtask/src/validate.rs](../crates/srx-xtask/src/validate.rs) and [crates/srx-verify/src/bench.rs](../crates/srx-verify/src/bench.rs) (Modify)**
-   * **Type / Scope:** Workspace safety and lint gates.
-   * **Proposed Changes:** Register `"srx-arcade-sys"` in `UNSAFE_DENY_ALLOWLIST` (`validate.rs:89-95`) and `ALLOWED_UNSAFE_LEAF_CRATES` (`bench.rs:41-47`) so `crates/srx-arcade-sys` compiles under `unsafe_code = "deny"` with mandatory `// SAFETY:` comments while `crates/srx-arcade` stays strictly `unsafe_code = "forbid"`.
-5. **`crates/srx-xtask/src/arcade.rs` (Create) and [crates/srx-xtask/src/main.rs](../crates/srx-xtask/src/main.rs) (Modify)**
-   * **Type / Scope:** Pure-Rust build and packaging automation.
-   * **Proposed Changes:** Add `cargo xtask arcade <build|check|export-itch|verify-trinity>` subcommands. `build` compiles `crates/srx-arcade-sys` for `wasm32-unknown-unknown --release` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`), optionally aggregates `./shulni/crates/sn-arcade` and `./prangri/crates/pg-arcade` when `--include-submodules` is passed, and stages deterministic `.wasm` artifacts. `check` enforces the `<= 3,500 LOC` M1+M2 budget and `<= 200 LOC` FFI cap. `export-itch` packages a self-contained offline HTML5 ZIP. `verify-trinity` validates mirrored `.sn` rules against `shulni/crates/srx-sn` and `pg-sbc` ABI parity when submodules are checked out locally.
-6. **[crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs), [crates/srx-site/src/learn.rs](../crates/srx-site/src/learn.rs), [crates/srx-site/src/theme.rs](../crates/srx-site/src/theme.rs), [crates/srx-site/src/lib.rs](../crates/srx-site/src/lib.rs), `crates/srx-site/src/arcade_boot.rs` (Create), and `crates/srx-site/assets/arcade.css` (Create)**
-   * **Type / Scope:** Static site generator and build-time WASM bootstrap emitter.
+   * **Type / Scope:** Safety allowlists.
+   * **Proposed Changes:** Add `"srx-arcade-sys"` to `UNSAFE_DENY_ALLOWLIST` (`validate.rs:89-95`) and `ALLOWED_UNSAFE_LEAF_CRATES` (`bench.rs:41-47`).
+5. **`crates/srx-arcade/Cargo.toml`, `crates/srx-arcade/Cargo.lock`, `crates/srx-arcade/src/lib.rs`, `crates/srx-arcade/src/boot.rs` (Create)**
+   * **Type / Scope:** Standalone pure-Rust compiling stub crate (`[workspace]` empty, `version = "0.0.1"`, `publish = false`, `edition = "2024"`, `rust-version = "1.92.0"`, `license = "MIT"`, `unsafe_code = "forbid"`, `rust_2018_idioms = "deny"`, `await_holding_lock = "deny"`, `unwrap_used = "deny"`, `expect_used = "deny"`, `undocumented_unsafe_blocks = "deny"`, `0` external deps).
+   * **Proposed Changes:** Export minimal `ArcadeEngine`, `ArcadeHeader`, and `render_boot_js() -> String` stubs so CI passes in M0 before M1 implementation.
+6. **`crates/srx-arcade-sys/Cargo.toml`, `crates/srx-arcade-sys/Cargo.lock`, `crates/srx-arcade-sys/src/lib.rs` (Create)**
+   * **Type / Scope:** Standalone WASM FFI leaf stub crate (`[workspace]` empty, `crate-type = ["cdylib", "rlib"]`, `unsafe_code = "deny"`, `<= 200` SLOC, `0` external deps, `srx-arcade = { path = "../srx-arcade" }` with no inline `version`, `[profile.release]` with `opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`, plus matching lints).
+   * **Proposed Changes:** Wrap `Mutex<Option<ArcadeEngine>>` and expose the 6 `extern "C"` ABI exports with `// SAFETY:` comments within 8 lines.
+7. **`crates/srx-xtask/src/arcade.rs` (Create), [crates/srx-xtask/src/lib.rs](../crates/srx-xtask/src/lib.rs) (Modify), and [crates/srx-xtask/src/main.rs](../crates/srx-xtask/src/main.rs) (Modify)**
+   * **Type / Scope:** Pure-Rust arcade build and check commands.
+   * **Proposed Changes:** Export `pub mod arcade;` in `lib.rs` and dispatch in `main.rs`. Implement `cargo xtask arcade build [--out-dir target/arcade]` (compiles `srx-arcade-sys` for `wasm32-unknown-unknown --release`, copies `srx_arcade_sys.wasm` to `target/arcade/srx_arcade.wasm`, writes `target/arcade/boot.js`) and `cargo xtask arcade check` (counts non-test SLOC against `2_500` and `200`, checks gzip sizes against `163_840`, `512_000`, and `4_096`, and checks GLSL `<= 5_120`).
+8. **[crates/srx-site/Cargo.toml](../crates/srx-site/Cargo.toml) (Read-only check), [crates/srx-site/src/cli.rs](../crates/srx-site/src/cli.rs) (Modify), [crates/srx-site/src/lib.rs](../crates/srx-site/src/lib.rs) (Modify), [crates/srx-site/src/theme.rs](../crates/srx-site/src/theme.rs) (Modify), [crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs) (Modify), [crates/srx-site/src/learn.rs](../crates/srx-site/src/learn.rs) (Modify), `crates/srx-site/assets/arcade.css` (Create)**
+   * **Type / Scope:** Static site generator airlock and progressive-enhancement UI.
    * **Proposed Changes:**
-     * `routes.rs`: Emit Cloudflare `_headers` with `! Content-Security-Policy` detach strictly on `/learn/play/*` (`script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; worker-src 'none'`; keep `Cache-Control: public, max-age=300, must-revalidate` without `immutable`). Inject `assets/arcade.css` and a single empty-body SRI-pinned `<script type="module" src="/assets/arcade/boot.js?v=..." integrity="sha384-..."></script>` strictly into `SiteTarget::Website` `/learn/play/<game>/index.html`. Keep `SiteTarget::GhPages` `/games/*` strictly `0 B JS / 0 B WASM` with a link to `sharbh.dev/learn/play/*`.
-     * `learn.rs`: Render the 3D `<canvas>` stage, `Tab` X-Ray Blueprint container, DualSense opt-in button, and `<noscript>` / `Classic Pure-CSS Drill` toggle preserving existing `.round-card` -> `.score-banner` DOM ordering. Update telemetry pills on Website `/learn/play/*` honestly (`PURE-RUST WASM · 0 TRACKERS · 0 COOKIES · PURE-CSS FALLBACK`).
-     * `arcade_boot.rs` + `theme.rs`: Generate `dist/website/assets/arcade/boot.js` (`<= 12 KB` gzip) at build time (zero `.js` tracked in Git) implementing WebGPU -> WebGL2 -> Canvas2D failover, WebAudio `AudioBuffer` + `PannerNode`/`ConvolverNode` playback, 3-tier input (opt-in WebHID DualSense, Gamepad `dual-rumble`, 120 Hz keyboard/mouse), `#r=` URL-fragment reader/writer, and 1200×630 PNG rank-card Canvas export. Stage deterministic `.wasm` assets under `dist/website/assets/arcade/` before `compute_asset_versions`.
-7. **[crates/srx-site/src/verify.rs](../crates/srx-site/src/verify.rs), [crates/srx-site/src/manifest.rs](../crates/srx-site/src/manifest.rs), and [crates/srx-site/tests/integration.rs](../crates/srx-site/tests/integration.rs) (Modify)**
-   * **Type / Scope:** Site security verifier, build manifest, and integration tests.
-   * **Proposed Changes:** Partition `walk_out` into `non_arcade_js` / `non_arcade_wasm` (must equal `0` everywhere) and `arcade_js` / `arcade_wasm` (allowed strictly under `SiteTarget::Website` `assets/arcade/`, `0` on `SiteTarget::GhPages`). Enforce `ARCADE_WASM_GZIP_HARD_CAP = 512_000`, `ARCADE_BOOT_JS_GZIP_HARD_CAP = 12_288`, strict `<script>` + SRI allowlist only on `/learn/play/*/index.html`, `_headers` CSP detach assertion, duplicate `@keyframes` scan on `assets/arcade.css`, and bit-for-bit build determinism tests. Add `arcade_js_file_count`, `arcade_wasm_file_count`, and `arcade_wasm_gzip_bytes` to `BuildManifest`.
-8. **[.github/workflows/docs.yml](../.github/workflows/docs.yml) and [.github/workflows/website.yml](../.github/workflows/website.yml) (Modify)**
-   * **Type / Scope:** CI verification and Cloudflare Pages deployment pipelines.
-   * **Proposed Changes:** Add `targets: wasm32-unknown-unknown` to `docs.yml` (`site-check`) and `website.yml`. Add `crates/srx-arcade/Cargo.toml` and `crates/srx-arcade-sys/Cargo.toml` to `docs.yml` (`supply-chain` `cargo-deny` + `fmt`/`clippy`/`test`) while keeping `docs.yml` submodule-free. Add `crates/srx-arcade/**` and `crates/srx-arcade-sys/**` to `website.yml` path filters, add post-deploy `curl` checks confirming HTTP 200 on `/assets/arcade/srx_arcade.wasm` and `/assets/arcade/boot.js`, `script-src 'none'` on `/`, and `'wasm-unsafe-eval'` on `/learn/play/cedar/`. Reserve `submodules: recursive` in `website.yml` for optional Shulni/Prangri game crate aggregation.
+     * `cli.rs`: Add optional `--arcade-dir <dir>` to `BuildOptions` and `CheckOptions`, mirroring `--release-manifest`.
+     * `lib.rs` and `theme.rs`: Pass `SiteTarget` and `arcade_dir` into `write_theme_and_assets`. On `SiteTarget::Website` with `--arcade-dir`, copy `srx_arcade.wasm` and `boot.js` into `opts.out.join("assets/arcade")`. Compute `sha256-...` SRI using `srx_research::sha256::sha256_bytes` and a tiny pure-Rust Base64 helper.
+     * `routes.rs`: Emit scoped `_headers` detaching only `! Content-Security-Policy` on `/learn/play/cedar/*` (no duplicate non-CSP headers, no `blob: data:`, add `Permissions-Policy`). Inject `assets/arcade.css` and one empty-body SRI `<script>` strictly on Website `/learn/play/cedar/index.html` when `--arcade-dir` is active. Update footer (`L506`) and homepage copy (`L1457`, `L1502`). Preserve `app.sharbh.dev` link notes.
+     * `learn.rs` and `arcade.css`: Add `SiteTarget` and `arcade_enabled` to `render_drill`. Gate with `ARCADE_ENABLED_GAMES = &["cedar"]`. Render the normal-DOM classic drill unchanged and add `#arcade-root` canvas, DOM HUD, `Ignite Vault`, `Classic Pure-CSS Drill`, `Copy Rank Summary`, and `X` X-Ray Blueprint drawer. Update telemetry pills on Website `/learn/play/cedar/` (`L387`, `L686-687`).
+9. **[crates/srx-site/src/verify.rs](../crates/srx-site/src/verify.rs) (Modify), [crates/srx-site/src/manifest.rs](../crates/srx-site/src/manifest.rs) (Modify), and [crates/srx-site/tests/integration.rs](../crates/srx-site/tests/integration.rs) (Modify)**
+   * **Type / Scope:** Verifier, manifest schema, and integration tests.
+   * **Proposed Changes:** Update `walk_out` to accept `root: &Path` and count `.js`, `.mjs`, and `.wasm` split into non-arcade vs `assets/arcade/`. Add section-scoped `_headers` parser, multi-segment `is_arcade_route`, exact single-`<script>` + empty-body + real-file SHA-256 SRI check, and `check_duplicate_keyframes` on `assets/arcade.css`. Keep `check_public_jargon_text` and `prx` scans active on arcade pages. Add arcade fields to `BuildManifest`. Add 6 negative security tests (rogue `.js` outside `assets/arcade/`, tampered SRI, inline script body, missing `! Content-Security-Policy`, JS/WASM on `gh-pages`, oversized `.wasm`). Update `integration.rs:236-237` for `--arcade-dir` website mode while preserving `:468` (`must-revalidate`) and `:471` (`!immutable`).
+10. **[.github/workflows/docs.yml](../.github/workflows/docs.yml) and [.github/workflows/website.yml](../.github/workflows/website.yml) (Modify)**
+    * **Type / Scope:** CI and deployment workflows.
+    * **Proposed Changes:** In `docs.yml`, run `cargo-deny-action@v2` for `crates/srx-arcade/Cargo.toml` and `crates/srx-arcade-sys/Cargo.toml` in `supply-chain` (no Rust build needed). In `site-check`, add `Swatinem/rust-cache@v2`, `wasm32-unknown-unknown`, `fmt`, `clippy` (host and `wasm32`), `test`, `cargo xtask arcade build`, `cargo xtask arcade check`, and `site check --arcade-dir target/arcade`. In `website.yml`, add `crates/srx-arcade/**` and `crates/srx-arcade-sys/**` path filters. Split `website.yml` into secretless `build` and artifact-only `deploy`. Verify staged assets exist before deploy. Run `curl -sSI` header and HTTP 200 checks after the `build-manifest.json` `git_sha` propagation retry loop.
 
-#### M1: Shared Zero-Dependency Procedural 3D Engine (`crates/srx-arcade` + `crates/srx-arcade-sys`)
+#### M1: Shared WebGL2 Procedural Engine (`crates/srx-arcade` and `crates/srx-arcade-sys`)
 
-9. **`crates/srx-arcade/Cargo.toml` and `crates/srx-arcade/Cargo.lock` (Create)**
-   * **Type / Scope:** Standalone pure-Rust engine crate (`[workspace]` empty, `version = "0.0.1"`, `edition = "2024"`, `rust-version = "1.92.0"`, `license = "MIT"`, `unsafe_code = "forbid"`, `unwrap_used = "deny"`, `expect_used = "deny"`, 0 external dependencies).
-10. **`crates/srx-arcade/src/lib.rs`, `math.rs`, `rng.rs`, `mesh.rs`, `shaders.rs`, `audio.rs`, `hud.rs`, `replay.rs`, `card.rs`, `trinity.rs` (Create)**
-    * **Type / Scope:** Core safe engine modules (`<= 2,100 LOC` combined for M1).
-    * **Proposed Changes:**
-      * `math.rs` & `rng.rs`: `Vec2/3/4`, `Mat4`, `Quat`, fixed-timestep 60 Hz simulation clock, UTC daily `SHA-256` -> `xoshiro256**` deterministic PRNG.
-      * `mesh.rs`: Boot-time procedural mesh builders (obsidian vault corridor, Trishula rails, hex prisms, spiked octahedra, double-ring tori, fracture shards) and 256×256 procedural micro-normal texture synthesizer.
-      * `shaders.rs`: Shared `#[repr(C)]` `FrameUniforms` / `InstanceRecord` structs plus paired WGSL (`<= 6 KB`) and GLSL ES 3.00 (`<= 6 KB`) analytical GGX metallic PBR, volumetric fog, bloom, and SDF shield ripple shaders driven by `brand/tokens.toml` palettes (Standard, Machado CVD-safe, `hc-dark`).
-      * `audio.rs`: Boot-time 44.1 kHz PCM synthesizer (FM metallic slams, harmonic locks, stasis hums, sub-bass pulses, 1.2 s forge reverb IR) and spatial sound event ring.
-      * `hud.rs`: Clean-room MIT `8x16` procedural bitmap glyph atlas (mirroring `prangri/crates/pg-sbc/src/font.rs`), sealed `Safety Capsule` overlay renderer, and live Prangri telemetry oscilloscope (`dt_us`, `p50`/`p95`/`p99`, backend, draw calls, `idle_timers`).
-      * `replay.rs` & `card.rs`: Deterministic `#r=v1...` Base64URL input/checksum codec, 3D ghost playback state, and branded Foundry SVG rank-card generator.
-      * `trinity.rs`: Phase-1 parity-verified Wave-0 `.sn` rule fixtures (`SN-IR-01..05` summaries) and `pg-sbc` telemetry constants checked by `cargo xtask arcade verify-trinity`.
-11. **`crates/srx-arcade-sys/Cargo.toml`, `crates/srx-arcade-sys/Cargo.lock`, and `crates/srx-arcade-sys/src/lib.rs` (Create)**
-    * **Type / Scope:** Standalone WASM FFI leaf crate (`[workspace]` empty, `version = "0.0.1"`, `crate-type = ["cdylib", "rlib"]`, `unsafe_code = "deny"`, `<= 200 LOC`, 0 external dependencies).
-    * **Proposed Changes:** Export the 10 flat linear-memory `extern "C"` ABI functions (`arcade_init` through `arcade_export_card_svg`) wrapping `srx_arcade::ArcadeEngine` with documented `// SAFETY:` invariants on every `unsafe` boundary.
+11. **`crates/srx-arcade/src/math.rs`, `mesh.rs`, `shaders.rs`, `protocol.rs`, `boot.rs` (Modify/Create)**
+    * **Type / Scope:** Pure-Rust WebGL2 engine core (`<= 1_300` non-test SLOC).
+    * **Proposed Changes:** Implement `Vec3`/`Mat4`, fixed 60 Hz clock, `SplitMix64` daily seed, procedural corridor/trishula/prism/octahedron/torus/shard meshes with `gl.LINES` edge indices, `GLSL ES 3.00` shaders (`<= 5_120 B`), `#[repr(C)]` `ArcadeHeader` and render commands, and `boot.rs` JS emitter (`<= 4_096 B` gzip) with `memory.grow` guard, WebAudio synth cues, keyboard/mouse/Gamepad input, `arcade-active` progressive toggle, and clipboard rank summary.
+12. **`crates/srx-arcade-sys/src/lib.rs` (Modify)**
+    * **Type / Scope:** Complete 6-export FFI leaf (`<= 200` SLOC).
+    * **Proposed Changes:** Wire the 6 exports to the real `ArcadeEngine` and verify `// SAFETY:` comments stay within 8 lines.
 
-#### M2: Wave 1 Flagship Game (`CEDAR: BREACH`)
+#### M2: Title 1 (`CEDAR: BREACH`)
 
-12. **`crates/srx-arcade/src/games/mod.rs` and `crates/srx-arcade/src/games/cedar.rs` (Create)**
-    * **Type / Scope:** Wave 1 playable 2–4 minute game (`<= 1,200 LOC`, keeping M1+M2 total `<= 3,500 LOC`).
-    * **Proposed Changes:** Implement the 4-wave `CEDAR: BREACH` state machine: diegetic Wave-1 bullet-time Focus onboarding (`~/.ssh/id_ed25519` exfil), Wave-2 mixed triage (`PERMIT` local tests vs `FORBID` path traversal and mid-flight DNS-rebind/SSRF `169.254.169.254`), Wave-3 `APPROVAL` stasis + amber `⚠ TN` taint non-amplification + Prangri clickjack occlusion veil, Wave-4 rogue surge + 1-line `.sn` policy patch, `Tab` X-Ray Blueprint inspector, DualSense trigger resistance command emitter, and deterministic scoring/grading (`S+`–`D`).
-
-#### Gated Follow-Up Waves (Unlocked After `CEDAR: BREACH` Launch Conversion)
-
-13. **Waves 2–4 in `sharbh` (`crates/srx-arcade/src/games/{undo,tokens,lattice}.rs` — Create after conversion gate)**
-    * **Proposed Changes:** Add `CAS: CHRONO SHIFT` (`undo`), `TOKEN: OVERDRIVE` (`tokens`), and `TRISHULA: CONTAINMENT` (`lattice`) reusing the M1 engine while keeping combined `.wasm` `<= 512,000 B` gzip.
-14. **Trinity Submodule Designs (Authored inside `./shulni` and `./prangri` per `AGENTS.md` §3)**
-    * **Proposed Changes:** Author `shulni/design/arcade.md` (scoping `shulni/crates/sn-arcade` for `.sn` effect-row/`Secret<T>`/`@fn:k` games) in `SharbhDev/shulni` and `prangri/design/arcade.md` (scoping `prangri/crates/pg-arcade` for hostile-UI Safety Capsule/compositor games) in `SharbhDev/prangri`, linked from `sharbh` via Active Pointers and aggregated onto `sharbh.dev/learn/play/{shulni,prangri}/*` via `website.yml`.
+13. **`crates/srx-arcade/src/cedar.rs` (Create)**
+    * **Type / Scope:** Playable 2 to 4 minute 4-wave game (`<= 1_000` non-test SLOC; combined M1 and M2 `<= 2_500` SLOC).
+    * **Proposed Changes:** Implement the 3-lane vault corridor, 100 HP Vault Integrity, Focus meter, all 6 payload types, Wave 3 `⚠ TN` / `Inv 4` / clickjack veil, Wave 4 3-choice verified `.sn` preset selector, scoring formula, `S+` to `D` grades, and DOM HUD state snapshot for `boot.js`.
 
 ### Verification Plan
 
-* **Compilation & WASM Build:**
-  * `cargo build --manifest-path crates/srx-arcade-sys/Cargo.toml --target wasm32-unknown-unknown --release`
-  * `cargo xtask arcade build` and `cargo xtask arcade check` (asserts `<= 3,500 LOC` M1+M2, `<= 200 LOC` `srx-arcade-sys`, `<= 160 KB` gzip M1+M2 `.wasm`, `<= 12 KB` gzip `boot.js`).
-* **Unit & Determinism Tests:**
-  * `cargo test --manifest-path crates/srx-arcade/Cargo.toml` and `cargo test --manifest-path crates/srx-arcade-sys/Cargo.toml` (verifies `#[repr(C)]` WGSL/GLSL struct layout parity, `xoshiro256**` daily seed determinism, `#r=` replay encode/decode/checksum tamper rejection, Cedar wave verdict invariants, CVD palette `ΔE_OK >= 0.12` contrast, and `max_flash_hz <= 3`).
-  * `cargo test --manifest-path crates/srx-site/Cargo.toml` (verifies bit-for-bit deterministic builds, scoped CSP `_headers` detach without `immutable`, SRI `<script>` allowlist, `0 B JS / 0 B WASM` outside `/learn/play/*` and on `gh-pages`, and `.score-banner` fallback parity).
-* **Static Analysis, Hygiene & Supply Chain:**
-  * `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings` on `crates/srx-arcade`, `crates/srx-arcade-sys`, `crates/srx-site`, and `crates/srx-xtask`.
-  * `cargo deny check --config deny.toml --manifest-path crates/srx-arcade/Cargo.toml` and `crates/srx-arcade-sys/Cargo.toml`.
-  * `cargo xtask validate`, `cargo xtask version check`, `cargo xtask docs check`, `srx-verify miri --audit-safety --workspace . --json`, and `test -z "$(git ls-files '*.js')"`.
-* **E2E Site & Browser Verification:**
-  * `SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim` and `--mode full`.
-  * `cargo xtask arcade export-itch` offline ZIP smoke test.
-  * Local browser verification across Chrome (WebGPU + opt-in WebHID DualSense), Firefox (WebGPU/WebGL2), Safari (WebGPU/WebGL2), JS-disabled mode (`<noscript>` pure-CSS drill), and `prefers-reduced-motion: reduce`.
+* **WASM Build and Budget Checks:**
+  * Run `cargo xtask arcade build` and `cargo xtask arcade check` (enforces `<= 2_500` non-test SLOC, `<= 200` SLOC in `srx-arcade-sys`, `<= 163_840 B` gzip `.wasm`, `<= 4_096 B` gzip `boot.js`, `<= 5_120 B` GLSL).
+* **Unit and Integration Tests:**
+  * Run `cargo test --manifest-path crates/srx-arcade/Cargo.toml` (tests `SplitMix64` daily seed determinism, `ArcadeHeader` offsets, `GLSL` size cap, `cedar.rs` verdict/scoring invariants, Wave-4 `.sn` preset transitions, and CVD contrast `ΔE_OK >= 0.12`).
+  * Run `cargo test --manifest-path crates/srx-arcade-sys/Cargo.toml` (tests all 6 ABI exports and return codes `0` to `3`).
+  * Run `cargo test --manifest-path crates/srx-site/Cargo.toml` (tests dual-mode `--arcade-dir`, 6 negative security tests, `_headers` section parsing, SRI match, bit-for-bit determinism, and `mermaid_sugiyama_compiles_all_repo_flowcharts_with_zero_overlap` at `integration.rs:715`).
+* **Formatting, Lints, Supply Chain, and Safety Audits:**
+  * Run `cargo fmt --manifest-path crates/srx-arcade/Cargo.toml --check` and repeat for `crates/srx-arcade-sys`, `crates/srx-site`, and `crates/srx-xtask`.
+  * Run `cargo clippy --manifest-path crates/srx-arcade/Cargo.toml --all-targets -- -D warnings` and repeat for `crates/srx-arcade-sys` (host and `--target wasm32-unknown-unknown`), `crates/srx-site`, and `crates/srx-xtask`.
+  * Run `cargo deny --config deny.toml --manifest-path crates/srx-arcade/Cargo.toml check` and repeat for `crates/srx-arcade-sys/Cargo.toml`.
+  * Run `cargo xtask validate`, `cargo xtask version check`, `cargo xtask docs check`, `cargo xtask track check`, `cargo run -p srx-verify -- miri --audit-safety --workspace . --json`, and `test -z "$(git ls-files '*.js')"`.
+* **End-to-End Site and Browser Checks:**
+  * Run `SRX_NO_PREBUILT=1 cargo xtask site check --verify-target gh-pages --verify-target website --mode slim` and `--mode full` (both without `--arcade-dir` and with `--arcade-dir target/arcade`).
+  * Verify `sharbh.dev/learn/play/cedar/` manually in Chrome, Firefox, and Safari: WebGL2 start, `AudioContext` gesture gate, `X` X-Ray drawer, `Esc` focus release (WCAG 2.1.2), `Classic Pure-CSS Drill` toggle, JS-disabled rendering, and `prefers-reduced-motion`.
 
 ---
 
-<!-- Provenance: Indicates initial structural drafting via EGM. -->
-
-*Drafted with EGM*
+<!-- Provenance: Remediated from 5-stage architectural review to Stage 8 MVA. -->
