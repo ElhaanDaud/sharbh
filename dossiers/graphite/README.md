@@ -41,6 +41,11 @@
 * **Atomic merge queue:** Validates dependent stack slices in order and lands only green dependency chains.
 * **Outer-loop AI review (Diamond / Graphite Agent):** Scans pull requests for bugs, security risks, and logic flaws before human review, with planned convergence toward Cursor Bugbot.
 * **Account-bound GitHub sync:** Coordinates branch metadata, stack topology, and review status through Graphite cloud APIs instead of pure Git commit history.
+* **Core `gt` stack commands:** Runs `gt create`, `gt submit`, `gt sync`, and `gt restack` to slice, rebase, and publish dependent branches.
+* **Cursor acquisition context:** Signed agreement with `Anysphere` (`Cursor`) in December 2025 targets outer-loop AI review and `Bugbot` convergence.
+* **Diamond rebrand lineage:** Evolved the codebase-aware PR reviewer `Diamond` into `Graphite Agent` / `Chat` inside the web inbox.
+* **Cloud webhook dependency:** Atomic stack merge queues rely on `GitHub` branch protection rules and `Graphite` cloud webhooks.
+* **Local `srx-vcs` alternative:** Sharbh builds `jj` `ChangeId` stacking, `Refinery` merge queues, and `VerificationEnvelope` gates offline under `MIT`.
 
 ```mermaid
 flowchart LR
@@ -105,6 +110,63 @@ flowchart LR
 * **Seat-based pricing model:** Per-developer monthly fees scale cost across teams for basic stack workflows that local VCS primitives handle directly.
 * **Late verification loop:** Post-push PR review occurs after branch submission rather than binding attestations directly to local worktree edits.
 * **No unified ADE kernel:** Graphite does not ship an editor, sandboxed agent runtime, Task DAG IR, or blind holdout verifier.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Crisp `gt` stacked-branch workflow (`create`, `submit`, `sync`, `restack`), ordered web review inbox, atomic stack merge queue, and `Graphite Agent` (formerly `Diamond`). |
+| **Weaknesses** | Proprietary closed `gt` CLI, GitHub-centric cloud lock-in, per-seat pricing (`Starter $20`, `Team $40`/user/mo), source-code egress, and `Anysphere`/`Cursor` vendor acquisition dependency. |
+| **Opportunities** | Implement clean-room `jj` `ChangeId` stacking, automatic restacking, and local `Refinery` merge queues (`FF-VCS-001`) offline across any Git forge under `MIT`. |
+| **Threats** | Non-Cursor IDE teams face roadmap lock-in to a competing vendor; offline and `Airgap-Local` repos cannot run cloud-only merge queues. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Graphite` (`gt` + Cloud)** | Proprietary (`Hobby $0`, `Starter $20`, `Team $40`/user/mo annual, Enterprise custom) | GitHub stacked PRs, review inbox, and `Graphite Agent` pre-review. | Closed CLI, cloud egress, and `Cursor`/`Anysphere` ownership. |
+| **`Sharbh srx-vcs` + `Refinery`** | `MIT` (`$0` core software) | Offline `jj` `ChangeId` stacking, local `VerificationEnvelope`, and forge-agnostic queue. | Native local-first flow; optional forge adapters (`Interop`). |
+| **Plain `Git` + `Jujutsu`** | Open-source VCS (`$0` software) | Zero-fee local commit history and automatic rebases. | Lack integrated AI review inbox and `VerificationEnvelope` gates. |
+
+* **Operational TCO:** Verify live seat pricing on `graphite.dev`. Exact active developer counts, restack latency vs. `jj` `ChangeId`, and `Graphite Agent` F1 scores remain `Unmeasured` or `Undisclosed`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **High-Velocity PR Author Persona:** Slices large features into small dependent branches with `gt create` and keeps stacks green via `gt restack`.
+* **Code Reviewer / Tech Lead:** Reviews dependency-ordered stacks inside one inbox after `Graphite Agent` flags logic and security risks.
+* **Forge-Agnostic / Airgap Team:** Migrates off GitHub-only SaaS queues to offline `MIT` `srx-vcs` + `Refinery` with pre-push `VerificationEnvelope` checks.
+* **Switching costs:** Low for raw Git branch commits; moderate for migrating cloud stack metadata, review-inbox history, and GitHub webhook queue rules.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Graphite` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged webhook or stolen cloud token updates stack status or merge gates. | Validate local stacks with signed `ChangeId` and `VerificationEnvelope` receipts. |
+| **Tampering** | Lower-branch amend desyncs external cloud metadata from Git history. | Anchor stack topology directly to `jj` `ChangeId` and patch/AST hashes. |
+| **Repudiation** | Post-push cloud comments detach verification state from local worktree edits. | Bind cached `Tier 0/1/2` checks and prompt provenance directly to each slice. |
+| **Information Disclosure** | `Graphite Agent` transmits private diffs and repo context to cloud servers. | Keep pre-push verification 100% local and offline inside `srx-verify`. |
+| **Denial of Service** | Cloud webhook outage stalls stack validation and team merges. | Execute `Refinery` merge queues locally with zero cloud webhook dependency. |
+| **Elevation of Privilege** | Over-privileged GitHub App tokens merge or modify protected branches. | Use least-privilege optional forge adapters (`Interop`) behind local gates. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Vendor lock-in post `Cursor` acquisition** | Medium | High | Roadmap / IDE friction | Use forge-agnostic `MIT` `srx-vcs` + `Refinery` (`FF-VCS-001`). |
+| **Offline / `Airgap-Local` queue blocked** | High | Medium | Webhook unreachable error | Run local pre-push stack verification inside `Refinery`. |
+| **Stack metadata drift from raw Git** | Medium | Medium | `gt sync` / rebase conflict | Derive stack order from `jj` `ChangeId` with AST hash fallback. |
+| **Unmeasured AI review false positives** | Low | Medium | Manual dismissal rate | Pair local deterministic `Tier 0/1/2` gates with human review. |
+| **Per-seat fee growth on large teams** | Medium | Medium | Finance review | Ship zero-seat `MIT` local stacking and merge queues. |
 
 ---
 

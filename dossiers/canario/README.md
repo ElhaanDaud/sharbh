@@ -40,6 +40,12 @@
 * **Inline image peek + Live Text OCR:** Supports Sixel, iTerm2 (`OSC 1337`), and Kitty graphics with text/QR extraction and direct drag-out to Finder, Slack, or Figma.
 * **AI agent attention tracking:** Monitors `Claude Code`, `Codex`, and `OpenCode` sessions and triggers dock/menu-bar alerts when agents await input.
 * **Quick Terminal + `Cmd+K` palette:** Summons a global drop-down overlay and fuzzy command palette for fast pane jumps.
+* **Confirm-gated deep links:** Handles `canario://quick` and `canario://new?space=Work&cwd=~/api` for `Raycast` and `Shortcuts` with explicit user confirmation.
+* **Punycode URL safety:** Displays resolved ASCII hostnames on hover and uses `Shift+Cmd+U` link hints to block lookalike `IDN` phishing.
+* **Picture-in-Picture (`PiP`) panes:** Pops live terminal panes into always-on-top floating windows and docks them back in one click.
+* **Inherited Rio launch flags:** Retains `-e`/`--command` and `-w`/`--working-dir` execution flags from the `raphamorim/rio` lineage.
+* **Zero-telemetry posture:** Collects zero usage telemetry, running update checks only on `macOS 14` Apple Silicon hardware.
+* **Pure-Rust `srx-pty` upgrade:** Sharbh replaces closed window-bound `AppKit` shells with cross-OS `MIT` `srx-pty` (`<15 MB` base RSS) and `sharbh://` links.
 
 ```mermaid
 flowchart LR
@@ -103,6 +109,63 @@ flowchart LR
 * **Closed binary distribution:** Incompatible with `MIT` auditable open-source packaging.
 * **Terminal-only surface:** Missing `ropey` editor, `ChangeId` stacked diffs, CoW worktrees, blind `srx-oracle` proofs, and P2P collaboration.
 * **Single-OS native lock-in:** Heavy AppKit coupling prevents cross-platform portability.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Native `macOS 14` Apple Silicon GPU UX, browser-style Spaces, hover previews, `PiP` float panes, `Sixel`/`Kitty`/`OSC 1337` Live Text OCR, punycode hover cards, and confirm-gated `canario://` links. |
+| **Weaknesses** | Closed-source proprietary binary since August 2026, Apple Silicon macOS-only lock-in, window-bound PTYs dying on crash/upgrade, and no `Cedar` policy or OS sandbox. |
+| **Opportunities** | Clean-room build punycode hints, `PiP` float panes (`srx pane float`), SHM live hover previews, and confirm-gated `sharbh://` links cross-platform in `MIT` `srx-ui`. |
+| **Threats** | Closed source blocks security audits, reproducible builds, and community CVE patches; AppKit lock-in excludes Linux, Intel macOS, Windows, and SSH TUI users. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Canario`** | Proprietary closed binary (Aug 2026; exact pricing `Undisclosed`) | macOS Apple Silicon terminal with Spaces, `PiP`, and punycode URL guards. | Zero source audit; `0%` Linux, Windows, Intel Mac, or SSH coverage. |
+| **`Rio` (lineage)** | Open-source historical base (`raphamorim/rio`) | Upstream cross-platform GPU terminal reference. | Lacks Spaces, `PiP`, and agent attention features. |
+| **`Sharbh srx-ui` + `srx-pty`** | `MIT` (`$0` core software) | Auditable 6-surface pure-Rust terminal/ADE with `<15 MB` persistent `srx-pty`. | Clean-room UI parity built across macOS, Linux, Windows, and Web. |
+
+* **Operational TCO:** Pricing beyond free/SourceForge distribution is `Undisclosed`; side-by-side GPU + AppKit idle RSS vs. `<15 MB` `srx-pty` remains `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **macOS Terminal Operator Persona:** Tracks `Claude Code`, `Codex`, and `OpenCode` panes across color-coded Spaces with hover previews and `PiP` floats.
+* **Security-Minded Developer:** Uses punycode hover cards, `Shift+Cmd+U` link hints, and confirm-gated `canario://` deep links to stop lookalike URL attacks.
+* **Cross-Platform Engineering Team:** Moves off closed macOS-only binaries to auditable `MIT` `srx-ui` + `srx-pty` across Linux, Windows, and SSH.
+* **Switching costs:** Low for CLI launch flags (`-e`, `-w`) and Raycast shortcuts; moderate when rebinding Space workflows to `sharbh://` links and `srx pane float`.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Canario` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Lookalike IDN URLs or forged `canario://` deep links spoof trusted targets. | Ship punycode hover cards, `Cmd+Shift+U` hints, and confirm-gated `sharbh://` links. |
+| **Tampering** | Closed binary updates from external mirrors cannot be audited or rebuilt reproducibly. | Build auditable `MIT` releases from source with signed tags. |
+| **Repudiation** | Window-local alerts lack durable task logs or policy decision receipts. | Record `OSC 7501` agent events and `Cedar` verdicts inside `srx-audit.db`. |
+| **Information Disclosure** | Inline OCR drag-out or unverified binary behavior lacks source verification. | Keep telemetry off by default and verify behavior across open `MIT` crates. |
+| **Denial of Service** | App crash or upgrade terminates all window-bound agent PTYs immediately. | Decouple PTYs inside crash-isolated `srx-pty` (`<15 MB` base RSS). |
+| **Elevation of Privilege** | Terminal panes run agents with ambient user privileges and no `Cedar` gate. | Enforce per-pane OS confinement inside `srx-sandbox` and `Cedar`. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Active agent shells killed by GUI crash** | High | Medium | Child PID loss on restart | Persist live shells inside detached `srx-pty` daemon. |
+| **Unpatched flaw in closed-source binary** | High | Low | Advisory / audit gap | Use auditable open `MIT` pure-Rust `srx-ui` and `srx-pty`. |
+| **Linux / Intel Mac / Windows exclusion** | Medium | High | Onboarding failure | Build cross-platform Rust binaries for all target OSes. |
+| **Phishing via IDN lookalike link** | High | Low | Hover card / hint mismatch | Resolve ASCII punycode before opening links. |
+| **Unsafe deep-link command injection** | High | Low | Confirmation prompt gate | Require explicit human confirmation on `sharbh://` actions. |
 
 ---
 

@@ -40,6 +40,11 @@
 * **Live preview error feedback:** Streams dev-server stdout, build failures, and browser console errors back into the repair loop automatically.
 * **Managed backend scaffolding:** Pairs frontend generation with automated GitHub branch/PR sync and hosted database/auth provisioning (`Vercel Preview`, `Supabase Cloud`).
 * **Browser-resident vs. microVM execution:** Contrasts client-side WASM isolation (`Bolt.new` WebContainers) against server-side Firecracker microVMs (`v0` Vercel Sandbox).
+* **`v0` Design Mode:** Maps clicked `DOM` elements back to `React`/`JSX` `AST` nodes inside `Vercel Sandbox` `Firecracker` microVMs.
+* **`Bolt.new` WebContainers:** Runs `Node.js`, `npm`, and `Vite` inside in-browser `WASM` sandboxes to shield host machines from direct server RCE.
+* **`Lovable` Supabase wiring:** Couples `React`/`Tailwind` apps to automated `Supabase Cloud` `Postgres`, `Auth`, `RLS`, `Storage`, and `Edge Functions`.
+* **Advisory context (`CVE-2025-48757`):** Public security reports flag misconfigured backends and indirect prompt-injection hazards in AI full-stack builders.
+* **Framework-neutral Sharbh upgrade:** Uses `tree-sitter`/`ast-grep-core` Design Mode (`srx-ui`, `FF-UI-003`), `VerifyLane 0`, `osv-scanner`/`rustsec`, and `DbBranchProvider` (`MIT`).
 
 ```mermaid
 flowchart LR
@@ -104,6 +109,63 @@ flowchart LR
 * **Closed SaaS and WebContainer lock-in:** StackBlitz commercial terms restrict self-hosted competing WebContainer backends; Vercel and Lovable tie deployments to hosted clouds.
 * **No local daemon or database toolchain:** Browser WASM sandboxes cannot run native PostgreSQL, Docker, or platform compilers offline.
 * **Unverified "vibe-coded" output:** Generates runnable demos without `srx-oracle` blind holdouts, `Cedar` authorization checks, or `rustsec`/`osv-scanner` gates.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Fast prompt-to-preview web studios, batched `DOM`-to-`AST` visual inspection (`v0`, `Bolt.new`, `Lovable`), automatic build/console error loops, and `Firecracker`/WASM sandbox execution. |
+| **Weaknesses** | Proprietary SaaS and `WebContainer` commercial terms, `React`/`Next.js` bias, no offline native daemon/compilers, and frequent unverified auth/RLS or secret-leak defects. |
+| **Opportunities** | Deliver framework-agnostic local `srx-ui` Design Mode (`FF-UI-003`) over `MCP`/`Playwright`/`CDP` + `tree-sitter` with `VerifyLane 0` security gates and optional `DbBranchProvider`. |
+| **Threats** | Open `RLS` `anon` policies, leaked client-bundle env secrets, unvetted `npm` supply chains, and indirect prompt injection (`CVE-2025-48757` reference). |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`v0` / `Bolt.new` / `Lovable`** | Proprietary SaaS (exact live tier prices `Undisclosed` in dossier; commercial `WebContainer` terms) | Rapid hosted `React`/`Next.js`/`Tailwind` prototyping with live previews. | Cloud lock-in, JS-only focus, and manual security hardening. |
+| **`Sharbh srx-ui` Design Mode** | `MIT` (`$0` core software) | Local framework-neutral visual edits (`React`, `Vue`, `Svelte`, `Leptos`, `Dioxus`) + `VerifyLane 0`. | Pairs with optional `DbBranchProvider` (`Dolt`, `Supabase`, `Neon`). |
+| **Self-hosted local stacks** | Permissive OSS (`$0` software) | Full offline compiler, `Docker`, and database control. | Require manual wiring unless unified in Sharbh. |
+
+* **Operational TCO:** Live per-seat/credit prices remain `Undisclosed` in the dossier. Exact defect percentages, visual edit latency, and `WebContainer` memory ceilings remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Product Designer / Prototyper Persona:** Generates an initial `React`/`Tailwind` UI and batches copy/layout tweaks directly via visual clicks.
+* **Full-Stack Builder:** Connects live preview errors into auto-repair loops and exports to `GitHub` for manual security review.
+* **Production Engineering Team:** Moves prototypes off proprietary cloud studios to local `MIT` `srx-ui` Design Mode with `VerifyLane 0` and `srx-oracle`.
+* **Switching costs:** Low for exported `React`/`Next.js` Git repositories; moderate when unwinding `Supabase Cloud` RLS/Edge Functions or `StackBlitz` `WebContainer` configs.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `v0 / Bolt.new / Lovable` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Missing server-side auth checks in generated apps allow forged access. | Run deterministic authorization audits and `srx-oracle` checks before merge. |
+| **Tampering** | Indirect prompt injection (`CVE-2025-48757` reference) alters generated logic or parsers. | Sanitize untrusted inputs and isolate agent edits inside CoW worktrees. |
+| **Repudiation** | Unaudited "vibe-coded" outputs lack `ChangeId` provenance or test holdouts. | Record `VerificationEnvelope` gates and `ChangeId` diffs for every patch. |
+| **Information Disclosure** | Open `RLS` `anon` policies or client-bundle service keys expose private data. | Enforce `VerifyLane 0` secret scanning and fail-closed schema audits (`ADR-0004`). |
+| **Denial of Service** | Heavy builds hit browser `WebContainer` heap limits and stall previews. | Execute native compilers locally inside Tier 1/2 sandboxes (`ADR-0005`, `ADR-0006`). |
+| **Elevation of Privilege** | Unvetted `npm` installs inside builders pull compromised supply-chain packages. | Gate dependencies through `osv-scanner`/`rustsec` checks before merge (`ADR-0007`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Open `RLS` `anon` table exposes DB records** | High | High | Schema / auth audit failure | Block merge until fail-closed auth and RLS policies pass review. |
+| **Private API key leaked in frontend bundle** | High | High | `VerifyLane 0` secret scanner | Keep service keys out of client bundles and host-proxy secrets. |
+| **Non-React repo unsupported by studio** | Medium | High | Missing stack template | Use `tree-sitter`/`ast-grep-core` Design Mode (`FF-UI-003`). |
+| **`WebContainer` hits browser heap limit** | Medium | Medium | Preview build OOM crash | Run builds locally via native toolchains and Tier 1/2 sandboxes. |
+| **Unpinned vulnerable `npm` dependency added** | High | Medium | `osv-scanner` / `rustsec` alert | Verify supply-chain advisories before accepting generated manifests. |
 
 ---
 

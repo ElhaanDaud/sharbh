@@ -40,6 +40,11 @@
 * **Buffer-native chat and inline actions (`codecompanion.nvim`):** Treats prompts as standard modal-editable Vim buffers wired to adapters for Anthropic, OpenAI, Ollama, and ACP.
 * **Lightweight terminal footprint:** Avoids Chromium and Electron completely by building directly atop Neovim's Lua runtime and LSP/Tree-sitter ecosystem.
 * **Zero-vendor lock-in:** Swaps freely across cloud APIs, local Ollama weights, and external ACP agents.
+* **Project instruction file (`avante.md`):** Injects repository-root Markdown instructions into `avante.nvim` prompts alongside `MCP` tools.
+* **Live `@lsp` context variables:** Pulls active diagnostics and symbol buffers into editable `codecompanion.nvim` chat splits.
+* **ACP CLI bridges:** Connects external agents such as `OpenCode` via `opencode.nvim` through `ACP` adapters.
+* **Optional Rust build helper:** Compiles a native `Rust` helper crate inside `avante.nvim` for prompt templates and fast diff application.
+* **Zero-config `srx-editor` target:** Sharbh integrates modal editing, `Tree-sitter`, `LSP`, `srx-sandbox`, `Cedar`, and `Refinery` with zero `Lua` plugin assembly.
 
 ```mermaid
 flowchart LR
@@ -103,6 +108,63 @@ flowchart LR
 * **TUI-bound layout:** Cannot render GPU-accelerated Task DAG graphs, live DOM visual previews, or rich voice/collab canvases natively.
 * **No persistent daemon:** Closing the Neovim process interrupts active agent loops and loses live PTY handover.
 * **No verification or merge-queue kernel:** Lacks `VerificationEnvelope` holdouts, `ChangeId` provenance, and sequential Refinery integration.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Open-source `Apache-2.0` (`avante.nvim` + `codecompanion.nvim`), lightweight terminal runtime (no Electron), inline hunk diffs, modal-editable chat buffers, `@lsp`, `avante.md`, and `ACP` adapters. |
+| **Weaknesses** | No built-in OS sandbox, Lua plugin dependency churn, untrusted `avante.md` indirect prompt-injection risk, no persistent daemon, and no worktree isolation. |
+| **Opportunities** | Build zero-config modal AI editing, hunk diffs, `Tree-sitter`/`LSP` injection, and daemon-backed sessions natively in pure-Rust `srx-editor` (`FF-EDT-001`). |
+| **Threats** | Concurrent agents editing the primary checkout collide with buffers; breaking Neovim API updates and native Rust/Make builds disrupt developer setups. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Neovim AI` plugins** | `Apache-2.0` (`$0` OSS Lua plugins) | Terminal modal engineers assembling custom `avante.nvim` / `codecompanion.nvim` stacks. | Manual plugin maintenance and zero OS sandbox. |
+| **`Sharbh srx-editor`** | `MIT` (`$0` core software) | Zero-config modal editing, Ratatui TUI + GPU `srx-ui`, `srxd`, CoW worktrees, `Cedar` (`FF-EDT-001`). | Replaces bespoke Lua config assembly with typed `.srx/` defaults. |
+| **Electron AI IDEs** | Proprietary / mixed tiers (`Undisclosed` in dossier) | Visual desktop panels and bundled chat UIs. | Heavy Chromium RAM cost vs. terminal Neovim. |
+
+* **Operational TCO:** Plugins are free (`Apache-2.0`), while maintenance time goes to Lua/Mason/LSP/MCP upgrades. Full-stack RSS, `<16 ms` keystroke latency parity, and diff accuracy remain `Unmeasured`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Modal Terminal Developer Persona:** Highlights visual ranges for inline `avante.nvim` hunk diffs or edits prompts as Vim buffers with `@lsp` diagnostics.
+* **Local-Model Tinkerer:** Swaps freely among `Anthropic`, `OpenAI`, `Ollama`, and `ACP` CLI agents with zero Electron overhead.
+* **Zero-Config Team Lead:** Migrates fragile per-developer Lua plugin stacks to uniform `MIT` `srx-editor` with built-in `srx-sandbox` and `Refinery`.
+* **Switching costs:** Low for modal editing habits and `avante.md` rules; moderate when migrating custom Lua adapter scripts and Mason/Telescope workflows.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Neovim AI` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Third-party `ACP` adapter or `MCP` plugin impersonates a trusted backend. | Authenticate `srxd` sockets and tag external `ACP` workers explicitly. |
+| **Tampering** | Fuzzy hunk application corrupts unintended lines or concurrent agents overwrite buffers. | Use hash-anchored diffs inside isolated CoW worktrees (`ADR-0005`, `ADR-0006`). |
+| **Repudiation** | In-place buffer edits leave no `ChangeId` provenance or approval record. | Bind mutations to `ChangeId` attestations and `Refinery` logs (`ADR-0008`). |
+| **Information Disclosure** | Unsandboxed shell/file tools read host secrets with full user privileges. | Enforce default-deny `srx-sandbox` and `Cedar` policies (`ADR-0004`, `ADR-0007`). |
+| **Denial of Service** | Closing Neovim kills active agent loops and loses live PTY state. | Host sessions and PTYs inside detached persistent `srxd` (`ADR-0003`). |
+| **Elevation of Privilege** | Untrusted repo `avante.md` injects instructions treated as high-trust system prompts. | Tag repo instruction files with lower `TrustRank` than user commands. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Indirect prompt injection via `avante.md`** | High | Medium | `TrustRank` policy alert | Treat repo markdown as lower trust than user commands (`ADR-0007`). |
+| **Concurrent edit collision in primary tree** | High | Medium | Dirty-buffer conflict | Isolate every agent edit inside CoW worktrees (`ADR-0004`). |
+| **Breakage on Neovim / Lua plugin upgrade** | Medium | High | Plugin load traceback | Ship zero-config pure-Rust `srx-editor` (`FF-EDT-001`). |
+| **Lost agent session on terminal disconnect** | Medium | Medium | Dropped SSH / process exit | Persist loops inside `srxd` across client switches (`ADR-0003`). |
+| **Unsandboxed MCP tool mutates host files** | High | Medium | Manual audit catch | Gate all tool calls behind `srx-sandbox` and `Cedar`. |
 
 ---
 

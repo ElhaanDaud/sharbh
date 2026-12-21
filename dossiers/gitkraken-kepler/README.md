@@ -40,6 +40,11 @@
 * **Session forking across providers:** Branches an existing agent transcript into a new session so a developer can switch from `Claude` to `Codex` mid-task while keeping context.
 * **Task spending budgets:** Assigns cost ceilings per task and halts or flags runaway loops automatically while aggregating waiting and spend metrics.
 * **Automated worktree setup:** Copies `.worktreeinclude` files and runs sequential repository setup commands (such as `pnpm install`) on worktree creation.
+* **Built-in `Kep` assistant:** Provides a natural-language helper to create, inspect, and manage workspace tasks inside `Kepler`.
+* **Workspace importer:** Migrates existing task workspaces directly from `Conductor`, `Orca`, and `Vibe Kanban`.
+* **External CLI orchestration:** Runs `Claude Code`, `Codex`, and `OpenCode` sessions alongside `Cursor` and `VS Code` links.
+* **Issue and MCP connectors:** Connects `Jira`, `Linear`, `Trello`, `GitHub`, `GitLab`, custom `MCP` servers, and remote `SSH` hosts.
+* **Zero-copy secret upgrade:** Sharbh replaces `.worktreeinclude` plaintext `.env` copying with `ByoProxyInjected` proxies (`srx-sandbox`) and `$50` `CampaignUsdCap` breakers.
 
 ```mermaid
 flowchart LR
@@ -98,6 +103,63 @@ flowchart LR
 * **Closed-source preview:** Cannot audit task orchestration, telemetry, or credential handling.
 * **Secret proliferation:** Copying `.env` files into every worktree widens blast radius if any agent leaks files.
 * **No local blind oracle:** Verification depends on agent self-checks rather than isolated holdout tests.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Multi-repo `Task` container, live Agent Graph, commit-graph agent overlay, cross-provider session forking (`Claude` to `Codex`), task spend budgets, `Kep`, and `Conductor`/`Orca`/`Vibe Kanban` import. |
+| **Weaknesses** | Closed-source `0.x` preview, mandatory GitKraken account login, `.worktreeinclude` copying plaintext `.env`/certs into every worktree, and no blind holdout oracle. |
+| **Opportunities** | Adopt multi-repo `Task` + commit-graph overlay + cross-provider forking inside `MIT` `srx-kernel`/`srx-vcs` with `ByoProxyInjected` secret isolation and `$50` `CampaignUsdCap` breakers. |
+| **Threats** | Plaintext `.env` proliferation across parallel worktrees multiplies leak blast radius; closed binary prevents security and telemetry audits. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`GitKraken Kepler` (`0.x`)** | Proprietary closed preview (exact pricing `Undisclosed`; account required) | Multi-repo task mission control with commit-graph overlay and `Kep`. | Plaintext `.worktreeinclude` secrets and closed binary. |
+| **`Sharbh srx-kernel` + `srx-vcs`** | `MIT` (`$0` core software) | CoW worktrees, `ByoProxyInjected` proxy, 5 SQLite budget breakers (`FF-008`, `FF-021`), `AirgapLocal`. | Zero vendor account login or cloud telemetry. |
+| **`Conductor` / `Orca` / `Vibe Kanban`** | Separate orchestrator tools (`Undisclosed` parity in dossier) | Source workspaces that Kepler imports directly. | Lack unified `srx-sandbox` proxy and blind holdouts. |
+
+* **Operational TCO:** Pricing details for `0.x` preview remain `Undisclosed`; idle RSS, cold start, and setup latency remain `Unmeasured` inside Sharbh's harness.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Multi-Repo Tech Lead Persona:** Binds one `Jira`/`Linear`/`GitHub`/`GitLab` issue across multiple repos, terminals, and diff panels inside one `Task`.
+* **Cost-Cautious Agent Operator:** Sets per-task spending ceilings and forks stalled `Claude` transcripts into `Codex` sessions mid-task.
+* **Airgap Security Engineer:** Replaces mandatory account login and `.worktreeinclude` secret copying with offline `AirgapLocal` and `ByoProxyInjected` proxies.
+* **Switching costs:** Low for Git diffs and issue links; moderate when migrating `.worktreeinclude` setup scripts and custom `MCP` connector profiles.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `GitKraken Kepler` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Account-bound session tokens or unverified `MCP` endpoints spoof tasks. | Authenticate local work offline with `AirgapLocal` and verified peer credentials. |
+| **Tampering** | Sequential setup scripts (`pnpm install`) mutate shared host state unchecked. | Run task setup inside CoW worktrees confined by `srx-sandbox`. |
+| **Repudiation** | Closed preview hides orchestration internals and telemetry dispatch. | Log every turn, fork, and budget trip transparently in `srx-audit.db`. |
+| **Information Disclosure** | `.worktreeinclude` copies plaintext `.env` and certificates into every worktree. | Inject credentials host-side via `ByoProxyInjected`; never copy `.env` into worktrees. |
+| **Denial of Service** | Runaway agent loops burn API budget without unified circuit breakers. | Enforce 5 SQLite circuit breakers with `$50` `CampaignUsdCap` defaults (`FF-008`, `FF-021`). |
+| **Elevation of Privilege** | Wrapped external CLIs execute outside one uniform OS + `Cedar` sandbox. | Apply uniform fail-closed `srx-sandbox` + `Cedar` policy across tools (`ADR-0006`, `ADR-0007`). |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Secret leak from `.worktreeinclude` `.env` copies** | High | High | Worktree secret scan | Replace file copying with `ByoProxyInjected` host proxy injection. |
+| **Account outage blocks local task launch** | Medium | Low | Login wall error | Operate offline under `AirgapLocal` with zero account gates. |
+| **Runaway spend loop across forked sessions** | High | Medium | Budget guard alert | Trigger 5 SQLite circuit breakers and `$50` `CampaignUsdCap` cap. |
+| **Slow sequential `pnpm install` per task** | Low | High | Worktree creation timer | Use APFS/Btrfs/ReFS Copy-on-Write clones (`srx-vcs`). |
+| **Self-checked patch misses regression** | High | Medium | Post-commit test failure | Verify changes via independent blind holdout `srx-oracle`. |
 
 ---
 

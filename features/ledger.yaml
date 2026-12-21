@@ -26458,7 +26458,7 @@ items:
     title: "Combines browser-style Spaces, live hover previews, PiP pop-out panes, and a summonable..."
     summary: "Combines browser-style Spaces, live hover previews, PiP pop-out panes, and a summonable Quick Terminal cleanly."
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L113
+    origin_ref: dossiers/canario/README.md#L176
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -26478,7 +26478,7 @@ items:
     title: Ships thoughtful safety ergonomics
     summary: "punycode URL hover cards, keyboard link hints, and confirmation-gated canario:// deep links."
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L114
+    origin_ref: dossiers/canario/README.md#L177
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -26489,6 +26489,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 588608ecd49835dd
+  - id: FEAT-CANARIO-018
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Confirm-gated deep links
+    summary: Handles canario://quick and canario://new?space=Work&cwd=~/api for Raycast and Shortcuts with explicit user confirmation.
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L43
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea297c1fa49071f0
+  - id: FEAT-CANARIO-019
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Punycode URL safety
+    summary: Displays resolved ASCII hostnames on hover and uses Shift+Cmd+U link hints to block lookalike IDN phishing.
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L44
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abb056eca71fc7cc
+  - id: FEAT-CANARIO-020
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Picture-in-Picture (PiP) panes
+    summary: Pops live terminal panes into always-on-top floating windows and docks them back in one click.
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L45
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d87eeb33e9f89179
+  - id: FEAT-CANARIO-021
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Inherited Rio launch flags
+    summary: Retains -e/--command and -w/--working-dir execution flags from the raphamorim/rio lineage.
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L46
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7ed9a757d7c69b78
+  - id: FEAT-CANARIO-022
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Zero-telemetry posture
+    summary: "Collects zero usage telemetry, running update checks only on macOS 14 Apple Silicon hardware."
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L47
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 32b667e2a24a3675
+  - id: FEAT-CANARIO-023
+    kind: feature
+    source_slug: canario
+    source_name: Canario
+    verdict: Supersede
+    domain: Terminal and Multiplexer
+    title: Pure-Rust srx-pty upgrade
+    summary: Sharbh replaces closed window-bound AppKit shells with cross-OS MIT srx-pty (<15 MB base RSS) and sharbh:// links.
+    origin: dossier
+    origin_ref: dossiers/canario/README.md#L48
+    sharbh_owner: srx-pty
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f68a82b6f7f57b10
   - id: FEAT-CANDLE-001
     kind: feature
     source_slug: candle
@@ -54478,7 +54598,7 @@ items:
     title: "Clean ticket-to-PR automation bridging Slack, Jira, Linear, and GitHub into persistent ..."
     summary: "Clean ticket-to-PR automation bridging Slack, Jira, Linear, and GitHub into persistent autonomous workspaces."
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L112
+    origin_ref: dossiers/factory-saas/README.md#L174
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -54498,7 +54618,7 @@ items:
     title: "Consistent model-independent harness spanning CLI, TUI, desktop, and CI environments."
     summary: "Consistent model-independent harness spanning CLI, TUI, desktop, and CI environments."
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L113
+    origin_ref: dossiers/factory-saas/README.md#L175
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -54509,6 +54629,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: f32c3495a35e93be
+  - id: FEAT-FACTORY-SAAS-013
+    kind: feature
+    source_slug: factory-saas
+    source_name: Factory SaaS (factory.com / Droid 1.0)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Domain rebrand and launch
+    summary: Migrated from factory.ai to factory.com alongside the Droid 1.0 harness launch.
+    origin: dossier
+    origin_ref: dossiers/factory-saas/README.md#L43
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ff3e47bbb75ccb30
+  - id: FEAT-FACTORY-SAAS-014
+    kind: feature
+    source_slug: factory-saas
+    source_name: Factory SaaS (factory.com / Droid 1.0)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Managed Droid Computers
+    summary: Runs persistent remote cloud VMs on Plus+ tiers so refactoring continues when laptops sleep.
+    origin: dossier
+    origin_ref: dossiers/factory-saas/README.md#L44
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08ae8fa30b4703d7
+  - id: FEAT-FACTORY-SAAS-015
+    kind: feature
+    source_slug: factory-saas
+    source_name: Factory SaaS (factory.com / Droid 1.0)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Multi-surface CLI and apps
+    summary: "Ships droid CLI, streaming TUI, macOS/Windows desktop apps, TypeScript SDK, and web portal."
+    origin: dossier
+    origin_ref: dossiers/factory-saas/README.md#L45
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 064f4d544691c221
+  - id: FEAT-FACTORY-SAAS-016
+    kind: feature
+    source_slug: factory-saas
+    source_name: Factory SaaS (factory.com / Droid 1.0)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Webhook intake triggers
+    summary: "Connects Slack, Jira, Linear, and GitHub webhooks directly into autonomous PR workflows."
+    origin: dossier
+    origin_ref: dossiers/factory-saas/README.md#L46
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b65a2635dbe3b8b6
+  - id: FEAT-FACTORY-SAAS-017
+    kind: feature
+    source_slug: factory-saas
+    source_name: Factory SaaS (factory.com / Droid 1.0)
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Open local-first alternative
+    summary: "Sharbh replaces closed mission IR and paid VMs with srx-kernel Task DAG IR, srx-cluster, and srx-oracle (MIT)."
+    origin: dossier
+    origin_ref: dossiers/factory-saas/README.md#L47
+    sharbh_owner: srx-cluster
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d70684bbd29cd278
   - id: FEAT-FALCO-001
     kind: feature
     source_slug: falco
@@ -64198,7 +64418,7 @@ items:
     title: "Multi-repo Task container unifying issues, sessions, terminals, notes, and diffs."
     summary: "Multi-repo Task container unifying issues, sessions, terminals, notes, and diffs."
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L108
+    origin_ref: dossiers/gitkraken-kepler/README.md#L170
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -64218,7 +64438,7 @@ items:
     title: "Live Agent Graph, commit-graph agent overlay, cross-provider session forking, and per-t..."
     summary: "Live Agent Graph, commit-graph agent overlay, cross-provider session forking, and per-task budget guards."
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L109
+    origin_ref: dossiers/gitkraken-kepler/README.md#L171
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -64229,6 +64449,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: c421f99817f58987
+  - id: FEAT-GITKRAKEN-KEPLER-009
+    kind: feature
+    source_slug: gitkraken-kepler
+    source_name: GitKraken Kepler
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Built-in Kep assistant
+    summary: "Provides a natural-language helper to create, inspect, and manage workspace tasks inside Kepler."
+    origin: dossier
+    origin_ref: dossiers/gitkraken-kepler/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f22c0451f37ed994
+  - id: FEAT-GITKRAKEN-KEPLER-010
+    kind: feature
+    source_slug: gitkraken-kepler
+    source_name: GitKraken Kepler
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Workspace importer
+    summary: "Migrates existing task workspaces directly from Conductor, Orca, and Vibe Kanban."
+    origin: dossier
+    origin_ref: dossiers/gitkraken-kepler/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1318ad4720382f16
+  - id: FEAT-GITKRAKEN-KEPLER-011
+    kind: feature
+    source_slug: gitkraken-kepler
+    source_name: GitKraken Kepler
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: External CLI orchestration
+    summary: "Runs Claude Code, Codex, and OpenCode sessions alongside Cursor and VS Code links."
+    origin: dossier
+    origin_ref: dossiers/gitkraken-kepler/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 52f813ddd16afe27
+  - id: FEAT-GITKRAKEN-KEPLER-012
+    kind: feature
+    source_slug: gitkraken-kepler
+    source_name: GitKraken Kepler
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Issue and MCP connectors
+    summary: "Connects Jira, Linear, Trello, GitHub, GitLab, custom MCP servers, and remote SSH hosts."
+    origin: dossier
+    origin_ref: dossiers/gitkraken-kepler/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e010f10743d7cfcd
+  - id: FEAT-GITKRAKEN-KEPLER-013
+    kind: feature
+    source_slug: gitkraken-kepler
+    source_name: GitKraken Kepler
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Zero-copy secret upgrade
+    summary: Sharbh replaces .worktreeinclude plaintext .env copying with ByoProxyInjected proxies (srx-sandbox) and $50 CampaignUsdCap breakers.
+    origin: dossier
+    origin_ref: dossiers/gitkraken-kepler/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 077d2bdd269fba3e
   - id: FEAT-GITLEAKS-001
     kind: feature
     source_slug: gitleaks
@@ -67158,7 +67478,7 @@ items:
     title: Keeps multi-part changes small and reviewable as dependency-ordered stacks with automat...
     summary: Keeps multi-part changes small and reviewable as dependency-ordered stacks with automatic restacking.
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L115
+    origin_ref: dossiers/graphite/README.md#L177
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -67178,7 +67498,7 @@ items:
     title: "Pairs stack visualization, automated AI pre-review, and ordered merge-queue validation ..."
     summary: "Pairs stack visualization, automated AI pre-review, and ordered merge-queue validation inside one inbox."
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L116
+    origin_ref: dossiers/graphite/README.md#L178
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -67189,6 +67509,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 3e4e876a41de8c9d
+  - id: FEAT-GRAPHITE-013
+    kind: feature
+    source_slug: graphite
+    source_name: Graphite
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Core gt stack commands
+    summary: "Runs gt create, gt submit, gt sync, and gt restack to slice, rebase, and publish dependent branches."
+    origin: dossier
+    origin_ref: dossiers/graphite/README.md#L44
+    sharbh_owner: srx-vcs
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d4f8c9db4dfc505d
+  - id: FEAT-GRAPHITE-014
+    kind: feature
+    source_slug: graphite
+    source_name: Graphite
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Cursor acquisition context
+    summary: Signed agreement with Anysphere (Cursor) in December 2025 targets outer-loop AI review and Bugbot convergence.
+    origin: dossier
+    origin_ref: dossiers/graphite/README.md#L45
+    sharbh_owner: srx-vcs
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 90d31f52fa8e61ff
+  - id: FEAT-GRAPHITE-015
+    kind: feature
+    source_slug: graphite
+    source_name: Graphite
+    verdict: Supersede
+    domain: Collaboration and CRDT
+    title: Diamond rebrand lineage
+    summary: Evolved the codebase-aware PR reviewer Diamond into Graphite Agent / Chat inside the web inbox.
+    origin: dossier
+    origin_ref: dossiers/graphite/README.md#L46
+    sharbh_owner: srx-vcs
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62db91f05bafefe4
+  - id: FEAT-GRAPHITE-016
+    kind: feature
+    source_slug: graphite
+    source_name: Graphite
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Cloud webhook dependency
+    summary: Atomic stack merge queues rely on GitHub branch protection rules and Graphite cloud webhooks.
+    origin: dossier
+    origin_ref: dossiers/graphite/README.md#L47
+    sharbh_owner: srx-vcs
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40e80934a6b50750
+  - id: FEAT-GRAPHITE-017
+    kind: feature
+    source_slug: graphite
+    source_name: Graphite
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Local srx-vcs alternative
+    summary: "Sharbh builds jj ChangeId stacking, Refinery merge queues, and VerificationEnvelope gates offline under MIT."
+    origin: dossier
+    origin_ref: dossiers/graphite/README.md#L48
+    sharbh_owner: srx-vcs
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c02be3201c2ce8c
   - id: FEAT-GRAPHITI-001
     kind: feature
     source_slug: graphiti
@@ -96458,7 +96878,7 @@ items:
     title: "Proves lightweight modal editing, inline hunk diffs, and @lsp context injection work cl..."
     summary: "Proves lightweight modal editing, inline hunk diffs, and @lsp context injection work cleanly without Electron."
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L113
+    origin_ref: dossiers/neovim-ai/README.md#L175
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -96478,7 +96898,7 @@ items:
     title: Treats chat prompts as first-class editable buffers and connects cleanly to ACP agents ...
     summary: Treats chat prompts as first-class editable buffers and connects cleanly to ACP agents and local models.
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L114
+    origin_ref: dossiers/neovim-ai/README.md#L176
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -96489,6 +96909,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: d0702fd1471da310
+  - id: FEAT-NEOVIM-AI-012
+    kind: feature
+    source_slug: neovim-ai
+    source_name: "Neovim AI (avante.nvim, codecompanion.nvim)"
+    verdict: Supersede
+    domain: Editor and UI
+    title: Project instruction file (avante.md)
+    summary: Injects repository-root Markdown instructions into avante.nvim prompts alongside MCP tools.
+    origin: dossier
+    origin_ref: dossiers/neovim-ai/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c5177f385f5b517
+  - id: FEAT-NEOVIM-AI-013
+    kind: feature
+    source_slug: neovim-ai
+    source_name: "Neovim AI (avante.nvim, codecompanion.nvim)"
+    verdict: Supersede
+    domain: Editor and UI
+    title: Live @lsp context variables
+    summary: Pulls active diagnostics and symbol buffers into editable codecompanion.nvim chat splits.
+    origin: dossier
+    origin_ref: dossiers/neovim-ai/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0cc09227deafe479
+  - id: FEAT-NEOVIM-AI-014
+    kind: feature
+    source_slug: neovim-ai
+    source_name: "Neovim AI (avante.nvim, codecompanion.nvim)"
+    verdict: Supersede
+    domain: Editor and UI
+    title: ACP CLI bridges
+    summary: Connects external agents such as OpenCode via opencode.nvim through ACP adapters.
+    origin: dossier
+    origin_ref: dossiers/neovim-ai/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa53160a3c9b70ae
+  - id: FEAT-NEOVIM-AI-015
+    kind: feature
+    source_slug: neovim-ai
+    source_name: "Neovim AI (avante.nvim, codecompanion.nvim)"
+    verdict: Supersede
+    domain: Editor and UI
+    title: Optional Rust build helper
+    summary: Compiles a native Rust helper crate inside avante.nvim for prompt templates and fast diff application.
+    origin: dossier
+    origin_ref: dossiers/neovim-ai/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 994ad6ea00dfa368
+  - id: FEAT-NEOVIM-AI-016
+    kind: feature
+    source_slug: neovim-ai
+    source_name: "Neovim AI (avante.nvim, codecompanion.nvim)"
+    verdict: Supersede
+    domain: Editor and UI
+    title: Zero-config srx-editor target
+    summary: "Sharbh integrates modal editing, Tree-sitter, LSP, srx-sandbox, Cedar, and Refinery with zero Lua plugin assembly."
+    origin: dossier
+    origin_ref: dossiers/neovim-ai/README.md#L47
+    sharbh_owner: srx-index
+    sharbh_spec: features/editor.md
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a98c95e39ed1c21f
   - id: FEAT-NIGHTMAIL-001
     kind: feature
     source_slug: nightmail
@@ -144438,7 +144958,7 @@ items:
     title: Batched AST-mapped visual inspection removes repetitive multi-turn prompts during front...
     summary: Batched AST-mapped visual inspection removes repetitive multi-turn prompts during frontend polish.
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L114
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L176
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -144458,7 +144978,7 @@ items:
     title: Automatic capture of dev-server and console errors speeds tight UI repair loops.
     summary: Automatic capture of dev-server and console errors speeds tight UI repair loops.
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L115
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L177
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -144469,6 +144989,106 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved first-party pure-Rust capability from refreshed Supersede dossier.
     fingerprint: 62b9a83e954b57d6
+  - id: FEAT-V0-BOLT-LOVABLE-012
+    kind: feature
+    source_slug: v0-bolt-lovable
+    source_name: v0 / Bolt.new / Lovable
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: v0 Design Mode
+    summary: Maps clicked DOM elements back to React/JSX AST nodes inside Vercel Sandbox Firecracker microVMs.
+    origin: dossier
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L43
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4de3fe2521d59ca
+  - id: FEAT-V0-BOLT-LOVABLE-013
+    kind: feature
+    source_slug: v0-bolt-lovable
+    source_name: v0 / Bolt.new / Lovable
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Bolt.new WebContainers
+    summary: "Runs Node.js, npm, and Vite inside in-browser WASM sandboxes to shield host machines from direct server RCE."
+    origin: dossier
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L44
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6e80e91686a2322
+  - id: FEAT-V0-BOLT-LOVABLE-014
+    kind: feature
+    source_slug: v0-bolt-lovable
+    source_name: v0 / Bolt.new / Lovable
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Lovable Supabase wiring
+    summary: "Couples React/Tailwind apps to automated Supabase Cloud Postgres, Auth, RLS, Storage, and Edge Functions."
+    origin: dossier
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L45
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ad425187375ee406
+  - id: FEAT-V0-BOLT-LOVABLE-015
+    kind: feature
+    source_slug: v0-bolt-lovable
+    source_name: v0 / Bolt.new / Lovable
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Advisory context (CVE-2025-48757)
+    summary: Public security reports flag misconfigured backends and indirect prompt-injection hazards in AI full-stack builders.
+    origin: dossier
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L46
+    sharbh_owner: srx-editor
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17b956a3ccc98ee9
+  - id: FEAT-V0-BOLT-LOVABLE-016
+    kind: feature
+    source_slug: v0-bolt-lovable
+    source_name: v0 / Bolt.new / Lovable
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Framework-neutral Sharbh upgrade
+    summary: "Uses tree-sitter/ast-grep-core Design Mode (srx-ui, FF-UI-003), VerifyLane 0, osv-scanner/rustsec, and DbBranchProvider (MIT)."
+    origin: dossier
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L47
+    sharbh_owner: srx-ui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-21
+    last_seen: 2026-12-21
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 357b5e85f9ff793a
   - id: FEAT-VANNA-001
     kind: feature
     source_slug: vanna
@@ -171498,7 +172118,7 @@ items:
     title: Closed binary distribution
     summary: Incompatible with MIT auditable open-source packaging.
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L103
+    origin_ref: dossiers/canario/README.md#L109
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -171518,7 +172138,7 @@ items:
     title: Terminal-only surface
     summary: "Missing ropey editor, ChangeId stacked diffs, CoW worktrees, blind srx-oracle proofs, and P2P collaboration."
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L104
+    origin_ref: dossiers/canario/README.md#L110
     sharbh_owner: srx-oracle
     sharbh_spec: specs/collab.md
     status: approved
@@ -171538,7 +172158,7 @@ items:
     title: Single-OS native lock-in
     summary: Heavy AppKit coupling prevents cross-platform portability.
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L105
+    origin_ref: dossiers/canario/README.md#L111
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -171558,7 +172178,7 @@ items:
     title: Never close terminal source code or block independent security audits.
     summary: Never close terminal source code or block independent security audits.
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L124
+    origin_ref: dossiers/canario/README.md#L187
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -171578,7 +172198,7 @@ items:
     title: Never bind live agent PTY lifetimes to a single GUI window process.
     summary: Never bind live agent PTY lifetimes to a single GUI window process.
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L125
+    origin_ref: dossiers/canario/README.md#L188
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -171598,7 +172218,7 @@ items:
     title: "Never copy proprietary Canario code, assets, or binaries; Sharbh stays strictly clean-r..."
     summary: "Never copy proprietary Canario code, assets, or binaries; Sharbh stays strictly clean-room MIT."
     origin: dossier
-    origin_ref: dossiers/canario/README.md#L126
+    origin_ref: dossiers/canario/README.md#L189
     sharbh_owner: srx-pty
     sharbh_spec: specs/pty.md
     status: approved
@@ -191758,7 +192378,7 @@ items:
     title: Closed cloud runtime
     summary: Unsuitable for Airgap-Local or strict sovereignty deployments requiring zero vendor control plane.
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L102
+    origin_ref: dossiers/factory-saas/README.md#L107
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191778,7 +192398,7 @@ items:
     title: No local-first Resource Lease Broker
     summary: Offloads concurrency to paid cloud VMs instead of arbitrating local CPU/RAM/VRAM first.
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L103
+    origin_ref: dossiers/factory-saas/README.md#L108
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191798,7 +192418,7 @@ items:
     title: Opaque verification pipeline
     summary: "Lacks open, cryptographically chained ChangeId attestations and independent blind holdouts."
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L104
+    origin_ref: dossiers/factory-saas/README.md#L109
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191818,7 +192438,7 @@ items:
     title: Never lock core autonomous mission orchestration behind a closed-source SaaS runtime.
     summary: Never lock core autonomous mission orchestration behind a closed-source SaaS runtime.
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L123
+    origin_ref: dossiers/factory-saas/README.md#L185
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -191838,7 +192458,7 @@ items:
     title: Never mandate persistent vendor-hosted cloud VMs for tasks local worktrees run offline.
     summary: Never mandate persistent vendor-hosted cloud VMs for tasks local worktrees run offline.
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L124
+    origin_ref: dossiers/factory-saas/README.md#L186
     sharbh_owner: srx-cluster
     sharbh_spec: specs/collab.md
     status: approved
@@ -191858,7 +192478,7 @@ items:
     title: Never charge $100-200/mo seat rent for open scheduling and merge-queue primitives.
     summary: Never charge $100-200/mo seat rent for open scheduling and merge-queue primitives.
     origin: dossier
-    origin_ref: dossiers/factory-saas/README.md#L125
+    origin_ref: dossiers/factory-saas/README.md#L187
     sharbh_owner: srx-cluster
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -198258,7 +198878,7 @@ items:
     title: Closed-source preview
     summary: "Cannot audit task orchestration, telemetry, or credential handling."
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L98
+    origin_ref: dossiers/gitkraken-kepler/README.md#L103
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -198278,7 +198898,7 @@ items:
     title: Secret proliferation
     summary: Copying .env files into every worktree widens blast radius if any agent leaks files.
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L99
+    origin_ref: dossiers/gitkraken-kepler/README.md#L104
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -198298,7 +198918,7 @@ items:
     title: No local blind oracle
     summary: Verification depends on agent self-checks rather than isolated holdout tests.
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L100
+    origin_ref: dossiers/gitkraken-kepler/README.md#L105
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -198318,7 +198938,7 @@ items:
     title: Copying plaintext .env files or certificates into every agent worktree.
     summary: Copying plaintext .env files or certificates into every agent worktree.
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L119
+    origin_ref: dossiers/gitkraken-kepler/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/collab.md
     status: approved
@@ -198338,7 +198958,7 @@ items:
     title: Mandatory vendor account login for local multi-agent orchestration.
     summary: Mandatory vendor account login for local multi-agent orchestration.
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L120
+    origin_ref: dossiers/gitkraken-kepler/README.md#L182
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/kernel.md
     status: approved
@@ -198358,7 +198978,7 @@ items:
     title: Closed-source preview lacking verifiable sandbox isolation or blind oracles.
     summary: Closed-source preview lacking verifiable sandbox isolation or blind oracles.
     origin: dossier
-    origin_ref: dossiers/gitkraken-kepler/README.md#L121
+    origin_ref: dossiers/gitkraken-kepler/README.md#L183
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200738,7 +201358,7 @@ items:
     title: GitHub-centric topology
     summary: Multi-forge support and pure-local VCS portability stay secondary to GitHub PR APIs.
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L104
+    origin_ref: dossiers/graphite/README.md#L109
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -200758,7 +201378,7 @@ items:
     title: Seat-based pricing model
     summary: Per-developer monthly fees scale cost across teams for basic stack workflows that local VCS primitives handle directly.
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L105
+    origin_ref: dossiers/graphite/README.md#L110
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -200778,7 +201398,7 @@ items:
     title: Late verification loop
     summary: Post-push PR review occurs after branch submission rather than binding attestations directly to local worktree edits.
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L106
+    origin_ref: dossiers/graphite/README.md#L111
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -200798,7 +201418,7 @@ items:
     title: No unified ADE kernel
     summary: "Graphite does not ship an editor, sandboxed agent runtime, Task DAG IR, or blind holdout verifier."
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L107
+    origin_ref: dossiers/graphite/README.md#L112
     sharbh_owner: srx-vcs
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -200818,7 +201438,7 @@ items:
     title: "Never ship a closed-source CLI or account gate for core stacking, restacking, or merge ..."
     summary: "Never ship a closed-source CLI or account gate for core stacking, restacking, or merge queues; Sharbh core stays pure Rust under MIT."
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L126
+    origin_ref: dossiers/graphite/README.md#L188
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -200838,7 +201458,7 @@ items:
     title: "Never lock stack topology, review queues, or workflow history to a competing IDE vendor..."
     summary: "Never lock stack topology, review queues, or workflow history to a competing IDE vendor or single Git forge."
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L127
+    origin_ref: dossiers/graphite/README.md#L189
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -200858,7 +201478,7 @@ items:
     title: Never require cloud webhooks for local pre-push stack verification.
     summary: Never require cloud webhooks for local pre-push stack verification.
     origin: dossier
-    origin_ref: dossiers/graphite/README.md#L128
+    origin_ref: dossiers/graphite/README.md#L190
     sharbh_owner: srx-vcs
     sharbh_spec: specs/collab.md
     status: approved
@@ -221138,7 +221758,7 @@ items:
     title: TUI-bound layout
     summary: "Cannot render GPU-accelerated Task DAG graphs, live DOM visual previews, or rich voice/collab canvases natively."
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L103
+    origin_ref: dossiers/neovim-ai/README.md#L108
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -221158,7 +221778,7 @@ items:
     title: No persistent daemon
     summary: Closing the Neovim process interrupts active agent loops and loses live PTY handover.
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L104
+    origin_ref: dossiers/neovim-ai/README.md#L109
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/pty.md
     status: approved
@@ -221178,7 +221798,7 @@ items:
     title: No verification or merge-queue kernel
     summary: "Lacks VerificationEnvelope holdouts, ChangeId provenance, and sequential Refinery integration."
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L105
+    origin_ref: dossiers/neovim-ai/README.md#L110
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -221198,7 +221818,7 @@ items:
     title: "Never push OS sandboxing, permissions, or plugin dependency wrangling onto end-user Lua..."
     summary: "Never push OS sandboxing, permissions, or plugin dependency wrangling onto end-user Lua configs."
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L125
+    origin_ref: dossiers/neovim-ai/README.md#L187
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -221218,7 +221838,7 @@ items:
     title: Never auto-trust repository markdown instruction files without provenance rank checks.
     summary: Never auto-trust repository markdown instruction files without provenance rank checks.
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L126
+    origin_ref: dossiers/neovim-ai/README.md#L188
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -221238,7 +221858,7 @@ items:
     title: "Never run concurrent AI edits directly in the user's primary dirty working tree by defa..."
     summary: "Never run concurrent AI edits directly in the user's primary dirty working tree by default."
     origin: dossier
-    origin_ref: dossiers/neovim-ai/README.md#L127
+    origin_ref: dossiers/neovim-ai/README.md#L189
     sharbh_owner: srx-sandbox
     sharbh_spec: specs/surfaces.md
     status: approved
@@ -255658,7 +256278,7 @@ items:
     title: Strict React/Next.js bias
     summary: "Optimized for TypeScript web prototypes rather than Rust, Go, C++, mobile native, or embedded repositories."
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L103
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L108
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255678,7 +256298,7 @@ items:
     title: Closed SaaS and WebContainer lock-in
     summary: StackBlitz commercial terms restrict self-hosted competing WebContainer backends; Vercel and Lovable tie deployments to hosted clouds.
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L104
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L109
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255698,7 +256318,7 @@ items:
     title: No local daemon or database toolchain
     summary: "Browser WASM sandboxes cannot run native PostgreSQL, Docker, or platform compilers offline."
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L105
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L110
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255718,7 +256338,7 @@ items:
     title: "Unverified \"vibe-coded\" output"
     summary: "Generates runnable demos without srx-oracle blind holdouts, Cedar authorization checks, or rustsec/osv-scanner gates."
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L106
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L111
     sharbh_owner: srx-oracle
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255738,7 +256358,7 @@ items:
     title: "Never lock visual editing, previewing, or deployment to proprietary SaaS clouds or non-..."
     summary: "Never lock visual editing, previewing, or deployment to proprietary SaaS clouds or non-commercial WebContainer clauses."
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L126
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L188
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255758,7 +256378,7 @@ items:
     title: Never ship unverified generated schemas with open RLS defaults or leaked client-side se...
     summary: Never ship unverified generated schemas with open RLS defaults or leaked client-side secrets.
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L127
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L189
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved
@@ -255778,7 +256398,7 @@ items:
     title: Never assume every software repository targets React/Next.js only.
     summary: Never assume every software repository targets React/Next.js only.
     origin: dossier
-    origin_ref: dossiers/v0-bolt-lovable/README.md#L128
+    origin_ref: dossiers/v0-bolt-lovable/README.md#L190
     sharbh_owner: srx-editor
     sharbh_spec: specs/sandbox.md
     status: approved

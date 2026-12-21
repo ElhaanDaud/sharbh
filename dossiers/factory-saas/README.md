@@ -40,6 +40,11 @@
 * **Cross-surface continuity:** Shares one mission model across terminal CLI, desktop app, cloud portal, and CI webhooks.
 * **Ticket-to-PR automation:** Reads issue context from Jira/Linear, executes code edits inside remote Droid Computers, runs tests, and opens reviewable pull requests.
 * **Commercial managed compute:** Bundles token/usage tiers, persistent remote sandboxes, and enterprise RBAC/audit portals inside SaaS subscriptions.
+* **Domain rebrand and launch:** Migrated from `factory.ai` to `factory.com` alongside the `Droid 1.0` harness launch.
+* **Managed `Droid Computers`:** Runs persistent remote cloud VMs on `Plus+` tiers so refactoring continues when laptops sleep.
+* **Multi-surface CLI and apps:** Ships `droid` CLI, streaming `TUI`, `macOS`/`Windows` desktop apps, `TypeScript` SDK, and web portal.
+* **Webhook intake triggers:** Connects `Slack`, `Jira`, `Linear`, and `GitHub` webhooks directly into autonomous PR workflows.
+* **Open local-first alternative:** Sharbh replaces closed mission IR and paid VMs with `srx-kernel` Task DAG IR, `srx-cluster`, and `srx-oracle` (`MIT`).
 
 ```mermaid
 flowchart LR
@@ -102,6 +107,63 @@ flowchart LR
 * **Closed cloud runtime:** Unsuitable for `Airgap-Local` or strict sovereignty deployments requiring zero vendor control plane.
 * **No local-first Resource Lease Broker:** Offloads concurrency to paid cloud VMs instead of arbitrating local CPU/RAM/VRAM first.
 * **Opaque verification pipeline:** Lacks open, cryptographically chained `ChangeId` attestations and independent blind holdouts.
+
+---
+
+## SWOT Analysis
+
+| Dimension | Grounded Assessment |
+| :--- | :--- |
+| **Strengths** | Cross-surface `Droid 1.0` harness (CLI, TUI, macOS/Windows, web, CI), ticket-to-PR webhooks (`Jira`, `Linear`, `Slack`, `GitHub`), and persistent `Droid Computers` VMs (`Plus+`). |
+| **Weaknesses** | Closed proprietary SaaS runtime, remote custody of private repos and CI tokens, recurring seat tiers (`$20`–`$200`/mo baseline), and opaque mission DAG IR. |
+| **Opportunities** | Deliver open local-first `srx-kernel` Task DAG IR, zero-custody OS-keyring secrets, `srx-oracle` blind holdouts, and optional `srx-cluster` burst (`kagent`, `Argo`, `Tekton`, `E2B`) under `MIT`. |
+| **Threats** | High seat costs compound atop model inference fees; cloud-only orchestration blocks `Airgap-Local` sovereignty teams and raises migration lock-in. |
+
+---
+
+## Competitive Positioning and TCO
+
+| Option | License / Cost | Primary Fit | Operational Trade-off |
+| :--- | :--- | :--- | :--- |
+| **`Factory SaaS` (`Droid 1.0`)** | Proprietary (`Pro $20`, `Plus $100`, `Max $200`/mo baseline; Teams/Enterprise custom) | Managed ticket-to-PR cloud portal and persistent `Droid Computers`. | Vendor repo/secret custody and recurring SaaS margin. |
+| **`Sharbh srx-kernel`** | `MIT` (`$0` core software) | Local-first `Task DAG IR`, `Local-Full` offline worktrees, and optional `srx-cluster` burst. | Self-managed cluster option when exceeding local hardware. |
+| **Open CI / Runner Stacks** | Permissive OSS (`$0` software) | Self-hosted workflow execution (`Argo`, `Tekton`, `SSH`). | Lack unified ADE editing, Refinery, and blind holdouts. |
+
+* **Pricing and benchmark TCO:** Subscription tiers (`$20`–`$200`/mo baseline) sit atop underlying LLM token spend; exact live credit tables, SWE-bench pass rates, and `Droid Computer` cold-start timings remain `Undisclosed`.
+
+---
+
+## Jobs-to-be-Done, Personas, and Switching Costs
+
+* **Engineering Manager / Team Persona:** Triggers async backlog-to-PR missions directly from `Jira`, `Linear`, `Slack`, and `GitHub` webhooks.
+* **Cloud-First Developer:** Offloads long-horizon refactors to persistent `Droid Computers` while tracking progress across desktop, CLI, and web.
+* **Sovereignty / Airgap Operator:** Moves off closed SaaS seat lock-in to local-first `MIT` `srx-kernel` + self-hosted `srx-cluster` with OS-keyring secret custody.
+* **Switching costs:** Low for Git PR outputs and webhook events; high when migrating closed `Droid 1.0` mission state, enterprise RBAC, and `Droid Computer` snapshots.
+
+---
+
+## STRIDE Threat Model
+
+| Threat | Mechanism in `Factory SaaS` | Sharbh Mitigation |
+| :--- | :--- | :--- |
+| **Spoofing** | Forged `Slack`/`Jira`/`Linear`/`GitHub` webhook triggers unauthorized PR missions. | Verify signed webhook payloads before enqueuing `srx-flow` DAG triggers. |
+| **Tampering** | Unauditable remote harness mutates code without cryptographically chained proofs. | Attach open `ChangeId` attestations and `srx-oracle` holdouts to every slice. |
+| **Repudiation** | Closed mission IR prevents offline replay or independent diff inspection. | Persist deterministic, auditable `srx-kernel` Task DAG IR locally. |
+| **Information Disclosure** | Private repos and CI tokens reside on vendor-managed `Droid Computers`. | Keep repos local-first and seal credentials inside the OS keyring. |
+| **Denial of Service** | Vendor SaaS outage or credit exhaustion halts automated missions. | Run `Local-Full` offline worktrees with no mandatory vendor control plane. |
+| **Elevation of Privilege** | Over-scoped CI tokens inside persistent cloud VMs widen compromise impact. | Use least-privilege `srx-sandbox` isolation and host-side egress proxies. |
+
+---
+
+## Failure-Mode and Effects Analysis (FMEA)
+
+| Failure Mode | Severity | Likelihood | Detection | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Vendor lock-in on closed mission IR** | High | High | Migration audit block | Author automation in open `srx-kernel` Task DAG IR. |
+| **Secret leak from vendor-hosted `Droid Computer`** | High | Low | Credential / audit review | Keep secrets sealed in local OS keyring and host proxies. |
+| **Recurring `$100`–`$200`/mo seat sprawl** | Medium | High | FinOps spend report | Use local-first `MIT` scheduling with optional `srx-cluster` burst. |
+| **Cloud outage pauses backlog automation** | Medium | Low | Webhook retry failure | Maintain `Local-Full` offline execution capability. |
+| **Unverified PR lands without blind holdout** | High | Medium | Post-merge CI regression | Gate every slice through Refinery and `srx-oracle`. |
 
 ---
 
