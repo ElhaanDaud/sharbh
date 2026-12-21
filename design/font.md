@@ -118,7 +118,8 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt `, `fpgm`, `prep`)
 
 ## 5.1 Desktop Sidecar Loading and Packaging (`VER-SURF-64`)
 
-* **`srx-ui` runtime audit (`crates/srx-ui/src/fonts.rs`):** Loads `sharbh-nf`, `sharbh-nf-mono`, and `sharbh-go` sidecars on demand, checks `SFNT` checksums and `name` IDs (`0`, `8`, `10`, `13`, `14`), verifies optional `MANIFEST.toml` SHA-256 digests, and falls back to `system-native` on failure.
+* **`srx-ui` runtime audit (`crates/srx-kit/src/fonts.rs`, re-exported in `crates/srx-ui/src/fonts.rs`):** Loads `sharbh-nf`, `sharbh-nf-mono`, and `sharbh-go` sidecars on demand (honoring `SRX_FONT_DIR` first), checks `SFNT` checksums and `name` IDs (`0`, `8`, `10`, `13`, `14`), verifies optional `MANIFEST.toml` SHA-256 digests, and falls back to `system-native` on failure.
+* **`srx` CLI and `srx-tui` integration:** `srx doctor` reports `font_profile`, `effective_font_profile`, `verified_sidecar_count`, `font_fallback_reason`, and `icon_mode` without logging raw OS font names. `srx font {status,check,preview,install,specimen}` audits, previews, and installs verified `MIT` sidecars. `srx-tui::verify_nerd_font_glyph_palette` checks all `55` unique `U+E900..=U+E936` PUA specs while `--ascii-icons`, `NO_COLOR`, and `TERM=dumb` force `IconMode::AsciiOnly`.
 * **Cross-OS desktop packagers:** `crates/srx-xtask/src/package/` stages all 14 `MIT` `.ttf` files plus `MANIFEST.toml` into macOS `Contents/Resources/Fonts/` (`ATSApplicationFontsPath`), Linux `usr/share/fonts/sharbh/`, and Windows `fonts\` (`scripts/sharbh.wxs` `SharbhFontFiles`). `srx-web`, `srx-cli`, `srx-mobile`, and `srx-relay` stay at `0 B`.
 
 ---

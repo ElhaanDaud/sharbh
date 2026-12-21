@@ -1610,3 +1610,206 @@ fn research_and_scout_front_doors_expose_help_and_require_repo_root()
     let _ = std::fs::remove_dir_all(&tmp);
     Ok(())
 }
+
+fn make_synthetic_cleanroom_ttf(license: &str) -> Vec<u8> {
+    let checksum = |data: &[u8]| -> u32 {
+        let mut sum = 0u32;
+        let mut i = 0usize;
+        while i < data.len() {
+            let b0 = data.get(i).copied().unwrap_or(0);
+            let b1 = data.get(i + 1).copied().unwrap_or(0);
+            let b2 = data.get(i + 2).copied().unwrap_or(0);
+            let b3 = data.get(i + 3).copied().unwrap_or(0);
+            sum = sum.wrapping_add(u32::from_be_bytes([b0, b1, b2, b3]));
+            i += 4;
+        }
+        sum
+    };
+    let mut name = Vec::new();
+    let lic_bytes: Vec<u8> = license.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    name.extend_from_slice(&0u16.to_be_bytes());
+    name.extend_from_slice(&1u16.to_be_bytes());
+    name.extend_from_slice(&18u16.to_be_bytes());
+    name.extend_from_slice(&3u16.to_be_bytes());
+    name.extend_from_slice(&1u16.to_be_bytes());
+    name.extend_from_slice(&0x0409u16.to_be_bytes());
+    name.extend_from_slice(&13u16.to_be_bytes());
+    name.extend_from_slice(&(lic_bytes.len() as u16).to_be_bytes());
+    name.extend_from_slice(&0u16.to_be_bytes());
+    name.extend_from_slice(&lic_bytes);
+    while name.len() % 4 != 0 {
+        name.push(0);
+    }
+    let mut head = vec![0u8; 54];
+    head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+    let head_off = 44usize;
+    let name_off = head_off + 56;
+    let mut out = vec![0u8; name_off + name.len()];
+    out[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    out[4..6].copy_from_slice(&2u16.to_be_bytes());
+    out[12..16].copy_from_slice(b"head");
+    out[16..20].copy_from_slice(&checksum(&head).to_be_bytes());
+    out[20..24].copy_from_slice(&(head_off as u32).to_be_bytes());
+    out[24..28].copy_from_slice(&54u32.to_be_bytes());
+    out[28..32].copy_from_slice(b"name");
+    out[32..36].copy_from_slice(&checksum(&name).to_be_bytes());
+    out[36..40].copy_from_slice(&(name_off as u32).to_be_bytes());
+    out[40..44].copy_from_slice(&(name.len() as u32).to_be_bytes());
+    out[head_off..head_off + 54].copy_from_slice(&head);
+    out[name_off..name_off + name.len()].copy_from_slice(&name);
+    let adj = 0xB1B0_AFBAu32.wrapping_sub(checksum(&out));
+    out[head_off + 8..head_off + 12].copy_from_slice(&adj.to_be_bytes());
+    out
+}
+
+#[test]
+fn doctor_and_font_subcommands_verify_cleanroom_mit_and_fail_closed()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_kit::SHARBH_NF_EXPECTED_FILES;
+
+    let base = std::env::temp_dir().join(format!("srx-cli-font-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let src_ok = base.join("ok");
+    let src_bad = base.join("bad");
+    let dst_ok = base.join("dst-ok");
+    let dst_bad = base.join("dst-bad");
+    let empty_dir = base.join("empty");
+    std::fs::create_dir_all(&src_ok)?;
+    std::fs::create_dir_all(&src_bad)?;
+    std::fs::create_dir_all(&empty_dir)?;
+
+    let mit = make_synthetic_cleanroom_ttf("MIT License");
+    let ofl = make_synthetic_cleanroom_ttf("SIL Open Font License 1.1 (OFL-1.1)");
+    for f in SHARBH_NF_EXPECTED_FILES {
+        std::fs::write(src_ok.join(f), &mit)?;
+        std::fs::write(src_bad.join(f), &mit)?;
+    }
+    std::fs::write(src_bad.join("SharbhNerdFont-Regular.ttf"), &ofl)?;
+
+    // Doctor reports verified 14 sidecars when SRX_FONT_DIR points to clean-room MIT suite.
+    let doc_ok = srx_cmd()
+        .env("SRX_FONT_DIR", &src_ok)
+        .args(["--font-profile", "sharbh-nf", "doctor", "--json"])
+        .output()?;
+    assert!(doc_ok.status.success());
+    let doc_json: serde_json::Value = serde_json::from_slice(&doc_ok.stdout)?;
+    assert_eq!(doc_json["theme"]["font_profile"], "sharbh-nf");
+    assert_eq!(doc_json["theme"]["effective_font_profile"], "sharbh-nf");
+    assert_eq!(doc_json["theme"]["verified_sidecar_count"], 14);
+    assert!(doc_json["theme"]["font_fallback_reason"].is_null());
+
+    // Unknown raw font name is redacted to "custom" (non-PII).
+    let doc_custom = srx_cmd()
+        .args(["--font-profile", "SecretUserFont", "doctor", "--json"])
+        .output()?;
+    assert!(doc_custom.status.success());
+    let custom_json: serde_json::Value = serde_json::from_slice(&doc_custom.stdout)?;
+    assert_eq!(custom_json["theme"]["font_profile"], "custom");
+    assert_eq!(
+        custom_json["theme"]["effective_font_profile"],
+        "system-native"
+    );
+    assert_eq!(
+        custom_json["theme"]["font_fallback_reason"],
+        "custom_host_only"
+    );
+
+    // srx font status --json reports 55/55 PUA specs and 14 verified sidecars.
+    let st = srx_cmd()
+        .args([
+            "font",
+            "status",
+            "--json",
+            "--profile",
+            "sharbh-nf",
+            "--dir",
+            &src_ok.to_string_lossy(),
+        ])
+        .output()?;
+    assert!(st.status.success());
+    let st_json: serde_json::Value = serde_json::from_slice(&st.stdout)?;
+    assert_eq!(st_json["verified_sidecar_count"], 14);
+    assert_eq!(st_json["glyph_audit"]["ok"], true);
+    assert_eq!(st_json["glyph_audit"]["unique_pua_count"], 55);
+
+    // srx font check succeeds on valid MIT dir and fails on OFL or incomplete dir.
+    assert!(
+        srx_cmd()
+            .args(["font", "check", "--dir", &src_ok.to_string_lossy()])
+            .status()?
+            .success()
+    );
+    assert!(
+        !srx_cmd()
+            .args(["font", "check", "--dir", &src_bad.to_string_lossy()])
+            .status()?
+            .success()
+    );
+    assert!(
+        !srx_cmd()
+            .args(["font", "check", "--dir", &empty_dir.to_string_lossy()])
+            .status()?
+            .success()
+    );
+
+    // srx font check fails on MANIFEST.toml SHA-256 mismatch.
+    std::fs::write(
+        src_ok.join("MANIFEST.toml"),
+        "[[fonts]]\nfile = \"SharbhNerdFont-Regular.ttf\"\nsha256 = \"deadbeef\"\n",
+    )?;
+    assert!(
+        !srx_cmd()
+            .args(["font", "check", "--dir", &src_ok.to_string_lossy()])
+            .status()?
+            .success()
+    );
+    std::fs::remove_file(src_ok.join("MANIFEST.toml"))?;
+
+    // srx font install copies 14 verified TTFs and refuses OFL source without creating dst_bad.
+    let inst_ok = srx_cmd()
+        .args([
+            "font",
+            "install",
+            "--from",
+            &src_ok.to_string_lossy(),
+            "--to",
+            &dst_ok.to_string_lossy(),
+        ])
+        .output()?;
+    assert!(
+        inst_ok.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&inst_ok.stderr)
+    );
+    for f in SHARBH_NF_EXPECTED_FILES {
+        assert!(dst_ok.join(f).is_file(), "missing installed {f}");
+    }
+    let inst_bad = srx_cmd()
+        .args([
+            "font",
+            "install",
+            "--from",
+            &src_bad.to_string_lossy(),
+            "--to",
+            &dst_bad.to_string_lossy(),
+        ])
+        .output()?;
+    assert!(!inst_bad.status.success());
+    assert!(!dst_bad.exists());
+
+    // srx font preview --all-modes shows ASCII, BMP, NerdFont, Greek, and Devanagari.
+    let prev = srx_cmd()
+        .env("NO_COLOR", "1")
+        .args(["--nerd-font", "font", "preview", "--all-modes"])
+        .output()?;
+    assert!(prev.status.success());
+    let prev_txt = String::from_utf8_lossy(&prev.stdout);
+    assert!(prev_txt.contains("icon_mode=ascii"), "{prev_txt}");
+    assert!(prev_txt.contains("ASCII"), "{prev_txt}");
+    assert!(prev_txt.contains("BMP"), "{prev_txt}");
+    assert!(prev_txt.contains("NerdFont"), "{prev_txt}");
+    assert!(prev_txt.contains("शरभ"), "{prev_txt}");
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

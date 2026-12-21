@@ -45,6 +45,12 @@ cargo xtask font patch --input /path/to/Go-Mono.ttf --out-dir dist/fonts/patched
 
 # Inspect any TTF binary and print its SFNT audit report
 cargo xtask font inspect dist/fonts/SharbhMonoNerdFontMono-Regular.ttf
+
+# Check active font profile, sidecar verification, and TUI PUA glyphs via srx CLI
+srx font status
+srx font check
+srx font preview --all-modes
+srx --font-profile sharbh-nf --nerd-font doctor
 ```
 
 ## 3. User Configuration (`~/.config/srx/config.toml`)

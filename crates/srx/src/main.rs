@@ -23,6 +23,11 @@ use srx_kernel::{
     ConfigResolver, DefaultConfigResolver, DefaultPlanEngine, KernelError, MAX_PLAN_DOC_BYTES,
     PlanEngine, build_plan_edges, parse_style_config_layers, sync_readme_guarded_blocks,
 };
+use srx_kit::fonts::{
+    FontFallbackReason, ResolvedFontProfile, SHARBH_NF_EXPECTED_FILES, audit_ttf_cleanroom,
+    default_sidecar_font_dirs, parse_manifest_hashes, resolve_desktop_font_profile,
+    sha256_hex as kit_sha256_hex, user_font_install_dir,
+};
 use srx_policy::{CedarPolicyEngine, PolicyContext, PolicyEngine, PolicyRequest};
 use srx_proto::{
     ActionRisk, AgentMode, AutonomyMode, EgressTier, PlanDiagnostic, PlanItemSummary, PlanKind,
@@ -51,6 +56,12 @@ struct Cli {
     /// Force ASCII-only status icons.
     #[arg(long, global = true)]
     ascii_icons: bool,
+    /// Opt into Sharbh Nerd Font PUA status glyphs.
+    #[arg(long, global = true)]
+    nerd_font: bool,
+    /// Override active font profile (system-native, sharbh-nf, sharbh-nf-mono, sharbh-go).
+    #[arg(long, global = true)]
+    font_profile: Option<String>,
     /// Start interactive TUI in compact single-pane mode for 80x24 SSH sessions.
     #[arg(long)]
     mini: bool,
@@ -174,6 +185,11 @@ enum Commands {
     Theme {
         #[command(subcommand)]
         action: ThemeAction,
+    },
+    /// Inspect, verify, preview, or install Sharbh MIT Nerd Fonts.
+    Font {
+        #[command(subcommand)]
+        action: FontAction,
     },
     /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
     Hyperplan {
@@ -485,6 +501,45 @@ enum ThemeAction {
 }
 
 #[derive(Debug, Subcommand)]
+enum FontAction {
+    /// Show resolved font profile, sidecar status, and PUA glyph audit.
+    Status {
+        #[arg(long)]
+        json: bool,
+        #[arg(long)]
+        profile: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Verify clean-room MIT license, checksums, and SHA-256 parity.
+    Check {
+        #[arg(long)]
+        profile: Option<String>,
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Render a terminal specimen with icons, ligatures, and scripts.
+    Preview {
+        #[arg(long)]
+        all_modes: bool,
+    },
+    /// Verify and install all 14 Sharbh MIT Nerd Fonts locally.
+    Install {
+        #[arg(long)]
+        from: Option<PathBuf>,
+        #[arg(long)]
+        to: Option<PathBuf>,
+    },
+    /// Locate or generate the offline HTML font specimen page.
+    Specimen {
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum DaemonAction {
     /// Start the local resident srxd daemon.
     Start {
@@ -711,7 +766,7 @@ struct CliThemeContext {
     resolved: ResolvedTheme,
     output_cap: OutputCapability,
     icon_mode: IconMode,
-    font_profile: String,
+    font_resolution: ResolvedFontProfile,
     legacy_icons_theme_warning: bool,
     rejected_repo_style_keys: Vec<String>,
 }
@@ -747,10 +802,20 @@ fn user_config_path() -> Option<PathBuf> {
     None
 }
 
+fn icon_mode_slug(mode: IconMode) -> &'static str {
+    match mode {
+        IconMode::AsciiOnly => "ascii",
+        IconMode::BmpUnicode => "bmp",
+        IconMode::NerdFontOptIn => "nerd-font",
+    }
+}
+
 fn resolve_cli_theme(
     cli_theme: Option<&str>,
     cli_cvd_safe: Option<bool>,
     ascii_icons: bool,
+    cli_nerd_font: bool,
+    cli_font_profile: Option<&str>,
     repo_dir: Option<&Path>,
 ) -> CliThemeContext {
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
@@ -786,14 +851,18 @@ fn resolve_cli_theme(
         ascii_icons,
         term.as_deref(),
         no_color,
-        style_cfg.nerd_font_opt_in,
+        cli_nerd_font || style_cfg.nerd_font_opt_in,
     );
+    let requested_font = cli_font_profile.unwrap_or(style_cfg.font_profile.as_str());
+    let exe_path = std::env::current_exe().ok();
+    let search_dirs = default_sidecar_font_dirs(exe_path.as_deref());
+    let font_resolution = resolve_desktop_font_profile(requested_font, &search_dirs);
 
     CliThemeContext {
         resolved,
         output_cap,
         icon_mode,
-        font_profile: style_cfg.font_profile,
+        font_resolution,
         legacy_icons_theme_warning: style_cfg.legacy_icons_theme_warning,
         rejected_repo_style_keys: style_cfg.rejected_repo_style_keys,
     }
@@ -811,7 +880,11 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
         "cvd_safe": ctx.resolved.selection.cvd_safe,
         "output_capability": format!("{:?}", ctx.output_cap),
         "tokens_schema_sha256": TOKENS_SCHEMA_SHA256,
-        "font_profile": ctx.font_profile,
+        "font_profile": ctx.font_resolution.requested.as_str(),
+        "effective_font_profile": ctx.font_resolution.effective.as_str(),
+        "font_fallback_reason": ctx.font_resolution.fallback_reason.map(FontFallbackReason::as_str),
+        "verified_sidecar_count": ctx.font_resolution.sidecar_fonts.len(),
+        "icon_mode": icon_mode_slug(ctx.icon_mode),
         "deprecated_alias": ctx.resolved.deprecated_alias,
         "legacy_icons_theme_warning": ctx.legacy_icons_theme_warning,
         "fallback_reason": ctx.resolved.fallback_reason,
@@ -838,6 +911,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 theme: cli.theme,
                 cvd_safe: cli.cvd_safe,
                 ascii_icons: cli.ascii_icons,
+                nerd_font: cli.nerd_font,
+                font_profile: cli.font_profile,
                 state_dir: cli.state_dir,
             })
             .map_err(|e| e.to_string())?;
@@ -858,6 +933,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         cli.theme.as_deref(),
         cli.cvd_safe,
         cli.ascii_icons,
+        cli.nerd_font,
+        cli.font_profile.as_deref(),
         repo_hint,
     );
     match command {
@@ -951,6 +1028,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::Theme { action } => cmd_theme(action, &theme_ctx),
+        Commands::Font { action } => cmd_font(action, &theme_ctx),
         Commands::Hyperplan {
             state_dir,
             apply,
@@ -1653,6 +1731,290 @@ fn cmd_theme(action: ThemeAction, ctx: &CliThemeContext) -> Result<ExitCode, Str
     }
 }
 
+fn cmd_font(action: FontAction, theme_ctx: &CliThemeContext) -> Result<ExitCode, String> {
+    let exe_path = std::env::current_exe().ok();
+    let default_dirs = default_sidecar_font_dirs(exe_path.as_deref());
+    let install_dir = user_font_install_dir();
+
+    match action {
+        FontAction::Status { json, profile, dir } => {
+            let requested = profile
+                .as_deref()
+                .unwrap_or(theme_ctx.font_resolution.requested.as_str());
+            let effective_slug =
+                if profile.is_none() && dir.is_none() && requested == "system-native" {
+                    "sharbh-nf"
+                } else {
+                    requested
+                };
+            let dirs = dir.map_or(default_dirs, |d| vec![d]);
+            let resolved = resolve_desktop_font_profile(effective_slug, &dirs);
+            let glyph_audit = srx_tui::verify_nerd_font_glyph_palette();
+
+            if json {
+                let doc = serde_json::json!({
+                    "requested_profile": resolved.requested.as_str(),
+                    "effective_profile": resolved.effective.as_str(),
+                    "ui_family": resolved.ui_family,
+                    "mono_family": resolved.mono_family,
+                    "verified_sidecar_count": resolved.sidecar_fonts.len(),
+                    "fallback_reason": resolved.fallback_reason.map(FontFallbackReason::as_str),
+                    "icon_mode": icon_mode_slug(theme_ctx.icon_mode),
+                    "install_dir": install_dir.as_ref().map(|p| p.display().to_string()),
+                    "glyph_audit": {
+                        "ok": glyph_audit.is_ok(),
+                        "total_specs": glyph_audit.total_specs,
+                        "unique_pua_count": glyph_audit.unique_pua_count,
+                        "pua_range": format!("U+{:04X}..=U+{:04X}", glyph_audit.pua_start, glyph_audit.pua_end),
+                        "issues": glyph_audit.issues,
+                    },
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else {
+                println!("Sharbh Font Status (VER-SURF-64, 0 B embedded):");
+                println!("  requested_profile:  {}", resolved.requested.as_str());
+                println!("  effective_profile:  {}", resolved.effective.as_str());
+                println!("  ui_family:          {}", resolved.ui_family);
+                println!("  mono_family:        {}", resolved.mono_family);
+                println!("  verified_sidecars:  {}", resolved.sidecar_fonts.len());
+                if let Some(reason) = resolved.fallback_reason {
+                    println!("  fallback_reason:    {}", reason.as_str());
+                }
+                println!(
+                    "  icon_mode:          {}",
+                    icon_mode_slug(theme_ctx.icon_mode)
+                );
+                println!(
+                    "  tui_pua_palette:    {}/{} unique (U+{:04X}..=U+{:04X})",
+                    glyph_audit.unique_pua_count,
+                    glyph_audit.total_specs,
+                    glyph_audit.pua_start,
+                    glyph_audit.pua_end
+                );
+                if let Some(p) = &install_dir {
+                    println!("  install_dir:        {}", p.display());
+                }
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        FontAction::Check { profile, dir, json } => {
+            let slug = profile.as_deref().unwrap_or("sharbh-nf");
+            let dirs = dir.map_or(default_dirs, |d| vec![d]);
+            let resolved = resolve_desktop_font_profile(slug, &dirs);
+            let ok = resolved.fallback_reason.is_none()
+                && (resolved.effective == srx_kit::DesktopFontProfile::SystemNative
+                    || !resolved.sidecar_fonts.is_empty());
+
+            if json {
+                let doc = serde_json::json!({
+                    "ok": ok,
+                    "requested_profile": resolved.requested.as_str(),
+                    "effective_profile": resolved.effective.as_str(),
+                    "verified_sidecar_count": resolved.sidecar_fonts.len(),
+                    "fallback_reason": resolved.fallback_reason.map(FontFallbackReason::as_str),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+                );
+            } else if ok {
+                println!(
+                    "OK: profile={} verified={} sidecar font(s) (VER-SURF-64).",
+                    resolved.effective.as_str(),
+                    resolved.sidecar_fonts.len()
+                );
+            } else {
+                let reason = resolved
+                    .fallback_reason
+                    .map_or("unknown", FontFallbackReason::as_str);
+                eprintln!(
+                    "FAIL: profile={} verification failed (reason={reason}).",
+                    resolved.requested.as_str()
+                );
+            }
+            Ok(if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
+        FontAction::Preview { all_modes } => {
+            let reg = DefaultIconRegistry::new();
+            let sample_ids = [
+                "sharbh-mark",
+                "status-pass",
+                "status-warn",
+                "status-fail",
+                "git-branch",
+            ];
+            println!(
+                "Sharbh Font Specimen (profile={}, effective={}, icon_mode={}):",
+                theme_ctx.font_resolution.requested.as_str(),
+                theme_ctx.font_resolution.effective.as_str(),
+                icon_mode_slug(theme_ctx.icon_mode)
+            );
+            println!(
+                "  Normal UI Sans:  Sharbh Nerd Font (Regular / Bold / Italic / BoldItalic, 49 kern pairs)"
+            );
+            println!(
+                "  Mono Ligatures:  => -> <- <-> === != == <= >= :: |> <| && || ..= .. // /* */"
+            );
+            println!("  Greek & Math:    ΑΒΓΔΩ αβγδλψ · ∀∂∃∅∇∈∉∑∏√∞≈≠≡≤≥⊂⊆⊕⊢⊥⊨");
+            println!("  Devanagari:      शरभ · शूलिनी · प्रत्यङ्गिरा · ॐ · ०१२३४५६७८९ । ॥");
+            println!("  Sanskrit IAST:   Śarabheśvara · Śūlinī · Pratyaṅgirā · Ṛgveda");
+            if all_modes {
+                for (label, mode) in [
+                    ("ASCII", IconMode::AsciiOnly),
+                    ("BMP", IconMode::BmpUnicode),
+                    ("NerdFont", IconMode::NerdFontOptIn),
+                ] {
+                    let row: Vec<String> = sample_ids
+                        .iter()
+                        .map(|id| format!("{} {id}", reg.text_symbol(id, mode)))
+                        .collect();
+                    println!("  {label:<10} {}", row.join("  |  "));
+                }
+            } else {
+                let row: Vec<String> = sample_ids
+                    .iter()
+                    .map(|id| format!("{} {id}", reg.text_symbol(id, theme_ctx.icon_mode)))
+                    .collect();
+                println!("  Icons:           {}", row.join("  |  "));
+            }
+            Ok(ExitCode::SUCCESS)
+        }
+        FontAction::Install { from, to } => cmd_font_install(from, to),
+        FontAction::Specimen { out } => cmd_font_specimen(out),
+    }
+}
+
+fn verify_install_source_dir(src: &Path) -> Result<Vec<(String, PathBuf)>, String> {
+    if !src.is_dir() {
+        return Err(format!(
+            "Font source directory does not exist: {}",
+            src.display()
+        ));
+    }
+    let manifest_hashes = std::fs::read_to_string(src.join("MANIFEST.toml"))
+        .ok()
+        .map(|txt| parse_manifest_hashes(&txt));
+    let mut verified = Vec::with_capacity(SHARBH_NF_EXPECTED_FILES.len());
+    for &file in SHARBH_NF_EXPECTED_FILES {
+        let path = src.join(file);
+        if !path.is_file() {
+            return Err(format!("Missing required font file: {}", path.display()));
+        }
+        let bytes =
+            std::fs::read(&path).map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+        audit_ttf_cleanroom(&bytes)
+            .map_err(|e| format!("VER-SURF-64 audit failed for {file}: {e}"))?;
+        if let Some(ref hashes) = manifest_hashes
+            && let Some(expected_sha) = hashes.get(file)
+        {
+            let actual = kit_sha256_hex(&bytes);
+            if &actual != expected_sha {
+                return Err(format!(
+                    "SHA-256 digest mismatch for {file} (expected {expected_sha}, got {actual})"
+                ));
+            }
+        }
+        verified.push((file.to_owned(), path));
+    }
+    Ok(verified)
+}
+
+fn cmd_font_install(from: Option<PathBuf>, to: Option<PathBuf>) -> Result<ExitCode, String> {
+    let local_dist = PathBuf::from("dist/fonts");
+    let has_local_dist = SHARBH_NF_EXPECTED_FILES
+        .iter()
+        .all(|f| local_dist.join(f).is_file());
+
+    let src_opt = from.or_else(|| has_local_dist.then_some(local_dist));
+    if let Some(src) = src_opt {
+        let verified = verify_install_source_dir(&src)?;
+        let dst = to.or_else(user_font_install_dir).ok_or_else(|| {
+            "Could not determine user font install directory; pass --to <dir>.".to_owned()
+        })?;
+        std::fs::create_dir_all(&dst)
+            .map_err(|e| format!("Failed creating {}: {e}", dst.display()))?;
+        for (file, src_path) in &verified {
+            std::fs::copy(src_path, dst.join(file))
+                .map_err(|e| format!("Failed copying {file}: {e}"))?;
+        }
+        let manifest_src = src.join("MANIFEST.toml");
+        if manifest_src.is_file() {
+            let _ = std::fs::copy(&manifest_src, dst.join("MANIFEST.toml"));
+        }
+        println!(
+            "Installed {} verified MIT fonts to {}.",
+            verified.len(),
+            dst.display()
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
+
+    if Path::new("crates/srx-font/Cargo.toml").is_file() {
+        let mut cmd = std::process::Command::new("cargo");
+        cmd.env("SRX_NO_PREBUILT", "1").args(["xtask", "font"]);
+        if let Some(dst) = &to {
+            cmd.arg("build");
+            let status = cmd
+                .status()
+                .map_err(|e| format!("Failed invoking cargo xtask font build: {e}"))?;
+            if !status.success() {
+                return Ok(ExitCode::FAILURE);
+            }
+            return cmd_font_install(Some(PathBuf::from("dist/fonts")), Some(dst.clone()));
+        }
+        cmd.arg("install");
+        let status = cmd
+            .status()
+            .map_err(|e| format!("Failed invoking cargo xtask font install: {e}"))?;
+        return Ok(if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    Err(
+        "No verified Sharbh font directory found. Pass --from <dir> or run inside the Sharbh repo."
+            .to_owned(),
+    )
+}
+
+fn cmd_font_specimen(out: Option<PathBuf>) -> Result<ExitCode, String> {
+    if Path::new("crates/srx-font/Cargo.toml").is_file() {
+        let mut cmd = std::process::Command::new("cargo");
+        cmd.env("SRX_NO_PREBUILT", "1")
+            .args(["xtask", "font", "specimen"]);
+        if let Some(target) = &out {
+            cmd.arg("--out").arg(target);
+        }
+        let status = cmd
+            .status()
+            .map_err(|e| format!("Failed invoking cargo xtask font specimen: {e}"))?;
+        return Ok(if status.success() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        });
+    }
+
+    let local = PathBuf::from("dist/fonts/specimen.html");
+    if local.is_file() {
+        println!("{}", local.display());
+        return Ok(ExitCode::SUCCESS);
+    }
+    Err(
+        "No specimen.html found. Run inside the Sharbh repo to generate dist/fonts/specimen.html."
+            .to_owned(),
+    )
+}
+
 fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<(), String> {
     let report = run_doctor_probes();
     if sarif {
@@ -1717,7 +2079,29 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
     );
     println!("  output_capability:  {:?}", theme_ctx.output_cap);
     println!("  tokens_sha256:      {}", TOKENS_SCHEMA_SHA256);
-    println!("  font_profile:       {}", theme_ctx.font_profile);
+    println!(
+        "  font_profile:       {}",
+        theme_ctx.font_resolution.requested.as_str()
+    );
+    println!(
+        "  effective_font:     {}",
+        theme_ctx.font_resolution.effective.as_str()
+    );
+    match theme_ctx.font_resolution.fallback_reason {
+        None => println!(
+            "  font_sidecars:      {} verified",
+            theme_ctx.font_resolution.sidecar_fonts.len()
+        ),
+        Some(reason) => println!(
+            "  font_sidecars:      {} verified (fallback: {})",
+            theme_ctx.font_resolution.sidecar_fonts.len(),
+            reason.as_str()
+        ),
+    }
+    println!(
+        "  icon_mode:          {}",
+        icon_mode_slug(theme_ctx.icon_mode)
+    );
     println!("  safety_lock:        true");
     if theme_ctx.resolved.deprecated_alias {
         println!(
