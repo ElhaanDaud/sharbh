@@ -632,3 +632,48 @@ fn agent_doors_summary_syncs_and_catches_stale_block() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn principle_deferred_stale_catches_closed_and_missing_def_ids() {
+    let dir = temp_repo("principle-deferred-stale");
+    seed_minimal_repo(&dir);
+    let _ = fs::create_dir_all(dir.join("principles"));
+    fs::write(
+        dir.join("principles/README.md"),
+        "# Sharbh Core Principles\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n<!-- srx:sync:start:principles_index_summary -->\n<!-- srx:sync:end:principles_index_summary -->\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("DEFERRED.md"),
+        "# Deferred\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n\n| ID | Spec Ref | Enforced By | Rationale |\n| :--- | :--- | :--- | :--- |\n| `DEF-001` | `specs/proto.md` | `tests/ok.rs` | Closed. |\n| `DEF-002` | `specs/verify.md` | | Open. |\n",
+    )
+    .ok();
+    fs::write(
+        dir.join("principles/cleanroom.md"),
+        "# P-01: Clean Room\n\n* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Normative\n* **Standard:** ASD-STE100 Issue 9\n* **Precedence:** Rank 1 — Hard Boundary\n* **Scope:** Test.\n\n## 1. Normative Rule\n\nRule.\n\n## 2. Mechanism and Current Bindings\n\nMech.\n\n## 3. Enforcement Gates\n\n| Gate | Status | Owner / Check |\n| :--- | :--- | :--- |\n| Closed ref in live row | Live | `tests/ok.rs` (`DEF-001`) |\n| Open deferred row | Deferred (`DEF-002`) | `srx-verify` |\n| Stale deferred row | Deferred (`DEF-001`) | `srx-verify` |\n| Uncited deferred row | Deferred (pending) | `srx-verify` |\n\n## 4. Refused Anti-Patterns\n\n* None.\n\n## 5. Trade-Offs and Conflict Precedence\n\nNone.\n\n## 6. Evidence Base\n\n### 6.1 Supporting Literature\n\n| Paper | Note |\n| :--- | :--- |\n| [`a`](https://doi.org/10.1/a) | Ok. |\n\n### 6.2 Counter-Evidence and Limits\n\n| Paper | Note |\n| :--- | :--- |\n| [`b`](https://doi.org/10.1/b) | Ok. |\n\n## 7. Cross-References\n\nNone.\n",
+    )
+    .ok();
+
+    let (_facts, violations) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    let stale: Vec<_> = violations
+        .iter()
+        .filter(|v| v.code == "PRINCIPLE_DEFERRED_STALE" && v.file == "principles/cleanroom.md")
+        .collect();
+    assert_eq!(
+        stale.len(),
+        2,
+        "expected 2 stale deferred violations: {stale:?}"
+    );
+    assert!(stale.iter().any(|v| v.message.contains("DEF-001")));
+    assert!(
+        stale
+            .iter()
+            .any(|v| v.message.contains("must cite an open DEF-xxx"))
+    );
+    assert!(
+        !stale.iter().any(|v| v.message.contains("DEF-002")),
+        "open DEF-002 must not trigger PRINCIPLE_DEFERRED_STALE: {stale:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

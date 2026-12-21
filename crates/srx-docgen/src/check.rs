@@ -588,12 +588,16 @@ fn check_principles_structure(
     ];
 
     let deferred_path = root.join("DEFERRED.md");
-    let valid_defs: Option<HashSet<String>> = if deferred_path.is_file() {
-        let text = fs::read_to_string(&deferred_path)?;
-        Some(extract_deferred_table_ids(&text))
-    } else {
-        None
-    };
+    let (valid_defs, open_defs): (Option<HashSet<String>>, Option<HashSet<String>>) =
+        if deferred_path.is_file() {
+            let text = fs::read_to_string(&deferred_path)?;
+            let all = extract_deferred_table_ids(&text);
+            let (rep, _issues) = crate::deferred::parse_deferred_md(&text);
+            let open: HashSet<String> = rep.open_ids.into_iter().collect();
+            (Some(all), Some(open))
+        } else {
+            (None, None)
+        };
 
     for principle in &facts.principles {
         let rel = format!("principles/{}", principle.filename);
@@ -653,6 +657,32 @@ fn check_principles_structure(
                         || c1.starts_with("Planned (")
                     {
                         gate_valid_rows += 1;
+                        if c1.starts_with("Deferred (")
+                            && let (Some(all_ids), Some(open_ids)) = (&valid_defs, &open_defs)
+                        {
+                            let cited = extract_def_refs(c1);
+                            if cited.is_empty() {
+                                out.push(Violation::error(
+                                    rel.clone(),
+                                    line_no,
+                                    "PRINCIPLE_DEFERRED_STALE",
+                                    "Deferred gate status must cite an open DEF-xxx entry in DEFERRED.md.".to_owned(),
+                                ));
+                            } else {
+                                for (_, def_id) in cited {
+                                    if all_ids.contains(&def_id) && !open_ids.contains(&def_id) {
+                                        out.push(Violation::error(
+                                            rel.clone(),
+                                            line_no,
+                                            "PRINCIPLE_DEFERRED_STALE",
+                                            format!(
+                                                "Deferred entry `{def_id}` is already closed in `DEFERRED.md`; promote status to `Live`."
+                                            ),
+                                        ));
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         out.push(Violation::error(
                             rel.clone(),
