@@ -3,6 +3,7 @@
 
 //! Unified Sharbh terminal binary (`srx`): interactive TUI on a TTY, scriptable CLI otherwise.
 
+mod audit;
 mod client;
 mod orca_cli;
 mod report;
@@ -297,6 +298,11 @@ enum Commands {
     Relay {
         #[command(subcommand)]
         action: workers::RelayAction,
+    },
+    /// Verify and inspect the tamper-evident srx-audit.db ledger.
+    Audit {
+        #[command(subcommand)]
+        action: audit::AuditAction,
     },
     /// Run local 16 GiB inference verification benchmark inside the repository.
     Bench {
@@ -840,6 +846,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Index { action } => workers::cmd_index(action),
         Commands::Verify { action } => workers::cmd_verify(action),
         Commands::Relay { action } => workers::cmd_relay(action),
+        Commands::Audit { action } => {
+            audit::cmd_audit(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
         Commands::Report { action } => {
             report::cmd_report(action)?;
             Ok(ExitCode::SUCCESS)
