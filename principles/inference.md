@@ -27,7 +27,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 * **Owned crates (`>= 2`):** `srx-llm`, `srx-agent`, `srx-kernel`, `srx-index`, `srx-onnx`, plus planned `srx-voice` (`v0.4.0`).
 * **Milestone staging (non-normative, no 45th crate):**
   * `v0.1.0`: lean `< 25 MB` `srx-llm` transport (`HyperLocalClient` `hyper 1.x` over TCP/UDS per [ADR-0011](../adr/0011-inference.md)) plus loopback `Interop` probe (`llama-server`, `mlx-lm`, `Ollama`, `lm-studio`, `vllm` with operator-only `127.0.0.1` SSRF allowlist); `srx-onnx` INT8 embeddings (`0F`).
-  * `v0.2.0+`: optional in-process `mistral.rs` and `llguidance` behind `srx-llm --features local-infer` (excluding `onig`/`onig_sys`, `openssl-sys`, `native-tls`, and built-in tool loops).
+  * `v0.2.0+`: gated `srx-llm-local` (`srx-llm --features local-infer`, optional `local-infer-metal`) embeds pure-Rust `candle-core`, `candle-transformers`, `tokenizers` (`fancy-regex`), `llguidance`, and `MappedWeightFile` (excluding `mistralrs-core`, `hf-hub`, `reqwest`, `onig`/`onig_sys`, `openssl-sys`, `native-tls`, and built-in tool loops).
   * `v0.4.0`: `srx-voice` half-duplex `Parakeet`/`Kokoro` (`ort::RunOptions::terminate()` `< 5 ms` reclaim).
 * **Two-Tier Residency (`V-LLM-12`):** Tier A `<= 1.7 GB` (`embed_small <= 120 MB`, `Silero VAD 10–15 MB`, `predict_tiny <= 1.5 GB`, `30 s` hysteresis); Tier B exclusive `<= 6.0 GB` on 16 GB hosts (`code_local` `<= 8B Q4` with `Q8_0` KV, `compact_small <= 4 GB`, or `voice_active`; deny `>= 14B Q4`).
 * **Out-of-scope / owned elsewhere:** Weight/crate SPDX rules live in `P-01`; `Cedar`/loopback SSRF guards live in `P-02`; `Bucket D` verification lives in `P-04`; broker priority lives in `P-07`.
@@ -40,6 +40,7 @@ Core coding, search, edit-prediction, and voice workflows operate offline on com
 | `srx-llm` `.no_auth()` and loopback SSRF policy | Live | `crates/srx-llm/` and `crates/srx-sandbox/tests/sandbox.rs` |
 | `srx-onnx` integrity guard and offline fallback | Live | `crates/srx-onnx/tests/onnx.rs` and `K-INV-15` wall (`ci.yml`) |
 | `V-LLM-12` Two-Tier Residency and VRAM unload tests | Live | `crates/srx-llm/tests/llm.rs` (`v_llm_05_and_12_vram_unload_and_16gb_residency`) |
+| Gated `srx-llm-local` Candle GGUF engine and `llguidance` masking | Live | `crates/srx-llm/tests/ipc_dst.rs` and `TREE_LOCAL_INFER` wall (`ci.yml`) |
 | `DistillationRecord` scrub and `sigstore` eval gate | Planned (`v0.4.0`) | `srx-telemetry` + `srx-verify` (`design/sharbh.md`) |
 
 ## 4. Refused Anti-Patterns

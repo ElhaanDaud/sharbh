@@ -36,6 +36,7 @@ Parallel coding agents run only against explicit, hash-pinned dependency graphs 
 | CoW worktree isolation and port leases | Live | `crates/srx-vcs/` tests (`FF-003`, `FF-015`) |
 | `Refinery` merge queue + `SCIP` conflict checks | Live | `crates/srx-vcs/tests/vcs.rs` and `crates/srx-index/tests/index.rs` (`scip_edges`) |
 | `FF-135` `/work`/`/loop` guards and `FF-136` `--council` firewall | Live | `crates/srx-agent/tests/agent.rs` and `crates/srx-kernel/tests/kernel.rs` |
+| Opt-in `srx-kernel` OR swarm scheduler and interactive `PLAN_LIST`/`PLAN_MUTATE` Roadmap CRUD | Live | `crates/srx-kernel/tests/kernel.rs`, `crates/srx-relay/tests/relay.rs`, and `crates/srx-ui/tests/ui.rs` |
 
 ## 4. Refused Anti-Patterns
 
