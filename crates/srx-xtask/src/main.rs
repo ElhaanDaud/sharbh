@@ -271,13 +271,13 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
                 repo_root,
                 "srx-dossier",
                 "crates/srx-dossier",
-                &["check".to_owned()],
+                &["check".to_owned(), "--strict".to_owned()],
             )?;
             dispatch::run_tool(
                 repo_root,
                 "srx-research",
                 "crates/srx-research",
-                &["check".to_owned()],
+                &["check".to_owned(), "--strict".to_owned()],
             )?;
             println!("---");
             dispatch::run_tool(
@@ -287,12 +287,52 @@ fn run_scout(repo_root: &std::path::Path, args: &[String]) -> Result<(), String>
                 &["audit".to_owned()],
             )
         }
+        "check" => {
+            dispatch::run_tool(
+                repo_root,
+                "srx-dossier",
+                "crates/srx-dossier",
+                &["check".to_owned(), "--strict".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["check".to_owned(), "--strict".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-research",
+                "crates/srx-research",
+                &["audit-citations".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-docgen",
+                "crates/srx-docgen",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-track",
+                "crates/srx-track",
+                &["check".to_owned()],
+            )?;
+            dispatch::run_tool(
+                repo_root,
+                "srx-flow",
+                "crates/srx-flow",
+                &["agents".to_owned(), "check".to_owned()],
+            )
+        }
         "-h" | "--help" | "help" => {
-            println!("Usage: cargo xtask scout [status|queue|discover|scaffold|sync] [options]");
+            println!(
+                "Usage: cargo xtask scout [status|queue|discover|scaffold|sync|check] [options]"
+            );
             Ok(())
         }
         other => Err(format!(
-            "Unknown scout subcommand '{other}'. Use status|queue|discover|scaffold|sync."
+            "Unknown scout subcommand '{other}'. Use status|queue|discover|scaffold|sync|check."
         )),
     }
 }

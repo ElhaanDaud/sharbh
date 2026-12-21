@@ -1525,3 +1525,44 @@ fn llm_fit_help_advertises_calibration_flags() -> Result<(), Box<dyn std::error:
     assert!(txt.contains("--calibration-file"), "{txt}");
     Ok(())
 }
+
+#[test]
+fn research_and_scout_front_doors_expose_help_and_require_repo_root()
+-> Result<(), Box<dyn std::error::Error>> {
+    let top_help = srx_cmd().arg("--help").output()?;
+    assert!(
+        top_help.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&top_help.stderr)
+    );
+    let top_txt = String::from_utf8_lossy(&top_help.stdout);
+    assert!(top_txt.contains("research"), "{top_txt}");
+    assert!(top_txt.contains("scout"), "{top_txt}");
+
+    for sub in ["research", "scout"] {
+        let help = srx_cmd().args([sub, "--help"]).output()?;
+        assert!(
+            help.status.success(),
+            "sub={sub} stderr={}",
+            String::from_utf8_lossy(&help.stderr)
+        );
+    }
+
+    let tmp = std::env::temp_dir().join(format!("srx-frontdoor-outside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp)?;
+    for (sub, arg) in [("research", "stats"), ("scout", "status")] {
+        let out = srx_cmd().current_dir(&tmp).args([sub, arg]).output()?;
+        assert!(
+            !out.status.success(),
+            "expected failure for srx {sub} {arg}"
+        );
+        let err = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            err.contains("must run inside the Sharbh repository"),
+            "sub={sub} err={err}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    Ok(())
+}

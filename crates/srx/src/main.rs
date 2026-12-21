@@ -335,6 +335,16 @@ enum Commands {
         #[arg(long, default_value_t = true)]
         with_cargo_check: bool,
     },
+    /// Run Sharbh academic research sweeps, catalog checks, and citation audits inside the repository.
+    Research {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
+    /// Discover ADEs, audit dossiers, and run strict product-depth checks inside the repository.
+    Scout {
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1047,6 +1057,8 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             corpus,
             with_cargo_check,
         )),
+        Commands::Research { args } => Ok(cmd_xtask_passthrough("research", &args)),
+        Commands::Scout { args } => Ok(cmd_xtask_passthrough("scout", &args)),
     }
 }
 
@@ -3160,6 +3172,37 @@ fn cmd_bench(
         },
         Err(e) => {
             eprintln!("ERROR: failed to launch `cargo xtask bench local-16gb`: {e}");
+            ExitCode::from(1)
+        }
+    }
+}
+
+fn cmd_xtask_passthrough(subcmd: &str, args: &[String]) -> ExitCode {
+    let cwd = match std::env::current_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("ERROR: cannot resolve current directory: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let Some(repo_root) = find_repo_root(&cwd) else {
+        eprintln!(
+            "ERROR: `srx {subcmd}` must run inside the Sharbh repository (run `cargo xtask {subcmd}` from the repo root)"
+        );
+        return ExitCode::from(1);
+    };
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.current_dir(&repo_root)
+        .args(["xtask", subcmd])
+        .args(args);
+    match cmd.status() {
+        Ok(status) => match status.code() {
+            Some(0) => ExitCode::SUCCESS,
+            Some(code) => ExitCode::from(code.clamp(1, 255) as u8),
+            None => ExitCode::from(1),
+        },
+        Err(e) => {
+            eprintln!("ERROR: failed to launch `cargo xtask {subcmd}`: {e}");
             ExitCode::from(1)
         }
     }
