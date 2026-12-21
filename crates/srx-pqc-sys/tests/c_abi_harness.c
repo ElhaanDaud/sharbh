@@ -316,6 +316,65 @@ int main(void) {
         }
     }
 
+    {
+        static srx_pqc_mcu_vault_t g_mcu_vault;
+        uint8_t mcu_dk[SRX_MLKEM768_DK_BYTES];
+        uint8_t mcu_sk[SRX_MLDSA65_SK_BYTES];
+        uint64_t h_dk = 0u;
+        uint64_t h_sk = 0u;
+        uint64_t h_other = 0u;
+        const uint8_t other_secret[32] = { 0x42u };
+
+        memset(mcu_dk, 0x31, sizeof(mcu_dk));
+        memset(mcu_sk, 0x52, sizeof(mcu_sk));
+
+        if (srx_pqc_mcu_vault_init(&g_mcu_vault, SRX_MCU_ARCH_CORTEX_M33_THUMB2, 0u) != 0u) {
+            fprintf(stderr, "mcu vault accepted unlocked init\n");
+            return 1;
+        }
+        if (srx_pqc_mcu_vault_init(&g_mcu_vault, SRX_MCU_ARCH_HAZARD3_RV32IMAC, 1u) != 1u ||
+            srx_pqc_mcu_vault_alloc(&g_mcu_vault, 1u, other_secret, sizeof(other_secret)) != 0u) {
+            fprintf(stderr, "mcu vault failed RV32IMAC waiver enforcement\n");
+            return 1;
+        }
+        if (srx_pqc_mcu_vault_init(&g_mcu_vault, SRX_MCU_ARCH_CORTEX_M33_THUMB2, 1u) != 1u) {
+            fprintf(stderr, "mcu vault Cortex-M33 init failed\n");
+            return 1;
+        }
+        h_dk = srx_pqc_mcu_vault_alloc(&g_mcu_vault, 7u, mcu_dk, sizeof(mcu_dk));
+        h_sk = srx_pqc_mcu_vault_alloc(&g_mcu_vault, 7u, mcu_sk, sizeof(mcu_sk));
+        h_other = srx_pqc_mcu_vault_alloc(&g_mcu_vault, 9u, other_secret, sizeof(other_secret));
+        if (h_dk == 0u || h_sk == 0u || h_other == 0u) {
+            fprintf(stderr, "mcu vault alloc failed\n");
+            return 1;
+        }
+        if (srx_pqc_mcu_vault_ct_eq(&g_mcu_vault, h_dk, mcu_dk, sizeof(mcu_dk)) != 1u ||
+            srx_pqc_mcu_vault_ct_eq(&g_mcu_vault, h_sk, mcu_sk, sizeof(mcu_sk)) != 1u) {
+            fprintf(stderr, "mcu vault ct_eq match failed\n");
+            return 1;
+        }
+        mcu_dk[0] ^= 0x01u;
+        if (srx_pqc_mcu_vault_ct_eq(&g_mcu_vault, h_dk, mcu_dk, sizeof(mcu_dk)) != 0u ||
+            srx_pqc_mcu_vault_revoke_and_zeroize(&g_mcu_vault, h_dk) != 1u ||
+            srx_pqc_mcu_vault_revoke_and_zeroize(&g_mcu_vault, h_dk) != 0u) {
+            fprintf(stderr, "mcu vault revoke/zeroize failed\n");
+            return 1;
+        }
+        if (srx_pqc_mcu_vault_reap_task(&g_mcu_vault, 7u) != 1u ||
+            srx_pqc_mcu_vault_ct_eq(&g_mcu_vault, h_other, other_secret, sizeof(other_secret)) != 1u) {
+            fprintf(stderr, "mcu vault reap_task mismatch\n");
+            return 1;
+        }
+        srx_pqc_mcu_vault_zeroize_all(&g_mcu_vault);
+        srx_pqc_zeroize(mcu_dk, sizeof(mcu_dk));
+        srx_pqc_zeroize(mcu_sk, sizeof(mcu_sk));
+        if (!assert_zeroed_volatile((const uint8_t *)g_mcu_vault.slots, sizeof(g_mcu_vault.slots), "mcu_vault.slots") ||
+            !assert_zeroed_volatile(mcu_dk, sizeof(mcu_dk), "mcu_vault.dk") ||
+            !assert_zeroed_volatile(mcu_sk, sizeof(mcu_sk), "mcu_vault.sk")) {
+            return 1;
+        }
+    }
+
     printf("srx_pqc_sys c_abi_harness ok\n");
     return 0;
 }

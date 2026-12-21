@@ -4,6 +4,7 @@
 
 pub mod composite;
 pub mod host_slab;
+pub mod mcu_vault;
 #[cfg(feature = "rustls-provider")]
 pub mod rustls_provider;
 
@@ -14,6 +15,11 @@ pub use composite::{
 };
 pub use host_slab::{
     HOST_SLAB_MAX_SLOTS, HOST_SLAB_SLOT_BYTES, HostOsSlab, HostSlabError, SecretHandle,
+};
+pub use mcu_vault::{
+    MCU_ARCH_CORTEX_M33_THUMB2, MCU_ARCH_HAZARD3_RV32IMAC, MCU_VAULT_MAGIC, MCU_VAULT_MAX_SLOTS,
+    MCU_VAULT_SLOT_BYTES, MCU_VAULT_SRAM_BUDGET_BYTES, McuArch, McuSlotMeta, McuStaticVault,
+    McuVaultError,
 };
 
 use core::hint::black_box;
@@ -854,6 +860,133 @@ pub unsafe extern "C" fn srx_pqc_compsig_verify(
         unsafe { core::slice::from_raw_parts(ctx, ctx_len) }
     };
     u8::from(compsig_verify(&vk_buf, msg_slice, ctx_slice, &sig_buf))
+}
+
+/// Initializes a caller-owned static `McuStaticVault` (`1` on success, `0` on failure).
+///
+/// # Safety
+/// Callers must pass either null (returns `0`) or an aligned, writable `McuStaticVault` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_init(
+    vault: *mut McuStaticVault,
+    arch: u8,
+    hw_locked: u8,
+) -> u8 {
+    // SAFETY: Forwarded from C-ABI contract requiring aligned writable pointer or null.
+    let res = unsafe { McuStaticVault::init_in_place(vault, arch, hw_locked != 0) };
+    u8::from(res.is_ok())
+}
+
+/// Allocates a secret slot inside `McuStaticVault`, returning an opaque handle (`0` on failure).
+///
+/// # Safety
+/// Callers must pass a valid initialized `vault` pointer and readable `secret` of `len` bytes.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_alloc(
+    vault: *mut McuStaticVault,
+    task_id: u32,
+    secret: *const u8,
+    len: usize,
+) -> u64 {
+    if vault.is_null() || secret.is_null() || len == 0 || len > MCU_VAULT_SLOT_BYTES {
+        return 0;
+    }
+    // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
+    let vault_ref = unsafe { &mut *vault };
+    // SAFETY: Caller guarantees `secret` is readable for `len` bytes.
+    let bytes = unsafe { core::slice::from_raw_parts(secret, len) };
+    vault_ref
+        .alloc_secret(task_id, bytes)
+        .map_or(0, |h| h.to_raw())
+}
+
+/// Compares `probe` against a secret handle in `McuStaticVault` in constant time (`1` match, `0` else).
+///
+/// # Safety
+/// Callers must pass a valid initialized `vault` pointer and readable `probe` of `len` bytes.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_ct_eq(
+    vault: *const McuStaticVault,
+    handle: u64,
+    probe: *const u8,
+    len: usize,
+) -> u8 {
+    if vault.is_null() || probe.is_null() || len == 0 || len > MCU_VAULT_SLOT_BYTES {
+        return 0;
+    }
+    // SAFETY: Caller guarantees `vault` is valid and initialized for the call duration.
+    let vault_ref = unsafe { &*vault };
+    // SAFETY: Caller guarantees `probe` is readable for `len` bytes.
+    let bytes = unsafe { core::slice::from_raw_parts(probe, len) };
+    let secret_handle = SecretHandle::from_raw(handle);
+    u8::from(matches!(
+        vault_ref.ct_eq_secret(&secret_handle, bytes),
+        Ok(true)
+    ))
+}
+
+/// Revokes and volatile-zeroizes one slot handle in `McuStaticVault` (`1` ok, `0` else).
+///
+/// # Safety
+/// Callers must pass either null (returns `0`) or a valid initialized `vault` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_revoke_and_zeroize(
+    vault: *mut McuStaticVault,
+    handle: u64,
+) -> u8 {
+    if vault.is_null() {
+        return 0;
+    }
+    // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
+    let vault_ref = unsafe { &mut *vault };
+    u8::from(
+        vault_ref
+            .revoke_and_zeroize(SecretHandle::from_raw(handle))
+            .is_ok(),
+    )
+}
+
+/// Reaps and volatile-zeroizes all slots owned by `task_id`, returning the reaped count.
+///
+/// # Safety
+/// Callers must pass either null (returns `0`) or a valid initialized `vault` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_reap_task(
+    vault: *mut McuStaticVault,
+    task_id: u32,
+) -> u32 {
+    if vault.is_null() {
+        return 0;
+    }
+    // SAFETY: Caller guarantees `vault` is initialized, aligned, and uniquely borrowed.
+    let vault_ref = unsafe { &mut *vault };
+    vault_ref.reap_task(task_id).unwrap_or(0)
+}
+
+/// Volatile-zeroizes all secret slots and metadata inside `McuStaticVault`.
+///
+/// # Safety
+/// Callers must pass either null (no-op) or a valid aligned writable `vault` pointer.
+#[inline(never)]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn srx_pqc_mcu_vault_zeroize_all(vault: *mut McuStaticVault) {
+    if vault.is_null() {
+        return;
+    }
+    // SAFETY: Caller guarantees `vault` is aligned, writable, and uniquely borrowed.
+    let vault_ref = unsafe { &mut *vault };
+    vault_ref.zeroize_all();
 }
 
 /// Safe Rust wrapper for the `X-Wing` `SHA3-256` hybrid combiner (`ADR-0010`).

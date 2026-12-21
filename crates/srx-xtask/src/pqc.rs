@@ -7,7 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 const PQC_MANIFEST: &str = "crates/srx-pqc-sys/Cargo.toml";
-const REQUIRED_SYMBOLS: [&str; 20] = [
+const REQUIRED_SYMBOLS: [&str; 26] = [
     "srx_pqc_abi_version",
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
@@ -28,9 +28,15 @@ const REQUIRED_SYMBOLS: [&str; 20] = [
     "srx_pqc_compsig_keypair",
     "srx_pqc_compsig_sign",
     "srx_pqc_compsig_verify",
+    "srx_pqc_mcu_vault_init",
+    "srx_pqc_mcu_vault_alloc",
+    "srx_pqc_mcu_vault_ct_eq",
+    "srx_pqc_mcu_vault_revoke_and_zeroize",
+    "srx_pqc_mcu_vault_reap_task",
+    "srx_pqc_mcu_vault_zeroize_all",
 ];
 #[cfg(any(unix, test))]
-const REQUIRED_MAIN_CALLS: [&str; 18] = [
+const REQUIRED_MAIN_CALLS: [&str; 24] = [
     "srx_pqc_zeroize",
     "srx_pqc_ct_eq",
     "srx_pqc_mlkem768_keypair",
@@ -49,6 +55,12 @@ const REQUIRED_MAIN_CALLS: [&str; 18] = [
     "srx_pqc_compsig_keypair",
     "srx_pqc_compsig_sign",
     "srx_pqc_compsig_verify",
+    "srx_pqc_mcu_vault_init",
+    "srx_pqc_mcu_vault_alloc",
+    "srx_pqc_mcu_vault_ct_eq",
+    "srx_pqc_mcu_vault_revoke_and_zeroize",
+    "srx_pqc_mcu_vault_reap_task",
+    "srx_pqc_mcu_vault_zeroize_all",
 ];
 
 fn print_usage() {
@@ -624,6 +636,12 @@ mod tests {
 0000000000000110 T srx_pqc_compsig_keypair
 0000000000000120 T srx_pqc_compsig_sign
 0000000000000130 T srx_pqc_compsig_verify
+0000000000000140 T srx_pqc_mcu_vault_init
+0000000000000150 T srx_pqc_mcu_vault_alloc
+0000000000000160 T srx_pqc_mcu_vault_ct_eq
+0000000000000170 T srx_pqc_mcu_vault_revoke_and_zeroize
+0000000000000180 T srx_pqc_mcu_vault_reap_task
+0000000000000190 T srx_pqc_mcu_vault_zeroize_all
 ";
         verify_required_symbols(elf)?;
 
@@ -648,6 +666,12 @@ mod tests {
 0000000000000110 T _srx_pqc_compsig_keypair
 0000000000000120 T _srx_pqc_compsig_sign
 0000000000000130 T _srx_pqc_compsig_verify
+0000000000000140 T _srx_pqc_mcu_vault_init
+0000000000000150 T _srx_pqc_mcu_vault_alloc
+0000000000000160 T _srx_pqc_mcu_vault_ct_eq
+0000000000000170 T _srx_pqc_mcu_vault_revoke_and_zeroize
+0000000000000180 T _srx_pqc_mcu_vault_reap_task
+0000000000000190 T _srx_pqc_mcu_vault_zeroize_all
 ";
         verify_required_symbols(macho)?;
 
@@ -682,7 +706,13 @@ Disassembly of section __TEXT,__text:
 10000043c: 940001f0\tbl\t0x100000bc0 <_srx_pqc_compsig_keypair>
 100000440: 94000200\tbl\t0x100000c00 <_srx_pqc_compsig_sign>
 100000444: 94000210\tbl\t0x100000c40 <_srx_pqc_compsig_verify>
-100000448: d65f03c0\tret
+100000448: 94000220\tbl\t0x100000c80 <_srx_pqc_mcu_vault_init>
+10000044c: 94000230\tbl\t0x100000cc0 <_srx_pqc_mcu_vault_alloc>
+100000450: 94000240\tbl\t0x100000d00 <_srx_pqc_mcu_vault_ct_eq>
+100000454: 94000250\tbl\t0x100000d40 <_srx_pqc_mcu_vault_revoke_and_zeroize>
+100000458: 94000260\tbl\t0x100000d80 <_srx_pqc_mcu_vault_reap_task>
+10000045c: 94000270\tbl\t0x100000dc0 <_srx_pqc_mcu_vault_zeroize_all>
+100000460: d65f03c0\tret
 
 0000000100000800 <_srx_pqc_zeroize>:
 100000800: 3800141f\tstrb\twzr, [x0], #1
@@ -716,7 +746,13 @@ Disassembly of section .text:
     104b:\te8 00 00 00 00       \tcallq\t0x11f0 <srx_pqc_compsig_keypair>
     1050:\te8 00 00 00 00       \tcallq\t0x1200 <srx_pqc_compsig_sign>
     1055:\te8 00 00 00 00       \tcallq\t0x1210 <srx_pqc_compsig_verify>
-    105a:\tc3                   \tretq
+    105a:\te8 00 00 00 00       \tcallq\t0x1220 <srx_pqc_mcu_vault_init>
+    105f:\te8 00 00 00 00       \tcallq\t0x1230 <srx_pqc_mcu_vault_alloc>
+    1064:\te8 00 00 00 00       \tcallq\t0x1240 <srx_pqc_mcu_vault_ct_eq>
+    1069:\te8 00 00 00 00       \tcallq\t0x1250 <srx_pqc_mcu_vault_revoke_and_zeroize>
+    106e:\te8 00 00 00 00       \tcallq\t0x1260 <srx_pqc_mcu_vault_reap_task>
+    1073:\te8 00 00 00 00       \tcallq\t0x1270 <srx_pqc_mcu_vault_zeroize_all>
+    1078:\tc3                   \tretq
 
 0000000000001100 <srx_pqc_zeroize>:
     1100:\tc6 00 00             \tmovb\t$0x0,(%rax)

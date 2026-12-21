@@ -525,3 +525,96 @@ fn g17_5_compsig_rejects_zero_vk_and_oversized_c_abi_msg_len() {
         );
     }
 }
+
+#[test]
+fn g17_4_mcu_static_vault_sram_budget_trustzone_mpu_and_rv32imac_waiver() {
+    use srx_pqc_sys::{
+        MCU_VAULT_MAX_SLOTS, MCU_VAULT_SRAM_BUDGET_BYTES, MLDSA65_SK_BYTES, MLKEM768_DK_BYTES,
+        McuArch, McuStaticVault, McuVaultError,
+    };
+
+    assert_eq!(core::mem::size_of::<McuStaticVault>(), 16_448);
+    assert!(core::mem::size_of::<McuStaticVault>() <= MCU_VAULT_SRAM_BUDGET_BYTES);
+    assert_eq!(core::mem::offset_of!(McuStaticVault, slots), 64);
+
+    // Unlocked hardware isolation always fails closed on both RP2350 cores.
+    assert!(matches!(
+        McuStaticVault::new(McuArch::CortexM33Thumb2, false),
+        Err(McuVaultError::HardwareIsolationUnlocked)
+    ));
+    assert!(matches!(
+        McuStaticVault::new(McuArch::Hazard3Rv32Imac, false),
+        Err(McuVaultError::HardwareIsolationUnlocked)
+    ));
+
+    // Hazard3 RV32IMAC locked vault enforces the ADR-0010 §6 verify-only waiver.
+    let mut rv = McuStaticVault::new(McuArch::Hazard3Rv32Imac, true)
+        .unwrap_or_else(|e| panic!("rv32 init: {e:?}"));
+    assert!(!rv.can_hold_secrets());
+    assert_eq!(format!("{rv:?}"), "McuStaticVault([REDACTED])");
+    assert!(matches!(
+        rv.alloc_secret(1, &[0xAAu8; 32]),
+        Err(McuVaultError::Rv32ImacSecretWaiverActive)
+    ));
+
+    // Cortex-M33 locked vault supports up to 4 full-size PQC private keys.
+    let mut m33 = McuStaticVault::new(McuArch::CortexM33Thumb2, true)
+        .unwrap_or_else(|e| panic!("m33 init: {e:?}"));
+    assert!(m33.can_hold_secrets());
+
+    let dk = [0x33u8; MLKEM768_DK_BYTES];
+    let sk = [0x55u8; MLDSA65_SK_BYTES];
+    let h_dk = m33
+        .alloc_secret(7, &dk)
+        .unwrap_or_else(|e| panic!("alloc dk: {e:?}"));
+    let h_sk = m33
+        .alloc_secret(7, &sk)
+        .unwrap_or_else(|e| panic!("alloc sk: {e:?}"));
+    let h_t9_a = m33
+        .alloc_secret(9, &[0x77u8; 64])
+        .unwrap_or_else(|e| panic!("alloc t9_a: {e:?}"));
+    let _h_t9_b = m33
+        .alloc_secret(9, &[0x88u8; 64])
+        .unwrap_or_else(|e| panic!("alloc t9_b: {e:?}"));
+    assert_eq!(m33.live_count(), MCU_VAULT_MAX_SLOTS);
+    assert!(matches!(
+        m33.alloc_secret(9, &[0x99u8; 16]),
+        Err(McuVaultError::VaultFull)
+    ));
+
+    assert_eq!(m33.ct_eq_secret(&h_dk, &dk), Ok(true));
+    assert_eq!(
+        m33.ct_eq_secret(&h_dk, &[0x34u8; MLKEM768_DK_BYTES]),
+        Ok(false)
+    );
+    assert_eq!(m33.ct_eq_secret(&h_sk, &sk), Ok(true));
+
+    // Stale/ABA handle rejection after revoke_and_zeroize.
+    let raw_dk = h_dk.to_raw();
+    assert!(m33.revoke_and_zeroize(h_dk).is_ok());
+    assert!(m33.slots[0].iter().all(|&b| b == 0));
+    let stale_dk = srx_pqc_sys::SecretHandle::from_raw(raw_dk);
+    assert_eq!(
+        m33.ct_eq_secret(&stale_dk, &dk),
+        Err(McuVaultError::StaleOrRevokedHandle)
+    );
+    let h_reused = m33
+        .alloc_secret(11, &[0x11u8; 32])
+        .unwrap_or_else(|e| panic!("realloc: {e:?}"));
+    assert_ne!(h_reused.generation(), stale_dk.generation());
+    assert_eq!(
+        m33.ct_eq_secret(&stale_dk, &[0x11u8; 32]),
+        Err(McuVaultError::StaleOrRevokedHandle)
+    );
+
+    // Task reaper clears only owned slots.
+    assert_eq!(m33.reap_task(7), Ok(1));
+    assert_eq!(m33.ct_eq_secret(&h_t9_a, &[0x77u8; 64]), Ok(true));
+    assert_eq!(m33.reap_task(9), Ok(2));
+    assert_eq!(m33.live_count(), 1);
+
+    m33.zeroize_all();
+    assert_eq!(m33.live_count(), 0);
+    assert!(!m33.can_hold_secrets());
+    assert!(m33.slots.iter().flatten().all(|&b| b == 0));
+}

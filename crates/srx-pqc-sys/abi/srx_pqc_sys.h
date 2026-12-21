@@ -31,8 +31,42 @@
 #define SRX_COMPSIG_VK_BYTES 1984u
 #define SRX_COMPSIG_SK_BYTES 4064u
 #define SRX_COMPSIG_SIG_BYTES 3405u
+#define SRX_MCU_VAULT_MAX_SLOTS 4u
+#define SRX_MCU_VAULT_SLOT_BYTES 4096u
+#define SRX_MCU_VAULT_SRAM_BUDGET_BYTES 24576u
+#define SRX_MCU_ARCH_CORTEX_M33_THUMB2 1u
+#define SRX_MCU_ARCH_HAZARD3_RV32IMAC 2u
 
 typedef struct srx_pqc_slab srx_pqc_slab_t;
+
+typedef struct srx_pqc_mcu_slot_meta {
+    uint32_t generation;
+    uint32_t task_id;
+    uint16_t len;
+    uint8_t state;
+    uint8_t reserved;
+} srx_pqc_mcu_slot_meta_t;
+
+_Static_assert(sizeof(srx_pqc_mcu_slot_meta_t) == 12u, "srx_pqc_mcu_slot_meta_t size");
+
+typedef struct srx_pqc_mcu_vault {
+    uint32_t magic;
+    uint32_t next_generation;
+    uint8_t arch;
+    uint8_t hw_locked;
+    uint8_t active_slots;
+    uint8_t reserved;
+    srx_pqc_mcu_slot_meta_t meta[SRX_MCU_VAULT_MAX_SLOTS];
+    uint32_t pad;
+    uint8_t slots[SRX_MCU_VAULT_MAX_SLOTS][SRX_MCU_VAULT_SLOT_BYTES];
+} srx_pqc_mcu_vault_t;
+
+_Static_assert(sizeof(srx_pqc_mcu_vault_t) == 16448u, "srx_pqc_mcu_vault_t size");
+_Static_assert(
+    sizeof(srx_pqc_mcu_vault_t) <= SRX_MCU_VAULT_SRAM_BUDGET_BYTES,
+    "srx_pqc_mcu_vault_t exceeds 24 KiB SRAM budget"
+);
+_Static_assert(offsetof(srx_pqc_mcu_vault_t, slots) == 64u, "srx_pqc_mcu_vault_t slots offset");
 
 typedef struct srx_pqc_suite_meta {
     uint32_t abi_version;
@@ -133,5 +167,21 @@ uint8_t srx_pqc_compsig_verify(
     size_t ctx_len,
     const uint8_t sig[SRX_COMPSIG_SIG_BYTES]
 );
+uint8_t srx_pqc_mcu_vault_init(srx_pqc_mcu_vault_t *vault, uint8_t arch, uint8_t hw_locked);
+uint64_t srx_pqc_mcu_vault_alloc(
+    srx_pqc_mcu_vault_t *vault,
+    uint32_t task_id,
+    const uint8_t *secret,
+    size_t len
+);
+uint8_t srx_pqc_mcu_vault_ct_eq(
+    const srx_pqc_mcu_vault_t *vault,
+    uint64_t handle,
+    const uint8_t *probe,
+    size_t len
+);
+uint8_t srx_pqc_mcu_vault_revoke_and_zeroize(srx_pqc_mcu_vault_t *vault, uint64_t handle);
+uint32_t srx_pqc_mcu_vault_reap_task(srx_pqc_mcu_vault_t *vault, uint32_t task_id);
+void srx_pqc_mcu_vault_zeroize_all(srx_pqc_mcu_vault_t *vault);
 
 #endif /* SRX_PQC_SYS_H */
