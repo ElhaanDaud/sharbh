@@ -28,7 +28,60 @@ pub struct CheckReport {
     pub manifests: Vec<BuildManifest>,
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_build_out_dir(repo: &Path, out: &Path) -> Result<(), SiteError> {
+    if out.as_os_str().is_empty()
+        || out
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(SiteError::CliUsage(
+            "Output directory must be non-empty and contain no control or BiDi characters."
+                .to_owned(),
+        ));
+    }
+    if out.parent().is_none() {
+        return Err(SiteError::CliUsage(
+            "Refusing to use filesystem root as output directory.".to_owned(),
+        ));
+    }
+    if out == repo {
+        return Err(SiteError::CliUsage(
+            "Refusing to overwrite repository root as output directory.".to_owned(),
+        ));
+    }
+    if let (Ok(canon_repo), Ok(canon_out)) = (fs::canonicalize(repo), fs::canonicalize(out))
+        && canon_out == canon_repo
+    {
+        return Err(SiteError::CliUsage(
+            "Refusing to overwrite canonical repository root as output directory.".to_owned(),
+        ));
+    }
+    match fs::symlink_metadata(out) {
+        Ok(m) if m.file_type().is_symlink() || !m.file_type().is_dir() => {
+            Err(SiteError::CliUsage(format!(
+                "Output directory '{}' must be a regular non-symlink directory.",
+                out.display()
+            )))
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(SiteError::Io(e)),
+    }
+}
+
 pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
+    crate::cli::validate_origin(&opts.origin)?;
+    crate::cli::validate_base_path(&opts.base_path)?;
+    validate_build_out_dir(&opts.repo, &opts.out)?;
+
     let data = ingest_repo(&opts.repo, opts.release_manifest.as_deref())?;
     validate_tracks_and_scenarios(&opts.repo, &data.scenarios)?;
 
@@ -120,10 +173,16 @@ fn collect_asset_hashes(
     let mut entries: Vec<_> = fs::read_dir(dir)?.filter_map(Result::ok).collect();
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
+        if ft.is_dir() {
             collect_asset_hashes(root, &path, out)?;
-        } else if path.is_file()
+        } else if ft.is_file()
             && let Ok(rel) = path.strip_prefix(root)
         {
             let key = rel.to_string_lossy().replace('\\', "/");
@@ -140,18 +199,23 @@ fn collect_asset_hashes(
 }
 
 pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
+    static TEMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut manifests = Vec::new();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     for target in &opts.verify_targets {
+        let seq = TEMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let owned_temp;
         let out_dir = match &opts.out {
             Some(base) => base.join(target.as_str()),
             None => {
-                owned_temp = std::env::temp_dir()
-                    .join(format!("srx-site-check-{}-{nanos}", target.as_str()));
+                owned_temp = std::env::temp_dir().join(format!(
+                    "srx-site-check-{}-{}-{nanos}-{seq}",
+                    target.as_str(),
+                    std::process::id()
+                ));
                 owned_temp
             }
         };

@@ -102,6 +102,56 @@ pub fn usage_text() -> &'static str {
   srx-site --help | --version"
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_origin(origin: &str) -> Result<(), SiteError> {
+    if origin.is_empty()
+        || origin.len() > 256
+        || origin.contains('\\')
+        || origin
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(SiteError::CliUsage(format!(
+            "Invalid origin URL '{origin}'."
+        )));
+    }
+    let rest = origin
+        .strip_prefix("https://")
+        .or_else(|| origin.strip_prefix("http://"))
+        .ok_or_else(|| {
+            SiteError::CliUsage(format!("Origin must use http:// or https://: '{origin}'."))
+        })?;
+    if rest.is_empty() || rest.contains(['/', '?', '#', '@']) {
+        return Err(SiteError::CliUsage(format!(
+            "Origin must contain only scheme and host authority: '{origin}'."
+        )));
+    }
+    Ok(())
+}
+
+pub fn validate_base_path(base_path: &str) -> Result<(), SiteError> {
+    if base_path.is_empty()
+        || base_path.len() > 128
+        || !base_path.starts_with('/')
+        || base_path.contains("..")
+        || base_path.contains(['\\', '?', '#'])
+        || base_path
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(SiteError::CliUsage(format!(
+            "Invalid base path '{base_path}'."
+        )));
+    }
+    Ok(())
+}
+
 fn next_value(args: &[String], idx: &mut usize, flag: &str) -> Result<String, SiteError> {
     *idx += 1;
     args.get(*idx)
@@ -170,12 +220,18 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let resolved_out =
         out.ok_or_else(|| SiteError::CliUsage("build requires '--out <dir>'.".to_owned()))?;
 
+    let resolved_origin = origin.unwrap_or_else(|| resolved_target.default_origin().to_owned());
+    let resolved_base_path =
+        base_path.unwrap_or_else(|| resolved_target.default_base_path().to_owned());
+    validate_origin(&resolved_origin)?;
+    validate_base_path(&resolved_base_path)?;
+
     Ok(Command::Build(BuildOptions {
         target: resolved_target,
         repo,
         out: resolved_out,
-        origin: origin.unwrap_or_else(|| resolved_target.default_origin().to_owned()),
-        base_path: base_path.unwrap_or_else(|| resolved_target.default_base_path().to_owned()),
+        origin: resolved_origin,
+        base_path: resolved_base_path,
         mode,
         release_manifest,
         arcade_dir,
