@@ -61,3 +61,14 @@ flowchart LR
 
 * Verify Z3-checked `Cedar` invariants including `ForcePush` hard-deny and taint egress blocking.
 * Verify SSRF redirect and DNS-rebinding test suites block all reserved IPv4 and IPv6 ranges.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable authorization rules and deny-wins evaluation. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | Capability isolation defeats prompt-injection control-flow attacks by design. |
+| [`2605.18991`](https://arxiv.org/abs/2605.18991) | `adopt` | [security](../research/security.md) | OS-level containment outperforms prompt-only guardrails for tool safety. |
+| [`2503.17332v4`](https://arxiv.org/abs/2503.17332v4) | `threat` | [security](../research/security.md) | `CVE-Bench` confirms autonomous web exploitation risk behind weak egress walls. |

@@ -59,3 +59,14 @@ flowchart TD
 * Host a `1M+ LOC` synthetic workspace and confirm `srxd` stays under `50 MB` idle RSS.
 * Verify zero host bearer keys appear inside hosted workspace `/proc/<pid>/environ`, logs, or SQLite files.
 * Restart `srxd` mid-run and verify tripped SQLite breakers and `SessionManifest` PTY streams resume intact.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker microVMs isolate multi-service factory workloads safely. |
+| [`RFC 9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC carries multiplexed control and log streams across hosted workspaces. |
+| [`2309.16395v1`](https://arxiv.org/abs/2309.16395v1) | `counterpoint` | [transport](../research/transport.md) | High-rate QUIC variance motivates TCP/TLS relay fallback and buffer metrics. |
+| [`2611.12856v1`](https://arxiv.org/abs/2611.12856v1) | `validate` | [orchestration](../research/orchestration.md) | `WorkflowArena` validates executable orchestration under multi-step loads. |

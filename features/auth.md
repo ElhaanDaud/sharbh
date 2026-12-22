@@ -82,3 +82,13 @@ flowchart TD
 * Test single-flight refresh concurrency under `turmoil` so 16 parallel workers trigger exactly 1 token refresh.
 * Assert `sticky-cache` keeps cache affinity on healthy turns and rotates only on proactive quota threshold, `429`, `529`, or `401`.
 * Confirm zero plaintext keys appear in SQLite files, logs, or child `/proc/<pid>/environ` during `Tier 0` tests.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | `adopt` | [decoding](../research/decoding.md) | `RouteLLM` validates cost-aware routing across local and remote provider pools. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar enforces fail-closed authorization above account-pool token injection. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | Capability isolation keeps bearer credentials out of untrusted worker contexts. |

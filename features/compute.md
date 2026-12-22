@@ -86,3 +86,14 @@ Sharbh builds a clean-room, pure-Rust remote compute router from first principle
 * Verify `srx-llm` honors the 5 s soft unload ack before reclamation under memory pressure.
 * Supply a dirty shared compute file and verify committed-HEAD refusal plus zero `SSH_AUTH_SOCK` inside data-worker environments.
 * Run a dual-arch matrix step across `@arm` and `@amd` targets and verify native execution, TTL limits, and spend caps.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2211.17192`](https://arxiv.org/abs/2211.17192) | `adopt` | [decoding](../research/decoding.md) | Speculative decoding accelerates local inference without output distribution drift. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` gates parallel decoding by entropy to avoid wasted compute on hard steps. |
+| [`2305.14314`](https://arxiv.org/abs/2305.14314) | `adopt` | [decoding](../research/decoding.md) | `QLoRA` bounds 4-bit adapter memory for high-VRAM compute targets. |
+| [`10.1145/3381052.3381315`](https://doi.org/10.1145/3381052.3381315) | `adopt` | [security](../research/security.md) | Firecracker microVMs isolate ephemeral remote compute jobs cleanly. |

@@ -77,3 +77,14 @@ flowchart LR
 * Run `ADEMark` (`zqkra/ademark`) out-of-process to track "hello tax" tokens, net task tokens, and cold start.
 * Assert byte-exact round-trip equality between raw payloads and `read_cas_span` reads in `proptest`.
 * Measure `cargo test` and `git status` filter latency under `10 ms` on 1 MB fixtures.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1571941.1572114`](https://doi.org/10.1145/1571941.1572114) | `adopt` | [memory](../research/memory.md) | Reciprocal Rank Fusion combines ranked context spans without score calibration. |
+| [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | `adopt` | [decoding](../research/decoding.md) | `CachedAttention` grounds prefix pinning and KV-cache reuse across turns. |
+| [`2612.21797v1`](https://arxiv.org/abs/2612.21797v1) | `validate` | [memory](../research/memory.md) | Retrieval-to-prompt diagnostics track context loss during compact packing. |
+| [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | `counterpoint` | [decoding](../research/decoding.md) | Structured-generation overhead motivates concise schemas aligned with prompts. |

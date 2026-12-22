@@ -42,3 +42,14 @@
 * Replay 100 MB flood output and verify UI frame timing stays responsive under `ADEMark`.
 * Render Cyrillic IDN homograph `OSC 8` links and confirm hover cards show `xn--` ASCII hosts and dwell confirmation on `sharbh://` links.
 * Inject an automated doorbell during active human typing and confirm the message holds inside the queued pill.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench anchors realistic interactive shell and PTY task harnesses. |
+| [`2606.28480`](https://arxiv.org/abs/2606.28480) | `validate` | [terminal](../research/terminal.md) | `TUA-Bench` validates terminal state tracking and command-result parsing. |
+| [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal prompt-injection risks ground strict `OSC` and `CSI` sanitization. |
+| [`W1709547319`](https://openalex.org/W1709547319) | `adopt` | [terminal](../research/terminal.md) | Mosh motivates resilient state-synchronized reconnects across mobile links. |

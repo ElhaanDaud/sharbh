@@ -58,3 +58,13 @@ flowchart TD
 * Supply a repository `.srx/config.toml` that sets `Tier 3` or custom LLM URLs and verify fail-closed rejection.
 * Run `srx config show --defaults` and confirm every key reports its exact source layer.
 * Run `srx` with `NO_COLOR=1` and `TERM=dumb` and confirm automatic ASCII icon fallback.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar deny-wins defaults prevent repository configs from relaxing security rules. |
+| [`2512.01295`](https://arxiv.org/abs/2512.01295) | `adopt` | [security](../research/security.md) | Systems security foundations place zero-config trust walls around tool execution. |
+| [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3) | `threat` | [decoding](../research/decoding.md) | Grammar-constrained jailbreaks keep policy checks active after token decoding. |

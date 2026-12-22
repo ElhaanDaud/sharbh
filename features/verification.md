@@ -52,3 +52,14 @@ flowchart LR
 
 * Confirm `srx-agent` receives `EACCES` or `ENOENT` when attempting to open `srx-oracle.db`.
 * Confirm `srx-audit.db` triggers reject `UPDATE` and `DELETE` statements and verify `prev_row_hash` chain integrity.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3371109`](https://doi.org/10.1145/3371109) | `adopt` | [verification](../research/verification.md) | Stacked Borrows grounds aliasing soundness checks under `Miri`. |
+| [`2303.05491v2`](https://arxiv.org/abs/2303.05491v2) | `adopt` | [verification](../research/verification.md) | Verus informs optional formal proof workflows for core Rust invariants. |
+| [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) | `adopt` | [fuzzing](../research/fuzzing.md) | QuickCheck grounds property-based testing inside `srx-verify` suites. |
+| [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates strict `srx-oracle` blind holdout isolation. |
