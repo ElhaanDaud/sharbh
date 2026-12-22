@@ -846,6 +846,39 @@
   relation: threat
   sharbh_components: "srx-kernel, Refinery, EGM"
   summary: "MAST-Data classifies multi-agent LLM failures across more than 1,600 annotated execution traces."
+- id: 10.18653/v1/2024.acl-long.810
+  canonical_id: doi:10.18653/v1/2024.acl-long.810
+  channel: doi
+  title: "ChatDev: Communicative Agents for Software Development"
+  authors:
+    - Chen Qian
+    - Wei Liu
+    - Hongzhang Liu
+    - Nuo Chen
+    - Yufan Dang
+    - Jiahao Li
+    - Cheng Yang
+    - Weize Chen
+    - Yusheng Su
+    - Xin Cong
+    - Juyuan Xu
+    - Dahai Li
+    - Zhiyuan Liu
+    - Maosong Sun
+  published: 2024-01-01
+  venue: ACL 2024
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.18653/v1/2024.acl-long.810
+  pdf_url: null
+  doi: 10.18653/v1/2024.acl-long.810
+  domain: orchestration
+  subdomain: multi-agent-workflow
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-kernel, Refinery"
+  summary: This ACL 2024 paper organizes LLM agents into role-based software development phases coordinated through structured chat chains.
 - id: 2308.00352v7
   canonical_id: arxiv:2308.00352
   channel: arxiv
@@ -2518,6 +2551,31 @@
   relation: adopt
   sharbh_components: "srx-llm, llguidance"
   summary: Flexible and Efficient Grammar-Constrained Decoding compiles CFG masks with low per-token CPU latency.
+- id: 10.1145/3714983.3714987
+  canonical_id: doi:10.1145/3714983.3714987
+  channel: doi
+  title: "AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration"
+  authors:
+    - Ji Lin
+    - Jiaming Tang
+    - Haotian Tang
+    - Shang Yang
+    - Guangxuan Xiao
+    - Song Han
+  published: 2025-01-20
+  venue: ACM GetMobile 2025
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3714983.3714987
+  pdf_url: null
+  doi: 10.1145/3714983.3714987
+  domain: decoding
+  subdomain: quantization
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: srx-llm
+  summary: This ACM GetMobile 2025 article presents activation-aware weight quantization to protect salient weights during on-device 4-bit LLM compression.
 - id: 2410.13344v1
   canonical_id: arxiv:2410.13344
   channel: arxiv
@@ -4253,6 +4311,27 @@
   relation: baseline
   sharbh_components: "srx-collab, srx-relay"
   summary: Profiles FIPS 203 and FIPS 204 post-quantum handshake sizes inside QUIC and measures interactions with the 3x anti-amplification limit.
+- id: 10.1109/milcom67113.2026.11820137
+  canonical_id: doi:10.1109/milcom67113.2026.11820137
+  channel: doi
+  title: "Federated Key Transparency: Closing the Hub Key-Swapping Vulnerability in MIMI Cross-Provider Messaging"
+  authors:
+    - Mahitha Rammohan
+    - Eric W. Burger
+  published: 2026-10-01
+  venue: IEEE MILCOM 2026
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/milcom67113.2026.11820137
+  pdf_url: null
+  doi: 10.1109/milcom67113.2026.11820137
+  domain: transport
+  subdomain: key-transparency
+  trust_tier: T1
+  grade_confidence: high
+  relation: threat
+  sharbh_components: "srx-collab, srx-relay"
+  summary: This IEEE MILCOM 2026 paper analyzes hub key-swapping risks in cross-provider MIMI messaging and proposes federated key transparency.
 - id: 2608.02264v2
   canonical_id: arxiv:2608.02264
   channel: arxiv

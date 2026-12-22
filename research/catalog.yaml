@@ -373,6 +373,18 @@ swept:
     admitted: 8
     rejected: 0
     notes: "Deepened editor, terminal, voice, and crdt to >=15 papers each, closing AST diffing, incremental computation, shell semantics, parse-gap authorization, turn-taking VAD, voice programming, and delta-state CRDT blind spots."
+  - from: 2024-01-01
+    to: 2026-12-22
+    run: 2026-12-22
+    battery: targeted
+    domains:
+      - decoding
+      - orchestration
+      - transport
+    hits_evaluated: 28
+    admitted: 3
+    rejected: 0
+    notes: Closed peer-reviewed (>=5) floors in decoding and orchestration and recent 2025+ (>=4) floor in transport across all 12 domains.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -9445,6 +9457,144 @@ papers:
         sharbh_implication: Ship compact incremental delta updates across `DeltaDB` and `srx-collab` links instead of full replica snapshots.
         target_artifact: adr/0002-crdt.md
     limitations: Delta-interval anti-entropy requires careful causal-context tracking to handle dropped or reordered peer messages.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1145/3714983.3714987
+    pinned_id: 10.1145/3714983.3714987
+    channel: doi
+    title: "AWQ: Activation-aware Weight Quantization for On-Device LLM Compression and Acceleration"
+    authors:
+      - Ji Lin
+      - Jiaming Tang
+      - Haotian Tang
+      - Shang Yang
+      - Guangxuan Xiao
+      - Song Han
+    published: 2025-01-20
+    venue: ACM GetMobile 2025
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3714983.3714987
+    pdf_url: null
+    doi: 10.1145/3714983.3714987
+    code_url: null
+    domain: decoding
+    subdomain: quantization
+    sharbh_components:
+      - srx-llm
+    target_artifacts:
+      - specs/agent.md
+      - adr/0011-inference.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This ACM GetMobile 2025 article presents activation-aware weight quantization to protect salient weights during on-device 4-bit LLM compression.
+    claims:
+      - id: C1
+        claim: Activation-aware scaling preserves salient LLM weights without mixed-precision hardware complexity during 4-bit local quantization.
+        evidence: Peer-reviewed ACM GetMobile 2025 publication documents on-device LLM compression and acceleration with AWQ.
+        sharbh_implication: Prefer activation-aware 4-bit quantized weights inside local `srx-llm` profiles to meet strict RAM budgets.
+        target_artifact: adr/0011-inference.md
+    limitations: Quantization calibration still requires representative prompts for code and tool-call accuracy checks.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.18653/v1/2024.acl-long.810
+    pinned_id: 10.18653/v1/2024.acl-long.810
+    channel: doi
+    title: "ChatDev: Communicative Agents for Software Development"
+    authors:
+      - Chen Qian
+      - Wei Liu
+      - Hongzhang Liu
+      - Nuo Chen
+      - Yufan Dang
+      - Jiahao Li
+      - Cheng Yang
+      - Weize Chen
+      - Yusheng Su
+      - Xin Cong
+      - Juyuan Xu
+      - Dahai Li
+      - Zhiyuan Liu
+      - Maosong Sun
+    published: 2024-01-01
+    venue: ACL 2024
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.18653/v1/2024.acl-long.810
+    pdf_url: null
+    doi: 10.18653/v1/2024.acl-long.810
+    code_url: null
+    domain: orchestration
+    subdomain: multi-agent-workflow
+    sharbh_components:
+      - srx-kernel
+      - Refinery
+    target_artifacts:
+      - specs/kernel.md
+      - features/orchestration.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This ACL 2024 paper organizes LLM agents into role-based software development phases coordinated through structured chat chains.
+    claims:
+      - id: C1
+        claim: "Phased role decomposition structures multi-agent coding tasks, but chat-only handoffs lack deterministic merge and proof gates."
+        evidence: Peer-reviewed ACL 2024 long paper evaluates communicative role-based agents across software development phases.
+        sharbh_implication: "Replace free-form chat chains with `srx-kernel` Task DAG leases, typed artifacts, and `Refinery` verification gates."
+        target_artifact: specs/kernel.md
+    limitations: Focuses on greenfield small-application synthesis rather than high-churn multi-crate production repositories.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1109/milcom67113.2026.11820137
+    pinned_id: 10.1109/milcom67113.2026.11820137
+    channel: doi
+    title: "Federated Key Transparency: Closing the Hub Key-Swapping Vulnerability in MIMI Cross-Provider Messaging"
+    authors:
+      - Mahitha Rammohan
+      - Eric W. Burger
+    published: 2026-10-01
+    venue: IEEE MILCOM 2026
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/milcom67113.2026.11820137
+    pdf_url: null
+    doi: 10.1109/milcom67113.2026.11820137
+    code_url: null
+    domain: transport
+    subdomain: key-transparency
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+    target_artifacts:
+      - specs/collab.md
+      - specs/proto.md
+    relation: threat
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This IEEE MILCOM 2026 paper analyzes hub key-swapping risks in cross-provider MIMI messaging and proposes federated key transparency.
+    claims:
+      - id: C1
+        claim: Federated relay hubs can swap participant keys silently during cross-provider message setup without auditable key transparency.
+        evidence: Peer-reviewed IEEE MILCOM 2026 paper examines hub key-swapping threats in MIMI cross-provider messaging.
+        sharbh_implication: Treat `srx-relay` as untrusted and require pinned `NodeID` verification plus `SAS` checks on every peer session.
+        target_artifact: specs/collab.md
+    limitations: Targets federated MIMI provider hubs rather than single-owner peer-to-peer `iroh` direct relays.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-22
