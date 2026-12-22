@@ -108,8 +108,17 @@ pub fn cosine_similarity(left: &[f32], right: &[f32]) -> Result<f32, VecSysError
         left_sq += af * af;
         right_sq += bf * bf;
     }
-    let denom = left_sq.sqrt() * right_sq.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::MIN_POSITIVE) {
+    let left_norm = left_sq.sqrt();
+    let right_norm = right_sq.sqrt();
+    if !left_norm.is_finite()
+        || !right_norm.is_finite()
+        || left_norm <= f64::from(f32::MIN_POSITIVE)
+        || right_norm <= f64::from(f32::MIN_POSITIVE)
+    {
+        return Err(VecSysError::ZeroNorm);
+    }
+    let denom = left_norm * right_norm;
+    if !denom.is_finite() || denom == 0.0 {
         return Err(VecSysError::ZeroNorm);
     }
     let sim = (dot / denom) as f32;
@@ -117,6 +126,20 @@ pub fn cosine_similarity(left: &[f32], right: &[f32]) -> Result<f32, VecSysError
         return Err(VecSysError::NonFiniteValue);
     }
     Ok(sim.clamp(-1.0_f32, 1.0_f32))
+}
+
+/// Validates dimension and finiteness before encoding an `f32` vector as little-endian bytes.
+pub fn try_encode_f32_le(vec: &[f32]) -> Result<Vec<u8>, VecSysError> {
+    if vec.len() > MAX_VECTOR_DIM {
+        return Err(VecSysError::DimensionTooLarge {
+            dim: vec.len(),
+            max: MAX_VECTOR_DIM,
+        });
+    }
+    if vec.iter().any(|v| !v.is_finite()) {
+        return Err(VecSysError::NonFiniteValue);
+    }
+    Ok(encode_f32_le(vec))
 }
 
 /// Encodes an `f32` vector into deterministic little-endian bytes.

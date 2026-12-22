@@ -57,6 +57,10 @@ const VALID_GPU_BACKENDS: &[&str] = &[
     "warp",
     "headless",
 ];
+/// Maximum accepted JSON size for [`HardwareTierMetadata::parse_json`] (`16 KiB`).
+pub const MAX_METADATA_JSON_BYTES: usize = 16 * 1024;
+/// Maximum raw W5 bundle payload bytes passed to `gzip` (`32 MiB`).
+pub const MAX_W5_RAW_PAYLOAD_BYTES: usize = 32 * 1024 * 1024;
 /// Number of frames executed by [`DriveRunner::run_def_005_gate`] for the leak slope probe.
 pub const DEF005_LEAK_PROBE_FRAMES: u64 = 1_000;
 
@@ -95,6 +99,7 @@ impl HardwareTier {
 
 /// Host hardware and software metadata recorded alongside each `DEF-005` report.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct HardwareTierMetadata {
     pub tier: HardwareTier,
     pub os: String,
@@ -136,6 +141,11 @@ impl HardwareTierMetadata {
 
     /// Parses and validates metadata from JSON text.
     pub fn parse_json(input: &str) -> Result<Self, DriveError> {
+        if input.len() > MAX_METADATA_JSON_BYTES {
+            return Err(DriveError::Codec(format!(
+                "metadata exceeds {MAX_METADATA_JSON_BYTES} B cap"
+            )));
+        }
         let meta: Self =
             serde_json::from_str(input).map_err(|e| DriveError::Codec(format!("metadata: {e}")))?;
         meta.validate()?;
@@ -144,15 +154,27 @@ impl HardwareTierMetadata {
 
     /// Verifies required metadata fields, positive core count, and known backend identifier.
     pub fn validate(&self) -> Result<(), DriveError> {
-        if self.os.trim().is_empty()
-            || self.arch.trim().is_empty()
-            || self.gpu_backend.trim().is_empty()
-            || self.rustc_version.trim().is_empty()
-            || self.git_rev.trim().is_empty()
-        {
-            return Err(DriveError::Surface(
-                "hardware tier metadata contains an empty field".to_owned(),
-            ));
+        for (name, val) in [
+            ("os", self.os.as_str()),
+            ("arch", self.arch.as_str()),
+            ("gpu_backend", self.gpu_backend.as_str()),
+            ("rustc_version", self.rustc_version.as_str()),
+            ("git_rev", self.git_rev.as_str()),
+        ] {
+            if val.trim().is_empty() {
+                return Err(DriveError::Surface(
+                    "hardware tier metadata contains an empty field".to_owned(),
+                ));
+            }
+            if val.len() > 256
+                || val
+                    .chars()
+                    .any(|c| c.is_control() || crate::protocol::is_bidi_override(c))
+            {
+                return Err(DriveError::Surface(format!(
+                    "hardware tier metadata field {name} exceeds 256 B or contains control/BiDi chars"
+                )));
+            }
         }
         if self.cpu_cores == 0 {
             return Err(DriveError::Surface(
@@ -350,6 +372,11 @@ pub fn measure_gzip_bytes_for_payload(payload: &[u8]) -> Result<usize, DriveErro
             "W5 gzip payload must be non-empty".to_owned(),
         ));
     }
+    if payload.len() > MAX_W5_RAW_PAYLOAD_BYTES {
+        return Err(DriveError::Surface(format!(
+            "W5 gzip payload exceeds {MAX_W5_RAW_PAYLOAD_BYTES} B cap"
+        )));
+    }
     let mut child = Command::new("gzip")
         .arg("-c")
         .stdin(Stdio::piped())
@@ -457,6 +484,60 @@ pub fn evaluate_forbidden_linkage(text: &str) -> Result<(), Vec<String>> {
     if hits.is_empty() { Ok(()) } else { Err(hits) }
 }
 
+fn strip_toml_comment(line: &str) -> &str {
+    let mut quote: Option<u8> = None;
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'#' {
+            return &line[..i];
+        }
+        i += 1;
+    }
+    line
+}
+
+fn is_drive_crate_name(name: &str) -> bool {
+    let trimmed = name.trim().trim_matches('"').trim_matches('\'');
+    trimmed == "srx-drive" || trimmed == "srx_drive"
+}
+
+fn is_non_dev_dep_section(header: &str) -> bool {
+    header == "dependencies"
+        || header == "build-dependencies"
+        || (header.starts_with("target.")
+            && (header.ends_with(".dependencies") || header.ends_with(".build-dependencies")))
+}
+
+fn is_drive_dep_subtable(header: &str) -> bool {
+    for suffix in [
+        ".srx-drive",
+        ".srx_drive",
+        ".\"srx-drive\"",
+        ".'srx-drive'",
+        ".\"srx_drive\"",
+        ".'srx_drive'",
+    ] {
+        if let Some(prefix) = header.strip_suffix(suffix)
+            && is_non_dev_dep_section(prefix)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Checks crate manifests to confirm zero non-`srx-drive` crates depend on `srx-drive`.
 pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<String>> {
     let mut offenders = Vec::new();
@@ -465,28 +546,105 @@ pub fn evaluate_release_exclusion(manifests: &[(&str, &str)]) -> Result<(), Vec<
             continue;
         }
         let mut in_deps = false;
+        let mut hit = false;
         for raw_line in manifest.lines() {
-            let line = raw_line.trim();
-            if line.starts_with('[') && line.ends_with(']') {
-                in_deps = line == "[dependencies]"
-                    || line == "[build-dependencies]"
-                    || (line.starts_with("[target.") && line.ends_with(".dependencies]"));
+            let line = strip_toml_comment(raw_line).trim();
+            if line.is_empty() {
                 continue;
             }
-            if !in_deps || line.starts_with('#') {
+            if let Some(inner) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+                let header = inner.trim();
+                if is_drive_dep_subtable(header) {
+                    hit = true;
+                    break;
+                }
+                in_deps = is_non_dev_dep_section(header);
                 continue;
             }
-            let key = line.split('=').next().unwrap_or("").trim();
-            if key == "srx-drive" || key == "srx_drive" {
-                offenders.push(crate_name.to_owned());
+            if !in_deps {
+                continue;
+            }
+            let Some((lhs, rhs)) = line.split_once('=') else {
+                continue;
+            };
+            if is_drive_crate_name(lhs) {
+                hit = true;
                 break;
             }
+            let compact_rhs: String = rhs.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+            for pat in [
+                "package=\"srx-drive\"",
+                "package='srx-drive'",
+                "package=\"srx_drive\"",
+                "package='srx_drive'",
+            ] {
+                if compact_rhs.contains(pat) {
+                    hit = true;
+                    break;
+                }
+            }
+            if hit {
+                break;
+            }
+        }
+        if hit {
+            offenders.push(crate_name.to_owned());
         }
     }
     if offenders.is_empty() {
         Ok(())
     } else {
         Err(offenders)
+    }
+}
+
+fn check_forbidden_dotted_key(expr: &str, forbidden: &[&str], violations: &mut Vec<String>) {
+    for seg in expr.split('.') {
+        let key = seg
+            .trim()
+            .trim_matches(|c| matches!(c, '"' | '\'' | '{' | '}'));
+        if forbidden.contains(&key) {
+            let owned = key.to_owned();
+            if !violations.contains(&owned) {
+                violations.push(owned);
+            }
+        }
+    }
+}
+
+fn scan_inline_table_keys(rhs: &str, forbidden: &[&str], violations: &mut Vec<String>) {
+    let mut start_stack = Vec::new();
+    let mut quote: Option<u8> = None;
+    let bytes = rhs.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'{' {
+            start_stack.push(i + 1);
+        } else if b == b'}'
+            && let Some(start) = start_stack.pop()
+        {
+            let inner = &rhs[start..i];
+            for entry in inner.split(',') {
+                if let Some((k, v)) = entry.split_once('=') {
+                    check_forbidden_dotted_key(k, forbidden, violations);
+                    if v.contains('{') {
+                        scan_inline_table_keys(v, forbidden, violations);
+                    }
+                }
+            }
+        }
+        i += 1;
     }
 }
 
@@ -502,19 +660,20 @@ pub fn evaluate_repo_config_overrides(raw: &str) -> Result<(), Vec<String>> {
     ];
     let mut violations = Vec::new();
     for raw_line in raw.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') || line.starts_with('[') {
+        let line = strip_toml_comment(raw_line).trim();
+        if line.is_empty() {
             continue;
         }
-        let Some((lhs, _)) = line.split_once('=') else {
+        if let Some(inner) = line.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+            check_forbidden_dotted_key(inner, FORBIDDEN_KEYS, &mut violations);
+            continue;
+        }
+        let Some((lhs, rhs)) = line.split_once('=') else {
             continue;
         };
-        let key = lhs.trim().trim_matches('"');
-        if FORBIDDEN_KEYS.contains(&key) {
-            let owned = key.to_owned();
-            if !violations.contains(&owned) {
-                violations.push(owned);
-            }
+        check_forbidden_dotted_key(lhs, FORBIDDEN_KEYS, &mut violations);
+        if rhs.contains('{') {
+            scan_inline_table_keys(rhs, FORBIDDEN_KEYS, &mut violations);
         }
     }
     violations.sort();
@@ -525,13 +684,34 @@ pub fn evaluate_repo_config_overrides(raw: &str) -> Result<(), Vec<String>> {
     }
 }
 
+fn load_segment_has_16k_align(line: &str) -> bool {
+    if let Some(idx) = line.find("align 2**") {
+        let digits: String = line[idx + 9..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if let Ok(exp) = digits.parse::<u32>() {
+            return exp >= 14;
+        }
+        return false;
+    }
+    if let Some(last) = line.split_whitespace().last()
+        && let Some(hex) = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"))
+        && let Ok(val) = u64::from_str_radix(hex, 16)
+    {
+        return val >= 0x4000 && val.is_power_of_two();
+    }
+    false
+}
+
 /// Verifies Android NDK ELF `LOAD` alignment (`p_align >= 16384`) and ABI hygiene (`VER-SURF-47`).
 pub fn evaluate_android_ndk_gate(readelf_output: &str, abis: &[&str]) -> Result<(), Vec<String>> {
     let mut violations = Vec::new();
-    let has_16k = readelf_output.lines().any(|line| {
-        line.contains("LOAD") && (line.contains("0x4000") || line.contains("align 2**14"))
-    });
-    if !has_16k {
+    let load_lines: Vec<&str> = readelf_output
+        .lines()
+        .filter(|line| line.split_whitespace().next() == Some("LOAD"))
+        .collect();
+    if load_lines.is_empty() || !load_lines.iter().all(|l| load_segment_has_16k_align(l)) {
         violations.push("missing 16 KiB ELF LOAD alignment (0x4000 / 2**14)".to_owned());
     }
     if !abis.contains(&"arm64-v8a") {
@@ -551,12 +731,29 @@ pub fn evaluate_android_ndk_gate(readelf_output: &str, abis: &[&str]) -> Result<
 pub fn evaluate_font_license_manifest(manifest_toml: &str) -> Result<(), Vec<String>> {
     let lower = manifest_toml.to_ascii_lowercase();
     let mut violations = Vec::new();
-    for banned in ["ofl", "open font license", "sil open font"] {
+    for banned in [
+        "ofl",
+        "open font license",
+        "sil open font",
+        "gpl",
+        "agpl",
+        "lgpl",
+        "mpl-",
+        "epl-",
+        "proprietary",
+        "all rights reserved",
+    ] {
         if lower.contains(banned) {
             violations.push(format!("forbidden font license token: {banned}"));
         }
     }
-    if !lower.contains("bsd-3-clause") {
+    let active_lower: String = manifest_toml
+        .lines()
+        .map(strip_toml_comment)
+        .collect::<Vec<_>>()
+        .join("\n")
+        .to_ascii_lowercase();
+    if !active_lower.contains("bsd-3-clause") {
         violations.push("missing required BSD-3-Clause SPDX license".to_owned());
     }
     if violations.is_empty() {

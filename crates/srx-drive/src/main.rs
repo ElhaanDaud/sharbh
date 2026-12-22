@@ -6,6 +6,74 @@ use srx_icons::theme::ThemeId;
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 use std::process::ExitCode;
 
+fn sanitize_terminal_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for next in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{009B}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            '\u{061C}'
+            | '\u{200E}'
+            | '\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}' => {}
+            _ => {
+                if !c.is_control() {
+                    out.push(c);
+                }
+            }
+        }
+    }
+    out
+}
+
 fn print_help() {
     println!("srx-drive - Sharbh dev/CI headless UI pixeldiff and swatch harness");
     println!("Usage:");
@@ -1773,7 +1841,7 @@ fn run_send(args: &[String]) -> Result<(), String> {
         },
     )
     .map_err(|e| e.to_string())?;
-    let payload_text = String::from_utf8_lossy(&resp.payload);
+    let payload_text = sanitize_terminal_text(&String::from_utf8_lossy(&resp.payload));
     println!(
         "srx-drive send: opcode={:#06x} ok={} payload={}",
         resp.opcode, resp.ok, payload_text
@@ -1867,7 +1935,7 @@ fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
-            eprintln!("error: {msg}");
+            eprintln!("error: {}", sanitize_terminal_text(&msg));
             ExitCode::FAILURE
         }
     }

@@ -21,24 +21,76 @@ pub const MAX_DRIVE_REQUEST_BYTES: usize = 64 * 1024;
 /// Maximum byte length of `DriveResponse.error`.
 pub const MAX_DRIVE_ERROR_BYTES: usize = 4_096;
 
-fn is_bidi_override(c: char) -> bool {
+pub(crate) fn is_bidi_override(c: char) -> bool {
     matches!(
         c,
         '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
     )
 }
 
-#[cfg(unix)]
-fn sanitize_drive_error(raw: &str) -> String {
+pub(crate) fn sanitize_drive_error(raw: &str) -> String {
     let mut out = String::new();
-    for c in raw.chars() {
-        if c.is_control() || is_bidi_override(c) {
-            continue;
+    let mut chars = raw.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for next in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{009B}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            _ => {
+                if c.is_control() || is_bidi_override(c) {
+                    continue;
+                }
+                if out.len() + c.len_utf8() > MAX_DRIVE_ERROR_BYTES {
+                    break;
+                }
+                out.push(c);
+            }
         }
-        if out.len() + c.len_utf8() > MAX_DRIVE_ERROR_BYTES {
-            break;
-        }
-        out.push(c);
     }
     out
 }
@@ -187,7 +239,9 @@ impl DriveTransportGuard {
                 .chars()
                 .any(|c| c.is_control() || is_bidi_override(c) || c.is_whitespace())
         {
-            return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+            return Err(DriveError::ForbiddenTransport(sanitize_drive_error(
+                endpoint,
+            )));
         }
         let path = endpoint.strip_prefix("unix://").unwrap_or(endpoint);
         if path.contains("://")
@@ -199,7 +253,9 @@ impl DriveTransportGuard {
             || path.len() > 104
             || path.split('/').any(|seg| seg == ".." || seg == ".")
         {
-            return Err(DriveError::ForbiddenTransport(endpoint.to_owned()));
+            return Err(DriveError::ForbiddenTransport(sanitize_drive_error(
+                endpoint,
+            )));
         }
         Ok(())
     }
@@ -410,7 +466,11 @@ impl DriveResponse {
                 "drive response error exceeds cap or contains control/BiDi chars".to_owned(),
             ));
         }
-        if resp.opcode != 0 {
+        if resp.opcode == 0 {
+            if resp.ok {
+                return Err(DriveError::InvalidOpcode(0));
+            }
+        } else {
             let parsed =
                 DriveOpcode::from_u16(resp.opcode).ok_or(DriveError::InvalidOpcode(resp.opcode))?;
             if parsed == DriveOpcode::SubmitSyntheticReceipt {
@@ -734,6 +794,18 @@ mod uds {
 
             let mut stream = UnixStream::connect(path)
                 .map_err(|e| DriveError::Surface(format!("UDS connect failed: {e}")))?;
+            let peer = UnixUdsTransport
+                .query_peer_evidence(&stream)
+                .map_err(|e| DriveError::ForbiddenTransport(e.to_string()))?;
+            match peer {
+                PeerEvidence::Linux { uid, .. } | PeerEvidence::MacOs { uid, .. }
+                    if uid == parent_meta.uid() => {}
+                _ => {
+                    return Err(DriveError::ForbiddenTransport(
+                        "UDS server peer UID does not match socket owner".to_owned(),
+                    ));
+                }
+            }
             stream
                 .set_read_timeout(Some(IO_TIMEOUT))
                 .map_err(|e| DriveError::Surface(format!("UDS read timeout setup failed: {e}")))?;
