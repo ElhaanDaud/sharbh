@@ -93,27 +93,60 @@ pub fn parse_deferred_md(text: &str) -> (DeferredReport, Vec<DeferredIssue>) {
     )
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_git_ref(git_ref: &str) -> Result<(), String> {
+    if git_ref.is_empty()
+        || git_ref.len() > 256
+        || git_ref.starts_with('-')
+        || git_ref.contains("..")
+        || git_ref.contains(':')
+        || git_ref.contains('\\')
+        || git_ref
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid git ref '{git_ref}'"));
+    }
+    Ok(())
+}
+
 pub fn check_deferred_gate(
     root: &Path,
     base_ref: Option<&str>,
     explicit_baseline: Option<usize>,
 ) -> Result<DeferredGateResult, String> {
+    let effective_ref = base_ref.unwrap_or("HEAD~1");
+    validate_git_ref(effective_ref)?;
+
     let deferred_path = root.join("DEFERRED.md");
-    if !deferred_path.is_file() {
-        return Ok(DeferredGateResult {
-            current: DeferredReport {
-                total_rows: 0,
-                open_rows: 0,
-                closed_rows: 0,
-                open_ids: Vec::new(),
-            },
-            baseline_open: 0,
-            adr_recorded: false,
-            passed: true,
-        });
+    match fs::symlink_metadata(&deferred_path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err("DEFERRED.md must be a regular non-symlink file".to_owned());
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(DeferredGateResult {
+                current: DeferredReport {
+                    total_rows: 0,
+                    open_rows: 0,
+                    closed_rows: 0,
+                    open_ids: Vec::new(),
+                },
+                baseline_open: 0,
+                adr_recorded: false,
+                passed: true,
+            });
+        }
+        Err(e) => return Err(format!("failed to stat DEFERRED.md: {e}")),
     }
 
-    let text = fs::read_to_string(&deferred_path)
+    let text = crate::read_regular_utf8_capped(&deferred_path, 4 * 1024 * 1024)
         .map_err(|e| format!("failed to read DEFERRED.md: {e}"))?;
     let (current, issues) = parse_deferred_md(&text);
     if !issues.is_empty() {
@@ -124,7 +157,6 @@ pub fn check_deferred_gate(
         return Err(details.join("\n"));
     }
 
-    let effective_ref = base_ref.unwrap_or("HEAD~1");
     let baseline_open = if let Some(b) = explicit_baseline {
         b
     } else if let Some(prev_text) = git_show_file(root, effective_ref, "DEFERRED.md") {
@@ -201,6 +233,15 @@ fn update_fence(
 }
 
 fn git_show_file(root: &Path, git_ref: &str, rel_path: &str) -> Option<String> {
+    if validate_git_ref(git_ref).is_err()
+        || rel_path.is_empty()
+        || rel_path.starts_with('/')
+        || rel_path.contains("..")
+        || rel_path.contains('\\')
+        || rel_path.chars().any(|c| c == '\0' || c.is_control())
+    {
+        return None;
+    }
     let spec = format!("{git_ref}:{rel_path}");
     let out = Command::new("git")
         .arg("-C")
@@ -215,6 +256,9 @@ fn git_show_file(root: &Path, git_ref: &str, rel_path: &str) -> Option<String> {
 }
 
 fn has_adr_change(root: &Path, base_ref: &str) -> bool {
+    if validate_git_ref(base_ref).is_err() {
+        return false;
+    }
     let mut changed = Vec::new();
     if let Ok(out) = Command::new("git")
         .arg("-C")

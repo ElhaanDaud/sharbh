@@ -74,6 +74,14 @@ pub struct RepoFacts {
     pub tokens: Option<Result<crate::tokens::BrandTokens, Vec<crate::tokens::TokenError>>>,
 }
 
+fn is_regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+}
+
+fn is_regular_dir(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_dir())
+}
+
 pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let version = read_trimmed(&root.join("VERSION"))?;
     let workspace_members = parse_workspace_members(root)?;
@@ -88,15 +96,21 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
     let topic_brief_count = count_research_briefs(&root.join("research"))?;
     let scripts = scan_scripts(root)?;
     let tokens_path = root.join("brand/tokens.toml");
-    let tokens = if tokens_path.is_file() {
+    let tokens = if is_regular_file(&tokens_path) {
         let raw = fs::read_to_string(&tokens_path)?;
         let themes_dir = root.join("brand/themes");
         let mut theme_entries: Vec<(String, String)> = Vec::new();
-        if themes_dir.is_dir() {
+        if is_regular_dir(&themes_dir) {
             let mut paths = Vec::new();
             for entry in fs::read_dir(&themes_dir)? {
-                let path = entry?.path();
-                if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("toml") {
+                let entry = entry?;
+                if entry.file_type()?.is_symlink() {
+                    continue;
+                }
+                let path = entry.path();
+                if is_regular_file(&path)
+                    && path.extension().and_then(|e| e.to_str()) == Some("toml")
+                {
                     paths.push(path);
                 }
             }
@@ -196,13 +210,16 @@ fn extract_quoted_items(s: &str, out: &mut Vec<String>) {
 fn scan_dossiers(root: &Path) -> io::Result<DossierStats> {
     let design_dir = root.join("dossiers");
     let mut paths: Vec<PathBuf> = Vec::new();
-    if design_dir.is_dir() {
+    if is_regular_dir(&design_dir) {
         for entry in fs::read_dir(&design_dir)? {
             let entry = entry?;
+            if entry.file_type()?.is_symlink() {
+                continue;
+            }
             let p = entry.path();
-            if p.is_dir() {
+            if is_regular_dir(&p) {
                 let readme = p.join("README.md");
-                if readme.is_file() {
+                if is_regular_file(&readme) {
                     paths.push(readme);
                 }
             }
@@ -318,14 +335,17 @@ fn parse_roadmap(root: &Path) -> io::Result<RoadmapStats> {
 }
 
 fn count_md_excluding_readme(dir: &Path) -> io::Result<usize> {
-    if !dir.is_dir() {
+    if !is_regular_dir(dir) {
         return Ok(0);
     }
     let mut count = 0;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_file()
+        if is_regular_file(&path)
             && path.extension().and_then(|e| e.to_str()) == Some("md")
             && path.file_name().and_then(|n| n.to_str()) != Some("README.md")
         {
@@ -337,15 +357,18 @@ fn count_md_excluding_readme(dir: &Path) -> io::Result<usize> {
 
 fn scan_features(root: &Path) -> io::Result<(usize, usize)> {
     let dir = root.join("features");
-    if !dir.is_dir() {
+    if !is_regular_dir(&dir) {
         return Ok((0, 0));
     }
     let mut total = 0;
     let mut subsystem = 0;
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+        if !is_regular_file(&path) || path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
         let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -367,13 +390,16 @@ fn scan_features(root: &Path) -> io::Result<(usize, usize)> {
 fn scan_adrs(root: &Path) -> io::Result<Vec<AdrEntry>> {
     let dir = root.join("adr");
     let mut entries = Vec::new();
-    if !dir.is_dir() {
+    if !is_regular_dir(&dir) {
         return Ok(entries);
     }
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+        if !is_regular_file(&path) || path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
@@ -399,13 +425,16 @@ fn scan_adrs(root: &Path) -> io::Result<Vec<AdrEntry>> {
 fn scan_principles(root: &Path) -> io::Result<Vec<PrincipleEntry>> {
     let dir = root.join("principles");
     let mut entries = Vec::new();
-    if !dir.is_dir() {
+    if !is_regular_dir(&dir) {
         return Ok(entries);
     }
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+        if !is_regular_file(&path) || path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
         let filename = match path.file_name().and_then(|n| n.to_str()) {
@@ -453,14 +482,17 @@ fn parse_meta_value(text: &str, key: &str) -> Option<String> {
 }
 
 fn count_research_briefs(dir: &Path) -> io::Result<usize> {
-    if !dir.is_dir() {
+    if !is_regular_dir(dir) {
         return Ok(0);
     }
     let mut count = 0;
     for entry in fs::read_dir(dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_file()
+        if is_regular_file(&path)
             && path.extension().and_then(|e| e.to_str()) == Some("md")
             && !matches!(
                 path.file_name().and_then(|n| n.to_str()),
@@ -547,11 +579,14 @@ fn count_papers(root: &Path) -> io::Result<usize> {
 fn scan_scripts(root: &Path) -> io::Result<Vec<String>> {
     let mut out = Vec::new();
     let dir = root.join("scripts");
-    if dir.is_dir() {
+    if is_regular_dir(&dir) {
         for entry in fs::read_dir(&dir)? {
             let entry = entry?;
+            if entry.file_type()?.is_symlink() {
+                continue;
+            }
             let path = entry.path();
-            if !path.is_file() {
+            if !is_regular_file(&path) {
                 continue;
             }
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
@@ -563,7 +598,7 @@ fn scan_scripts(root: &Path) -> io::Result<Vec<String>> {
             }
         }
     }
-    if root.join("crates/srx-xtask/Cargo.toml").is_file() {
+    if is_regular_file(&root.join("crates/srx-xtask/Cargo.toml")) {
         out.push("crates/srx-xtask".to_owned());
     }
     out.sort();
@@ -572,14 +607,17 @@ fn scan_scripts(root: &Path) -> io::Result<Vec<String>> {
 
 fn scan_doors(root: &Path) -> io::Result<Vec<DoorEntry>> {
     let dir = root.join(".agents/doors");
-    if !dir.is_dir() {
+    if !is_regular_dir(&dir) {
         return Ok(Vec::new());
     }
     let mut out = Vec::new();
     for entry in fs::read_dir(&dir)? {
         let entry = entry?;
+        if entry.file_type()?.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if !path.is_file() || path.extension().and_then(|e| e.to_str()) != Some("md") {
+        if !is_regular_file(&path) || path.extension().and_then(|e| e.to_str()) != Some("md") {
             continue;
         }
         let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
