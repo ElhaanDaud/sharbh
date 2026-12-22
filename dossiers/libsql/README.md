@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Edge, serverless, and backend engineers seeking SQLite-compatible embedded replicas, HTTP/WebSocket queries (`hrana`), and S3 WAL backups (`bottomless`). |
+| **Positioning & Messaging** | Markets an open-source, open-contribution SQLite fork (`turso.tech/libsql`) with multi-namespace `sqld` hosting and replication under `MIT`. |
+| **Distribution & Acquisition Channels** | Distributed via `tursodatabase/libsql` (`17,492` stars, `589` forks, `libsql-server-v0.24.32`), Homebrew, shell installers, `bindings/`, and Docker images. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source fork and `libsql-server` (`$0`). Managed Turso Cloud pricing and commercial ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up SQLite developer adoption via `hrana` edge connectors and embedded replicas, funneling hosted multi-region deployments toward Turso Cloud. |
+| **Ecosystem, Partnerships & Moats** | Drop-in SQLite format compatibility, `bottomless` S3 WAL backup, and existing `libsql-ffi` / `bindings/` adoption across edge platforms. |
+| **Retention, Expansion & Risks** | Aging tagged server releases (`v0.24.32` from `2025-02-14`), C-fork maintenance, and pinned older crates (`axum 0.6.18`, git-rev `hyper-rustls`) shift momentum to `tursodatabase/turso`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Support existing `libsql` deployments strictly as optional external `Interop` without embedding `libsql-sqlite3` C forks or `libsql-server` crates in Sharbh core.
+* **Zero-lock-in land-and-expand path:** Let SQLite teams run tests inside `srx-sandbox` with audit receipts in `srx-audit.db` while tracking pure-Rust `tursodatabase/turso` for future post-`1.0` evaluation.
+* **Boundary messaging:** Refuse legacy `axum 0.6` and git-rev forks inside Sharbh's `Edition 2024` pure-Rust dependency tree (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes libSQL Effective Today

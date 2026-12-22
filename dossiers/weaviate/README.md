@@ -150,6 +150,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, search teams, and enterprise RAG architects deploying cloud-native hybrid vector and keyword search with Raft clustering and RBAC/OIDC. |
+| **Positioning & Messaging** | Markets combined object and vector storage with semantic search, RAG, and reranking (`v1.41.3`), while splitting proprietary enterprise features into `wl/`. |
+| **Distribution & Acquisition Channels** | Distributed via `weaviate/weaviate` (`17,008` stars, `1,458` forks, `v1.41.3`), `weaviate.io`, Docker Compose bundles, and Go/Python client ecosystems. |
+| **Pricing, Packaging & Monetization** | Split open-core model: `BSD-3-Clause` (`LICENSE-BSD`) outside `wl/` vs license-key-gated `Weaviate License` (`wl/LICENSE-WEAVIATE`). Commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via Docker Compose and hybrid search APIs, upselling multi-tenant enterprise features (`backupdedupe`, `dbusers`, `namespaces`, `rebalance`, `selfrecovery`) behind keys. |
+| **Ecosystem, Partnerships & Moats** | Raft clustering, `casbin/v2` + `go-oidc/v3` RBAC, AWS Bedrock/SageMaker connectors, and GraphQL/module schema gravity across production tenants. |
+| **Retention, Expansion & Risks** | Proprietary `wl/` license boundaries, `931` open issues, and heavy cluster ops push permissive-only teams toward `Apache-2.0` peers (`qdrant`, `lancedb`, `milvus`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target legal-sensitive engineering teams avoiding mixed `BSD-3-Clause` and all-rights-reserved `wl/` enterprise code in the same repository.
+* **Migration path to pure-Rust `MIT` Sharbh:** Disqualify Weaviate from linkage under `AGENTS.md`, provide embedded zero-daemon `MIT` indexing locally, and offer `Apache-2.0` `Interop` paths (`qdrant`, `lancedb`, `milvus`).
+* **Auditability & governance counter-messaging:** Guarantee unambiguous `MIT` core compliance verified by `cargo deny` with zero license-key gates on backup, RBAC, or tenant recovery.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Weaviate Effective Today

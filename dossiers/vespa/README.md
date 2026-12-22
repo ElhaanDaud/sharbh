@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise search architects and ML platform teams running large-scale vector, tensor, structured, and serving-time ML inference workloads. |
+| **Positioning & Messaging** | Markets unified AI search and tensor inference at any scale (`vespa.ai`, `v8.804.15`) with 100% open-source `Apache-2.0` self-hosting and zero proprietary walls. |
+| **Distribution & Acquisition Channels** | Distributed via `vespa-engine/vespa` (`7,224` stars, `756` forks, `v8.804.15`), GitHub CLI releases, Maven Central (`com/yahoo/vespa/parent`), and Vespa Cloud. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` full-source platform (`$0`) paired with managed Vespa Cloud services. Commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Technical evaluation via local Vespa CLI and `vespa.ai` docs progressing to enterprise production clusters and managed hosting via HTTP web service APIs. |
+| **Ecosystem, Partnerships & Moats** | Deep schema/ranking customization, Buildkite-backed multi-times-weekly `v8.x` releases, and rare 100% `Apache-2.0` parity relative to split-license competitors. |
+| **Retention, Expansion & Risks** | Heavy Java/C++ cluster footprint, steep schema learning curve, and `293` open issues deter solo developers who prefer zero-daemon embedded stores. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect to existing enterprise Vespa clusters over TLS HTTP web service APIs (`Interop`) rather than wrapping the dev CLI in production paths.
+* **Zero-lock-in land-and-expand path:** Deliver zero-cluster embedded pure-Rust `srx-memory` locally for everyday coding while recording remote Vespa retrieval digests in `srx-audit.db`.
+* **Boundary messaging:** Keep JVM and C++ cluster runtimes outside Sharbh's minimal core binary, requiring explicit endpoint allowlists before sending repository context externally (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Vespa Effective Today

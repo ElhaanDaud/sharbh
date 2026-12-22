@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud engineers and software teams preferring TypeScript, Python, Go, or .NET infrastructure-as-code with programmatic Automation APIs and policy-as-code guardrails. |
+| **Positioning & Messaging** | Markets IaC in any programming language (`www.pulumi.com`, `v3.282.0`) featuring JSON-default Automation APIs (`#25661`), `policy_proxy.go`, and experimental `pulumi agent` workflows under `Apache-2.0`. |
+| **Distribution & Acquisition Channels** | Distributed via `pulumi/pulumi` (`26,050` stars, `v3.282.0`), npm (`@pulumi/pulumi`), PyPI (`pulumi`), NuGet, Go modules, and Pulumi Cloud SaaS. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` engine and SDKs (`$0`) paired with managed Pulumi Cloud and enterprise agent/policy offerings. Commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up SDK adoption inside existing app repositories, expanding into team stacks, policy packs (`policyx`), and Pulumi Cloud state/agent management. |
+| **Ecosystem, Partnerships & Moats** | Polyglot SDK gravity (`TS`/`Py`/`Go`/`.NET`), `sdk/pcl` + `hcl/v2` import bridges, Automation API JSON output, and `--strip-secrets` import hygiene. |
+| **Retention, Expansion & Risks** | Arbitrary code execution during `preview`, Pulumi Cloud coupling in experimental `pulumi agent` (`#25958`), and heavy polyglot tooling create security and lock-in trade-offs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Consume Pulumi's JSON Automation API previews optionally inside `srx-sandbox` without pulling Go/TS/Python SDK hosts into Sharbh core.
+* **Zero-lock-in land-and-expand path:** Let cloud teams keep existing Pulumi stacks while keeping coding-agent orchestration local inside Sharbh with human approval before `up`/`destroy` and receipts in `srx-audit.db`.
+* **Boundary messaging:** Default `pulumi import` to `--strip-secrets` (`v3.280.0+`), isolate arbitrary `preview` code execution, and avoid SaaS lock-in from cloud-coupled `pulumi agent` commands (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Pulumi Effective Today

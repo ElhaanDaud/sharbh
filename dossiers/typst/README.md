@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Technical writers, researchers, and engineering teams replacing heavy LaTeX/TeX Live pipelines with fast incremental PDF, SVG, and HTML typesetting. |
+| **Positioning & Messaging** | Markets a modern, learnable markup compiler written in Rust (`typst.app`, `v0.15.1`, `Edition 2024`) supporting variable fonts and HTML equations under `Apache-2.0`. |
+| **Distribution & Acquisition Channels** | Distributed via `typst/typst` (`58,025` stars, `v0.15.1`), standalone CLI binaries, Dockerfile, `crates/typst-ide`, and hosted `typst.app` web editor. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source compiler and CLI (`$0`) paired with hosted `typst.app` collaboration plans. Commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Strong bottom-up PLG adoption fueled by `typst.app` browser editing, rapid local incremental compilation, and drop-in CI report generation. |
+| **Ecosystem, Partnerships & Moats** | Clean 17-crate Rust architecture (`typst-ide`, `typst-pdf`, `typst-html`), `tests/fuzz` quality, and growing `.typ` package/template adoption. |
+| **Retention, Expansion & Risks** | Pre-`1.0` (`v0.15.1`) syntax evolution, offline package-cache friction, and entrenched legacy LaTeX templates require version pinning in CI. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke an operator's pinned `typst` binary optionally inside `srx-sandbox` when target repos compile `.typ` reports to PDF, SVG, or HTML.
+* **Zero-lock-in land-and-expand path:** Keep Sharbh's native docs in zero-crate Markdown/ASD-STE100 (`srx-docgen`) while logging compiled `.typ` artifact hashes inside `srx-audit.db`.
+* **Boundary messaging:** Disable network package fetches during untrusted `.typ` compilation and keep the 17 typesetting crates outside Sharbh's core binary (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Typst Effective Today

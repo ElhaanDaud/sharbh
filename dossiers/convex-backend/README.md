@@ -150,6 +150,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack TypeScript developers, startups, and LLM-assisted app builders seeking a strongly consistent reactive database with server functions and live queries. |
+| **Positioning & Messaging** | Markets pure TypeScript backend simplicity for humans and LLMs (`docs.convex.dev`) backed by a Rust workspace (`crates/*`), under `FSL-1.1-Apache-2.0`. |
+| **Distribution & Acquisition Channels** | Distributed via `convex/convex-backend` (`12,870` stars, `878` forks), daily `precompiled-*` GitHub releases, `npm-packages/`, and `self-hosted/` artifacts. |
+| **Pricing, Packaging & Monetization** | Source-available `FSL-1.1-Apache-2.0` (`LICENSE.md`) self-hosted backend alongside managed Convex Cloud; commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led PLG funnel attracting web builders with live-updating queries and LLM-friendly docs, converting production teams into managed hosting. |
+| **Ecosystem, Partnerships & Moats** | Deep coupling between TypeScript server functions, reactive client libraries, `crates/isolate`, `crates/node_executor`, and internal daily build syncs. |
+| **Retention, Expansion & Risks** | Broad `FSL-1.1` `"Competing Use"` wording, un-SemVered rolling `precompiled-*` tags, and dual Rust/JS runtime complexity drive commercial compliance caution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target platform and legal teams that refuse `FSL-1.1-Apache-2.0` `"Competing Use"` restrictions inside commercial or multi-tenant developer tools.
+* **Migration path to pure-Rust `MIT` Sharbh:** Disqualify `convex-backend` from linkage under `AGENTS.md`, keep Sharbh strictly `MIT`, and point app builders toward permissive backends (`pglite`, `turso`, `libsql`).
+* **Auditability & governance counter-messaging:** Ship explicit SemVer releases (`VERSION`) and WASI `0.3` extension isolation rather than rolling `precompiled-*` tags and mixed JS isolate runtimes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Convex Backend Effective Today

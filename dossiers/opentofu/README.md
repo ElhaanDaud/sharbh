@@ -150,6 +150,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Infrastructure engineers, SRE teams, and enterprises managing declarative HCL cloud infrastructure who prefer open-source governance over proprietary IaC licenses. |
+| **Positioning & Messaging** | Markets open-source declarative IaC (`opentofu.org`, `v1.13.13`) with native state encryption (`internal/encryption/`), OCI modules, and OpenSSF Best Practices (`10508`) under `MPL-2.0`. |
+| **Distribution & Acquisition Channels** | Distributed via `opentofu/opentofu` (`31,321` stars, `1,482` forks, `v1.13.13` / `v1.12.15`), CNCF/Linux Foundation channels, Slack, and native CLI installers. |
+| **Pricing, Packaging & Monetization** | Free `MPL-2.0` open-source CLI (`$0`); no proprietary core binary. Ecosystem vendor revenue and commercial services are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Community-driven drop-in replacement for legacy HCL workflows reinforced by fast security backports (`v1.12.15` and `v1.13.13` on the same day). |
+| **Ecosystem, Partnerships & Moats** | Linux Foundation governance (`CHARTER.md`, `GOVERNANCE.md`), HCL provider ecosystem (`plugin6/`), `internal/oci` caching, and `internal/encryption/`. |
+| **Retention, Expansion & Risks** | `MPL-2.0` file-level copyleft blocks core library reuse; five security advisories/CVEs in Dec `2026` demand disciplined CLI patching and sandboxed execution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke operator-installed `tofu` strictly out-of-process as `MPL-2.0` CLI `Interop`, never copying or linking OpenTofu Go source into Sharbh core.
+* **Zero-lock-in land-and-expand path:** Default autonomous agent runs to read-only `validate` and `plan` previews inside `srx-sandbox`, gating `apply`/`destroy` behind human approval and `srx-audit.db` receipts.
+* **Boundary messaging:** Surface version-floor checks (`v1.13.13+` / `v1.12.15+`) in `srx doctor` and enforce `internal/encryption/` hygiene on state files (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenTofu Effective Today

@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Data engineers, MLOps teams, and Python platform operators orchestrating scheduled, retried, and observable data/infrastructure pipelines. |
+| **Positioning & Messaging** | Markets code-first resilient Python workflow orchestration (`prefect.io`, `3.9.8` / `3.9.9.dev6`, Python `3.11`–`3.15`) under `Apache-2.0`. |
+| **Distribution & Acquisition Channels** | Distributed via `PrefectHQ/prefect` (`24,367` stars, `2,770` forks), PyPI (`prefect`), `uv.lock`, Docker images, `ui-v2/`, and Prefect Cloud. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` self-hosted orchestrator (`$0`) paired with managed Prefect Cloud tiers. Commercial pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up Python developer adoption via `aiosqlite` local runs and decorator ergonomics, expanding into Postgres (`asyncpg`) or managed cloud workers. |
+| **Ecosystem, Partnerships & Moats** | Integration pins (`prefect-aws`, `prefect-dbt`), `formal/` + `compat-tests/` suites, and `ui-v2/` observability dashboards across Python data teams. |
+| **Retention, Expansion & Risks** | Heavy Python/Docker worker footprint, `833` open issues, and dual `ui/` + `ui-v2/` complexity leave room for lightweight pure-Rust agent orchestration. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run tests and dry-runs for external Python Prefect repos optionally inside `srx-sandbox` without adding Python to Sharbh core.
+* **Zero-lock-in land-and-expand path:** Let data teams keep existing Prefect flows while Sharbh orchestrates coding-agent DAGs natively in pure-Rust `srxd` and `srx-xtask` with `srx-audit.db` receipts.
+* **Boundary messaging:** Deny ambient host Docker socket mounts and outbound `apprise` webhooks by default during untrusted workflow runs (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Prefect Effective Today
