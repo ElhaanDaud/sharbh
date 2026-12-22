@@ -20,6 +20,20 @@ const MAX_STDLIB_INDEX_TOKENS: u64 = 2000;
 const MAX_TURN_PROMPT_TOKENS: u64 = 4000;
 const MAX_LLGUIDANCE_P95_MS: u64 = 50;
 const REQUIRED_ARMS: [&str; 3] = ["raw_rust", "constrained_rust", "shulini_minimal"];
+const SN_CORPUS: [(&str, &str); 12] = [
+    ("shulni/crates/srx-sn/probes/blood/main.sn", "shulni"),
+    ("prangri/probes/sbc/main.sn", "prangri"),
+    ("shulni/crates/srx-sn/probes/rp2350/main.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave1/lint/rules.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave1/proto/proto.sn", "shulni"),
+    ("prangri/wave2/sbc/sbc.sn", "prangri"),
+    ("shulni/crates/srx-sn/wave3/runtime/runtime.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave4/stage2/parser.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave4/stage2/checker.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave4/stage2/emitter.sn", "shulni"),
+    ("shulni/crates/srx-sn/wave4/stage2/cas.sn", "shulni"),
+];
 
 #[derive(Debug, PartialEq, Eq)]
 struct ToolchainPin {
@@ -1062,20 +1076,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             }
         }
 
-        let corpus = [
-            ("shulni/crates/srx-sn/probes/blood/main.sn", "shulni"),
-            ("prangri/probes/sbc/main.sn", "prangri"),
-            ("shulni/crates/srx-sn/probes/rp2350/main.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave1/lint/rules.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave1/proto/proto.sn", "shulni"),
-            ("prangri/wave2/sbc/sbc.sn", "prangri"),
-            ("shulni/crates/srx-sn/wave3/runtime/runtime.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave4/stage2/lexer.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave4/stage2/parser.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave4/stage2/checker.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave4/stage2/emitter.sn", "shulni"),
-            ("shulni/crates/srx-sn/wave4/stage2/cas.sn", "shulni"),
-        ];
+        let corpus = SN_CORPUS;
         let mut corpus_paths = Vec::with_capacity(corpus.len());
         for (rel, sub) in corpus {
             let full = require_submodule_file(repo_root, rel, sub)?;
@@ -1810,10 +1811,75 @@ fn run_bench(repo_root: &Path) -> Result<(), String> {
         ));
     }
 
+    let checker_sn = require_submodule_file(
+        repo_root,
+        "shulni/crates/srx-sn/wave4/stage2/checker.sn",
+        "shulni",
+    )?;
+    let graph_out = Command::new(&sn_bin)
+        .args(["graph", "--json"])
+        .arg(&checker_sn)
+        .output()
+        .map_err(|e| format!("Failed running srx-sn graph: {e}"))?;
+    let graph_text = String::from_utf8_lossy(&graph_out.stdout);
+    if !graph_out.status.success()
+        || !graph_text.contains("\"schema_version\":1")
+        || !graph_text.contains("\"functions\":[")
+    {
+        return Err(format!(
+            "srx-sn graph failed ({}): {}",
+            graph_out.status,
+            String::from_utf8_lossy(&graph_out.stderr)
+        ));
+    }
+
+    let mut budget_cmd = Command::new(&sn_bin);
+    budget_cmd.args(["budget", "--json", "--max-sram-bytes", "262144"]);
+    for (rel, sub) in SN_CORPUS {
+        let full = require_submodule_file(repo_root, rel, sub)?;
+        budget_cmd.arg(full);
+    }
+    let budget_out = budget_cmd
+        .output()
+        .map_err(|e| format!("Failed running srx-sn budget: {e}"))?;
+    let budget_text = String::from_utf8_lossy(&budget_out.stdout);
+    if !budget_out.status.success()
+        || !budget_text.contains("\"within_rp2350_sram\":true")
+        || !budget_text.contains("\"within_budget\":true")
+    {
+        return Err(format!(
+            "srx-sn budget failed ({}): {} {}",
+            budget_out.status,
+            budget_text.trim(),
+            String::from_utf8_lossy(&budget_out.stderr)
+        ));
+    }
+
+    let lexer_sn = require_submodule_file(
+        repo_root,
+        "shulni/crates/srx-sn/wave4/stage2/lexer.sn",
+        "shulni",
+    )?;
+    let fix_out = Command::new(&sn_bin)
+        .args(["fix-plan", "--json"])
+        .arg(&lexer_sn)
+        .output()
+        .map_err(|e| format!("Failed running srx-sn fix-plan: {e}"))?;
+    let fix_text = String::from_utf8_lossy(&fix_out.stdout);
+    if !fix_out.status.success() || !fix_text.contains("\"status\":\"clean\"") {
+        return Err(format!(
+            "srx-sn fix-plan failed ({}): {} {}",
+            fix_out.status,
+            fix_text.trim(),
+            String::from_utf8_lossy(&fix_out.stderr)
+        ));
+    }
+
     println!(
-        "OK: validated {task_count} G2 benchmark tasks in {BENCH_MANIFEST}, G15 stdlib index ({} B <= {MAX_STDLIB_INDEX_TOKENS} tokens), and G2 llguidance EBNF ({} B).",
+        "OK: validated {task_count} G2 benchmark tasks in {BENCH_MANIFEST}, G15 stdlib index ({} B <= {MAX_STDLIB_INDEX_TOKENS} tokens), G2 llguidance EBNF ({} B), graph JSON ({} B), 12-file RP2350 budget (<= 256 KiB SRAM), and clean fix-plan JSON.",
         idx_out.stdout.len(),
-        ebnf_out.stdout.len()
+        ebnf_out.stdout.len(),
+        graph_out.stdout.len()
     );
     match std::env::var("SRX_BENCH_MODEL_URL") {
         Ok(url) if !url.trim().is_empty() => {
