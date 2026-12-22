@@ -90,12 +90,12 @@ Clone the repository and use the live research catalog, normative specs, documen
 | :--- | :--- |
 | [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
 | [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
-| [548-Tool ADE Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
+| [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
 | [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
-| [188 Verified Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and 12 Sharbh domain briefs. |
-| [10 Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
-| [15 Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
-| [13 Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers (`ADR-0001`–`ADR-0013`). |
+| [Verified Academic Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and Sharbh domain briefs. |
+| [Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
+| [Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
+| [Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers. |
 | [Sharbh MIT Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
 | [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
 
