@@ -12,8 +12,10 @@ use srx_llm::{
 use srx_proto::rpc_kind::{CMD_WORKER_INFER, CMD_WORKER_LOAD};
 use srx_proto::{FrameFlags, ProtoVersion, RpcEnvelope, StreamSeqTracker, encode_worker_frame};
 use std::path::{Path, PathBuf};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[cfg(unix)]
 fn temp_dir(tag: &str) -> PathBuf {
     static SEQ: AtomicU64 = AtomicU64::new(1);
     let n = SEQ.fetch_add(1, Ordering::Relaxed);

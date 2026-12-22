@@ -66,9 +66,12 @@ fn c_abi_rejects_oversized_msg_len_and_zeroize_ct_eq_bounds() {
 #[test]
 fn c_abi_rejects_unaligned_and_overlapping_output_pointers() {
     // Unaligned suite metadata pointer rejected.
-    let mut meta_buf = [0u8; size_of::<SrxPqcSuiteMeta>() + 4];
-    let base_meta = meta_buf.as_mut_ptr();
-    let unaligned_meta = (base_meta as usize + 1) as *mut SrxPqcSuiteMeta;
+    let mut meta_buf = [0u64; size_of::<SrxPqcSuiteMeta>().div_ceil(8) + 2];
+    let unaligned_meta = meta_buf
+        .as_mut_ptr()
+        .cast::<u8>()
+        .wrapping_add(1)
+        .cast::<SrxPqcSuiteMeta>();
     assert!(!unaligned_meta.is_aligned());
     // SAFETY: Function checks `is_aligned()` before writing.
     unsafe {
@@ -76,8 +79,12 @@ fn c_abi_rejects_unaligned_and_overlapping_output_pointers() {
     }
 
     // Unaligned slab pointer rejected by all 5 slab exports without dereferencing.
-    let mut slab_backing = [0u8; 64];
-    let unaligned_slab = (slab_backing.as_mut_ptr() as usize + 1) as *mut SrxPqcSlab;
+    let mut slab_backing = [0u64; 8];
+    let unaligned_slab = slab_backing
+        .as_mut_ptr()
+        .cast::<u8>()
+        .wrapping_add(1)
+        .cast::<SrxPqcSlab>();
     let secret = [0x55u8; 16];
     assert!(!unaligned_slab.is_aligned());
     // SAFETY: All five exports check `!slab.is_aligned()` before dereferencing.
