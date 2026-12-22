@@ -2,6 +2,9 @@ use crate::model::{
     CandidateItem, ItemKind, ItemOrigin, ItemStatus, Ledger, PollTier, SourceEntry,
     normalize_for_fingerprint,
 };
+use crate::safety::{
+    MAX_DOC_BYTES, is_safe_rel_subpath, read_file_bounded_nofollow, strip_unsafe_controls,
+};
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -223,8 +226,7 @@ pub fn scan_into_ledger(
         else {
             continue;
         };
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text = read_file_bounded_nofollow(&path, MAX_DOC_BYTES)?;
         let (source, candidates, feat_count) =
             parse_dossier(&slug, &text, &submodules, &baseline, is_bootstrap);
         ledger.upsert_source(source);
@@ -240,8 +242,7 @@ pub fn scan_into_ledger(
     // 2. Scan features/wishlist.md (demands, pain points, anti-features, W-*/U-* tags).
     let wishlist_path = root.join("features/wishlist.md");
     if wishlist_path.is_file() {
-        let text = fs::read_to_string(&wishlist_path)
-            .map_err(|e| format!("failed to read {}: {e}", wishlist_path.display()))?;
+        let text = read_file_bounded_nofollow(&wishlist_path, MAX_DOC_BYTES)?;
         for cand in parse_wishlist(&text, is_bootstrap) {
             record_candidate(ledger, cand, today, &mut report);
         }
@@ -278,12 +279,17 @@ pub fn collect_dossier_paths(design_dir: &Path) -> Result<Vec<PathBuf>, String> 
         .map_err(|e| format!("failed to read {}: {e}", design_dir.display()))?;
     for entry in entries {
         let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
-        let p = entry.path();
-        if p.is_dir() {
-            let readme = p.join("README.md");
-            if readme.is_file() {
-                paths.push(readme);
-            }
+        let ft = entry
+            .file_type()
+            .map_err(|e| format!("file type error: {e}"))?;
+        if ft.is_symlink() || !ft.is_dir() {
+            continue;
+        }
+        let readme = entry.path().join("README.md");
+        if let Ok(meta) = fs::symlink_metadata(&readme)
+            && meta.file_type().is_file()
+        {
+            paths.push(readme);
         }
     }
     paths.sort();
@@ -292,7 +298,7 @@ pub fn collect_dossier_paths(design_dir: &Path) -> Result<Vec<PathBuf>, String> 
 
 pub fn parse_gitmodules(path: &Path) -> BTreeMap<String, String> {
     let mut out = BTreeMap::new();
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = read_file_bounded_nofollow(path, MAX_DOC_BYTES) else {
         return out;
     };
     let mut current_path: Option<String> = None;
@@ -301,6 +307,7 @@ pub fn parse_gitmodules(path: &Path) -> BTreeMap<String, String> {
         let trimmed = line.trim();
         if trimmed.starts_with("[submodule ") {
             if let (Some(p), Some(u)) = (current_path.take(), current_url.take())
+                && is_safe_rel_subpath(&p)
                 && let Some(repo) = extract_github_repo_from_str(&u)
             {
                 out.insert(p, repo);
@@ -318,6 +325,7 @@ pub fn parse_gitmodules(path: &Path) -> BTreeMap<String, String> {
         }
     }
     if let (Some(p), Some(u)) = (current_path, current_url)
+        && is_safe_rel_subpath(&p)
         && let Some(repo) = extract_github_repo_from_str(&u)
     {
         out.insert(p, repo);
@@ -327,7 +335,7 @@ pub fn parse_gitmodules(path: &Path) -> BTreeMap<String, String> {
 
 fn parse_matrix_baseline(path: &Path) -> Vec<BaselineEntry> {
     let mut entries = Vec::new();
-    let Ok(text) = fs::read_to_string(path) else {
+    let Ok(text) = read_file_bounded_nofollow(path, MAX_DOC_BYTES) else {
         return entries;
     };
     let mut current_domain = "Ecosystem and Interop".to_owned();
@@ -1176,14 +1184,14 @@ pub fn is_valid_github_pair(owner: &str, repo: &str) -> bool {
         return false;
     }
     let owner_bytes = owner.as_bytes();
-    if !owner_bytes[0].is_ascii_alphanumeric() {
+    if !owner_bytes[0].is_ascii_alphanumeric() || owner.ends_with('-') {
         return false;
     }
     if !owner.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return false;
     }
     let repo_bytes = repo.as_bytes();
-    if !repo_bytes[0].is_ascii_alphanumeric() {
+    if !repo_bytes[0].is_ascii_alphanumeric() || repo.contains("..") {
         return false;
     }
     if !repo
@@ -1308,7 +1316,8 @@ pub fn clean_inline_markdown(s: &str) -> String {
 }
 
 pub fn sanitize_cell(raw: &str, max_chars: usize) -> String {
-    let cleaned = collapse_spaces(&raw.replace(['\n', '\r', '\t'], " "));
+    let stripped = strip_unsafe_controls(raw);
+    let cleaned = collapse_spaces(&stripped);
     let linkified = linkify_bare_arxiv(&cleaned);
     let escaped = linkified.replace('|', "/");
     truncate_chars(&escaped, max_chars)

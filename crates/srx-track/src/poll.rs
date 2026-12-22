@@ -4,9 +4,15 @@ use crate::model::{
     CACHE_REL_PATH, CandidateItem, ItemKind, ItemOrigin, ItemStatus, Ledger, PollCache, PollTier,
     current_epoch_secs,
 };
+use crate::safety::{
+    MAX_HTTP_RESPONSE_BYTES, contains_unsafe_control, escape_curl_config_value,
+    is_safe_github_https_url, is_safe_http_header_value, is_valid_git_sha, is_valid_owner_repo,
+    validate_local_checkout,
+};
 use std::env;
+use std::io::Write as _;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 #[derive(Debug, Clone)]
 pub struct PollOptions {
@@ -121,7 +127,13 @@ pub fn poll_into_ledger(
         let Some(local_rel) = ledger.sources[idx].local_checkout.clone() else {
             continue;
         };
-        let sub_dir = root.join(&local_rel);
+        let sub_dir = match validate_local_checkout(root, &local_rel) {
+            Ok(dir) => dir,
+            Err(msg) => {
+                report.warnings.push(msg);
+                continue;
+            }
+        };
         if !sub_dir.join(".git").exists() {
             continue;
         }
@@ -129,13 +141,10 @@ pub fn poll_into_ledger(
 
         let target_ref = if opts.fetch_submodules && !opts.offline {
             match Command::new("git")
-                .args([
-                    "-C",
-                    &sub_dir.to_string_lossy(),
-                    "fetch",
-                    "--tags",
-                    "--quiet",
-                ])
+                .env("GIT_TERMINAL_PROMPT", "0")
+                .arg("-C")
+                .arg(&sub_dir)
+                .args(["fetch", "--tags", "--quiet"])
                 .output()
             {
                 Ok(out) if out.status.success() => "FETCH_HEAD",
@@ -170,6 +179,13 @@ pub fn poll_into_ledger(
         if let Some(prev) = old_sha
             && prev != new_sha
         {
+            if !is_valid_git_sha(&prev) {
+                report.warnings.push(format!(
+                    "ignoring invalid last_checked_ref for submodule {local_rel}"
+                ));
+                ledger.sources[idx].last_checked_ref = Some(new_sha);
+                continue;
+            }
             let commits = git_log_range(&sub_dir, &prev, &new_sha);
             let slug = ledger.sources[idx].slug.clone();
             let name = ledger.sources[idx].name.clone();
@@ -264,6 +280,12 @@ pub fn poll_into_ledger(
         let Some(repo) = ledger.sources[idx].upstream_repo.clone() else {
             continue;
         };
+        if !is_valid_owner_repo(&repo) {
+            report
+                .warnings
+                .push(format!("skipping invalid upstream_repo: {repo}"));
+            continue;
+        }
         let slug = ledger.sources[idx].slug.clone();
         let name = ledger.sources[idx].name.clone();
         let verdict = ledger.sources[idx].verdict.clone();
@@ -301,7 +323,12 @@ pub fn poll_into_ledger(
                 {
                     let tag = latest.get_str("tag_name").unwrap_or("").to_owned();
                     let rel_name = latest.get_str("name").unwrap_or(&tag);
-                    let html_url = latest.get_str("html_url").unwrap_or("").to_owned();
+                    let html_url_raw = latest.get_str("html_url").unwrap_or("");
+                    let html_url = if is_safe_github_https_url(html_url_raw) {
+                        html_url_raw.to_owned()
+                    } else {
+                        format!("https://github.com/{repo}")
+                    };
                     let rel_body = latest.get_str("body").unwrap_or("");
                     if !tag.is_empty() && last_tag.as_deref() != Some(tag.as_str()) {
                         let bullets = extract_release_bullets(rel_body, 5);
@@ -386,6 +413,7 @@ pub fn poll_into_ledger(
                     &slug,
                     &name,
                     &verdict,
+                    &repo,
                     tier,
                     opts.min_reactions,
                     ledger,
@@ -422,6 +450,7 @@ pub fn poll_into_ledger(
                     &slug,
                     &name,
                     &verdict,
+                    &repo,
                     tier,
                     opts.min_reactions,
                     ledger,
@@ -448,6 +477,7 @@ fn ingest_issues(
     slug: &str,
     name: &str,
     verdict: &str,
+    repo: &str,
     tier: PollTier,
     min_reactions: u64,
     ledger: &mut Ledger,
@@ -471,7 +501,12 @@ fn ingest_issues(
         }
         let number = issue.get_u64("number").unwrap_or(0);
         let title_raw = issue.get_str("title").unwrap_or("").trim();
-        let html_url = issue.get_str("html_url").unwrap_or("").to_owned();
+        let html_url_raw = issue.get_str("html_url").unwrap_or("");
+        let html_url = if is_safe_github_https_url(html_url_raw) {
+            html_url_raw.to_owned()
+        } else {
+            format!("https://github.com/{repo}")
+        };
         if title_raw.is_empty() {
             continue;
         }
@@ -533,44 +568,108 @@ fn http_get(transport: &Transport, url: &str, etag: Option<&str>) -> HttpRespons
     }
 }
 
+fn build_curl_config(token: Option<&str>, etag: Option<&str>) -> Result<String, String> {
+    let mut cfg = String::new();
+    if let Some(tok) = token {
+        if !is_safe_http_header_value(tok, 512) {
+            return Err("invalid characters in GitHub API token".to_owned());
+        }
+        let escaped = escape_curl_config_value(tok);
+        cfg.push_str("header = \"Authorization: Bearer ");
+        cfg.push_str(&escaped);
+        cfg.push_str("\"\n");
+    }
+    if let Some(tag) = etag {
+        if !is_safe_http_header_value(tag, 512) {
+            return Err("invalid characters in ETag header".to_owned());
+        }
+        let escaped = escape_curl_config_value(tag);
+        cfg.push_str("header = \"If-None-Match: ");
+        cfg.push_str(&escaped);
+        cfg.push_str("\"\n");
+    }
+    Ok(cfg)
+}
+
 fn curl_get(url: &str, token: Option<&str>, etag: Option<&str>) -> HttpResponse {
+    if !url.starts_with("https://api.github.com/repos/")
+        || !url.bytes().all(|b| (0x21..=0x7E).contains(&b))
+    {
+        return HttpResponse::Error("refusing invalid GitHub API URL".to_owned());
+    }
+    let config = match build_curl_config(token, etag) {
+        Ok(c) => c,
+        Err(msg) => return HttpResponse::Error(msg),
+    };
+
     let mut cmd = Command::new("curl");
     cmd.args([
         "-sS",
         "-i",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--connect-timeout",
+        "10",
         "--max-time",
         "20",
+        "--max-filesize",
+        "8388608",
+        "--config",
+        "-",
         "-H",
         "Accept: application/vnd.github+json",
         "-H",
         "X-GitHub-Api-Version: 2022-11-28",
         "-H",
         "User-Agent: sharbh-srx-track",
-    ]);
-    if let Some(tok) = token {
-        cmd.arg("-H").arg(format!("Authorization: Bearer {tok}"));
-    }
-    if let Some(tag) = etag {
-        cmd.arg("-H").arg(format!("If-None-Match: {tag}"));
-    }
-    cmd.arg(url);
+        "--",
+        url,
+    ])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
 
-    let output = match cmd.output() {
-        Ok(o) => o,
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
         Err(e) => return HttpResponse::Error(format!("curl failed to start: {e}")),
+    };
+    if let Some(mut stdin) = child.stdin.take()
+        && let Err(e) = stdin.write_all(config.as_bytes())
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return HttpResponse::Error(format!("failed to pass curl config on stdin: {e}"));
+    }
+    let output = match child.wait_with_output() {
+        Ok(o) => o,
+        Err(e) => return HttpResponse::Error(format!("curl failed: {e}")),
     };
     if !output.status.success() {
         let err = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        return HttpResponse::Error(err);
+        let safe_err = match token {
+            Some(tok) if !tok.is_empty() => err.replace(tok, "[REDACTED]"),
+            _ => err,
+        };
+        return HttpResponse::Error(safe_err);
     }
     parse_raw_http_response(&String::from_utf8_lossy(&output.stdout))
 }
 
 fn gh_get(url: &str, etag: Option<&str>) -> HttpResponse {
-    let path = url.strip_prefix("https://api.github.com/").unwrap_or(url);
+    let Some(path) = url.strip_prefix("https://api.github.com/") else {
+        return HttpResponse::Error("refusing invalid GitHub API URL".to_owned());
+    };
+    if !path.starts_with("repos/") || !path.bytes().all(|b| (0x21..=0x7E).contains(&b)) {
+        return HttpResponse::Error("refusing invalid GitHub API path".to_owned());
+    }
     let mut cmd = Command::new("gh");
     cmd.args(["api", "-i", path]);
     if let Some(tag) = etag {
+        if !is_safe_http_header_value(tag, 256) {
+            return HttpResponse::Error("invalid characters in ETag header".to_owned());
+        }
         cmd.args(["-H", &format!("If-None-Match: {tag}")]);
     }
     let output = match cmd.output() {
@@ -589,6 +688,9 @@ fn gh_get(url: &str, etag: Option<&str>) -> HttpResponse {
 }
 
 fn parse_raw_http_response(raw: &str) -> HttpResponse {
+    if raw.len() > MAX_HTTP_RESPONSE_BYTES {
+        return HttpResponse::Error("HTTP response exceeded maximum size".to_owned());
+    }
     let sep = if raw.contains("\r\n\r\n") {
         "\r\n\r\n"
     } else if raw.contains("\n\n") {
@@ -600,12 +702,17 @@ fn parse_raw_http_response(raw: &str) -> HttpResponse {
     let mut remainder = raw;
     let mut headers = "";
     let mut body = "";
+    let mut hops = 0usize;
     while let Some((h, b)) = remainder.split_once(sep) {
+        if hops >= 10 {
+            return HttpResponse::Error("too many HTTP header blocks".to_owned());
+        }
         if h.starts_with("HTTP/") {
             headers = h;
             body = b;
             if b.starts_with("HTTP/") {
                 remainder = b;
+                hops += 1;
                 continue;
             }
         }
@@ -635,7 +742,9 @@ fn parse_raw_http_response(raw: &str) -> HttpResponse {
             let kl = k.trim().to_ascii_lowercase();
             let val = v.trim();
             if kl == "etag" {
-                etag = Some(val.to_owned());
+                if is_safe_http_header_value(val, 256) {
+                    etag = Some(val.to_owned());
+                }
             } else if kl == "x-ratelimit-remaining" {
                 rate_remaining = val.parse::<u64>().ok();
             }
@@ -649,23 +758,35 @@ fn parse_raw_http_response(raw: &str) -> HttpResponse {
 }
 
 fn git_rev_parse(dir: &Path, rev: &str) -> Option<String> {
+    if rev.is_empty() || rev.starts_with('-') || contains_unsafe_control(rev) {
+        return None;
+    }
     let out = Command::new("git")
-        .args(["-C", &dir.to_string_lossy(), "rev-parse", rev])
+        .arg("-C")
+        .arg(dir)
+        .args(["rev-parse", "--verify", rev])
         .output()
         .ok()?;
     if !out.status.success() {
         return None;
     }
     let sha = String::from_utf8_lossy(&out.stdout).trim().to_owned();
-    if sha.len() >= 7 { Some(sha) } else { None }
+    if is_valid_git_sha(&sha) {
+        Some(sha)
+    } else {
+        None
+    }
 }
 
 fn git_log_range(dir: &Path, old_sha: &str, new_sha: &str) -> Vec<(String, String, String)> {
+    if !is_valid_git_sha(old_sha) || !is_valid_git_sha(new_sha) {
+        return Vec::new();
+    }
     let range = format!("{old_sha}..{new_sha}");
     let Ok(out) = Command::new("git")
+        .arg("-C")
+        .arg(dir)
         .args([
-            "-C",
-            &dir.to_string_lossy(),
             "log",
             &range,
             "--pretty=format:%H%x1f%ad%x1f%s",
@@ -673,6 +794,7 @@ fn git_log_range(dir: &Path, old_sha: &str, new_sha: &str) -> Vec<(String, Strin
             "--no-merges",
             "-n",
             "40",
+            "--",
         ])
         .output()
     else {
@@ -787,5 +909,59 @@ fn tier_priority(tier: PollTier) -> String {
         PollTier::Tier1Submodule | PollTier::Tier2Supersede => "high".to_owned(),
         PollTier::Tier3Foundation => "medium".to_owned(),
         PollTier::Tier4Interop | PollTier::None => "low".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_raw_http_response_caps_hops_and_validates_etag() {
+        let ok = "HTTP/1.1 200 OK\r\nETag: \"abc123\"\r\nX-RateLimit-Remaining: 42\r\n\r\n[]";
+        match parse_raw_http_response(ok) {
+            HttpResponse::Ok {
+                body,
+                etag,
+                rate_remaining,
+            } => {
+                assert_eq!(body, "[]");
+                assert_eq!(etag.as_deref(), Some("\"abc123\""));
+                assert_eq!(rate_remaining, Some(42));
+            }
+            _ => panic!("expected Ok response"),
+        }
+
+        let bad_etag = "HTTP/1.1 200 OK\r\nETag: bad\u{202E}tag\r\n\r\n[]";
+        match parse_raw_http_response(bad_etag) {
+            HttpResponse::Ok { etag, .. } => assert!(etag.is_none()),
+            _ => panic!("expected Ok response with dropped unsafe ETag"),
+        }
+
+        let mut chained = String::new();
+        for _ in 0..12 {
+            chained.push_str("HTTP/1.1 100 Continue\r\n\r\n");
+        }
+        chained.push_str("HTTP/1.1 200 OK\r\n\r\n[]");
+        assert!(matches!(
+            parse_raw_http_response(&chained),
+            HttpResponse::Error(_)
+        ));
+    }
+
+    #[test]
+    fn build_curl_config_escapes_and_rejects_control_chars() {
+        assert!(build_curl_config(Some("tok\r\nInject: 1"), None).is_err());
+        assert!(build_curl_config(None, Some("etag\nInject: 1")).is_err());
+        assert!(build_curl_config(Some("good\\\"tok"), Some("W/\"123\"")).is_ok());
+    }
+
+    #[test]
+    fn validate_local_checkout_rejects_traversal_and_flags() {
+        let base = std::env::temp_dir();
+        assert!(validate_local_checkout(&base, "../escape").is_err());
+        assert!(validate_local_checkout(&base, "/abs/path").is_err());
+        assert!(validate_local_checkout(&base, "--upload-pack").is_err());
+        assert!(validate_local_checkout(&base, "sub\\dir").is_err());
     }
 }

@@ -89,12 +89,36 @@ fn next_val<'a>(args: &'a [String], i: &mut usize, flag: &str) -> Result<&'a str
         .ok_or_else(|| format!("missing value after {flag}"))
 }
 
+fn validate_cli_val<'a>(val: &'a str, flag: &str) -> Result<&'a str, String> {
+    if val.chars().any(|ch| {
+        matches!(
+            ch,
+            '\u{0000}'..='\u{001F}'
+                | '\u{007F}'
+                | '\u{0080}'..='\u{009F}'
+                | '\u{061C}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{FEFF}'
+        )
+    }) {
+        return Err(format!("invalid control characters in {flag}"));
+    }
+    Ok(val)
+}
+
+fn next_repo(args: &[String], i: &mut usize) -> Result<PathBuf, String> {
+    let raw = validate_cli_val(next_val(args, i, "--repo")?, "--repo")?;
+    Ok(PathBuf::from(raw))
+}
+
 fn cmd_scan(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -120,9 +144,12 @@ fn cmd_poll(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             "--tier" => opts.tier = TierFilter::parse(next_val(args, &mut i, "--tier")?)?,
-            "--slug" => opts.slug = Some(next_val(args, &mut i, "--slug")?.to_owned()),
+            "--slug" => {
+                opts.slug =
+                    Some(validate_cli_val(next_val(args, &mut i, "--slug")?, "--slug")?.to_owned());
+            }
             "--limit" => {
                 let raw = next_val(args, &mut i, "--limit")?;
                 opts.limit = raw
@@ -164,7 +191,7 @@ fn cmd_render(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -179,7 +206,7 @@ fn cmd_sync(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;
@@ -208,7 +235,7 @@ fn cmd_pending(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             "--kind" => {
                 let raw = next_val(args, &mut i, "--kind")?;
                 kind_filter = if raw.eq_ignore_ascii_case("all") {
@@ -217,7 +244,10 @@ fn cmd_pending(args: &[String]) -> Result<(), String> {
                     Some(ItemKind::parse(raw)?)
                 };
             }
-            "--slug" => slug_filter = Some(next_val(args, &mut i, "--slug")?.to_owned()),
+            "--slug" => {
+                slug_filter =
+                    Some(validate_cli_val(next_val(args, &mut i, "--slug")?, "--slug")?.to_owned());
+            }
             "--limit" => {
                 let raw = next_val(args, &mut i, "--limit")?;
                 limit = raw
@@ -273,13 +303,13 @@ fn cmd_status_change(
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             "--status" => status = Some(ItemStatus::parse(next_val(args, &mut i, "--status")?)?),
             "--owner" => owner = Some(next_val(args, &mut i, "--owner")?.to_owned()),
             "--spec" => spec = Some(next_val(args, &mut i, "--spec")?.to_owned()),
             "--note" => note = Some(next_val(args, &mut i, "--note")?.to_owned()),
             "--by" => by = Some(next_val(args, &mut i, "--by")?.to_owned()),
-            other if other.starts_with("--") => return Err(format!("unknown argument: {other}")),
+            other if other.starts_with('-') => return Err(format!("unknown argument: {other}")),
             id => ids.push(id.to_owned()),
         }
         i += 1;
@@ -316,9 +346,13 @@ fn cmd_add(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             "--kind" => kind = Some(ItemKind::parse(next_val(args, &mut i, "--kind")?)?),
-            "--source" => source = Some(next_val(args, &mut i, "--source")?.to_owned()),
+            "--source" => {
+                source = Some(
+                    validate_cli_val(next_val(args, &mut i, "--source")?, "--source")?.to_owned(),
+                );
+            }
             "--title" => title = Some(next_val(args, &mut i, "--title")?.to_owned()),
             "--summary" => summary = Some(next_val(args, &mut i, "--summary")?.to_owned()),
             "--domain" => domain = Some(next_val(args, &mut i, "--domain")?.to_owned()),
@@ -354,7 +388,7 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             "--json" => as_json = true,
             other => return Err(format!("unknown argument: {other}")),
         }
@@ -364,25 +398,31 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
     let stats = compute_stats(&ledger);
     if as_json {
         let mut root = JsonValue::empty_object();
-        root.set("sources", JsonValue::Int(stats.sources as i64));
+        root.set(
+            "sources",
+            JsonValue::Int(i64::try_from(stats.sources).unwrap_or(i64::MAX)),
+        );
         root.set(
             "with_upstream_repo",
-            JsonValue::Int(stats.with_upstream_repo as i64),
+            JsonValue::Int(i64::try_from(stats.with_upstream_repo).unwrap_or(i64::MAX)),
         );
-        root.set("pending", JsonValue::Int(stats.pending as i64));
+        root.set(
+            "pending",
+            JsonValue::Int(i64::try_from(stats.pending).unwrap_or(i64::MAX)),
+        );
         let mut kinds_obj = JsonValue::empty_object();
         for (k, v) in &stats.kinds {
-            kinds_obj.set(k, JsonValue::Int(*v as i64));
+            kinds_obj.set(k, JsonValue::Int(i64::try_from(*v).unwrap_or(i64::MAX)));
         }
         root.set("kinds", kinds_obj);
         let mut statuses_obj = JsonValue::empty_object();
         for (k, v) in &stats.statuses {
-            statuses_obj.set(k, JsonValue::Int(*v as i64));
+            statuses_obj.set(k, JsonValue::Int(i64::try_from(*v).unwrap_or(i64::MAX)));
         }
         root.set("statuses", statuses_obj);
         let mut tiers_obj = JsonValue::empty_object();
         for (k, v) in &stats.tiers {
-            tiers_obj.set(k, JsonValue::Int(*v as i64));
+            tiers_obj.set(k, JsonValue::Int(i64::try_from(*v).unwrap_or(i64::MAX)));
         }
         root.set("tiers", tiers_obj);
         print!("{}", root.to_pretty_string());
@@ -409,7 +449,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--repo" => repo = next_repo(args, &mut i)?,
             other => return Err(format!("unknown argument: {other}")),
         }
         i += 1;

@@ -1,6 +1,10 @@
 use crate::json::JsonValue;
+use crate::safety::{
+    MAX_CACHE_BYTES, MAX_LEDGER_BYTES, atomic_write_nofollow, contains_unsafe_control,
+    is_safe_http_header_value, is_safe_rel_subpath, is_valid_owner_repo, is_valid_slug,
+    read_file_bounded_nofollow,
+};
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -228,11 +232,26 @@ impl SourceEntry {
             .get_str("slug")
             .ok_or_else(|| "source missing 'slug'".to_owned())?
             .to_owned();
+        if !is_valid_slug(&slug) {
+            return Err(format!("invalid source slug: {slug}"));
+        }
         let name = v.get_str("name").unwrap_or(&slug).to_owned();
         let track = v.get_str("track").unwrap_or("Uncategorized").to_owned();
         let verdict = v.get_str("verdict").unwrap_or("Unknown").to_owned();
         let license = v.get_str("license").unwrap_or("Unknown").to_owned();
         let dossier_path = v.get_str("dossier_path").unwrap_or("").to_owned();
+        let local_checkout = v.get_opt_str("local_checkout");
+        if let Some(ref rel) = local_checkout
+            && !is_safe_rel_subpath(rel)
+        {
+            return Err(format!("invalid local_checkout for source {slug}: {rel}"));
+        }
+        let upstream_repo = v.get_opt_str("upstream_repo");
+        if let Some(ref repo) = upstream_repo
+            && !is_valid_owner_repo(repo)
+        {
+            return Err(format!("invalid upstream_repo for source {slug}: {repo}"));
+        }
         let poll_tier = PollTier::parse(v.get_str("poll_tier").unwrap_or("none"))?;
         Ok(Self {
             slug,
@@ -241,8 +260,8 @@ impl SourceEntry {
             verdict,
             license,
             dossier_path,
-            local_checkout: v.get_opt_str("local_checkout"),
-            upstream_repo: v.get_opt_str("upstream_repo"),
+            local_checkout,
+            upstream_repo,
             poll_tier,
             last_checked_ref: v.get_opt_str("last_checked_ref"),
             last_release_tag: v.get_opt_str("last_release_tag"),
@@ -315,6 +334,9 @@ impl TrackedItem {
             .get_str("id")
             .ok_or_else(|| "item missing 'id'".to_owned())?
             .to_owned();
+        if id.is_empty() || contains_unsafe_control(&id) {
+            return Err(format!("invalid item id: {id}"));
+        }
         let kind = ItemKind::parse(
             v.get_str("kind")
                 .ok_or_else(|| format!("item {id} missing 'kind'"))?,
@@ -322,6 +344,9 @@ impl TrackedItem {
         let origin = ItemOrigin::parse(v.get_str("origin").unwrap_or("dossier"))?;
         let status = ItemStatus::parse(v.get_str("status").unwrap_or("pending-approval"))?;
         let source_slug = v.get_str("source_slug").unwrap_or("unknown").to_owned();
+        if !is_valid_slug(&source_slug) {
+            return Err(format!("invalid source_slug for item {id}: {source_slug}"));
+        }
         let title = v.get_str("title").unwrap_or("").to_owned();
         let fingerprint = v
             .get_str("fingerprint")
@@ -397,24 +422,44 @@ impl Ledger {
     }
 
     pub fn load_from_path(path: &Path) -> Result<Self, String> {
-        let text = fs::read_to_string(path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text = read_file_bounded_nofollow(path, MAX_LEDGER_BYTES)?;
         let root = crate::yaml::parse_yaml(&text)
             .map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
-        let schema_version = root.get_u64("schema_version").unwrap_or(1) as u32;
-        if schema_version != LEDGER_SCHEMA_VERSION {
+        if !matches!(root, JsonValue::Object(_)) {
             return Err(format!(
-                "unsupported ledger schema_version {schema_version} (expected {LEDGER_SCHEMA_VERSION})"
+                "invalid ledger root in {}: expected mapping object",
+                path.display()
             ));
         }
+        let schema_raw = root
+            .get_u64("schema_version")
+            .ok_or_else(|| format!("missing or invalid schema_version in {}", path.display()))?;
+        if schema_raw != u64::from(LEDGER_SCHEMA_VERSION) {
+            return Err(format!(
+                "unsupported ledger schema_version {schema_raw} (expected {LEDGER_SCHEMA_VERSION})"
+            ));
+        }
+        let schema_version = LEDGER_SCHEMA_VERSION;
         let mut sources = Vec::new();
-        if let Some(arr) = root.get_array("sources") {
+        if let Some(val) = root.get("sources") {
+            let Some(arr) = val.as_array() else {
+                return Err(format!(
+                    "invalid 'sources' in {}: expected array",
+                    path.display()
+                ));
+            };
             for entry in arr {
                 sources.push(SourceEntry::from_json(entry)?);
             }
         }
         let mut items = Vec::new();
-        if let Some(arr) = root.get_array("items") {
+        if let Some(val) = root.get("items") {
+            let Some(arr) = val.as_array() else {
+                return Err(format!(
+                    "invalid 'items' in {}: expected array",
+                    path.display()
+                ));
+            };
             for entry in arr {
                 items.push(TrackedItem::from_json(entry)?);
             }
@@ -441,13 +486,7 @@ impl Ledger {
             "items",
             JsonValue::Array(self.items.iter().map(TrackedItem::to_json).collect()),
         );
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
-        }
-        fs::write(path, crate::yaml::to_yaml_pretty(&root))
-            .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
-        Ok(())
+        atomic_write_nofollow(path, crate::yaml::to_yaml_pretty(&root).as_bytes(), false)
     }
 
     pub fn sort_canonical(&mut self) {
@@ -535,7 +574,7 @@ impl Ledger {
                 max_num = n;
             }
         }
-        format!("{prefix}{:03}", max_num + 1)
+        format!("{prefix}{:03}", max_num.saturating_add(1))
     }
 }
 
@@ -595,7 +634,7 @@ pub struct PollCache {
 
 impl PollCache {
     pub fn load_from_path(path: &Path) -> Self {
-        let Ok(text) = fs::read_to_string(path) else {
+        let Ok(text) = read_file_bounded_nofollow(path, MAX_CACHE_BYTES) else {
             return Self::default();
         };
         let Ok(root) = JsonValue::parse(&text) else {
@@ -604,12 +643,24 @@ impl PollCache {
         let mut repos = BTreeMap::new();
         if let Some(entries) = root.get_object("repos") {
             for (repo, val) in entries {
+                if !is_valid_owner_repo(repo) {
+                    continue;
+                }
+                let etag_releases = val
+                    .get_opt_str("etag_releases")
+                    .filter(|t| is_safe_http_header_value(t, 256));
+                let etag_issues_req = val
+                    .get_opt_str("etag_issues_req")
+                    .filter(|t| is_safe_http_header_value(t, 256));
+                let etag_issues_pain = val
+                    .get_opt_str("etag_issues_pain")
+                    .filter(|t| is_safe_http_header_value(t, 256));
                 repos.insert(
                     repo.clone(),
                     RepoCacheEntry {
-                        etag_releases: val.get_opt_str("etag_releases"),
-                        etag_issues_req: val.get_opt_str("etag_issues_req"),
-                        etag_issues_pain: val.get_opt_str("etag_issues_pain"),
+                        etag_releases,
+                        etag_issues_req,
+                        etag_issues_pain,
                         last_polled_epoch: val.get_u64("last_polled_epoch").unwrap_or(0),
                     },
                 );
@@ -636,19 +687,13 @@ impl PollCache {
             );
             item.set(
                 "last_polled_epoch",
-                JsonValue::Int(entry.last_polled_epoch as i64),
+                JsonValue::Int(i64::try_from(entry.last_polled_epoch).unwrap_or(i64::MAX)),
             );
             repos_obj.set(repo, item);
         }
         let mut root = JsonValue::empty_object();
         root.set("repos", repos_obj);
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
-        }
-        fs::write(path, root.to_pretty_string())
-            .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
-        Ok(())
+        atomic_write_nofollow(path, root.to_pretty_string().as_bytes(), true)
     }
 }
 

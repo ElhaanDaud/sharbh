@@ -3,6 +3,7 @@ pub mod json;
 pub mod model;
 pub mod poll;
 pub mod render;
+pub(crate) mod safety;
 pub mod yaml;
 
 use extract::{ScanReport, collect_dossier_paths, scan_into_ledger};
@@ -12,16 +13,21 @@ use model::{
 };
 use poll::{PollOptions, PollReport, poll_into_ledger};
 use render::render_unified_markdown;
+use safety::{
+    MAX_LEDGER_BYTES, MAX_VERSION_BYTES, atomic_write_nofollow, contains_unsafe_control,
+    is_valid_slug, read_file_bounded_nofollow,
+};
 use std::collections::{BTreeMap, HashSet};
-use std::fs;
 use std::path::Path;
 
 pub fn read_version(root: &Path) -> Result<String, String> {
-    let text = fs::read_to_string(root.join("VERSION"))
-        .map_err(|e| format!("failed to read VERSION: {e}"))?;
+    let text = read_file_bounded_nofollow(&root.join("VERSION"), MAX_VERSION_BYTES)?;
     let trimmed = text.trim();
     if trimmed.is_empty() {
         return Err("VERSION file is empty".to_owned());
+    }
+    if contains_unsafe_control(trimmed) {
+        return Err("VERSION file contains invalid control characters".to_owned());
     }
     Ok(trimmed.to_owned())
 }
@@ -58,12 +64,7 @@ pub fn render_repo(root: &Path) -> Result<String, String> {
     let version = read_version(root)?;
     let md = render_unified_markdown(&ledger, &version);
     let out_path = root.join(UNIFIED_REL_PATH);
-    if let Some(parent) = out_path.parent() {
-        fs::create_dir_all(parent)
-            .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
-    }
-    fs::write(&out_path, &md)
-        .map_err(|e| format!("failed to write {}: {e}", out_path.display()))?;
+    atomic_write_nofollow(&out_path, md.as_bytes(), false)?;
     Ok(md)
 }
 
@@ -76,8 +77,24 @@ pub fn update_item_status(
     note: Option<&str>,
     by: Option<&str>,
 ) -> Result<usize, String> {
+    if ids.is_empty() {
+        return Err("provide at least one item id".to_owned());
+    }
+    for (label, val) in [("owner", owner), ("spec", spec), ("note", note), ("by", by)] {
+        if let Some(s) = val
+            && contains_unsafe_control(s)
+        {
+            return Err(format!("invalid control characters in {label}"));
+        }
+    }
     let path = root.join(LEDGER_REL_PATH);
     let mut ledger = Ledger::load_from_path(&path)?;
+    // Validate all target IDs exist before mutating any item.
+    for target_id in ids {
+        if !ledger.items.iter().any(|it| it.id == *target_id) {
+            return Err(format!("item id not found: {target_id}"));
+        }
+    }
     let today = today_utc();
     let mut updated = 0usize;
 
@@ -124,6 +141,28 @@ pub fn add_manual_item(
     owner: Option<&str>,
     origin_ref: Option<&str>,
 ) -> Result<String, String> {
+    if !is_valid_slug(source_slug) {
+        return Err(format!("invalid source slug: {source_slug}"));
+    }
+    for (label, val) in [
+        ("domain", domain),
+        ("owner", owner),
+        ("origin_ref", origin_ref),
+    ] {
+        if let Some(s) = val
+            && contains_unsafe_control(s)
+        {
+            return Err(format!("invalid control characters in {label}"));
+        }
+    }
+    let clean_title = extract::sanitize_cell(title, 90);
+    let clean_summary = extract::sanitize_cell(summary, 180);
+    if clean_title.is_empty() {
+        return Err("item title must not be empty".to_owned());
+    }
+    if clean_summary.is_empty() {
+        return Err("item summary must not be empty".to_owned());
+    }
     let path = root.join(LEDGER_REL_PATH);
     let mut ledger = Ledger::load_from_path(&path)?;
     let today = today_utc();
@@ -139,8 +178,8 @@ pub fn add_manual_item(
         source_name,
         verdict,
         domain: domain.unwrap_or("Ecosystem and Interop").to_owned(),
-        title: extract::sanitize_cell(title, 90),
-        summary: extract::sanitize_cell(summary, 180),
+        title: clean_title,
+        summary: clean_summary,
         origin: ItemOrigin::Manual,
         origin_ref: origin_ref.unwrap_or("manual").to_owned(),
         sharbh_owner: owner.unwrap_or("unassigned").to_owned(),
@@ -223,7 +262,7 @@ pub fn check_repo(root: &Path) -> Result<(Ledger, Vec<CheckViolation>), String> 
     // 3. Verify features/unified.md matches deterministic render output.
     let unified_path = root.join(UNIFIED_REL_PATH);
     let expected = render_unified_markdown(&ledger, &version);
-    match fs::read_to_string(&unified_path) {
+    match read_file_bounded_nofollow(&unified_path, MAX_LEDGER_BYTES) {
         Ok(actual) => {
             if actual != expected {
                 violations.push(CheckViolation {

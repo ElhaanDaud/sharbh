@@ -1,5 +1,6 @@
 use crate::extract::linkify_bare_arxiv;
 use crate::model::{ItemKind, ItemOrigin, ItemStatus, Ledger, PollTier, SourceEntry, TrackedItem};
+use crate::safety::strip_unsafe_controls;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
@@ -272,12 +273,12 @@ fn render_pending_queue(
         let _ = writeln!(
             out,
             "| `{}` | `{}` | {} | {} | `{}` | `cargo xtask track approve {}` |",
-            it.id,
+            safe_inline_code(&it.id),
             it.kind.as_str(),
             src,
             title,
             it.origin.as_str(),
-            it.id
+            safe_inline_code(&it.id)
         );
     }
     let _ = writeln!(out);
@@ -353,12 +354,12 @@ fn render_features_by_domain(
             let _ = writeln!(
                 out,
                 "| `{}` | {} | {} | `{}` | `{}` | `{}` |",
-                it.id,
+                safe_inline_code(&it.id),
                 src,
                 title,
-                it.verdict,
+                safe_inline_code(&it.verdict),
                 it.status.as_str(),
-                it.sharbh_owner
+                safe_inline_code(&it.sharbh_owner)
             );
         }
         let _ = writeln!(out);
@@ -397,11 +398,11 @@ fn render_pain_points(out: &mut String, ledger: &Ledger, source_map: &HashMap<&s
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | `{}` | `{}` |",
-            it.id,
+            safe_inline_code(&it.id),
             src,
             title,
             it.status.as_str(),
-            it.sharbh_owner
+            safe_inline_code(&it.sharbh_owner)
         );
     }
     let _ = writeln!(out);
@@ -442,11 +443,11 @@ fn render_feature_requests(
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | `{}` | `{}` |",
-            it.id,
+            safe_inline_code(&it.id),
             src,
             title,
             it.status.as_str(),
-            it.sharbh_owner
+            safe_inline_code(&it.sharbh_owner)
         );
     }
     let _ = writeln!(out);
@@ -477,7 +478,7 @@ fn render_anti_features(out: &mut String, ledger: &Ledger) {
         let _ = writeln!(
             out,
             "| `{}` | {} | {} | {} |",
-            it.id,
+            safe_inline_code(&it.id),
             safe_md(&it.title),
             safe_md(&it.summary),
             safe_md(note)
@@ -546,7 +547,7 @@ fn render_source_coverage(out: &mut String, ledger: &Ledger) {
             "| [{}](../dossiers/{}/README.md) | `{}` | {} | `{}` | {} | {} | {} | {} | {} |",
             s.slug,
             s.slug,
-            s.verdict,
+            safe_inline_code(&s.verdict),
             repo_cell,
             s.poll_tier.as_str(),
             c.features,
@@ -569,10 +570,17 @@ fn format_source_link(it: &TrackedItem, source_map: &HashMap<&str, &SourceEntry>
             it.source_slug, it.source_slug
         )
     } else {
-        format!("`{}`", it.source_slug)
+        format!("`{}`", safe_inline_code(&it.source_slug))
     }
 }
 
 fn safe_md(raw: &str) -> String {
-    linkify_bare_arxiv(&raw.replace('|', "/").replace(['\n', '\r'], " "))
+    let stripped = strip_unsafe_controls(raw);
+    linkify_bare_arxiv(&stripped.replace('|', "/"))
+}
+
+fn safe_inline_code(raw: &str) -> String {
+    strip_unsafe_controls(raw)
+        .replace('`', "'")
+        .replace('|', "/")
 }
