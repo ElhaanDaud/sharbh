@@ -1,41 +1,57 @@
-<div align="center">
-
-<img src="./brand/assets/mark.svg" alt="Sharbh minimalist geometric mark: Trishula, crescent moon, emerald left wing blades, and cosmic sapphire right wing blades" width="76" />
-
-<h1>SHARBH</h1>
-
-<p>Local-first pure-Rust runtime for isolated code agents. One immutable kernel governs six native surfaces and eight lazy worker domains.</p>
-
-<p>
-  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml/badge.svg" /></a>
-  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml"><img alt="Docs Check" src="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml/badge.svg" /></a>
-  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/miri.yml"><img alt="Miri" src="https://github.com/SharbhDev/sharbh/actions/workflows/miri.yml/badge.svg" /></a>
-  <a href="https://sharbh.dev/"><img alt="Website sharbh.dev" src="https://img.shields.io/badge/Website-sharbh.dev-0F766E?style=flat-square" /></a>
-  <a href="https://app.sharbh.dev/"><img alt="Live Preview app.sharbh.dev" src="https://img.shields.io/badge/Live_Preview-app.sharbh.dev-2563EB?style=flat-square" /></a>
-  <a href="./VERSION"><img alt="Version 0.0.1" src="https://img.shields.io/badge/Version-0.0.1-0369A1?style=flat-square" /></a>
-  <a href="./Cargo.toml"><img alt="Rust Edition 2024" src="https://img.shields.io/badge/Rust-Edition_2024_%7C_1.92.0+-EA580C?style=flat-square&logo=rust&logoColor=white" /></a>
-  <a href="./specs/README.md"><img alt="Workspace 44 Crates" src="https://img.shields.io/badge/Workspace-44_Crates-475569?style=flat-square" /></a>
-  <a href="./LICENSE"><img alt="License MIT" src="https://img.shields.io/badge/License-MIT-16A34A?style=flat-square" /></a>
-  <a href="./AGENTS.md"><img alt="Standard ASD-STE100" src="https://img.shields.io/badge/Docs-ASD--STE100-0F766E?style=flat-square" /></a>
+<p align="center">
+  <img src="./brand/assets/mark.svg" width="84" height="84" alt="Sharbh minimalist geometric mark: Trishula, crescent moon, emerald left wing blades, and cosmic sapphire right wing blades" />
 </p>
 
-<p>
-  <a href="#problem-statement">Problem Statement</a> ·
-  <a href="#explore-today">Explore Today</a> ·
-  <a href="#six-native-surfaces">Six Surfaces</a> ·
-  <a href="#architecture">Architecture</a> ·
-  <a href="#security-model">Security</a> ·
-  <a href="#roadmap">Roadmap</a> ·
-  <a href="#why-the-name-sharbh">The Trinity</a> ·
-  <a href="#documentation-community-and-license">Documentation</a>
+<h1 align="center">Sharbh</h1>
+
+<p align="center">
+  <strong>Local-first pure-Rust runtime for isolated code agents.</strong><br />
+  One immutable kernel governs six native surfaces, eight lazy worker domains, and fail-closed Cedar policies.<br />
+  Zero Docker · Zero leaked secrets · Zero telemetry by default.
 </p>
 
-</div>
+<p align="center">
+  <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-0F766E?style=flat-square" alt="License: MIT" /></a>
+  <a href="./Cargo.toml"><img src="https://img.shields.io/badge/Rust-Edition_2024_%C2%B7_1.92.0+-0F1115?style=flat-square&logo=rust&logoColor=white" alt="Rust Edition 2024, MSRV 1.92.0+" /></a>
+  <a href="./specs/README.md"><img src="https://img.shields.io/badge/Workspace-44_Crates_%C2%B7_6_Surfaces-1E293B?style=flat-square" alt="44 crates across 6 native surfaces" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml"><img src="https://github.com/SharbhDev/sharbh/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml"><img src="https://github.com/SharbhDev/sharbh/actions/workflows/docs.yml/badge.svg" alt="Docs check status" /></a>
+</p>
+
+<p align="center">
+  <a href="https://sharbh.dev/"><strong>Website</strong></a> &nbsp;·&nbsp;
+  <a href="https://app.sharbh.dev/">Live App</a> &nbsp;·&nbsp;
+  <a href="#see-it-in-action">Preview</a> &nbsp;·&nbsp;
+  <a href="#problem-statement">Problem</a> &nbsp;·&nbsp;
+  <a href="#six-native-surfaces">Surfaces</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#security-model">Security</a> &nbsp;·&nbsp;
+  <a href="#explore-today-and-quick-start">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#roadmap">Roadmap</a>
+</p>
+
+<p align="center">
+  <img src="./brand/assets/social-preview.png" alt="Sharbh — Local-first pure-Rust runtime for isolated code agents across CLI, TUI, Desktop, Web, Mobile, and TV" width="100%" />
+</p>
+
+> **In one line:** One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
+
+**Sharbh** replaces heavy Electron shells and permissive agent wrappers with one resident Rust daemon (`srxd`), typed IPC, and fail-closed defaults. Zero accounts, zero cloud lock-in, zero bundled copyleft code.
+
+* **44 pure-Rust crates across 6 surfaces:** Desktop (`gpui`), Terminal (`ratatui`), Mobile & Tablet (`libsrx_mobile`), CLI & Daemon (`srx` / `srxd`), thin Web (`wasm32`), and read-only TV Kiosk.
+* **Fail-closed Cedar firewall and scoped credential proxy:** Child processes receive zero raw API keys or SSH sockets; `ScopedReverseProxy` injects tokens only on pinned routes.
+* **Independent verification and instant rollback:** Hidden holdout tests (`srx-oracle`), three check lanes (`srx-verify` with `cvc5`), and per-turn `CAS` snapshots power `/undo`.
 
 <!-- srx:sync:start:readme_status -->
 > [!NOTE]
 > **Release status (`VERSION 0.0.1`):** This repository holds architecture specs, 15 core principles, 13 accepted ADRs, and a release roadmap. **Available today:** the [Cross-ADE feature matrix](./features/matrix.md), the [570-tool audit](./dossiers/README.md), [192 papers](./research/README.md), and [10 crate specs](./specs/README.md). **Next milestone (`v0.1.0`):** a 3-OS Desktop, TUI, Mobile/Relay, and Verify/Index ADE (`30` crates; `8` CLI binaries, `13` desktop binaries, `srx-mobile`, and `srx-relay`).
 <!-- srx:sync:end:readme_status -->
+
+---
+
+## See It in Action
+
+Inspect sandbox status with `srx doctor`, check hidden holdouts with `srx-oracle`, verify policy rules with `srx-verify`, and inspect exact prompt tokens with `/context`:
 
 <p align="center">
   <picture>
@@ -45,7 +61,7 @@
   </picture>
 </p>
 
-<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — active scaffold (<code>VERSION 0.0.1</code>). Live web preview runs at <a href="https://app.sharbh.dev/">app.sharbh.dev</a>.</sub></p>
+<p align="center"><sub>Planned <code>v0.1.0</code> workflow preview — active scaffold (<code>VERSION 0.0.1</code>). Live web workspace preview runs at <a href="https://app.sharbh.dev/">app.sharbh.dev</a>.</sub></p>
 
 ---
 
@@ -58,8 +74,6 @@ Current code-agent environments introduce five structural failures for local dev
 3. **Secret leakage to child processes:** Raw API keys and SSH sockets sit inside untrusted agent environments with no scoped host proxy.
 4. **Unverified agent edits:** Agents read test files, ignore failures, and overwrite workspaces without hidden holdout checks, policy proofs, or instant rollback.
 5. **External runtime lock-in:** Many tools require Docker, cloud accounts, or proprietary relays before a first local run.
-
-Sharbh replaces that stack with a zero-config, local-first pure-Rust runtime, fail-closed defaults, and zero local Docker requirement.
 
 <p align="center">
   <picture>
@@ -79,33 +93,6 @@ All Sharbh figures below are **CI exit budgets**, not released measurements:
 | **Secret safety** | API keys and SSH sockets in child env | Zero keys in child env; host proxy injects scoped tokens | `v0.1.0` |
 | **Edit rollback** | Manual `git checkout` or lost history | Per-turn `CAS` snapshots and `/undo` rollback | `v0.1.0` |
 | **Checks and proofs** | Agents read tests or ignore failures | Isolated hidden holdouts (`srx-oracle`) and 3 check lanes | `v0.1.0` |
-
----
-
-## Explore Today
-
-Clone the repository and use the live research catalog, normative specs, documentation portal, and pure-Rust validators right now.
-
-| Resource | What You Get Today |
-| :--- | :--- |
-| [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
-| [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
-| [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
-| [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
-| [Verified Academic Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and Sharbh domain briefs. |
-| [Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
-| [Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
-| [Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers. |
-| [Sharbh MIT Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
-| [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
-
-```bash
-git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
-cargo xtask docs check                                     # Verify links, counts, and style rules
-cargo xtask validate                                       # Check pure-Rust layout, TOML, SVGs, and hooks
-cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
-cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
-```
 
 ---
 
@@ -155,7 +142,17 @@ Core `v0.1.0` scope and guardrails:
 
 ## Architecture
 
-One resident Rust daemon (`srxd`) owns policy checks, task state, and hash-chained audit logs. Terminal sessions (`srx-pty`) survive daemon restarts, and worker processes start only on demand.
+Three strictly isolated web origins pair with six native surfaces over one resident Rust daemon (`srxd`):
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./brand/assets/topology-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="./brand/assets/topology-light.svg" />
+    <img alt="Sharbh three-surface web and six-surface native topology diagram showing isolated origins, blind srx-relay, and local srxd daemon" src="./brand/assets/topology-dark.svg" width="100%" />
+  </picture>
+</p>
+
+Terminal sessions (`srx-pty`) survive daemon restarts, and worker processes start only on demand:
 
 ```mermaid
 flowchart TD
@@ -198,8 +195,8 @@ Sharbh uses a strict two-track boundary ([ADR-0009](./adr/0009-shulini.md)). Tra
 | Track / Wing | Repository | Role |
 | :--- | :--- | :--- |
 | **Track A (Center)** | [`SharbhDev/sharbh`](https://github.com/SharbhDev/sharbh) | `44`-crate pure-Rust ADE kernel, six surfaces, policy gate, and verification suite. |
-| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
-| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pg`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`G13`, `G14`). |
+| **Track B (Right Wing)** | [`SharbhDev/shulni`](https://github.com/SharbhDev/shulni) | **Shulni (`sn` / `.sn`)** systems and AI-native language with strict ISO C11 backend (`G0`–`G17`). |
+| **Track B (Left Wing)** | [`SharbhDev/prangri`](https://github.com/SharbhDev/prangri) | **Prangri (`pg`)** pure-Rust GPU and low-memory `srx-sbc` GUI toolkit (`10` crates, `20` gates). |
 
 <details>
 <summary><strong>Component Memory Budgets (16 GB Host Targets)</strong></summary>
@@ -259,13 +256,40 @@ Three orthogonal axes compile into [Cedar](https://www.cedarpolicy.com/) as the 
 | **Sandbox** | `Tier 1` (microVM) · `Tier 2` (OS jail) · `Tier 3` (worktree) | `Tier 3` receives zero sockets or tokens; same-UID risk recorded. |
 | **Egress** | `AirgapLocal` · `LanVpnMesh` · `InternetRelay` | Default `AirgapLocal`; tainted inputs block high-risk calls in all tiers. |
 
-Key security invariants:
+Five security invariants govern every session:
 
-* **Scoped credential proxy:** `ScopedReverseProxy` is the default. It injects tokens only on pinned routes while child tools keep native OS TLS roots. Operators may enable local-CA MITM explicitly.
-* **Action-scoped taint gates:** Untrusted reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions across every egress tier without explicit approval.
-* **Hybrid post-quantum trust plane:** Track A pairs `ring` with `libcrux-ml-kem` for `X25519MLKEM768` TLS 1.3 and keeps cryptographic code inside the external `-fno-lto` `srx-pqc-sys` archive ([ADR-0010](./adr/0010-pqc.md)).
-* **Honest OS sandbox limits:** macOS `Seatbelt` and older Linux kernels cannot enforce strict kernel airgap alone. `srx doctor` reports `BestEffort` instead of silent downgrade.
-* **Hash-chained local audit ledgers:** Isolated SQLite databases separate kernel state, append-only hash-chained audit logs, search indexes, and rebuildable caches. Details live in [specs/sandbox.md](./specs/sandbox.md) and [features/freeze.md](./features/freeze.md).
+1. **Scoped credential proxy:** `ScopedReverseProxy` injects tokens only on pinned routes while child tools keep native OS TLS roots. Operators may enable local-CA MITM explicitly.
+2. **Action-scoped taint gates:** Untrusted reads mark data spans. `Cedar` blocks tainted shell, plugin, protected-path write, and unpinned network actions without explicit approval.
+3. **Hybrid post-quantum trust plane:** Track A pairs `ring` with `libcrux-ml-kem` for `X25519MLKEM768` TLS 1.3 inside the external `-fno-lto` `srx-pqc-sys` archive ([ADR-0010](./adr/0010-pqc.md)).
+4. **Honest OS sandbox limits:** macOS `Seatbelt` and older Linux kernels cannot enforce strict kernel airgap alone. `srx doctor` reports `BestEffort` instead of silent downgrade.
+5. **Hash-chained local audit ledgers:** Isolated SQLite databases separate kernel state, append-only hash-chained audit logs, search indexes, and rebuildable caches. Details live in [specs/sandbox.md](./specs/sandbox.md).
+
+---
+
+## Explore Today and Quick Start
+
+Clone the repository and use the live research catalog, normative specs, fonts, documentation portal, and pure-Rust validators right now:
+
+| Resource | What You Get Today |
+| :--- | :--- |
+| [sharbh.dev](https://sharbh.dev/) | Dedicated pure-Rust documentation portal, architecture guides, and verified literature browser. |
+| [app.sharbh.dev](https://app.sharbh.dev/) | Live web workspace preview running behind Cloudflare Zero Trust Access. |
+| [ADE Tool Audit](./dossiers/README.md) | Verdict-classified dossiers across terminals, IDEs, agents, sandboxes, and orchestrators. |
+| [Feature & Token Matrix](./features/matrix.md) | Side-by-side capability, prompt-overhead, and auth-flow comparisons across tools. |
+| [Verified Academic Papers](./research/README.md) | `catalog.yaml`, PRISMA-S receipts, BibTeX, and Sharbh domain briefs. |
+| [Normative Crate Specs](./specs/README.md) | Rust trait contracts, IPC frames, SQLite schemas, Cedar rules, and test gates. |
+| [Core Principles](./principles/README.md) | Normative Rank 1–4 design rules with conflict precedence and literature backing. |
+| [Accepted ADRs](./adr/README.md) | Locked foundation choices, trade-offs, fork paths, and exit triggers. |
+| [Sharbh MIT Nerd Fonts](./brand/fonts/README.md) | Zero-dependency `srx-font` suite (`Normal`, `Mono`, `Symbols`) with TrueType hinting, Extended Latin, Greek/Math, and Devanagari. |
+| [CEDAR: BREACH Arcade](https://sharbh.dev/learn/play/cedar/) | Procedural WebGL2 containment trainer (`srx-arcade`) behind a route-scoped CSP airlock ([ADR-0013](./adr/0013-arcade.md)). |
+
+```bash
+git clone https://github.com/SharbhDev/sharbh.git && cd sharbh
+cargo xtask docs check                                     # Verify links, counts, and style rules
+cargo xtask validate                                       # Check pure-Rust layout, TOML, SVGs, and hooks
+cargo test --manifest-path crates/srx-docgen/Cargo.toml    # Run zero-dependency pure-Rust doc tests
+cargo xtask package --target all --dry-run                 # Preview cross-platform package steps
+```
 
 ---
 
@@ -303,13 +327,13 @@ In classical Indian mythology, **Sharabha** (Sharabheshwara) is Shiva's eight-ar
   <img src="./brand/assets/trinity-banner.jpg" alt="Sharbh Trinity panoramic banner showing emerald-green winged Shulni on the viewer-left, marbled emerald-sapphire Sharbh at the center apex, and cosmic sapphire-blue winged Prangri on the viewer-right" width="100%" />
 </p>
 
-The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for X, YouTube, Instagram, Threads, and LinkedIn brand kits.
+The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, center) with two wing repositories: [**Prangri**](https://prangri.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/prangri), `pg`, left wing), a pure-Rust GPU GUI toolkit, and [**Shulni**](https://shulni.sharbh.dev/) ([GitHub](https://github.com/SharbhDev/shulni), `sn` / `.sn`, right wing), a systems and AI-native programming language. See [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) for asset standards and [brand/social/README.md](./brand/social/README.md) for platform brand kits.
 
 ---
 
-## Documentation, Community, and License
+## Documentation
 
-| Document | Contents |
+| Doc | Contents |
 | :--- | :--- |
 | [principles/README.md](./principles/README.md) | Fifteen normative core principles (`P-01`–`P-15`), Rank 1–4 precedence, and literature backing. |
 | [design/roadmap.md](./design/roadmap.md) | `v0.1.0`–`v1.0.0` crate partition, exit gates, and pre-kickoff freeze checklist. |
@@ -337,9 +361,12 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 
 </details>
 
-* **Follow `v0.1.0-alpha.1`:** Star or Watch this repository, and track [Releases](https://github.com/SharbhDev/sharbh/releases).
-* **Contribute and report issues:** Open an issue via [GitHub Issues](https://github.com/SharbhDev/sharbh/issues/new/choose). Read [CONTRIBUTING.md](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md) before pull requests.
-* **Security:** Report vulnerabilities privately via [SECURITY.md](./SECURITY.md) or `sarvex.jatasra@gmail.com`.
-* **License:** Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)). See [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
-* **Community:** [CONDUCT.md](./CONDUCT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [SUPPORT.md](./SUPPORT.md) · [CHANGELOG.md](./CHANGELOG.md).
+---
+
+## License and Author
+
+MIT License — Copyright (c) 2026 Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`). Zero CLA required. Clean-room `MIT` core ([LICENSE](./LICENSE), [NOTICE](./NOTICE)); see [AGENTS.md](./AGENTS.md) for the strict Cargo license allowlist.
+
+* **Follow releases:** Star or Watch this repository and track [Releases](https://github.com/SharbhDev/sharbh/releases).
+* **Contribute & security:** [CONTRIBUTING.md](./CONTRIBUTING.md) · [SECURITY.md](./SECURITY.md) · [CONDUCT.md](./CONDUCT.md) · [GOVERNANCE.md](./GOVERNANCE.md) · [MAINTAINERS.md](./MAINTAINERS.md) · [SUPPORT.md](./SUPPORT.md) · [CHANGELOG.md](./CHANGELOG.md).
 * **Writing standard:** All Sharbh documentation follows Simplified Technical English (`ASD-STE100 Issue 9`) with zero bundled copyrighted dictionary files.
