@@ -336,6 +336,7 @@
 | Lima | [lima](./lima/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Colima | [colima](./colima/README.md) | Open-source, **MIT** | **Interop** |
 | Podman | [podman](./podman/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Finch | [finch](./finch/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
 
@@ -504,6 +505,7 @@
 | Docling | [docling](./docling/README.md) | Open-source, **MIT** | **Supersede** |
 | LM Evaluation Harness | [lm-eval-harness](./lm-eval-harness/README.md) | Open-source, **MIT** | **Interop** |
 | Marker | [marker](./marker/README.md) | Split: **Apache-2.0** code / modified **`OpenRAIL-M`** weights | **Supersede** |
+| OpenCompass | [opencompass](./opencompass/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 8D. AI-Specific & LLM-Native Programming Languages
 
@@ -584,6 +586,10 @@
 | Chroma | [chroma](./chroma/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | LanceDB | [lancedb](./lancedb/README.md) | Open-source, **Apache-2.0** *(embedded OSS)* | **Interop** |
 | Milvus | [milvus](./milvus/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| PGlite | [pglite](./pglite/README.md) | Open-source, **Apache-2.0** *(Postgres under `POSTGRES-LICENSE`)* | **Interop** |
+| Turso | [turso](./turso/README.md) | Open-source, **MIT** | **Interop** |
+| Meilisearch | [meilisearch](./meilisearch/README.md) | Split: **MIT** / **OpenLDAP** (`heed`) / **`BSL-1.1`** (`LICENSE-EE`) | **Disqualified** |
+| SurrealDB | [surrealdb](./surrealdb/README.md) | Source-available, **`BSL-1.1`** *(Database Service prohibition)* | **Disqualified** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -641,6 +647,7 @@
 | GitHub Agentic Workflows | [gh-aw](./gh-aw/README.md) | Open-source, **MIT** | **Interop** |
 | mise | [mise](./mise/README.md) | Open-source, **MIT** | **Interop** |
 | uv | [uv](./uv/README.md) | Open-source, **Dual `Apache-2.0 OR MIT`** | **Interop** |
+| just | [just](./just/README.md) | Open-source, **CC0-1.0** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -682,6 +689,7 @@
 | Ruff | [ruff](./ruff/README.md) | Open-source, **MIT** | **Interop** |
 | Oxc | [oxc](./oxc/README.md) | Open-source, **MIT** | **Interop** |
 | Biome | [biome](./biome/README.md) | Open-source, **Dual `Apache-2.0 OR MIT`** | **Interop** |
+| ty | [ty](./ty/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)
 

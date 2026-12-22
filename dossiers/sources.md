@@ -143,6 +143,7 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `debanjum/khoj` | [khoj](./khoj/README.md) | Transferred to `khoj-ai/khoj` (verified 2026-12-21) |
 | `charliermarsh/ruff` | [ruff](./ruff/README.md) | Transferred to `astral-sh/ruff` (verified 2026-12-21) |
 | `Boshen/oxc` | [oxc](./oxc/README.md) | Transferred to `oxc-project/oxc` (verified 2026-12-21) |
+| `tursodatabase/limbo` | [turso](./turso/README.md) | Renamed/transferred to `tursodatabase/turso` (verified 2026-12-22) |
 
 ---
 
