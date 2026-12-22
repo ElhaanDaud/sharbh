@@ -139,7 +139,17 @@ fn is_sensitive_input_type(input_type: Option<&str>) -> bool {
     )
 }
 
-fn strip_control_and_bidi(input: &str) -> String {
+fn consume_until_st(chars: &mut std::iter::Peekable<std::str::Chars<'_>>) {
+    let mut prev_esc = false;
+    for nc in chars.by_ref() {
+        if nc == '\x07' || nc == '\u{009C}' || (prev_esc && nc == '\\') {
+            break;
+        }
+        prev_esc = nc == '\x1b';
+    }
+}
+
+fn strip_ansi_and_bidi_keep_newlines(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(c) = chars.next() {
@@ -153,18 +163,27 @@ fn strip_control_and_bidi(input: &str) -> String {
                         }
                     }
                 }
-                Some(']') => {
+                Some(']' | 'P' | '_' | '^' | 'X') => {
                     let _ = chars.next();
-                    let mut prev_esc = false;
-                    for nc in chars.by_ref() {
-                        if nc == '\x07' || (prev_esc && nc == '\\') {
-                            break;
-                        }
-                        prev_esc = nc == '\x1b';
-                    }
+                    consume_until_st(&mut chars);
                 }
                 _ => {}
             }
+            continue;
+        }
+        if c == '\u{009B}' {
+            for nc in chars.by_ref() {
+                if ('@'..='~').contains(&nc) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            c,
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}'
+        ) {
+            consume_until_st(&mut chars);
             continue;
         }
         if matches!(
@@ -173,14 +192,23 @@ fn strip_control_and_bidi(input: &str) -> String {
         ) {
             continue;
         }
-        if matches!(c, '\r' | '\n' | '\t') {
-            out.push(' ');
-            continue;
-        }
-        if c.is_control() {
+        if c.is_control() && !matches!(c, '\r' | '\n' | '\t') {
             continue;
         }
         out.push(c);
+    }
+    out
+}
+
+fn strip_control_and_bidi(input: &str) -> String {
+    let cleaned = strip_ansi_and_bidi_keep_newlines(input);
+    let mut out = String::with_capacity(cleaned.len());
+    for c in cleaned.chars() {
+        if matches!(c, '\r' | '\n' | '\t') {
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
     }
     out
 }
@@ -303,7 +331,13 @@ fn redact_kv_secret(input: &str, key: &str, redactions: &mut usize) -> String {
 fn redact_bearer_and_headers(input: &str, redactions: &mut usize) -> String {
     let mut out = redact_auth_scheme(input, "bearer ", redactions);
     out = redact_auth_scheme(&out, "basic ", redactions);
-    for prefix in ["set-cookie:", "cookie:"] {
+    for prefix in [
+        "set-cookie:",
+        "cookie:",
+        "authorization:",
+        "proxy-authorization:",
+        "x-api-key:",
+    ] {
         out = redact_header_lines(&out, prefix, redactions);
     }
     for key in [
@@ -353,7 +387,8 @@ fn scrub_text(
     max_bytes: usize,
     redactions: &mut usize,
 ) -> String {
-    let (stage1, hits) = matcher.redact(raw);
+    let pre_clean = strip_ansi_and_bidi_keep_newlines(raw);
+    let (stage1, hits) = matcher.redact(&pre_clean);
     *redactions += hits as usize;
     let stage2 = redact_bearer_and_headers(&stage1, redactions);
     let stage3 = redact_jwts(&stage2, redactions);

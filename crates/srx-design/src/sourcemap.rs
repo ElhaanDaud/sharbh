@@ -291,6 +291,72 @@ pub struct WorkspaceSourceResolver {
     workspace_root: PathBuf,
 }
 
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
+    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
+];
+
+fn is_windows_reserved_name(segment: &str) -> bool {
+    let base = segment.split('.').next().unwrap_or(segment);
+    WINDOWS_RESERVED_NAMES.contains(&base.to_ascii_lowercase().as_str())
+}
+
+fn is_sensitive_source_path(rel: &Path) -> bool {
+    for component in rel.components() {
+        let Component::Normal(os_seg) = component else {
+            continue;
+        };
+        let lower = os_seg.to_string_lossy().to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            ".git"
+                | ".srx"
+                | ".env"
+                | ".envrc"
+                | ".ssh"
+                | ".aws"
+                | ".gnupg"
+                | ".npmrc"
+                | ".netrc"
+                | "_netrc"
+                | ".pgpass"
+                | ".pypirc"
+                | ".git-credentials"
+                | ".my.cnf"
+                | ".vault-token"
+                | ".htpasswd"
+                | ".pip.conf"
+                | ".mcp.json"
+                | "shadow"
+                | "master.key"
+                | "terraform.tfstate"
+                | "credentials.json"
+                | "id_rsa"
+                | "id_ed25519"
+                | "id_ecdsa"
+                | "id_dsa"
+                | "authorized_keys"
+                | "credentials"
+        ) || lower.starts_with(".env.")
+            || lower.starts_with("secrets")
+            || lower.starts_with("terraform.tfstate")
+            || lower.ends_with(".pem")
+            || lower.ends_with(".key")
+            || lower.ends_with(".p8")
+            || lower.ends_with(".jwk")
+            || lower.ends_with(".p12")
+            || lower.ends_with(".pfx")
+            || lower.ends_with(".kdbx")
+            || lower.ends_with(".jks")
+            || lower.ends_with(".keystore")
+            || lower.ends_with(".tfvars")
+        {
+            return true;
+        }
+    }
+    false
+}
+
 fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignError> {
     if raw.trim().is_empty() {
         return Err(DesignError::WorkspaceEscape(format!(
@@ -328,6 +394,11 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
             "{label} contains forbidden URL scheme or drive prefix: {raw}"
         )));
     }
+    if raw.contains('%') {
+        return Err(DesignError::WorkspaceEscape(format!(
+            "{label} must not contain percent-encoding: {raw}"
+        )));
+    }
     if raw.starts_with('/') || raw.starts_with('\\') {
         return Err(DesignError::WorkspaceEscape(format!(
             "{label} must be workspace-relative: {raw}"
@@ -343,6 +414,11 @@ fn validate_raw_path_fragment(raw: &str, label: &str) -> Result<PathBuf, DesignE
         if segment == ".." {
             return Err(DesignError::WorkspaceEscape(format!(
                 "{label} contains traversal segment '..': {raw}"
+            )));
+        }
+        if is_windows_reserved_name(segment) {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "{label} contains reserved device name '{segment}': {raw}"
             )));
         }
         depth += 1;
@@ -417,6 +493,12 @@ impl WorkspaceSourceResolver {
             relative.push(validate_raw_path_fragment(root, "sourceRoot")?);
         }
         relative.push(validate_raw_path_fragment(raw_source, "source")?);
+        if is_sensitive_source_path(&relative) {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "protected path blocked by workspace policy: {}",
+                relative.display()
+            )));
+        }
 
         let mut current = self.workspace_root.clone();
         for component in relative.components() {
@@ -455,6 +537,14 @@ impl WorkspaceSourceResolver {
             return Err(DesignError::WorkspaceEscape(
                 relative.to_string_lossy().into_owned(),
             ));
+        }
+        if let Ok(canon_rel) = canonical.strip_prefix(&self.workspace_root)
+            && is_sensitive_source_path(canon_rel)
+        {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "protected path blocked by workspace policy: {}",
+                canon_rel.display()
+            )));
         }
         let meta = fs::symlink_metadata(&canonical).map_err(|e| {
             DesignError::Io(format!("stat source {} failed: {e}", relative.display()))

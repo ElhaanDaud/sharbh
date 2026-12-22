@@ -60,6 +60,39 @@ const fn unix_o_nofollow() -> i32 {
     0o400000
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
+
 /// Transport boundary keeping `srx-design` decoupled from OS WebView libraries.
 pub trait DesignWebviewTransport: Send + Sync {
     /// Sends one typed [`WebviewIpcRequest`] to an `srx-webview` worker.
@@ -129,7 +162,7 @@ pub fn open_source_in_editor(
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(unix_o_nofollow());
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
     }
     let mut file = opts.open(&target.canonical_path).map_err(|e| {
         DesignError::Io(format!(
@@ -148,6 +181,16 @@ pub fn open_source_in_editor(
             "source target is not a regular file: {}",
             target.relative_path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(DesignError::WorkspaceEscape(format!(
+                "source file changed between stat and open: {}",
+                target.relative_path.display()
+            )));
+        }
     }
     let file_len = usize::try_from(opened_meta.len()).unwrap_or(usize::MAX);
     if file_len > max_file_bytes {
