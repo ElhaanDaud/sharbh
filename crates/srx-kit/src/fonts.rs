@@ -6,8 +6,170 @@
 
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read;
 use std::path::{Path, PathBuf};
+
+/// Maximum size accepted for `MANIFEST.toml` (`1 MiB`).
+pub const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
+/// Maximum size accepted for user-global `config.toml` (`64 KiB`).
+pub const MAX_USER_CONFIG_BYTES: u64 = 64 * 1024;
+
+#[cfg(all(
+    unix,
+    any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
+
+#[cfg(all(
+    unix,
+    any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
+
+fn is_invisible_or_bidi(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+fn is_safe_font_profile_slug(s: &str) -> bool {
+    !s.is_empty() && !s.chars().any(|c| c.is_control() || is_invisible_or_bidi(c))
+}
+
+fn read_regular_nofollow_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock())
+            .open(path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
+    };
+    #[cfg(not(unix))]
+    let file = {
+        let pre = fs::symlink_metadata(path)
+            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+        if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+            return Err(format!(
+                "Refusing symlink or non-regular file {}",
+                path.display()
+            ));
+        }
+        if pre.len() > max_bytes {
+            return Err(format!(
+                "File {} exceeds {max_bytes} byte limit.",
+                path.display()
+            ));
+        }
+        OpenOptions::new()
+            .read(true)
+            .open(path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
+    };
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("Refusing non-regular file {}", path.display()));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    let cap = max_bytes.saturating_add(1);
+    let mut buf = Vec::new();
+    file.take(cap)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
 
 /// All 14 canonical Sharbh MIT Nerd Font sidecar filenames.
 pub const SHARBH_NF_EXPECTED_FILES: &[&str] = &[
@@ -155,6 +317,11 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 /// Audits a TrueType `.ttf` byte slice for valid SFNT structure, whole-font checksum,
 /// and clean-room `name` table IDs `0, 8, 10, 13, 14` (rejecting `OFL` / `Open Font License`).
 pub fn audit_ttf_cleanroom(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() as u64 > MAX_SIDECAR_FONT_BYTES {
+        return Err(format!(
+            "SFNT file exceeds {MAX_SIDECAR_FONT_BYTES} byte limit"
+        ));
+    }
     if bytes.len() < 12 {
         return Err("SFNT file too short".to_owned());
     }
@@ -163,7 +330,14 @@ pub fn audit_ttf_cleanroom(bytes: &[u8]) -> Result<String, String> {
         return Err(format!("unsupported SFNT signature 0x{sfnt_ver:08X}"));
     }
     let num_tables = usize::from(read_u16(bytes, 4)?);
-    if bytes.len() < 12 + num_tables * 16 {
+    if num_tables == 0 || num_tables > 512 {
+        return Err("SFNT table count out of bounds".to_owned());
+    }
+    let dir_end = num_tables
+        .checked_mul(16)
+        .and_then(|n| n.checked_add(12))
+        .ok_or_else(|| "SFNT directory size overflow".to_owned())?;
+    if bytes.len() < dir_end {
         return Err("SFNT directory truncated".to_owned());
     }
 
@@ -211,7 +385,7 @@ pub fn audit_ttf_cleanroom(bytes: &[u8]) -> Result<String, String> {
         let start = str_off.saturating_add(off);
         let end = start.saturating_add(len);
         let Some(raw) = name.get(start..end) else {
-            continue;
+            return Err("SFNT name string extends past table".to_owned());
         };
         let text = if platform_id == 3 || platform_id == 0 {
             let mut units = Vec::with_capacity(raw.len() / 2);
@@ -224,12 +398,16 @@ pub fn audit_ttf_cleanroom(bytes: &[u8]) -> Result<String, String> {
         } else {
             String::from_utf8_lossy(raw).into_owned()
         };
-        let upper = text.to_ascii_uppercase();
+        let sanitized: String = text
+            .chars()
+            .filter(|c| *c != '\0' && !c.is_control() && !is_invisible_or_bidi(*c))
+            .collect();
+        let upper = sanitized.to_ascii_uppercase();
         if upper.contains("OFL") || upper.contains("OPEN FONT LICENSE") {
             return Err(format!("forbidden OFL license in name[{name_id}]"));
         }
         if name_id == 13 && license_summary.is_empty() {
-            license_summary = text;
+            license_summary = sanitized;
         }
     }
 
@@ -332,19 +510,32 @@ pub fn resolve_desktop_font_profile(
         if !dir.is_dir() {
             continue;
         }
-        let manifest_hashes = fs::read_to_string(dir.join("MANIFEST.toml"))
-            .ok()
-            .map(|txt| parse_manifest_hashes(&txt));
+        let manifest_path = dir.join("MANIFEST.toml");
+        let manifest_hashes = match fs::symlink_metadata(&manifest_path) {
+            Ok(_) => {
+                let Ok(raw) = read_regular_nofollow_capped(&manifest_path, MAX_MANIFEST_BYTES)
+                else {
+                    last_reason = FontFallbackReason::DigestMismatch;
+                    continue;
+                };
+                let Ok(txt) = String::from_utf8(raw) else {
+                    last_reason = FontFallbackReason::DigestMismatch;
+                    continue;
+                };
+                Some(parse_manifest_hashes(&txt))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(_) => {
+                last_reason = FontFallbackReason::DigestMismatch;
+                continue;
+            }
+        };
         let mut verified = Vec::with_capacity(expected_files.len());
         let mut dir_failed: Option<FontFallbackReason> = None;
 
         for &file in expected_files {
             let path = dir.join(file);
-            if !path.is_file() {
-                dir_failed = Some(FontFallbackReason::SidecarIncomplete);
-                break;
-            }
-            let Ok(bytes) = fs::read(&path) else {
+            let Ok(bytes) = read_regular_nofollow_capped(&path, MAX_SIDECAR_FONT_BYTES) else {
                 dir_failed = Some(FontFallbackReason::SidecarIncomplete);
                 break;
             };
@@ -399,22 +590,7 @@ pub fn load_verified_sidecar_font_bytes(
 ) -> Result<Vec<Vec<u8>>, String> {
     let mut out = Vec::with_capacity(profile.sidecar_fonts.len());
     for font in &profile.sidecar_fonts {
-        let meta = fs::symlink_metadata(&font.path)
-            .map_err(|e| format!("Cannot stat sidecar font {}: {e}", font.path.display()))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(format!(
-                "Refusing symlink or non-regular sidecar font {}",
-                font.path.display()
-            ));
-        }
-        if meta.len() > MAX_SIDECAR_FONT_BYTES {
-            return Err(format!(
-                "Sidecar font {} exceeds {MAX_SIDECAR_FONT_BYTES} byte limit.",
-                font.path.display()
-            ));
-        }
-        let bytes = fs::read(&font.path)
-            .map_err(|e| format!("Cannot read sidecar font {}: {e}", font.path.display()))?;
+        let bytes = read_regular_nofollow_capped(&font.path, MAX_SIDECAR_FONT_BYTES)?;
         let digest = sha256_hex(&bytes);
         if digest != font.sha256 {
             return Err(format!(
@@ -447,7 +623,7 @@ pub fn read_user_global_font_profile_from_text(toml_text: &str) -> Option<String
             && k.trim() == "font_profile"
         {
             let val = v.trim().trim_matches('"').trim_matches('\'').trim();
-            if !val.is_empty() {
+            if is_safe_font_profile_slug(val) {
                 return Some(val.to_owned());
             }
         }
@@ -462,12 +638,13 @@ pub fn read_user_global_font_profile() -> Option<String> {
     if let Some(env_slug) = std::env::var("SRX_FONT_PROFILE")
         .ok()
         .map(|s| s.trim().to_owned())
-        .filter(|s| !s.is_empty())
+        .filter(|s| is_safe_font_profile_slug(s))
     {
         return Some(env_slug);
     }
     let config_path = user_global_config_path()?;
-    let text = fs::read_to_string(config_path).ok()?;
+    let raw = read_regular_nofollow_capped(&config_path, MAX_USER_CONFIG_BYTES).ok()?;
+    let text = String::from_utf8(raw).ok()?;
     read_user_global_font_profile_from_text(&text)
 }
 

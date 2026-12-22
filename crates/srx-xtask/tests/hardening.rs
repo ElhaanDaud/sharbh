@@ -3,6 +3,9 @@
 //! Hardening integration tests for `srx-xtask`.
 
 use srx_xtask::attest::audit_about_toml;
+use srx_xtask::bench::{
+    BenchReport, evaluate_parity, evaluate_pass, parse_args, parse_json, run_local_16gb,
+};
 use srx_xtask::dispatch::read_version;
 use srx_xtask::package::mobile::has_16k_elf_alignment;
 use srx_xtask::package::verify_sha256sums_sig;
@@ -250,4 +253,199 @@ fn package_and_mobile_hardening() {
     }
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+fn spawn_raw_mock_server(response: Vec<u8>) -> (u16, std::thread::JoinHandle<()>) {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::thread;
+
+    let listener = match TcpListener::bind("127.0.0.1:0") {
+        Ok(l) => l,
+        Err(e) => panic!("bind mock server: {e}"),
+    };
+    let port = match listener.local_addr() {
+        Ok(a) => a.port(),
+        Err(e) => panic!("local_addr mock server: {e}"),
+    };
+    let handle = thread::spawn(move || {
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut req_buf = [0u8; 4096];
+            let _ = stream.read(&mut req_buf);
+            let _ = stream.write_all(&response);
+            let _ = stream.flush();
+        }
+    });
+    (port, handle)
+}
+
+#[test]
+fn bench_http_json_and_file_hardening() {
+    // 1. parse_json rejects trailing garbage and overflowing/non-finite numbers.
+    assert!(parse_json("{\"edit\":\"ok\"} trailing").is_err());
+    assert!(parse_json("1e9999").is_err());
+    assert!(parse_json("{\"x\":-1e9999}").is_err());
+
+    // 2. evaluate_pass and evaluate_parity fail closed on NaN and Infinity metrics.
+    let base_report = BenchReport {
+        host_ram_gib: 16,
+        duration_secs: 1,
+        peak_rss_mib: Some(500.0),
+        swap_in_mib_per_s_1m_mean_max: 0.1,
+        oom_kills: 0,
+        ttft_p95_ms: 100.0,
+        warm_ttft_p95_ms: Some(50.0),
+        prefix_hit_pct: Some(50.0),
+        cancel_p95_ms: Some(20.0),
+        decode_tok_per_s: 40.0,
+        soft_unload_p95_ms: Some(100.0),
+        reap_max_ms: Some(200.0),
+        valid_tool_json_pct: 100.0,
+        semantic_accuracy_pct: 100.0,
+        per_intent: Default::default(),
+        passed: false,
+    };
+    assert!(evaluate_pass(&base_report));
+    assert!(evaluate_parity(&base_report, &base_report).passed);
+
+    let mut nan_swap = base_report.clone();
+    nan_swap.swap_in_mib_per_s_1m_mean_max = f64::NAN;
+    assert!(!evaluate_pass(&nan_swap));
+
+    let mut inf_ttft = base_report.clone();
+    inf_ttft.ttft_p95_ms = f64::INFINITY;
+    assert!(!evaluate_pass(&inf_ttft));
+
+    let mut nan_rss = base_report.clone();
+    nan_rss.peak_rss_mib = Some(f64::NAN);
+    assert!(!evaluate_pass(&nan_rss));
+    assert!(!evaluate_parity(&nan_rss, &base_report).passed);
+
+    let mut nan_decode = base_report.clone();
+    nan_decode.decode_tok_per_s = f64::NAN;
+    assert!(!evaluate_pass(&nan_decode));
+    assert!(!evaluate_parity(&nan_decode, &base_report).passed);
+
+    let mut nan_json_pct = base_report.clone();
+    nan_json_pct.valid_tool_json_pct = f64::NAN;
+    assert!(!evaluate_parity(&nan_json_pct, &base_report).passed);
+
+    // 3. Mock loopback TCP servers for oversized header line, chunk size, and cumulative SSE.
+    let mut big_hdr = b"HTTP/1.1 200 OK\r\nX-Huge: ".to_vec();
+    big_hdr.extend(std::iter::repeat_n(b'A', 70 * 1024));
+    let (hdr_port, hdr_thr) = spawn_raw_mock_server(big_hdr);
+    let hdr_cfg = match parse_args(
+        Path::new("."),
+        &[
+            "--endpoint".to_owned(),
+            format!("http://127.0.0.1:{hdr_port}"),
+            "--duration-secs".to_owned(),
+            "0".to_owned(),
+            "--no-cargo-check".to_owned(),
+        ],
+    ) {
+        Ok(c) => c,
+        Err(e) => panic!("parse_args hdr: {e}"),
+    };
+    assert!(run_local_16gb(Path::new("."), &hdr_cfg).is_err());
+    let _ = hdr_thr.join();
+
+    let big_chunk = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nffffffff\r\n".to_vec();
+    let (chk_port, chk_thr) = spawn_raw_mock_server(big_chunk);
+    let chk_cfg = match parse_args(
+        Path::new("."),
+        &[
+            "--endpoint".to_owned(),
+            format!("http://127.0.0.1:{chk_port}"),
+            "--duration-secs".to_owned(),
+            "0".to_owned(),
+            "--no-cargo-check".to_owned(),
+        ],
+    ) {
+        Ok(c) => c,
+        Err(e) => panic!("parse_args chk: {e}"),
+    };
+    assert!(run_local_16gb(Path::new("."), &chk_cfg).is_err());
+    let _ = chk_thr.join();
+
+    let sse_line = "data: {\"choices\":[{\"delta\":{\"content\":\"aaaaaaaaaa\"}}]}\n\n";
+    let mut big_sse = b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n\r\n".to_vec();
+    let mut sent = 0usize;
+    while sent <= 4 * 1024 * 1024 + 4096 {
+        big_sse.extend_from_slice(sse_line.as_bytes());
+        sent += sse_line.len();
+    }
+    let (sse_port, sse_thr) = spawn_raw_mock_server(big_sse);
+    let sse_cfg = match parse_args(
+        Path::new("."),
+        &[
+            "--endpoint".to_owned(),
+            format!("http://127.0.0.1:{sse_port}"),
+            "--duration-secs".to_owned(),
+            "0".to_owned(),
+            "--no-cargo-check".to_owned(),
+        ],
+    ) {
+        Ok(c) => c,
+        Err(e) => panic!("parse_args sse: {e}"),
+    };
+    assert!(run_local_16gb(Path::new("."), &sse_cfg).is_err());
+    let _ = sse_thr.join();
+
+    // 4. Reject non-loopback, control-char, port-0 endpoints, and symlinked --corpus on Unix.
+    for bad_ep in [
+        "http://example.com:8080",
+        "http://127.0.0.1:8080\r\nX-Injected: 1",
+        "http://user@127.0.0.1:8080",
+        "http://127.0.0.1:0",
+    ] {
+        let cfg = match parse_args(
+            Path::new("."),
+            &[
+                "--endpoint".to_owned(),
+                bad_ep.to_owned(),
+                "--duration-secs".to_owned(),
+                "0".to_owned(),
+                "--no-cargo-check".to_owned(),
+            ],
+        ) {
+            Ok(c) => c,
+            Err(e) => panic!("parse_args bad_ep: {e}"),
+        };
+        assert!(
+            run_local_16gb(Path::new("."), &cfg).is_err(),
+            "expected error for endpoint `{bad_ep}`"
+        );
+    }
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let dir = temp_dir("corpus");
+        let real = dir.join("real.json");
+        let link = dir.join("link.json");
+        let _ = fs::write(
+            &real,
+            "[{\"id\":\"1\",\"intent\":\"Quick\",\"prompt\":\"hi\",\"expected_json_keys\":[]}]",
+        );
+        let _ = symlink(&real, &link);
+        let cfg = match parse_args(
+            Path::new("."),
+            &[
+                "--endpoint".to_owned(),
+                "http://127.0.0.1:1".to_owned(),
+                "--corpus".to_owned(),
+                link.to_string_lossy().into_owned(),
+                "--duration-secs".to_owned(),
+                "0".to_owned(),
+                "--no-cargo-check".to_owned(),
+            ],
+        ) {
+            Ok(c) => c,
+            Err(e) => panic!("parse_args corpus: {e}"),
+        };
+        assert!(run_local_16gb(Path::new("."), &cfg).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

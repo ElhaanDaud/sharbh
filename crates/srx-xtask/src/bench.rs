@@ -1,20 +1,239 @@
 //! Zero-dependency pure-Rust `cargo xtask bench local-16gb` hardware-in-the-loop soak harness.
 
 use std::collections::BTreeMap;
+use std::fs::{DirBuilder, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_DURATION_SECS: u64 = 1_800;
 const SOFT_UNLOAD_GRACE: Duration = Duration::from_secs(2);
 const REAP_TIMEOUT: Duration = Duration::from_secs(5);
+const MAX_HTTP_STATUS_LINE_BYTES: usize = 8 * 1024;
+const MAX_HTTP_HEADER_BYTES: usize = 64 * 1024;
+const MAX_HTTP_CHUNK_LINE_BYTES: usize = 4 * 1024;
+const MAX_HTTP_TRAILER_BYTES: usize = 16 * 1024;
+const MAX_HTTP_TRAILER_LINES: usize = 64;
 const MAX_HTTP_BODY_BYTES: usize = 4 * 1024 * 1024;
+const MAX_BENCH_PIPE_LINE_BYTES: usize = 4 * 1024 * 1024;
+const MAX_STDERR_TAIL_BYTES: u64 = 64 * 1024;
+const MAX_BENCH_FILE_BYTES: u64 = 16 * 1024 * 1024;
 const ONE_MIB: f64 = 1_048_576.0;
+static TEMP_DIR_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(all(
+    unix,
+    any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
+
+#[cfg(all(
+    unix,
+    any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )
+))]
+const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+const fn unix_o_nonblock() -> i32 {
+    0o4000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const fn unix_o_nonblock() -> i32 {
+    0
+}
+
+fn read_regular_nofollow_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    #[cfg(unix)]
+    let file = {
+        use std::os::unix::fs::OpenOptionsExt;
+        OpenOptions::new()
+            .read(true)
+            .custom_flags(unix_o_nofollow() | unix_o_nonblock())
+            .open(path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
+    };
+    #[cfg(not(unix))]
+    let file = {
+        let pre = std::fs::symlink_metadata(path)
+            .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+        if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+            return Err(format!(
+                "Refusing symlink or non-regular file {}",
+                path.display()
+            ));
+        }
+        if pre.len() > max_bytes {
+            return Err(format!(
+                "File {} exceeds {max_bytes} byte limit.",
+                path.display()
+            ));
+        }
+        OpenOptions::new()
+            .read(true)
+            .open(path)
+            .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
+    };
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("Refusing non-regular file {}", path.display()));
+    }
+    if meta.len() > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    let cap = max_bytes.saturating_add(1);
+    let mut buf = Vec::new();
+    file.take(cap)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn read_text_nofollow_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let bytes = read_regular_nofollow_capped(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| format!("Invalid UTF-8 in {}: {e}", path.display()))
+}
+
+fn create_private_temp_dir(prefix: &str) -> Result<PathBuf, String> {
+    let base = std::env::temp_dir();
+    let pid = std::process::id();
+    for _ in 0..16 {
+        let seq = TEMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = base.join(format!("{prefix}-{pid}-{nanos}-{seq}"));
+        let mut builder = DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        match builder.create(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("Failed to create private temp dir: {e}")),
+        }
+    }
+    Err("Failed to create unique private temp dir after 16 attempts.".to_owned())
+}
+
+fn cleanup_time_file(path: &Path) {
+    let _ = std::fs::remove_file(path);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::remove_dir(parent);
+    }
+}
+
+fn read_line_bounded<R: BufRead>(
+    reader: &mut R,
+    max_bytes: usize,
+    label: &str,
+) -> Result<Option<String>, String> {
+    let mut buf = Vec::new();
+    loop {
+        let avail = reader.fill_buf().map_err(|e| e.to_string())?;
+        if avail.is_empty() {
+            if buf.is_empty() {
+                return Ok(None);
+            }
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        if let Some(pos) = avail.iter().position(|&b| b == b'\n') {
+            let take = pos + 1;
+            if buf.len().saturating_add(take) > max_bytes {
+                return Err(format!("{label} exceeded {max_bytes} byte cap."));
+            }
+            buf.extend_from_slice(&avail[..take]);
+            reader.consume(take);
+            return Ok(Some(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        let take = avail.len();
+        if buf.len().saturating_add(take) > max_bytes {
+            return Err(format!("{label} exceeded {max_bytes} byte cap."));
+        }
+        buf.extend_from_slice(avail);
+        reader.consume(take);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BenchEngine {
@@ -126,9 +345,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         }
         "parity" => {
             let (cand_path, base_path) = parse_parity_args(&args[1..])?;
-            let cand_raw = std::fs::read_to_string(&cand_path)
+            let cand_raw = read_text_nofollow_capped(&cand_path, MAX_BENCH_FILE_BYTES)
                 .map_err(|e| format!("Read candidate {}: {e}", cand_path.display()))?;
-            let base_raw = std::fs::read_to_string(&base_path)
+            let base_raw = read_text_nofollow_capped(&base_path, MAX_BENCH_FILE_BYTES)
                 .map_err(|e| format!("Read baseline {}: {e}", base_path.display()))?;
             let candidate = parse_bench_report_json(&cand_raw)?;
             let baseline = parse_bench_report_json(&base_raw)?;
@@ -272,14 +491,7 @@ pub fn run_bench_hooks(repo_root: &Path, skip_build: bool) -> Result<BenchHooksR
     let hello_ok = hello_tax_limit == 1_000 && hello_tax_tokens < hello_tax_limit;
 
     // Probe 2: srx doctor --json cold start in isolated clean HOME.
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let tmp_home =
-        std::env::temp_dir().join(format!("srx-bench-hooks-{}-{nanos}", std::process::id()));
-    std::fs::create_dir_all(&tmp_home)
-        .map_err(|e| format!("Failed to create temp HOME {}: {e}", tmp_home.display()))?;
+    let tmp_home = create_private_temp_dir("srx-bench-hooks")?;
     let start = Instant::now();
     let doctor_res = Command::new(&srx_bin)
         .current_dir(repo_root)
@@ -771,13 +983,13 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         let rss = if cfg!(target_os = "macos") {
             time_file
                 .as_deref()
-                .and_then(|p| std::fs::read_to_string(p).ok())
+                .and_then(|p| read_text_nofollow_capped(p, MAX_BENCH_FILE_BYTES).ok())
                 .and_then(|s| parse_macos_time_peak_rss_mib(&s))
         } else {
             linux_rss
         };
         if let Some(p) = time_file {
-            let _ = std::fs::remove_file(p);
+            cleanup_time_file(&p);
         }
         (rss, Some(reap_ms), oom)
     } else {
@@ -853,8 +1065,8 @@ fn run_bench_pipe(
     let stderr = child.stderr.take();
     let stderr_tail = thread::spawn(move || {
         let mut buf = String::new();
-        if let Some(mut s) = stderr {
-            let _ = s.read_to_string(&mut buf);
+        if let Some(s) = stderr {
+            let _ = s.take(MAX_STDERR_TAIL_BYTES).read_to_string(&mut buf);
         }
         buf
     });
@@ -862,15 +1074,15 @@ fn run_bench_pipe(
 
     writeln!(stdin, r#"{{"op":"load"}}"#).map_err(|e| e.to_string())?;
     stdin.flush().map_err(|e| e.to_string())?;
-    let mut line = String::new();
-    let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
-    if n == 0 {
+    let Some(load_line) =
+        read_line_bounded(&mut reader, MAX_BENCH_PIPE_LINE_BYTES, "bench-pipe line")?
+    else {
         drop(stdin);
         let _ = terminate_and_reap(child);
         let err_txt = stderr_tail.join().unwrap_or_default();
         return Err(format!("bench-pipe closed during load: {}", err_txt.trim()));
-    }
-    let load_val = parse_json(&line)?;
+    };
+    let load_val = parse_json(&load_line)?;
     if json_get_bool(&load_val, "ok") != Some(true) {
         let err_msg = json_get_str(&load_val, "error").unwrap_or("load returned ok=false");
         drop(stdin);
@@ -914,12 +1126,12 @@ fn run_bench_pipe(
         );
         writeln!(stdin, "{req}").map_err(|e| e.to_string())?;
         stdin.flush().map_err(|e| e.to_string())?;
-        line.clear();
-        let n = reader.read_line(&mut line).map_err(|e| e.to_string())?;
-        if n == 0 {
+        let Some(infer_line) =
+            read_line_bounded(&mut reader, MAX_BENCH_PIPE_LINE_BYTES, "bench-pipe line")?
+        else {
             break;
-        }
-        let parsed = parse_json(&line)?;
+        };
+        let parsed = parse_json(&infer_line)?;
         if json_get_bool(&parsed, "ok") == Some(false) {
             let err_msg = json_get_str(&parsed, "error").unwrap_or("infer failed");
             drop(stdin);
@@ -976,14 +1188,12 @@ fn run_bench_pipe(
             if writeln!(stdin, "{req}").is_err() || stdin.flush().is_err() {
                 break;
             }
-            line.clear();
-            let Ok(n) = reader.read_line(&mut line) else {
+            let Ok(Some(cancel_line)) =
+                read_line_bounded(&mut reader, MAX_BENCH_PIPE_LINE_BYTES, "bench-pipe line")
+            else {
                 break;
             };
-            if n == 0 {
-                break;
-            }
-            if let Ok(parsed) = parse_json(&line)
+            if let Ok(parsed) = parse_json(&cancel_line)
                 && let Some(cancel_ms) = json_get_f64(&parsed, "cancel_ms")
             {
                 all_cancel.push(cancel_ms);
@@ -995,18 +1205,18 @@ fn run_bench_pipe(
 
     let _ = writeln!(stdin, r#"{{"op":"soft_unload"}}"#);
     let _ = stdin.flush();
-    line.clear();
-    if reader.read_line(&mut line).is_ok()
-        && let Ok(v) = parse_json(&line)
+    if let Ok(Some(unload_line)) =
+        read_line_bounded(&mut reader, MAX_BENCH_PIPE_LINE_BYTES, "bench-pipe line")
+        && let Ok(v) = parse_json(&unload_line)
         && let Some(ms) = json_get_f64(&v, "soft_unload_ms")
     {
         all_unload.push(ms);
     }
     let _ = writeln!(stdin, r#"{{"op":"quit"}}"#);
     let _ = stdin.flush();
-    line.clear();
-    let worker_peak_rss_mib = if reader.read_line(&mut line).is_ok()
-        && let Ok(v) = parse_json(&line)
+    let worker_peak_rss_mib = if let Ok(Some(quit_line)) =
+        read_line_bounded(&mut reader, MAX_BENCH_PIPE_LINE_BYTES, "bench-pipe line")
+        && let Ok(v) = parse_json(&quit_line)
     {
         json_get_f64(&v, "peak_rss_mib")
     } else {
@@ -1047,12 +1257,9 @@ fn spawn_http_worker(
     engine: BenchEngine,
     model: &Path,
 ) -> Result<(Child, Option<PathBuf>, String), String> {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
     let time_file = if cfg!(target_os = "macos") {
-        Some(std::env::temp_dir().join(format!("srx-bench-time-{nanos}.txt")))
+        let dir = create_private_temp_dir("srx-bench-time")?;
+        Some(dir.join("time.txt"))
     } else {
         None
     };
@@ -1069,8 +1276,24 @@ fn spawn_http_worker(
     };
 
     let port = if engine == BenchEngine::MlxLm {
-        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
-        listener.local_addr().map_err(|e| e.to_string())?.port()
+        let listener = match TcpListener::bind("127.0.0.1:0") {
+            Ok(l) => l,
+            Err(e) => {
+                if let Some(ref tf) = time_file {
+                    cleanup_time_file(tf);
+                }
+                return Err(e.to_string());
+            }
+        };
+        match listener.local_addr() {
+            Ok(a) => a.port(),
+            Err(e) => {
+                if let Some(ref tf) = time_file {
+                    cleanup_time_file(tf);
+                }
+                return Err(e.to_string());
+            }
+        }
     } else {
         0
     };
@@ -1095,9 +1318,15 @@ fn spawn_http_worker(
         }
     }
     cmd.stdout(Stdio::null()).stderr(Stdio::piped());
-    let mut child = cmd
-        .spawn()
-        .map_err(|e| format!("Failed to spawn {}: {e}", engine.as_str()))?;
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            if let Some(ref tf) = time_file {
+                cleanup_time_file(tf);
+            }
+            return Err(format!("Failed to spawn {}: {e}", engine.as_str()));
+        }
+    };
 
     let url = if engine == BenchEngine::MlxLm {
         let deadline = Instant::now() + Duration::from_secs(30);
@@ -1109,24 +1338,29 @@ fn spawn_http_worker(
             thread::sleep(Duration::from_millis(100));
         }
         let _ = terminate_and_reap(child);
+        if let Some(ref tf) = time_file {
+            cleanup_time_file(tf);
+        }
         return Err("mlx_lm.server did not expose /v1/models within 30 s.".to_owned());
     } else {
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| "Missing stderr on llama-server child.".to_owned())?;
+        let Some(stderr) = child.stderr.take() else {
+            let _ = terminate_and_reap(child);
+            if let Some(ref tf) = time_file {
+                cleanup_time_file(tf);
+            }
+            return Err("Missing stderr on llama-server child.".to_owned());
+        };
         let mut reader = BufReader::new(stderr);
-        let mut line = String::new();
         let deadline = Instant::now() + Duration::from_secs(30);
         let mut found_url = None;
         while Instant::now() < deadline {
-            line.clear();
-            let Ok(n) = reader.read_line(&mut line) else {
+            let Ok(Some(line)) = read_line_bounded(
+                &mut reader,
+                MAX_HTTP_HEADER_BYTES,
+                "llama-server stderr line",
+            ) else {
                 break;
             };
-            if n == 0 {
-                break;
-            }
             if let Some(pos) = line.find("listening on http://127.0.0.1:") {
                 let tail = &line[pos + "listening on ".len()..];
                 let url = tail.split_whitespace().next().unwrap_or(tail).trim();
@@ -1136,9 +1370,21 @@ fn spawn_http_worker(
         }
         let Some(url) = found_url else {
             let _ = terminate_and_reap(child);
+            if let Some(ref tf) = time_file {
+                cleanup_time_file(tf);
+            }
             return Err("llama-server did not report listening port within 30 s.".to_owned());
         };
-        let (h, p) = parse_loopback_url(&url)?;
+        let (h, p) = match parse_loopback_url(&url) {
+            Ok(hp) => hp,
+            Err(e) => {
+                let _ = terminate_and_reap(child);
+                if let Some(ref tf) = time_file {
+                    cleanup_time_file(tf);
+                }
+                return Err(e);
+            }
+        };
         let mut ready = false;
         while Instant::now() < deadline {
             if http_get(&h, p, "/health").is_ok() {
@@ -1149,6 +1395,9 @@ fn spawn_http_worker(
         }
         if !ready {
             let _ = terminate_and_reap(child);
+            if let Some(ref tf) = time_file {
+                cleanup_time_file(tf);
+            }
             return Err("llama-server did not report healthy on /health within 30 s.".to_owned());
         }
         url
@@ -1231,6 +1480,12 @@ fn find_child_pid_macos(parent_pid: u32) -> Option<u32> {
 }
 
 fn parse_loopback_url(url: &str) -> Result<(String, u16), String> {
+    if url
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '@')
+    {
+        return Err(format!("Refusing invalid URL '{url}'."));
+    }
     let rest = url
         .strip_prefix("http://")
         .ok_or_else(|| format!("Only http:// loopback URLs are supported: '{url}'."))?;
@@ -1251,6 +1506,9 @@ fn parse_loopback_url(url: &str) -> Result<(String, u16), String> {
     let port = port_str
         .parse::<u16>()
         .map_err(|_| format!("Invalid port '{port_str}' in '{url}'."))?;
+    if port == 0 {
+        return Err(format!("Refusing port 0 in URL '{url}'."));
+    }
     Ok((host.to_owned(), port))
 }
 
@@ -1262,6 +1520,7 @@ fn http_get(host: &str, port: u16, path: &str) -> Result<String, String> {
     };
     let mut stream = TcpStream::connect(&addr).map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let req = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n");
     stream
         .write_all(req.as_bytes())
@@ -1277,6 +1536,7 @@ fn http_post(host: &str, port: u16, path: &str, body: &str) -> Result<String, St
     };
     let mut stream = TcpStream::connect(&addr).map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let req = format!(
         "POST {path} HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -1320,26 +1580,38 @@ impl HttpBodyReader {
             return Ok(n);
         }
         while self.chunk_rem == 0 {
-            let mut size_line = String::new();
-            let n = self
-                .reader
-                .read_line(&mut size_line)
-                .map_err(|e| e.to_string())?;
-            if n == 0 {
+            let Some(size_line) = read_line_bounded(
+                &mut self.reader,
+                MAX_HTTP_CHUNK_LINE_BYTES,
+                "HTTP chunk size line",
+            )?
+            else {
                 self.done = true;
                 return Ok(0);
-            }
+            };
             let hex = size_line.trim().split(';').next().unwrap_or("").trim();
             let len = usize::from_str_radix(hex, 16)
                 .map_err(|_| format!("Invalid HTTP chunk size '{hex}'."))?;
+            if len > MAX_HTTP_BODY_BYTES {
+                return Err("HTTP chunk exceeded 4 MiB cap.".to_owned());
+            }
             if len == 0 {
                 self.done = true;
-                let mut trailer = String::new();
-                while let Ok(tn) = self.reader.read_line(&mut trailer) {
-                    if tn == 0 || trailer.trim().is_empty() {
+                let mut trailer_bytes = 0usize;
+                let mut trailer_lines = 0usize;
+                while let Some(trailer) = read_line_bounded(
+                    &mut self.reader,
+                    MAX_HTTP_TRAILER_BYTES.saturating_sub(trailer_bytes),
+                    "HTTP chunk trailer",
+                )? {
+                    trailer_bytes = trailer_bytes.saturating_add(trailer.len());
+                    trailer_lines = trailer_lines.saturating_add(1);
+                    if trailer_lines > MAX_HTTP_TRAILER_LINES {
+                        return Err("HTTP chunk trailers exceeded line cap.".to_owned());
+                    }
+                    if trailer.trim().is_empty() {
                         break;
                     }
-                    trailer.clear();
                 }
                 return Ok(0);
             }
@@ -1357,7 +1629,12 @@ impl HttpBodyReader {
         self.chunk_rem -= n;
         if self.chunk_rem == 0 {
             let mut crlf = [0u8; 2];
-            let _ = self.reader.read_exact(&mut crlf);
+            self.reader
+                .read_exact(&mut crlf)
+                .map_err(|e| format!("Truncated HTTP chunk terminator: {e}"))?;
+            if crlf != *b"\r\n" {
+                return Err("Invalid HTTP chunk terminator.".to_owned());
+            }
         }
         Ok(n)
     }
@@ -1403,13 +1680,11 @@ impl HttpBodyReader {
 }
 
 fn read_http_headers(reader: &mut BufReader<TcpStream>) -> Result<(u16, bool, bool), String> {
-    let mut status_line = String::new();
-    let n = reader
-        .read_line(&mut status_line)
-        .map_err(|e| e.to_string())?;
-    if n == 0 {
+    let Some(status_line) =
+        read_line_bounded(reader, MAX_HTTP_STATUS_LINE_BYTES, "HTTP status line")?
+    else {
         return Err("Empty HTTP response.".to_owned());
-    }
+    };
     let status = status_line
         .split_whitespace()
         .nth(1)
@@ -1418,17 +1693,12 @@ fn read_http_headers(reader: &mut BufReader<TcpStream>) -> Result<(u16, bool, bo
     let mut chunked = false;
     let mut is_sse = false;
     let mut header_bytes = 0usize;
-    let mut line = String::new();
-    loop {
-        line.clear();
-        let hn = reader.read_line(&mut line).map_err(|e| e.to_string())?;
-        if hn == 0 {
-            break;
-        }
-        header_bytes = header_bytes.saturating_add(hn);
-        if header_bytes > 65_536 {
-            return Err("HTTP headers exceeded 64 KiB cap.".to_owned());
-        }
+    while let Some(line) = read_line_bounded(
+        reader,
+        MAX_HTTP_HEADER_BYTES.saturating_sub(header_bytes),
+        "HTTP headers",
+    )? {
+        header_bytes = header_bytes.saturating_add(line.len());
         let trimmed = line.trim();
         if trimmed.is_empty() {
             break;
@@ -1470,6 +1740,7 @@ fn http_chat_completion(
     let t0 = Instant::now();
     let mut stream = TcpStream::connect(&addr).map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let req = format!(
         "POST /v1/chat/completions HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
@@ -1490,7 +1761,12 @@ fn http_chat_completion(
         let mut completion_tokens: Option<u64> = None;
         let mut input_tokens: Option<u64> = None;
         let mut cached_tokens: Option<u64> = None;
+        let mut total_sse_bytes = 0usize;
         while let Some(line) = body_reader.read_line_capped(MAX_HTTP_BODY_BYTES)? {
+            total_sse_bytes = total_sse_bytes.saturating_add(line.len());
+            if total_sse_bytes > MAX_HTTP_BODY_BYTES {
+                return Err("HTTP SSE stream exceeded 4 MiB cap.".to_owned());
+            }
             let trimmed = line.trim();
             let Some(data) = trimmed.strip_prefix("data:") else {
                 continue;
@@ -1585,6 +1861,32 @@ fn read_http_body(stream: TcpStream) -> Result<String, String> {
 }
 
 pub fn evaluate_pass(r: &BenchReport) -> bool {
+    if !r.swap_in_mib_per_s_1m_mean_max.is_finite()
+        || !r.valid_tool_json_pct.is_finite()
+        || !r.semantic_accuracy_pct.is_finite()
+        || !r.ttft_p95_ms.is_finite()
+        || !r.decode_tok_per_s.is_finite()
+    {
+        return false;
+    }
+    for opt in [
+        r.peak_rss_mib,
+        r.warm_ttft_p95_ms,
+        r.prefix_hit_pct,
+        r.cancel_p95_ms,
+        r.soft_unload_p95_ms,
+        r.reap_max_ms,
+    ] {
+        if opt.is_some_and(|v| !v.is_finite()) {
+            return false;
+        }
+    }
+    if r.per_intent
+        .values()
+        .any(|(ttft, decode)| !ttft.is_finite() || !decode.is_finite())
+    {
+        return false;
+    }
     if r.oom_kills > 0 || r.swap_in_mib_per_s_1m_mean_max >= 10.0 {
         return false;
     }
@@ -1755,7 +2057,7 @@ fn pct(num: usize, den: usize) -> f64 {
 }
 
 fn load_corpus(path: &Path) -> Result<Vec<CorpusItem>, String> {
-    let raw = std::fs::read_to_string(path)
+    let raw = read_text_nofollow_capped(path, MAX_BENCH_FILE_BYTES)
         .map_err(|e| format!("Read corpus {}: {e}", path.display()))?;
     let val = parse_json(&raw)?;
     let JsonVal::Arr(arr) = val else {
@@ -1877,6 +2179,9 @@ pub fn parse_json(input: &str) -> Result<JsonVal, String> {
     p.skip_ws();
     let v = p.parse_val(0)?;
     p.skip_ws();
+    if p.pos != p.bytes.len() {
+        return Err("Trailing characters after JSON value.".to_owned());
+    }
     Ok(v)
 }
 
@@ -1927,38 +2232,53 @@ pub fn parse_bench_report_json(input: &str) -> Result<BenchReport, String> {
 /// Evaluates ADR-0011 Phase 2 promotion parity thresholds against a baseline report.
 pub fn evaluate_parity(candidate: &BenchReport, baseline: &BenchReport) -> ParityReport {
     let mut failures = Vec::new();
-    let decode_ratio = if baseline.decode_tok_per_s > 0.0 {
+    let decode_ratio = if baseline.decode_tok_per_s.is_finite()
+        && candidate.decode_tok_per_s.is_finite()
+        && baseline.decode_tok_per_s > 0.0
+    {
         let ratio = candidate.decode_tok_per_s / baseline.decode_tok_per_s;
-        if ratio < 0.85 {
-            failures.push(format!("decode_ratio {ratio:.3} < 0.850"));
+        if !ratio.is_finite() {
+            failures.push("decode_ratio is non-finite".to_owned());
+            None
+        } else {
+            if ratio < 0.85 {
+                failures.push(format!("decode_ratio {ratio:.3} < 0.850"));
+            }
+            Some(ratio)
         }
-        Some(ratio)
     } else {
-        failures.push("baseline decode_tok_per_s must be > 0".to_owned());
+        failures.push("decode_tok_per_s must be finite and baseline > 0".to_owned());
         None
     };
 
     let rss_ratio = match (candidate.peak_rss_mib, baseline.peak_rss_mib) {
-        (Some(cand_rss), Some(base_rss)) if base_rss > 0.0 => {
+        (Some(cand_rss), Some(base_rss))
+            if cand_rss.is_finite() && base_rss.is_finite() && base_rss > 0.0 =>
+        {
             let ratio = cand_rss / base_rss;
-            if ratio > 1.05 {
-                failures.push(format!("rss_ratio {ratio:.3} > 1.050"));
+            if !ratio.is_finite() {
+                failures.push("rss_ratio is non-finite".to_owned());
+                None
+            } else {
+                if ratio > 1.05 {
+                    failures.push(format!("rss_ratio {ratio:.3} > 1.050"));
+                }
+                Some(ratio)
             }
-            Some(ratio)
         }
         _ => {
-            failures.push("peak_rss_mib missing on candidate or baseline".to_owned());
+            failures.push("peak_rss_mib missing or non-finite on candidate or baseline".to_owned());
             None
         }
     };
 
-    if candidate.valid_tool_json_pct < 99.5 {
+    if !candidate.valid_tool_json_pct.is_finite() || candidate.valid_tool_json_pct < 99.5 {
         failures.push(format!(
             "valid_tool_json_pct {:.2} < 99.50",
             candidate.valid_tool_json_pct
         ));
     }
-    if candidate.semantic_accuracy_pct < 95.0 {
+    if !candidate.semantic_accuracy_pct.is_finite() || candidate.semantic_accuracy_pct < 95.0 {
         failures.push(format!(
             "semantic_accuracy_pct {:.2} < 95.00",
             candidate.semantic_accuracy_pct
@@ -2115,8 +2435,13 @@ impl<'a> JsonParser<'a> {
         }
         let s = std::str::from_utf8(&self.bytes[start..self.pos])
             .map_err(|e| format!("Invalid UTF-8 number: {e}"))?;
-        s.parse::<f64>()
-            .map_err(|_| format!("Invalid JSON number '{s}'."))
+        let n = s
+            .parse::<f64>()
+            .map_err(|_| format!("Invalid JSON number '{s}'."))?;
+        if !n.is_finite() {
+            return Err(format!("Non-finite JSON number '{s}'."));
+        }
+        Ok(n)
     }
 
     fn parse_str(&mut self) -> Result<String, String> {

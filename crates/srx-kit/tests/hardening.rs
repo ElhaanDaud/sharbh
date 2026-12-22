@@ -4,6 +4,11 @@
 //! Hardening regression tests for `srx-kit` Mermaid/plan declassification, slash flags,
 //! strict serde, MCP Apps host, `.srxcap` ring, terminal config importer, and overlay bounds.
 
+use srx_kit::fonts::{
+    DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, SHARBH_GO_EXPECTED_FILES,
+    audit_ttf_cleanroom, load_verified_sidecar_font_bytes, read_user_global_font_profile_from_text,
+    resolve_desktop_font_profile, sha256_hex,
+};
 use srx_kit::{
     A11yAdapter, A11ySemanticBlock, DefaultMcpAppHost, LiveRegionPoliteness,
     MAX_OVERLAY_STACK_DEPTH, MAX_PLAN_DAG_BYTES, MAX_PLAN_DAG_EDGES, MAX_SLASH_COMMAND_BYTES,
@@ -356,4 +361,161 @@ fn mcp_host_srxcap_term_import_and_overlay_hardening() -> Result<(), Box<dyn std
     });
     assert!(a11y.flush_if_due(100));
     Ok(())
+}
+
+fn sfnt_checksum_test(data: &[u8]) -> u32 {
+    let mut sum = 0u32;
+    let mut i = 0usize;
+    while i < data.len() {
+        let b0 = data.get(i).copied().unwrap_or(0);
+        let b1 = data.get(i + 1).copied().unwrap_or(0);
+        let b2 = data.get(i + 2).copied().unwrap_or(0);
+        let b3 = data.get(i + 3).copied().unwrap_or(0);
+        sum = sum.wrapping_add(u32::from_be_bytes([b0, b1, b2, b3]));
+        i += 4;
+    }
+    sum
+}
+
+fn synthetic_ttf_with_name_bounds(license: &str, string_len_override: Option<u16>) -> Vec<u8> {
+    let mut name = Vec::new();
+    let lic_bytes: Vec<u8> = license.encode_utf16().flat_map(u16::to_be_bytes).collect();
+    let rec_len = string_len_override.unwrap_or(lic_bytes.len() as u16);
+    name.extend_from_slice(&0u16.to_be_bytes());
+    name.extend_from_slice(&1u16.to_be_bytes());
+    name.extend_from_slice(&18u16.to_be_bytes());
+    name.extend_from_slice(&3u16.to_be_bytes());
+    name.extend_from_slice(&1u16.to_be_bytes());
+    name.extend_from_slice(&0x0409u16.to_be_bytes());
+    name.extend_from_slice(&13u16.to_be_bytes());
+    name.extend_from_slice(&rec_len.to_be_bytes());
+    name.extend_from_slice(&0u16.to_be_bytes());
+    name.extend_from_slice(&lic_bytes);
+    while !name.len().is_multiple_of(4) {
+        name.push(0);
+    }
+
+    let mut head = vec![0u8; 54];
+    head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+    let head_off = 12 + 32;
+    let name_off = head_off + 56;
+    let mut out = vec![0u8; name_off + name.len()];
+    out[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+    out[4..6].copy_from_slice(&2u16.to_be_bytes());
+    out[12..16].copy_from_slice(b"head");
+    out[16..20].copy_from_slice(&sfnt_checksum_test(&head).to_be_bytes());
+    out[20..24].copy_from_slice(&(head_off as u32).to_be_bytes());
+    out[24..28].copy_from_slice(&54u32.to_be_bytes());
+    out[28..32].copy_from_slice(b"name");
+    out[32..36].copy_from_slice(&sfnt_checksum_test(&name).to_be_bytes());
+    out[36..40].copy_from_slice(&(name_off as u32).to_be_bytes());
+    out[40..44].copy_from_slice(&(name.len() as u32).to_be_bytes());
+    out[head_off..head_off + 54].copy_from_slice(&head);
+    out[name_off..name_off + name.len()].copy_from_slice(&name);
+    let adj = 0xB1B0_AFBAu32.wrapping_sub(sfnt_checksum_test(&out));
+    out[head_off + 8..head_off + 12].copy_from_slice(&adj.to_be_bytes());
+    out
+}
+
+#[test]
+fn sidecar_fonts_hardening() {
+    // 1. Obfuscated OFL (zero-width / NUL), out-of-bounds name offset, and oversized font buffer.
+    let zwsp_ofl = synthetic_ttf_with_name_bounds("O\u{200B}FL-1.1", None);
+    assert!(audit_ttf_cleanroom(&zwsp_ofl).is_err());
+
+    let nul_ofl = synthetic_ttf_with_name_bounds("O\0F\0L-1.1", None);
+    assert!(audit_ttf_cleanroom(&nul_ofl).is_err());
+
+    let oob_name = synthetic_ttf_with_name_bounds("MIT", Some(1024));
+    assert!(audit_ttf_cleanroom(&oob_name).is_err());
+
+    let oversized = vec![0u8; (MAX_SIDECAR_FONT_BYTES as usize) + 1];
+    assert!(audit_ttf_cleanroom(&oversized).is_err());
+
+    // 2. Reject control-character and BiDi-override font_profile slugs.
+    assert_eq!(
+        read_user_global_font_profile_from_text("[fonts]\nfont_profile = \"sharbh-nf\x07\"\n"),
+        None
+    );
+    assert_eq!(
+        read_user_global_font_profile_from_text("[fonts]\nfont_profile = \"sharbh\u{202E}nf\"\n"),
+        None
+    );
+    assert_eq!(
+        read_user_global_font_profile_from_text("[fonts]\nfont_profile = \"sharbh\u{200B}-go\"\n"),
+        None
+    );
+
+    // 3. Unix symlink rejection on sidecar font, MANIFEST.toml, and post-resolution replacement.
+    #[cfg(unix)]
+    {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+
+        let bsd = synthetic_ttf_with_name_bounds("BSD-3-Clause", None);
+        let bsd_sha = sha256_hex(&bsd);
+        let base = std::env::temp_dir().join(format!("srx-kit-font-hard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        let real_dir = base.join("real");
+        let sym_font_dir = base.join("sym-font");
+        let sym_manifest_dir = base.join("sym-manifest");
+        for d in [&real_dir, &sym_font_dir, &sym_manifest_dir] {
+            if let Err(e) = fs::create_dir_all(d) {
+                panic!("create_dir_all {}: {e}", d.display());
+            }
+        }
+
+        let mut manifest = String::from("schema_version = 1\n");
+        for file in SHARBH_GO_EXPECTED_FILES {
+            let _ = fs::write(real_dir.join(file), &bsd);
+            manifest.push_str(&format!(
+                "\n[[fonts]]\nfile = \"{file}\"\nsha256 = \"{bsd_sha}\"\n"
+            ));
+        }
+        let _ = fs::write(real_dir.join("MANIFEST.toml"), &manifest);
+
+        // Symlinked sidecar .ttf must fail closed with SidecarIncomplete.
+        for file in SHARBH_GO_EXPECTED_FILES {
+            if *file == "Go-Regular.ttf" {
+                let _ = symlink(real_dir.join(file), sym_font_dir.join(file));
+            } else {
+                let _ = fs::write(sym_font_dir.join(file), &bsd);
+            }
+        }
+        let _ = fs::write(sym_font_dir.join("MANIFEST.toml"), &manifest);
+        let res_sym_font =
+            resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&sym_font_dir));
+        assert_eq!(res_sym_font.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            res_sym_font.fallback_reason,
+            Some(FontFallbackReason::SidecarIncomplete)
+        );
+
+        // Symlinked MANIFEST.toml must fail closed with DigestMismatch (not silently skipped).
+        for file in SHARBH_GO_EXPECTED_FILES {
+            let _ = fs::write(sym_manifest_dir.join(file), &bsd);
+        }
+        let _ = symlink(
+            real_dir.join("MANIFEST.toml"),
+            sym_manifest_dir.join("MANIFEST.toml"),
+        );
+        let res_sym_manifest =
+            resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&sym_manifest_dir));
+        assert_eq!(res_sym_manifest.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            res_sym_manifest.fallback_reason,
+            Some(FontFallbackReason::DigestMismatch)
+        );
+
+        // Post-resolution replacement with symlink must fail closed in load_verified_sidecar_font_bytes.
+        let resolved = resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&real_dir));
+        assert_eq!(resolved.effective, DesktopFontProfile::SharbhGo);
+        let backup = base.join("Go-Regular.ttf.bak");
+        let target = real_dir.join("Go-Regular.ttf");
+        let _ = fs::rename(&target, &backup);
+        let _ = symlink(&backup, &target);
+        assert!(load_verified_sidecar_font_bytes(&resolved).is_err());
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }
