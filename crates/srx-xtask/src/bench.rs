@@ -54,6 +54,8 @@ pub struct BenchConfig {
     pub duration_secs: u64,
     pub corpus: Option<PathBuf>,
     pub with_cargo_check: bool,
+    pub erase_slots: bool,
+    pub probe_cancel: Option<bool>,
     pub calibration_file: Option<PathBuf>,
 }
 
@@ -81,6 +83,8 @@ pub struct BenchReport {
     pub swap_in_mib_per_s_1m_mean_max: f64,
     pub oom_kills: u64,
     pub ttft_p95_ms: f64,
+    pub warm_ttft_p95_ms: Option<f64>,
+    pub prefix_hit_pct: Option<f64>,
     pub cancel_p95_ms: Option<f64>,
     pub decode_tok_per_s: f64,
     pub soft_unload_p95_ms: Option<f64>,
@@ -178,7 +182,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "soak" => crate::soak::run(repo_root, &args[1..]),
         "-h" | "--help" | "help" => {
             println!(
-                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
+                "Usage:\n  cargo xtask bench local-16gb [--engine <llama-server|mlx-lm|srx-llm-local>] [--model <path>] [--worker-bin <path>] [--srx-llm-bin <path>] [--endpoint <url>] [--duration-secs <u64>] [--corpus <path>] [--calibration-file <path>] [--with-cargo-check|--no-cargo-check] [--erase-slots|--no-erase-slots] [--probe-cancel|--no-probe-cancel]\n  cargo xtask bench parity --candidate <report.json> --baseline <report.json>\n  cargo xtask bench hooks [--json] [--skip-build]\n  cargo xtask bench soak [--mode <smoke|soak-72h>] [--cycles <u32>] [--duration-secs <u64>] [--ops-per-cycle <u32>] [--sample-interval-secs <u64>] [--skip-build] [--json] [--out <path>]"
             );
             Ok(())
         }
@@ -343,6 +347,8 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
     let mut duration_secs = DEFAULT_DURATION_SECS;
     let mut corpus = None;
     let mut with_cargo_check = true;
+    let mut erase_slots = false;
+    let mut probe_cancel: Option<bool> = None;
     let mut calibration_file = None;
     let mut explicit_with_cargo = false;
 
@@ -358,6 +364,22 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
             "--no-cargo-check" => {
                 with_cargo_check = false;
                 explicit_with_cargo = true;
+                i += 1;
+            }
+            "--erase-slots" => {
+                erase_slots = true;
+                i += 1;
+            }
+            "--no-erase-slots" => {
+                erase_slots = false;
+                i += 1;
+            }
+            "--probe-cancel" => {
+                probe_cancel = Some(true);
+                i += 1;
+            }
+            "--no-probe-cancel" => {
+                probe_cancel = Some(false);
                 i += 1;
             }
             "--engine" => {
@@ -436,6 +458,8 @@ pub fn parse_args(repo_root: &Path, args: &[String]) -> Result<BenchConfig, Stri
         duration_secs,
         corpus,
         with_cargo_check,
+        erase_slots,
+        probe_cancel,
         calibration_file,
     })
 }
@@ -527,6 +551,8 @@ fn next_val<'a>(args: &'a [String], idx: usize, flag: &str) -> Result<&'a str, S
         .ok_or_else(|| format!("Missing value for {flag}."))
 }
 
+const SHARED_WORKSPACE_PREFIX: &str = "Sharbh workspace context: Pure-Rust multi-surface ADE written in Edition 2024 with a frozen 44-crate workspace cap. Security posture enforces fail-closed Cedar policy, #![forbid(unsafe_code)] on control-plane crates, and AirgapLocal isolation with zero ambient daemon bypass. Local inference routes Quick, EditPredict, and LocalPrivate tasks to supervised workers while tracking exact prefix KV reuse across Slot 0 (EditPredict <= 2K) and Slot 1 (foreground <= 14K). Memory budgets target 0 OOM kills and < 10 MiB/s sustained swap-in on 16 GiB unified-memory hosts during active cargo check builds. Output contracts require strict JSON matching the requested schema with zero markdown fences or trailing prose.\n\nTask: ";
+
 pub fn synthetic_corpus() -> Vec<CorpusItem> {
     vec![
         CorpusItem {
@@ -539,17 +565,39 @@ pub fn synthetic_corpus() -> Vec<CorpusItem> {
             grammar_json: None,
         },
         CorpusItem {
-            id: "qk-1".to_owned(),
+            id: "qk-warm-1".to_owned(),
             intent: "Quick".to_owned(),
-            prompt: "Return JSON {\"tool\":\"read_file\",\"path\":\"Cargo.toml\"}.".to_owned(),
+            prompt: format!(
+                "{SHARED_WORKSPACE_PREFIX}Return JSON {{\"tool\":\"read_file\",\"path\":\"Cargo.toml\"}}."
+            ),
             expected_json_keys: vec!["tool".to_owned(), "path".to_owned()],
             expected_answer: Some("read_file".to_owned()),
             grammar_json: None,
         },
         CorpusItem {
+            id: "ep-2".to_owned(),
+            intent: "EditPredict".to_owned(),
+            prompt: "Return JSON {\"edit\":\"ok\"} for finishing a match arm in Rust.".to_owned(),
+            expected_json_keys: vec!["edit".to_owned()],
+            expected_answer: Some("ok".to_owned()),
+            grammar_json: None,
+        },
+        CorpusItem {
+            id: "qk-warm-2".to_owned(),
+            intent: "Quick".to_owned(),
+            prompt: format!(
+                "{SHARED_WORKSPACE_PREFIX}Return JSON {{\"tool\":\"list_dir\",\"path\":\"crates\"}}."
+            ),
+            expected_json_keys: vec!["tool".to_owned(), "path".to_owned()],
+            expected_answer: Some("list_dir".to_owned()),
+            grammar_json: None,
+        },
+        CorpusItem {
             id: "lp-1".to_owned(),
             intent: "LocalPrivate".to_owned(),
-            prompt: "Return JSON {\"status\":\"clean\",\"summary\":\"verified\"}.".to_owned(),
+            prompt: format!(
+                "{SHARED_WORKSPACE_PREFIX}Return JSON {{\"status\":\"clean\",\"summary\":\"verified\"}}."
+            ),
             expected_json_keys: vec!["status".to_owned(), "summary".to_owned()],
             expected_answer: Some("clean".to_owned()),
             grammar_json: None,
@@ -651,12 +699,15 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
     let (host, port) = parse_loopback_url(&base_url)?;
 
     let mut all_ttft = Vec::new();
+    let mut warm_ttft = Vec::new();
     let mut all_decode = Vec::new();
     let mut all_unload = Vec::new();
     let mut by_intent: BTreeMap<String, IntentMetrics> = BTreeMap::new();
     let mut total_calls = 0usize;
     let mut valid_json_calls = 0usize;
     let mut semantic_hits = 0usize;
+    let mut total_input_tokens = 0u64;
+    let mut total_cached_tokens = 0u64;
 
     let deadline = Instant::now() + Duration::from_secs(cfg.duration_secs);
     let mut idx = 0usize;
@@ -672,9 +723,18 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         let schema_arg = (cfg.engine == BenchEngine::LlamaServer)
             .then_some(schema_owned.as_deref())
             .flatten();
-        let (ttft_ms, decode_tps, text) =
+        let (ttft_ms, decode_tps, text, in_tok, cached_tok) =
             http_chat_completion(&host, port, &item.prompt, schema_arg)?;
         all_ttft.push(ttft_ms);
+        if let Some(inp) = in_tok {
+            total_input_tokens = total_input_tokens.saturating_add(inp);
+        }
+        if let Some(c) = cached_tok {
+            total_cached_tokens = total_cached_tokens.saturating_add(c);
+            if c > 0 {
+                warm_ttft.push(ttft_ms);
+            }
+        }
         all_decode.push(decode_tps);
         let entry = by_intent.entry(item.intent.clone()).or_default();
         entry.ttft_ms.push(ttft_ms);
@@ -687,7 +747,7 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
             semantic_hits += 1;
         }
 
-        if cfg.engine == BenchEngine::LlamaServer && spawned.is_some() {
+        if cfg.erase_slots && cfg.engine == BenchEngine::LlamaServer && spawned.is_some() {
             let t0 = Instant::now();
             if http_post(&host, port, "/slots/0?action=erase", "{}").is_ok() {
                 all_unload.push(t0.elapsed().as_secs_f64() * 1_000.0);
@@ -696,6 +756,13 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
 
         if cfg.duration_secs == 0 || Instant::now() >= deadline {
             break;
+        }
+    }
+
+    if !cfg.erase_slots && cfg.engine == BenchEngine::LlamaServer && spawned.is_some() {
+        let t0 = Instant::now();
+        if http_post(&host, port, "/slots/0?action=erase", "{}").is_ok() {
+            all_unload.push(t0.elapsed().as_secs_f64() * 1_000.0);
         }
     }
 
@@ -725,6 +792,9 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
     let valid_tool_json_pct = pct(valid_json_calls, total_calls);
     let semantic_accuracy_pct = pct(semantic_hits, total_calls);
     let soft_unload_p95_ms = (!all_unload.is_empty()).then(|| percentile_95(&all_unload));
+    let warm_ttft_p95_ms = (!warm_ttft.is_empty()).then(|| percentile_95(&warm_ttft));
+    let prefix_hit_pct = (total_input_tokens > 0)
+        .then(|| ((total_cached_tokens as f64) * 100.0 / (total_input_tokens as f64)).min(100.0));
 
     Ok(BenchReport {
         host_ram_gib: 0,
@@ -733,6 +803,8 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         swap_in_mib_per_s_1m_mean_max: 0.0,
         oom_kills,
         ttft_p95_ms: percentile_95(&all_ttft),
+        warm_ttft_p95_ms,
+        prefix_hit_pct,
         cancel_p95_ms: None,
         decode_tok_per_s: mean(&all_decode),
         soft_unload_p95_ms,
@@ -808,6 +880,7 @@ fn run_bench_pipe(
     }
 
     let mut all_ttft = Vec::new();
+    let mut warm_ttft = Vec::new();
     let mut all_decode = Vec::new();
     let mut all_cancel = Vec::new();
     let mut all_unload = Vec::new();
@@ -815,6 +888,8 @@ fn run_bench_pipe(
     let mut total_calls = 0usize;
     let mut valid_json_calls = 0usize;
     let mut semantic_hits = 0usize;
+    let mut total_input_tokens = 0u64;
+    let mut total_cached_tokens = 0u64;
 
     let deadline = Instant::now() + Duration::from_secs(cfg.duration_secs);
     let mut id = 1u64;
@@ -857,6 +932,16 @@ fn run_bench_pipe(
         if let Some(cancel_ms) = json_get_f64(&parsed, "cancel_ms") {
             all_cancel.push(cancel_ms);
         }
+        if let Some(inp) = json_get_f64(&parsed, "input_tokens") {
+            total_input_tokens = total_input_tokens.saturating_add(inp.max(0.0) as u64);
+        }
+        if let Some(cached) = json_get_f64(&parsed, "cached_input_tokens") {
+            let c = cached.max(0.0) as u64;
+            total_cached_tokens = total_cached_tokens.saturating_add(c);
+            if c > 0 {
+                warm_ttft.push(ttft);
+            }
+        }
         let text = json_get_str(&parsed, "text").unwrap_or("");
         all_ttft.push(ttft);
         all_decode.push(decode);
@@ -874,6 +959,37 @@ fn run_bench_pipe(
         id = id.saturating_add(1);
         if cfg.duration_secs == 0 || Instant::now() >= deadline {
             break;
+        }
+    }
+
+    let should_probe_cancel = cfg
+        .probe_cancel
+        .unwrap_or(cfg.duration_secs > 0 && cfg.engine == BenchEngine::SrxLlmLocal);
+    if should_probe_cancel {
+        let cancel_prompt =
+            "Explain Rust ownership, borrowing, and lifetimes in detailed step-by-step paragraphs.";
+        for _ in 0..3 {
+            let req = format!(
+                "{{\"op\":\"infer\",\"id\":{id},\"prompt\":{},\"max_tokens\":128,\"intent\":\"quick\",\"model_label\":\"local\",\"grammar_json\":null,\"cancel_after_ms\":80}}",
+                json_quote(cancel_prompt)
+            );
+            if writeln!(stdin, "{req}").is_err() || stdin.flush().is_err() {
+                break;
+            }
+            line.clear();
+            let Ok(n) = reader.read_line(&mut line) else {
+                break;
+            };
+            if n == 0 {
+                break;
+            }
+            if let Ok(parsed) = parse_json(&line)
+                && let Some(cancel_ms) = json_get_f64(&parsed, "cancel_ms")
+            {
+                all_cancel.push(cancel_ms);
+            }
+            id = id.saturating_add(1);
+            thread::sleep(Duration::from_millis(120));
         }
     }
 
@@ -904,6 +1020,9 @@ fn run_bench_pipe(
     for (k, v) in by_intent {
         per_intent.insert(k, (percentile_95(&v.ttft_ms), mean(&v.decode_tok_per_s)));
     }
+    let warm_ttft_p95_ms = (!warm_ttft.is_empty()).then(|| percentile_95(&warm_ttft));
+    let prefix_hit_pct = (total_input_tokens > 0)
+        .then(|| ((total_cached_tokens as f64) * 100.0 / (total_input_tokens as f64)).min(100.0));
     Ok(BenchReport {
         host_ram_gib: 0,
         duration_secs: cfg.duration_secs,
@@ -911,6 +1030,8 @@ fn run_bench_pipe(
         swap_in_mib_per_s_1m_mean_max: 0.0,
         oom_kills,
         ttft_p95_ms: percentile_95(&all_ttft),
+        warm_ttft_p95_ms,
+        prefix_hit_pct,
         cancel_p95_ms: (!all_cancel.is_empty()).then(|| percentile_95(&all_cancel)),
         decode_tok_per_s: mean(&all_decode),
         soft_unload_p95_ms: (!all_unload.is_empty()).then(|| percentile_95(&all_unload)),
@@ -1166,12 +1287,171 @@ fn http_post(host: &str, port: u16, path: &str, body: &str) -> Result<String, St
     read_http_body(stream)
 }
 
+type ChatCompletionResult = (f64, f64, String, Option<u64>, Option<u64>);
+
+struct HttpBodyReader {
+    reader: BufReader<TcpStream>,
+    chunked: bool,
+    chunk_rem: usize,
+    done: bool,
+    line_buf: Vec<u8>,
+}
+
+impl HttpBodyReader {
+    fn new(reader: BufReader<TcpStream>, chunked: bool) -> Self {
+        Self {
+            reader,
+            chunked,
+            chunk_rem: 0,
+            done: false,
+            line_buf: Vec::new(),
+        }
+    }
+
+    fn read_more(&mut self, dst: &mut [u8]) -> Result<usize, String> {
+        if self.done {
+            return Ok(0);
+        }
+        if !self.chunked {
+            let n = self.reader.read(dst).map_err(|e| e.to_string())?;
+            if n == 0 {
+                self.done = true;
+            }
+            return Ok(n);
+        }
+        while self.chunk_rem == 0 {
+            let mut size_line = String::new();
+            let n = self
+                .reader
+                .read_line(&mut size_line)
+                .map_err(|e| e.to_string())?;
+            if n == 0 {
+                self.done = true;
+                return Ok(0);
+            }
+            let hex = size_line.trim().split(';').next().unwrap_or("").trim();
+            let len = usize::from_str_radix(hex, 16)
+                .map_err(|_| format!("Invalid HTTP chunk size '{hex}'."))?;
+            if len == 0 {
+                self.done = true;
+                let mut trailer = String::new();
+                while let Ok(tn) = self.reader.read_line(&mut trailer) {
+                    if tn == 0 || trailer.trim().is_empty() {
+                        break;
+                    }
+                    trailer.clear();
+                }
+                return Ok(0);
+            }
+            self.chunk_rem = len;
+        }
+        let want = dst.len().min(self.chunk_rem);
+        let n = self
+            .reader
+            .read(&mut dst[..want])
+            .map_err(|e| e.to_string())?;
+        if n == 0 {
+            self.done = true;
+            return Ok(0);
+        }
+        self.chunk_rem -= n;
+        if self.chunk_rem == 0 {
+            let mut crlf = [0u8; 2];
+            let _ = self.reader.read_exact(&mut crlf);
+        }
+        Ok(n)
+    }
+
+    fn read_line_capped(&mut self, max_bytes: usize) -> Result<Option<String>, String> {
+        loop {
+            if let Some(pos) = self.line_buf.iter().position(|&b| b == b'\n') {
+                let raw: Vec<u8> = self.line_buf.drain(..=pos).collect();
+                let s = String::from_utf8_lossy(&raw).into_owned();
+                return Ok(Some(s));
+            }
+            let mut tmp = [0u8; 4096];
+            let n = self.read_more(&mut tmp)?;
+            if n == 0 {
+                if self.line_buf.is_empty() {
+                    return Ok(None);
+                }
+                let raw = std::mem::take(&mut self.line_buf);
+                return Ok(Some(String::from_utf8_lossy(&raw).into_owned()));
+            }
+            if self.line_buf.len().saturating_add(n) > max_bytes {
+                return Err("HTTP SSE line exceeded 4 MiB cap.".to_owned());
+            }
+            self.line_buf.extend_from_slice(&tmp[..n]);
+        }
+    }
+
+    fn read_all_capped(&mut self, max_bytes: usize) -> Result<String, String> {
+        let mut out = std::mem::take(&mut self.line_buf);
+        let mut tmp = [0u8; 4096];
+        loop {
+            let n = self.read_more(&mut tmp)?;
+            if n == 0 {
+                break;
+            }
+            if out.len().saturating_add(n) > max_bytes {
+                return Err("HTTP response exceeded 4 MiB cap.".to_owned());
+            }
+            out.extend_from_slice(&tmp[..n]);
+        }
+        Ok(String::from_utf8_lossy(&out).into_owned())
+    }
+}
+
+fn read_http_headers(reader: &mut BufReader<TcpStream>) -> Result<(u16, bool, bool), String> {
+    let mut status_line = String::new();
+    let n = reader
+        .read_line(&mut status_line)
+        .map_err(|e| e.to_string())?;
+    if n == 0 {
+        return Err("Empty HTTP response.".to_owned());
+    }
+    let status = status_line
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok())
+        .ok_or_else(|| "Missing HTTP status code.".to_owned())?;
+    let mut chunked = false;
+    let mut is_sse = false;
+    let mut header_bytes = 0usize;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        let hn = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        if hn == 0 {
+            break;
+        }
+        header_bytes = header_bytes.saturating_add(hn);
+        if header_bytes > 65_536 {
+            return Err("HTTP headers exceeded 64 KiB cap.".to_owned());
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            break;
+        }
+        if let Some((k, v)) = trimmed.split_once(':') {
+            let kl = k.trim().to_ascii_lowercase();
+            let vl = v.trim().to_ascii_lowercase();
+            if kl == "transfer-encoding" && vl.contains("chunked") {
+                chunked = true;
+            } else if kl == "content-type" && vl.contains("text/event-stream") {
+                is_sse = true;
+            }
+        }
+    }
+    Ok((status, chunked, is_sse))
+}
+
 fn http_chat_completion(
     host: &str,
     port: u16,
     prompt: &str,
     json_schema: Option<&str>,
-) -> Result<(f64, f64, String), String> {
+) -> Result<ChatCompletionResult, String> {
     let response_format = match json_schema {
         Some(schema) => {
             format!(",\"response_format\":{{\"type\":\"json_object\",\"schema\":{schema}}}")
@@ -1179,52 +1459,129 @@ fn http_chat_completion(
         None => String::new(),
     };
     let body = format!(
-        "{{\"model\":\"local\",\"messages\":[{{\"role\":\"user\",\"content\":{}}}],\"max_tokens\":128,\"stream\":false{response_format}}}",
+        "{{\"model\":\"local\",\"messages\":[{{\"role\":\"user\",\"content\":{}}}],\"max_tokens\":128,\"stream\":true,\"stream_options\":{{\"include_usage\":true}}{response_format}}}",
         json_quote(prompt)
     );
-    let t0 = Instant::now();
-    let resp = http_post(host, port, "/v1/chat/completions", &body)?;
-    let elapsed_ms = t0.elapsed().as_secs_f64() * 1_000.0;
-    let parsed = parse_json(&resp)?;
-    let text = json_path_str(&parsed, &["choices", "0", "message", "content"])
-        .unwrap_or(&resp)
-        .to_owned();
-    let completion_tokens = json_path_f64(&parsed, &["usage", "completion_tokens"]).unwrap_or(1.0);
-    let decode_tps = if elapsed_ms > 0.0 {
-        completion_tokens / (elapsed_ms / 1_000.0)
+    let addr = if host.contains(':') {
+        format!("[{host}]:{port}")
     } else {
-        0.0
+        format!("{host}:{port}")
     };
-    Ok((elapsed_ms, decode_tps, text))
-}
-
-fn read_http_body(mut stream: TcpStream) -> Result<String, String> {
-    let mut raw = Vec::new();
-    let mut buf = [0u8; 4096];
-    loop {
-        let n = stream.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        if raw.len().saturating_add(n) > MAX_HTTP_BODY_BYTES {
-            return Err("HTTP response exceeded 4 MiB cap.".to_owned());
-        }
-        raw.extend_from_slice(&buf[..n]);
-    }
-    let text = String::from_utf8_lossy(&raw).into_owned();
-    let Some((head, body)) = text.split_once("\r\n\r\n") else {
-        return Err("Malformed HTTP response.".to_owned());
-    };
-    let status = head
-        .lines()
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|s| s.parse::<u16>().ok())
-        .ok_or_else(|| "Missing HTTP status code.".to_owned())?;
+    let t0 = Instant::now();
+    let mut stream = TcpStream::connect(&addr).map_err(|e| e.to_string())?;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(30)));
+    let req = format!(
+        "POST /v1/chat/completions HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\nAccept: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream
+        .write_all(req.as_bytes())
+        .map_err(|e| e.to_string())?;
+    let mut reader = BufReader::new(stream);
+    let (status, chunked, is_sse) = read_http_headers(&mut reader)?;
     if !(200..300).contains(&status) {
         return Err(format!("Unexpected HTTP status {status}."));
     }
-    Ok(body.to_owned())
+    let mut body_reader = HttpBodyReader::new(reader, chunked);
+    if is_sse {
+        let mut ttft_ms: Option<f64> = None;
+        let mut text = String::new();
+        let mut chunk_tokens = 0u64;
+        let mut completion_tokens: Option<u64> = None;
+        let mut input_tokens: Option<u64> = None;
+        let mut cached_tokens: Option<u64> = None;
+        while let Some(line) = body_reader.read_line_capped(MAX_HTTP_BODY_BYTES)? {
+            let trimmed = line.trim();
+            let Some(data) = trimmed.strip_prefix("data:") else {
+                continue;
+            };
+            let payload = data.trim();
+            if payload.is_empty() {
+                continue;
+            }
+            if payload == "[DONE]" {
+                break;
+            }
+            let Ok(val) = parse_json(payload) else {
+                continue;
+            };
+            if let Some(delta) = json_path_str(&val, &["choices", "0", "delta", "content"])
+                && !delta.is_empty()
+            {
+                if ttft_ms.is_none() {
+                    ttft_ms = Some(t0.elapsed().as_secs_f64() * 1_000.0);
+                }
+                chunk_tokens = chunk_tokens.saturating_add(1);
+                text.push_str(delta);
+            }
+            if let Some(ct) = json_path_f64(&val, &["usage", "completion_tokens"]) {
+                completion_tokens = Some(ct.max(0.0) as u64);
+            }
+            if let Some(pt) = json_path_f64(&val, &["usage", "prompt_tokens"]) {
+                input_tokens = Some(pt.max(0.0) as u64);
+            }
+            if let Some(cached) =
+                json_path_f64(&val, &["usage", "prompt_tokens_details", "cached_tokens"])
+            {
+                cached_tokens = Some(cached.max(0.0) as u64);
+            }
+            if let Some(cache_n) = json_path_f64(&val, &["timings", "cache_n"]) {
+                let c = cache_n.max(0.0) as u64;
+                if cached_tokens.is_none() {
+                    cached_tokens = Some(c);
+                }
+                if input_tokens.is_none()
+                    && let Some(prompt_n) = json_path_f64(&val, &["timings", "prompt_n"])
+                {
+                    input_tokens = Some(c.saturating_add(prompt_n.max(0.0) as u64));
+                }
+            }
+        }
+        let total_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+        let ttft = ttft_ms.unwrap_or(total_ms);
+        let tok_count = completion_tokens.unwrap_or_else(|| chunk_tokens.max(1)) as f64;
+        let total_s = (total_ms / 1_000.0).max(0.001);
+        let ttft_s = ttft / 1_000.0;
+        let decode_s = if tok_count > 1.0 && total_s > ttft_s + 0.0005 {
+            total_s - ttft_s
+        } else {
+            total_s
+        };
+        let decode_tps = tok_count / decode_s.max(0.001);
+        Ok((ttft, decode_tps, text, input_tokens, cached_tokens))
+    } else {
+        let resp = body_reader.read_all_capped(MAX_HTTP_BODY_BYTES)?;
+        let elapsed_ms = t0.elapsed().as_secs_f64() * 1_000.0;
+        let parsed = parse_json(&resp)?;
+        let text = json_path_str(&parsed, &["choices", "0", "message", "content"])
+            .unwrap_or(&resp)
+            .to_owned();
+        let completion_tokens =
+            json_path_f64(&parsed, &["usage", "completion_tokens"]).unwrap_or(1.0);
+        let input_tokens =
+            json_path_f64(&parsed, &["usage", "prompt_tokens"]).map(|v| v.max(0.0) as u64);
+        let cached_tokens = json_path_f64(
+            &parsed,
+            &["usage", "prompt_tokens_details", "cached_tokens"],
+        )
+        .or_else(|| json_path_f64(&parsed, &["timings", "cache_n"]))
+        .map(|v| v.max(0.0) as u64);
+        let decode_tps = if elapsed_ms > 0.0 {
+            completion_tokens / (elapsed_ms / 1_000.0)
+        } else {
+            0.0
+        };
+        Ok((elapsed_ms, decode_tps, text, input_tokens, cached_tokens))
+    }
+}
+
+fn read_http_body(stream: TcpStream) -> Result<String, String> {
+    let mut reader = BufReader::new(stream);
+    let (status, chunked, _) = read_http_headers(&mut reader)?;
+    if !(200..300).contains(&status) {
+        return Err(format!("Unexpected HTTP status {status}."));
+    }
+    HttpBodyReader::new(reader, chunked).read_all_capped(MAX_HTTP_BODY_BYTES)
 }
 
 pub fn evaluate_pass(r: &BenchReport) -> bool {
@@ -1235,6 +1592,9 @@ pub fn evaluate_pass(r: &BenchReport) -> bool {
         return false;
     }
     if r.soft_unload_p95_ms.is_some_and(|ms| ms > 2_000.0) {
+        return false;
+    }
+    if r.cancel_p95_ms.is_some_and(|ms| ms > 50.0) {
         return false;
     }
     if r.reap_max_ms.is_some_and(|ms| ms > 5_000.0) {
@@ -1450,13 +1810,15 @@ pub fn format_report_json(r: &BenchReport) -> String {
     intents.push('}');
 
     format!(
-        "{{\"host_ram_gib\":{},\"duration_secs\":{},\"peak_rss_mib\":{},\"swap_in_mib_per_s_1m_mean_max\":{:.4},\"oom_kills\":{},\"ttft_p95_ms\":{:.2},\"cancel_p95_ms\":{},\"decode_tok_per_s\":{:.2},\"soft_unload_p95_ms\":{},\"reap_max_ms\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"per_intent\":{},\"passed\":{}}}",
+        "{{\"host_ram_gib\":{},\"duration_secs\":{},\"peak_rss_mib\":{},\"swap_in_mib_per_s_1m_mean_max\":{:.4},\"oom_kills\":{},\"ttft_p95_ms\":{:.2},\"warm_ttft_p95_ms\":{},\"prefix_hit_pct\":{},\"cancel_p95_ms\":{},\"decode_tok_per_s\":{:.2},\"soft_unload_p95_ms\":{},\"reap_max_ms\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"per_intent\":{},\"passed\":{}}}",
         r.host_ram_gib,
         r.duration_secs,
         opt_f64_json(r.peak_rss_mib),
         r.swap_in_mib_per_s_1m_mean_max,
         r.oom_kills,
         r.ttft_p95_ms,
+        opt_f64_json(r.warm_ttft_p95_ms),
+        opt_f64_json(r.prefix_hit_pct),
         opt_f64_json(r.cancel_p95_ms),
         r.decode_tok_per_s,
         opt_f64_json(r.soft_unload_p95_ms),
@@ -1549,6 +1911,8 @@ pub fn parse_bench_report_json(input: &str) -> Result<BenchReport, String> {
             .unwrap_or(0.0),
         oom_kills: json_get_f64(&val, "oom_kills").unwrap_or(0.0) as u64,
         ttft_p95_ms: json_get_f64(&val, "ttft_p95_ms").unwrap_or(0.0),
+        warm_ttft_p95_ms: json_get_f64(&val, "warm_ttft_p95_ms"),
+        prefix_hit_pct: json_get_f64(&val, "prefix_hit_pct"),
         cancel_p95_ms: json_get_f64(&val, "cancel_p95_ms"),
         decode_tok_per_s: json_get_f64(&val, "decode_tok_per_s").unwrap_or(0.0),
         soft_unload_p95_ms: json_get_f64(&val, "soft_unload_p95_ms"),

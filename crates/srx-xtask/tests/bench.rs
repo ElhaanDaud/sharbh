@@ -77,6 +77,31 @@ fn parses_bench_args_defaults_and_overrides() {
         cfg4.calibration_file.as_deref(),
         Some(Path::new("/tmp/cal2.json"))
     );
+
+    let cfg5 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "model.gguf".to_owned(),
+            "--erase-slots".to_owned(),
+            "--no-probe-cancel".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("parse_args flags: {e}"));
+    assert!(cfg5.erase_slots);
+    assert_eq!(cfg5.probe_cancel, Some(false));
+
+    let cfg6 = parse_args(
+        root,
+        &[
+            "--model".to_owned(),
+            "model.gguf".to_owned(),
+            "--probe-cancel".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("parse_args probe-cancel: {e}"));
+    assert!(!cfg6.erase_slots);
+    assert_eq!(cfg6.probe_cancel, Some(true));
 }
 
 #[test]
@@ -108,7 +133,9 @@ fn evaluates_thresholds_and_formats_json_keys() {
         swap_in_mib_per_s_1m_mean_max: 0.5,
         oom_kills: 0,
         ttft_p95_ms: 800.0,
-        cancel_p95_ms: None,
+        warm_ttft_p95_ms: Some(120.0),
+        prefix_hit_pct: Some(72.5),
+        cancel_p95_ms: Some(35.0),
         decode_tok_per_s: 32.0,
         soft_unload_p95_ms: Some(900.0),
         reap_max_ms: Some(1200.0),
@@ -128,6 +155,8 @@ fn evaluates_thresholds_and_formats_json_keys() {
         "swap_in_mib_per_s_1m_mean_max",
         "oom_kills",
         "ttft_p95_ms",
+        "warm_ttft_p95_ms",
+        "prefix_hit_pct",
         "cancel_p95_ms",
         "decode_tok_per_s",
         "soft_unload_p95_ms",
@@ -140,6 +169,11 @@ fn evaluates_thresholds_and_formats_json_keys() {
         assert!(json.contains(key), "missing key {key}");
     }
     assert!(parse_json(&json).is_ok());
+
+    report.cancel_p95_ms = Some(50.1);
+    assert!(!evaluate_pass(&report));
+    report.cancel_p95_ms = Some(50.0);
+    assert!(evaluate_pass(&report));
 
     report.oom_kills = 1;
     assert!(!evaluate_pass(&report));
@@ -185,6 +219,49 @@ fn runs_mock_loopback_endpoint_smoke() {
 }
 
 #[test]
+fn runs_mock_chunked_sse_endpoint_and_tracks_warm_prefix() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap_or_else(|e| panic!("bind: {e}"));
+    let port = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr: {e}"))
+        .port();
+    let srv = thread::spawn(move || {
+        if let Ok((mut s, _)) = listener.accept() {
+            let mut buf = [0u8; 4096];
+            let _ = s.read(&mut buf);
+            let hdr = "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n";
+            let _ = s.write_all(hdr.as_bytes());
+            let c1 = "data: {\"choices\":[{\"delta\":{\"content\":\"{\\\"edit\\\":\\\"\"}}]}\n\n";
+            let _ = s.write_all(format!("{:x}\r\n{c1}\r\n", c1.len()).as_bytes());
+            let _ = s.flush();
+            thread::sleep(std::time::Duration::from_millis(25));
+            let c2 = "data: {\"choices\":[{\"delta\":{\"content\":\"ok\\\"}\"}}],\"usage\":{\"prompt_tokens\":100,\"completion_tokens\":4,\"prompt_tokens_details\":{\"cached_tokens\":80}}}\n\ndata: [DONE]\n\n";
+            let _ = s.write_all(format!("{:x}\r\n{c2}\r\n0\r\n\r\n", c2.len()).as_bytes());
+            let _ = s.flush();
+        }
+    });
+
+    let cfg = parse_args(
+        Path::new("."),
+        &[
+            "--endpoint".to_owned(),
+            format!("http://127.0.0.1:{port}"),
+            "--duration-secs".to_owned(),
+            "0".to_owned(),
+            "--no-cargo-check".to_owned(),
+        ],
+    )
+    .unwrap_or_else(|e| panic!("parse_args: {e}"));
+    let report = run_local_16gb(Path::new("."), &cfg).unwrap_or_else(|e| panic!("run: {e}"));
+    let _ = srv.join();
+    assert_eq!(report.valid_tool_json_pct, 100.0);
+    assert_eq!(report.semantic_accuracy_pct, 100.0);
+    assert_eq!(report.prefix_hit_pct, Some(80.0));
+    assert!(report.warm_ttft_p95_ms.is_some());
+    assert!(report.decode_tok_per_s > 0.0);
+}
+
+#[test]
 fn synthesizes_strict_json_schema() {
     let schema = synthesize_json_schema(&["tool".to_owned(), "path".to_owned()]);
     assert!(parse_json(&schema).is_ok(), "invalid schema JSON: {schema}");
@@ -202,6 +279,8 @@ fn round_trips_report_json_and_evaluates_parity_thresholds() {
         swap_in_mib_per_s_1m_mean_max: 0.2,
         oom_kills: 0,
         ttft_p95_ms: 150.0,
+        warm_ttft_p95_ms: Some(60.0),
+        prefix_hit_pct: Some(80.0),
         cancel_p95_ms: Some(40.0),
         decode_tok_per_s: 40.0,
         soft_unload_p95_ms: Some(500.0),

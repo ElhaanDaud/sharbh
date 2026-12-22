@@ -830,16 +830,25 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                             .await;
                         match infer_res {
                             Ok((rid, mut rx)) => {
+                                let cancel_issued: std::sync::Arc<
+                                    std::sync::Mutex<Option<Instant>>,
+                                > = std::sync::Arc::new(std::sync::Mutex::new(None));
                                 if let Some(delay) = cancel_after_ms {
                                     let c = client.clone();
+                                    let issued = std::sync::Arc::clone(&cancel_issued);
                                     tokio::spawn(async move {
                                         tokio::time::sleep(Duration::from_millis(delay)).await;
+                                        if let Ok(mut g) = issued.lock() {
+                                            *g = Some(Instant::now());
+                                        }
                                         let _ = c.cancel(rid).await;
                                     });
                                 }
                                 let mut ttft_ms: Option<f64> = None;
                                 let mut text = String::new();
                                 let mut chunks = 0u64;
+                                let mut input_tokens: Option<u32> = None;
+                                let mut cached_input_tokens: Option<u32> = None;
                                 let mut output_tokens: Option<u32> = None;
                                 let mut err_msg: Option<String> = None;
                                 let mut cancel_ms: Option<f64> = None;
@@ -852,6 +861,8 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                             chunks = chunks.saturating_add(1);
                                             text.push_str(&ch.text_delta);
                                             if let Some(u) = ch.usage.as_ref() {
+                                                input_tokens = Some(u.input_tokens);
+                                                cached_input_tokens = Some(u.cached_input_tokens);
                                                 output_tokens = Some(u.output_tokens);
                                             }
                                             if ch.done {
@@ -859,7 +870,17 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                             }
                                         }
                                         Err(LlmError::StreamCancelled) => {
-                                            cancel_ms = Some(t0.elapsed().as_secs_f64() * 1_000.0);
+                                            let issued_at = cancel_issued
+                                                .lock()
+                                                .ok()
+                                                .and_then(|g| *g);
+                                            cancel_ms = Some(
+                                                issued_at
+                                                    .unwrap_or(t0)
+                                                    .elapsed()
+                                                    .as_secs_f64()
+                                                    * 1_000.0,
+                                            );
                                             break;
                                         }
                                         Err(e) => {
@@ -897,6 +918,8 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
                                     "decode_tok_per_s": decode_tps,
                                     "cancel_ms": cancel_ms,
                                     "soft_unload_ms": null,
+                                    "input_tokens": input_tokens,
+                                    "cached_input_tokens": cached_input_tokens,
                                     "text": text,
                                     "error": err_msg,
                                 })

@@ -53,7 +53,7 @@ const DENSE_OVERHEAD_MIB: u32 = 256;
 const MOE_OVERHEAD_MIB: u32 = 512;
 const CTX_LADDER: &[u32] = &[2_048, 4_096, 8_192, 16_384, 32_768];
 pub const DEFAULT_BANDWIDTH_GB_S: f64 = 100.0;
-const CALIBRATION_SCHEMA_VERSION: u32 = 1;
+const CALIBRATION_SCHEMA_VERSION: u32 = 2;
 const MAX_CALIBRATION_RECORDS: usize = 64;
 const MAX_CALIBRATION_FILE_BYTES: u64 = 256 * 1024;
 const EFFECTIVE_BW_FACTOR: f64 = 0.75;
@@ -123,6 +123,10 @@ pub struct CalibrationRecord {
     pub observed_decode_tok_per_s: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub observed_ttft_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kv_quant: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_profile: Option<String>,
     pub updated_unix_s: u64,
 }
 
@@ -797,6 +801,53 @@ impl CalibrationStore {
         }
         self.records
             .iter()
+            .filter(|r| r.model_key == model_key)
+            .max_by_key(|r| r.updated_unix_s)
+    }
+
+    /// Finds the best matching record for `(model_key, device, ctx_tokens, engine_profile)`.
+    ///
+    /// Legacy records with `engine_profile == None` remain eligible when no profile-specific
+    /// mismatch exists; records explicitly tagged with a different profile are excluded.
+    pub fn find_for_profile(
+        &self,
+        model_key: &str,
+        device: Option<&str>,
+        ctx_tokens: u32,
+        engine_profile: Option<&str>,
+    ) -> Option<&CalibrationRecord> {
+        let profile_ok =
+            |r: &&CalibrationRecord| match (engine_profile, r.engine_profile.as_deref()) {
+                (Some(want), Some(got)) => got.eq_ignore_ascii_case(want),
+                _ => true,
+            };
+        if let Some(dev) = device {
+            if let Some(exact) =
+                self.records.iter().filter(profile_ok).find(|r| {
+                    r.model_key == model_key && r.device == dev && r.ctx_tokens == ctx_tokens
+                })
+            {
+                return Some(exact);
+            }
+            return self
+                .records
+                .iter()
+                .filter(profile_ok)
+                .filter(|r| r.model_key == model_key && r.device == dev)
+                .max_by_key(|r| r.updated_unix_s);
+        }
+        if let Some(exact) = self
+            .records
+            .iter()
+            .filter(profile_ok)
+            .filter(|r| r.model_key == model_key && r.ctx_tokens == ctx_tokens)
+            .max_by_key(|r| r.updated_unix_s)
+        {
+            return Some(exact);
+        }
+        self.records
+            .iter()
+            .filter(profile_ok)
             .filter(|r| r.model_key == model_key)
             .max_by_key(|r| r.updated_unix_s)
     }
@@ -1491,6 +1542,19 @@ pub fn record_calibration(
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let kv_quant = if device.eq_ignore_ascii_case("metal") {
+        "F16"
+    } else {
+        "F32"
+    };
+    let engine_profile = if std::env::var("SRX_LLM_LOCAL_KV_BACKEND")
+        .ok()
+        .is_some_and(|v| v.eq_ignore_ascii_case("legacy"))
+    {
+        "legacy"
+    } else {
+        "native"
+    };
     let rec = CalibrationRecord {
         model_key: key,
         device: device.to_ascii_lowercase(),
@@ -1498,6 +1562,8 @@ pub fn record_calibration(
         observed_peak_rss_mib,
         observed_decode_tok_per_s: observed_decode_tok_per_s.filter(|v| v.is_finite() && *v > 0.0),
         observed_ttft_ms: observed_ttft_ms.filter(|v| v.is_finite() && *v >= 0.0),
+        kv_quant: Some(kv_quant.to_owned()),
+        engine_profile: Some(engine_profile.to_owned()),
         updated_unix_s: now_s,
     };
     let mut store = CalibrationStore::load(cal_path)?;
@@ -2283,6 +2349,8 @@ mod tests {
                 observed_peak_rss_mib: 1_000 + i as u32,
                 observed_decode_tok_per_s: Some(30.0 + i as f64),
                 observed_ttft_ms: Some(120.0),
+                kv_quant: Some("F16".to_owned()),
+                engine_profile: Some("native".to_owned()),
                 updated_unix_s: i,
             });
         }
@@ -2307,7 +2375,7 @@ mod tests {
             .unwrap_or_else(|e| panic!("save calibration: {e}"));
         let reloaded =
             CalibrationStore::load(&cal_path).unwrap_or_else(|e| panic!("load calibration: {e}"));
-        assert_eq!(reloaded.schema_version, 1);
+        assert_eq!(reloaded.schema_version, 2);
         assert_eq!(reloaded.records.len(), MAX_CALIBRATION_RECORDS);
 
         #[cfg(unix)]
@@ -2354,6 +2422,8 @@ mod tests {
             observed_peak_rss_mib: 4_500,
             observed_decode_tok_per_s: Some(42.5),
             observed_ttft_ms: Some(150.0),
+            kv_quant: Some("F16".to_owned()),
+            engine_profile: Some("native".to_owned()),
             updated_unix_s: 1_700_000_000,
         });
         let cal = predict_fit_calibrated(&p, 8_192, 4_000, 100.0, Some("metal"), Some(&store))
@@ -2369,6 +2439,72 @@ mod tests {
         let sha = "a".repeat(64);
         let cas_path = Path::new("/weights").join(&sha).join("model.gguf");
         assert_eq!(model_key(&cas_path, 123), format!("sha256:{sha}"));
+    }
+
+    #[test]
+    fn calibration_v1_migrates_cleanly_to_v2_and_filters_profile() {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-cal-v2-{}-{nanos}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cal_path = dir.join("llm-calibration.json");
+        let v1_json = r#"{
+  "schema_version": 1,
+  "records": [
+    {
+      "model_key": "file:m.gguf:100",
+      "device": "metal",
+      "ctx_tokens": 8192,
+      "observed_peak_rss_mib": 2500,
+      "observed_decode_tok_per_s": 60.0,
+      "observed_ttft_ms": 90.0,
+      "updated_unix_s": 100
+    }
+  ]
+}"#;
+        std::fs::write(&cal_path, v1_json).unwrap_or_else(|e| panic!("write v1: {e}"));
+        let mut store =
+            CalibrationStore::load(&cal_path).unwrap_or_else(|e| panic!("load v1: {e}"));
+        assert_eq!(store.schema_version, 1);
+        assert_eq!(store.records[0].kv_quant, None);
+        assert_eq!(store.records[0].engine_profile, None);
+        assert!(
+            store
+                .find_for_profile("file:m.gguf:100", Some("metal"), 8_192, Some("native"))
+                .is_some()
+        );
+
+        store.upsert(CalibrationRecord {
+            model_key: "file:m.gguf:100".to_owned(),
+            device: "metal".to_owned(),
+            ctx_tokens: 4_096,
+            observed_peak_rss_mib: 4_600,
+            observed_decode_tok_per_s: Some(50.0),
+            observed_ttft_ms: Some(130.0),
+            kv_quant: Some("F32".to_owned()),
+            engine_profile: Some("legacy".to_owned()),
+            updated_unix_s: 200,
+        });
+        assert!(
+            store
+                .find_for_profile("file:m.gguf:100", Some("metal"), 4_096, Some("native"))
+                .is_some_and(|r| r.observed_peak_rss_mib == 2_500)
+        );
+        assert!(
+            store
+                .find_for_profile("file:m.gguf:100", Some("metal"), 4_096, Some("legacy"))
+                .is_some_and(|r| r.observed_peak_rss_mib == 4_600)
+        );
+
+        store
+            .save(&cal_path)
+            .unwrap_or_else(|e| panic!("save v2: {e}"));
+        let reloaded =
+            CalibrationStore::load(&cal_path).unwrap_or_else(|e| panic!("reload v2: {e}"));
+        assert_eq!(reloaded.schema_version, 2);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
