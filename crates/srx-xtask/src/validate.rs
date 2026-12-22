@@ -28,6 +28,39 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     Ok(())
 }
 
+const MAX_WALK_DEPTH: usize = 64;
+
+fn strip_toml_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'#' {
+            return &line[..i];
+        }
+        i += 1;
+    }
+    line
+}
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn check_no_shell_scripts(repo_root: &Path, errors: &mut Vec<String>) {
     let mut forbidden = Vec::new();
     for dir_name in ["scripts", "benches"] {
@@ -35,26 +68,62 @@ fn check_no_shell_scripts(repo_root: &Path, errors: &mut Vec<String>) {
         if !dir.is_dir() {
             continue;
         }
-        let Ok(entries) = fs::read_dir(&dir) else {
-            errors.push(format!("Cannot read {}", dir.display()));
-            continue;
-        };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if !path.is_file() {
-                continue;
-            }
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
-            if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
-                forbidden.push(format!("{dir_name}/{name}"));
-            }
-        }
+        walk_forbidden_scripts(repo_root, &dir, 0, &mut forbidden, errors);
     }
     forbidden.sort();
     for rel in forbidden {
         errors.push(format!(
             "Forbidden shell or PowerShell script '{rel}'. Use pure Rust in crates/srx-xtask."
         ));
+    }
+}
+
+fn walk_forbidden_scripts(
+    repo_root: &Path,
+    dir: &Path,
+    depth: usize,
+    forbidden: &mut Vec<String>,
+    errors: &mut Vec<String>,
+) {
+    if depth > MAX_WALK_DEPTH {
+        errors.push(format!(
+            "Directory nesting exceeded {MAX_WALK_DEPTH} under {}",
+            dir.display()
+        ));
+        return;
+    }
+    let Ok(entries) = fs::read_dir(dir) else {
+        errors.push(format!("Cannot read {}", dir.display()));
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        if file_type.is_dir() {
+            walk_forbidden_scripts(repo_root, &path, depth + 1, forbidden, errors);
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if name.ends_with(".sh") || name.ends_with(".bash") || name.ends_with(".ps1") {
+            let rel = path
+                .strip_prefix(repo_root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            forbidden.push(rel);
+        }
     }
 }
 
@@ -113,11 +182,30 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
             errors.push(format!("Cannot read crates/{crate_name}/Cargo.toml."));
             continue;
         };
-        let normalized = content.replace(' ', "");
-        let has_unsafe_allow = normalized.contains("unsafe_code=\"allow\"");
-        let has_unsafe_warn = normalized.contains("unsafe_code=\"warn\"");
-        let has_unsafe_deny = normalized.contains("unsafe_code=\"deny\"");
-        let has_unsafe_forbid = normalized.contains("unsafe_code=\"forbid\"");
+        let normalized: String = content
+            .lines()
+            .map(strip_toml_comment)
+            .collect::<Vec<_>>()
+            .join("\n")
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .collect();
+        let has_unsafe_allow = normalized.contains("unsafe_code=\"allow\"")
+            || normalized.contains("unsafe_code='allow'")
+            || normalized.contains("unsafe_code={level=\"allow\"")
+            || normalized.contains("unsafe_code={level='allow'");
+        let has_unsafe_warn = normalized.contains("unsafe_code=\"warn\"")
+            || normalized.contains("unsafe_code='warn'")
+            || normalized.contains("unsafe_code={level=\"warn\"")
+            || normalized.contains("unsafe_code={level='warn'");
+        let has_unsafe_deny = normalized.contains("unsafe_code=\"deny\"")
+            || normalized.contains("unsafe_code='deny'")
+            || normalized.contains("unsafe_code={level=\"deny\"")
+            || normalized.contains("unsafe_code={level='deny'");
+        let has_unsafe_forbid = normalized.contains("unsafe_code=\"forbid\"")
+            || normalized.contains("unsafe_code='forbid'")
+            || normalized.contains("unsafe_code={level=\"forbid\"")
+            || normalized.contains("unsafe_code={level='forbid'");
         let has_workspace_lints = has_workspace_lints_table(&content);
 
         if UNSAFE_DENY_ALLOWLIST.contains(&crate_name.as_str()) {
@@ -147,12 +235,13 @@ fn check_workspace_hygiene(repo_root: &Path, errors: &mut Vec<String>) {
 fn has_workspace_lints_table(toml: &str) -> bool {
     let mut in_lints = false;
     for raw in toml.lines() {
-        let line = raw.split('#').next().unwrap_or("").trim();
+        let line = strip_toml_comment(raw).trim();
         if line.starts_with('[') && line.ends_with(']') {
             in_lints = line == "[lints]";
             continue;
         }
-        if in_lints && line.replace(' ', "") == "workspace=true" {
+        let compact: String = line.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        if in_lints && compact == "workspace=true" {
             return true;
         }
     }
@@ -181,6 +270,7 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
     walk_cleanroom_files(
         repo_root,
         repo_root,
+        0,
         SKIP_DIRS,
         BANNED_EXTS,
         &mut banned_files,
@@ -195,33 +285,39 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
     let deny_path = repo_root.join("deny.toml");
     if deny_path.is_file()
         && let Ok(content) = fs::read_to_string(&deny_path)
-        && content.contains("[bans]")
     {
-        if !content.contains("unknown-git = \"deny\"") {
-            errors.push("deny.toml must enforce `unknown-git = \"deny\"` (P-01).".to_owned());
-        }
-        for crate_name in [
-            "openssl-sys",
-            "native-tls",
-            "onig",
-            "uniffi",
-            "cbindgen",
-            "mupdf",
-            "espeak-rs",
-            "gtk4-sys",
-            "webkit2gtk-sys",
-            "fltk-sys",
-        ] {
-            let needle = format!("crate = \"{crate_name}\"");
-            if !content.contains(&needle) {
-                errors.push(format!("deny.toml [bans] must deny `{crate_name}` (P-01)."));
+        let active: String = content
+            .lines()
+            .map(strip_toml_comment)
+            .collect::<Vec<_>>()
+            .join("\n");
+        if active.contains("[bans]") {
+            if !active.contains("unknown-git = \"deny\"") {
+                errors.push("deny.toml must enforce `unknown-git = \"deny\"` (P-01).".to_owned());
             }
-        }
-        if !content.contains("crate = \"zlib-rs\", allow = [\"Zlib\"]") {
-            errors.push(
-                "deny.toml must scope `zlib-rs` strictly to `allow = [\"Zlib\"]` (P-01)."
-                    .to_owned(),
-            );
+            for crate_name in [
+                "openssl-sys",
+                "native-tls",
+                "onig",
+                "uniffi",
+                "cbindgen",
+                "mupdf",
+                "espeak-rs",
+                "gtk4-sys",
+                "webkit2gtk-sys",
+                "fltk-sys",
+            ] {
+                let needle = format!("crate = \"{crate_name}\"");
+                if !active.contains(&needle) {
+                    errors.push(format!("deny.toml [bans] must deny `{crate_name}` (P-01)."));
+                }
+            }
+            if !active.contains("crate = \"zlib-rs\", allow = [\"Zlib\"]") {
+                errors.push(
+                    "deny.toml must scope `zlib-rs` strictly to `allow = [\"Zlib\"]` (P-01)."
+                        .to_owned(),
+                );
+            }
         }
     }
 }
@@ -229,10 +325,14 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
 fn walk_cleanroom_files(
     repo_root: &Path,
     dir: &Path,
+    depth: usize,
     skip_dirs: &[&str],
     banned_exts: &[&str],
     out: &mut Vec<String>,
 ) {
+    if depth > MAX_WALK_DEPTH {
+        return;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return;
     };
@@ -249,7 +349,7 @@ fn walk_cleanroom_files(
             if skip_dirs.contains(&name) || path.join(".git").exists() {
                 continue;
             }
-            walk_cleanroom_files(repo_root, &path, skip_dirs, banned_exts, out);
+            walk_cleanroom_files(repo_root, &path, depth + 1, skip_dirs, banned_exts, out);
         } else if file_type.is_file()
             && let Some(ext) = path.extension().and_then(|e| e.to_str())
             && banned_exts.contains(&ext.to_ascii_lowercase().as_str())
@@ -291,6 +391,8 @@ fn check_toml_files(repo_root: &Path, errors: &mut Vec<String>) {
 fn check_toml_balance(text: &str) -> Result<(), String> {
     let mut bracket_depth: i32 = 0;
     let mut brace_depth: i32 = 0;
+    let mut in_ml_basic = false;
+    let mut in_ml_literal = false;
     for (idx, raw_line) in text.lines().enumerate() {
         let line_no = idx + 1;
         let bytes = raw_line.as_bytes();
@@ -299,6 +401,33 @@ fn check_toml_balance(text: &str) -> Result<(), String> {
         let mut in_literal = false;
         while i < bytes.len() {
             let b = bytes[i];
+            if in_ml_basic {
+                if b == b'\\' {
+                    i += 2;
+                    continue;
+                }
+                if i + 2 < bytes.len() && b == b'"' && bytes[i + 1] == b'"' && bytes[i + 2] == b'"'
+                {
+                    in_ml_basic = false;
+                    i += 3;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
+            if in_ml_literal {
+                if i + 2 < bytes.len()
+                    && b == b'\''
+                    && bytes[i + 1] == b'\''
+                    && bytes[i + 2] == b'\''
+                {
+                    in_ml_literal = false;
+                    i += 3;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
             if in_basic {
                 if b == b'\\' {
                     i += 2;
@@ -322,12 +451,16 @@ fn check_toml_balance(text: &str) -> Result<(), String> {
             }
             if b == b'"' {
                 if i + 2 < bytes.len() && bytes[i + 1] == b'"' && bytes[i + 2] == b'"' {
-                    return Ok(());
+                    in_ml_basic = true;
+                    i += 3;
+                    continue;
                 }
                 in_basic = true;
             } else if b == b'\'' {
                 if i + 2 < bytes.len() && bytes[i + 1] == b'\'' && bytes[i + 2] == b'\'' {
-                    return Ok(());
+                    in_ml_literal = true;
+                    i += 3;
+                    continue;
                 }
                 in_literal = true;
             } else if b == b'[' {
@@ -350,6 +483,9 @@ fn check_toml_balance(text: &str) -> Result<(), String> {
         if in_basic || in_literal {
             return Err(format!("unclosed quote at line {line_no}"));
         }
+    }
+    if in_ml_basic || in_ml_literal {
+        return Err("unclosed multiline string".to_owned());
     }
     if bracket_depth != 0 {
         return Err("unclosed '['".to_owned());
@@ -414,8 +550,58 @@ fn check_brand_svgs(repo_root: &Path, errors: &mut Vec<String>) {
             errors.push(format!(
                 "Invalid SVG wrapper in brand/assets/{name} (expected <svg ...>...</svg>)."
             ));
+            continue;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        for forbidden in [
+            "<script",
+            "<!doctype",
+            "<!entity",
+            "<!element",
+            "<![cdata[",
+            "<foreignobject",
+            "javascript:",
+            "vbscript:",
+            "<?xml-stylesheet",
+        ] {
+            if lower.contains(forbidden) {
+                errors.push(format!(
+                    "Forbidden SVG construct '{forbidden}' in brand/assets/{name}."
+                ));
+            }
+        }
+        if has_inline_svg_event_handler(&lower) {
+            errors.push(format!(
+                "Forbidden inline SVG event handler in brand/assets/{name}."
+            ));
         }
     }
+}
+
+fn has_inline_svg_event_handler(lower: &str) -> bool {
+    let bytes = lower.as_bytes();
+    let mut i = 0usize;
+    while i + 3 < bytes.len() {
+        if (bytes[i].is_ascii_whitespace() || matches!(bytes[i], b'/' | b'"' | b'\''))
+            && bytes[i + 1] == b'o'
+            && bytes[i + 2] == b'n'
+        {
+            let mut j = i + 3;
+            let start = j;
+            while j < bytes.len() && bytes[j].is_ascii_alphabetic() {
+                j += 1;
+            }
+            let after_ident = j;
+            while j < bytes.len() && bytes[j].is_ascii_whitespace() {
+                j += 1;
+            }
+            if after_ident > start && bytes.get(j) == Some(&b'=') {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
 }
 
 fn check_git_hooks(repo_root: &Path, errors: &mut Vec<String>) {
@@ -436,15 +622,27 @@ fn check_git_hooks(repo_root: &Path, errors: &mut Vec<String>) {
 
 fn check_allowed_signers(repo_root: &Path, errors: &mut Vec<String>) {
     let path = repo_root.join(".srx/allowed_signers");
-    if !path.is_file() {
+    let Ok(meta) = fs::symlink_metadata(&path) else {
+        return;
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        errors.push(".srx/allowed_signers must be a regular file (not a symlink).".to_owned());
         return;
     }
     let Ok(content) = fs::read_to_string(&path) else {
         errors.push("Cannot read .srx/allowed_signers.".to_owned());
         return;
     };
-    if content.contains("PRIVATE KEY") {
+    if content.to_ascii_lowercase().contains("private key") {
         errors.push(".srx/allowed_signers must never contain a private key.".to_owned());
+    }
+    if content
+        .chars()
+        .any(|c| (c.is_control() && !matches!(c, '\n' | '\r' | '\t')) || is_bidi_control(c))
+    {
+        errors.push(
+            ".srx/allowed_signers must not contain control or Unicode BiDi characters.".to_owned(),
+        );
     }
     for required in ["sarvex@sharbh", "namespaces=\"file,git\"", "ssh-ed25519 "] {
         if !content.contains(required) {

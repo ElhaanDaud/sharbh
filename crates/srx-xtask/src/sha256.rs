@@ -159,6 +159,12 @@ pub fn sha256_hex(data: &[u8]) -> String {
 
 pub fn sha256_file(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
+    if !file.metadata()?.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "sha256_file requires a regular file",
+        ));
+    }
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 8192];
     loop {

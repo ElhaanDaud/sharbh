@@ -522,10 +522,36 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn validate_cli_path(path: &Path, label: &str) -> Result<(), String> {
+    let text = path.to_string_lossy();
+    if text.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+        return Err(format!(
+            "Invalid {label} path: contains control or Unicode BiDi characters."
+        ));
+    }
+    Ok(())
+}
+
 pub fn sign_sha256sums_if_configured(out_dir: &Path) -> Result<(), String> {
     if let Ok(key) = env::var("SHARBH_SIGNING_KEY")
         && !key.is_empty()
     {
+        if key.starts_with('-') || key.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+            return Err("Invalid SHARBH_SIGNING_KEY path.".to_owned());
+        }
+        let key_path = Path::new(&key);
+        let key_meta = fs::symlink_metadata(key_path)
+            .map_err(|e| format!("Cannot inspect SHARBH_SIGNING_KEY: {e}"))?;
+        if key_meta.file_type().is_symlink() || !key_meta.file_type().is_file() {
+            return Err("SHARBH_SIGNING_KEY must be a regular file (not a symlink).".to_owned());
+        }
         let sums_path = out_dir.join("SHA256SUMS");
         let status = Command::new("ssh-keygen")
             .args(["-Y", "sign", "-f", &key, "-n", "file"])
@@ -545,6 +571,14 @@ pub fn verify_sha256sums_sig(
     allowed_signers: &Path,
     principal: &str,
 ) -> Result<(), String> {
+    if principal.is_empty()
+        || principal.starts_with('-')
+        || principal
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_control(c))
+    {
+        return Err(format!("Invalid SSH signing principal '{principal}'."));
+    }
     let sums_path = out_dir.join("SHA256SUMS");
     let sig_path = out_dir.join("SHA256SUMS.sig");
     if !sums_path.is_file() {
@@ -578,15 +612,24 @@ pub fn write_sha256sums(out_dir: &Path) -> Result<(), String> {
     let entries =
         fs::read_dir(out_dir).map_err(|e| format!("Cannot read {}: {e}", out_dir.display()))?;
     for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_file() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() || !file_type.is_file() {
             continue;
         }
+        let path = entry.path();
         let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
             continue;
         };
         if matches!(name, "SHA256SUMS" | "SHA256SUMS.sig") {
             continue;
+        }
+        if name.chars().any(|c| c.is_control() || is_bidi_control(c)) {
+            return Err(format!(
+                "Refusing to hash filename with control or Unicode BiDi characters in {}.",
+                out_dir.display()
+            ));
         }
         files.push((name.to_owned(), path));
     }
@@ -851,10 +894,12 @@ pub fn create_zip(stage: &Path, out_archive: &Path) -> Result<(), String> {
                 return Ok(());
             }
         }
+        validate_cli_path(&abs_stage, "archive stage")?;
+        validate_cli_path(&abs_out, "archive output")?;
+        let stage_glob = abs_stage.join("*").to_string_lossy().replace('\'', "''");
+        let out_escaped = abs_out.to_string_lossy().replace('\'', "''");
         let ps_cmd = format!(
-            "Compress-Archive -Path '{}' -DestinationPath '{}' -Force",
-            abs_stage.join("*").display(),
-            abs_out.display()
+            "Compress-Archive -Path '{stage_glob}' -DestinationPath '{out_escaped}' -Force"
         );
         let mut cmd = Command::new("powershell");
         cmd.args(["-NoProfile", "-Command", &ps_cmd]);
@@ -882,15 +927,31 @@ pub fn pass3_flags() -> Vec<&'static str> {
 }
 
 pub fn dir_size_bytes(dir: &Path) -> u64 {
+    dir_size_bytes_bounded(dir, 0)
+}
+
+fn dir_size_bytes_bounded(dir: &Path, depth: usize) -> u64 {
+    const MAX_DIR_WALK_DEPTH: usize = 64;
+    if depth > MAX_DIR_WALK_DEPTH {
+        return 0;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return 0;
     };
     let mut total = 0u64;
     for entry in entries.flatten() {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
         let path = entry.path();
-        if path.is_dir() {
-            total = total.saturating_add(dir_size_bytes(&path));
-        } else if let Ok(meta) = fs::metadata(&path) {
+        if file_type.is_dir() {
+            total = total.saturating_add(dir_size_bytes_bounded(&path, depth + 1));
+        } else if file_type.is_file()
+            && let Ok(meta) = entry.metadata()
+        {
             total = total.saturating_add(meta.len());
         }
     }

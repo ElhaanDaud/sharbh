@@ -50,7 +50,8 @@ pub fn read_version(repo_root: &Path) -> Result<String, String> {
     if trimmed.is_empty() {
         return Err(format!("VERSION file {} is empty.", path.display()));
     }
-    Ok(trimmed.to_owned())
+    let parsed = crate::release::parse_semver(trimmed)?;
+    Ok(parsed.to_string())
 }
 
 pub fn resolved_cargo_program() -> PathBuf {
@@ -158,8 +159,27 @@ fn is_executable_file(path: &Path) -> bool {
     }
 }
 
+fn is_safe_prebuilt_executable(path: &Path) -> bool {
+    let Ok(meta) = fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = meta.permissions().mode();
+        (mode & 0o111) != 0 && (mode & 0o022) == 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
 pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
-    if !is_executable_file(bin) {
+    if !is_safe_prebuilt_executable(bin) {
         return false;
     }
     let Ok(bin_mtime) = fs::metadata(bin).and_then(|m| m.modified()) else {
@@ -173,20 +193,30 @@ pub fn prebuilt_is_fresh(bin: &Path, crate_dir: &Path) -> bool {
         return false;
     }
     let src_dir = crate_dir.join("src");
-    !(src_dir.is_dir() && has_newer_rs(&src_dir, bin_mtime))
+    !(src_dir.is_dir() && has_newer_rs(&src_dir, bin_mtime, 0))
 }
 
-fn has_newer_rs(dir: &Path, bin_mtime: SystemTime) -> bool {
+fn has_newer_rs(dir: &Path, bin_mtime: SystemTime, depth: usize) -> bool {
+    const MAX_DEPTH: usize = 64;
+    if depth > MAX_DEPTH {
+        return true;
+    }
     let Ok(entries) = fs::read_dir(dir) else {
         return true;
     };
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() {
-            if has_newer_rs(&path, bin_mtime) {
+        let Ok(ft) = entry.file_type() else {
+            return true;
+        };
+        if ft.is_symlink() {
+            continue;
+        }
+        if ft.is_dir() {
+            if has_newer_rs(&path, bin_mtime, depth + 1) {
                 return true;
             }
-        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+        } else if ft.is_file() && path.extension().and_then(|e| e.to_str()) == Some("rs") {
             let Ok(mtime) = fs::metadata(&path).and_then(|m| m.modified()) else {
                 return true;
             };

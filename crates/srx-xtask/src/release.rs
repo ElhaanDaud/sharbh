@@ -74,6 +74,17 @@ impl BumpKind {
     }
 }
 
+fn parse_semver_u64(part: &str, label: &str, full: &str) -> Result<u64, String> {
+    if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("Invalid {label} in '{full}'."));
+    }
+    if part.len() > 1 && part.starts_with('0') {
+        return Err(format!("Leading zero not allowed in {label} of '{full}'."));
+    }
+    part.parse::<u64>()
+        .map_err(|_| format!("Invalid {label} in '{full}'."))
+}
+
 pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
     let trimmed = raw.trim();
     let (core, pre) = match trimmed.split_once('-') {
@@ -84,15 +95,9 @@ pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
     if parts.len() != 3 {
         return Err(format!("Invalid SemVer '{trimmed}'."));
     }
-    let major = parts[0]
-        .parse::<u64>()
-        .map_err(|_| format!("Invalid major version in '{trimmed}'."))?;
-    let minor = parts[1]
-        .parse::<u64>()
-        .map_err(|_| format!("Invalid minor version in '{trimmed}'."))?;
-    let patch = parts[2]
-        .parse::<u64>()
-        .map_err(|_| format!("Invalid patch version in '{trimmed}'."))?;
+    let major = parse_semver_u64(parts[0], "major version", trimmed)?;
+    let minor = parse_semver_u64(parts[1], "minor version", trimmed)?;
+    let patch = parse_semver_u64(parts[2], "patch version", trimmed)?;
     let pre = match pre {
         None => None,
         Some(p) => {
@@ -109,9 +114,7 @@ pub fn parse_semver(raw: &str) -> Result<SemVer, String> {
                     ));
                 }
             };
-            let num = num_str
-                .parse::<u64>()
-                .map_err(|_| format!("Invalid prerelease number '{num_str}' in '{trimmed}'."))?;
+            let num = parse_semver_u64(num_str, "prerelease number", trimmed)?;
             if num == 0 {
                 return Err(format!("Prerelease number must be >= 1 in '{trimmed}'."));
             }
@@ -290,12 +293,16 @@ pub fn check_usable_ade_gate(repo_root: &Path, target: &SemVer) -> Result<(), St
 }
 
 pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
+    let inc = |val: u64, label: &str| {
+        val.checked_add(1)
+            .ok_or_else(|| format!("SemVer {label} overflow in '{current}'."))
+    };
     if is_pre_ade_version(current) {
         return match bump {
             BumpKind::Patch => Ok(SemVer {
                 major: 0,
                 minor: 0,
-                patch: current.patch + 1,
+                patch: inc(current.patch, "patch")?,
                 pre: None,
             }),
             BumpKind::Alpha => Ok(SemVer {
@@ -337,7 +344,7 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
     match bump {
         BumpKind::Alpha => match current.pre {
             Some((PreKind::Alpha, n)) => Ok(SemVer {
-                pre: Some((PreKind::Alpha, n + 1)),
+                pre: Some((PreKind::Alpha, inc(n, "prerelease")?)),
                 ..current.clone()
             }),
             Some(_) => Err(format!(
@@ -346,7 +353,7 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
             None => Ok(SemVer {
                 major: current.major,
                 minor: current.minor,
-                patch: current.patch + 1,
+                patch: inc(current.patch, "patch")?,
                 pre: Some((PreKind::Alpha, 1)),
             }),
         },
@@ -356,7 +363,7 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
                 ..current.clone()
             }),
             Some((PreKind::Beta, n)) => Ok(SemVer {
-                pre: Some((PreKind::Beta, n + 1)),
+                pre: Some((PreKind::Beta, inc(n, "prerelease")?)),
                 ..current.clone()
             }),
             Some((PreKind::Rc, _)) => Err(format!(
@@ -365,7 +372,7 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
             None => Ok(SemVer {
                 major: current.major,
                 minor: current.minor,
-                patch: current.patch + 1,
+                patch: inc(current.patch, "patch")?,
                 pre: Some((PreKind::Beta, 1)),
             }),
         },
@@ -375,13 +382,13 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
                 ..current.clone()
             }),
             Some((PreKind::Rc, n)) => Ok(SemVer {
-                pre: Some((PreKind::Rc, n + 1)),
+                pre: Some((PreKind::Rc, inc(n, "prerelease")?)),
                 ..current.clone()
             }),
             None => Ok(SemVer {
                 major: current.major,
                 minor: current.minor,
-                patch: current.patch + 1,
+                patch: inc(current.patch, "patch")?,
                 pre: Some((PreKind::Rc, 1)),
             }),
         },
@@ -395,17 +402,17 @@ pub fn bump_semver(current: &SemVer, bump: BumpKind) -> Result<SemVer, String> {
         BumpKind::Patch => Ok(SemVer {
             major: current.major,
             minor: current.minor,
-            patch: current.patch + 1,
+            patch: inc(current.patch, "patch")?,
             pre: None,
         }),
         BumpKind::Minor => Ok(SemVer {
             major: current.major,
-            minor: current.minor + 1,
+            minor: inc(current.minor, "minor")?,
             patch: 0,
             pre: None,
         }),
         BumpKind::Major => Ok(SemVer {
-            major: current.major + 1,
+            major: inc(current.major, "major")?,
             minor: 0,
             patch: 0,
             pre: None,

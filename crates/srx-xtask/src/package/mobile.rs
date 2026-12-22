@@ -7,10 +7,32 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
+fn load_segment_is_16k(line: &str) -> bool {
+    if let Some(idx) = line.find("align 2**") {
+        let digits: String = line[idx + 9..]
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect();
+        if let Ok(exp) = digits.parse::<u32>() {
+            return exp >= 14;
+        }
+        return false;
+    }
+    if let Some(last) = line.split_whitespace().last()
+        && let Some(hex) = last.strip_prefix("0x").or_else(|| last.strip_prefix("0X"))
+        && let Ok(val) = u64::from_str_radix(hex, 16)
+    {
+        return val >= 0x4000 && val.is_power_of_two();
+    }
+    false
+}
+
 pub fn has_16k_elf_alignment(readelf_output: &str) -> bool {
-    readelf_output.lines().any(|line| {
-        line.contains("LOAD") && (line.contains("0x4000") || line.contains("align 2**14"))
-    })
+    let load_lines: Vec<&str> = readelf_output
+        .lines()
+        .filter(|line| line.split_whitespace().next() == Some("LOAD"))
+        .collect();
+    !load_lines.is_empty() && load_lines.iter().all(|l| load_segment_is_16k(l))
 }
 
 pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {

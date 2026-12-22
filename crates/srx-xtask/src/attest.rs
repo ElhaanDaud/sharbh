@@ -1,5 +1,6 @@
 use crate::{dispatch, package};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -15,18 +16,59 @@ const ALLOWED_ABOUT_LICENSES: &[&str] = &[
     "Apache-2.0 WITH LLVM-exception",
 ];
 
+fn strip_toml_comment(line: &str) -> &str {
+    let bytes = line.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if let Some(q) = quote {
+            if q == b'"' && b == b'\\' {
+                i += 2;
+                continue;
+            }
+            if b == q {
+                quote = None;
+            }
+        } else if b == b'"' || b == b'\'' {
+            quote = Some(b);
+        } else if b == b'#' {
+            return &line[..i];
+        }
+        i += 1;
+    }
+    line
+}
+
+fn is_valid_env_var_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes.len() > 128 {
+        return false;
+    }
+    if !(bytes[0].is_ascii_alphabetic() || bytes[0] == b'_') {
+        return false;
+    }
+    bytes[1..]
+        .iter()
+        .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
+}
+
 /// Validates `about.toml` accepted licenses strictly against Sharbh's SPDX allowlist.
 pub fn audit_about_toml(repo_root: &Path) -> Result<Vec<String>, String> {
     let about_path = repo_root.join("about.toml");
     let text = fs::read_to_string(&about_path)
         .map_err(|e| format!("Cannot read {}: {e}", about_path.display()))?;
     let mut in_accepted = false;
+    let mut closed = false;
     let mut found_accepted = Vec::new();
 
     for raw_line in text.lines() {
-        let line = raw_line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line = strip_toml_comment(raw_line).trim();
+        if line.is_empty() {
             continue;
+        }
+        if !in_accepted && line.starts_with('[') && line.ends_with(']') {
+            break;
         }
         if !in_accepted && line.starts_with("accepted") && line.contains('=') && line.contains('[')
         {
@@ -34,6 +76,7 @@ pub fn audit_about_toml(repo_root: &Path) -> Result<Vec<String>, String> {
             let after_bracket = line.split_once('[').map_or("", |(_, r)| r);
             extract_quoted_items(after_bracket, &mut found_accepted);
             if after_bracket.contains(']') {
+                closed = true;
                 break;
             }
             continue;
@@ -41,11 +84,15 @@ pub fn audit_about_toml(repo_root: &Path) -> Result<Vec<String>, String> {
         if in_accepted {
             extract_quoted_items(line, &mut found_accepted);
             if line.contains(']') {
+                closed = true;
                 break;
             }
         }
     }
 
+    if in_accepted && !closed {
+        return Err("about.toml has an unclosed top-level `accepted = [...]` array.".to_owned());
+    }
     if found_accepted.is_empty() {
         return Err("about.toml missing non-empty top-level `accepted = [...]` list.".to_owned());
     }
@@ -60,15 +107,45 @@ pub fn audit_about_toml(repo_root: &Path) -> Result<Vec<String>, String> {
 }
 
 fn extract_quoted_items(slice: &str, out: &mut Vec<String>) {
-    let mut rest = slice;
-    while let Some((_, after_open)) = rest.split_once('"') {
-        let Some((item, after_close)) = after_open.split_once('"') else {
+    let bytes = slice.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b']' {
             break;
-        };
-        if !item.trim().is_empty() {
-            out.push(item.trim().to_owned());
         }
-        rest = after_close;
+        if b == b'"' || b == b'\'' {
+            let quote = b;
+            i += 1;
+            let mut item = String::new();
+            while i < bytes.len() {
+                let c = bytes[i];
+                if quote == b'"' && c == b'\\' && i + 1 < bytes.len() {
+                    if let Some(ch) = slice[i + 1..].chars().next() {
+                        item.push(ch);
+                        i += 1 + ch.len_utf8();
+                        continue;
+                    }
+                    break;
+                }
+                if c == quote {
+                    let trimmed = item.trim();
+                    if !trimmed.is_empty() {
+                        out.push(trimmed.to_owned());
+                    }
+                    i += 1;
+                    break;
+                }
+                if let Some(ch) = slice[i..].chars().next() {
+                    item.push(ch);
+                    i += ch.len_utf8();
+                } else {
+                    break;
+                }
+            }
+            continue;
+        }
+        i += 1;
     }
 }
 
@@ -105,6 +182,11 @@ pub fn run_attest(repo_root: &Path, args: &[String]) -> Result<(), String> {
                 let raw = args
                     .get(i)
                     .ok_or_else(|| "Missing value for --signing-key-hex-env.".to_owned())?;
+                if !is_valid_env_var_name(raw) {
+                    return Err(format!(
+                        "Invalid --signing-key-hex-env variable name '{raw}'."
+                    ));
+                }
                 signing_key_env = Some(raw.clone());
             }
             other => return Err(format!("Unknown release attest argument '{other}'.")),
@@ -159,7 +241,8 @@ pub fn run_attest(repo_root: &Path, args: &[String]) -> Result<(), String> {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_nanos();
-    let meta_tmp: PathBuf = std::env::temp_dir().join(format!("srx-metadata-{nanos}.json"));
+    let meta_tmp: PathBuf =
+        std::env::temp_dir().join(format!("srx-metadata-{}-{nanos}.json", std::process::id()));
     let meta_out = Command::new("cargo")
         .current_dir(repo_root)
         .args(["metadata", "--format-version", "1", "--locked"])
@@ -171,8 +254,15 @@ pub fn run_attest(repo_root: &Path, args: &[String]) -> Result<(), String> {
             String::from_utf8_lossy(&meta_out.stderr)
         ));
     }
-    fs::write(&meta_tmp, &meta_out.stdout)
+    let mut tmp_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&meta_tmp)
+        .map_err(|e| format!("Cannot create temp metadata {}: {e}", meta_tmp.display()))?;
+    tmp_file
+        .write_all(&meta_out.stdout)
         .map_err(|e| format!("Cannot write temp metadata: {e}"))?;
+    drop(tmp_file);
 
     let sbom_status = Command::new("cargo")
         .current_dir(repo_root)
@@ -268,6 +358,12 @@ pub fn verify_release_attestation_in_dir(
         return Err(format!(
             "Missing release DSSE attestation: {}",
             bundle_path.display()
+        ));
+    }
+    if !sums_path.is_file() {
+        return Err(format!(
+            "Missing release SHA256SUMS: {}",
+            sums_path.display()
         ));
     }
     let status = Command::new("cargo")
