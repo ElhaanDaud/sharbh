@@ -223,8 +223,12 @@ fn mgr_blocks_unpinned_wrappers_env_and_downgrade() {
     )
     .unwrap_or_else(|e| panic!("manager init: {e}"));
 
+    #[cfg(windows)]
+    let abs_mcp_bin = r"C:\opt\srx\bin\mcp";
+    #[cfg(not(windows))]
+    let abs_mcp_bin = "/opt/srx/bin/mcp";
     assert!(matches!(
-        mgr.register_managed_server(stdio_cfg("no-pin", "/opt/srx/bin/mcp", None)),
+        mgr.register_managed_server(stdio_cfg("no-pin", abs_mcp_bin, None)),
         Err(McpError::BinaryNotPinned { .. })
     ));
     let mut tier3 = stdio_cfg("t3", "/opt/srx/bin/mcp", Some(ContentDigest([2; 32])));
