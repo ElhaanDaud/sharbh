@@ -2590,7 +2590,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
 <tr><td><code>sharbh-go</code></td><td><code>desktop-sidecar</code></td><td><code>BSD-3-Clause</code></td><td><code>Go</code></td><td><code>Go Mono</code></td></tr>\n\
 <tr><td><code>system-native</code></td><td><code>os</code></td><td><code>Host OS</code></td><td><code>system-ui</code></td><td><code>ui-monospace</code></td></tr>\n\
 </tbody></table></div>\n\
-<div class=\"brand-preview-box font-specimen-sans\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>kern</code> pairs.</p><p><code class=\"font-specimen-mono\">fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p></div>\n\
+<div class=\"brand-preview-box font-specimen-sans\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>kern</code> pairs, per-glyph bytecode hinting, <code>1,188</code> / <code>1,207</code> glyphs, and <code>516</code> PUA icons.</p><p><code class=\"font-specimen-mono\">fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p><p class=\"muted\">Devanagari <code>GSUB</code> conjuncts (<code>dev2</code>/<code>deva</code>): शरभ · शूलिनी · प्रत्यङ्गिरा</p></div>\n\
 <h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
     );
     let gallery: &[(&str, &str, &str)] = &[
