@@ -123,6 +123,7 @@ fn cli_rejects_bad_stdin_name_zero_digest_and_sanitizes_plain_output()
     // Filenames containing ANSI/Bidi characters fail closed with exit 2 and no escape leak.
     let dir = unique_dir("ansi");
     let tricky = dir.join("doc\x1b[31m\u{202E}.md");
+    #[cfg(unix)]
     fs::write(&tricky, "We utilize it.\n")?;
     let out = Command::new(bin).arg(&tricky).output()?;
     assert_eq!(out.status.code(), Some(2));
