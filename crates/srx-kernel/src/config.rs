@@ -1031,26 +1031,32 @@ mod tests {
     #[test]
     fn toml_jcs_and_tighten_only() -> Result<(), KernelError> {
         let resolver = DefaultConfigResolver;
-        let user_toml = r#"
+        #[cfg(windows)]
+        let llama_path = "C:/opt/llama-server";
+        #[cfg(not(windows))]
+        let llama_path = "/opt/llama-server";
+        let user_toml = format!(
+            r#"
 schema_version = 1
 [llm]
 engine = "local_infer"
 standard_profile = "local_only"
 weight_cache_quota_gib = 12
-llama_server_path = "/opt/llama-server"
-"#;
-        let user_jcs = toml_to_jcs(user_toml)?;
+llama_server_path = "{llama_path}"
+"#
+        );
+        let user_jcs = toml_to_jcs(&user_toml)?;
         assert!(user_jcs.contains("\"llm.engine\":\"local_infer\""));
         assert!(user_jcs.contains("\"llm.standard_profile\":\"local_only\""));
         assert!(user_jcs.contains("\"llm.weight_cache_quota_gib\":12"));
-        assert!(user_jcs.contains("\"llm.llama_server_path\":\"/opt/llama-server\""));
+        assert!(user_jcs.contains(&format!("\"llm.llama_server_path\":\"{llama_path}\"")));
         assert!(user_jcs.contains("\"schema_version\":1"));
 
         let cfg = resolver.resolve_llm(None, None, None, Some(&user_jcs), false)?;
         assert_eq!(cfg.engine, LlmEngineMode::LocalInfer);
         assert_eq!(cfg.standard_profile, StandardProfile::LocalOnly);
         assert_eq!(cfg.weight_cache_quota_gib, 12);
-        assert_eq!(cfg.llama_server_path.as_deref(), Some("/opt/llama-server"));
+        assert_eq!(cfg.llama_server_path.as_deref(), Some(llama_path));
 
         // Unsupported schema_version denied.
         let bad_sv = toml_to_jcs("schema_version = 2\n")?;

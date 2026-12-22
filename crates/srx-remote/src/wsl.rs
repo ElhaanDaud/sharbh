@@ -61,8 +61,16 @@ pub fn verify_wsl_launch(
     actual_binary_bytes: &[u8],
 ) -> Result<(u32, u32), RemoteError> {
     validate_short_id("wsl distro name", &spec.name, 128)?;
-    if spec.relay_binary_path.as_os_str().is_empty()
-        || !spec.relay_binary_path.is_absolute()
+    let Some(raw_path) = spec.relay_binary_path.to_str() else {
+        return Err(RemoteError::InvalidInput(
+            "WSL relay binary path must be valid UTF-8".to_owned(),
+        ));
+    };
+    if raw_path.is_empty()
+        || !raw_path.starts_with('/')
+        || raw_path.contains('\\')
+        || raw_path.chars().any(char::is_control)
+        || raw_path.split('/').any(|seg| seg == "..")
         || spec
             .relay_binary_path
             .components()

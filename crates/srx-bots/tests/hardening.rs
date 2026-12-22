@@ -136,7 +136,7 @@ fn connector_enforces_strict_dns_broker_path_and_fail_closed_airgap_sources() {
         "api.telegram.org?x=1",
     ] {
         let token_ref = BrokerTokenRef {
-            broker_socket: PathBuf::from("/run/srx-proxy.sock"),
+            broker_socket: std::env::temp_dir().join("srx-proxy.sock"),
             keychain_ref: "keychain:srx/bot".to_owned(),
             allowed_host: bad_host.to_owned(),
         };

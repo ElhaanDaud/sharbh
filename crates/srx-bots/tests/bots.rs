@@ -338,7 +338,7 @@ fn broker_isolation_imessage_interop_and_automation_gate() -> Result<(), Box<dyn
 {
     let matcher = LinearSecretMatcher::new();
     let ok_ref = BrokerTokenRef {
-        broker_socket: PathBuf::from("/run/srx-proxy.sock"),
+        broker_socket: std::env::temp_dir().join("srx-proxy.sock"),
         keychain_ref: "keychain:srx/telegram-bot".to_owned(),
         allowed_host: "api.telegram.org".to_owned(),
     };

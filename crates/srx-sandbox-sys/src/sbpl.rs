@@ -1,7 +1,5 @@
 //! macOS Seatbelt (SBPL) profile generator with read-only `plan/**` and config protection.
 
-use std::path::{Component, Path};
-
 const PROTECTED_SUBDIRS: &[&str] = &["plan", ".git", ".githooks", ".srx", ".agents"];
 
 /// Input parameters for macOS Seatbelt profile generation.
@@ -34,14 +32,10 @@ fn is_safe_abs_subpath(raw: &str, allow_root: bool) -> bool {
     if raw.is_empty() || raw.chars().any(|c| c.is_ascii_control()) {
         return false;
     }
-    let path = Path::new(raw);
-    if !path.is_absolute() {
+    if !raw.starts_with('/') || raw.contains('\\') {
         return false;
     }
-    if path
-        .components()
-        .any(|comp| matches!(comp, Component::ParentDir))
-    {
+    if raw.split('/').any(|seg| seg == "..") {
         return false;
     }
     if !allow_root && raw.bytes().all(|b| b == b'/') {
@@ -152,8 +146,8 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
     }
     for wt in &wt_variants {
         for sub in PROTECTED_SUBDIRS {
-            let sub_path = Path::new(wt).join(sub);
-            let sub_escaped = escape_sbpl_string(&sub_path.to_string_lossy());
+            let sub_path = format!("{}/{}", wt.trim_end_matches('/'), sub);
+            let sub_escaped = escape_sbpl_string(&sub_path);
             lines.push(format!("(deny file-write* (subpath \"{sub_escaped}\"))"));
         }
     }
