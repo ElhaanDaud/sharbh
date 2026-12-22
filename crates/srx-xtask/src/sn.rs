@@ -1495,6 +1495,34 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
             SanMode::Ubsan,
             &format!("{} link unified 5-module srx_sn_stage2", tc.bin),
         )?;
+        run_cmd(
+            Command::new(&linked_bin).arg("--self-test"),
+            "run unified 5-module srx_sn_stage2 --self-test",
+        )?;
+        let mut stage2_vh_cmd = Command::new(&linked_bin);
+        stage2_vh_cmd.arg("--verify-header");
+        for (sn_path, crate_name, h_path) in [
+            (&lexer_sn, "lexer", &tracked_h),
+            (&parser_sn, "parser", &parser_tracked_h),
+            (&checker_sn, "checker", &checker_tracked_h),
+            (&emitter_sn, "emitter", &emitter_tracked_h),
+            (&cas_sn, "cas", &cas_tracked_h),
+        ] {
+            stage2_vh_cmd.arg(sn_path).arg(crate_name).arg(h_path);
+        }
+        run_cmd(
+            &mut stage2_vh_cmd,
+            "run unified 5-module srx_sn_stage2 --verify-header",
+        )?;
+        let mut stage2_all_cmd = Command::new(&linked_bin);
+        stage2_all_cmd.arg("--all");
+        for path in &corpus_paths {
+            stage2_all_cmd.arg(path);
+        }
+        run_cmd(
+            &mut stage2_all_cmd,
+            "run unified 5-module srx_sn_stage2 --all",
+        )?;
         let mut stage2_cmd = Command::new(&linked_bin);
         for path in &corpus_paths {
             stage2_cmd.arg(path);
@@ -1505,7 +1533,7 @@ fn run_bootstrap_stage2(repo_root: &Path) -> Result<(), String> {
         )?;
 
         println!(
-            "OK: Wave 4 G8 Stage 2 unified 5-module pipeline (5 reproducible objects: lexer.sn, parser.sn, checker.sn, emitter.sn, cas.sn) verified (cc={} files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
+            "OK: Wave 4 G8 Stage 2 unified 5-module pipeline (5 reproducible objects: lexer.sn, parser.sn, checker.sn, emitter.sn, cas.sn; --self-test, --verify-header, --all) verified (cc={} files={} c_sha256={c_sha} obj_sha256={obj_sha} SRX_ABI_VERSION=1u).",
             tc.bin,
             corpus.len()
         );
