@@ -577,3 +577,15 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
+    assert_eq!(
+        ResearchCheckOptions::strict(),
+        ResearchCheckOptions {
+            min_domain_papers: Some(15),
+            require_threat_per_domain: true,
+            require_counterpoint_per_domain: true,
+        }
+    );
+}

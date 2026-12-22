@@ -52,7 +52,7 @@ pub struct ResearchCheckOptions {
 impl ResearchCheckOptions {
     pub fn strict() -> Self {
         Self {
-            min_domain_papers: Some(12),
+            min_domain_papers: Some(15),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
