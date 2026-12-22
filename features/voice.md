@@ -61,3 +61,14 @@ flowchart LR
 ## 5. Verification Gates (`VOC-01` to `VOC-08`)
 
 Full pass criteria live in [specs/collab.md](../specs/collab.md). Key gates test unplug resets (`VOC-01`), `ort::RunOptions::terminate()` reclaim (`VOC-02`), and tamper checks (`VOC-03`). They also test cross-OS loopback (`VOC-04`), barge-in (`VOC-05`), and `Miri` `ringbuf` (`VOC-06`). Final gates run G2P fuzz (`VOC-07`) and real-weight `Parakeet`/`Kokoro` checks (`VOC-08`).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1109/asru57964.2023.10389701`](https://doi.org/10.1109/asru57964.2023.10389701) | `adopt` | [voice](../research/voice.md) | Fast Conformer grounds low-latency local speech recognition (`Parakeet`). |
+| [`2306.07691`](https://arxiv.org/abs/2306.07691) | `adopt` | [voice](../research/voice.md) | `StyleTTS 2` informs compact local neural speech synthesis pipelines. |
+| [`10.1109/asru65441.2025.11433838`](https://doi.org/10.1109/asru65441.2025.11433838) | `validate` | [voice](../research/voice.md) | `Full-Duplex-Bench` validates barge-in and interactive turn-taking behavior. |
+| [`10.1162/tacl.a.628`](https://doi.org/10.1162/tacl.a.628) | `validate` | [voice](../research/voice.md) | `VoiceBench` evaluates voice-assistant accuracy across spoken tasks. |

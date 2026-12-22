@@ -52,3 +52,14 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 
 * Track cold-start latency, idle RAM, and typing lag against `ADEMark` baselines (`<250 MB` GPU base, `<30 MB` TUI).
 * Run `proptest` round-trips on `ByteOffset`, `CharOffset`, and `Utf16UnitOffset` over emoji and multi-byte UTF-8 fixtures.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1002/spe.4380251203`](https://doi.org/10.1002/spe.4380251203) | `adopt` | [editor](../research/editor.md) | Ropes ground immutable, logarithmic-edit text buffers in `srx-editor`. |
+| [`10.1145/3359061.3361085`](https://doi.org/10.1145/3359061.3361085) | `adopt` | [editor](../research/editor.md) | Incremental GLR parsing keeps syntax trees responsive during edits. |
+| [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction guides inline multi-line completion UX. |
+| [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) | `baseline` | [editor](../research/editor.md) | Chronofold models contiguous edit-history storage for collaborative buffers. |

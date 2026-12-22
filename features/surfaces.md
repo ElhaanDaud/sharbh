@@ -92,3 +92,14 @@ Sharbh builds all six interfaces for macOS, Windows, Linux, web, mobile, tablet,
 | `cargo xtask package --target mobile` | Universal Mobile and Tablet (`iOS`/`iPadOS`, `Android`) | `SrxMobile.xcframework` zip, `16 KB` ELF Android `cdylib` tar |
 | `cargo xtask package --target relay` | Self-hosted `srx-relay` (`iroh-relay 1.4.2`) | `sharbh-relay-v<VERSION>.tar.gz`, `Containerfile.relay` |
 | `cargo xtask package --target tv` | TV (`Android TV`, Kiosk, gated `tvOS` `>= 1.95.0`) | Kiosk `.tar.gz` (`srx-ui` + `wasm32` `srx-web`), Leanback `jniLibs` tar |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Loop-Blinn GPU vector curves support crisp UI icons and glyphs across DPI tiers. |
+| [`10.1145/344949.344959`](https://doi.org/10.1145/344949.344959) | `counterpoint` | [editor](../research/editor.md) | Myers UI toolkit survey documents complexity limits across multi-surface toolkits. |
+| [`2611.17955v1`](https://arxiv.org/abs/2611.17955v1) | `validate` | [agents](../research/agents.md) | `WebArena-Pro` validates reproducible multimodal web-surface evaluation checks. |
+| [`2612.00173v1`](https://arxiv.org/abs/2612.00173v1) | `validate` | [terminal](../research/terminal.md) | `TerminalWorld` checks rendered terminal layout and visual state fidelity. |

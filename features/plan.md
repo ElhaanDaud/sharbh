@@ -174,3 +174,14 @@ All file-backed commands run when `srxd` is offline (`INV-SURF-16`). They suppor
 | `srx-kit`, `srx-icons` | `PlanBoardModel`, off-thread Sugiyama layout, and §5.5 status glyphs. |
 | `srx-agent`, `srx-bots`, `srx-sandbox` (`srx-proxy`) | `v0.2.0` one-way tracker import, `SecretMatcher` scrub, read-only OS-sandbox `plan/**` mounts. |
 | `srx-collab` | `v0.3.0` sharded `loro` CRDT, `iroh-blobs` snapshots, `export --materialize`. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | `validate` | [orchestration](../research/orchestration.md) | Design-intent capture supports Git-native `plan/` specs written before code. |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench ties executable task criteria directly to repository changes. |
+| [`2407.01489v2`](https://arxiv.org/abs/2407.01489v2) | `counterpoint` | [agents](../research/agents.md) | `Agentless` supports staged localization, repair, and verification gates. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent drift and lease failures motivate strict plan overlay checks. |

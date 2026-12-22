@@ -112,3 +112,14 @@ Sharbh measures superiority through objective CI benchmarks, not marketing claim
 * Confirm `srx-dream` pauses immediately when `Interactive` or `Foreground` memory pressure rises.
 * Confirm `srx-debug` removes every temporary log probe before final diff promotion.
 * Confirm `srx` CLI falls back cleanly when no live `srx-ui` semantic bridge runs.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors end-to-end repository issue resolution tasks. |
+| [`2404.05427v3`](https://arxiv.org/abs/2404.05427v3) | `adopt` | [agents](../research/agents.md) | `AutoCodeRover` motivates AST and symbol retrieval before raw file scans. |
+| [`2407.01489v2`](https://arxiv.org/abs/2407.01489v2) | `counterpoint` | [agents](../research/agents.md) | `Agentless` provides a low-cost three-phase repair baseline for comparisons. |
+| [`2410.13344v1`](https://arxiv.org/abs/2410.13344v1) | `adopt` | [decoding](../research/decoding.md) | `Cerberus` grounds entropy-gated adaptive parallel decoding for fast local runs. |

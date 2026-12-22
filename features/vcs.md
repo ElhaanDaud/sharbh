@@ -36,3 +36,13 @@
 
 * Run `ChangeId` rollback tests confirming code and kernel state rewind while `srx-audit.db` and `srx-oracle.db` remain monotonic.
 * Verify `SHA-256` Git repository reads, diffs, and worktree isolation in CI.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2404.05427v3`](https://arxiv.org/abs/2404.05427v3) | `adopt` | [agents](../research/agents.md) | `AutoCodeRover` motivates clean patch isolation and AST-grounded diffs. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Merge and state drift in parallel swarms require strict worktree isolation. |
+| [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) | `baseline` | [editor](../research/editor.md) | Chronofold models contiguous change-history tracking for atomic rewinds. |

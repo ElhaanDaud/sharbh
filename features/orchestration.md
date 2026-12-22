@@ -56,3 +56,14 @@ flowchart TD
 
 * Run `turmoil` fault-injection tests to confirm single-active-lease invariants under crashes and reconnect storms.
 * Confirm tripped circuit breakers remain open across daemon restarts.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Feature Grounding |
+| :--- | :--- | :--- | :--- |
+| [`2308.00352v7`](https://arxiv.org/abs/2308.00352v7) | `baseline` | [orchestration](../research/orchestration.md) | MetaGPT defines SOP-guided multi-agent orchestration baselines. |
+| [`2503.13657v3`](https://arxiv.org/abs/2503.13657v3) | `threat` | [orchestration](../research/orchestration.md) | Multi-agent failure taxonomy motivates single-active-lease DAGs and circuit breakers. |
+| [`2611.12856v1`](https://arxiv.org/abs/2611.12856v1) | `validate` | [orchestration](../research/orchestration.md) | `WorkflowArena` validates executable checks across coordinated task graphs. |
+| [`2611.19140v1`](https://arxiv.org/abs/2611.19140v1) | `validate` | [orchestration](../research/orchestration.md) | Coordination-overhead analysis bounds parallel worker fan-out inside swarms. |
