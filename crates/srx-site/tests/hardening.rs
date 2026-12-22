@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_site::cli::{BuildMode, BuildOptions, SiteTarget, validate_base_path, validate_origin};
-use srx_site::{build_site, validate_build_out_dir};
+use srx_site::cli::{validate_base_path, validate_origin};
+use srx_site::validate_build_out_dir;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -61,6 +61,8 @@ fn build_site_refuses_root_repo_bidi_and_symlink_out_dir() {
 
     #[cfg(unix)]
     {
+        use srx_site::build_site;
+        use srx_site::cli::{BuildMode, BuildOptions, SiteTarget};
         let victim = dir.join("victim");
         let sentinel = victim.join("keep.txt");
         std::fs::create_dir_all(&victim).unwrap_or_else(|e| panic!("mkdir victim: {e}"));
