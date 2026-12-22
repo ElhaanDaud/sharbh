@@ -3,9 +3,9 @@ use srx_research::json::JsonValue;
 use srx_research::model::SharbhRelation;
 use srx_research::{
     BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, ResearchCheckOptions,
-    StoppingRuleConfig, SweptWindow, audit_repo_citations, check_ledger_due, check_repo,
-    check_repo_with_options, evaluate_stopping_rule, fetch_paper, query_arxiv, query_openalex,
-    read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, today_utc,
+    StoppingRuleConfig, SweptWindow, audit_repo_citations, audit_repo_coverage, check_ledger_due,
+    check_repo, check_repo_with_options, evaluate_stopping_rule, fetch_paper, query_arxiv,
+    query_openalex, read_version, resolve_arxiv_ids, resolve_crossref_doi, resolve_rfc, today_utc,
     write_rendered_views,
 };
 use std::collections::BTreeMap;
@@ -37,9 +37,10 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
+    println!("  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--json]");
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
 }
@@ -75,6 +76,7 @@ fn main() -> ExitCode {
         "render" => cmd_render(rest),
         "check" => cmd_check(rest),
         "audit-citations" => cmd_audit_citations(rest),
+        "audit-coverage" => cmd_audit_coverage(rest),
         "sync" => cmd_sync(rest),
         "stats" => cmd_stats(rest),
         other => Err(format!("unknown subcommand: {other}")),
@@ -568,6 +570,13 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-recent: {raw}"))?,
                 );
             }
+            "--min-adopt" => {
+                let raw = next_val(args, &mut i, "--min-adopt")?;
+                opts.min_adopt_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-adopt: {raw}"))?,
+                );
+            }
             "--require-threat-axis" => opts.require_threat_per_domain = true,
             "--require-counterpoint-axis" => opts.require_counterpoint_per_domain = true,
             "--strict" => opts = ResearchCheckOptions::strict(),
@@ -589,6 +598,10 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             .min_recent_per_domain
             .map(|n| format!(" min_recent={n}"))
             .unwrap_or_default();
+        let adopt_label = opts
+            .min_adopt_per_domain
+            .map(|n| format!(" min_adopt={n}"))
+            .unwrap_or_default();
         let threat_label = if opts.require_threat_per_domain {
             " require_threat=true"
         } else {
@@ -600,7 +613,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             ""
         };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{threat_label}{counterpoint_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),
@@ -637,6 +650,76 @@ fn cmd_audit_citations(args: &[String]) -> Result<(), String> {
     }
     Err(format!(
         "{} uncataloged citation(s) found",
+        violations.len()
+    ))
+}
+
+fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
+    let mut repo = default_repo()?;
+    let mut require_spec_evidence = false;
+    let mut as_json = false;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
+            "--require-spec-evidence" => require_spec_evidence = true,
+            "--json" => as_json = true,
+            other => return Err(format!("unknown argument: {other}")),
+        }
+        i += 1;
+    }
+    let (report, violations) = audit_repo_coverage(&repo, require_spec_evidence)?;
+    if as_json {
+        let mut root = JsonValue::empty_object();
+        root.set("total_papers", JsonValue::Int(report.total_papers as i64));
+        root.set("cited_papers", JsonValue::Int(report.cited_papers as i64));
+        root.set(
+            "uncited_papers",
+            JsonValue::Int(report.uncited_papers as i64),
+        );
+        root.set("active_specs", JsonValue::Int(report.active_specs as i64));
+        root.set(
+            "specs_with_evidence",
+            JsonValue::Int(report.specs_with_evidence as i64),
+        );
+        root.set(
+            "specs_missing_evidence",
+            JsonValue::string_array(&report.specs_missing_evidence),
+        );
+        let mut dom_obj = JsonValue::empty_object();
+        for (dom, cov) in &report.by_domain {
+            let mut row = JsonValue::empty_object();
+            row.set("cited", JsonValue::Int(cov.cited as i64));
+            row.set("total", JsonValue::Int(cov.total as i64));
+            dom_obj.set(dom, row);
+        }
+        root.set("by_domain", dom_obj);
+        print!("{}", root.to_pretty_string());
+    } else if violations.is_empty() {
+        let pct = if report.total_papers == 0 {
+            100.0
+        } else {
+            (report.cited_papers as f64) * 100.0 / (report.total_papers as f64)
+        };
+        println!(
+            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{}",
+            report.cited_papers,
+            report.total_papers,
+            report.specs_with_evidence,
+            report.active_specs,
+        );
+        for (dom, cov) in &report.by_domain {
+            println!("  {dom}: {}/{}", cov.cited, cov.total);
+        }
+    }
+    if violations.is_empty() {
+        return Ok(());
+    }
+    for v in &violations {
+        eprintln!("FAIL [{}] {}: {}", v.code, v.file, v.message);
+    }
+    Err(format!(
+        "{} coverage validation error(s) found",
         violations.len()
     ))
 }

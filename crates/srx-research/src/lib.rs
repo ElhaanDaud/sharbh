@@ -10,8 +10,8 @@ pub mod stopping;
 pub mod yaml;
 
 pub use check::{
-    ResearchCheckOptions, Violation, audit_repo_citations, check_repo, check_repo_with_options,
-    read_version,
+    CoverageReport, DomainCoverage, ResearchCheckOptions, Violation, audit_repo_citations,
+    audit_repo_coverage, check_repo, check_repo_with_options, read_version,
 };
 pub use fetch::{FetchOutcome, fetch_paper};
 pub use model::{

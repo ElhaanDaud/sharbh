@@ -7,8 +7,9 @@ use srx_research::policy::{
 };
 use srx_research::sha256::sha256_hex;
 use srx_research::{
-    BatchObservation, ResearchCheckOptions, StoppingRuleConfig, audit_repo_citations, check_repo,
-    check_repo_with_options, evaluate_stopping_rule, write_rendered_views,
+    BatchObservation, ResearchCheckOptions, StoppingRuleConfig, audit_repo_citations,
+    audit_repo_coverage, check_repo, check_repo_with_options, evaluate_stopping_rule,
+    write_rendered_views,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -526,6 +527,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_domain_papers: Some(2),
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
+            min_adopt_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -572,6 +574,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_domain_papers: Some(2),
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
+            min_adopt_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -590,6 +593,7 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             min_domain_papers: Some(15),
             min_peer_reviewed_per_domain: Some(5),
             min_recent_per_domain: Some(4),
+            min_adopt_per_domain: Some(3),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -604,6 +608,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
         .unwrap_or_else(|e| panic!("load failed: {e}"));
     catalog.papers[0].peer_reviewed = false;
     catalog.papers[0].published = "2023-05-01".to_owned();
+    catalog.papers[0].relation = srx_research::model::SharbhRelation::Baseline;
     catalog
         .save(&dir.join(CATALOG_REL_PATH))
         .unwrap_or_else(|e| panic!("save failed: {e}"));
@@ -616,6 +621,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_domain_papers: None,
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
+            min_adopt_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },
@@ -630,9 +636,11 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
         codes.contains(&"DOMAIN_BELOW_MIN_RECENT"),
         "codes={codes:?}"
     );
+    assert!(codes.contains(&"DOMAIN_BELOW_MIN_ADOPT"), "codes={codes:?}");
 
     catalog.papers[0].peer_reviewed = true;
     catalog.papers[0].published = "2025-02-01".to_owned();
+    catalog.papers[0].relation = srx_research::model::SharbhRelation::Adopt;
     catalog
         .save(&dir.join(CATALOG_REL_PATH))
         .unwrap_or_else(|e| panic!("save2 failed: {e}"));
@@ -645,11 +653,49 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_domain_papers: None,
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
+            min_adopt_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },
     )
     .unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn audit_repo_coverage_checks_specs_and_skips_pointer_stubs() {
+    let dir = temp_repo("audit-coverage");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    fs::write(
+        dir.join("specs/sn.md"),
+        "# Shulni Spec\n\n**Status:** Active Pointer to SharbhDev/shulni\n",
+    )
+    .unwrap_or_else(|e| panic!("write stub failed: {e}"));
+
+    let (report, violations) =
+        audit_repo_coverage(&dir, true).unwrap_or_else(|e| panic!("coverage failed: {e}"));
+    assert_eq!(report.total_papers, 1);
+    assert_eq!(report.cited_papers, 0);
+    assert_eq!(report.uncited_papers, 1);
+    assert_eq!(report.active_specs, 1);
+    assert_eq!(report.specs_with_evidence, 0);
+    assert_eq!(report.specs_missing_evidence, vec!["specs/sandbox.md"]);
+    assert_eq!(violations.len(), 1);
+    assert_eq!(violations[0].code, "SPEC_MISSING_EVIDENCE_BASE");
+
+    fs::write(
+        dir.join("specs/sandbox.md"),
+        "# Sandbox Spec\n\n## Research Evidence Base\n\nSee [Paper](https://arxiv.org/abs/2503.18813v1).\n",
+    )
+    .unwrap_or_else(|e| panic!("write sandbox spec failed: {e}"));
+    let (report_ok, violations_ok) =
+        audit_repo_coverage(&dir, true).unwrap_or_else(|e| panic!("coverage2 failed: {e}"));
+    assert_eq!(report_ok.cited_papers, 1);
+    assert_eq!(report_ok.uncited_papers, 0);
+    assert_eq!(report_ok.active_specs, 1);
+    assert_eq!(report_ok.specs_with_evidence, 1);
     assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
 
     let _ = fs::remove_dir_all(&dir);

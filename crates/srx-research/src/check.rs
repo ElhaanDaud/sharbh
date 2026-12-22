@@ -8,7 +8,7 @@ use crate::model::{
 use crate::policy::{find_shallow_prose_issue, find_ste_violation, validate_grade};
 use crate::query::strip_arxiv_version;
 use crate::render::render_all;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::Path;
 
@@ -49,6 +49,7 @@ pub struct ResearchCheckOptions {
     pub min_domain_papers: Option<usize>,
     pub min_peer_reviewed_per_domain: Option<usize>,
     pub min_recent_per_domain: Option<usize>,
+    pub min_adopt_per_domain: Option<usize>,
     pub require_threat_per_domain: bool,
     pub require_counterpoint_per_domain: bool,
 }
@@ -59,6 +60,7 @@ impl ResearchCheckOptions {
             min_domain_papers: Some(15),
             min_peer_reviewed_per_domain: Some(5),
             min_recent_per_domain: Some(4),
+            min_adopt_per_domain: Some(3),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -318,16 +320,18 @@ pub fn check_repo_with_options(
     // Check bare arXiv IDs in research/ Markdown files.
     check_bare_arxiv_in_research(root, &mut violations)?;
 
-    // Optional per-domain paper count, peer-reviewed, recency, threat-axis, and counterpoint-axis regression gates.
+    // Optional per-domain paper count, peer-reviewed, recency, adopt, threat-axis, and counterpoint-axis regression gates.
     if opts.min_domain_papers.is_some()
         || opts.min_peer_reviewed_per_domain.is_some()
         || opts.min_recent_per_domain.is_some()
+        || opts.min_adopt_per_domain.is_some()
         || opts.require_threat_per_domain
         || opts.require_counterpoint_per_domain
     {
         let mut counts: HashMap<&str, usize> = HashMap::new();
         let mut peer_reviewed_counts: HashMap<&str, usize> = HashMap::new();
         let mut recent_counts: HashMap<&str, usize> = HashMap::new();
+        let mut adopt_counts: HashMap<&str, usize> = HashMap::new();
         let mut threat_counts: HashMap<&str, usize> = HashMap::new();
         let mut counterpoint_counts: HashMap<&str, usize> = HashMap::new();
         for p in &catalog.papers {
@@ -337,6 +341,9 @@ pub fn check_repo_with_options(
             }
             if published_year(&p.published).is_some_and(|y| y >= RECENT_CUTOFF_YEAR) {
                 *recent_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if p.relation == SharbhRelation::Adopt {
+                *adopt_counts.entry(p.domain.as_str()).or_insert(0) += 1;
             }
             if p.relation == SharbhRelation::Threat {
                 *threat_counts.entry(p.domain.as_str()).or_insert(0) += 1;
@@ -383,6 +390,19 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` has {recent_count} paper(s) from {RECENT_CUTOFF_YEAR}+, below required minimum {min_recent}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_adopt) = opts.min_adopt_per_domain {
+                let adopt_count = adopt_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if adopt_count < min_adopt {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_ADOPT",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {adopt_count} adopt paper(s), below required minimum {min_adopt}.",
                             d.slug
                         ),
                     });
@@ -800,6 +820,136 @@ fn extract_citation_ids(line: &str) -> Vec<String> {
         }
     }
     out
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DomainCoverage {
+    pub total: usize,
+    pub cited: usize,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CoverageReport {
+    pub total_papers: usize,
+    pub cited_papers: usize,
+    pub uncited_papers: usize,
+    pub by_domain: BTreeMap<String, DomainCoverage>,
+    pub active_specs: usize,
+    pub specs_with_evidence: usize,
+    pub specs_missing_evidence: Vec<String>,
+}
+
+/// Audit bidirectional coverage from `research/catalog.yaml` into normative docs
+/// and enforce `## Research Evidence Base` on active crate specs.
+pub fn audit_repo_coverage(
+    root: &Path,
+    require_spec_evidence: bool,
+) -> Result<(CoverageReport, Vec<Violation>), String> {
+    let catalog = Catalog::load(&root.join(CATALOG_REL_PATH))?;
+    let mut id_to_idx: HashMap<String, usize> = HashMap::new();
+    for (idx, p) in catalog.papers.iter().enumerate() {
+        id_to_idx.insert(normalize_canonical_id(&p.canonical_id), idx);
+        if let Some(doi) = &p.doi {
+            id_to_idx.insert(format!("doi:{}", doi.to_ascii_lowercase()), idx);
+        }
+    }
+
+    let mut cited_indices: HashSet<usize> = HashSet::new();
+    let mut report = CoverageReport {
+        total_papers: catalog.papers.len(),
+        ..CoverageReport::default()
+    };
+    for d in &catalog.domains {
+        report
+            .by_domain
+            .insert(d.slug.clone(), DomainCoverage::default());
+    }
+    let mut violations = Vec::new();
+
+    for dir_name in ["adr", "specs", "features", "principles", "design"] {
+        let dir = root.join(dir_name);
+        if !dir.is_dir() {
+            continue;
+        }
+        let entries =
+            fs::read_dir(&dir).map_err(|e| format!("failed to read {}: {e}", dir.display()))?;
+        let mut dir_files = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| format!("dir entry error: {e}"))?;
+            let path = entry.path();
+            if path.is_file() && path.extension().and_then(|e| e.to_str()) == Some("md") {
+                if dir_name == "features"
+                    && path.file_name().and_then(|n| n.to_str()) == Some("unified.md")
+                {
+                    continue;
+                }
+                dir_files.push(path);
+            }
+        }
+        dir_files.sort();
+
+        for path in dir_files {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let text = fs::read_to_string(&path)
+                .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+            let is_pointer_stub = text
+                .lines()
+                .take(20)
+                .any(|line| line.contains("Active Pointer"));
+            let mut fence_char: Option<char> = None;
+            let mut fence_len = 0usize;
+            let mut has_evidence_heading = false;
+            let mut has_catalog_citation = false;
+            for line in text.lines() {
+                if update_fence_state(line, &mut fence_char, &mut fence_len) || fence_char.is_some()
+                {
+                    continue;
+                }
+                if line.trim() == "## Research Evidence Base" {
+                    has_evidence_heading = true;
+                }
+                for cid in extract_citation_ids(line) {
+                    let norm = normalize_canonical_id(&cid);
+                    if let Some(&idx) = id_to_idx.get(&norm) {
+                        cited_indices.insert(idx);
+                        has_catalog_citation = true;
+                    }
+                }
+            }
+            if dir_name == "specs" && file_name != "README.md" && !is_pointer_stub {
+                report.active_specs += 1;
+                if has_evidence_heading && has_catalog_citation {
+                    report.specs_with_evidence += 1;
+                } else {
+                    report.specs_missing_evidence.push(rel.clone());
+                    if require_spec_evidence {
+                        violations.push(Violation {
+                            code: "SPEC_MISSING_EVIDENCE_BASE",
+                            file: rel,
+                            message: "Active spec requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    for (idx, p) in catalog.papers.iter().enumerate() {
+        let cov = report.by_domain.entry(p.domain.clone()).or_default();
+        cov.total += 1;
+        if cited_indices.contains(&idx) {
+            cov.cited += 1;
+        }
+    }
+    report.cited_papers = cited_indices.len();
+    report.uncited_papers = report.total_papers.saturating_sub(report.cited_papers);
+
+    Ok((report, violations))
 }
 
 fn scan_doi_end(after: &str) -> usize {
