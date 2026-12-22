@@ -590,6 +590,10 @@
 | Turso | [turso](./turso/README.md) | Open-source, **MIT** | **Interop** |
 | Meilisearch | [meilisearch](./meilisearch/README.md) | Split: **MIT** / **OpenLDAP** (`heed`) / **`BSL-1.1`** (`LICENSE-EE`) | **Disqualified** |
 | SurrealDB | [surrealdb](./surrealdb/README.md) | Source-available, **`BSL-1.1`** *(Database Service prohibition)* | **Disqualified** |
+| Weaviate | [weaviate](./weaviate/README.md) | Split: **`BSD-3-Clause`** / proprietary `wl/` (`Weaviate License`) | **Disqualified** |
+| Convex Backend | [convex-backend](./convex-backend/README.md) | Source-available, **`FSL-1.1-Apache-2.0`** | **Disqualified** |
+| libSQL | [libsql](./libsql/README.md) | Open-source, **MIT** | **Interop** |
+| Vespa | [vespa](./vespa/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -648,6 +652,8 @@
 | mise | [mise](./mise/README.md) | Open-source, **MIT** | **Interop** |
 | uv | [uv](./uv/README.md) | Open-source, **Dual `Apache-2.0 OR MIT`** | **Interop** |
 | just | [just](./just/README.md) | Open-source, **CC0-1.0** | **Interop** |
+| Typst | [typst](./typst/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Prefect | [prefect](./prefect/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -769,3 +775,5 @@
 | k3s / kind / Cilium / Tetragon / Prometheus | [k3s-kind-cilium-tetragon-prometheus](./k3s-kind-cilium-tetragon-prometheus/README.md) | CNCF / **Apache-2.0** | **Interop** |
 | OpenAuth | [openauth](./openauth/README.md) | Open-source, **MIT** | **Interop** |
 | Wrath | [wrath](./wrath/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| OpenTofu | [opentofu](./opentofu/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI only)* | **Interop** |
+| Pulumi | [pulumi](./pulumi/README.md) | Open-source, **Apache-2.0** | **Interop** |

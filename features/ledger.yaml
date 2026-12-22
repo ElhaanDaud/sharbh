@@ -1560,6 +1560,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.8.0.9335
     last_polled_at: 2026-12-20
+  - slug: convex-backend
+    name: Convex Backend
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Disqualified
+    license: "Source-available, Functional Source License 1.1 (FSL-1.1-Apache-2.0) (LICENSE.md, Copyright 2026 Convex, Inc.)"
+    dossier_path: dossiers/convex-backend/README.md
+    local_checkout: null
+    upstream_repo: convex/convex-backend
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: convex-chef
     name: Chef by Convex
     track: "Section 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)"
@@ -3504,6 +3516,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: libsql
+    name: libSQL
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, MIT (LICENSE.md, Copyright 2023 the sqld authors)"
+    dossier_path: dossiers/libsql/README.md
+    local_checkout: null
+    upstream_repo: tursodatabase/libsql
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: lima
     name: Lima
     track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
@@ -4752,6 +4776,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: opentofu
+    name: OpenTofu
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source copyleft, MPL-2.0 *(file-level copyleft; external out-of-process CLI Interop only — zero source or crate ..."
+    dossier_path: dossiers/opentofu/README.md
+    local_checkout: null
+    upstream_repo: opentofu/opentofu
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: opentui
     name: OpenTUI
     track: "Section 1. Agentic Terminals, Multiplexers & Persistent Session Daemons"
@@ -5148,6 +5184,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.51.0
     last_polled_at: 2026-12-20
+  - slug: prefect
+    name: Prefect
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/prefect/README.md
+    local_checkout: null
+    upstream_repo: PrefectHQ/prefect
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: prisma
     name: Prisma
     track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
@@ -5196,6 +5244,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.20.0
     last_polled_at: 2026-12-20
+  - slug: pulumi
+    name: Pulumi
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/pulumi/README.md
+    local_checkout: null
+    upstream_repo: pulumi/pulumi
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: pydantic-deepagents
     name: Pydantic Deep Agents
     track: Section 4. Terminal & Headless Coding Agents & Model-Vendor CLIs
@@ -6288,6 +6348,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: typst
+    name: Typst
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/typst/README.md
+    local_checkout: null
+    upstream_repo: typst/typst
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: ui-tars
     name: UI-TARS (bytedance/UI-TARS)
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -6420,6 +6492,18 @@ sources:
     last_checked_ref: null
     last_release_tag: release/rolling/0.2026.12.20.7c69201
     last_polled_at: 2026-12-20
+  - slug: vespa
+    name: Vespa
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/vespa/README.md
+    local_checkout: null
+    upstream_repo: vespa-engine/vespa
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: vibe-kanban
     name: Vibe Kanban (BloopAI/vibe-kanban)
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -6552,6 +6636,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.14.5
     last_polled_at: 2026-12-20
+  - slug: weaviate
+    name: Weaviate
+    track: "Section 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)"
+    verdict: Disqualified
+    license: Source-available split license — BSD-3-Clause (LICENSE-BSD) outside wl/ + Proprietary Weaviate License (wl/LICENSE-WE...
+    dossier_path: dossiers/weaviate/README.md
+    local_checkout: null
+    upstream_repo: weaviate/weaviate
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: web-agent-sdks
     name: Web and Multi-Language Agent SDKs
     track: "Section 8. Local LLMs, Rust Agent SDKs, Memory, QA, SRE, Eval, and AI Languages (Track 8B)"
@@ -49741,6 +49837,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 30f4713f93fdaf30
+  - id: FEAT-CONVEX-BACKEND-001
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Reactive strongly consistent database
+    summary: "crates/database, crates/model, crates/indexing, and crates/pb_data_sync power transactional TypeScript server functions with live client subscriptions."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 073fc6f02d8a62d9
+  - id: FEAT-CONVEX-BACKEND-002
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Large Rust workspace (Cargo.toml)
+    summary: "Uses Cargo resolver = \"2\" across crates/* (application, authentication, aws_s3, backend_harness, clusters, database, db_connection, exports, file_storage, function_runner, isola..."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9ef7f1136e47633b
+  - id: FEAT-CONVEX-BACKEND-003
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: TLS and crypto baseline
+    summary: Cargo.toml depends on aws-lc-rs (1.18.1) with rustls rather than OpenSSL inside aws-config.
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a88516a4cc027f9
+  - id: FEAT-CONVEX-BACKEND-004
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Built-in randomized test harness
+    summary: "README notes randomized testing and dedicated crates (crates/backend_harness, crates/load_generator) synced closely from internal development."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e24b82b981ffcd6b
+  - id: FEAT-CONVEX-BACKEND-005
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Dual toolchain configs
+    summary: "Root ships Justfile, mise.toml, mise.lock, dprint.json, .nvmrc, .nvmrc.22, .nvmrc.26, rust-toolchain, and BUILD.md."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2fd633aee6270831
+  - id: FEAT-CONVEX-BACKEND-006
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Why Sharbh disqualifies it
+    summary: "Under AGENTS.md Section 1, FSL-1.1-Apache-2.0 is an explicitly excluded source-available license. Sharbh copies zero Convex backend code, crates, or schemas, and keeps its core ..."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe22b4fbbbc6a15b
+  - id: FEAT-CONVEX-BACKEND-007
+    kind: feature
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: "Offers a strongly consistent, reactive database and TypeScript function platform (12,87..."
+    summary: "Offers a strongly consistent, reactive database and TypeScript function platform (12,870 stars) built on a well-tested Rust workspace (aws-lc-rs, rustls, randomized backend_harn..."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L157
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ad25ae38872c3a56
   - id: FEAT-CONVEX-CHEF-001
     kind: feature
     source_slug: convex-chef
@@ -102941,6 +103177,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b4f0417356b0c466
+  - id: FEAT-LIBSQL-001
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Open-contribution SQLite fork
+    summary: "Maintains libsql-sqlite3 and libsql-sys in C alongside a Rust server/client workspace (libsql, libsql-ffi, libsql-server, libsql-replication)."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a0fc49dd3bf68c18
+  - id: FEAT-LIBSQL-002
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Embedded replicas and replication
+    summary: libsql-replication and libsql-server/src/replication/ support primary-to-replica WAL frame streaming over HTTP/gRPC.
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f512789655ceafaa
+  - id: FEAT-LIBSQL-003
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Multi-namespace server
+    summary: "libsql-server/src/namespace/ isolates multiple SQLite databases behind one daemon (auth/, schema/, migration.rs, query_analysis.rs)."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5cfdc9b267996e2b
+  - id: FEAT-LIBSQL-004
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Hrana wire protocol
+    summary: libsql-hrana defines a compact HTTP/WebSocket JSON/protobuf query protocol for edge and serverless runtimes without raw TCP sockets.
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56cee84e69729bf1
+  - id: FEAT-LIBSQL-005
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Static SQLite linking with bottomless
+    summary: "libsql-server/Cargo.toml builds axum (0.6.18), clap (4.0.23), hyper-rustls, and bottomless with libsql_linked_statically."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d04f4e0f0db85ae
+  - id: FEAT-LIBSQL-006
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: "libSQL ships a clean MIT license and mature C SQLite compatibility, while carrying legacy C code (libsql-sqlite3), pinned older crates (axum 0.6.18), and git-rev dependencies (c..."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3dc2371ec299605c
+  - id: FEAT-LIBSQL-007
+    kind: feature
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Combines MIT-licensed SQLite compatibility (17,492 stars), embedded replicas, the hrana..."
+    summary: "Combines MIT-licensed SQLite compatibility (17,492 stars), embedded replicas, the hrana HTTP/WebSocket protocol, multi-namespace sqld, and bottomless S3 WAL backups."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L158
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a96f1fc2745acb85
   - id: FEAT-LIMA-001
     kind: feature
     source_slug: lima
@@ -134981,6 +135357,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a47db6a4d93f8163
+  - id: FEAT-OPENTOFU-001
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Declarative infrastructure DAG
+    summary: "Parses HCL configs (internal/configs, internal/lang) into dependency graphs (internal/dag) driving plans (internal/plans) and state transitions (internal/states)."
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L39
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31b7fe931707c2f6
+  - id: FEAT-OPENTOFU-002
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Encrypted state files
+    summary: internal/encryption/ protects sensitive cloud outputs inside remote backends (internal/backend) and local state snapshots.
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L40
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c97dce442edb6f59
+  - id: FEAT-OPENTOFU-003
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rapid security-patch response
+    summary: "Releases v1.13.13 and v1.12.15 (2026-12-22) resolve GHSA-3mc8-9hxh-qf8w, five days after v1.13.12 (2026-12-17) resolved GHSA-6v8p-grxf-g7q5, CVE-2026-88922, CVE-2026-19585, and ..."
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3189e046226d78d2
+  - id: FEAT-OPENTOFU-004
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Cross-version backport discipline
+    summary: Maintains parallel patched minor branches (v1.12.15 and v1.13.13) on the same day for security advisories.
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e49732b16431be39
+  - id: FEAT-OPENTOFU-005
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: OCI module and provider caching
+    summary: "internal/oci, internal/getmodules, internal/getproviders, and internal/providercache streamline offline/enterprise mirroring."
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6042f5a70e123221
+  - id: FEAT-OPENTOFU-006
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh never builds a cloud IaC engine or links MPL-2.0 Go code; instead it invokes an operator-installed tofu binary out-of-process inside srx-sandbox (defaulting to read-only ...
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ceb835e8eceef2e9
+  - id: FEAT-OPENTOFU-007
+    kind: feature
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Sustains a widely adopted open-source HCL infrastructure engine (31,321 stars, v1.13.13..."
+    summary: "Sustains a widely adopted open-source HCL infrastructure engine (31,321 stars, v1.13.13) with native state encryption, OCI modules, strong governance, and same-day security back..."
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L157
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0bb4ee293c63eb8c"
   - id: FEAT-OPENTUI-001
     kind: feature
     source_slug: opentui
@@ -146241,6 +146757,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 30cdbd4a37ee6370
+  - id: FEAT-PREFECT-001
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Code-first Python DAG orchestration
+    summary: "Decorates standard Python functions to schedule, retry, observe, and recover data/ML/infrastructure pipelines (src/prefect/)."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0410d412757927c0
+  - id: FEAT-PREFECT-002
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Decoupled server and worker model
+    summary: "Separates API/metadata persistence (aiosqlite, asyncpg, alembic) from execution workers (docker>=4.0,<8.0, cloud integrations like prefect-aws)."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aac619588a0665b2
+  - id: FEAT-PREFECT-003
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Event and notification hooks
+    summary: "Bundles apprise>=2.2.0,<3.0.0, jinja2>=3.1.6,<4.0.0, and cryptography>=36.0.1 for alerts, templating, and encrypted secrets."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d6d12bc447496aaa
+  - id: FEAT-PREFECT-004
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Schema-driven API boundary
+    summary: "Ships client/ and schemas/ alongside dual frontend trees (ui/, ui-v2/) for REST orchestration control."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: af92720c374b2219
+  - id: FEAT-PREFECT-005
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Compatibility and load testing
+    summary: "Maintains dedicated compat-tests/, load_testing/, and formal/ suites verifying server/client behavior across releases."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d9ffe578af4a6405
+  - id: FEAT-PREFECT-006
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh runs its own build, sync, and multi-agent DAG orchestration natively in pure Rust (srx-xtask, srxd), while treating Prefect (Apache-2.0) strictly as an optional Interop t..."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 47ab982b1d123d8c
+  - id: FEAT-PREFECT-007
+    kind: feature
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Provides an Apache-2.0 Python workflow orchestrator (24,367 stars, 3.9.8 / 3.9.9.dev6) ..."
+    summary: "Provides an Apache-2.0 Python workflow orchestrator (24,367 stars, 3.9.8 / 3.9.9.dev6) with Python 3.11–3.15 support, uv.lock packaging, aiosqlite/asyncpg flexibility, formal/ t..."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L158
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 08dac9e36376146f
   - id: FEAT-PRISMA-001
     kind: feature
     source_slug: prisma
@@ -147681,6 +148337,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 649e364d2f196e42
+  - id: FEAT-PULUMI-001
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: General-purpose language IaC
+    summary: "Defines cloud infrastructure using sdk/nodejs, sdk/python, sdk/go, and .NET SDKs instead of a custom HCL DSL."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e9830982144ba9a8
+  - id: FEAT-PULUMI-002
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Go engine + gRPC language hosts
+    summary: "Separates state, diffing, and deployment execution (pkg/go.mod, go 1.26.6) from multi-language SDK processes (sdk/proto)."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5a76f52a6ebb8f8c
+  - id: FEAT-PULUMI-003
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Automation API for programmatic control
+    summary: "Exposes generated Automation APIs (Node.js, Python, Go) returning structured JSON (v3.282.0, #25661)."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2034a4797c74dbc6
+  - id: FEAT-PULUMI-004
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Policy-as-code proxy (policy_proxy.go)
+    summary: "Evaluates compliance rules (policyx) against resource graphs before cloud mutations execute (#25936, #26014)."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 263f0763a260731c
+  - id: FEAT-PULUMI-005
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: HCL/PCL interoperability
+    summary: Ships sdk/pcl and depends on github.com/hashicorp/hcl/v2 (v2.24.0) to bridge declarative configs into Pulumi programs.
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3c1d3acc10ab09d7
+  - id: FEAT-PULUMI-006
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps core cloud orchestration zero-bloat and invokes pulumi (Apache-2.0) strictly out-of-process inside srx-sandbox (preview by default, human gate before up/destroy)."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 825c367ff507def3
+  - id: FEAT-PULUMI-007
+    kind: feature
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Provides an Apache-2.0 multi-language IaC engine (26,050 stars, v3.282.0) with JSON-def..."
+    summary: "Provides an Apache-2.0 multi-language IaC engine (26,050 stars, v3.282.0) with JSON-default Automation APIs, policy_proxy.go compliance checks, --strip-secrets imports, and acti..."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L158
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 09a3e87b74e25e22
   - id: FEAT-PYDANTIC-DEEPAGENTS-001
     kind: feature
     source_slug: pydantic-deepagents
@@ -176361,6 +177157,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 87b128f25a94dc78
+  - id: FEAT-TYPST-001
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Incremental pure-Rust typesetting
+    summary: "Compiles .typ markup directly to PDF (typst-pdf), PNG/raster (typst-render), SVG (typst-svg), and HTML (typst-html) without TeX Live gigabytes."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b70ef44e58c0f13
+  - id: FEAT-TYPST-002
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Explicit compilation pipeline
+    summary: "Separates syntax (typst-syntax), evaluation (typst-eval), realization (typst-realize), layout (typst-layout), and backend emission (typst-pdf/typst-svg/typst-html)."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b0239425c5925c2c
+  - id: FEAT-TYPST-003
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: First-class IDE crate (typst-ide)
+    summary: "Exposes reusable analysis APIs for diagnostics, completions, and source spans rather than duplicating parser logic per editor."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81e67d280d86f684
+  - id: FEAT-TYPST-004
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Built-in profiling (typst-timing)
+    summary: Measures phase-by-phase compilation timings to diagnose slow templates or layouts.
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1cb7fe0d621b07ac
+  - id: FEAT-TYPST-005
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Clean Apache-2.0 licensing
+    summary: Root LICENSE and Cargo.toml declare Apache-2.0 with zero GPL/LPPL copyleft terms (plus NOTICE attribution).
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4bd18fc7f9b35856
+  - id: FEAT-TYPST-006
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps core docs in Markdown/ASD-STE100 and invokes typst optionally inside srx-sandbox when target repos generate PDF reports, technical specifications, or HTML/SVG artif..."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 44203b491b245541
+  - id: FEAT-TYPST-007
+    kind: feature
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Replaces brittle, gigabyte-scale LaTeX installs with a clean Apache-2.0, Rust 2024 Edit..."
+    summary: "Replaces brittle, gigabyte-scale LaTeX installs with a clean Apache-2.0, Rust 2024 Edition compiler (58,025 stars, v0.15.1, MSRV 1.92) producing PDF, SVG, PNG, and HTML outputs ..."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L158
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f4085e5bdb735530
   - id: FEAT-UI-TARS-001
     kind: feature
     source_slug: ui-tars
@@ -180081,6 +181017,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 82e9a4cd6702836a
+  - id: FEAT-VESPA-001
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Serving-time tensor inference
+    summary: "Evaluates vectors, multi-dimensional tensors, text features, and structured predicates together during query execution (vespa.ai)."
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: be1e1008c4fa5a61
+  - id: FEAT-VESPA-002
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Unified RAG and recommendation platform
+    summary: "Combines retrieval, ranking, and inference inside one engine rather than chaining separate vector stores and rerankers."
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c5efdad314d30cb7
+  - id: FEAT-VESPA-003
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Full self-hosted openness
+    summary: "Unlike split-license peers (meilisearch, weaviate), the repository contains all code required to build and operate Vespa under Apache-2.0."
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fc0b145f35990867
+  - id: FEAT-VESPA-004
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Web-service-first production API
+    summary: Separates operator CLI experimentation from high-throughput HTTP/web service endpoints recommended for production serving.
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19805b40b190d812
+  - id: FEAT-VESPA-005
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Continuous Maven/Buildkite release pipeline
+    summary: Tracks com/yahoo/vespa/parent on Maven Central and continuous Buildkite builds (vespaai/vespa-engine-vespa).
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: feaff6abf7c8656c
+  - id: FEAT-VESPA-006
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps local agent memory lightweight and pure Rust (srx-memory), while exposing optional TLS Interop to existing external Vespa clusters (Apache-2.0) for enterprise-scale..."
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74047a841700ceda
+  - id: FEAT-VESPA-007
+    kind: feature
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Delivers a 100% Apache-2.0 distributed platform (7,224 stars, v8.804.15) unifying vecto..."
+    summary: "Delivers a 100% Apache-2.0 distributed platform (7,224 stars, v8.804.15) unifying vector search, tensor evaluation, text ranking, and serving-time ML inference with zero proprie..."
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L158
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 873914a6c10cc748
   - id: FEAT-VIBE-KANBAN-001
     kind: feature
     source_slug: vibe-kanban
@@ -184141,6 +185217,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f23e0f4cded6c26b
+  - id: FEAT-WEAVIATE-001
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Hybrid vector and keyword engine
+    summary: "Stores objects alongside vectors for combined HNSW similarity search, structured filtering, retrieval-augmented generation, and reranking (openapi-specs/, grpc/, entities/)."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4df817df799155bc
+  - id: FEAT-WEAVIATE-002
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Raft-backed clustering
+    summary: "cluster/ and docker-compose-raft manage distributed schema metadata, shards, and tenant replication across Go nodes."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0cd3fca1a90c34b8
+  - id: FEAT-WEAVIATE-003
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Enterprise wl/ split modules
+    summary: "Proprietary features (backupdedupe, dbusers, idleshardcollector, namespaces, rebalance, selfrecovery) live inside the all-rights-reserved wl/ tree."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f73dbeecfd8104d6
+  - id: FEAT-WEAVIATE-004
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: RBAC and OIDC integration
+    summary: "go.mod integrates github.com/casbin/casbin/v2 (v2.128.0), github.com/coreos/go-oidc/v3 (v3.12.0), and github.com/alexedwards/argon2id."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c9a508d659f1bdd
+  - id: FEAT-WEAVIATE-005
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Cloud model connectors
+    summary: go.mod pulls aws-sdk-go-v2/service/bedrockruntime and sagemakerruntime alongside modular vectorizer plugins under modules/.
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fafb5f6c09a8087
+  - id: FEAT-WEAVIATE-006
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Why Sharbh disqualifies it
+    summary: "Under AGENTS.md Section 1, the proprietary all-rights-reserved wl/ directory (Weaviate License) triggers exclusion from Sharbh source copying, bundling, or primary runtime linka..."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0b71ff574995c2d7"
+  - id: FEAT-WEAVIATE-007
+    kind: feature
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: "Combines Go-based hybrid vector/keyword search, structured filtering, Raft clustering, ..."
+    summary: "Combines Go-based hybrid vector/keyword search, structured filtering, Raft clustering, RBAC/OIDC, and rapid multi-branch maintenance (17,008 stars, v1.41.3, 1M-tenant reindex la..."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L157
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abb9dd37ebbcf496
   - id: FEAT-WEB-AGENT-SDKS-001
     kind: feature
     source_slug: web-agent-sdks
@@ -220261,6 +221477,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1d2713e33d1a2e42
+  - id: PAIN-CONVEX-BACKEND-001
+    kind: pain-point
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: "Adopting FSL-1.1-Apache-2.0 source-available dependencies with ambiguous \"Competing Use..."
+    summary: "Adopting FSL-1.1-Apache-2.0 source-available dependencies with ambiguous \"Competing Use\" terms."
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L167
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 018f2cd59570566f
+  - id: PAIN-CONVEX-BACKEND-002
+    kind: pain-point
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Terminal and Multiplexer
+    title: Publishing rolling precompiled-* releases with empty changelogs.
+    summary: Publishing rolling precompiled-* releases with empty changelogs.
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L168
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2aed96dd7348ac8
+  - id: PAIN-CONVEX-BACKEND-003
+    kind: pain-point
+    source_slug: convex-backend
+    source_name: Convex Backend
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Coupling core ADE storage to a hosted TypeScript reactive backend.
+    summary: Coupling core ADE storage to a hosted TypeScript reactive backend.
+    origin: dossier
+    origin_ref: dossiers/convex-backend/README.md#L169
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 350b6442cd1007ec
   - id: PAIN-CONVEX-CHEF-001
     kind: pain-point
     source_slug: convex-chef
@@ -253681,6 +254957,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4a4040b860b65a83
+  - id: PAIN-LIBSQL-001
+    kind: pain-point
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: "Pinning production servers to outdated axum 0.6 and git-rev forks (hyper-rustls, consol..."
+    summary: "Pinning production servers to outdated axum 0.6 and git-rev forks (hyper-rustls, console-subscriber)."
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L168
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74c5f7bd82657467
+  - id: PAIN-LIBSQL-002
+    kind: pain-point
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Carrying a C SQLite fork inside a pure-Rust ADE workspace.
+    summary: Carrying a C SQLite fork inside a pure-Rust ADE workspace.
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L169
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b44887c8012a3310
+  - id: PAIN-LIBSQL-003
+    kind: pain-point
+    source_slug: libsql
+    source_name: libSQL
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Allowing a 22-month gap between tagged server releases on active repos.
+    summary: Allowing a 22-month gap between tagged server releases on active repos.
+    origin: dossier
+    origin_ref: dossiers/libsql/README.md#L170
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e31775589c24d0e8
   - id: PAIN-LIMA-001
     kind: pain-point
     source_slug: lima
@@ -274221,6 +275557,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6518ff8cd8e420f0
+  - id: PAIN-OPENTOFU-001
+    kind: pain-point
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Linking MPL-2.0 copyleft code into Sharbh's MIT core workspace."
+    summary: "Linking MPL-2.0 copyleft code into Sharbh's MIT core workspace."
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L167
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e78586460e992889
+  - id: PAIN-OPENTOFU-002
+    kind: pain-point
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Allowing autonomous agents to run unapproved apply or destroy mutations against cloud a...
+    summary: Allowing autonomous agents to run unapproved apply or destroy mutations against cloud accounts.
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L168
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2cfb7962034725e7
+  - id: PAIN-OPENTOFU-003
+    kind: pain-point
+    source_slug: opentofu
+    source_name: OpenTofu
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Storing unencrypted IaC state snapshots inside repository working trees.
+    summary: Storing unencrypted IaC state snapshots inside repository working trees.
+    origin: dossier
+    origin_ref: dossiers/opentofu/README.md#L169
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c09d595f28b906b0
   - id: PAIN-OPENTUI-001
     kind: pain-point
     source_slug: opentui
@@ -281681,6 +283077,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: dbf9d33d48c00809
+  - id: PAIN-PREFECT-001
+    kind: pain-point
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Requiring Python 3.11+, alembic, and Docker workers to orchestrate local coding agents."
+    summary: "Requiring Python 3.11+, alembic, and Docker workers to orchestrate local coding agents."
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L168
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7576065bf0be20f
+  - id: PAIN-PREFECT-002
+    kind: pain-point
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Exposing host Docker sockets to unvetted workflow scripts.
+    summary: Exposing host Docker sockets to unvetted workflow scripts.
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L169
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2e304ce6fa8c2cf1
+  - id: PAIN-PREFECT-003
+    kind: pain-point
+    source_slug: prefect
+    source_name: Prefect
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Carrying dual legacy/new web UI trees (ui/ + ui-v2/) inside the core runtime.
+    summary: Carrying dual legacy/new web UI trees (ui/ + ui-v2/) inside the core runtime.
+    origin: dossier
+    origin_ref: dossiers/prefect/README.md#L170
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74205f1074b43358
   - id: PAIN-PRISMA-001
     kind: pain-point
     source_slug: prisma
@@ -282741,6 +284197,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 2311e07bc00bd587
+  - id: PAIN-PULUMI-001
+    kind: pain-point
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Coupling local coding-agent orchestration to a vendor SaaS (Pulumi Cloud).
+    summary: Coupling local coding-agent orchestration to a vendor SaaS (Pulumi Cloud).
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L168
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 124a415ca310301d
+  - id: PAIN-PULUMI-002
+    kind: pain-point
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Executing untrusted TypeScript, Python, or Go preview scripts with ambient host cloud c..."
+    summary: "Executing untrusted TypeScript, Python, or Go preview scripts with ambient host cloud credentials."
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L169
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d50e3e466b7579ba
+  - id: PAIN-PULUMI-003
+    kind: pain-point
+    source_slug: pulumi
+    source_name: Pulumi
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Importing raw cloud secrets into version-controlled state or source files.
+    summary: Importing raw cloud secrets into version-controlled state or source files.
+    origin: dossier
+    origin_ref: dossiers/pulumi/README.md#L170
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 887b40b8464d7891
   - id: PAIN-PYDANTIC-DEEPAGENTS-001
     kind: pain-point
     source_slug: pydantic-deepagents
@@ -302081,6 +303597,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e51e72f7c926c548
+  - id: PAIN-TYPST-001
+    kind: pain-point
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Pulling 17 typesetting crates and font assets into Sharbh's minimal core binary."
+    summary: "Pulling 17 typesetting crates and font assets into Sharbh's minimal core binary."
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L168
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 540e628403ee75c4
+  - id: PAIN-TYPST-002
+    kind: pain-point
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Allowing untrusted .typ scripts to fetch remote packages or read outside the workspace ...
+    summary: Allowing untrusted .typ scripts to fetch remote packages or read outside the workspace root.
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L169
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67e0a176a751d908
+  - id: PAIN-TYPST-003
+    kind: pain-point
+    source_slug: typst
+    source_name: Typst
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Breaking internal repo docs on pre-1.0 markup syntax churn.
+    summary: Breaking internal repo docs on pre-1.0 markup syntax churn.
+    origin: dossier
+    origin_ref: dossiers/typst/README.md#L170
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4b6b0e2e83936721
   - id: PAIN-UI-TARS-001
     kind: pain-point
     source_slug: ui-tars
@@ -304481,6 +306057,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 5ffb73790f85ed50
+  - id: PAIN-VESPA-001
+    kind: pain-point
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Requiring JVM/C++ distributed clusters for single-developer IDE memory.
+    summary: Requiring JVM/C++ distributed clusters for single-developer IDE memory.
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L168
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ae4c6fe43446f465
+  - id: PAIN-VESPA-002
+    kind: pain-point
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Wrapping a dev CLI in production query paths instead of structured HTTP APIs.
+    summary: Wrapping a dev CLI in production query paths instead of structured HTTP APIs.
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L169
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 590ecf60f28ade32
+  - id: PAIN-VESPA-003
+    kind: pain-point
+    source_slug: vespa
+    source_name: Vespa
+    verdict: Interop
+    domain: Database and Telemetry
+    title: Shipping opaque remote retrieval without local audit receipts.
+    summary: Shipping opaque remote retrieval without local audit receipts.
+    origin: dossier
+    origin_ref: dossiers/vespa/README.md#L170
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 44f9c6b77063f391
   - id: PAIN-VIBE-KANBAN-001
     kind: pain-point
     source_slug: vibe-kanban
@@ -307541,6 +309177,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d887aaf03a1c5c35
+  - id: PAIN-WEAVIATE-001
+    kind: pain-point
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Mixing BSD-3-Clause code with all-rights-reserved license-key modules (wl/) in one repo...
+    summary: Mixing BSD-3-Clause code with all-rights-reserved license-key modules (wl/) in one repository.
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L167
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: adac4ef0e54bff83
+  - id: PAIN-WEAVIATE-002
+    kind: pain-point
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: "Gating core operational features (backupdedupe, dbusers, rebalance, selfrecovery) behin..."
+    summary: "Gating core operational features (backupdedupe, dbusers, rebalance, selfrecovery) behind enterprise keys."
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L168
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d8410263fd5a395f
+  - id: PAIN-WEAVIATE-003
+    kind: pain-point
+    source_slug: weaviate
+    source_name: Weaviate
+    verdict: Disqualified
+    domain: Database and Telemetry
+    title: Requiring multi-container Docker/Raft deployments for local agent memory.
+    summary: Requiring multi-container Docker/Raft deployments for local agent memory.
+    origin: dossier
+    origin_ref: dossiers/weaviate/README.md#L169
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-22
+    last_seen: 2026-12-22
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9dd15b2c8deed73b
   - id: PAIN-WEB-AGENT-SDKS-001
     kind: pain-point
     source_slug: web-agent-sdks

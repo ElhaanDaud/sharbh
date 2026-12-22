@@ -144,6 +144,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `charliermarsh/ruff` | [ruff](./ruff/README.md) | Transferred to `astral-sh/ruff` (verified 2026-12-21) |
 | `Boshen/oxc` | [oxc](./oxc/README.md) | Transferred to `oxc-project/oxc` (verified 2026-12-21) |
 | `tursodatabase/limbo` | [turso](./turso/README.md) | Renamed/transferred to `tursodatabase/turso` (verified 2026-12-22) |
+| `semi-technologies/weaviate` | [weaviate](./weaviate/README.md) | Transferred to `weaviate/weaviate` (verified 2026-12-22) |
+| `get-convex/convex-backend` | [convex-backend](./convex-backend/README.md) | Transferred to `convex/convex-backend` (verified 2026-12-22) |
+| `libsql/libsql` | [libsql](./libsql/README.md) | Transferred to `tursodatabase/libsql` (verified 2026-12-22) |
 
 ---
 
