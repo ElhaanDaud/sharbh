@@ -1,7 +1,7 @@
 use srx_font::sfnt::sanitize_terminal_display;
 use srx_font::{
-    build_all_variants, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml,
-    render_specimen_html, verify_ttf,
+    GO_SIDECAR_FILES, build_all_variants, parse_manifest_hashes, patch_go_suite, patch_ttf_pair,
+    render_manifest_toml, render_specimen_html, verify_ttf,
 };
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -152,7 +152,7 @@ fn print_usage() {
     println!("Usage: srx-font <command> [options]");
     println!("Commands:");
     println!(
-        "  build [--out-dir <dir>]                       Build and verify all 8 MIT Nerd Font TTFs"
+        "  build [--out-dir <dir>]                       Build and verify all 14 MIT Nerd Font TTFs"
     );
     println!("  sync-manifest [--out-dir <dir>] [--manifest <path>]");
     println!(
@@ -162,6 +162,10 @@ fn print_usage() {
     println!("  patch --input <path.ttf> --out-dir <dir> [--strict-license]");
     println!(
         "                                                Patch a TTF into Normal and Mono NF pairs"
+    );
+    println!("  patch-go --input-dir <dir> --out-dir <dir> [--emit-pairs]");
+    println!(
+        "                                                Patch 4-font BSD-3-Clause Go/Go Mono suite"
     );
     println!("  inspect <path.ttf>                            Print SFNT audit report");
     println!(
@@ -226,6 +230,14 @@ fn run() -> Result<(), String> {
                 .ok_or_else(|| "Missing required `--out-dir <dir>`.".to_owned())?;
             let strict = rest.iter().any(|a| a == "--strict-license");
             cmd_patch(Path::new(&input), Path::new(&out_dir), strict)
+        }
+        "patch-go" => {
+            let input_dir = find_arg_value(rest, "--input-dir")?
+                .ok_or_else(|| "Missing required `--input-dir <dir>`.".to_owned())?;
+            let out_dir = find_arg_value(rest, "--out-dir")?
+                .ok_or_else(|| "Missing required `--out-dir <dir>`.".to_owned())?;
+            let emit_pairs = rest.iter().any(|a| a == "--emit-pairs");
+            cmd_patch_go(Path::new(&input_dir), Path::new(&out_dir), emit_pairs)
         }
         "inspect" => {
             let path = rest
@@ -355,6 +367,59 @@ fn cmd_patch(input: &Path, out_dir: &Path, strict_license: bool) -> Result<(), S
         mono_audit.byte_len,
         mono_audit.glyph_count
     );
+    Ok(())
+}
+
+fn cmd_patch_go(input_dir: &Path, out_dir: &Path, emit_pairs: bool) -> Result<(), String> {
+    let mut raw = Vec::with_capacity(GO_SIDECAR_FILES.len());
+    for file in GO_SIDECAR_FILES {
+        let src = input_dir.join(file);
+        raw.push(read_regular_bounded(&src, MAX_INPUT_TTF_BYTES)?);
+    }
+    let suite = patch_go_suite(&raw[0], &raw[1], &raw[2], &raw[3], true)?;
+
+    fs::create_dir_all(out_dir).map_err(|e| format!("Cannot create {}: {e}", out_dir.display()))?;
+    for item in &suite.sidecar_files {
+        validate_single_filename(&item.filename)?;
+        write_regular_nofollow(&out_dir.join(&item.filename), &item.bytes)?;
+    }
+    write_regular_nofollow(
+        &out_dir.join("MANIFEST.toml"),
+        suite.sidecar_manifest_toml.as_bytes(),
+    )?;
+
+    if emit_pairs {
+        let pairs_dir = out_dir.join("pairs");
+        fs::create_dir_all(&pairs_dir)
+            .map_err(|e| format!("Cannot create {}: {e}", pairs_dir.display()))?;
+        for item in &suite.paired_files {
+            validate_single_filename(&item.filename)?;
+            write_regular_nofollow(&pairs_dir.join(&item.filename), &item.bytes)?;
+        }
+    }
+
+    println!(
+        "OK: patched {} Go/Go Mono sidecars and MANIFEST.toml into {}:",
+        suite.sidecar_files.len(),
+        out_dir.display()
+    );
+    for item in &suite.sidecar_files {
+        println!(
+            "  {:<24} {:>7} B  {:>4} glyphs  fixed={}  sha256={}",
+            item.filename,
+            item.audit.byte_len,
+            item.audit.glyph_count,
+            item.audit.is_fixed_pitch,
+            &item.audit.sha256[..16]
+        );
+    }
+    if emit_pairs {
+        println!(
+            "  (+ {} paired Normal/Mono Nerd Font outputs in {}/pairs)",
+            suite.paired_files.len(),
+            out_dir.display()
+        );
+    }
     Ok(())
 }
 

@@ -536,4 +536,61 @@ mod tests {
         );
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn ver_surf_64_resolves_bsd3_sharbh_go_sidecars_and_rejects_tampering() {
+        let bsd = synthetic_ttf("BSD-3-Clause");
+        let bsd_sha = sha256_hex(&bsd);
+        let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
+
+        let dir = std::env::temp_dir().join(format!("srx-kit-go-fonts-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).ok();
+
+        let mut manifest = String::from(
+            "schema_version = 1\nprofile = \"sharbh-go\"\nspdx = \"BSD-3-Clause\"\nvariant_count = 4\n",
+        );
+        for file in SHARBH_GO_EXPECTED_FILES {
+            fs::write(dir.join(file), &bsd).ok();
+            manifest.push_str(&format!(
+                "\n[[fonts]]\nfile = \"{file}\"\nsha256 = \"{bsd_sha}\"\n"
+            ));
+        }
+        fs::write(dir.join("MANIFEST.toml"), &manifest).ok();
+
+        let ok_res = resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&dir));
+        assert_eq!(ok_res.effective, DesktopFontProfile::SharbhGo);
+        assert_eq!(ok_res.ui_family, "Go");
+        assert_eq!(ok_res.mono_family, "Go Mono");
+        assert_eq!(ok_res.sidecar_fonts.len(), 4);
+        assert!(ok_res.fallback_reason.is_none());
+        for font in &ok_res.sidecar_fonts {
+            assert_eq!(font.license_summary, "BSD-3-Clause");
+        }
+
+        // Tampered MANIFEST.toml digest triggers DigestMismatch.
+        fs::write(
+            dir.join("MANIFEST.toml"),
+            "[[fonts]]\nfile = \"Go-Mono.ttf\"\nsha256 = \"deadbeef\"\n",
+        )
+        .ok();
+        let bad_sha = resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&dir));
+        assert_eq!(bad_sha.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            bad_sha.fallback_reason,
+            Some(FontFallbackReason::DigestMismatch)
+        );
+
+        // OFL-tainted Go-Mono.ttf triggers LicenseAuditFailed.
+        fs::write(dir.join("MANIFEST.toml"), &manifest).ok();
+        fs::write(dir.join("Go-Mono.ttf"), &ofl).ok();
+        let bad_lic = resolve_desktop_font_profile("sharbh-go", std::slice::from_ref(&dir));
+        assert_eq!(bad_lic.effective, DesktopFontProfile::SystemNative);
+        assert_eq!(
+            bad_lic.fallback_reason,
+            Some(FontFallbackReason::LicenseAuditFailed)
+        );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -22,7 +22,10 @@ pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PU
 pub use outline::{
     ASCENDER, CAP_HEIGHT, DESCENDER, ITALIC_SLANT_TAN, MONO_ADVANCE, NORMAL_ICON_ADVANCE, UPEM,
 };
-pub use patch::{PatchedPair, patch_ttf_pair};
+pub use patch::{
+    GO_SIDECAR_FILES, PatchedFontArtifact, PatchedGoSuite, PatchedPair, patch_go_suite,
+    patch_ttf_pair, render_patched_manifest_toml,
+};
 pub use scripts::build_extended_scripts;
 pub use sfnt::{FontAuditReport, FontMetadata, KernPair, build_ttf, verify_ttf};
 pub use specimen::render_specimen_html;

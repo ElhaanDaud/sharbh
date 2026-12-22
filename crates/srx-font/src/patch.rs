@@ -8,11 +8,39 @@ use crate::latin::FontWeight;
 use crate::nerd::build_nerd_font_glyphs;
 use crate::outline::UPEM;
 use crate::sfnt::{
-    assemble_sfnt, parse_cmap_map, parse_name_records, parse_sfnt_tables, read_u16, read_u32,
-    sanitize_terminal_display, table_slice, verify_ttf,
+    FontAuditReport, assemble_sfnt, parse_cmap_map, parse_name_records, parse_sfnt_tables,
+    read_u16, read_u32, sanitize_terminal_display, table_slice, verify_ttf,
 };
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
+
+/// Canonical 4 `sharbh-go` desktop sidecar filenames (`BSD-3-Clause`, `VER-SURF-64`).
+pub const GO_SIDECAR_FILES: &[&str] = &[
+    "Go-Regular.ttf",
+    "Go-Bold.ttf",
+    "Go-Mono.ttf",
+    "Go-Mono-Bold.ttf",
+];
+
+/// Verified patched font binary paired with its independent SFNT audit report.
+#[derive(Debug, Clone)]
+pub struct PatchedFontArtifact {
+    pub filename: String,
+    pub bytes: Vec<u8>,
+    pub audit: FontAuditReport,
+}
+
+/// Complete output of patching the 4-font `BSD-3-Clause` `Go` / `Go Mono` suite.
+#[derive(Debug, Clone)]
+pub struct PatchedGoSuite {
+    /// 4 `sharbh-go` sidecar-compatible patched TTFs (`Go-Regular.ttf`, `Go-Bold.ttf`, `Go-Mono.ttf`, `Go-Mono-Bold.ttf`).
+    pub sidecar_files: Vec<PatchedFontArtifact>,
+    /// 8 paired Normal + Mono Nerd Font outputs (`GoNerdFont*` and `GoMonoNerdFont*`).
+    pub paired_files: Vec<PatchedFontArtifact>,
+    /// Deterministic `MANIFEST.toml` compatible with `srx_font::parse_manifest_hashes` and `srx_kit::fonts::resolve_desktop_font_profile("sharbh-go", ...)`.
+    pub sidecar_manifest_toml: String,
+}
 
 /// Strips all non-ASCII-alphanumeric bytes and caps filename stems to 48 characters.
 fn sanitize_filename_stem(raw: &str, fallback: &str) -> String {
@@ -91,6 +119,105 @@ pub fn patch_ttf_pair(base_ttf: &[u8], strict_license: bool) -> Result<PatchedPa
         mono_filename: format!("{safe_base}NerdFontMono-{safe_sub}.ttf"),
         mono_bytes,
     })
+}
+
+/// Patches the 4-font `BSD-3-Clause` `Go` / `Go Mono` suite into both `sharbh-go` sidecars
+/// (`Go-Regular.ttf`, `Go-Bold.ttf`, `Go-Mono.ttf`, `Go-Mono-Bold.ttf`) and 8 paired outputs.
+///
+/// # Errors
+/// Returns an error if any input SFNT fails parsing/verification or `strict_license` detects OFL text.
+pub fn patch_go_suite(
+    go_regular: &[u8],
+    go_bold: &[u8],
+    go_mono: &[u8],
+    go_mono_bold: &[u8],
+    strict_license: bool,
+) -> Result<PatchedGoSuite, String> {
+    let inputs: [(&str, &[u8], bool); 4] = [
+        ("Go-Regular.ttf", go_regular, false),
+        ("Go-Bold.ttf", go_bold, false),
+        ("Go-Mono.ttf", go_mono, true),
+        ("Go-Mono-Bold.ttf", go_mono_bold, true),
+    ];
+
+    let mut sidecar_files = Vec::with_capacity(4);
+    let mut paired_files = Vec::with_capacity(8);
+
+    for (sidecar_name, raw_bytes, use_mono_sidecar) in inputs {
+        let pair = patch_ttf_pair(raw_bytes, strict_license)?;
+        let normal_audit = verify_ttf(&pair.normal_bytes, strict_license)?;
+        let mono_audit = verify_ttf(&pair.mono_bytes, strict_license)?;
+
+        let (sidecar_bytes, sidecar_audit) = if use_mono_sidecar {
+            (pair.mono_bytes.clone(), mono_audit.clone())
+        } else {
+            (pair.normal_bytes.clone(), normal_audit.clone())
+        };
+
+        sidecar_files.push(PatchedFontArtifact {
+            filename: sidecar_name.to_owned(),
+            bytes: sidecar_bytes,
+            audit: sidecar_audit,
+        });
+        paired_files.push(PatchedFontArtifact {
+            filename: pair.normal_filename,
+            bytes: pair.normal_bytes,
+            audit: normal_audit,
+        });
+        paired_files.push(PatchedFontArtifact {
+            filename: pair.mono_filename,
+            bytes: pair.mono_bytes,
+            audit: mono_audit,
+        });
+    }
+
+    let sidecar_manifest_toml =
+        render_patched_manifest_toml("sharbh-go", "BSD-3-Clause", &sidecar_files);
+
+    Ok(PatchedGoSuite {
+        sidecar_files,
+        paired_files,
+        sidecar_manifest_toml,
+    })
+}
+
+/// Renders a deterministic `MANIFEST.toml` for patched font sidecars (`VER-SURF-64`).
+#[must_use]
+pub fn render_patched_manifest_toml(
+    profile: &str,
+    spdx: &str,
+    files: &[PatchedFontArtifact],
+) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "schema_version = 1");
+    let _ = writeln!(out, "profile = \"{profile}\"");
+    let _ = writeln!(out, "spdx = \"{spdx}\"");
+    let _ = writeln!(out, "generator = \"crates/srx-font\"");
+    let _ = writeln!(out, "sharbh_pua_range = \"U+E900..=U+E936\"");
+    let _ = writeln!(out, "variant_count = {}", files.len());
+
+    for item in files {
+        let family = item.audit.family.as_deref().unwrap_or("Unknown");
+        let subfamily = item.audit.subfamily.as_deref().unwrap_or("Regular");
+        let _ = writeln!(out);
+        let _ = writeln!(out, "[[fonts]]");
+        let _ = writeln!(out, "file = \"{}\"", item.filename);
+        let _ = writeln!(out, "family = \"{}\"", sanitize_terminal_display(family));
+        let _ = writeln!(
+            out,
+            "subfamily = \"{}\"",
+            sanitize_terminal_display(subfamily)
+        );
+        let _ = writeln!(out, "weight = {}", item.audit.weight_class);
+        let _ = writeln!(out, "italic = {}", item.audit.is_italic);
+        let _ = writeln!(out, "fixed_pitch = {}", item.audit.is_fixed_pitch);
+        let _ = writeln!(out, "bytes = {}", item.audit.byte_len);
+        let _ = writeln!(out, "glyphs = {}", item.audit.glyph_count);
+        let _ = writeln!(out, "sharbh_pua = {}", item.audit.sharbh_pua_present);
+        let _ = writeln!(out, "pua_total = {}", item.audit.pua_total_present);
+        let _ = writeln!(out, "sha256 = \"{}\"", item.audit.sha256);
+    }
+    out
 }
 
 fn patch_single(
@@ -280,11 +407,14 @@ fn patch_single(
     hhea[34..36].copy_from_slice(&total_glyphs.to_be_bytes());
     maxp[4..6].copy_from_slice(&total_glyphs.to_be_bytes());
 
-    // Set post format 3.0 (no glyph names table drift) while preserving isFixedPitch.
+    // Set post format 3.0 (no glyph names table drift) while preserving italicAngle, underline metrics, and isFixedPitch.
     let orig_fixed = read_u32(&post, 12).unwrap_or(0);
-    let _ = &mut post;
     let mut new_post = vec![0u8; 32];
     new_post[0..4].copy_from_slice(&0x0003_0000u32.to_be_bytes());
+    if post.len() >= 12 {
+        new_post[4..12].copy_from_slice(&post[4..12]);
+    }
+    let _ = &mut post;
     new_post[12..16].copy_from_slice(&(if mono_variant { 1u32 } else { orig_fixed }).to_be_bytes());
 
     let new_cmap = encode_patched_cmap(&cmap_map)?;

@@ -1,12 +1,13 @@
 use srx_font::latin::{FontStyle, FontWeight, build_latin_and_symbols, build_notdef};
 use srx_font::sfnt::{
-    FontMetadata, build_ttf, parse_cmap_map, parse_sfnt_tables, read_u16, table_slice, verify_ttf,
+    FontMetadata, KernPair, build_ttf, parse_cmap_map, parse_sfnt_tables, read_u16, table_slice,
+    verify_ttf,
 };
 use srx_font::{
-    FONT_VARIANTS, GlyphMetricMode, MONO_ADVANCE, NERD_V3_COMPAT_SPECS, NORMAL_ICON_ADVANCE,
-    SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START, build_all_variants, build_devanagari,
-    build_extended_scripts, parse_manifest_hashes, patch_ttf_pair, render_manifest_toml,
-    render_specimen_html,
+    FONT_VARIANTS, GO_SIDECAR_FILES, GlyphMetricMode, MONO_ADVANCE, NERD_V3_COMPAT_SPECS,
+    NORMAL_ICON_ADVANCE, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START, build_all_variants,
+    build_devanagari, build_extended_scripts, parse_manifest_hashes, patch_go_suite,
+    patch_ttf_pair, render_manifest_toml, render_specimen_html,
 };
 use std::collections::HashSet;
 
@@ -300,4 +301,341 @@ fn patcher_emits_normal_and_mono_pair_and_rejects_ofl() {
     assert!(verify_ttf(&base_ofl, true).is_err());
     assert!(patch_ttf_pair(&base_ofl, true).is_err());
     assert!(verify_ttf(&base_ofl, false).is_ok());
+}
+
+fn synthetic_bsd3_go_font(
+    family: &str,
+    subfamily: &str,
+    weight: FontWeight,
+    style: FontStyle,
+    mode: GlyphMetricMode,
+    license_desc: &str,
+) -> Vec<u8> {
+    let mut glyphs = vec![build_notdef(weight)];
+    glyphs.extend(build_latin_and_symbols(weight, style, mode));
+    let mut kern_pairs = Vec::new();
+    if matches!(mode, GlyphMetricMode::Proportional) {
+        let find_gid = |cp: u32| -> Option<u16> {
+            glyphs
+                .iter()
+                .position(|g| g.codepoints.contains(&cp))
+                .and_then(|idx| u16::try_from(idx).ok())
+        };
+        if let (Some(a), Some(v)) = (find_gid(b'A' as u32), find_gid(b'V' as u32)) {
+            kern_pairs.push(KernPair {
+                left: a,
+                right: v,
+                value: -90,
+            });
+        }
+        if let (Some(t), Some(o)) = (find_gid(b'T' as u32), find_gid(b'o' as u32)) {
+            kern_pairs.push(KernPair {
+                left: t,
+                right: o,
+                value: -60,
+            });
+        }
+    }
+    let ps = format!("{}-{}", family.replace(' ', ""), subfamily.replace(' ', ""));
+    let meta = FontMetadata {
+        family: family.to_owned(),
+        subfamily: subfamily.to_owned(),
+        full_name: format!("{family} {subfamily}"),
+        postscript_name: ps.clone(),
+        unique_id: format!("1.0;GO;{ps}"),
+        version_str: "Version 1.0".to_owned(),
+        weight_class: weight.os2_weight_class(),
+        is_italic: style.is_italic(),
+        is_fixed_pitch: matches!(mode, GlyphMetricMode::Mono),
+        panose_proportion: if matches!(mode, GlyphMetricMode::Mono) {
+            9
+        } else {
+            4
+        },
+        copyright: "Copyright (c) 2016 The Go Authors / Bigelow & Holmes Inc.".to_owned(),
+        manufacturer: "Bigelow & Holmes".to_owned(),
+        designer: "Charles Bigelow and Kris Holmes".to_owned(),
+        description: "Test BSD-3-Clause Go typeface for Sharbh patcher verification.".to_owned(),
+        vendor_url: "https://go.dev/blog/go-fonts".to_owned(),
+        license_desc: license_desc.to_owned(),
+        license_url: "https://opensource.org/license/bsd-3-clause".to_owned(),
+    };
+    build_ttf(&meta, &glyphs, &[], &kern_pairs)
+        .unwrap_or_else(|e| panic!("build synthetic {family} {subfamily}: {e}"))
+}
+
+#[test]
+fn go_suite_end_to_end_bsd3_patch_manifest_and_ofl_rejection() {
+    let go_reg = synthetic_bsd3_go_font(
+        "Go",
+        "Regular",
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+        "BSD-3-Clause",
+    );
+    let go_bold = synthetic_bsd3_go_font(
+        "Go",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+        "BSD-3-Clause",
+    );
+    let go_mono = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Regular",
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "BSD-3-Clause",
+    );
+    let go_mono_bold = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "BSD-3-Clause",
+    );
+
+    let suite1 = patch_go_suite(&go_reg, &go_bold, &go_mono, &go_mono_bold, true)
+        .unwrap_or_else(|e| panic!("patch_go_suite run 1: {e}"));
+    let suite2 = patch_go_suite(&go_reg, &go_bold, &go_mono, &go_mono_bold, true)
+        .unwrap_or_else(|e| panic!("patch_go_suite run 2: {e}"));
+
+    assert_eq!(suite1.sidecar_files.len(), 4);
+    assert_eq!(suite1.paired_files.len(), 8);
+    assert_eq!(suite1.sidecar_manifest_toml, suite2.sidecar_manifest_toml);
+
+    for (a, b) in suite1.sidecar_files.iter().zip(suite2.sidecar_files.iter()) {
+        assert_eq!(a.filename, b.filename);
+        assert_eq!(a.audit.sha256, b.audit.sha256);
+        assert_eq!(a.bytes, b.bytes);
+        assert!(GO_SIDECAR_FILES.contains(&a.filename.as_str()));
+        let verified = verify_ttf(&a.bytes, true)
+            .unwrap_or_else(|e| panic!("verify patched {}: {e}", a.filename));
+        assert_eq!(verified.sharbh_pua_present, 55);
+        assert!(verified.pua_total_present >= 300);
+        assert!(verified.astral_pua_present >= 50);
+        assert!(verified.powerline_present >= 35);
+        assert!(
+            verified
+                .license_records
+                .iter()
+                .any(|(_, id, txt)| *id == 13 && txt == "BSD-3-Clause"),
+            "missing BSD-3-Clause on {}",
+            a.filename
+        );
+        assert!(
+            verified
+                .license_records
+                .iter()
+                .any(|(_, id, txt)| *id == 0 && txt.contains("Bigelow & Holmes")),
+            "missing Bigelow & Holmes copyright on {}",
+            a.filename
+        );
+        for (_, _, txt) in &verified.license_records {
+            let up = txt.to_ascii_uppercase();
+            assert!(!up.contains("OFL") && !up.contains("OPEN FONT LICENSE"));
+        }
+    }
+
+    // Proportional Go-Regular/Go-Bold retain proportional widths and kern.
+    for prop_name in ["Go-Regular.ttf", "Go-Bold.ttf"] {
+        let item = suite1
+            .sidecar_files
+            .iter()
+            .find(|f| f.filename == prop_name)
+            .unwrap_or_else(|| panic!("missing {prop_name}"));
+        assert!(item.audit.has_kern, "{prop_name} should preserve kern");
+        assert!(!item.audit.is_fixed_pitch);
+        let tables = parse_sfnt_tables(&item.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+        let cmap = parse_cmap_map(table_slice(&item.bytes, &tables, b"cmap").unwrap_or(&[]))
+            .unwrap_or_else(|e| panic!("cmap: {e}"));
+        let hmtx = table_slice(&item.bytes, &tables, b"hmtx").unwrap_or(&[]);
+        let adv = |cp: u32| -> u16 {
+            let gid = *cmap.get(&cp).unwrap_or(&0) as usize;
+            read_u16(hmtx, gid * 4).unwrap_or(0)
+        };
+        assert!(adv(b'i' as u32) < adv(b'n' as u32) && adv(b'n' as u32) < adv(b'W' as u32));
+    }
+
+    // Fixed-pitch Go-Mono/Go-Mono-Bold stay single-cell across Sharbh PUA icons.
+    for mono_name in ["Go-Mono.ttf", "Go-Mono-Bold.ttf"] {
+        let item = suite1
+            .sidecar_files
+            .iter()
+            .find(|f| f.filename == mono_name)
+            .unwrap_or_else(|| panic!("missing {mono_name}"));
+        assert!(item.audit.is_fixed_pitch, "{mono_name} must be fixed pitch");
+        let tables = parse_sfnt_tables(&item.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+        let cmap = parse_cmap_map(table_slice(&item.bytes, &tables, b"cmap").unwrap_or(&[]))
+            .unwrap_or_else(|e| panic!("cmap: {e}"));
+        let hmtx = table_slice(&item.bytes, &tables, b"hmtx").unwrap_or(&[]);
+        for cp in SHARBH_PUA_START..=SHARBH_PUA_END {
+            let gid = *cmap.get(&cp).unwrap_or(&0) as usize;
+            assert_eq!(read_u16(hmtx, gid * 4).unwrap_or(0), MONO_ADVANCE);
+        }
+    }
+
+    let expected_pairs = [
+        "GoNerdFont-Regular.ttf",
+        "GoNerdFontMono-Regular.ttf",
+        "GoNerdFont-Bold.ttf",
+        "GoNerdFontMono-Bold.ttf",
+        "GoMonoNerdFont-Regular.ttf",
+        "GoMonoNerdFontMono-Regular.ttf",
+        "GoMonoNerdFont-Bold.ttf",
+        "GoMonoNerdFontMono-Bold.ttf",
+    ];
+    for expected in expected_pairs {
+        assert!(
+            suite1.paired_files.iter().any(|f| f.filename == expected),
+            "missing paired output {expected}"
+        );
+    }
+
+    let parsed = parse_manifest_hashes(&suite1.sidecar_manifest_toml)
+        .unwrap_or_else(|e| panic!("parse sidecar manifest: {e}"));
+    assert_eq!(parsed.len(), 4);
+    for item in &suite1.sidecar_files {
+        assert_eq!(parsed.get(&item.filename), Some(&item.audit.sha256));
+    }
+
+    // Fail-closed negative checks: OFL-1.1 input and truncated input.
+    let ofl_mono_bold = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "SIL Open Font License 1.1 (OFL-1.1)",
+    );
+    let ofl_err = match patch_go_suite(&go_reg, &go_bold, &go_mono, &ofl_mono_bold, true) {
+        Ok(_) => panic!("expected patch_go_suite to reject OFL-1.1 input"),
+        Err(msg) => msg,
+    };
+    assert!(ofl_err.to_ascii_uppercase().contains("OFL"));
+    assert!(patch_go_suite(&go_reg, &go_bold, &go_mono, b"not-a-ttf", true).is_err());
+}
+
+#[test]
+fn patcher_preserves_italic_angle_on_go_italic() {
+    let go_italic = synthetic_bsd3_go_font(
+        "Go",
+        "Italic",
+        FontWeight::Regular,
+        FontStyle::Italic,
+        GlyphMetricMode::Proportional,
+        "BSD-3-Clause",
+    );
+    let pair = patch_ttf_pair(&go_italic, true).unwrap_or_else(|e| panic!("patch italic: {e}"));
+    for bytes in [&pair.normal_bytes, &pair.mono_bytes] {
+        let audit = verify_ttf(bytes, true).unwrap_or_else(|e| panic!("verify italic: {e}"));
+        assert!(audit.is_italic);
+        let tables = parse_sfnt_tables(bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+        let post = table_slice(bytes, &tables, b"post").unwrap_or(&[]);
+        let angle = i32::from_be_bytes([post[4], post[5], post[6], post[7]]);
+        assert_eq!(angle, (-11i32) << 16);
+    }
+}
+
+#[test]
+fn cli_patch_go_end_to_end_writes_sidecars_manifest_and_rejects_ofl() {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let base =
+        std::env::temp_dir().join(format!("srx-font-patch-go-{}-{stamp}", std::process::id()));
+    let in_dir = base.join("in");
+    let out_dir = base.join("out");
+    std::fs::create_dir_all(&in_dir).unwrap_or_else(|e| panic!("mkdir in: {e}"));
+
+    let go_reg = synthetic_bsd3_go_font(
+        "Go",
+        "Regular",
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+        "BSD-3-Clause",
+    );
+    let go_bold = synthetic_bsd3_go_font(
+        "Go",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+        "BSD-3-Clause",
+    );
+    let go_mono = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Regular",
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "BSD-3-Clause",
+    );
+    let go_mono_bold = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "BSD-3-Clause",
+    );
+    std::fs::write(in_dir.join("Go-Regular.ttf"), &go_reg).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(in_dir.join("Go-Bold.ttf"), &go_bold).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(in_dir.join("Go-Mono.ttf"), &go_mono).unwrap_or_else(|e| panic!("{e}"));
+    std::fs::write(in_dir.join("Go-Mono-Bold.ttf"), &go_mono_bold)
+        .unwrap_or_else(|e| panic!("{e}"));
+
+    let status = std::process::Command::new(env!("CARGO_BIN_EXE_srx-font"))
+        .args([
+            "patch-go",
+            "--input-dir",
+            &in_dir.to_string_lossy(),
+            "--out-dir",
+            &out_dir.to_string_lossy(),
+            "--emit-pairs",
+        ])
+        .status()
+        .unwrap_or_else(|e| panic!("run srx-font patch-go: {e}"));
+    assert!(status.success());
+
+    for file in GO_SIDECAR_FILES {
+        assert!(out_dir.join(file).is_file(), "missing sidecar {file}");
+    }
+    assert!(out_dir.join("MANIFEST.toml").is_file());
+    let pair_count = std::fs::read_dir(out_dir.join("pairs"))
+        .unwrap_or_else(|e| panic!("read pairs dir: {e}"))
+        .flatten()
+        .count();
+    assert_eq!(pair_count, 8);
+
+    // Replace one input with OFL-1.1 and verify fail-closed non-zero exit.
+    let ofl_font = synthetic_bsd3_go_font(
+        "Go Mono",
+        "Bold",
+        FontWeight::Bold,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+        "SIL Open Font License 1.1 (OFL-1.1)",
+    );
+    std::fs::write(in_dir.join("Go-Mono-Bold.ttf"), &ofl_font).unwrap_or_else(|e| panic!("{e}"));
+    let fail_out = base.join("out-fail");
+    let fail_status = std::process::Command::new(env!("CARGO_BIN_EXE_srx-font"))
+        .args([
+            "patch-go",
+            "--input-dir",
+            &in_dir.to_string_lossy(),
+            "--out-dir",
+            &fail_out.to_string_lossy(),
+        ])
+        .status()
+        .unwrap_or_else(|e| panic!("run srx-font patch-go fail: {e}"));
+    assert!(!fail_status.success());
+
+    let _ = std::fs::remove_dir_all(&base);
 }
