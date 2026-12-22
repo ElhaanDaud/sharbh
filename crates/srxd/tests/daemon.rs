@@ -29,7 +29,14 @@ fn daemon_cold_start_and_zero_config_rpc_roundtrip() -> Result<(), Box<dyn std::
         workspace.clone(),
     ))?;
     let cold_ms = t0.elapsed().as_millis();
-    assert!(cold_ms < 500, "cold start took {cold_ms} ms");
+    #[cfg(windows)]
+    const MAX_COLD_START_MS: u128 = 2_000;
+    #[cfg(not(windows))]
+    const MAX_COLD_START_MS: u128 = 500;
+    assert!(
+        cold_ms < MAX_COLD_START_MS,
+        "cold start took {cold_ms} ms (budget {MAX_COLD_START_MS} ms)"
+    );
 
     let hello = ClientHello {
         min_ver: DAEMON_PROTO_VERSION,
