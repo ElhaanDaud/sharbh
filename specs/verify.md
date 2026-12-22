@@ -885,3 +885,20 @@ Every invariant below is mandatory and fail-closed.
 * All three supply-chain gates (`cargo-deny`, `cargo-about` + non-Cargo SBOM, external binary/weight manifest) pass on `main`.
 * `verify_receipts` hash chain passes integrity checks after fault-injection runs.
 * `V-TEST-01` through `V-TEST-38` and `V-VER-REPLAY-01` pass with zero unattributed failures.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`2303.05491v2`](https://arxiv.org/abs/2303.05491v2) | `adopt` | [verification](../research/verification.md) | Verus linear ghost types ground Rust formal verification lanes. |
+| [`10.1145/3735592`](https://doi.org/10.1145/3735592) | `adopt` | [verification](../research/verification.md) | Tree Borrows guides `Miri` aliasing checks across unsafe Rust boundaries. |
+| [`10.1145/3371109`](https://doi.org/10.1145/3371109) | `adopt` | [verification](../research/verification.md) | Stacked Borrows anchors Rust memory-model undefined-behavior detection. |
+| [`10.1007/978-3-030-99524-9_24`](https://doi.org/10.1007/978-3-030-99524-9_24) | `adopt` | [verification](../research/verification.md) | `cvc5` provides dual-solver SMT verification behind `srx-verify`. |
+| [`2612.15912v1`](https://arxiv.org/abs/2612.15912v1) | `threat` | [verification](../research/verification.md) | FerroLens motivates checking unsafe Rust safety comments and soundness claims. |
+| [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1) | `threat` | [verification](../research/verification.md) | Model-checker testing warns against trusting single unvalidated proof tools. |
+| [`10.1145/3548606.3560602`](https://doi.org/10.1145/3548606.3560602) | `adopt` | [fuzzing](../research/fuzzing.md) | `LibAFL` informs modular pure-Rust fuzzing lanes inside `srx-verify`. |
+| [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) | `adopt` | [fuzzing](../research/fuzzing.md) | QuickCheck grounds property-based testing and permanent counterexample seeds. |
+| [`10.1145/3830454.3832663`](https://doi.org/10.1145/3830454.3832663) | `adopt` | [fuzzing](../research/fuzzing.md) | PBFuzz informs directed fuzzing for reproducible proof-of-vulnerability checks. |
+| [`10.1109/sp54263.2024.00137`](https://doi.org/10.1109/sp54263.2024.00137) | `threat` | [fuzzing](../research/fuzzing.md) | Prudent fuzzing evaluation practices guard against noisy benchmark claims. |

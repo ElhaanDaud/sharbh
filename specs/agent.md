@@ -1168,3 +1168,6 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | Paper | Relation | Domain | Normative Grounding in This Spec |
 | :--- | :--- | :--- | :--- |
 | [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | AWQ guides 4-bit local quantization profiles for compact `srx-llm` agent runtimes. |
+| [`2405.15793v3`](https://arxiv.org/abs/2405.15793v3) | `adopt` | [agents](../research/agents.md) | SWE-agent grounds compact file-view, AST-skeleton, and edit-feedback agent interfaces. |
+| [`2402.01030v4`](https://arxiv.org/abs/2402.01030v4) | `adopt` | [agents](../research/agents.md) | CodeAct motivates composable programmatic tool calls inside sandboxed workers. |
+| [`2407.16741v3`](https://arxiv.org/abs/2407.16741v3) | `adopt` | [agents](../research/agents.md) | OpenHands guides decoupled action and observation envelopes between agent and sandbox. |
