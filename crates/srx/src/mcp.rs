@@ -11,7 +11,7 @@ use srx_proto::{
     McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
     SocketPlane,
 };
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -188,19 +188,97 @@ fn parse_action_risk(raw: &str) -> Result<ActionRisk, String> {
     }
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+fn validate_mcp_state_dir(state_dir: &Path) -> Result<(), String> {
+    if state_dir.as_os_str().is_empty()
+        || state_dir
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+        || state_dir
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "state_dir '{}' is empty, contains control/BiDi characters, or traverses '..'",
+            state_dir.display()
+        ));
+    }
+    Ok(())
+}
+
 fn is_blocked_env_key(key: &str) -> bool {
     let upper = key.to_ascii_uppercase();
     upper.starts_with("LD_")
         || upper.starts_with("DYLD_")
         || upper.starts_with("AWS_SECRET")
         || upper.starts_with("AWS_SESSION")
+        || (upper.starts_with("CARGO_TARGET_") && upper.ends_with("_RUNNER"))
         || upper.ends_with("_API_KEY")
         || upper.ends_with("_TOKEN")
         || upper.ends_with("_SECRET")
         || upper.ends_with("_PASSWORD")
+        || upper.ends_with("_CREDENTIAL")
+        || upper.ends_with("_PRIVATE_KEY")
+        || upper.ends_with("_ACCESS_KEY")
         || matches!(
             upper.as_str(),
-            "API_KEY" | "TOKEN" | "SECRET" | "PASSWORD" | "GH_TOKEN" | "GITHUB_TOKEN"
+            "API_KEY"
+                | "TOKEN"
+                | "SECRET"
+                | "PASSWORD"
+                | "GH_TOKEN"
+                | "GITHUB_TOKEN"
+                | "BASH_ENV"
+                | "ENV"
+                | "PYTHONSTARTUP"
+                | "PYTHONPATH"
+                | "NODE_OPTIONS"
+                | "RUBYOPT"
+                | "PERL5OPT"
+                | "GIT_SSH_COMMAND"
+                | "GIT_EXTERNAL_DIFF"
+                | "GIT_EXEC_PATH"
+                | "IFS"
+                | "PROMPT_COMMAND"
+                | "ZDOTDIR"
+                | "RUSTC_WRAPPER"
         )
 }
 
@@ -209,7 +287,7 @@ fn validate_env_key(key: &str) -> Result<(), String> {
         || key.contains('=')
         || key
             .chars()
-            .any(|c| c == '\0' || c.is_control() || c.is_whitespace())
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
     {
         return Err(format!("invalid environment key '{key}'"));
     }
@@ -225,11 +303,20 @@ fn hash_pinned_binary(path: &Path) -> Result<(String, String), String> {
     if !path.is_absolute() {
         return Err("MCP binary path must be absolute".to_owned());
     }
+    if path
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err("MCP binary path must not contain parent directory traversal".to_owned());
+    }
     let path_str = path
         .to_str()
         .ok_or_else(|| "MCP binary path must be valid UTF-8".to_owned())?;
-    if path_str.chars().any(|c| c == '\0' || c.is_control()) {
-        return Err("MCP binary path contains invalid control characters".to_owned());
+    if path_str
+        .chars()
+        .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err("MCP binary path contains invalid control or BiDi characters".to_owned());
     }
     let meta = fs::symlink_metadata(path)
         .map_err(|e| format!("cannot stat binary '{}': {e}", path.display()))?;
@@ -253,8 +340,16 @@ fn hash_pinned_binary(path: &Path) -> Result<(String, String), String> {
             return Err(format!("binary '{}' must be executable", path.display()));
         }
     }
-    let mut file =
-        File::open(path).map_err(|e| format!("cannot open binary '{}': {e}", path.display()))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(path)
+        .map_err(|e| format!("cannot open binary '{}': {e}", path.display()))?;
     let file_meta = file
         .metadata()
         .map_err(|e| format!("cannot inspect opened binary '{}': {e}", path.display()))?;
@@ -294,6 +389,7 @@ fn hash_pinned_binary(path: &Path) -> Result<(String, String), String> {
 }
 
 fn ensure_private_state_dir(state_dir: &Path) -> Result<(), String> {
+    validate_mcp_state_dir(state_dir)?;
     if state_dir.exists() {
         let meta = fs::symlink_metadata(state_dir)
             .map_err(|e| format!("cannot stat state_dir '{}': {e}", state_dir.display()))?;
@@ -318,6 +414,7 @@ fn ensure_private_state_dir(state_dir: &Path) -> Result<(), String> {
 }
 
 fn load_entries(state_dir: &Path) -> Result<Vec<McpServerConfigEntry>, String> {
+    validate_mcp_state_dir(state_dir)?;
     let path = state_dir.join(MCP_CONFIG_FILENAME);
     let meta = match fs::symlink_metadata(&path) {
         Ok(m) => m,
@@ -329,7 +426,31 @@ fn load_entries(state_dir: &Path) -> Result<Vec<McpServerConfigEntry>, String> {
             "{MCP_CONFIG_FILENAME} must be a regular non-symlink file"
         ));
     }
-    let mut file = File::open(&path).map_err(|e| format!("open {MCP_CONFIG_FILENAME}: {e}"))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(&path)
+        .map_err(|e| format!("open {MCP_CONFIG_FILENAME}: {e}"))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("inspect {MCP_CONFIG_FILENAME}: {e}"))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!("{MCP_CONFIG_FILENAME} must be a regular file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "{MCP_CONFIG_FILENAME} changed between stat and open"
+            ));
+        }
+    }
     let mut buf = Vec::new();
     let limit = u64::try_from(MAX_MCP_CONFIG_BYTES + 1).unwrap_or(u64::MAX);
     Read::by_ref(&mut file)
@@ -355,12 +476,21 @@ fn write_entries_atomic(state_dir: &Path, entries: &[McpServerConfigEntry]) -> R
         ));
     }
     let target = state_dir.join(MCP_CONFIG_FILENAME);
+    if let Ok(m) = fs::symlink_metadata(&target)
+        && (m.file_type().is_symlink() || !m.file_type().is_file())
+    {
+        return Err(format!(
+            "refusing to overwrite non-regular {MCP_CONFIG_FILENAME}"
+        ));
+    }
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
     let tmp = state_dir.join(format!(
-        ".{MCP_CONFIG_FILENAME}.{}.{nanos}.tmp",
+        ".{MCP_CONFIG_FILENAME}.{}.{nanos}.{seq}.tmp",
         std::process::id()
     ));
     let mut opts = OpenOptions::new();

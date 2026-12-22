@@ -42,11 +42,21 @@ pub enum AuditAction {
 fn resolve_audit_db(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
     let dir = state_dir.unwrap_or_else(default_state_dir);
     if dir.as_os_str().is_empty()
-        || dir.to_string_lossy().chars().any(char::is_control)
+        || dir.to_string_lossy().chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{202A}'..='\u{202E}'
+                        | '\u{2066}'..='\u{2069}'
+                        | '\u{200E}'
+                        | '\u{200F}'
+                        | '\u{061C}'
+                )
+        })
         || dir.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(format!(
-            "state directory '{}' is empty, contains control characters, or traverses '..'",
+            "state directory '{}' is empty, contains control or BiDi characters, or traverses '..'",
             dir.display()
         ));
     }

@@ -9,7 +9,7 @@ use srx_bots::{
 };
 use srx_policy::LinearSecretMatcher;
 use srx_proto::TrustRank;
-use std::fs::File;
+use std::fs::OpenOptions;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -88,7 +88,55 @@ pub enum BotsAction {
     },
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
 fn read_regular_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(format!(
+            "path '{}' is empty or contains control/BiDi characters",
+            path.display()
+        ));
+    }
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -97,7 +145,35 @@ fn read_regular_bounded(path: &Path, max_bytes: usize) -> Result<Vec<u8>, String
             path.display()
         ));
     }
-    let file = File::open(path).map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!(
+            "opened path '{}' is not a regular file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "path '{}' changed between stat and open",
+                path.display()
+            ));
+        }
+    }
     let mut buf = Vec::new();
     let limit = (max_bytes as u64).saturating_add(1);
     file.take(limit)

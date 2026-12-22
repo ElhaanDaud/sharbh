@@ -771,14 +771,95 @@ struct CliThemeContext {
     rejected_repo_style_keys: Vec<String>,
 }
 
-fn read_capped_utf8(path: &Path, max_bytes: u64) -> Option<String> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
-    let mut buf = Vec::new();
-    file.take(max_bytes + 1).read_to_end(&mut buf).ok()?;
-    if (buf.len() as u64) > max_bytes {
-        return None;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn open_regular_nofollow_main(path: &Path) -> Result<std::fs::File, String> {
+    let meta = std::fs::symlink_metadata(path)
+        .map_err(|e| format!("Failed stating {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "Path '{}' must be a regular non-symlink file",
+            path.display()
+        ));
     }
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("Failed opening {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("Failed inspecting {}: {e}", path.display()))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!(
+            "Opened path '{}' is not a regular file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "Path '{}' changed between stat and open",
+                path.display()
+            ));
+        }
+    }
+    Ok(file)
+}
+
+fn read_capped_bytes(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let file = open_regular_nofollow_main(path)?;
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "File '{}' exceeds {max_bytes} byte cap",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn read_capped_utf8(path: &Path, max_bytes: u64) -> Option<String> {
+    let buf = read_capped_bytes(path, max_bytes).ok()?;
     String::from_utf8(buf).ok()
 }
 
@@ -1892,23 +1973,36 @@ fn cmd_font(action: FontAction, theme_ctx: &CliThemeContext) -> Result<ExitCode,
 }
 
 fn verify_install_source_dir(src: &Path) -> Result<Vec<(String, PathBuf)>, String> {
-    if !src.is_dir() {
+    const MAX_FONT_MANIFEST_BYTES: u64 = 64 * 1024;
+    const MAX_FONT_FILE_BYTES: u64 = 16 * 1024 * 1024;
+    let src_meta = std::fs::symlink_metadata(src)
+        .map_err(|e| format!("Font source directory unavailable ({}): {e}", src.display()))?;
+    if src_meta.file_type().is_symlink() || !src_meta.file_type().is_dir() {
         return Err(format!(
-            "Font source directory does not exist: {}",
+            "Font source directory '{}' must be a regular non-symlink directory",
             src.display()
         ));
     }
-    let manifest_hashes = std::fs::read_to_string(src.join("MANIFEST.toml"))
-        .ok()
-        .map(|txt| parse_manifest_hashes(&txt));
+    let manifest_path = src.join("MANIFEST.toml");
+    let manifest_hashes = match std::fs::symlink_metadata(&manifest_path) {
+        Ok(m) if !m.file_type().is_symlink() && m.file_type().is_file() => {
+            let txt = read_capped_utf8(&manifest_path, MAX_FONT_MANIFEST_BYTES)
+                .ok_or_else(|| "MANIFEST.toml exceeds cap or is not valid UTF-8".to_owned())?;
+            Some(parse_manifest_hashes(&txt))
+        }
+        Ok(_) => {
+            return Err(format!(
+                "MANIFEST.toml '{}' must be a regular non-symlink file",
+                manifest_path.display()
+            ));
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(format!("Failed stating MANIFEST.toml: {e}")),
+    };
     let mut verified = Vec::with_capacity(SHARBH_NF_EXPECTED_FILES.len());
     for &file in SHARBH_NF_EXPECTED_FILES {
         let path = src.join(file);
-        if !path.is_file() {
-            return Err(format!("Missing required font file: {}", path.display()));
-        }
-        let bytes =
-            std::fs::read(&path).map_err(|e| format!("Failed reading {}: {e}", path.display()))?;
+        let bytes = read_capped_bytes(&path, MAX_FONT_FILE_BYTES)?;
         audit_ttf_cleanroom(&bytes)
             .map_err(|e| format!("VER-SURF-64 audit failed for {file}: {e}"))?;
         if let Some(ref hashes) = manifest_hashes
@@ -1938,15 +2032,49 @@ fn cmd_font_install(from: Option<PathBuf>, to: Option<PathBuf>) -> Result<ExitCo
         let dst = to.or_else(user_font_install_dir).ok_or_else(|| {
             "Could not determine user font install directory; pass --to <dir>.".to_owned()
         })?;
+        match std::fs::symlink_metadata(&dst) {
+            Ok(m) if m.file_type().is_symlink() || !m.file_type().is_dir() => {
+                return Err(format!(
+                    "Font install directory '{}' must be a regular non-symlink directory",
+                    dst.display()
+                ));
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => {
+                return Err(format!(
+                    "Failed stating font install directory '{}': {e}",
+                    dst.display()
+                ));
+            }
+        }
         std::fs::create_dir_all(&dst)
             .map_err(|e| format!("Failed creating {}: {e}", dst.display()))?;
         for (file, src_path) in &verified {
-            std::fs::copy(src_path, dst.join(file))
+            let dest_path = dst.join(file);
+            if let Ok(m) = std::fs::symlink_metadata(&dest_path)
+                && (m.file_type().is_symlink() || !m.file_type().is_file())
+            {
+                return Err(format!(
+                    "Refusing to overwrite symlink or non-regular file '{}'",
+                    dest_path.display()
+                ));
+            }
+            std::fs::copy(src_path, dest_path)
                 .map_err(|e| format!("Failed copying {file}: {e}"))?;
         }
         let manifest_src = src.join("MANIFEST.toml");
         if manifest_src.is_file() {
-            let _ = std::fs::copy(&manifest_src, dst.join("MANIFEST.toml"));
+            let manifest_dst = dst.join("MANIFEST.toml");
+            if let Ok(m) = std::fs::symlink_metadata(&manifest_dst)
+                && (m.file_type().is_symlink() || !m.file_type().is_file())
+            {
+                return Err(format!(
+                    "Refusing to overwrite symlink or non-regular file '{}'",
+                    manifest_dst.display()
+                ));
+            }
+            let _ = std::fs::copy(&manifest_src, manifest_dst);
         }
         println!(
             "Installed {} verified MIT fonts to {}.",
@@ -3473,7 +3601,10 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                         })
                     })
                 })
-                .filter(|p| p.is_file())
+                .filter(|p| {
+                    std::fs::symlink_metadata(p)
+                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                })
                 .unwrap_or_else(|| PathBuf::from("srx-llm"));
             let mut cmd = std::process::Command::new(&bin);
             cmd.arg("fit").arg(&path).args(["--ctx", &ctx.to_string()]);
@@ -3524,7 +3655,10 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                         })
                     })
                 })
-                .filter(|p| p.is_file())
+                .filter(|p| {
+                    std::fs::symlink_metadata(p)
+                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                })
                 .unwrap_or_else(|| PathBuf::from("srx-llm"));
             let mut cmd = std::process::Command::new(&bin);
             cmd.arg("recommend")

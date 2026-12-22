@@ -41,6 +41,48 @@ fn parse_proto_error(err: ProtoError) -> RpcClientError {
     }
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+fn validate_cli_dir(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+        || path
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} '{}' is empty, contains control/BiDi characters, or traverses '..'",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn validate_state_dir_for_rpc(state_dir: &Path) -> Result<(), String> {
+    validate_cli_dir(state_dir, "state_dir")?;
+    match std::fs::symlink_metadata(state_dir) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => Err(format!(
+            "state_dir '{}' must be a regular non-symlink directory",
+            state_dir.display()
+        )),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "cannot stat state_dir '{}': {e}",
+            state_dir.display()
+        )),
+    }
+}
+
 /// Sends a typed JSON RPC request and preserves structured [`ErrorPayload`] codes.
 #[cfg(unix)]
 pub fn rpc_call_structured<Req: Serialize, Resp: DeserializeOwned>(
@@ -49,6 +91,10 @@ pub fn rpc_call_structured<Req: Serialize, Resp: DeserializeOwned>(
     kind: u16,
     req: &Req,
 ) -> Result<Resp, RpcClientError> {
+    validate_state_dir_for_rpc(state_dir).map_err(|message| RpcClientError {
+        code: Some("invalid_path".to_owned()),
+        message,
+    })?;
     let sock = match plane {
         SocketPlane::Admin => state_dir.join("admin.sock"),
         _ => state_dir.join("client.sock"),
@@ -78,6 +124,10 @@ pub fn rpc_call_empty_structured<Resp: DeserializeOwned>(
     plane: SocketPlane,
     kind: u16,
 ) -> Result<Resp, RpcClientError> {
+    validate_state_dir_for_rpc(state_dir).map_err(|message| RpcClientError {
+        code: Some("invalid_path".to_owned()),
+        message,
+    })?;
     let sock = match plane {
         SocketPlane::Admin => state_dir.join("admin.sock"),
         _ => state_dir.join("client.sock"),
@@ -131,6 +181,7 @@ pub fn rpc_call<Req: Serialize, Resp: DeserializeOwned>(
     kind: u16,
     req: &Req,
 ) -> Result<Resp, String> {
+    validate_state_dir_for_rpc(state_dir)?;
     let sock = match plane {
         SocketPlane::Admin => state_dir.join("admin.sock"),
         _ => state_dir.join("client.sock"),
@@ -153,6 +204,7 @@ pub fn rpc_call_empty<Resp: DeserializeOwned>(
     plane: SocketPlane,
     kind: u16,
 ) -> Result<Resp, String> {
+    validate_state_dir_for_rpc(state_dir)?;
     let sock = match plane {
         SocketPlane::Admin => state_dir.join("admin.sock"),
         _ => state_dir.join("client.sock"),
@@ -190,6 +242,24 @@ pub fn rpc_call_empty<Resp: DeserializeOwned>(
 
 /// Starts `srxd` in the background if `client.sock` is not already reachable.
 pub fn ensure_daemon_running(state_dir: &Path, workspace_root: &Path) -> Result<PathBuf, String> {
+    validate_cli_dir(state_dir, "state_dir")?;
+    validate_cli_dir(workspace_root, "workspace_root")?;
+    match std::fs::symlink_metadata(state_dir) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_dir() => {
+            return Err(format!(
+                "state_dir '{}' must be a regular non-symlink directory",
+                state_dir.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(format!(
+                "cannot stat state_dir '{}': {e}",
+                state_dir.display()
+            ));
+        }
+    }
     let sock = state_dir.join("client.sock");
     #[cfg(unix)]
     if sock.exists()
@@ -201,7 +271,14 @@ pub fn ensure_daemon_running(state_dir: &Path, workspace_root: &Path) -> Result<
     }
 
     let srxd_bin = find_srxd_binary();
+    let created = !state_dir.exists();
     std::fs::create_dir_all(state_dir).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    if created {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(state_dir, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| format!("cannot chmod state_dir '{}': {e}", state_dir.display()))?;
+    }
     let _child = Command::new(&srxd_bin)
         .arg("--state-dir")
         .arg(state_dir)
@@ -236,7 +313,9 @@ fn find_srxd_binary() -> PathBuf {
         && let Some(dir) = exe.parent()
     {
         let sibling = dir.join(if cfg!(windows) { "srxd.exe" } else { "srxd" });
-        if sibling.is_file() {
+        if std::fs::symlink_metadata(&sibling)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        {
             return sibling;
         }
     }
