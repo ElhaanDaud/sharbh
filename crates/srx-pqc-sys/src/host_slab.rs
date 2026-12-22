@@ -329,6 +329,9 @@ impl HostOsSlab {
 
     /// Zeroizes a quarantined `Revoked` slot after terminal completion and verifies zero bytes.
     pub fn finish_drain_and_zeroize(&mut self, raw_handle: u64) -> Result<usize, HostSlabError> {
+        if self.base.is_null() {
+            return Err(HostSlabError::StaleOrRevokedHandle);
+        }
         let handle = SecretHandle::from_raw(raw_handle);
         let idx = handle.index() as usize;
         let meta = self
@@ -347,6 +350,9 @@ impl HostOsSlab {
 
     /// Revokes and immediately wipes a `Live` or `Revoked` slot identified by `raw_handle`.
     pub fn revoke_and_zeroize_raw(&mut self, raw_handle: u64) -> Result<usize, HostSlabError> {
+        if self.base.is_null() {
+            return Err(HostSlabError::StaleOrRevokedHandle);
+        }
         let handle = SecretHandle::from_raw(raw_handle);
         let idx = handle.index() as usize;
         let meta = self
@@ -366,6 +372,7 @@ impl HostOsSlab {
     /// Task-scoped trap/OOM reaper: wipes and frees every slot owned by `task_id`.
     pub fn reap_task(&mut self, task_id: u32) -> Result<usize, HostSlabError> {
         let mut reaped = 0usize;
+        let mut first_err: Option<HostSlabError> = None;
         for idx in 0..self.slots.len() {
             let owned = match self.slots[idx].state {
                 SlotState::Live { task_id: owner, .. }
@@ -373,9 +380,18 @@ impl HostOsSlab {
                 SlotState::Free => false,
             };
             if owned {
-                self.wipe_and_free_slot(idx)?;
-                reaped += 1;
+                match self.wipe_and_free_slot(idx) {
+                    Ok(()) => reaped += 1,
+                    Err(e) => {
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                    }
+                }
             }
+        }
+        if let Some(err) = first_err {
+            return Err(err);
         }
         Ok(reaped)
     }

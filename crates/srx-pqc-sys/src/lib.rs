@@ -106,6 +106,14 @@ pub extern "C" fn srx_pqc_abi_version() -> u32 {
     SRX_PQC_ABI_VERSION
 }
 
+fn ranges_overlap(a: *const u8, a_len: usize, b: *const u8, b_len: usize) -> bool {
+    let a_start = a as usize;
+    let a_end = a_start.saturating_add(a_len);
+    let b_start = b as usize;
+    let b_end = b_start.saturating_add(b_len);
+    a_start < b_end && b_start < a_end
+}
+
 /// Wipes `len` bytes starting at `ptr` using volatile writes and a full compiler fence.
 ///
 /// # Safety
@@ -114,7 +122,7 @@ pub extern "C" fn srx_pqc_abi_version() -> u32 {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_zeroize(ptr: *mut u8, len: usize) {
-    if ptr.is_null() {
+    if ptr.is_null() || len > isize::MAX as usize {
         return;
     }
     let mut i = 0usize;
@@ -136,7 +144,7 @@ pub unsafe extern "C" fn srx_pqc_zeroize(ptr: *mut u8, len: usize) {
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_ct_eq(a: *const u8, b: *const u8, len: usize) -> u8 {
-    if a.is_null() || b.is_null() {
+    if a.is_null() || b.is_null() || len > isize::MAX as usize {
         return 0;
     }
     let mut diff: u8 = 0;
@@ -160,7 +168,7 @@ pub unsafe extern "C" fn srx_pqc_ct_eq(a: *const u8, b: *const u8, len: usize) -
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_suite_metadata(out: *mut SrxPqcSuiteMeta) -> u8 {
-    if out.is_null() {
+    if out.is_null() || !out.is_aligned() {
         return 0;
     }
     // SAFETY: Caller guarantees non-null `out` is aligned and writable for `SrxPqcSuiteMeta`.
@@ -213,17 +221,24 @@ pub unsafe extern "C" fn srx_pqc_mlkem768_keypair(
     ek_out: *mut u8,
     dk_out: *mut u8,
 ) -> u8 {
-    if seed64.is_null() || ek_out.is_null() || dk_out.is_null() {
+    if seed64.is_null()
+        || ek_out.is_null()
+        || dk_out.is_null()
+        || ranges_overlap(ek_out, MLKEM768_EK_BYTES, dk_out, MLKEM768_DK_BYTES)
+    {
         return 0;
     }
+    const _: () = assert!(!core::mem::needs_drop::<
+        libcrux_ml_kem::mlkem768::MlKem768KeyPair,
+    >());
     let mut seed = [0u8; MLKEM768_KEYGEN_SEED_BYTES];
     // SAFETY: Caller guarantees non-null `seed64` is readable for `MLKEM768_KEYGEN_SEED_BYTES`.
     unsafe {
         ptr::copy_nonoverlapping(seed64, seed.as_mut_ptr(), MLKEM768_KEYGEN_SEED_BYTES);
     }
-    let key_pair = libcrux_ml_kem::mlkem768::generate_key_pair(seed);
+    let mut key_pair = libcrux_ml_kem::mlkem768::generate_key_pair(seed);
     zeroize_slice(&mut seed);
-    // SAFETY: Caller guarantees non-null `ek_out` (1,184 B) and `dk_out` (2,400 B) are writable.
+    // SAFETY: Caller guarantees non-null non-overlapping `ek_out` (1,184 B) and `dk_out` (2,400 B).
     unsafe {
         ptr::copy_nonoverlapping(
             key_pair.public_key().as_slice().as_ptr(),
@@ -234,6 +249,10 @@ pub unsafe extern "C" fn srx_pqc_mlkem768_keypair(
             key_pair.private_key().as_slice().as_ptr(),
             dk_out,
             MLKEM768_DK_BYTES,
+        );
+        srx_pqc_zeroize(
+            (&mut key_pair as *mut libcrux_ml_kem::mlkem768::MlKem768KeyPair).cast::<u8>(),
+            core::mem::size_of_val(&key_pair),
         );
     }
     1
@@ -254,7 +273,12 @@ pub unsafe extern "C" fn srx_pqc_mlkem768_encapsulate(
     ct_out: *mut u8,
     ss_out: *mut u8,
 ) -> u8 {
-    if ek.is_null() || seed32.is_null() || ct_out.is_null() || ss_out.is_null() {
+    if ek.is_null()
+        || seed32.is_null()
+        || ct_out.is_null()
+        || ss_out.is_null()
+        || ranges_overlap(ct_out, MLKEM768_CT_BYTES, ss_out, MLKEM768_SS_BYTES)
+    {
         return 0;
     }
     let mut ek_arr = [0u8; MLKEM768_EK_BYTES];
@@ -302,12 +326,19 @@ pub unsafe extern "C" fn srx_pqc_mlkem768_decapsulate(
         ptr::copy_nonoverlapping(dk, dk_arr.as_mut_ptr(), MLKEM768_DK_BYTES);
         ptr::copy_nonoverlapping(ct, ct_arr.as_mut_ptr(), MLKEM768_CT_BYTES);
     }
-    let sk = libcrux_ml_kem::mlkem768::MlKem768PrivateKey::from(dk_arr);
+    const _: () = assert!(!core::mem::needs_drop::<
+        libcrux_ml_kem::mlkem768::MlKem768PrivateKey,
+    >());
+    let mut sk = libcrux_ml_kem::mlkem768::MlKem768PrivateKey::from(dk_arr);
     let ct_val = libcrux_ml_kem::mlkem768::MlKem768Ciphertext::from(ct_arr);
     zeroize_slice(&mut dk_arr);
     let mut ss = libcrux_ml_kem::mlkem768::decapsulate(&sk, &ct_val);
-    // SAFETY: Caller guarantees `ss_out` (32 B) is writable.
+    // SAFETY: Caller guarantees `ss_out` (32 B) is writable; `sk` is trivially droppable.
     unsafe {
+        srx_pqc_zeroize(
+            (&mut sk as *mut libcrux_ml_kem::mlkem768::MlKem768PrivateKey).cast::<u8>(),
+            core::mem::size_of_val(&sk),
+        );
         ptr::copy_nonoverlapping(ss.as_ptr(), ss_out, MLKEM768_SS_BYTES);
     }
     zeroize_slice(&mut ss);
@@ -376,7 +407,11 @@ pub unsafe extern "C" fn srx_pqc_mldsa65_keypair(
     vk_out: *mut u8,
     sk_out: *mut u8,
 ) -> u8 {
-    if seed32.is_null() || vk_out.is_null() || sk_out.is_null() {
+    if seed32.is_null()
+        || vk_out.is_null()
+        || sk_out.is_null()
+        || ranges_overlap(vk_out, MLDSA65_VK_BYTES, sk_out, MLDSA65_SK_BYTES)
+    {
         return 0;
     }
     let mut seed = [0u8; MLDSA65_KEYGEN_SEED_BYTES];
@@ -421,6 +456,7 @@ pub unsafe extern "C" fn srx_pqc_mldsa65_sign(
         || sig_out.is_null()
         || (msg.is_null() && msg_len > 0)
         || (ctx.is_null() && ctx_len > 0)
+        || msg_len > isize::MAX as usize
         || ctx_len > MLDSA65_MAX_CTX_BYTES
     {
         return 0;
@@ -481,6 +517,7 @@ pub unsafe extern "C" fn srx_pqc_mldsa65_verify(
         || sig.is_null()
         || (msg.is_null() && msg_len > 0)
         || (ctx.is_null() && ctx_len > 0)
+        || msg_len > isize::MAX as usize
         || ctx_len > MLDSA65_MAX_CTX_BYTES
     {
         return 0;
@@ -633,7 +670,12 @@ pub unsafe extern "C" fn srx_pqc_slab_alloc(
     secret: *const u8,
     len: usize,
 ) -> u64 {
-    if slab.is_null() || secret.is_null() || len == 0 || len > HOST_SLAB_SLOT_BYTES {
+    if slab.is_null()
+        || !slab.is_aligned()
+        || secret.is_null()
+        || len == 0
+        || len > HOST_SLAB_SLOT_BYTES
+    {
         return 0;
     }
     // SAFETY: Caller guarantees valid `slab` and readable `secret[..len]`.
@@ -659,7 +701,12 @@ pub unsafe extern "C" fn srx_pqc_slab_ct_eq(
     probe: *const u8,
     len: usize,
 ) -> u8 {
-    if slab.is_null() || probe.is_null() || len == 0 || len > HOST_SLAB_SLOT_BYTES {
+    if slab.is_null()
+        || !slab.is_aligned()
+        || probe.is_null()
+        || len == 0
+        || len > HOST_SLAB_SLOT_BYTES
+    {
         return 0;
     }
     // SAFETY: Caller guarantees valid `slab` and readable `probe[..len]`.
@@ -677,7 +724,7 @@ pub unsafe extern "C" fn srx_pqc_slab_ct_eq(
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_slab_revoke_and_zeroize(slab: *mut SrxPqcSlab, handle: u64) -> u8 {
-    if slab.is_null() {
+    if slab.is_null() || !slab.is_aligned() {
         return 0;
     }
     // SAFETY: Caller guarantees valid mutable `slab`.
@@ -693,7 +740,7 @@ pub unsafe extern "C" fn srx_pqc_slab_revoke_and_zeroize(slab: *mut SrxPqcSlab, 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_slab_reap_task(slab: *mut SrxPqcSlab, task_id: u32) -> u32 {
-    if slab.is_null() {
+    if slab.is_null() || !slab.is_aligned() {
         return 0;
     }
     // SAFETY: Caller guarantees valid mutable `slab`.
@@ -712,7 +759,7 @@ pub unsafe extern "C" fn srx_pqc_slab_reap_task(slab: *mut SrxPqcSlab, task_id: 
 #[allow(unsafe_code)]
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn srx_pqc_slab_destroy(slab: *mut SrxPqcSlab) {
-    if slab.is_null() {
+    if slab.is_null() || !slab.is_aligned() {
         return;
     }
     // SAFETY: Pointer came from `Box::into_raw` in `srx_pqc_slab_create`.
@@ -734,7 +781,11 @@ pub unsafe extern "C" fn srx_pqc_compsig_keypair(
     vk_out: *mut u8,
     sk_out: *mut u8,
 ) -> u8 {
-    if seed64.is_null() || vk_out.is_null() || sk_out.is_null() {
+    if seed64.is_null()
+        || vk_out.is_null()
+        || sk_out.is_null()
+        || ranges_overlap(vk_out, COMPSIG_VK_BYTES, sk_out, COMPSIG_SK_BYTES)
+    {
         return 0;
     }
     let mut seed = [0u8; COMPSIG_KEYGEN_SEED_BYTES];

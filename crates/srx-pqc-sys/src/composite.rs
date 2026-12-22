@@ -130,6 +130,12 @@ pub fn compsig_sign(
         return None;
     };
     let ed_seed = &sk[MLDSA65_SK_BYTES..];
+    if is_all_zero(mldsa_sk) || is_all_zero(ed_seed) {
+        zeroize_slice(&mut r);
+        zeroize_slice(&mut mldsa_rand);
+        zeroize_slice(&mut m_prime);
+        return None;
+    }
     let mldsa_sig_opt = mldsa65_sign(
         mldsa_sk,
         &m_prime,

@@ -244,34 +244,44 @@ impl McuStaticVault {
         self.revoke_slot_index(idx)
     }
 
-    /// Revokes and volatile-zeroizes every live slot owned by `task_id`.
+    /// Revokes and volatile-zeroizes every live or revoked slot owned by `task_id`.
     pub fn reap_task(&mut self, task_id: u32) -> Result<u32, McuVaultError> {
         if self.magic != MCU_VAULT_MAGIC {
             return Err(McuVaultError::UninitializedVault);
         }
         let mut reaped = 0u32;
+        let mut first_err: Option<McuVaultError> = None;
         for idx in 0..MCU_VAULT_MAX_SLOTS {
-            if self.meta[idx].state == SLOT_LIVE && self.meta[idx].task_id == task_id {
-                self.revoke_slot_index(idx)?;
-                reaped = reaped.saturating_add(1);
+            let owned = matches!(self.meta[idx].state, SLOT_LIVE | SLOT_REVOKED)
+                && self.meta[idx].task_id == task_id;
+            if owned {
+                match self.revoke_slot_index(idx) {
+                    Ok(()) => reaped = reaped.saturating_add(1),
+                    Err(e) => {
+                        if first_err.is_none() {
+                            first_err = Some(e);
+                        }
+                    }
+                }
             }
+        }
+        if let Some(err) = first_err {
+            return Err(err);
         }
         Ok(reaped)
     }
 
     /// Volatile-zeroizes all secret slots and clears vault initialization metadata.
+    #[allow(unsafe_code)]
     pub fn zeroize_all(&mut self) {
+        const _: () = assert!(!core::mem::needs_drop::<McuSlotMeta>());
         for slot in &mut self.slots {
             zeroize_slice(slot);
         }
-        self.meta.fill(McuSlotMeta::EMPTY);
-        self.next_generation = 0;
-        self.arch = 0;
-        self.active_slots = 0;
-        self.reserved = 0;
-        self.pad = 0;
-        self.hw_locked = 0;
-        self.magic = 0;
+        // SAFETY: `self` is uniquely borrowed, `#[repr(C)]`, and contains only trivially droppable scalars/arrays.
+        unsafe {
+            crate::srx_pqc_zeroize((self as *mut Self).cast::<u8>(), size_of::<Self>());
+        }
     }
 
     fn check_secret_access(&self) -> Result<(), McuVaultError> {
