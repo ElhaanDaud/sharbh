@@ -115,10 +115,17 @@ mod tests {
 
     #[test]
     fn abi_rejects_invalid_game_and_initializes_cedar() {
+        assert_eq!(arcade_resize(640, 480), RC_UNINIT);
+        assert_eq!(arcade_tick(16_667), RC_UNINIT);
+        assert_eq!(arcade_render(), RC_UNINIT);
+        assert!(arcade_cmd_ptr().is_null());
+        assert!(arcade_input_ptr().is_null());
+
         assert_eq!(arcade_init(99, 20_000, 640, 480, 0), RC_INVALID_GAME);
-        assert_eq!(arcade_init(GAME_ID_CEDAR, 20_000, 640, 480, 0), RC_OK);
+        assert_eq!(arcade_init(GAME_ID_CEDAR, 20_000, 0, u32::MAX, 0), RC_OK);
+        assert!(arcade_cmd_ptr().is_null());
         assert_eq!(arcade_resize(960, 540), RC_OK);
-        assert_eq!(arcade_tick(16_667), RC_OK);
+        assert_eq!(arcade_tick(u32::MAX), RC_OK);
         assert!(arcade_render() >= 32);
         assert!(!arcade_cmd_ptr().is_null());
         assert!(!arcade_input_ptr().is_null());

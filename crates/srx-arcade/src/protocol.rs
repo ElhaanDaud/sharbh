@@ -21,6 +21,8 @@ pub const GAME_ID_CEDAR: u32 = 1;
 pub const INPUT_BUF_LEN: usize = 64;
 /// Maximum capacity of the command buffer exposed by `arcade_cmd_ptr`.
 pub const CMD_BUF_CAP: usize = 256 * 1024;
+/// Maximum viewport width or height accepted by `ArcadeEngine`.
+pub const MAX_VIEWPORT_DIM: u32 = 16_384;
 /// Maximum number of 1-byte audio cue events emitted per frame.
 pub const MAX_AUDIO_EVENTS: usize = 16;
 
@@ -133,8 +135,16 @@ impl InputState {
             lane_click: buf[1],
             preset_choice: buf[2],
             options: buf[3],
-            aim_x: if aim_x.is_finite() { aim_x } else { 0.0 },
-            aim_y: if aim_y.is_finite() { aim_y } else { 0.0 },
+            aim_x: if aim_x.is_finite() {
+                aim_x.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            },
+            aim_y: if aim_y.is_finite() {
+                aim_y.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            },
             gamepad_buttons,
         }
     }
