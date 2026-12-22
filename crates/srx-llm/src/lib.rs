@@ -10,9 +10,13 @@ pub mod client;
 pub mod fit;
 #[cfg(feature = "local-infer")]
 pub mod gguf_engine;
+#[cfg(feature = "local-infer")]
+pub mod gqa;
 pub mod guard;
 pub mod http;
 pub mod ipc;
+#[cfg(feature = "local-infer")]
+pub mod kv;
 pub mod pool;
 pub mod probe;
 pub mod quota;

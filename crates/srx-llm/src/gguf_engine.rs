@@ -6,8 +6,11 @@
 //! Offline-only: zero `hf-hub`, zero `reqwest`, zero `onig`. Loads local GGUF files from disk and
 //! masks logits per token with `llguidance::Constraint`.
 
+use crate::gqa::GqaModel;
+use crate::kv::{KvArena, SLOT_EDIT_PREDICT};
 use crate::{
-    CancelToken, GrammarConstraint, LlmError, LlmUsage, ModelIntent, StreamChunk, WorkerInferReq,
+    CancelToken, GrammarConstraint, KvResidencyStats, LlmError, LlmUsage, ModelIntent, StreamChunk,
+    WorkerInferReq,
 };
 use candle_core::quantized::gguf_file;
 use candle_core::quantized::tokenizer::TokenizerFromGguf;
@@ -28,7 +31,7 @@ const EDIT_PREDICT_MAX_PROMPT_TOKENS: usize = 2_048;
 const DEFAULT_MAX_PROMPT_TOKENS: usize = 8_192;
 const MAX_DECODE_TOKENS: u32 = 4_096;
 const MAX_GRAMMAR_CACHE: usize = 32;
-const PREFILL_CHUNK_TOKENS: usize = 256;
+const PREFILL_CHUNK_TOKENS: usize = 128;
 const INSTRUCT_EOT_TOKENS: &[&str] = &[
     "<|eot_id|>",
     "<|im_end|>",
@@ -69,27 +72,54 @@ pub fn compile_top_level_grammar(
     }
 }
 
+/// Backend selector controlling native pure-Rust GQA vs legacy `candle-transformers` weights.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KvBackend {
+    Native,
+    Legacy,
+}
+
+/// Reads `SRX_LLM_LOCAL_KV_BACKEND` (`"legacy"` selects legacy fallback; default is `Native`).
+pub fn selected_kv_backend() -> KvBackend {
+    match std::env::var("SRX_LLM_LOCAL_KV_BACKEND") {
+        Ok(v) if v.eq_ignore_ascii_case("legacy") => KvBackend::Legacy,
+        _ => KvBackend::Native,
+    }
+}
+
 /// Supported quantized GGUF model families in pure Rust.
 pub enum QuantizedModel {
+    Native { model: Box<GqaModel>, kv: KvArena },
     Llama(quantized_llama::ModelWeights),
     Qwen2(quantized_qwen2::ModelWeights),
     Qwen3(quantized_qwen3::ModelWeights),
 }
 
 impl QuantizedModel {
-    fn forward(&mut self, input: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
-        match self {
-            Self::Llama(m) => m.forward(input, index_pos),
-            Self::Qwen2(m) => m.forward(input, index_pos),
-            Self::Qwen3(m) => m.forward(input, index_pos),
-        }
-    }
-
     fn clear_kv_cache(&mut self) {
         match self {
+            Self::Native { kv, .. } => kv.clear_all(),
             Self::Llama(m) => m.clear_kv_cache(),
             Self::Qwen2(m) => m.clear_kv_cache(),
             Self::Qwen3(m) => m.clear_kv_cache(),
+        }
+    }
+
+    fn backend_label(&self) -> &'static str {
+        match self {
+            Self::Native { .. } => "native",
+            Self::Llama(_) | Self::Qwen2(_) | Self::Qwen3(_) => "legacy",
+        }
+    }
+
+    fn legacy_forward(&mut self, input: &Tensor, index_pos: usize) -> candle_core::Result<Tensor> {
+        match self {
+            Self::Native { .. } => {
+                candle_core::bail!("legacy_forward called on native backend")
+            }
+            Self::Llama(m) => m.forward(input, index_pos),
+            Self::Qwen2(m) => m.forward(input, index_pos),
+            Self::Qwen3(m) => m.forward(input, index_pos),
         }
     }
 }
@@ -121,9 +151,13 @@ pub struct LoadedGgufModel {
 }
 
 impl LoadedGgufModel {
-    /// Loads a local quantized GGUF file, builds its embedded BPE tokenizer, and compiles the
-    /// `llguidance` token trie strictly offline.
+    /// Loads a local quantized GGUF file using the environment-selected [`KvBackend`].
     pub fn load(path: &Path) -> Result<Self, LlmError> {
+        Self::load_with_backend(path, selected_kv_backend())
+    }
+
+    /// Loads a local quantized GGUF file with an explicit [`KvBackend`] (`Native` or `Legacy`).
+    pub fn load_with_backend(path: &Path, backend: KvBackend) -> Result<Self, LlmError> {
         if path.to_string_lossy().chars().any(char::is_control) {
             return Err(LlmError::TransportFailed {
                 detail: "gguf path contains control characters".to_owned(),
@@ -237,10 +271,11 @@ impl LoadedGgufModel {
         let (device, model) = if device.is_metal() {
             let warmup_tok = bos_token.unwrap_or(eos_token);
             let metal_res =
-                load_weights_on_device(&arch, ct, &mut file, &device).and_then(|mut w| {
-                    prewarm_model(&mut w, &device, warmup_tok)?;
-                    Ok(w)
-                });
+                load_weights_on_device(&arch, ct, &mut file, &device, backend, weight_bytes)
+                    .and_then(|mut w| {
+                        prewarm_model(&mut w, &device, warmup_tok)?;
+                        Ok(w)
+                    });
             match metal_res {
                 Ok(w) => (device, w),
                 Err(err) => {
@@ -255,12 +290,19 @@ impl LoadedGgufModel {
                         }
                     })?;
                     let cpu_dev = Device::Cpu;
-                    let w = load_weights_on_device(&arch, cpu_ct, &mut file, &cpu_dev)?;
+                    let w = load_weights_on_device(
+                        &arch,
+                        cpu_ct,
+                        &mut file,
+                        &cpu_dev,
+                        backend,
+                        weight_bytes,
+                    )?;
                     (cpu_dev, w)
                 }
             }
         } else {
-            let w = load_weights_on_device(&arch, ct, &mut file, &device)?;
+            let w = load_weights_on_device(&arch, ct, &mut file, &device, backend, weight_bytes)?;
             (device, w)
         };
 
@@ -310,10 +352,18 @@ impl LoadedGgufModel {
                 detail: format!("tokenize prompt: {e}"),
             })?;
         let mut prompt_ids: Vec<u32> = encoding.get_ids().to_vec();
-        let prompt_cap = if req.intent == ModelIntent::EditPredict {
-            EDIT_PREDICT_MAX_PROMPT_TOKENS
-        } else {
-            DEFAULT_MAX_PROMPT_TOKENS
+        let slot_id = KvArena::slot_for_intent(req.intent);
+        let prompt_cap = match &mut self.model {
+            QuantizedModel::Native { kv, .. } => {
+                kv.slot_mut(slot_id).max_tokens().saturating_sub(1).max(1)
+            }
+            _ => {
+                if req.intent == ModelIntent::EditPredict {
+                    EDIT_PREDICT_MAX_PROMPT_TOKENS
+                } else {
+                    DEFAULT_MAX_PROMPT_TOKENS
+                }
+            }
         };
         if prompt_ids.len() > prompt_cap {
             let drain_len = prompt_ids.len() - prompt_cap;
@@ -330,15 +380,31 @@ impl LoadedGgufModel {
         let mut seq = 0u64;
 
         let (reused_tokens, mut pos, mut pending_tokens): (usize, usize, Vec<u32>) =
-            if !self.cached_prompt_ids.is_empty()
-                && prompt_ids.len() > self.cached_prompt_ids.len()
-                && prompt_ids.starts_with(&self.cached_prompt_ids)
-            {
-                let reused = self.cached_prompt_ids.len();
-                (reused, reused, prompt_ids[reused..].to_vec())
-            } else {
-                self.clear_kv_cache();
-                (0, 0, prompt_ids)
+            match &mut self.model {
+                QuantizedModel::Native { kv, .. } => {
+                    let slot = kv.slot_mut(slot_id);
+                    let lcp = slot.longest_common_prefix(&prompt_ids);
+                    let reused = if lcp == prompt_ids.len() && lcp > 0 {
+                        lcp - 1
+                    } else {
+                        lcp
+                    };
+                    slot.truncate(reused);
+                    (reused, reused, prompt_ids[reused..].to_vec())
+                }
+                _ => {
+                    if !self.cached_prompt_ids.is_empty()
+                        && prompt_ids.len() > self.cached_prompt_ids.len()
+                        && prompt_ids.starts_with(&self.cached_prompt_ids)
+                    {
+                        let reused = self.cached_prompt_ids.len();
+                        (reused, reused, prompt_ids[reused..].to_vec())
+                    } else {
+                        self.model.clear_kv_cache();
+                        self.cached_prompt_ids.clear();
+                        (0, 0, prompt_ids)
+                    }
+                }
             };
         let cached_input_tokens = u32::try_from(reused_tokens).unwrap_or(u32::MAX);
 
@@ -347,12 +413,11 @@ impl LoadedGgufModel {
                 return Err(LlmError::StreamCancelled);
             }
             let chunk: Vec<u32> = pending_tokens.drain(..PREFILL_CHUNK_TOKENS).collect();
-            if let Err(e) = self.forward_last_logits(&chunk, pos) {
-                self.clear_kv_cache();
+            if let Err(e) = self.forward_prefill_chunk(slot_id, &chunk, pos) {
+                self.clear_active_slot(slot_id);
                 return Err(e);
             }
             pos = pos.saturating_add(chunk.len());
-            self.cached_prompt_ids.extend_from_slice(&chunk);
         }
 
         let max_steps = req.max_tokens.clamp(1, MAX_DECODE_TOKENS) as usize;
@@ -381,15 +446,14 @@ impl LoadedGgufModel {
                         };
                         Some(only)
                     } else {
-                        let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                        let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
                             Ok(t) => t,
                             Err(e) => {
-                                self.clear_kv_cache();
+                                self.clear_active_slot(slot_id);
                                 return Err(e);
                             }
                         };
                         pos = pos.saturating_add(pending_tokens.len());
-                        self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                         pending_tokens.clear();
                         let logit_vec = logits
                             .to_dtype(DType::F32)
@@ -403,15 +467,14 @@ impl LoadedGgufModel {
                         Some(tok)
                     }
                 } else {
-                    let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                    let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
                         Ok(t) => t,
                         Err(e) => {
-                            self.clear_kv_cache();
+                            self.clear_active_slot(slot_id);
                             return Err(e);
                         }
                     };
                     pos = pos.saturating_add(pending_tokens.len());
-                    self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                     pending_tokens.clear();
                     Some(pick_argmax_tensor(&logits)?)
                 };
@@ -470,15 +533,14 @@ impl LoadedGgufModel {
                 });
                 pending_tokens.extend_from_slice(&emitted);
             } else {
-                let logits = match self.forward_last_logits(&pending_tokens, pos) {
+                let logits = match self.forward_last_logits(slot_id, &pending_tokens, pos) {
                     Ok(t) => t,
                     Err(e) => {
-                        self.clear_kv_cache();
+                        self.clear_active_slot(slot_id);
                         return Err(e);
                     }
                 };
                 pos = pos.saturating_add(pending_tokens.len());
-                self.cached_prompt_ids.extend_from_slice(&pending_tokens);
                 pending_tokens.clear();
                 let next_tok = pick_argmax_tensor(&logits)?;
                 if self.is_stop_token(next_tok) {
@@ -535,40 +597,79 @@ impl LoadedGgufModel {
         Ok(())
     }
 
-    fn forward_last_logits(
+    fn forward_prefill_chunk(
+        &mut self,
+        slot_id: usize,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> Result<(), LlmError> {
+        match &mut self.model {
+            QuantizedModel::Native { model, kv } => model
+                .forward_prefill_chunk(kv.slot_mut(slot_id), tokens, index_pos)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("native prefill chunk failed: {e}"),
+                }),
+            _ => {
+                let _ = self.forward_last_logits(slot_id, tokens, index_pos)?;
+                Ok(())
+            }
+        }
+    }
+
+    /// Runs a raw forward pass and returns 1D `[vocab_size]` `F32` logits for the last token.
+    pub fn forward_raw_logits(
         &mut self,
         tokens: &[u32],
         index_pos: usize,
+        slot_id: usize,
     ) -> Result<Tensor, LlmError> {
-        let input = Tensor::new(tokens, &self.device)
-            .and_then(|t| t.unsqueeze(0))
+        self.forward_last_logits(slot_id, tokens, index_pos)?
+            .to_dtype(DType::F32)
             .map_err(|e| LlmError::TransportFailed {
-                detail: format!("build input tensor: {e}"),
-            })?;
-        let out = self
-            .model
-            .forward(&input, index_pos)
-            .map_err(|e| LlmError::TransportFailed {
-                detail: format!("model forward failed: {e}"),
-            })?;
-        let squeezed = match out.dims() {
-            [_b, _seq, _vocab] => {
-                let s_len = out.dim(1).map_err(|e| LlmError::TransportFailed {
-                    detail: format!("read seq dim: {e}"),
+                detail: format!("cast logits to f32: {e}"),
+            })
+    }
+
+    fn forward_last_logits(
+        &mut self,
+        slot_id: usize,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> Result<Tensor, LlmError> {
+        match &mut self.model {
+            QuantizedModel::Native { model, kv } => {
+                let slot = kv.slot_mut(slot_id);
+                model
+                    .forward_last_logits(slot, tokens, index_pos)
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("native model forward failed: {e}"),
+                    })
+            }
+            legacy => {
+                let input = Tensor::new(tokens, &self.device)
+                    .and_then(|t| t.unsqueeze(0))
+                    .map_err(|e| LlmError::TransportFailed {
+                        detail: format!("build input tensor: {e}"),
+                    })?;
+                let out = legacy.legacy_forward(&input, index_pos).map_err(|e| {
+                    LlmError::TransportFailed {
+                        detail: format!("model forward failed: {e}"),
+                    }
                 })?;
-                out.get(0).and_then(|t| t.get(s_len.saturating_sub(1)))
+                self.cached_prompt_ids.extend_from_slice(tokens);
+                slice_last_logits(out)
             }
-            [_b, _vocab] => out.get(0),
-            [_vocab] => Ok(out),
-            other => {
-                return Err(LlmError::TransportFailed {
-                    detail: format!("unexpected logits shape {other:?}"),
-                });
+        }
+    }
+
+    fn clear_active_slot(&mut self, slot_id: usize) {
+        match &mut self.model {
+            QuantizedModel::Native { kv, .. } => kv.clear_slot(slot_id),
+            legacy => {
+                legacy.clear_kv_cache();
+                self.cached_prompt_ids.clear();
             }
-        };
-        squeezed.map_err(|e| LlmError::TransportFailed {
-            detail: format!("slice logits: {e}"),
-        })
+        }
     }
 
     /// Returns the active compute device label (`"metal"` or `"cpu"`).
@@ -576,6 +677,19 @@ impl LoadedGgufModel {
         match self.device {
             Device::Metal(_) => "metal",
             _ => "cpu",
+        }
+    }
+
+    /// Returns the active KV/decoder backend label (`"native"` or `"legacy"`).
+    pub fn backend_label(&self) -> &'static str {
+        self.model.backend_label()
+    }
+
+    /// Returns live KV-cache residency telemetry for the native backend.
+    pub fn kv_stats(&self) -> Option<KvResidencyStats> {
+        match &self.model {
+            QuantizedModel::Native { kv, .. } => Some(kv.stats()),
+            _ => None,
         }
     }
 
@@ -756,12 +870,64 @@ pub fn recommended_working_set_mib() -> u32 {
     10_240
 }
 
+fn slice_last_logits(out: Tensor) -> Result<Tensor, LlmError> {
+    let squeezed = match out.dims() {
+        [_b, _seq, _vocab] => {
+            let s_len = out.dim(1).map_err(|e| LlmError::TransportFailed {
+                detail: format!("read seq dim: {e}"),
+            })?;
+            out.get(0).and_then(|t| t.get(s_len.saturating_sub(1)))
+        }
+        [_b, _vocab] => out.get(0),
+        [_vocab] => Ok(out),
+        other => {
+            return Err(LlmError::TransportFailed {
+                detail: format!("unexpected logits shape {other:?}"),
+            });
+        }
+    };
+    squeezed.map_err(|e| LlmError::TransportFailed {
+        detail: format!("slice logits: {e}"),
+    })
+}
+
 fn load_weights_on_device(
     arch: &str,
     ct: gguf_file::Content,
     file: &mut File,
     device: &Device,
+    backend: KvBackend,
+    weight_bytes: u64,
 ) -> Result<QuantizedModel, LlmError> {
+    let prefix = match arch {
+        "llama" | "mistral" => Some("llama"),
+        "qwen2" => Some("qwen2"),
+        "qwen3" => Some("qwen3"),
+        _ => None,
+    };
+    let n_expert = prefix
+        .and_then(|p| ct.metadata.get(&format!("{p}.expert_count")))
+        .and_then(gguf_meta_to_u32)
+        .unwrap_or(0);
+    if backend == KvBackend::Native && prefix.is_some() && n_expert <= 1 {
+        let model = GqaModel::from_gguf(arch, &ct, file, device).map_err(|e| {
+            LlmError::TransportFailed {
+                detail: format!("load native gqa weights ({arch}): {e}"),
+            }
+        })?;
+        let hw_budget_mib = crate::fit::detect_hardware().active_build_budget_mib;
+        let budget_mib = if hw_budget_mib > 0 {
+            hw_budget_mib
+        } else {
+            recommended_working_set_mib()
+        };
+        let budget_bytes = u64::from(budget_mib) * 1024 * 1024;
+        let kv = model.create_kv_arena(weight_bytes, budget_bytes);
+        return Ok(QuantizedModel::Native {
+            model: Box::new(model),
+            kv,
+        });
+    }
     match arch {
         "llama" | "mistral" => {
             let w = quantized_llama::ModelWeights::from_gguf(ct, file, device).map_err(|e| {
@@ -794,6 +960,48 @@ fn load_weights_on_device(
 }
 
 fn prewarm_model(model: &mut QuantizedModel, device: &Device, token: u32) -> Result<(), LlmError> {
+    if let QuantizedModel::Native { model: gqa, kv } = model {
+        let slot0 = kv.slot_mut(SLOT_EDIT_PREDICT);
+        let max_tok = slot0.max_tokens();
+        gqa.forward_prefill_chunk(slot0, &[token, token], 0)
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("prewarm native prefill failed: {e}"),
+            })?;
+        let out = if max_tok >= 5 {
+            // Compile rectangular sdpa_full (index_pos > 0, seq_len > 1).
+            let _ = gqa
+                .forward_last_logits(slot0, &[token, token], 2)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("prewarm native chunked prefill failed: {e}"),
+                })?;
+            // Compile sdpa_vector single-token decode.
+            let _ = gqa.forward_last_logits(slot0, &[token], 4).map_err(|e| {
+                LlmError::TransportFailed {
+                    detail: format!("prewarm native decode failed: {e}"),
+                }
+            })?;
+            // Verify O(1) KV rewind path.
+            slot0.truncate(2);
+            gqa.forward_last_logits(slot0, &[token], 2)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("prewarm native rewind failed: {e}"),
+                })?
+        } else {
+            gqa.forward_last_logits(slot0, &[token], 2)
+                .map_err(|e| LlmError::TransportFailed {
+                    detail: format!("prewarm native decode failed: {e}"),
+                })?
+        };
+        let _ = out
+            .to_dtype(DType::F32)
+            .and_then(|t| t.to_vec1::<f32>())
+            .map_err(|e| LlmError::TransportFailed {
+                detail: format!("materialize native prewarm logits: {e}"),
+            })?;
+        kv.clear_all();
+        return Ok(());
+    }
+
     // Pass 1: 2-token prefill compiles causal mask, masked_fill, and prefill kernels.
     let prefill = Tensor::new(&[token, token], device)
         .and_then(|t| t.unsqueeze(0))
@@ -801,7 +1009,7 @@ fn prewarm_model(model: &mut QuantizedModel, device: &Device, token: u32) -> Res
             detail: format!("build prewarm prefill tensor: {e}"),
         })?;
     let _ = model
-        .forward(&prefill, 0)
+        .legacy_forward(&prefill, 0)
         .map_err(|e| LlmError::TransportFailed {
             detail: format!("prewarm prefill forward failed: {e}"),
         })?;
@@ -813,28 +1021,11 @@ fn prewarm_model(model: &mut QuantizedModel, device: &Device, token: u32) -> Res
             detail: format!("build prewarm decode tensor: {e}"),
         })?;
     let out = model
-        .forward(&decode, 2)
+        .legacy_forward(&decode, 2)
         .map_err(|e| LlmError::TransportFailed {
             detail: format!("prewarm decode forward failed: {e}"),
         })?;
-    let flat = match out.dims() {
-        [_b, _seq, _vocab] => {
-            let s_len = out.dim(1).map_err(|e| LlmError::TransportFailed {
-                detail: format!("read prewarm seq dim: {e}"),
-            })?;
-            out.get(0).and_then(|t| t.get(s_len.saturating_sub(1)))
-        }
-        [_b, _vocab] => out.get(0),
-        [_vocab] => Ok(out),
-        other => {
-            return Err(LlmError::TransportFailed {
-                detail: format!("unexpected prewarm logits shape {other:?}"),
-            });
-        }
-    }
-    .map_err(|e| LlmError::TransportFailed {
-        detail: format!("slice prewarm logits: {e}"),
-    })?;
+    let flat = slice_last_logits(out)?;
     let _ = flat
         .to_dtype(DType::F32)
         .and_then(|t| t.to_vec1::<f32>())

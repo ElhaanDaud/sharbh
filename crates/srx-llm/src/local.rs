@@ -315,8 +315,12 @@ async fn main() -> ExitCode {
                                 let mib = (model.weight_bytes / (1024 * 1024)).max(1) as u32;
                                 let dev_label = model.device_label().to_owned();
                                 eprintln!(
-                                    "srx-llm-local: loaded gguf arch={} device={} vocab={} bytes={}",
-                                    model.arch, dev_label, model.vocab_size, model.weight_bytes
+                                    "srx-llm-local: loaded gguf arch={} backend={} device={} vocab={} bytes={}",
+                                    model.arch,
+                                    model.backend_label(),
+                                    dev_label,
+                                    model.vocab_size,
+                                    model.weight_bytes
                                 );
                                 if let Ok(mut g) = st.mapped.lock() {
                                     *g = mapped_opt;

@@ -1,0 +1,664 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Unified first-party pure-Rust GQA Transformer decoder over `candle-core` + `candle-nn`.
+//!
+//! Parameterizes `llama`, `mistral`, `qwen2`, and `qwen3` from GGUF metadata:
+//! - Uses quantized `QTensor::embedding(&ids)` to avoid eager `F32` vocabulary dequantization.
+//! - Keeps residual/hidden activations in `F32` for `QMetalStorage::fwd` compatibility.
+//! - Dispatches `candle_nn::ops::sdpa` on Metal (`F16` static KV) and static `matmul` GQA on CPU.
+//! - Shares tied `output.weight` / `token_embd.weight` via `Arc<QTensor>` without duplicate loads.
+
+use crate::kv::{
+    KvArena, KvSlot, SLOT_EDIT_MAX_TOKENS, SLOT_FG_MAX_CAP_TOKENS, compute_slot1_max_tokens,
+};
+use candle_core::quantized::{QMatMul, QTensor, gguf_file};
+use candle_core::{DType, Device, Module, Tensor};
+use std::io::{Read, Seek};
+use std::sync::Arc;
+
+const DEFAULT_MAX_CONTEXT: usize = 8_192;
+const MIN_ROPE_LEN: usize = 2_048;
+const ROPE_HEADROOM_TOKENS: usize = 4_096;
+
+/// Architecture hyperparameters extracted from GGUF metadata.
+#[derive(Clone, Debug)]
+pub struct ArchSpec {
+    pub arch: String,
+    pub block_count: usize,
+    pub embedding_length: usize,
+    pub head_count: usize,
+    pub head_count_kv: usize,
+    pub head_dim: usize,
+    pub context_length: usize,
+    pub rms_norm_eps: f64,
+    pub rope_freq_base: f64,
+    pub rope_is_neox: bool,
+}
+
+impl ArchSpec {
+    /// Parses supported GGUF architecture metadata (`llama`, `mistral`, `qwen2`, `qwen3`).
+    pub fn from_gguf(arch: &str, ct: &gguf_file::Content) -> candle_core::Result<Self> {
+        let prefix = match arch {
+            "llama" | "mistral" => "llama",
+            "qwen2" => "qwen2",
+            "qwen3" => "qwen3",
+            other => candle_core::bail!("native gqa unsupported architecture: {other}"),
+        };
+
+        let n_expert = meta_u32(ct, &format!("{prefix}.expert_count")).unwrap_or(0);
+        if n_expert > 1 {
+            candle_core::bail!("native gqa does not yet support MoE (expert_count={n_expert})");
+        }
+
+        let block_count = meta_u32_req(ct, &format!("{prefix}.block_count"))? as usize;
+        let embedding_length = meta_u32_req(ct, &format!("{prefix}.embedding_length"))? as usize;
+        let head_count = meta_u32_req(ct, &format!("{prefix}.attention.head_count"))? as usize;
+        let head_count_kv =
+            meta_u32_req(ct, &format!("{prefix}.attention.head_count_kv"))? as usize;
+        if head_count == 0 || head_count_kv == 0 || !head_count.is_multiple_of(head_count_kv) {
+            candle_core::bail!(
+                "invalid attention heads head_count={head_count} head_count_kv={head_count_kv}"
+            );
+        }
+
+        let head_dim = match meta_u32(ct, &format!("{prefix}.attention.key_length")) {
+            Some(v) => v as usize,
+            None => embedding_length / head_count,
+        };
+        if head_dim == 0 || !head_dim.is_multiple_of(2) {
+            candle_core::bail!("invalid head_dim={head_dim}");
+        }
+
+        if let Some(rope_dim) = meta_u32(ct, &format!("{prefix}.rope.dimension_count"))
+            && rope_dim as usize != head_dim
+        {
+            candle_core::bail!(
+                "partial RoPE unsupported (rope_dim={rope_dim}, head_dim={head_dim})"
+            );
+        }
+
+        let context_length = meta_u32(ct, &format!("{prefix}.context_length"))
+            .map(|v| v as usize)
+            .unwrap_or(DEFAULT_MAX_CONTEXT)
+            .max(1);
+        let rms_norm_eps = meta_f32(ct, &format!("{prefix}.attention.layer_norm_rms_epsilon"))
+            .map(f64::from)
+            .unwrap_or(1e-5);
+        let rope_freq_base = meta_f32(ct, &format!("{prefix}.rope.freq_base"))
+            .map(f64::from)
+            .unwrap_or(10_000.0);
+        let rope_is_neox = matches!(arch, "qwen2" | "qwen3");
+
+        Ok(Self {
+            arch: arch.to_owned(),
+            block_count,
+            embedding_length,
+            head_count,
+            head_count_kv,
+            head_dim,
+            context_length,
+            rms_norm_eps,
+            rope_freq_base,
+            rope_is_neox,
+        })
+    }
+}
+
+#[derive(Debug)]
+struct RmsNorm {
+    weight: Tensor,
+    eps: f32,
+}
+
+impl RmsNorm {
+    fn from_qtensor(q: QTensor, eps: f64) -> candle_core::Result<Self> {
+        let weight = q.dequantize(&q.device())?.to_dtype(DType::F32)?;
+        Ok(Self {
+            weight,
+            eps: eps as f32,
+        })
+    }
+
+    fn forward(&self, x: &Tensor) -> candle_core::Result<Tensor> {
+        candle_nn::ops::rms_norm(x, &self.weight, self.eps)
+    }
+}
+
+#[derive(Debug)]
+enum TokenEmbedding {
+    Quantized(Arc<QTensor>),
+    Dense(Tensor),
+}
+
+impl TokenEmbedding {
+    fn forward(&self, ids: &Tensor) -> candle_core::Result<Tensor> {
+        match self {
+            Self::Quantized(q) => q.embedding(ids),
+            Self::Dense(w) => {
+                let mut dims = ids.dims().to_vec();
+                dims.push(w.dim(1)?);
+                let flat = ids.flatten_all()?;
+                w.index_select(&flat, 0)?.reshape(dims)
+            }
+        }
+    }
+}
+
+#[derive(Debug)]
+struct GqaLayer {
+    wq: QMatMul,
+    wk: QMatMul,
+    wv: QMatMul,
+    wo: QMatMul,
+    bq: Option<Tensor>,
+    bk: Option<Tensor>,
+    bv: Option<Tensor>,
+    q_norm: Option<RmsNorm>,
+    k_norm: Option<RmsNorm>,
+    attn_norm: RmsNorm,
+    ffn_norm: RmsNorm,
+    ffn_gate: QMatMul,
+    ffn_up: QMatMul,
+    ffn_down: QMatMul,
+}
+
+/// First-party pure-Rust quantized GQA decoder shared across Llama, Mistral, Qwen2, and Qwen3.
+#[derive(Debug)]
+pub struct GqaModel {
+    spec: ArchSpec,
+    device: Device,
+    tok_embeddings: TokenEmbedding,
+    layers: Vec<GqaLayer>,
+    output_norm: RmsNorm,
+    lm_head: QMatMul,
+    cos: Tensor,
+    sin: Tensor,
+    max_rope_len: usize,
+}
+
+impl GqaModel {
+    /// Loads a quantized GGUF model onto `device` using [`QTensor::embedding`] and shared weights.
+    pub fn from_gguf<R: Read + Seek>(
+        arch: &str,
+        ct: &gguf_file::Content,
+        reader: &mut R,
+        device: &Device,
+    ) -> candle_core::Result<Self> {
+        let spec = ArchSpec::from_gguf(arch, ct)?;
+
+        let emb_q = ct.tensor(reader, "token_embd.weight", device)?;
+        let emb_arc = Arc::new(emb_q);
+        let tok_embeddings = if spec
+            .embedding_length
+            .is_multiple_of(emb_arc.dtype().block_size())
+        {
+            TokenEmbedding::Quantized(Arc::clone(&emb_arc))
+        } else {
+            TokenEmbedding::Dense(emb_arc.dequantize(device)?.to_dtype(DType::F32)?)
+        };
+
+        let lm_head = if ct.tensor_infos.contains_key("output.weight") {
+            QMatMul::from_qtensor(ct.tensor(reader, "output.weight", device)?)?
+        } else {
+            QMatMul::from_arc(Arc::clone(&emb_arc))?
+        };
+        drop(emb_arc);
+
+        let output_norm = RmsNorm::from_qtensor(
+            ct.tensor(reader, "output_norm.weight", device)?,
+            spec.rms_norm_eps,
+        )?;
+
+        let max_rope_len = spec.context_length.clamp(
+            MIN_ROPE_LEN.min(spec.context_length),
+            SLOT_FG_MAX_CAP_TOKENS + ROPE_HEADROOM_TOKENS,
+        );
+        let (cos, sin) =
+            precompute_rope_tables(spec.head_dim, spec.rope_freq_base, max_rope_len, device)?;
+
+        let mut layers = Vec::with_capacity(spec.block_count);
+        for layer_idx in 0..spec.block_count {
+            let pfx = format!("blk.{layer_idx}");
+            let wq = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.attn_q.weight"),
+                device,
+            )?)?;
+            let wk = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.attn_k.weight"),
+                device,
+            )?)?;
+            let wv = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.attn_v.weight"),
+                device,
+            )?)?;
+            let wo = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.attn_output.weight"),
+                device,
+            )?)?;
+
+            let bq = load_opt_f32_tensor(ct, reader, &format!("{pfx}.attn_q.bias"), device)?;
+            let bk = load_opt_f32_tensor(ct, reader, &format!("{pfx}.attn_k.bias"), device)?;
+            let bv = load_opt_f32_tensor(ct, reader, &format!("{pfx}.attn_v.bias"), device)?;
+
+            let q_norm = load_opt_rms_norm(
+                ct,
+                reader,
+                &format!("{pfx}.attn_q_norm.weight"),
+                spec.rms_norm_eps,
+                device,
+            )?;
+            let k_norm = load_opt_rms_norm(
+                ct,
+                reader,
+                &format!("{pfx}.attn_k_norm.weight"),
+                spec.rms_norm_eps,
+                device,
+            )?;
+
+            let attn_norm = RmsNorm::from_qtensor(
+                ct.tensor(reader, &format!("{pfx}.attn_norm.weight"), device)?,
+                spec.rms_norm_eps,
+            )?;
+            let ffn_norm = RmsNorm::from_qtensor(
+                ct.tensor(reader, &format!("{pfx}.ffn_norm.weight"), device)?,
+                spec.rms_norm_eps,
+            )?;
+
+            let ffn_gate = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.ffn_gate.weight"),
+                device,
+            )?)?;
+            let ffn_up = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.ffn_up.weight"),
+                device,
+            )?)?;
+            let ffn_down = QMatMul::from_qtensor(ct.tensor(
+                reader,
+                &format!("{pfx}.ffn_down.weight"),
+                device,
+            )?)?;
+
+            layers.push(GqaLayer {
+                wq,
+                wk,
+                wv,
+                wo,
+                bq,
+                bk,
+                bv,
+                q_norm,
+                k_norm,
+                attn_norm,
+                ffn_norm,
+                ffn_gate,
+                ffn_up,
+                ffn_down,
+            });
+        }
+
+        Ok(Self {
+            spec,
+            device: device.clone(),
+            tok_embeddings,
+            layers,
+            output_norm,
+            lm_head,
+            cos,
+            sin,
+            max_rope_len,
+        })
+    }
+
+    /// Returns parsed architecture metadata.
+    pub fn spec(&self) -> &ArchSpec {
+        &self.spec
+    }
+
+    /// Allocates a lazy two-slot [`KvArena`] bounded by `weight_bytes` and `budget_bytes`.
+    pub fn create_kv_arena(&self, weight_bytes: u64, budget_bytes: u64) -> KvArena {
+        let kv_dtype = if self.device.is_metal() {
+            DType::F16
+        } else {
+            DType::F32
+        };
+        let slot0_max = SLOT_EDIT_MAX_TOKENS
+            .min(self.spec.context_length)
+            .min(self.max_rope_len);
+        let slot1_max = compute_slot1_max_tokens(
+            self.spec.block_count,
+            self.spec.head_count_kv,
+            self.spec.head_dim,
+            kv_dtype,
+            weight_bytes,
+            budget_bytes,
+            self.spec.context_length.min(self.max_rope_len),
+        );
+        KvArena::new(
+            self.spec.block_count,
+            self.spec.head_count_kv,
+            self.spec.head_dim,
+            slot0_max,
+            slot1_max,
+            kv_dtype,
+            self.device.clone(),
+        )
+    }
+
+    /// Runs a non-final prefill chunk into `kv`, skipping `output_norm` and `lm_head`.
+    pub fn forward_prefill_chunk(
+        &self,
+        kv: &mut KvSlot,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> candle_core::Result<()> {
+        let _ = self.forward_hidden(kv, tokens, index_pos)?;
+        Ok(())
+    }
+
+    /// Runs forward through all layers and returns 1D `[vocab_size]` `F32` logits for the last token.
+    pub fn forward_last_logits(
+        &self,
+        kv: &mut KvSlot,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> candle_core::Result<Tensor> {
+        let h = self.forward_hidden(kv, tokens, index_pos)?;
+        let last = h.narrow(1, tokens.len() - 1, 1)?;
+        let normed = self.output_norm.forward(&last)?;
+        self.lm_head
+            .forward(&normed)?
+            .squeeze(0)?
+            .squeeze(0)?
+            .to_dtype(DType::F32)
+    }
+
+    fn forward_hidden(
+        &self,
+        kv: &mut KvSlot,
+        tokens: &[u32],
+        index_pos: usize,
+    ) -> candle_core::Result<Tensor> {
+        if tokens.is_empty() {
+            candle_core::bail!("forward_hidden called with empty token slice");
+        }
+        let seq_len = tokens.len();
+        let kv_len = index_pos
+            .checked_add(seq_len)
+            .ok_or_else(|| candle_core::Error::Msg("kv_len overflow".to_owned()))?;
+        if kv_len > self.max_rope_len {
+            candle_core::bail!(
+                "sequence length {kv_len} exceeds precomputed RoPE length {}",
+                self.max_rope_len
+            );
+        }
+        kv.ensure_capacity(kv_len)?;
+
+        let input = Tensor::new(tokens, &self.device)?.unsqueeze(0)?;
+        let mut h = self.tok_embeddings.forward(&input)?;
+        if h.dtype() != DType::F32 {
+            h = h.to_dtype(DType::F32)?;
+        }
+
+        let cos = self.cos.narrow(0, index_pos, seq_len)?.contiguous()?;
+        let sin = self.sin.narrow(0, index_pos, seq_len)?.contiguous()?;
+
+        let use_metal_sdpa =
+            self.device.is_metal() && is_sdpa_supported_head_dim(self.spec.head_dim);
+        let cpu_mask = if seq_len > 1 && !use_metal_sdpa {
+            Some(build_additive_causal_mask_f32(
+                seq_len,
+                index_pos,
+                &self.device,
+            )?)
+        } else {
+            None
+        };
+
+        let n_head = self.spec.head_count;
+        let n_kv_head = self.spec.head_count_kv;
+        let head_dim = self.spec.head_dim;
+        let n_rep = n_head / n_kv_head;
+        let attn_out_dim = n_head * head_dim;
+        let scale = 1.0 / (head_dim as f32).sqrt();
+        let kv_dtype = kv.dtype();
+
+        for (layer_idx, layer) in self.layers.iter().enumerate() {
+            let residual = &h;
+            let x = layer.attn_norm.forward(&h)?;
+
+            let mut q = layer.wq.forward(&x)?;
+            let mut k = layer.wk.forward(&x)?;
+            let mut v = layer.wv.forward(&x)?;
+
+            if let Some(ref b) = layer.bq {
+                q = q.broadcast_add(b)?;
+            }
+            if let Some(ref b) = layer.bk {
+                k = k.broadcast_add(b)?;
+            }
+            if let Some(ref b) = layer.bv {
+                v = v.broadcast_add(b)?;
+            }
+
+            let mut q = q
+                .reshape((1, seq_len, n_head, head_dim))?
+                .transpose(1, 2)?
+                .contiguous()?;
+            let mut k = k
+                .reshape((1, seq_len, n_kv_head, head_dim))?
+                .transpose(1, 2)?
+                .contiguous()?;
+            let v = v
+                .reshape((1, seq_len, n_kv_head, head_dim))?
+                .transpose(1, 2)?
+                .contiguous()?;
+
+            // Qwen3 applies per-head QK RMSNorm strictly before RoPE.
+            if let Some(ref qn) = layer.q_norm {
+                let q_flat = q.flatten(0, 2)?;
+                q = qn
+                    .forward(&q_flat)?
+                    .reshape((1, n_head, seq_len, head_dim))?
+                    .contiguous()?;
+            }
+            if let Some(ref kn) = layer.k_norm {
+                let k_flat = k.flatten(0, 2)?;
+                k = kn
+                    .forward(&k_flat)?
+                    .reshape((1, n_kv_head, seq_len, head_dim))?
+                    .contiguous()?;
+            }
+
+            let q = apply_rope(&q, &cos, &sin, self.spec.rope_is_neox)?;
+            let k = apply_rope(&k, &cos, &sin, self.spec.rope_is_neox)?;
+
+            let k_kv = if k.dtype() != kv_dtype {
+                k.to_dtype(kv_dtype)?
+            } else {
+                k
+            };
+            let v_kv = if v.dtype() != kv_dtype {
+                v.to_dtype(kv_dtype)?
+            } else {
+                v
+            };
+
+            let (k_view, v_view) = kv.append_layer(layer_idx, &k_kv, &v_kv, index_pos)?;
+
+            let attn_out = if use_metal_sdpa {
+                let q_sdpa = if q.dtype() != kv_dtype {
+                    q.to_dtype(kv_dtype)?
+                } else {
+                    q
+                };
+                let do_causal = seq_len > 1;
+                let y =
+                    candle_nn::ops::sdpa(&q_sdpa, &k_view, &v_view, None, do_causal, scale, 1.0)?;
+                if y.dtype() != DType::F32 {
+                    y.to_dtype(DType::F32)?
+                } else {
+                    y
+                }
+            } else {
+                let k_f32 = if k_view.dtype() != DType::F32 {
+                    k_view.to_dtype(DType::F32)?
+                } else {
+                    k_view
+                };
+                let v_f32 = if v_view.dtype() != DType::F32 {
+                    v_view.to_dtype(DType::F32)?
+                } else {
+                    v_view
+                };
+                let k_rep = repeat_kv(&k_f32, n_rep)?;
+                let v_rep = repeat_kv(&v_f32, n_rep)?;
+                let mut att = (q.matmul(&k_rep.t()?)? * f64::from(scale))?;
+                if let Some(ref mask) = cpu_mask {
+                    att = att.broadcast_add(mask)?;
+                }
+                let probs = candle_nn::ops::softmax_last_dim(&att)?;
+                probs.matmul(&v_rep.contiguous()?)?
+            };
+
+            let y = attn_out
+                .transpose(1, 2)?
+                .contiguous()?
+                .reshape((1, seq_len, attn_out_dim))?;
+            let proj = layer.wo.forward(&y)?;
+            h = (proj + residual)?;
+
+            let mlp_residual = &h;
+            let norm2 = layer.ffn_norm.forward(&h)?;
+            let gate = candle_nn::ops::silu(&layer.ffn_gate.forward(&norm2)?)?;
+            let up = layer.ffn_up.forward(&norm2)?;
+            let mlp_out = layer.ffn_down.forward(&(gate * up)?)?;
+            h = (mlp_out + mlp_residual)?;
+        }
+
+        kv.commit_tokens(tokens, index_pos);
+        Ok(h)
+    }
+}
+
+fn is_sdpa_supported_head_dim(head_dim: usize) -> bool {
+    matches!(head_dim, 32 | 64 | 72 | 80 | 96 | 128 | 256 | 512)
+}
+
+fn apply_rope(
+    x: &Tensor,
+    cos: &Tensor,
+    sin: &Tensor,
+    is_neox: bool,
+) -> candle_core::Result<Tensor> {
+    if is_neox {
+        candle_nn::rotary_emb::rope(x, cos, sin)
+    } else {
+        candle_nn::rotary_emb::rope_i(x, cos, sin)
+    }
+}
+
+fn repeat_kv(x: &Tensor, n_rep: usize) -> candle_core::Result<Tensor> {
+    if n_rep == 1 {
+        return Ok(x.clone());
+    }
+    let (b_sz, n_kv_head, seq_len, head_dim) = x.dims4()?;
+    x.unsqueeze(2)?
+        .expand((b_sz, n_kv_head, n_rep, seq_len, head_dim))?
+        .reshape((b_sz, n_kv_head * n_rep, seq_len, head_dim))
+}
+
+fn build_additive_causal_mask_f32(
+    seq_len: usize,
+    index_pos: usize,
+    device: &Device,
+) -> candle_core::Result<Tensor> {
+    let kv_len = index_pos + seq_len;
+    let mut data = vec![0.0f32; seq_len * kv_len];
+    for row in 0..seq_len {
+        let limit = index_pos + row;
+        for col in (limit + 1)..kv_len {
+            data[row * kv_len + col] = f32::NEG_INFINITY;
+        }
+    }
+    Tensor::from_vec(data, (1, 1, seq_len, kv_len), device)
+}
+
+fn precompute_rope_tables(
+    head_dim: usize,
+    freq_base: f64,
+    max_seq_len: usize,
+    device: &Device,
+) -> candle_core::Result<(Tensor, Tensor)> {
+    let inv_freq: Vec<f32> = (0..head_dim)
+        .step_by(2)
+        .map(|i| (1.0 / freq_base.powf(i as f64 / head_dim as f64)) as f32)
+        .collect();
+    let half_dim = inv_freq.len();
+    let theta = Tensor::from_vec(inv_freq, (1, half_dim), device)?;
+    let positions = Tensor::arange(0u32, max_seq_len as u32, device)?
+        .to_dtype(DType::F32)?
+        .reshape((max_seq_len, 1))?;
+    let freqs = positions.matmul(&theta)?;
+    Ok((freqs.cos()?, freqs.sin()?))
+}
+
+fn load_opt_f32_tensor<R: Read + Seek>(
+    ct: &gguf_file::Content,
+    reader: &mut R,
+    name: &str,
+    device: &Device,
+) -> candle_core::Result<Option<Tensor>> {
+    if !ct.tensor_infos.contains_key(name) {
+        return Ok(None);
+    }
+    let q = ct.tensor(reader, name, device)?;
+    Ok(Some(q.dequantize(device)?.to_dtype(DType::F32)?))
+}
+
+fn load_opt_rms_norm<R: Read + Seek>(
+    ct: &gguf_file::Content,
+    reader: &mut R,
+    name: &str,
+    eps: f64,
+    device: &Device,
+) -> candle_core::Result<Option<RmsNorm>> {
+    if !ct.tensor_infos.contains_key(name) {
+        return Ok(None);
+    }
+    let q = ct.tensor(reader, name, device)?;
+    Ok(Some(RmsNorm::from_qtensor(q, eps)?))
+}
+
+fn meta_u32(ct: &gguf_file::Content, key: &str) -> Option<u32> {
+    match ct.metadata.get(key)? {
+        gguf_file::Value::U8(v) => Some(u32::from(*v)),
+        gguf_file::Value::I8(v) => u32::try_from(*v).ok(),
+        gguf_file::Value::U16(v) => Some(u32::from(*v)),
+        gguf_file::Value::I16(v) => u32::try_from(*v).ok(),
+        gguf_file::Value::U32(v) => Some(*v),
+        gguf_file::Value::I32(v) => u32::try_from(*v).ok(),
+        gguf_file::Value::U64(v) => u32::try_from(*v).ok(),
+        gguf_file::Value::I64(v) => u32::try_from(*v).ok(),
+        _ => None,
+    }
+}
+
+fn meta_u32_req(ct: &gguf_file::Content, key: &str) -> candle_core::Result<u32> {
+    meta_u32(ct, key)
+        .ok_or_else(|| candle_core::Error::Msg(format!("cannot find {key} in metadata")))
+}
+
+fn meta_f32(ct: &gguf_file::Content, key: &str) -> Option<f32> {
+    match ct.metadata.get(key)? {
+        gguf_file::Value::F32(v) => Some(*v),
+        gguf_file::Value::F64(v) => Some(*v as f32),
+        _ => None,
+    }
+}
