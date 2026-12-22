@@ -109,7 +109,7 @@ jobs:
           rm -f /tmp/srx_mobile_c_harness
 
       - name: Run workspace tests
-        run: cargo test --workspace
+        run: cargo test --workspace --no-fail-fast
 
       - name: Run srx-sandbox proxy and jail tests
         run: cargo test -p srx-sandbox --features proxy,jail
