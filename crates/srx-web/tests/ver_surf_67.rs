@@ -2755,9 +2755,7 @@ fn plan_mutate_routes_enforce_operator_role_zero_js_and_audit() {
 #[test]
 fn web_workspace_relay_url_and_ticket_hardening() {
     use srx_web::security::{MAX_RELAY_URL_BYTES, validate_relay_url};
-    use srx_web::workspace::{
-        is_sensitive_path, read_workspace_file, resolve_confined_workspace_path,
-    };
+    use srx_web::workspace::{is_sensitive_path, resolve_confined_workspace_path};
 
     for sensitive in [
         ".pgpass",
@@ -2779,6 +2777,7 @@ fn web_workspace_relay_url_and_ticket_hardening() {
 
     #[cfg(unix)]
     {
+        use srx_web::workspace::read_workspace_file;
         let target = dir.join("real.txt");
         let link = dir.join("link.txt");
         fs::write(&target, b"ok").unwrap_or_else(|e| panic!("write: {e}"));
