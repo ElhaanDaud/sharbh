@@ -1173,6 +1173,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     let mut profile = "dist".to_owned();
     let mut skip_manifests = false;
     let mut skip_relay = false;
+    let mut skip_fonts = false;
     let mut publish = false;
     let mut draft = false;
     let mut dry_run = false;
@@ -1200,6 +1201,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             "--strict-all" => strict_all = true,
             "--skip-manifests" => skip_manifests = true,
             "--skip-relay" => skip_relay = true,
+            "--skip-fonts" => skip_fonts = true,
             "--publish" => publish = true,
             "--draft" => draft = true,
             "--dry-run" => dry_run = true,
@@ -1216,6 +1218,7 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     opts.profile = profile;
     opts.skip_manifests = skip_manifests;
     opts.skip_relay = skip_relay;
+    opts.skip_fonts = skip_fonts;
 
     println!(
         "==> Sharbh Release Dist v{version} (profile={}, dry_run={}, out={})",
@@ -1231,6 +1234,9 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
         package::windows::run(repo_root, &version, &opts)?;
         if !opts.skip_relay {
             package::relay::run(repo_root, &version, &opts)?;
+        }
+        if !opts.skip_fonts {
+            package::fonts::run(repo_root, &version, &opts)?;
         }
         if !opts.skip_manifests {
             package::manifests::assemble_dir(&version, &opts.out_dir, true)?;
@@ -1291,6 +1297,10 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
     if darwin_built.len() == 2 && std::env::consts::OS == "macos" {
         println!("==> [dist] Merging macOS universal binaries (arm64 + x86_64)");
         package::macos::merge_universal(repo_root, &version, &opts)?;
+    }
+
+    if !opts.skip_fonts && repo_root.join("crates/srx-font/Cargo.toml").is_file() {
+        package::fonts::run(repo_root, &version, &opts)?;
     }
 
     if !opts.skip_manifests {

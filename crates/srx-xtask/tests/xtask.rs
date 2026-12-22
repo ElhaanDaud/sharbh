@@ -1796,3 +1796,108 @@ fn desktop_wix_manifest_stages_all_14_sidecar_fonts_and_manifest() {
         );
     }
 }
+
+#[test]
+fn package_fonts_tarball_manifests_and_release_verify_end_to_end() {
+    use srx_xtask::package::{DESKTOP_SIDECAR_FONT_FILES, fonts, manifests};
+    use srx_xtask::release::verify_release_dir;
+    use srx_xtask::sha256::sha256_file;
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+
+    let dir = temp_dir("fonts-release");
+    let out_dir = dir.join("dist/v0.0.1");
+
+    // Dry-run succeeds without writing archives.
+    fonts::package_fonts(&repo_root, "0.0.1", &out_dir, true)
+        .unwrap_or_else(|e| panic!("fonts dry-run failed: {e}"));
+    assert!(!out_dir.join("sharbh-fonts-v0.0.1.tar.gz").exists());
+
+    // Real archive build packages all 14 MIT TTFs, MANIFEST.toml, specimen.html, LICENSE, NOTICE.
+    fonts::package_fonts(&repo_root, "0.0.1", &out_dir, false)
+        .unwrap_or_else(|e| panic!("fonts package failed: {e}"));
+    let tar_path = out_dir.join("sharbh-fonts-v0.0.1.tar.gz");
+    assert!(tar_path.is_file(), "missing sharbh-fonts-v0.0.1.tar.gz");
+    let header = fs::read(&tar_path).unwrap_or_else(|e| panic!("read tarball: {e}"));
+    assert!(header.len() > 2 && header[0] == 0x1F && header[1] == 0x8B);
+
+    let tar_list_out = std::process::Command::new("tar")
+        .args(["-tzf"])
+        .arg(&tar_path)
+        .output()
+        .unwrap_or_else(|e| panic!("tar -tzf failed: {e}"));
+    assert!(tar_list_out.status.success());
+    let listing = String::from_utf8_lossy(&tar_list_out.stdout);
+    assert!(
+        !listing.contains("/._") && !listing.starts_with("._"),
+        "tarball must not contain AppleDouble ._ entries:\n{listing}"
+    );
+    for file in DESKTOP_SIDECAR_FONT_FILES {
+        assert!(listing.contains(file), "tarball missing {file}");
+    }
+    for meta in ["MANIFEST.toml", "specimen.html", "LICENSE", "NOTICE"] {
+        assert!(listing.contains(meta), "tarball missing {meta}");
+    }
+
+    manifests::stage_release_bundle_with_published_at("0.0.1", &out_dir, Some("2026-12-22"))
+        .unwrap_or_else(|e| panic!("stage_release_bundle_with_published_at failed: {e}"));
+
+    let tar_sha = sha256_file(&tar_path).unwrap_or_else(|e| panic!("sha256 tarball: {e}"));
+    let sums = fs::read_to_string(out_dir.join("SHA256SUMS")).unwrap_or_default();
+    assert!(sums.contains(&format!("{tar_sha}  sharbh-fonts-v0.0.1.tar.gz")));
+
+    let rel_yaml = fs::read_to_string(out_dir.join("release-manifest.yaml")).unwrap_or_default();
+    assert!(rel_yaml.contains("sharbh-fonts-v0.0.1.tar.gz"));
+    assert!(rel_yaml.contains("kind: \"fonts-archive\""));
+    assert!(rel_yaml.contains("target: \"all\""));
+    assert!(rel_yaml.contains("manifests/homebrew/Casks/font-sharbh-nerd-font.rb"));
+
+    for json_rel in ["release-v0.0.1.json", "releases/v0.0.1.json"] {
+        let json_text = fs::read_to_string(out_dir.join(json_rel)).unwrap_or_default();
+        assert!(json_text.contains("\"filename\":\"sharbh-fonts-v0.0.1.tar.gz\""));
+        assert!(json_text.contains("\"os\":\"All OS\""));
+        assert!(json_text.contains("\"arch\":\"noarch\""));
+        assert!(json_text.contains(
+            "https://github.com/SharbhDev/sharbh/releases/download/v0.0.1/sharbh-fonts-v0.0.1.tar.gz"
+        ));
+    }
+
+    let font_cask =
+        fs::read_to_string(out_dir.join("manifests/homebrew/Casks/font-sharbh-nerd-font.rb"))
+            .unwrap_or_else(|e| panic!("read Homebrew font cask: {e}"));
+    assert!(!font_cask.contains("<SHA256_PENDING>"));
+    assert!(font_cask.contains(&tar_sha));
+    assert!(font_cask.contains("sharbh-fonts-v0.0.1.tar.gz"));
+    for file in DESKTOP_SIDECAR_FONT_FILES {
+        assert!(
+            font_cask.contains(&format!("font \"{file}\"")),
+            "Homebrew font cask missing {file}"
+        );
+    }
+
+    let verified = verify_release_dir(&out_dir, false, None)
+        .unwrap_or_else(|e| panic!("verify_release_dir failed: {e}"));
+    assert!(
+        verified >= 5,
+        "expected >= 5 verified entries, got {verified}"
+    );
+
+    // --skip-fonts is accepted by parse_opts and release dist --dry-run.
+    let parsed = parse_opts(&dir, "0.0.1", &["--skip-fonts".to_owned()])
+        .unwrap_or_else(|e| panic!("parse_opts --skip-fonts: {e}"));
+    assert!(parsed.skip_fonts);
+
+    let temp_repo = dir.join("repo");
+    seed_valid_repo(&temp_repo);
+    let dist_skip: Vec<String> = ["dist", "--dry-run", "--skip-fonts"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(srx_xtask::release::run(&temp_repo, &dist_skip).is_ok());
+
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -114,6 +114,7 @@ jobs:
           --triple aarch64-pc-windows-msvc
           --profile dist
           --skip-manifests
+          --skip-fonts
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload Linux and Windows artifacts
@@ -147,6 +148,7 @@ jobs:
           --triple x86_64-apple-darwin
           --profile dist
           --skip-manifests
+          --skip-fonts
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload macOS artifacts
@@ -198,6 +200,7 @@ jobs:
           --profile dist
           --skip-manifests
           --skip-relay
+          --skip-fonts
           --out dist/v${{ needs.plan.outputs.version }}
 
       - name: Upload Windows MSI artifacts
@@ -244,6 +247,7 @@ jobs:
           OUT="dist/v${{ needs.plan.outputs.version }}"
           VER="${{ needs.plan.outputs.version }}"
           export SHARBH_PUBLISHED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cargo xtask package --target fonts --out "${OUT}"
           cargo xtask release notes --version "${VER}" > release-notes.md
           if [[ -n "${SHARBH_RELEASE_SSH_KEY}" ]]; then
             KEY_FILE="$(mktemp)"
@@ -332,10 +336,16 @@ jobs:
           mkdir -p homebrew-tap/Formula homebrew-tap/Casks
           cp release-bundle/manifests/homebrew/sharbh.rb homebrew-tap/Formula/sharbh.rb
           cp release-bundle/manifests/homebrew/Casks/sharbh.rb homebrew-tap/Casks/sharbh.rb
+          if [[ -f release-bundle/manifests/homebrew/Casks/font-sharbh-nerd-font.rb ]]; then
+            cp release-bundle/manifests/homebrew/Casks/font-sharbh-nerd-font.rb homebrew-tap/Casks/font-sharbh-nerd-font.rb
+          fi
           cd homebrew-tap
           git config user.name "sharbh-release-bot"
           git config user.email "sarvex.jatasra@gmail.com"
           git add Formula/sharbh.rb Casks/sharbh.rb
+          if [[ -f Casks/font-sharbh-nerd-font.rb ]]; then
+            git add Casks/font-sharbh-nerd-font.rb
+          fi
           if git diff --cached --quiet; then
             echo "Homebrew formula and cask unchanged."
             exit 0

@@ -26,10 +26,12 @@ flowchart LR
     Dist --> Lin["Linux (.tar.zst, .deb, .rpm, .pkg.tar.zst)"]
     Dist --> Win["Windows (.zip, .msi, .msix)"]
     Dist --> Rel["Relay (srx-relay + Containerfile.relay)"]
+    Dist --> Fonts["Fonts (sharbh-fonts archive)"]
     Mac --> Asm["cargo xtask release assemble"]
     Lin --> Asm
     Win --> Asm
     Rel --> Asm
+    Fonts --> Asm
     Asm --> Man["Homebrew, Scoop, WinGet, AUR, Chocolatey, Nix"]
     Asm --> Sum["release-manifest.yaml + SHA256SUMS + SSHSIG"]
     Man --> Gh["GitHub Release + Optional Tap/Bucket/crates.io"]
@@ -61,6 +63,7 @@ flowchart LR
 | `cargo xtask package --target mobile` | Universal Mobile and Tablet | `SrxMobile.xcframework` zip, `16 KB` ELF `cdylib` tar | `cargo-ndk` (`-P 26`), `xcodebuild` (macOS), `zip`, `llvm-readelf` |
 | `cargo xtask package --target tv` | TV (Kiosk, `Android TV`, `tvOS`) | Kiosk `.tar.gz`, Leanback tar, gated `tvOS` (`>= 1.95.0`) | `cargo-ndk`, `xcodebuild` (macOS), web toolchain, `tar` |
 | `cargo xtask package --target relay` | Self-hosted `srx-relay` | `sharbh-relay-v<VERSION>*.tar.gz`, `Containerfile.relay` | `cargo`, `tar` |
+| `cargo xtask package --target fonts` | Sharbh `MIT` Nerd Fonts | `sharbh-fonts-v<VERSION>.tar.gz`, optional `.zip`, Homebrew font cask | `cargo`, `tar`, optional `zip`, `srx-font` |
 | `cargo xtask docs` | Docs sync and checks | Synced `<!-- srx:sync:* -->` blocks, validation report | `cargo`, `srx-docgen` (zero external crates) |
 | `cargo xtask design` | Design dossier front-door | Research depth audit, refresh queue, metadata snapshots | `cargo`, `srx-dossier` (zero external crates) |
 | `cargo xtask site` | Pure-HTML/CSS static portal | `dist/gh-pages` (`.nojekyll`) and `dist/website` (`_headers`) | `cargo`, `srx-site` |

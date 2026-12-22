@@ -43,6 +43,12 @@ cargo xtask font specimen
 # Patch a permissive base TTF (for example BSD-3-Clause Go or Go Mono) into Normal + Mono pairs
 cargo xtask font patch --input /path/to/Go-Mono.ttf --out-dir dist/fonts/patched --strict-license
 
+# Patch all 4 BSD-3-Clause Go/Go Mono sidecars and emit MANIFEST.toml (+ optional 8 paired TTFs)
+cargo xtask font patch-go --input-dir /path/to/go-fonts --out-dir dist/fonts/go --emit-pairs
+
+# Build and archive sharbh-fonts-v<VERSION>.tar.gz (and .zip) with MANIFEST.toml and specimen.html
+cargo xtask package --target fonts
+
 # Inspect any TTF binary and print its SFNT audit report
 cargo xtask font inspect dist/fonts/SharbhMonoNerdFontMono-Regular.ttf
 

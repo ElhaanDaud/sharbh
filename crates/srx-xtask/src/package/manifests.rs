@@ -69,6 +69,7 @@ pub fn assemble_dir_with_published_at(
             "manifests/chocolatey/tools/chocolateyinstall.ps1",
             "manifests/nix/sharbh.nix",
             "manifests/nix/flake.nix",
+            "manifests/homebrew/Casks/font-sharbh-nerd-font.rb (when sharbh-fonts archive is present)",
             "release-manifest.yaml",
             "release-v<VERSION>.json",
             "releases/v<VERSION>.json",
@@ -122,7 +123,19 @@ pub fn assemble_dir_with_published_at(
         fs::write(&dst, content).map_err(|e| format!("Cannot write {}: {e}", dst.display()))?;
     }
 
-    let manifest_paths: Vec<&str> = manifest_files.iter().map(|(rel, _)| *rel).collect();
+    let mut manifest_paths: Vec<&str> = manifest_files.iter().map(|(rel, _)| *rel).collect();
+    let fonts_tarball = format!("sharbh-fonts-v{version}.tar.gz");
+    if artifacts.contains_key(&fonts_tarball) {
+        let font_cask = render_homebrew_font_cask(version, &artifacts);
+        let rel = "manifests/homebrew/Casks/font-sharbh-nerd-font.rb";
+        let dst = out_dir.join(rel);
+        if let Some(parent) = dst.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+        }
+        fs::write(&dst, font_cask).map_err(|e| format!("Cannot write {}: {e}", dst.display()))?;
+        manifest_paths.push(rel);
+    }
     let release_yaml = render_release_manifest_yaml(version, &artifacts, &manifest_paths);
     fs::write(out_dir.join("release-manifest.yaml"), release_yaml)
         .map_err(|e| format!("Cannot write release-manifest.yaml: {e}"))?;
@@ -285,6 +298,8 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
         "msix"
     } else if name.starts_with("sharbh-manifests-") {
         "manifests-bundle"
+    } else if name.starts_with("sharbh-fonts-") {
+        "fonts-archive"
     } else if name.starts_with("sharbh-relay-") {
         "relay-archive"
     } else if name.starts_with("Containerfile") {
@@ -385,6 +400,34 @@ pub fn render_homebrew_cask(version: &str, hashes: &BTreeMap<String, ArtifactEnt
     "~/Library/Caches/dev.sharbh.srx",
   ]
 end
+"##
+    )
+}
+
+pub fn render_homebrew_font_cask(
+    version: &str,
+    hashes: &BTreeMap<String, ArtifactEntry>,
+) -> String {
+    let archive = format!("sharbh-fonts-v{version}.tar.gz");
+    let archive_url = dl_url(version, &archive);
+    let archive_sha = hash_or_pending(hashes, &archive);
+    let mut font_lines = String::new();
+    for file in super::DESKTOP_SIDECAR_FONT_FILES {
+        font_lines.push_str(&format!("  font \"{file}\"\n"));
+    }
+
+    format!(
+        r##"cask "font-sharbh-nerd-font" do
+  version "{version}"
+  sha256 "{archive_sha}"
+
+  url "{archive_url}",
+      verified: "github.com/SharbhDev/sharbh/"
+  name "Sharbh Nerd Font"
+  desc "Clean-room MIT Nerd Font suite for Sharbh (Normal, Mono, Strict Mono, Symbols)"
+  homepage "https://sharbh.dev"
+
+{font_lines}end
 "##
     )
 }
@@ -767,7 +810,11 @@ pub fn render_release_manifest_json(
 ) -> String {
     let mut items = Vec::new();
     for entry in artifacts.values() {
-        let Some((os, arch)) = map_target_os_arch(&entry.target) else {
+        let (os, arch) = if let Some(pair) = map_target_os_arch(&entry.target) {
+            pair
+        } else if entry.kind == "fonts-archive" {
+            ("All OS", "noarch")
+        } else {
             continue;
         };
         let url = dl_url(version, &entry.name);

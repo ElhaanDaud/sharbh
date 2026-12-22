@@ -1,5 +1,6 @@
 pub mod cli;
 pub mod deb;
+pub mod fonts;
 pub mod linux;
 pub mod macos;
 pub mod manifests;
@@ -150,6 +151,7 @@ pub struct PackageOpts {
     pub profile: String,
     pub skip_manifests: bool,
     pub skip_relay: bool,
+    pub skip_fonts: bool,
 }
 
 impl PackageOpts {
@@ -167,6 +169,7 @@ impl PackageOpts {
             profile: "dist".to_owned(),
             skip_manifests: false,
             skip_relay: false,
+            skip_fonts: false,
         }
     }
 }
@@ -184,6 +187,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
     let mut profile = "release".to_owned();
     let mut skip_manifests = false;
     let mut skip_relay = false;
+    let mut skip_fonts = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -256,6 +260,10 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
                 skip_relay = true;
                 i += 1;
             }
+            "--skip-fonts" => {
+                skip_fonts = true;
+                i += 1;
+            }
             "--dry-run" => {
                 dry_run = true;
                 i += 1;
@@ -283,6 +291,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
         profile,
         skip_manifests,
         skip_relay,
+        skip_fonts,
     })
 }
 
@@ -456,6 +465,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             mobile::run(repo_root, &version, &opts)?;
             tv::run(repo_root, &version, &opts)?;
             relay::run(repo_root, &version, &opts)?;
+            if !opts.skip_fonts {
+                fonts::run(repo_root, &version, &opts)?;
+            }
             if !opts.skip_manifests {
                 manifests::generate_all(repo_root, &version, &opts)?;
             }
@@ -473,13 +485,14 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "mobile" => mobile::run(repo_root, &version, &opts)?,
         "tv" => tv::run(repo_root, &version, &opts)?,
         "relay" => relay::run(repo_root, &version, &opts)?,
+        "fonts" => fonts::run(repo_root, &version, &opts)?,
         "manifests" => {
             manifests::generate_all(repo_root, &version, &opts)?;
             return Ok(());
         }
         other => {
             return Err(format!(
-                "Invalid target '{other}'. Use all|cli|macos|macos-universal|linux|windows|web|mobile|tablet|tv|relay|manifests."
+                "Invalid target '{other}'. Use all|cli|macos|macos-universal|linux|windows|web|mobile|tablet|tv|relay|fonts|manifests."
             ));
         }
     }
@@ -761,7 +774,8 @@ pub fn create_tar_gz(stage: &Path, out_archive: &Path) -> Result<(), String> {
             .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
     }
     let mut cmd = Command::new("tar");
-    cmd.arg("-czf")
+    cmd.env("COPYFILE_DISABLE", "1")
+        .arg("-czf")
         .arg(&abs_out)
         .arg("-C")
         .arg(&abs_stage)
