@@ -72,3 +72,5 @@ Full pass criteria live in [specs/collab.md](../specs/collab.md). Key gates test
 | [`2306.07691`](https://arxiv.org/abs/2306.07691) | `adopt` | [voice](../research/voice.md) | `StyleTTS 2` informs compact local neural speech synthesis pipelines. |
 | [`10.1109/asru65441.2025.11433838`](https://doi.org/10.1109/asru65441.2025.11433838) | `validate` | [voice](../research/voice.md) | `Full-Duplex-Bench` validates barge-in and interactive turn-taking behavior. |
 | [`10.1162/tacl.a.628`](https://doi.org/10.1162/tacl.a.628) | `validate` | [voice](../research/voice.md) | `VoiceBench` evaluates voice-assistant accuracy across spoken tasks. |
+| [`10.21437/interspeech.2025-2660`](https://doi.org/10.21437/interspeech.2025-2660) | `validate` | [voice](../research/voice.md) | Triadic multi-party VAP validates `srx-vad` turn-taking across multiple speakers. |
+| [`10.1109/vlhcc.2006.9`](https://doi.org/10.1109/vlhcc.2006.9) | `counterpoint` | [voice](../research/voice.md) | Empirical speech-programming friction favors high-level voice commands over character dictation. |

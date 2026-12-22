@@ -1348,3 +1348,6 @@ pub trait ComputerControl: Send + Sync {
 | [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction shapes inline edit suggestions across editor panes. |
 | [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Resolution-independent GPU curve rendering informs crisp vector UI text and icons. |
 | [`2611.17955v1`](https://arxiv.org/abs/2611.17955v1) | `validate` | [agents](../research/agents.md) | WebArena-Pro grounds reproducible multimodal web-surface evaluation checks. |
+| [`10.1145/2642937.2642982`](https://doi.org/10.1145/2642937.2642982) | `adopt` | [editor](../research/editor.md) | GumTree grounds optional `tree-sitter` structural AST diffs for move-aware code review. |
+| [`10.1017/s0956796820000088`](https://doi.org/10.1017/s0956796820000088) | `adopt` | [editor](../research/editor.md) | Build-system taxonomy guides explicit invalidation rules for derived diagnostics and query caches. |
+| [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) | `validate` | [editor](../research/editor.md) | DECODE motivates fast-reject inline previews and spans that protect manual edits. |

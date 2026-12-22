@@ -53,3 +53,5 @@
 | [`2606.28480`](https://arxiv.org/abs/2606.28480) | `validate` | [terminal](../research/terminal.md) | `TUA-Bench` validates terminal state tracking and command-result parsing. |
 | [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal prompt-injection risks ground strict `OSC` and `CSI` sanitization. |
 | [`W1709547319`](https://openalex.org/W1709547319) | `adopt` | [terminal](../research/terminal.md) | Mosh motivates resilient state-synchronized reconnects across mobile links. |
+| [`10.1145/3371111`](https://doi.org/10.1145/3371111) | `adopt` | [terminal](../research/terminal.md) | Smoosh documents POSIX shell expansion divergences across implementations. |
+| [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap drives direct `execve` dispatch instead of double-parsed shell strings. |

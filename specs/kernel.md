@@ -1963,3 +1963,4 @@ pub trait PlanEngine: Send + Sync {
 | [`2611.12856v1`](https://arxiv.org/abs/2611.12856v1) | `validate` | [orchestration](../research/orchestration.md) | WorkflowArena validates executable workflow orchestration checks across task graphs. |
 | [`2611.19140v1`](https://arxiv.org/abs/2611.19140v1) | `validate` | [orchestration](../research/orchestration.md) | Coordination-overhead analysis bounds parallel worker fan-out inside agentic swarms. |
 | [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | `validate` | [orchestration](../research/orchestration.md) | Design-intent capture supports Git-native `plan/` specifications before code edits. |
+| [`10.18653/v1/2024.acl-long.810`](https://doi.org/10.18653/v1/2024.acl-long.810) | `baseline` | [orchestration](../research/orchestration.md) | ChatDev informs phased role decomposition while `srx-kernel` enforces deterministic Task DAG gates. |

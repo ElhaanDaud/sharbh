@@ -1160,3 +1160,11 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | `V-AGT-26` | `srx-agent`, `srx-kernel` | Load `400`-skill fixture and run two concurrent worktrees with `file_edit_intents` (`v0.2.0`) | Zone 0 stays `<1,000` tokens (`<= 8` inline stubs); colliding intent warns or blocks pre-write before disk mutation. |
 | `V-AGT-27` | `srx-agent`, `srx-proxy` | Run `/report` duplicate check, inject `SecretMatcher` canary, toggle `AirgapLocal`, and call `ForgeProvider::create_issue` | Rejects canary secrets before egress; flags duplicate open issue; writes sanitized bundle offline; creates issue only after `body_sha256` confirmation. |
 | `V-IDX-11` | `srx-index` | Query `4` concurrent worktrees over shared `base_tree_oid` plus per-worktree delta overlay + skeleton-first `read_file` (`>200` lines) | Zero cross-branch taint; `<= 1` base DB RSS; large reads return AST skeletons by default unless line range is given. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | AWQ guides 4-bit local quantization profiles for compact `srx-llm` agent runtimes. |

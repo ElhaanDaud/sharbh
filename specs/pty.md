@@ -834,3 +834,5 @@ These rules align `srx-pty` with Section 3.3.1, `PTY-18`, and [features/freeze.m
 | [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | `threat` | [terminal](../research/terminal.md) | Terminal CIA prompt-injection risks ground strict `OSC` and `CSI` sanitization. |
 | [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors executable repository task harnesses over real shell environments. |
 | [`2511.16858v3`](https://arxiv.org/abs/2511.16858v3) | `threat` | [agents](../research/agents.md) | Test overfitting motivates blind holdout isolation outside agent PTY visibility. |
+| [`10.1145/3371111`](https://doi.org/10.1145/3371111) | `adopt` | [terminal](../research/terminal.md) | Smoosh shows POSIX quoting divergences and motivates typed plans over regex checks. |
+| [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap motivates single-interpretation typed argv dispatch via `execve` behind sandboxes. |

@@ -71,6 +71,7 @@ Retain supervised `llama-server` as default and hold Phase 2 promotion if `srx-l
 | [`2403.19708v3`](https://arxiv.org/abs/2403.19708v3) | `adopt` | [decoding](../research/decoding.md) | `CachedAttention` motivates hysteresis and KV-cache reuse across multi-turn sessions. |
 | [`2606.11817v3`](https://arxiv.org/abs/2606.11817v3) | `threat` | [decoding](../research/decoding.md) | Grammar-constrained jailbreaks require post-decode `Cedar` and sandbox enforcement. |
 | [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | `counterpoint` | [decoding](../research/decoding.md) | Constrained-decoding overhead motivates minimal schemas aligned with prompts. |
+| [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | AWQ grounds 4-bit activation-aware quantization for on-device `srx-llm` RAM budgets. |
 
 ## Cross-References
 

@@ -949,3 +949,14 @@ pub trait RelayPushTransport: Send + Sync {
 | ID | Component | Test / Fault Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `RLY-05` | `srx-relay` | Replay claimed `/r/<slug>`, claim expired `121 s` slug, exceed `10 req/min`, open `17th` tunnel for one `NodeID`, and dial unpinned host | Rejects replay, expiry (`SRX-WEB-E02`), flood, excess tunnel, and unpinned destination before forward. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`10.1016/j.jpdc.2017.08.003`](https://doi.org/10.1016/j.jpdc.2017.08.003) | `adopt` | [crdt](../research/crdt.md) | Delta-state CRDTs ground compact incremental sync across `DeltaDB` and `srx-collab`. |
+| [`10.21437/interspeech.2025-2660`](https://doi.org/10.21437/interspeech.2025-2660) | `validate` | [voice](../research/voice.md) | Triadic multi-party VAP guides multi-speaker `srx-vad` turn-taking evaluation. |
+| [`10.1109/vlhcc.2006.9`](https://doi.org/10.1109/vlhcc.2006.9) | `counterpoint` | [voice](../research/voice.md) | Speech-programming friction limits `srx-voice` to high-level commands and intent review. |
+| [`10.1109/milcom67113.2026.11820137`](https://doi.org/10.1109/milcom67113.2026.11820137) | `threat` | [transport](../research/transport.md) | Hub key-swapping risks require untrusted `srx-relay` with pinned `NodeID` and `SAS` checks. |

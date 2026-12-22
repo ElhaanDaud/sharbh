@@ -1054,3 +1054,12 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | `V-29` | `Invariant 3c` instruction-file guard and Windows `AppContainer` | Security test | Attempt tainted `WriteFile` to `AGENTS.md`, `DESIGN.md`, `SKILL.md`, and `.mcp.json`; test AppContainer `AirgapLocal` socket. | All tainted writes return `Forbid`; AppContainer blocks outbound sockets unprivileged; `nvx` `Interop` tested per [ADR-0008](../adr/0008-microvm.md). |
 | `V-30` | `plan/**`, `MutatePlan`, and `DispatchPlanTask` (`Invariants 3c, 3e, 4, 8, 9`) | Security test | Attempt tainted `MutatePlan`, non-human `DispatchPlanTask`, bare `humanApproved` dispatch, voice-only dispatch, non-biometric `Peer` dispatch, `AgentMode::Plan` dispatch, missing `plan/tasks/t-new.md` ancestor check, and BYO write to `plan/**`. | All unauthorized requests return `Forbid`; ancestor-walk canonicalization fails closed to `protectedPath = true`; OS sandbox keeps `plan/**` read-only for BYO agents. |
 | `WASM-01` | Deferred `srx-wasm` (`v0.4.0`) | Security test | Attempt unscoped `cas-stream` read, `100 MiB` `put-blob`, Cranelift compile bomb, forged `VerificationEnvelope`. | All blocked; host overwrites verifier fields; disposable worker exits cleanly. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Normative Grounding in This Spec |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3371111`](https://doi.org/10.1145/3371111) | `adopt` | [terminal](../research/terminal.md) | Smoosh shows why OS confinement must back shell command policy checks. |
+| [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | `threat` | [terminal](../research/terminal.md) | ParseGap requires eliminating double-parsing inside `AgentPolicyGate` and shell execution. |

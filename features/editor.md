@@ -63,3 +63,6 @@ Sharbh pairs an Electron-free GPU desktop client with a first-class SSH/CLI term
 | [`10.1145/3359061.3361085`](https://doi.org/10.1145/3359061.3361085) | `adopt` | [editor](../research/editor.md) | Incremental GLR parsing keeps syntax trees responsive during edits. |
 | [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | `adopt` | [editor](../research/editor.md) | Next Edit Prediction guides inline multi-line completion UX. |
 | [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) | `baseline` | [editor](../research/editor.md) | Chronofold models contiguous edit-history storage for collaborative buffers. |
+| [`10.1145/2642937.2642982`](https://doi.org/10.1145/2642937.2642982) | `adopt` | [editor](../research/editor.md) | GumTree grounds optional `tree-sitter` structural AST diffs for move-aware review. |
+| [`10.1017/s0956796820000088`](https://doi.org/10.1017/s0956796820000088) | `adopt` | [editor](../research/editor.md) | Build-system taxonomy structures dependency invalidation for incremental editor queries. |
+| [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) | `validate` | [editor](../research/editor.md) | DECODE guides low-friction diff rejection and protects recent human edits. |
