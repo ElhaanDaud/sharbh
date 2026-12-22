@@ -1,5 +1,10 @@
 use std::fmt::Write as _;
 
+/// Maximum nesting depth permitted by [`JsonValue::parse`].
+pub const MAX_JSON_DEPTH: usize = 64;
+/// Maximum UTF-8 byte length permitted by [`JsonValue::parse`].
+pub const MAX_JSON_INPUT_BYTES: usize = 16 * 1024 * 1024;
+
 /// Minimal RFC-8259 JSON value preserving object key insertion order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -51,7 +56,9 @@ impl JsonValue {
     pub fn get_u64(&self, key: &str) -> Option<u64> {
         match self.get(key) {
             Some(Self::Int(n)) if *n >= 0 => Some(*n as u64),
-            Some(Self::Number(f)) if *f >= 0.0 => Some(*f as u64),
+            Some(Self::Number(f)) if f.is_finite() && *f >= 0.0 && *f <= (u64::MAX as f64) => {
+                Some(*f as u64)
+            }
             _ => None,
         }
     }
@@ -94,6 +101,12 @@ impl JsonValue {
 
     /// Parse an RFC-8259 JSON document.
     pub fn parse(input: &str) -> Result<Self, String> {
+        if input.len() > MAX_JSON_INPUT_BYTES {
+            return Err(format!(
+                "JSON input length {} exceeds cap {MAX_JSON_INPUT_BYTES}",
+                input.len()
+            ));
+        }
         let mut parser = Parser::new(input);
         parser.skip_ws();
         let value = parser.parse_value()?;
@@ -108,6 +121,7 @@ impl JsonValue {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -115,6 +129,7 @@ impl<'a> Parser<'a> {
         Self {
             bytes: input.as_bytes(),
             pos: 0,
+            depth: 0,
         }
     }
 
@@ -236,6 +251,12 @@ impl<'a> Parser<'a> {
                         }
                     }
                 }
+                b if b < 0x20 => {
+                    return Err(format!(
+                        "unescaped control byte {b:#04x} in string at byte {}",
+                        self.pos
+                    ));
+                }
                 b if b < 0x80 => {
                     self.pos += 1;
                     out.push(b as char);
@@ -296,17 +317,26 @@ impl<'a> Parser<'a> {
         if !is_float && let Ok(i) = text.parse::<i64>() {
             return Ok(JsonValue::Int(i));
         }
-        text.parse::<f64>()
-            .map(JsonValue::Number)
-            .map_err(|_| format!("invalid JSON number: {text}"))
+        let parsed = text
+            .parse::<f64>()
+            .map_err(|_| format!("invalid JSON number: {text}"))?;
+        if !parsed.is_finite() {
+            return Err(format!("non-finite JSON number: {text}"));
+        }
+        Ok(JsonValue::Number(parsed))
     }
 
     fn parse_array(&mut self) -> Result<JsonValue, String> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH {
+            return Err(format!("JSON nesting depth exceeds cap {MAX_JSON_DEPTH}"));
+        }
         self.expect_byte(b'[')?;
         let mut items = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b']') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonValue::Array(items));
         }
         loop {
@@ -318,6 +348,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(b']') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Array(items));
                 }
                 _ => return Err(format!("expected ',' or ']' at byte {}", self.pos)),
@@ -326,11 +357,16 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_object(&mut self) -> Result<JsonValue, String> {
+        self.depth += 1;
+        if self.depth > MAX_JSON_DEPTH {
+            return Err(format!("JSON nesting depth exceeds cap {MAX_JSON_DEPTH}"));
+        }
         self.expect_byte(b'{')?;
         let mut entries = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b'}') {
             self.pos += 1;
+            self.depth -= 1;
             return Ok(JsonValue::Object(entries));
         }
         loop {
@@ -347,6 +383,7 @@ impl<'a> Parser<'a> {
                 }
                 Some(b'}') => {
                     self.pos += 1;
+                    self.depth -= 1;
                     return Ok(JsonValue::Object(entries));
                 }
                 _ => return Err(format!("expected ',' or '}}' at byte {}", self.pos)),

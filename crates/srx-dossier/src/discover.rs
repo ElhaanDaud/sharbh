@@ -41,6 +41,44 @@ pub struct ParsedSources {
     pub broken_links: Vec<String>,
 }
 
+pub fn validate_topic_slug(topic: &str) -> Result<(), String> {
+    if topic.is_empty()
+        || topic.len() > 64
+        || topic.starts_with('-')
+        || !topic
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return Err(format!("invalid topic slug '{topic}'"));
+    }
+    Ok(())
+}
+
+pub fn validate_alias_relative_link(link: &str) -> Result<(), String> {
+    if link.is_empty()
+        || link.starts_with('/')
+        || link.contains('\\')
+        || link
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || crate::refresh::is_bidi_override(c))
+    {
+        return Err(format!("invalid alias relative link '{link}'"));
+    }
+    let mut segments: Vec<&str> = vec!["dossiers"];
+    for seg in link.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                if segments.pop().is_none() {
+                    return Err(format!("alias link escapes repository root: '{link}'"));
+                }
+            }
+            other => segments.push(other),
+        }
+    }
+    Ok(())
+}
+
 pub fn discover_repo(root: &Path, offline: bool, limit: usize) -> Result<DiscoverReport, String> {
     let sources_path = root.join("dossiers/sources.md");
     let sources_text = fs::read_to_string(&sources_path)
@@ -85,6 +123,10 @@ pub fn discover_repo(root: &Path, offline: bool, limit: usize) -> Result<Discove
         }
         if src.kind == "topic" {
             let topic = src.id.trim_start_matches("topic:");
+            if let Err(e) = validate_topic_slug(topic) {
+                report.warnings.push(format!("{}: {e}", src.id));
+                continue;
+            }
             let endpoint = format!("search/repositories?q=topic:{topic}&sort=updated&per_page=30");
             match fetch_gh_json(&endpoint) {
                 Ok(val) => {
@@ -110,18 +152,40 @@ pub fn discover_repo(root: &Path, offline: bool, limit: usize) -> Result<Discove
                 Err(e) => report.warnings.push(format!("{}: {e}", src.id)),
             }
         } else {
-            // Awesome list README via gh api raw accept header.
+            // Awesome list README via curl with strict HTTPS + size bounds.
+            if let Err(e) = crate::refresh::validate_github_repo_slug(&src.id) {
+                report.warnings.push(format!("{}: {e}", src.id));
+                continue;
+            }
             let url = format!(
                 "https://raw.githubusercontent.com/{}/HEAD/README.md",
                 src.id
             );
             let etag = cache.discover_etags.get(&src.id).cloned();
+            let max_size_arg = crate::refresh::MAX_API_RESPONSE_BYTES.to_string();
             let mut cmd = Command::new("curl");
-            cmd.args(["-sS", "-L", "--max-time", "15", "-f"]);
-            if let Some(t) = etag.as_deref() {
+            cmd.args([
+                "-sS",
+                "-L",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-redirs",
+                "5",
+                "--max-filesize",
+                &max_size_arg,
+                "--max-time",
+                "15",
+                "-f",
+            ]);
+            if let Some(t) = etag.as_deref()
+                && !t.is_empty()
+                && crate::refresh::validate_http_header_value(t, "etag").is_ok()
+            {
                 cmd.args(["-H", &format!("If-None-Match: {t}")]);
             }
-            cmd.arg(&url);
+            cmd.args(["--", &url]);
             match cmd.output() {
                 Ok(out) if out.status.success() => {
                     let body = String::from_utf8_lossy(&out.stdout);
@@ -226,12 +290,21 @@ pub fn parse_sources_md(root: &Path, text: &str) -> Result<ParsedSources, String
                 if let Some(target_cell) = cols.get(2)
                     && let Some(link) = extract_relative_md_link(target_cell)
                 {
-                    let target = root.join("dossiers").join(&link);
-                    if !target.is_file() {
+                    if validate_alias_relative_link(&link).is_err() {
                         broken_links.push(format!(
-                            "dossiers/sources.md:{}: missing alias target {link}",
+                            "dossiers/sources.md:{}: invalid alias target {link}",
                             idx + 1
                         ));
+                    } else {
+                        let target = root.join("dossiers").join(&link);
+                        let is_reg = fs::symlink_metadata(&target)
+                            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file());
+                        if !is_reg {
+                            broken_links.push(format!(
+                                "dossiers/sources.md:{}: missing alias target {link}",
+                                idx + 1
+                            ));
+                        }
                     }
                 }
             }
@@ -323,8 +396,9 @@ fn extract_relative_md_link(cell: &str) -> Option<String> {
 }
 
 fn fetch_gh_json(endpoint: &str) -> Result<JsonValue, String> {
+    crate::refresh::validate_github_endpoint(endpoint)?;
     let out = Command::new("gh")
-        .args(["api", endpoint])
+        .args(["api", "--", endpoint])
         .output()
         .map_err(|e| format!("failed to run gh api: {e}"))?;
     if !out.status.success() {

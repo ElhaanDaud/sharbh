@@ -7,9 +7,189 @@ use crate::model::{
 };
 use crate::queue::TierFilter;
 use std::env;
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Maximum response body size accepted from GitHub API / raw README fetches (`8 MiB`).
+pub const MAX_API_RESPONSE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_DOSSIER_FILE_BYTES: u64 = 4 * 1024 * 1024;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+pub(crate) fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_http_header_value(val: &str, label: &str) -> Result<(), String> {
+    if val.is_empty()
+        || val.len() > 512
+        || val.contains(['\r', '\n', '\0', '"', '\\'])
+        || val.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
+        return Err(format!("invalid HTTP header value for {label}"));
+    }
+    Ok(())
+}
+
+pub fn validate_github_endpoint(endpoint: &str) -> Result<(), String> {
+    if endpoint.is_empty()
+        || endpoint.len() > 256
+        || endpoint.starts_with(['-', '/'])
+        || endpoint.contains("..")
+        || endpoint.contains(['\\', '#'])
+        || endpoint
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid GitHub endpoint '{endpoint}'"));
+    }
+    Ok(())
+}
+
+pub fn validate_github_repo_slug(repo: &str) -> Result<(), String> {
+    let Some((owner, name)) = repo.split_once('/') else {
+        return Err(format!("invalid GitHub repo slug '{repo}'"));
+    };
+    if owner.is_empty()
+        || name.is_empty()
+        || name.contains('/')
+        || owner.starts_with('-')
+        || name.starts_with('-')
+        || repo.contains("..")
+        || repo.contains(['\\', '?', '#'])
+        || repo
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid GitHub repo slug '{repo}'"));
+    }
+    Ok(())
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "refusing symlink or non-regular file {}",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!(
+            "opened path {} is not a regular file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "path {} changed between stat and open",
+                path.display()
+            ));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "file {} exceeds {max_bytes} byte cap",
+            path.display()
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
+}
+
+fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    if let Ok(m) = fs::symlink_metadata(path)
+        && (m.file_type().is_symlink() || !m.file_type().is_file())
+    {
+        return Err(format!(
+            "refusing to overwrite symlink or non-regular file {}",
+            path.display()
+        ));
+    }
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("dossier");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|e| format!("failed to create temp file {}: {e}", tmp.display()))?;
+    if let Err(e) = file
+        .write_all(content.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to write temp file {}: {e}", tmp.display()));
+    }
+    drop(file);
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("failed to replace {}: {e}", path.display())
+    })
+}
 
 #[derive(Debug, Clone)]
 pub struct RefreshOptions {
@@ -89,8 +269,7 @@ pub fn refresh_repo(root: &Path, opts: &RefreshOptions) -> Result<RefreshReport,
         {
             continue;
         }
-        let text = fs::read_to_string(&path)
-            .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+        let text = read_regular_utf8_capped(&path, MAX_DOSSIER_FILE_BYTES)?;
         let lines: Vec<&str> = text.lines().collect();
         let verdict = extract_verdict(&text).unwrap_or("Unknown");
         let is_cluster = extract_meta_field(&lines, &["Cluster Scope"]).is_some()
@@ -205,8 +384,7 @@ pub fn refresh_repo(root: &Path, opts: &RefreshOptions) -> Result<RefreshReport,
                 && updated != text
             {
                 if !opts.dry_run {
-                    fs::write(&path, updated)
-                        .map_err(|e| format!("failed to write {}: {e}", path.display()))?;
+                    write_regular_atomic(&path, &updated)?;
                 }
                 report.files_updated += 1;
             }
@@ -345,6 +523,7 @@ fn fetch_github_facts(
     prev: Option<&ResearchFacts>,
     today: &str,
 ) -> Result<(ResearchFacts, bool), String> {
+    validate_github_repo_slug(repo)?;
     let repo_endpoint = format!("repos/{repo}");
     let prev_etag = prev.and_then(|p| p.etag.as_deref());
     let repo_resp = api_get(transport, &repo_endpoint, prev_etag);
@@ -422,13 +601,24 @@ fn fetch_github_facts(
 }
 
 fn api_get(transport: &Transport, endpoint: &str, etag: Option<&str>) -> ApiResult {
+    if let Err(e) = validate_github_endpoint(endpoint) {
+        return ApiResult::Error(e);
+    }
+    let clean_etag = match etag {
+        Some(tag) => match validate_http_header_value(tag, "etag") {
+            Ok(()) => Some(tag),
+            Err(e) => return ApiResult::Error(e),
+        },
+        None => None,
+    };
     match transport {
         Transport::GhCli => {
             let mut cmd = Command::new("gh");
-            cmd.args(["api", "--include", endpoint]);
-            if let Some(tag) = etag {
+            cmd.args(["api", "--include"]);
+            if let Some(tag) = clean_etag {
                 cmd.args(["-H", &format!("If-None-Match: {tag}")]);
             }
+            cmd.args(["--", endpoint]);
             let Ok(out) = cmd.output() else {
                 return ApiResult::Error("failed to invoke gh cli".to_owned());
             };
@@ -454,10 +644,19 @@ fn api_get(transport: &Transport, endpoint: &str, etag: Option<&str>) -> ApiResu
         Transport::Curl { token } => {
             let url = format!("https://api.github.com/{endpoint}");
             let mut cmd = Command::new("curl");
+            let max_size_arg = MAX_API_RESPONSE_BYTES.to_string();
             cmd.args([
                 "-sS",
                 "-L",
                 "-i",
+                "--proto",
+                "=https",
+                "--proto-redir",
+                "=https",
+                "--max-redirs",
+                "5",
+                "--max-filesize",
+                &max_size_arg,
                 "--max-time",
                 "15",
                 "-H",
@@ -465,15 +664,36 @@ fn api_get(transport: &Transport, endpoint: &str, etag: Option<&str>) -> ApiResu
                 "-H",
                 "User-Agent: sharbh-srx-dossier/0.0.1",
             ]);
-            if let Some(tok) = token {
-                cmd.args(["-H", &format!("Authorization: Bearer {tok}")]);
-            }
-            if let Some(tag) = etag {
+            if let Some(tag) = clean_etag {
                 cmd.args(["-H", &format!("If-None-Match: {tag}")]);
             }
-            cmd.arg(&url);
-            let Ok(out) = cmd.output() else {
-                return ApiResult::Error("failed to invoke curl".to_owned());
+            let out = if let Some(tok) = token {
+                if let Err(e) = validate_http_header_value(tok, "token") {
+                    return ApiResult::Error(e);
+                }
+                cmd.args(["--config", "-", "--", &url])
+                    .stdin(Stdio::piped())
+                    .stdout(Stdio::piped())
+                    .stderr(Stdio::piped());
+                let Ok(mut child) = cmd.spawn() else {
+                    return ApiResult::Error("failed to invoke curl".to_owned());
+                };
+                if let Some(mut stdin) = child.stdin.take() {
+                    let cfg_line = format!("header = \"Authorization: Bearer {tok}\"\n");
+                    if stdin.write_all(cfg_line.as_bytes()).is_err() {
+                        return ApiResult::Error("failed to write curl config".to_owned());
+                    }
+                }
+                match child.wait_with_output() {
+                    Ok(o) => o,
+                    Err(_) => return ApiResult::Error("failed waiting for curl".to_owned()),
+                }
+            } else {
+                cmd.args(["--", &url]);
+                let Ok(o) = cmd.output() else {
+                    return ApiResult::Error("failed to invoke curl".to_owned());
+                };
+                o
             };
             if !out.status.success() {
                 return ApiResult::Error("curl failed".to_owned());
