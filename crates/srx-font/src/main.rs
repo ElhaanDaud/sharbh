@@ -458,9 +458,12 @@ fn cmd_inspect(path: &Path) -> Result<(), String> {
     println!("astral_pua:  {}", report.astral_pua_present);
     println!("powerline:   {}", report.powerline_present);
     println!("box_drawing: {}", report.box_drawing_present);
+    println!("hinted:      {}", report.hinted_glyph_count);
     println!(
-        "gsub:        {} (lookups={})",
-        report.has_gsub, report.gsub_lookup_count
+        "gsub:        {} (lookups={}, scripts={})",
+        report.has_gsub,
+        report.gsub_lookup_count,
+        report.gsub_scripts.join(",")
     );
     let safe_tags: Vec<String> = report
         .table_tags

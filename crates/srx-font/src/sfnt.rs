@@ -57,6 +57,7 @@ pub struct FontAuditReport {
     pub max_advance: u16,
     pub has_gsub: bool,
     pub gsub_lookup_count: u16,
+    pub gsub_scripts: Vec<String>,
     pub has_kern: bool,
     pub kern_pair_count: u16,
     pub table_tags: Vec<String>,
@@ -74,6 +75,7 @@ pub struct FontAuditReport {
     pub pua_total_present: usize,
     pub box_drawing_present: usize,
     pub has_hinting: bool,
+    pub hinted_glyph_count: usize,
     pub latin_ext_present: usize,
     pub greek_math_present: usize,
     pub devanagari_present: usize,
@@ -177,6 +179,21 @@ pub fn build_ttf(
     ligature_rules: &[GsubLigatureRule],
     kern_pairs: &[KernPair],
 ) -> Result<Vec<u8>, String> {
+    build_ttf_with_gsub(meta, glyphs, ligature_rules, &[], kern_pairs)
+}
+
+/// Assembles a deterministic TrueType `.ttf` binary with optional coding (`latn`) and
+/// Devanagari (`dev2`/`deva`) `GSUB` Lookup Type 4 ligature tables plus per-glyph Y-axis hinting.
+///
+/// # Errors
+/// Returns an error if glyph counts exceed TrueType limits or ligature tables are malformed.
+pub fn build_ttf_with_gsub(
+    meta: &FontMetadata,
+    glyphs: &[GeneratedGlyph],
+    coding_rules: &[GsubLigatureRule],
+    devanagari_rules: &[GsubLigatureRule],
+    kern_pairs: &[KernPair],
+) -> Result<Vec<u8>, String> {
     if glyphs.is_empty() {
         return Err("Font must contain at least .notdef glyph.".to_owned());
     }
@@ -197,6 +214,7 @@ pub fn build_ttf(
     let mut max_extent = i16::MIN;
     let mut max_points = 0u16;
     let mut max_contours = 0u16;
+    let mut max_glyph_instr = 0u16;
     let mut sum_adv = 0u64;
     let mut non_zero_adv_count = 0u64;
 
@@ -210,12 +228,19 @@ pub fn build_ttf(
             codepoint_map.entry(cp).or_insert(gid);
         }
 
+        // Preserve exact pixel seams on Powerline and Box Drawing/Block glyphs, and leave .notdef unhinted.
+        let is_seam_glyph = g
+            .codepoints
+            .iter()
+            .any(|&cp| (0xE0A0..=0xE0D7).contains(&cp) || (0x2500..=0x259F).contains(&cp));
+        let hint_y = gid_usize != 0 && !is_seam_glyph;
+
         loca_offsets.push(glyf.len() as u32);
         let b = g.outline.bbox();
-        let (lsb, glyph_bytes, pts_cnt, cont_cnt) = if g.outline.contours.is_empty() {
-            (0i16, Vec::new(), 0u16, 0u16)
+        let (lsb, glyph_bytes, pts_cnt, cont_cnt, instr_len) = if g.outline.contours.is_empty() {
+            (0i16, Vec::new(), 0u16, 0u16, 0u16)
         } else {
-            let encoded = encode_simple_glyph(&g.outline)?;
+            let (encoded, instr_len) = encode_simple_glyph(&g.outline, hint_y)?;
             let pts: usize = g.outline.contours.iter().map(|c| c.0.len()).sum();
             let cont = g.outline.contours.len();
             x_min_all = x_min_all.min(b.x_min);
@@ -227,7 +252,7 @@ pub fn build_ttf(
             min_lsb = min_lsb.min(b.x_min);
             min_rsb = min_rsb.min(rsb.clamp(i16::MIN as i32, i16::MAX as i32) as i16);
             max_extent = max_extent.max(ext.clamp(i16::MIN as i32, i16::MAX as i32) as i16);
-            (b.x_min, encoded, pts as u16, cont as u16)
+            (b.x_min, encoded, pts as u16, cont as u16, instr_len)
         };
         glyf.extend_from_slice(&glyph_bytes);
         while glyf.len() % 4 != 0 {
@@ -235,6 +260,7 @@ pub fn build_ttf(
         }
         max_points = max_points.max(pts_cnt);
         max_contours = max_contours.max(cont_cnt);
+        max_glyph_instr = max_glyph_instr.max(instr_len);
         max_adv = max_adv.max(g.advance);
         if g.advance > 0 {
             sum_adv += u64::from(g.advance);
@@ -284,7 +310,7 @@ pub fn build_ttf(
     let cvt = encode_cvt(meta.weight_class >= 700);
     let fpgm = encode_fpgm();
     let prep = encode_prep();
-    let max_instr = prep.len().max(fpgm.len()) as u16;
+    let max_instr = prep.len().max(fpgm.len()).max(usize::from(max_glyph_instr)) as u16;
     let maxp = encode_maxp(num_glyphs, max_points, max_contours, max_instr);
     let os2 = encode_os2(
         meta,
@@ -315,8 +341,8 @@ pub fn build_ttf(
         (*b"post", post),
         (*b"prep", prep),
     ];
-    if !ligature_rules.is_empty() {
-        let gsub = encode_gsub(ligature_rules)?;
+    if !coding_rules.is_empty() || !devanagari_rules.is_empty() {
+        let gsub = encode_gsub_tables(coding_rules, devanagari_rules)?;
         tables.push((*b"GSUB", gsub));
     }
     if !kern_pairs.is_empty() {
@@ -388,7 +414,84 @@ pub fn assemble_sfnt(tables: &mut [([u8; 4], Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-fn encode_simple_glyph(outline: &crate::outline::GlyphOutline) -> Result<Vec<u8>, String> {
+/// Generates minimal Y-axis TrueType bytecode snapping on-curve bottom/top anchors to CVT entries.
+fn generate_glyph_instructions(points: &[crate::outline::Point]) -> Vec<u8> {
+    const TOL: i16 = 36;
+    const SHIRO_Y: i16 = 1220;
+
+    let mut bot_baseline: Option<(usize, i16)> = None;
+    let mut bot_descender: Option<(usize, i16)> = None;
+    let mut top_cap: Option<(usize, i16)> = None;
+    let mut top_shiro: Option<(usize, i16)> = None;
+    let mut top_xheight: Option<(usize, i16)> = None;
+
+    for (idx, p) in points.iter().enumerate() {
+        if !p.on_curve || idx > usize::from(u16::MAX) {
+            continue;
+        }
+        let d_base = (p.y).abs();
+        if d_base <= TOL && bot_baseline.is_none_or(|(_, best)| d_base < best) {
+            bot_baseline = Some((idx, d_base));
+        }
+        let d_desc = (p.y - DESCENDER).abs();
+        if d_desc <= TOL && bot_descender.is_none_or(|(_, best)| d_desc < best) {
+            bot_descender = Some((idx, d_desc));
+        }
+        let d_cap = (p.y - CAP_HEIGHT).abs();
+        if d_cap <= TOL && top_cap.is_none_or(|(_, best)| d_cap < best) {
+            top_cap = Some((idx, d_cap));
+        }
+        let d_shiro = (p.y - SHIRO_Y).abs();
+        if d_shiro <= TOL && top_shiro.is_none_or(|(_, best)| d_shiro < best) {
+            top_shiro = Some((idx, d_shiro));
+        }
+        let d_xh = (p.y - X_HEIGHT).abs();
+        if d_xh <= TOL && top_xheight.is_none_or(|(_, best)| d_xh < best) {
+            top_xheight = Some((idx, d_xh));
+        }
+    }
+
+    let bot_anchor: Option<(usize, u8)> = bot_baseline
+        .map(|(idx, _)| (idx, 0u8))
+        .or_else(|| bot_descender.map(|(idx, _)| (idx, 4u8)));
+    let top_anchor: Option<(usize, u8)> = top_cap
+        .map(|(idx, _)| (idx, 2u8))
+        .or_else(|| top_shiro.map(|(idx, _)| (idx, 8u8)))
+        .or_else(|| top_xheight.map(|(idx, _)| (idx, 1u8)));
+
+    let mut anchors: Vec<(usize, u8)> = Vec::with_capacity(2);
+    if let Some(b) = bot_anchor {
+        anchors.push(b);
+    }
+    if let Some(t) = top_anchor
+        && anchors.iter().all(|(existing, _)| *existing != t.0)
+    {
+        anchors.push(t);
+    }
+    if anchors.is_empty() {
+        return Vec::new();
+    }
+
+    let mut code = Vec::with_capacity(14);
+    code.push(0x00); // SVTCA[0] (Y-axis)
+    for (pt_idx, cvt_idx) in anchors {
+        if pt_idx <= 255 {
+            code.extend_from_slice(&[0xB1, pt_idx as u8, cvt_idx]); // PUSHB_2 point, cvt
+        } else {
+            let hi = (pt_idx >> 8) as u8;
+            let lo = (pt_idx & 0xFF) as u8;
+            code.extend_from_slice(&[0xB9, hi, lo, 0x00, cvt_idx]); // PUSHW_2 point, cvt
+        }
+        code.push(0x3F); // MIAP[1] (Move Indirect Absolute Point with grid rounding)
+    }
+    code.push(0x30); // IUP[0] (Interpolate Untouched Points in Y)
+    code
+}
+
+fn encode_simple_glyph(
+    outline: &crate::outline::GlyphOutline,
+    hint_y: bool,
+) -> Result<(Vec<u8>, u16), String> {
     let b = outline.bbox();
     let num_contours = i16::try_from(outline.contours.len())
         .map_err(|_| "Contour count exceeds i16::MAX.".to_owned())?;
@@ -410,8 +513,15 @@ fn encode_simple_glyph(outline: &crate::outline::GlyphOutline) -> Result<Vec<u8>
         all_pts.extend_from_slice(&c.0);
     }
 
-    // Zero instruction bytes.
-    buf.extend_from_slice(&0u16.to_be_bytes());
+    let instructions = if hint_y {
+        generate_glyph_instructions(&all_pts)
+    } else {
+        Vec::new()
+    };
+    let instr_len = u16::try_from(instructions.len())
+        .map_err(|_| "Glyph instruction length exceeds u16::MAX.".to_owned())?;
+    buf.extend_from_slice(&instr_len.to_be_bytes());
+    buf.extend_from_slice(&instructions);
 
     let mut flags = Vec::with_capacity(all_pts.len());
     let mut x_bytes = Vec::new();
@@ -456,7 +566,7 @@ fn encode_simple_glyph(outline: &crate::outline::GlyphOutline) -> Result<Vec<u8>
     buf.extend_from_slice(&flags);
     buf.extend_from_slice(&x_bytes);
     buf.extend_from_slice(&y_bytes);
-    Ok(buf)
+    Ok((buf, instr_len))
 }
 
 fn encode_loca_long(offsets: &[u32]) -> Vec<u8> {
@@ -563,7 +673,10 @@ fn encode_cvt(bold: bool) -> Vec<u8> {
     } else {
         (128i16, 118i16)
     };
-    let values: [i16; 8] = [0, X_HEIGHT, CAP_HEIGHT, ASCENDER, DESCENDER, stem, hbar, 24];
+    // Index 8 (1220) pins the Devanagari Shirorekha headline bar.
+    let values: [i16; 9] = [
+        0, X_HEIGHT, CAP_HEIGHT, ASCENDER, DESCENDER, stem, hbar, 24, 1220,
+    ];
     let mut buf = Vec::with_capacity(values.len() * 2);
     for v in values {
         buf.extend_from_slice(&v.to_be_bytes());
@@ -951,10 +1064,8 @@ fn encode_post_v2(names: &[String], is_fixed_pitch: bool, is_italic: bool) -> Ve
     buf
 }
 
-/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with Lookup Type 4 ligatures
-/// under both `DFLT` and `latn` scripts (`calt` and `liga` features).
-fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
-    // Group rules by first input glyph ID.
+/// Encodes a single OpenType `GSUB` Lookup Type 4 (Ligature Substitution) table.
+fn encode_ligature_lookup(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
     let mut by_first: BTreeMap<u16, Vec<(Vec<u16>, u16)>> = BTreeMap::new();
     for rule in rules {
         if rule.inputs.len() < 2 {
@@ -964,13 +1075,11 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
         let rest = rule.inputs[1..].to_vec();
         by_first.entry(first).or_default().push((rest, rule.output));
     }
-    // Longest-match-first inside each LigatureSet.
     for list in by_first.values_mut() {
         list.sort_by(|a, b| b.0.len().cmp(&a.0.len()).then_with(|| a.0.cmp(&b.0)));
     }
 
     let first_gids: Vec<u16> = by_first.keys().copied().collect();
-    // Coverage Format 1
     let mut coverage = Vec::with_capacity(4 + first_gids.len() * 2);
     coverage.extend_from_slice(&1u16.to_be_bytes());
     coverage.extend_from_slice(&(first_gids.len() as u16).to_be_bytes());
@@ -978,7 +1087,6 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
         coverage.extend_from_slice(&g.to_be_bytes());
     }
 
-    // Build LigatureSet tables
     let mut lig_sets: Vec<Vec<u8>> = Vec::with_capacity(first_gids.len());
     for gid in &first_gids {
         let Some(list) = by_first.get(gid) else {
@@ -997,10 +1105,15 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
         let hdr_len = 2 + lig_tables.len() * 2;
         let mut set_buf = Vec::with_capacity(hdr_len + 64);
         set_buf.extend_from_slice(&(lig_tables.len() as u16).to_be_bytes());
-        let mut off = hdr_len as u16;
+        let mut off = u16::try_from(hdr_len)
+            .map_err(|_| "GSUB LigatureSet header offset overflow.".to_owned())?;
         for lt in &lig_tables {
             set_buf.extend_from_slice(&off.to_be_bytes());
-            off += lt.len() as u16;
+            let lt_len = u16::try_from(lt.len())
+                .map_err(|_| "GSUB Ligature table length overflow.".to_owned())?;
+            off = off
+                .checked_add(lt_len)
+                .ok_or_else(|| "GSUB LigatureSet offset overflow.".to_owned())?;
         }
         for lt in lig_tables {
             set_buf.extend_from_slice(&lt);
@@ -1008,17 +1121,21 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
         lig_sets.push(set_buf);
     }
 
-    // Build LigatureSubstFormat1 subtable
     let sub_hdr_len = 6 + lig_sets.len() * 2;
     let mut set_offsets = Vec::with_capacity(lig_sets.len());
-    let mut cur_off = sub_hdr_len as u16;
+    let mut cur_off =
+        u16::try_from(sub_hdr_len).map_err(|_| "GSUB subtable header overflow.".to_owned())?;
     for s in &lig_sets {
         set_offsets.push(cur_off);
-        cur_off += s.len() as u16;
+        let s_len =
+            u16::try_from(s.len()).map_err(|_| "GSUB LigatureSet length overflow.".to_owned())?;
+        cur_off = cur_off
+            .checked_add(s_len)
+            .ok_or_else(|| "GSUB subtable offset overflow.".to_owned())?;
     }
     let cov_off = cur_off;
-    let mut subtable = Vec::with_capacity(cov_off as usize + coverage.len());
-    subtable.extend_from_slice(&1u16.to_be_bytes()); // substFormat = 1
+    let mut subtable = Vec::with_capacity(usize::from(cov_off) + coverage.len());
+    subtable.extend_from_slice(&1u16.to_be_bytes());
     subtable.extend_from_slice(&cov_off.to_be_bytes());
     subtable.extend_from_slice(&(lig_sets.len() as u16).to_be_bytes());
     for o in set_offsets {
@@ -1029,60 +1146,184 @@ fn encode_gsub(rules: &[GsubLigatureRule]) -> Result<Vec<u8>, String> {
     }
     subtable.extend_from_slice(&coverage);
 
-    // Lookup Table (Type 4: Ligature Substitution, 1 subtable)
     let mut lookup = Vec::with_capacity(8 + subtable.len());
     lookup.extend_from_slice(&4u16.to_be_bytes()); // lookupType = 4
     lookup.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag = 0
     lookup.extend_from_slice(&1u16.to_be_bytes()); // subTableCount = 1
     lookup.extend_from_slice(&8u16.to_be_bytes()); // subtableOffset = 8
     lookup.extend_from_slice(&subtable);
+    Ok(lookup)
+}
 
-    // LookupList (1 lookup)
-    let mut lookup_list = Vec::with_capacity(4 + lookup.len());
-    lookup_list.extend_from_slice(&1u16.to_be_bytes());
-    lookup_list.extend_from_slice(&4u16.to_be_bytes());
-    lookup_list.extend_from_slice(&lookup);
+/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with multi-script Lookup Type 4 tables:
+/// `latn` (`calt`, `liga`) for coding ligatures, `dev2`/`deva` (`akhn`, `cjct`, `liga`) for
+/// Devanagari conjuncts, and `DFLT` exposing all active features.
+fn encode_gsub_tables(
+    coding_rules: &[GsubLigatureRule],
+    deva_rules: &[GsubLigatureRule],
+) -> Result<Vec<u8>, String> {
+    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(2);
+    let coding_idx = if !coding_rules.is_empty() {
+        let idx = lookups.len() as u16;
+        lookups.push(encode_ligature_lookup(coding_rules)?);
+        Some(idx)
+    } else {
+        None
+    };
+    let deva_idx = if !deva_rules.is_empty() {
+        let idx = lookups.len() as u16;
+        lookups.push(encode_ligature_lookup(deva_rules)?);
+        Some(idx)
+    } else {
+        None
+    };
 
-    // FeatureTable (references lookup 0)
-    let feature_table: [u8; 6] = [0x00, 0x00, 0x00, 0x01, 0x00, 0x00];
-    // FeatureList: 2 features (`calt`, `liga`)
-    let mut feature_list = Vec::with_capacity(2 + 12 + 12);
-    feature_list.extend_from_slice(&2u16.to_be_bytes());
-    feature_list.extend_from_slice(b"calt");
-    feature_list.extend_from_slice(&14u16.to_be_bytes());
-    feature_list.extend_from_slice(b"liga");
-    feature_list.extend_from_slice(&20u16.to_be_bytes());
-    feature_list.extend_from_slice(&feature_table);
-    feature_list.extend_from_slice(&feature_table);
+    // Build sorted FeatureList (alphabetical by 4-byte tag).
+    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(4);
+    if let Some(di) = deva_idx {
+        features.push((*b"akhn", vec![di]));
+    }
+    if let Some(ci) = coding_idx {
+        features.push((*b"calt", vec![ci]));
+    }
+    if let Some(di) = deva_idx {
+        features.push((*b"cjct", vec![di]));
+    }
+    let mut liga_lookups = Vec::with_capacity(2);
+    if let Some(ci) = coding_idx {
+        liga_lookups.push(ci);
+    }
+    if let Some(di) = deva_idx {
+        liga_lookups.push(di);
+    }
+    features.push((*b"liga", liga_lookups));
+    features.sort_by_key(|(tag, _)| *tag);
 
-    // LangSys (references features 0 and 1)
-    let lang_sys: [u8; 10] = [
-        0x00, 0x00, // lookupOrder
-        0xFF, 0xFF, // requiredFeatureIndex = none
-        0x00, 0x02, // featureIndexCount = 2
-        0x00, 0x00, // calt
-        0x00, 0x01, // liga
-    ];
-    // ScriptTable (defaultLangSys -> 4, langSysCount = 0)
-    let mut script_table = Vec::with_capacity(4 + lang_sys.len());
-    script_table.extend_from_slice(&4u16.to_be_bytes());
-    script_table.extend_from_slice(&0u16.to_be_bytes());
-    script_table.extend_from_slice(&lang_sys);
+    let find_feat = |tag: &[u8; 4]| -> Option<u16> {
+        features
+            .iter()
+            .position(|(t, _)| t == tag)
+            .map(|i| i as u16)
+    };
 
-    // ScriptList: 2 scripts (`DFLT`, `latn`) sharing identical ScriptTable offset
-    let mut script_list = Vec::with_capacity(2 + 12 + script_table.len());
-    script_list.extend_from_slice(&2u16.to_be_bytes());
-    script_list.extend_from_slice(b"DFLT");
-    script_list.extend_from_slice(&14u16.to_be_bytes());
-    script_list.extend_from_slice(b"latn");
-    script_list.extend_from_slice(&14u16.to_be_bytes());
-    script_list.extend_from_slice(&script_table);
+    let mut feat_tables: Vec<Vec<u8>> = Vec::with_capacity(features.len());
+    for (_, l_idxs) in &features {
+        let mut ft = Vec::with_capacity(4 + l_idxs.len() * 2);
+        ft.extend_from_slice(&0u16.to_be_bytes()); // featureParams
+        ft.extend_from_slice(&(l_idxs.len() as u16).to_be_bytes());
+        for &li in l_idxs {
+            ft.extend_from_slice(&li.to_be_bytes());
+        }
+        feat_tables.push(ft);
+    }
+    let feat_hdr_len = 2 + features.len() * 6;
+    let mut feature_list = Vec::with_capacity(feat_hdr_len + 64);
+    feature_list.extend_from_slice(&(features.len() as u16).to_be_bytes());
+    let mut f_off =
+        u16::try_from(feat_hdr_len).map_err(|_| "GSUB FeatureList header overflow.".to_owned())?;
+    for (i, (tag, _)) in features.iter().enumerate() {
+        feature_list.extend_from_slice(tag);
+        feature_list.extend_from_slice(&f_off.to_be_bytes());
+        let ft_len = u16::try_from(feat_tables[i].len())
+            .map_err(|_| "GSUB FeatureTable length overflow.".to_owned())?;
+        f_off = f_off
+            .checked_add(ft_len)
+            .ok_or_else(|| "GSUB FeatureList offset overflow.".to_owned())?;
+    }
+    for ft in feat_tables {
+        feature_list.extend_from_slice(&ft);
+    }
 
-    // GSUB header (10 bytes)
+    // Build sorted ScriptList (`DFLT`, `dev2`, `deva`, `latn`).
+    let mut scripts: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(4);
+    let all_feat_idxs: Vec<u16> = (0..features.len() as u16).collect();
+    scripts.push((*b"DFLT", all_feat_idxs));
+    if deva_idx.is_some() {
+        let mut deva_feats = Vec::with_capacity(3);
+        for tag in [b"akhn", b"cjct", b"liga"] {
+            if let Some(fi) = find_feat(tag) {
+                deva_feats.push(fi);
+            }
+        }
+        deva_feats.sort_unstable();
+        scripts.push((*b"dev2", deva_feats.clone()));
+        scripts.push((*b"deva", deva_feats));
+    }
+    if coding_idx.is_some() {
+        let mut latn_feats = Vec::with_capacity(2);
+        for tag in [b"calt", b"liga"] {
+            if let Some(fi) = find_feat(tag) {
+                latn_feats.push(fi);
+            }
+        }
+        latn_feats.sort_unstable();
+        scripts.push((*b"latn", latn_feats));
+    }
+    scripts.sort_by_key(|(tag, _)| *tag);
+
+    let mut script_tables: Vec<Vec<u8>> = Vec::with_capacity(scripts.len());
+    for (_, f_idxs) in &scripts {
+        let mut st = Vec::with_capacity(10 + f_idxs.len() * 2);
+        st.extend_from_slice(&4u16.to_be_bytes()); // defaultLangSysOffset = 4
+        st.extend_from_slice(&0u16.to_be_bytes()); // langSysCount = 0
+        st.extend_from_slice(&0u16.to_be_bytes()); // lookupOrder
+        st.extend_from_slice(&0xFFFFu16.to_be_bytes()); // requiredFeatureIndex = none
+        st.extend_from_slice(&(f_idxs.len() as u16).to_be_bytes());
+        for &fi in f_idxs {
+            st.extend_from_slice(&fi.to_be_bytes());
+        }
+        script_tables.push(st);
+    }
+    let script_hdr_len = 2 + scripts.len() * 6;
+    let mut script_list = Vec::with_capacity(script_hdr_len + 64);
+    script_list.extend_from_slice(&(scripts.len() as u16).to_be_bytes());
+    let mut s_off =
+        u16::try_from(script_hdr_len).map_err(|_| "GSUB ScriptList header overflow.".to_owned())?;
+    for (i, (tag, _)) in scripts.iter().enumerate() {
+        script_list.extend_from_slice(tag);
+        script_list.extend_from_slice(&s_off.to_be_bytes());
+        let st_len = u16::try_from(script_tables[i].len())
+            .map_err(|_| "GSUB ScriptTable length overflow.".to_owned())?;
+        s_off = s_off
+            .checked_add(st_len)
+            .ok_or_else(|| "GSUB ScriptList offset overflow.".to_owned())?;
+    }
+    for st in script_tables {
+        script_list.extend_from_slice(&st);
+    }
+
+    // Build LookupList.
+    let lookup_hdr_len = 2 + lookups.len() * 2;
+    let mut lookup_list = Vec::with_capacity(lookup_hdr_len + 256);
+    lookup_list.extend_from_slice(&(lookups.len() as u16).to_be_bytes());
+    let mut l_off =
+        u16::try_from(lookup_hdr_len).map_err(|_| "GSUB LookupList header overflow.".to_owned())?;
+    for lk in &lookups {
+        lookup_list.extend_from_slice(&l_off.to_be_bytes());
+        let lk_len =
+            u16::try_from(lk.len()).map_err(|_| "GSUB Lookup table length overflow.".to_owned())?;
+        l_off = l_off
+            .checked_add(lk_len)
+            .ok_or_else(|| "GSUB LookupList offset overflow.".to_owned())?;
+    }
+    for lk in lookups {
+        lookup_list.extend_from_slice(&lk);
+    }
+
     let script_off = 10u16;
-    let feat_off = script_off + (script_list.len() as u16);
-    let lookup_off = feat_off + (feature_list.len() as u16);
-    let mut gsub = Vec::with_capacity(lookup_off as usize + lookup_list.len());
+    let feat_off = script_off
+        .checked_add(
+            u16::try_from(script_list.len())
+                .map_err(|_| "GSUB ScriptList length overflow.".to_owned())?,
+        )
+        .ok_or_else(|| "GSUB featureListOffset overflow.".to_owned())?;
+    let lookup_off = feat_off
+        .checked_add(
+            u16::try_from(feature_list.len())
+                .map_err(|_| "GSUB FeatureList length overflow.".to_owned())?,
+        )
+        .ok_or_else(|| "GSUB lookupListOffset overflow.".to_owned())?;
+    let mut gsub = Vec::with_capacity(usize::from(lookup_off) + lookup_list.len());
     gsub.extend_from_slice(&1u16.to_be_bytes());
     gsub.extend_from_slice(&0u16.to_be_bytes());
     gsub.extend_from_slice(&script_off.to_be_bytes());
@@ -1396,13 +1637,83 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         && tables.contains_key(b"fpgm")
         && tables.contains_key(b"prep");
 
-    let (has_gsub, gsub_lookup_count) = match table_slice(data, &tables, b"GSUB") {
+    let mut hinted_glyph_count = 0usize;
+    let mut max_seen_instr = 0u16;
+    if let (Ok(loca), Ok(glyf)) = (
+        table_slice(data, &tables, b"loca"),
+        table_slice(data, &tables, b"glyf"),
+    ) {
+        let gcount = usize::from(glyph_count);
+        for gid in 0..gcount {
+            let (off0, off1) = if index_to_loc_fmt == 0 {
+                let (Ok(a), Ok(b)) = (read_u16(loca, gid * 2), read_u16(loca, (gid + 1) * 2))
+                else {
+                    break;
+                };
+                (usize::from(a) * 2, usize::from(b) * 2)
+            } else {
+                let (Ok(a), Ok(b)) = (read_u32(loca, gid * 4), read_u32(loca, (gid + 1) * 4))
+                else {
+                    break;
+                };
+                (a as usize, b as usize)
+            };
+            if off0 == off1 {
+                continue;
+            }
+            if off0 > off1 || off1 > glyf.len() {
+                return Err(format!(
+                    "Invalid SFNT loca range for glyph {gid}: {off0}..{off1} (glyf len={}).",
+                    glyf.len()
+                ));
+            }
+            let gs = &glyf[off0..off1];
+            if gs.len() < 10 {
+                continue;
+            }
+            let num_contours = i16::from_be_bytes([gs[0], gs[1]]);
+            if num_contours > 0 {
+                let instr_off = 10 + (num_contours as usize) * 2;
+                if instr_off + 2 > gs.len() {
+                    return Err(format!("Truncated glyph {gid} instructionLength."));
+                }
+                let instr_len = read_u16(gs, instr_off)?;
+                let instr_end = instr_off + 2 + usize::from(instr_len);
+                if instr_end > gs.len() {
+                    return Err(format!("Glyph {gid} instructions extend past glyph end."));
+                }
+                if instr_len > 0 {
+                    hinted_glyph_count += 1;
+                    max_seen_instr = max_seen_instr.max(instr_len);
+                }
+            }
+        }
+    }
+    if maxp.len() >= 28 {
+        let maxp_max_instr = read_u16(maxp, 26)?;
+        if maxp_max_instr < max_seen_instr {
+            return Err(format!(
+                "SFNT maxp.maxSizeOfInstructions ({maxp_max_instr}) < glyph max ({max_seen_instr})."
+            ));
+        }
+    }
+
+    let (has_gsub, gsub_lookup_count, gsub_scripts) = match table_slice(data, &tables, b"GSUB") {
         Ok(gsub) => {
+            let script_list_off = read_u16(gsub, 4)? as usize;
+            let script_count = usize::from(read_u16(gsub, script_list_off)?);
+            let mut scripts = Vec::with_capacity(script_count);
+            for i in 0..script_count {
+                let rec = script_list_off + 2 + i * 6;
+                if rec + 4 <= gsub.len() {
+                    scripts.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
+                }
+            }
             let lookup_list_off = read_u16(gsub, 8)? as usize;
             let count = read_u16(gsub, lookup_list_off)?;
-            (true, count)
+            (true, count, scripts)
         }
-        Err(_) => (false, 0),
+        Err(_) => (false, 0, Vec::new()),
     };
     let (has_kern, kern_pair_count) = match table_slice(data, &tables, b"kern") {
         Ok(kern) if kern.len() >= 18 => (true, read_u16(kern, 10)?),
@@ -1427,6 +1738,7 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         max_advance: max_adv,
         has_gsub,
         gsub_lookup_count,
+        gsub_scripts,
         has_kern,
         kern_pair_count,
         table_tags,
@@ -1444,6 +1756,7 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         pua_total_present,
         box_drawing_present,
         has_hinting,
+        hinted_glyph_count,
         latin_ext_present,
         greek_math_present,
         devanagari_present,

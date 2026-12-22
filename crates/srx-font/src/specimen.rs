@@ -90,12 +90,13 @@ th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
 <div class="row">Sanskrit IAST: Śarabheśvara · Śūlinī · Pratyaṅgirā · Ṛgveda · Ḍḍ Ḥḥ Ḷḷ Ṃṃ Ṇṇ Ṣṣ Ṭṭ</div>
 <div class="row mono">Greek &amp; Math: ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ · αβγδεζηθικλμνξοπρςστυφχψω · ∀∂∃∅∇∈∉∑∏√∞∧∨∩∪∫≈≠≡≤≥⊂⊆⊕⊢⊥⊨</div>
 <div class="row">Devanagari: शरभ · शूलिनी · प्रत्यङ्गिरा · ॐ · नमः शिवाय · अ आ इ ई उ ऊ ए ऐ ओ औ · ०१२३४५६७८९ । ॥</div>
+<div class="row">Devanagari Conjuncts (GSUB akhn/cjct): क्ष त्र ज्ञ श्र द्व क्त प्र क्र स्त द्र द्य न्त</div>
 </section>
 
 <section>
 <h2>5. Compiled Variants Matrix</h2>
 <table>
-<thead><tr><th>File</th><th>Weight</th><th>Italic</th><th>Fixed</th><th>Hint</th><th>GSUB</th><th>Kern</th><th>ExtLat</th><th>Grk/Math</th><th>Deva</th><th>PUA</th><th>Bytes</th></tr></thead>
+<thead><tr><th>File</th><th>Weight</th><th>Italic</th><th>Fixed</th><th>Hinted</th><th>GSUB</th><th>Kern</th><th>ExtLat</th><th>Grk/Math</th><th>Deva</th><th>PUA</th><th>Bytes</th></tr></thead>
 <tbody>
 "#,
     );
@@ -107,8 +108,8 @@ th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
             v.audit.weight_class,
             v.audit.is_italic,
             v.audit.is_fixed_pitch,
-            v.audit.has_hinting,
-            v.audit.has_gsub,
+            v.audit.hinted_glyph_count,
+            v.audit.gsub_lookup_count,
             v.audit.kern_pair_count,
             v.audit.latin_ext_present,
             v.audit.greek_math_present,

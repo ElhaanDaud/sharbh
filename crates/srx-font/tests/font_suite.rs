@@ -21,8 +21,8 @@ fn pua_catalog_has_300_plus_unique_codepoints() {
         assert!(seen.insert(cp), "duplicate compat PUA U+{cp:04X} ({name})");
     }
     assert!(
-        seen.len() >= 260,
-        "expected >= 260 unique PUA entries, got {}",
+        seen.len() >= 450,
+        "expected >= 450 unique PUA entries, got {}",
         seen.len()
     );
 }
@@ -45,8 +45,8 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
         assert!(a.audit.checksum_valid);
         assert_eq!(a.audit.upem, 2048);
         assert_eq!(a.audit.sharbh_pua_present, 55);
-        assert!(a.audit.pua_total_present >= 300);
-        assert!(a.audit.astral_pua_present >= 50);
+        assert!(a.audit.pua_total_present >= 500);
+        assert!(a.audit.astral_pua_present >= 70);
         assert!(a.audit.powerline_present >= 35);
         assert!(a.audit.pomicons_present == 11);
         assert!(a.audit.weather_present >= 20);
@@ -67,6 +67,27 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
         }
         if a.spec.include_latin {
             assert!(
+                a.audit.hinted_glyph_count >= 250,
+                "{}: hinted_glyph_count={}",
+                a.spec.filename,
+                a.audit.hinted_glyph_count
+            );
+            assert!(a.audit.has_gsub, "{}: missing GSUB", a.spec.filename);
+            assert!(
+                a.audit.gsub_scripts.iter().any(|s| s == "dev2")
+                    && a.audit.gsub_scripts.iter().any(|s| s == "deva"),
+                "{}: missing dev2/deva scripts in {:?}",
+                a.spec.filename,
+                a.audit.gsub_scripts
+            );
+            if a.spec.include_ligatures {
+                assert_eq!(a.audit.gsub_lookup_count, 2);
+                assert!(a.audit.gsub_scripts.iter().any(|s| s == "latn"));
+            } else {
+                assert_eq!(a.audit.gsub_lookup_count, 1);
+                assert!(!a.audit.gsub_scripts.iter().any(|s| s == "latn"));
+            }
+            assert!(
                 a.audit.latin_ext_present >= 120,
                 "{}: latin_ext_present={}",
                 a.spec.filename,
@@ -84,6 +105,9 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
                 a.spec.filename,
                 a.audit.devanagari_present
             );
+        } else {
+            assert!(!a.audit.has_gsub);
+            assert_eq!(a.audit.gsub_lookup_count, 0);
         }
         assert!(
             a.audit
@@ -198,7 +222,9 @@ fn normal_proportional_and_mono_metrics_are_distinct_and_accurate() {
         .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
         .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
     assert!(!normal.audit.is_fixed_pitch);
-    assert!(!normal.audit.has_gsub);
+    assert!(normal.audit.has_gsub);
+    assert_eq!(normal.audit.gsub_lookup_count, 1);
+    assert!(!normal.audit.gsub_scripts.iter().any(|s| s == "latn"));
     assert!(normal.audit.has_kern && normal.audit.kern_pair_count >= 40);
     let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let cmap = parse_cmap_map(table_slice(&normal.bytes, &tables, b"cmap").unwrap_or(&[]))
@@ -638,4 +664,86 @@ fn cli_patch_go_end_to_end_writes_sidecars_manifest_and_rejects_ofl() {
     assert!(!fail_status.success());
 
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn stage4_per_glyph_bytecode_hinting_and_devanagari_conjuncts_verify_cleanly() {
+    use srx_font::build_devanagari_conjuncts;
+    use srx_font::sfnt::read_u32;
+
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build failed: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let strict = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFontMono-Regular.ttf"));
+
+    // CVT has 9 entries (18 bytes) with CVT[8] == 1220 (Devanagari Shirorekha bar).
+    let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+    let cvt = table_slice(&normal.bytes, &tables, b"cvt ").unwrap_or(&[]);
+    assert_eq!(cvt.len(), 18);
+    let cvt_8 = i16::from_be_bytes([cvt[16], cvt[17]]);
+    assert_eq!(cvt_8, 1220);
+
+    // Helper to read raw glyph instruction slice via long loca.
+    let head = table_slice(&normal.bytes, &tables, b"head").unwrap_or(&[]);
+    let loca = table_slice(&normal.bytes, &tables, b"loca").unwrap_or(&[]);
+    let glyf = table_slice(&normal.bytes, &tables, b"glyf").unwrap_or(&[]);
+    let cmap = parse_cmap_map(table_slice(&normal.bytes, &tables, b"cmap").unwrap_or(&[]))
+        .unwrap_or_else(|e| panic!("cmap: {e}"));
+    let loc_fmt = read_u16(head, 50).unwrap_or(1);
+
+    let instr_of = |cp: u32| -> Vec<u8> {
+        let gid = *cmap.get(&cp).unwrap_or(&0) as usize;
+        let (o0, o1) = if loc_fmt == 0 {
+            (
+                usize::from(read_u16(loca, gid * 2).unwrap_or(0)) * 2,
+                usize::from(read_u16(loca, (gid + 1) * 2).unwrap_or(0)) * 2,
+            )
+        } else {
+            (
+                read_u32(loca, gid * 4).unwrap_or(0) as usize,
+                read_u32(loca, (gid + 1) * 4).unwrap_or(0) as usize,
+            )
+        };
+        let gs = &glyf[o0..o1];
+        let num_contours = i16::from_be_bytes([gs[0], gs[1]]) as usize;
+        let len_off = 10 + num_contours * 2;
+        let len = read_u16(gs, len_off).unwrap_or(0) as usize;
+        gs[len_off + 2..len_off + 2 + len].to_vec()
+    };
+
+    // Text glyphs ('A', 'a', 'क', 'श') carry valid Y-axis bytecode (SVTCA[0] .. IUP[0]).
+    for ch in ['A', 'a', 'क', 'श'] {
+        let code = instr_of(ch as u32);
+        assert!(!code.is_empty(), "expected bytecode hints on `{ch}`");
+        assert_eq!(code.first(), Some(&0x00), "expected SVTCA[0] on `{ch}`");
+        assert_eq!(code.last(), Some(&0x30), "expected IUP[0] on `{ch}`");
+    }
+
+    // Powerline and Box Drawing glyphs stay unhinted to preserve pixel seams.
+    for cp in [0xE0B0u32, 0x2500u32] {
+        assert!(
+            instr_of(cp).is_empty(),
+            "seam glyph U+{cp:04X} must not carry bytecode instructions"
+        );
+    }
+
+    // Verify all 12 Devanagari conjuncts exist and keep strict MONO_ADVANCE in Strict Mono.
+    let conjuncts_mono = build_devanagari_conjuncts(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+    );
+    assert_eq!(conjuncts_mono.len(), 12);
+    for c in &conjuncts_mono {
+        assert_eq!(c.glyph.advance, MONO_ADVANCE);
+        assert!(!c.glyph.outline.contours.is_empty());
+    }
+    assert_eq!(normal.audit.glyph_count, 1188);
+    assert_eq!(strict.audit.glyph_count, 1207);
+    assert_eq!(normal.audit.pua_total_present, 516);
 }

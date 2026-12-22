@@ -1,6 +1,6 @@
 //! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
 
-use crate::devanagari::build_devanagari;
+use crate::devanagari::{build_devanagari, build_devanagari_conjuncts};
 use crate::latin::{
     FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
 };
@@ -8,7 +8,7 @@ use crate::ligatures::build_coding_ligatures;
 use crate::nerd::build_nerd_font_glyphs;
 use crate::scripts::build_extended_scripts;
 use crate::sfnt::{
-    FontAuditReport, FontMetadata, GsubLigatureRule, KernPair, build_ttf, verify_ttf,
+    FontAuditReport, FontMetadata, GsubLigatureRule, KernPair, build_ttf_with_gsub, verify_ttf,
 };
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
@@ -346,6 +346,30 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         }
     }
 
+    let mut deva_rules = Vec::new();
+    if spec.include_latin {
+        for conj in build_devanagari_conjuncts(spec.weight, spec.style, spec.metric_mode) {
+            let mut inputs = Vec::with_capacity(conj.sequence.len());
+            let mut ok = true;
+            for &cp in conj.sequence {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    inputs.push(gid);
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok && inputs.len() >= 2 {
+                let out_gid = glyphs.len() as u16;
+                glyphs.push(conj.glyph);
+                deva_rules.push(GsubLigatureRule {
+                    inputs,
+                    output: out_gid,
+                });
+            }
+        }
+    }
+
     let mut kern_pairs = Vec::new();
     if spec.include_kern && spec.include_latin {
         for &(l, r, val) in LATIN_KERN_PAIRS {
@@ -387,7 +411,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         license_url: "https://opensource.org/license/mit".to_owned(),
     };
 
-    let bytes = build_ttf(&meta, &glyphs, &lig_rules, &kern_pairs)?;
+    let bytes = build_ttf_with_gsub(&meta, &glyphs, &lig_rules, &deva_rules, &kern_pairs)?;
     let audit = verify_ttf(&bytes, true)?;
 
     if audit.sharbh_pua_present != 55 {
@@ -396,9 +420,9 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             spec.filename, audit.sharbh_pua_present
         ));
     }
-    if audit.pua_total_present < 300 {
+    if audit.pua_total_present < 500 {
         return Err(format!(
-            "{}: expected >= 300 total PUA glyphs, found {}",
+            "{}: expected >= 500 total PUA glyphs, found {}",
             spec.filename, audit.pua_total_present
         ));
     }
@@ -416,10 +440,29 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             spec.style.is_italic()
         ));
     }
-    if spec.include_ligatures && audit.gsub_lookup_count < 1 {
+    if spec.include_latin {
+        if audit.hinted_glyph_count < 250 {
+            return Err(format!(
+                "{}: expected >= 250 per-glyph hinted glyphs, found {}",
+                spec.filename, audit.hinted_glyph_count
+            ));
+        }
+        if !audit.has_gsub
+            || !audit.gsub_scripts.iter().any(|s| s == "dev2")
+            || !audit.gsub_scripts.iter().any(|s| s == "deva")
+        {
+            return Err(format!(
+                "{}: expected Devanagari GSUB scripts (dev2, deva), found {:?}",
+                spec.filename, audit.gsub_scripts
+            ));
+        }
+    }
+    if spec.include_ligatures
+        && (audit.gsub_lookup_count < 2 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
+    {
         return Err(format!(
-            "{}: expected GSUB ligature lookup table",
-            spec.filename
+            "{}: expected coding + Devanagari GSUB lookups (>= 2, latn), found {} ({:?})",
+            spec.filename, audit.gsub_lookup_count, audit.gsub_scripts
         ));
     }
     if !audit.has_hinting {
@@ -501,7 +544,9 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
             v.spec.style.subfamily(v.spec.weight)
         );
         let _ = writeln!(out, "fixed_pitch = {}", v.audit.is_fixed_pitch);
+        let _ = writeln!(out, "hinted_glyphs = {}", v.audit.hinted_glyph_count);
         let _ = writeln!(out, "has_gsub = {}", v.audit.has_gsub);
+        let _ = writeln!(out, "gsub_lookups = {}", v.audit.gsub_lookup_count);
         let _ = writeln!(out, "has_kern = {}", v.audit.has_kern);
         let _ = writeln!(out, "kern_pairs = {}", v.audit.kern_pair_count);
         let _ = writeln!(out, "spdx = \"MIT\"");

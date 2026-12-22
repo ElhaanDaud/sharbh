@@ -1903,4 +1903,571 @@ pub const NERD_V3_COMPAT_SPECS: &[(u32, &str, &str)] = &[
         "md_upload",
         r#"<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>"#,
     ),
+    // --- Stage 4 expansion: 120 disjoint Nerd Font v3 icons (396 -> 516 total PUA) ---
+    // 20 Seti-UI / Custom (0xE603..=0xE629)
+    (
+        0xE603,
+        "seti_c_sharp",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M13 10h-2v4h2M15 9.5v5M17 9.5v5"/>"#,
+    ),
+    (
+        0xE608,
+        "seti_css_alt",
+        r#"<path d="M5 4h14l-1.5 13L12 20l-5.5-3z"/><path d="M8 9h8l-1 4H9l-.5 2 3.5 1 3.5-1"/>"#,
+    ),
+    (
+        0xE60C,
+        "seti_html_alt",
+        r#"<path d="M5 4h14l-1.5 13L12 20l-5.5-3z"/><path d="M9 9h6M9 12h6M9 15h4"/>"#,
+    ),
+    (
+        0xE60F,
+        "seti_lock_file",
+        r#"<rect x="6" y="11" width="12" height="9"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>"#,
+    ),
+    (
+        0xE616,
+        "seti_audio",
+        r#"<path d="M9 17V6l9-2v11"/><circle cx="7" cy="17" r="2"/><circle cx="16" cy="15" r="2"/>"#,
+    ),
+    (
+        0xE617,
+        "seti_video",
+        r#"<rect x="3" y="6" width="13" height="12"/><path d="M16 10l5-3v10l-5-3z"/>"#,
+    ),
+    (
+        0xE619,
+        "seti_image",
+        r#"<rect x="3" y="5" width="18" height="14"/><circle cx="9" cy="10" r="1.5"/><path d="M4 17l5-5 4 4 3-3 4 4"/>"#,
+    ),
+    (
+        0xE61A,
+        "seti_pdf",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M9 13h6M9 16h4"/>"#,
+    ),
+    (
+        0xE61B,
+        "seti_zip",
+        r#"<rect x="6" y="3" width="12" height="18"/><line x1="12" y1="3" x2="12" y2="15"/><rect x="10" y="15" width="4" height="3"/>"#,
+    ),
+    (
+        0xE61C,
+        "seti_csv",
+        r#"<rect x="4" y="5" width="16" height="14"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="10" y1="5" x2="10" y2="19"/>"#,
+    ),
+    (
+        0xE61D,
+        "seti_sql",
+        r#"<circle cx="12" cy="7" r="4"/><path d="M8 7v10M16 7v10M8 12h8M8 17h8"/>"#,
+    ),
+    (
+        0xE61E,
+        "seti_xml",
+        r#"<path d="M9 7l-5 5 5 5M15 7l5 5-5 5M13 5l-2 14"/>"#,
+    ),
+    (
+        0xE61F,
+        "seti_yaml_alt",
+        r#"<path d="M6 6l6 7 6-7M12 13v6M8 19h8"/>"#,
+    ),
+    (0xE622, "seti_font", r#"<path d="M5 19L12 5l7 14M8 14h8"/>"#),
+    (
+        0xE623,
+        "seti_license",
+        r#"<circle cx="12" cy="9" r="5"/><path d="M9 13l-1 8 4-2 4 2-1-8"/>"#,
+    ),
+    (
+        0xE624,
+        "seti_makefile",
+        r#"<path d="M5 19l8-8M11 6l3-2 6 6-2 3-7-7z"/>"#,
+    ),
+    (
+        0xE625,
+        "seti_docker_ignore",
+        r#"<rect x="4" y="9" width="16" height="8"/><line x1="4" y1="4" x2="20" y2="20"/>"#,
+    ),
+    (
+        0xE626,
+        "seti_env",
+        r#"<rect x="4" y="6" width="16" height="12"/><path d="M8 11h8M8 14h5"/>"#,
+    ),
+    (
+        0xE627,
+        "seti_nix",
+        r#"<path d="M12 3l9 5v8l-9 5-9-5V8z"/><line x1="12" y1="3" x2="12" y2="21"/>"#,
+    ),
+    (
+        0xE629,
+        "seti_wasm",
+        r#"<path d="M4 5h16v14H4z"/><path d="M7 10l1.5 6 1.5-4 1.5 4 1.5-6M15 16l2-6 2 6"/>"#,
+    ),
+    // 20 Devicons (0xE704..=0xE720)
+    (
+        0xE704,
+        "dev_bower",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M8 13l4-4 4 4M9 16h6"/>"#,
+    ),
+    (
+        0xE705,
+        "dev_chrome",
+        r#"<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><line x1="12" y1="8.5" x2="20" y2="8.5"/>"#,
+    ),
+    (
+        0xE707,
+        "dev_coffeescript",
+        r#"<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4z"/><path d="M16 11h2a2 2 0 0 1 0 4h-2"/>"#,
+    ),
+    (
+        0xE708,
+        "dev_compass",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M10 10l6-2-2 6-6 2z"/>"#,
+    ),
+    (
+        0xE709,
+        "dev_css3",
+        r#"<path d="M5 4h14l-1.5 13L12 20l-5.5-3z"/><path d="M8 8h8M8 12h7"/>"#,
+    ),
+    (
+        0xE70A,
+        "dev_database",
+        r#"<path d="M5 7h14v10H5z"/><line x1="5" y1="12" x2="19" y2="12"/><line x1="5" y1="7" x2="19" y2="7"/>"#,
+    ),
+    (
+        0xE70B,
+        "dev_dropbox",
+        r#"<path d="M12 4l6 4-6 4-6-4zM6 12l6 4 6-4M8 17l4 3 4-3"/>"#,
+    ),
+    (
+        0xE70D,
+        "dev_envato",
+        r#"<path d="M16 4c-6 0-10 5-10 10a6 6 0 0 0 10 4c2-3 2-9 0-14z"/>"#,
+    ),
+    (
+        0xE710,
+        "dev_firefox",
+        r#"<circle cx="12" cy="12" r="8"/><path d="M12 4a5 5 0 0 1 5 5c0 3-3 5-5 5"/>"#,
+    ),
+    (
+        0xE713,
+        "dev_github_alt",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M9 17v-3h6v3M9 10h.5M14.5 10h.5"/>"#,
+    ),
+    (
+        0xE715,
+        "dev_grunt",
+        r#"<path d="M6 9l6-5 6 5-2 9H8z"/><path d="M9 13h6M10 16h4"/>"#,
+    ),
+    (
+        0xE717,
+        "dev_heroku",
+        r#"<rect x="5" y="4" width="14" height="16"/><path d="M9 16V8M15 16v-5l-6 2"/>"#,
+    ),
+    (
+        0xE719,
+        "dev_illustrator",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M8 16l2.5-8 2.5 8M9 13.5h3M16 10v6"/>"#,
+    ),
+    (
+        0xE71A,
+        "dev_intellij",
+        r#"<rect x="4" y="4" width="16" height="16"/><path d="M8 8v6M12 14h2a2 2 0 0 0 2-2V8M8 17h5"/>"#,
+    ),
+    (
+        0xE71B,
+        "dev_ionic",
+        r#"<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><circle cx="18" cy="6" r="1.5"/>"#,
+    ),
+    (
+        0xE71C,
+        "dev_java_alt",
+        r#"<path d="M7 15h8M6 18h10M11 5c-2 2 2 4 0 6M14 6c-2 2 2 3 0 5"/>"#,
+    ),
+    (
+        0xE71D,
+        "dev_jquery",
+        r#"<path d="M6 9c0 5 4 9 9 9M9 6c0 4 3 7 7 7M13 4c0 3 2 5 5 5"/>"#,
+    ),
+    (
+        0xE71E,
+        "dev_nodejs",
+        r#"<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M9 15V9l6 6V9"/>"#,
+    ),
+    (
+        0xE71F,
+        "dev_laravel",
+        r#"<path d="M5 6l5 3v6l-5-3zM10 15l5-3 4 2.5-5 3zM15 6l4 2.5v6"/>"#,
+    ),
+    (
+        0xE720,
+        "dev_markdown",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M6 15V9l3 3 3-3v6M17 9v6M15 13l2 2 2-2"/>"#,
+    ),
+    // 25 Codicons (0xEA65..=0xEA99)
+    (
+        0xEA65,
+        "cod_archive",
+        r#"<rect x="3" y="5" width="18" height="4"/><path d="M5 9v10h14V9M10 13h4"/>"#,
+    ),
+    (
+        0xEA66,
+        "cod_arrow_both",
+        r#"<path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4"/>"#,
+    ),
+    (
+        0xEA6A,
+        "cod_arrow_left",
+        r#"<path d="M20 12H4M10 6l-6 6 6 6"/>"#,
+    ),
+    (
+        0xEA6C,
+        "cod_arrow_right",
+        r#"<path d="M4 12h16M14 6l6 6-6 6"/>"#,
+    ),
+    (
+        0xEA6E,
+        "cod_arrow_up",
+        r#"<path d="M12 20V4M6 10l6-6 6 6"/>"#,
+    ),
+    (
+        0xEA6F,
+        "cod_arrow_down",
+        r#"<path d="M12 4v16M6 14l6 6 6-6"/>"#,
+    ),
+    (
+        0xEA82,
+        "cod_bell",
+        r#"<path d="M6 16h12l-1.5-3V9a4.5 4.5 0 0 0-9 0v4zM10 19h4"/>"#,
+    ),
+    (
+        0xEA84,
+        "cod_bookmark",
+        r#"<path d="M6 4h12v16l-6-4-6 4z"/>"#,
+    ),
+    (
+        0xEA86,
+        "cod_bug",
+        r#"<rect x="8" y="8" width="8" height="10"/><path d="M9 8V6a3 3 0 0 1 6 0v2M4 11h4M16 11h4M4 15h4M16 15h4"/>"#,
+    ),
+    (
+        0xEA88,
+        "cod_calendar",
+        r#"<rect x="4" y="6" width="16" height="14"/><line x1="4" y1="10" x2="20" y2="10"/><line x1="8" y1="4" x2="8" y2="7"/><line x1="16" y1="4" x2="16" y2="7"/>"#,
+    ),
+    (0xEA89, "cod_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (0xEA8B, "cod_chevron_down", r#"<path d="M6 9l6 6 6-6"/>"#),
+    (0xEA8C, "cod_chevron_left", r#"<path d="M15 6l-6 6 6 6"/>"#),
+    (0xEA8D, "cod_chevron_right", r#"<path d="M9 6l6 6-6 6"/>"#),
+    (0xEA8E, "cod_chevron_up", r#"<path d="M6 15l6-6 6 6"/>"#),
+    (
+        0xEA8F,
+        "cod_chrome_close",
+        r#"<line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/>"#,
+    ),
+    (
+        0xEA90,
+        "cod_chrome_maximize",
+        r#"<rect x="5" y="5" width="14" height="14"/>"#,
+    ),
+    (
+        0xEA91,
+        "cod_chrome_minimize",
+        r#"<line x1="5" y1="16" x2="19" y2="16"/>"#,
+    ),
+    (
+        0xEA92,
+        "cod_chrome_restore",
+        r#"<rect x="5" y="8" width="11" height="11"/><path d="M8 8V5h11v11h-3"/>"#,
+    ),
+    (
+        0xEA94,
+        "cod_circle_filled",
+        r#"<circle cx="12" cy="12" r="5"/>"#,
+    ),
+    (
+        0xEA95,
+        "cod_circle_outline",
+        r#"<circle cx="12" cy="12" r="7"/>"#,
+    ),
+    (
+        0xEA96,
+        "cod_clock",
+        r#"<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/>"#,
+    ),
+    (
+        0xEA97,
+        "cod_cloud_download",
+        r#"<path d="M7 16a4 4 0 0 1 0-8 5 5 0 0 1 9.5 1.5A3 3 0 0 1 17 16"/><path d="M12 11v8M9 16l3 3 3-3"/>"#,
+    ),
+    (
+        0xEA98,
+        "cod_cloud_upload",
+        r#"<path d="M7 16a4 4 0 0 1 0-8 5 5 0 0 1 9.5 1.5A3 3 0 0 1 17 16"/><path d="M12 19v-8M9 14l3-3 3 3"/>"#,
+    ),
+    (
+        0xEA99,
+        "cod_code",
+        r#"<path d="M9 8l-5 4 5 4M15 8l5 4-5 4"/>"#,
+    ),
+    // 25 Font Awesome (0xF01C..=0xF1E6)
+    (
+        0xF01C,
+        "fa_inbox",
+        r#"<path d="M4 13l3-7h10l3 7v6H4z"/><path d="M4 13h5l1.5 2h3L15 13h5"/>"#,
+    ),
+    (
+        0xF02E,
+        "fa_bookmark",
+        r#"<path d="M7 4h10v16l-5-3.5L7 20z"/>"#,
+    ),
+    (
+        0xF02F,
+        "fa_print",
+        r#"<path d="M7 8V4h10v4M6 16H4V9h16v7h-2"/><rect x="7" y="13" width="10" height="7"/>"#,
+    ),
+    (
+        0xF030,
+        "fa_camera",
+        r#"<path d="M4 8h4l2-2h4l2 2h4v11H4z"/><circle cx="12" cy="13.5" r="3.5"/>"#,
+    ),
+    (
+        0xF03A,
+        "fa_list",
+        r#"<line x1="8" y1="7" x2="20" y2="7"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="8" y1="17" x2="20" y2="17"/><circle cx="5" cy="7" r="1"/><circle cx="5" cy="12" r="1"/><circle cx="5" cy="17" r="1"/>"#,
+    ),
+    (
+        0xF03E,
+        "fa_picture",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M4 16l5-5 4 4 3-3 4 4"/>"#,
+    ),
+    (
+        0xF073,
+        "fa_calendar",
+        r#"<rect x="4" y="6" width="16" height="14"/><line x1="4" y1="11" x2="20" y2="11"/><line x1="9" y1="4" x2="9" y2="7"/><line x1="15" y1="4" x2="15" y2="7"/>"#,
+    ),
+    (
+        0xF075,
+        "fa_comment",
+        r#"<path d="M4 6h16v10H10l-4 4v-4H4z"/>"#,
+    ),
+    (
+        0xF080,
+        "fa_bar_chart",
+        r#"<line x1="4" y1="20" x2="20" y2="20"/><rect x="6" y="12" width="3" height="8"/><rect x="11" y="7" width="3" height="13"/><rect x="16" y="10" width="3" height="10"/>"#,
+    ),
+    (
+        0xF085,
+        "fa_cogs",
+        r#"<circle cx="9" cy="13" r="4"/><circle cx="16" cy="8" r="3"/>"#,
+    ),
+    (
+        0xF09D,
+        "fa_credit_card",
+        r#"<rect x="3" y="6" width="18" height="12"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/>"#,
+    ),
+    (
+        0xF09E,
+        "fa_rss",
+        r#"<circle cx="6" cy="18" r="1.5"/><path d="M5 12a7 7 0 0 1 7 7M5 6a13 13 0 0 1 13 13"/>"#,
+    ),
+    (
+        0xF0A0,
+        "fa_hdd",
+        r#"<rect x="4" y="6" width="16" height="12"/><line x1="4" y1="13" x2="20" y2="13"/><circle cx="16" cy="16" r="1"/>"#,
+    ),
+    (
+        0xF0A2,
+        "fa_bell_o",
+        r#"<path d="M6 16h12l-1.5-3V9a4.5 4.5 0 0 0-9 0v4zM10 19h4"/>"#,
+    ),
+    (
+        0xF0AC,
+        "fa_globe",
+        r#"<circle cx="12" cy="12" r="9"/><line x1="3" y1="12" x2="21" y2="12"/><path d="M12 3a12 12 0 0 1 0 18M12 3a12 12 0 0 0 0 18"/>"#,
+    ),
+    (
+        0xF0B1,
+        "fa_briefcase",
+        r#"<rect x="4" y="8" width="16" height="11"/><path d="M9 8V5h6v3M4 13h16"/>"#,
+    ),
+    (
+        0xF0C3,
+        "fa_flask",
+        r#"<path d="M9 4h6M10 4v6l-5 9h14l-5-9V4"/>"#,
+    ),
+    (
+        0xF0C5,
+        "fa_copy",
+        r#"<rect x="8" y="7" width="11" height="13"/><path d="M16 7V4H5v13h3"/>"#,
+    ),
+    (
+        0xF0C7,
+        "fa_save",
+        r#"<path d="M5 4h11l3 3v13H5z"/><rect x="8" y="4" width="6" height="5"/><rect x="8" y="13" width="8" height="7"/>"#,
+    ),
+    (
+        0xF0E0,
+        "fa_envelope",
+        r#"<rect x="3" y="6" width="18" height="12"/><path d="M3 7l9 6 9-6"/>"#,
+    ),
+    (
+        0xF0EA,
+        "fa_clipboard",
+        r#"<rect x="5" y="5" width="14" height="16"/><rect x="9" y="3" width="6" height="3"/>"#,
+    ),
+    (
+        0xF0EB,
+        "fa_lightbulb",
+        r#"<circle cx="12" cy="10" r="5"/><path d="M9 17h6M10 20h4"/>"#,
+    ),
+    (
+        0xF11B,
+        "fa_gamepad",
+        r#"<rect x="3" y="8" width="18" height="9"/><line x1="8" y1="10.5" x2="8" y2="14.5"/><line x1="6" y1="12.5" x2="10" y2="12.5"/><circle cx="16" cy="12" r="1"/><circle cx="18" cy="14" r="1"/>"#,
+    ),
+    (
+        0xF1C0,
+        "fa_database",
+        r#"<circle cx="12" cy="6" r="4"/><path d="M6 6v12a6 3 0 0 0 12 0V6M6 12a6 3 0 0 0 12 0"/>"#,
+    ),
+    (
+        0xF1E6,
+        "fa_plug",
+        r#"<path d="M9 4v5M15 4v5M7 9h10v3a5 5 0 0 1-10 0zM12 17v4"/>"#,
+    ),
+    // 15 Octicons (0xF402..=0xF414)
+    (
+        0xF402,
+        "oct_arrow_left",
+        r#"<path d="M19 12H5M11 6l-6 6 6 6"/>"#,
+    ),
+    (
+        0xF403,
+        "oct_arrow_right",
+        r#"<path d="M5 12h14M13 6l6 6-6 6"/>"#,
+    ),
+    (
+        0xF404,
+        "oct_arrow_up",
+        r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#,
+    ),
+    (
+        0xF405,
+        "oct_arrow_down",
+        r#"<path d="M12 5v14M6 13l6 6 6-6"/>"#,
+    ),
+    (
+        0xF409,
+        "oct_bell",
+        r#"<path d="M6 16h12l-1.5-3V9a4.5 4.5 0 0 0-9 0v4zM10 19h4"/>"#,
+    ),
+    (
+        0xF40A,
+        "oct_book",
+        r#"<path d="M5 4h11a3 3 0 0 1 3 3v13H5z"/><line x1="8" y1="8" x2="15" y2="8"/>"#,
+    ),
+    (
+        0xF40B,
+        "oct_bookmark",
+        r#"<path d="M7 4h10v16l-5-3.5L7 20z"/>"#,
+    ),
+    (
+        0xF40C,
+        "oct_briefcase",
+        r#"<rect x="4" y="8" width="16" height="11"/><path d="M9 8V5h6v3"/>"#,
+    ),
+    (
+        0xF40D,
+        "oct_broadcast",
+        r#"<circle cx="12" cy="12" r="2"/><path d="M8 8a6 6 0 0 0 0 8M16 8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/>"#,
+    ),
+    (
+        0xF40E,
+        "oct_bug",
+        r#"<rect x="8" y="8" width="8" height="10"/><path d="M9 8V6a3 3 0 0 1 6 0v2M4 12h4M16 12h4"/>"#,
+    ),
+    (
+        0xF40F,
+        "oct_calendar",
+        r#"<rect x="4" y="6" width="16" height="14"/><line x1="4" y1="10" x2="20" y2="10"/>"#,
+    ),
+    (0xF410, "oct_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (
+        0xF411,
+        "oct_checklist",
+        r#"<path d="M4 8l2 2 3-3M4 15l2 2 3-3M12 8h8M12 15h8"/>"#,
+    ),
+    (0xF413, "oct_chevron_down", r#"<path d="M6 9l6 6 6-6"/>"#),
+    (0xF414, "oct_chevron_left", r#"<path d="M15 6l-6 6 6 6"/>"#),
+    // 15 Plane-15 Material Design Icons (0xF006A..=0xF1062)
+    (
+        0xF006A,
+        "md_bell",
+        r#"<path d="M6 16h12l-1.5-3V9a4.5 4.5 0 0 0-9 0v4zM10 19h4"/>"#,
+    ),
+    (
+        0xF00B2,
+        "md_book",
+        r#"<path d="M5 4h11a3 3 0 0 1 3 3v13H5z"/><line x1="5" y1="16" x2="19" y2="16"/>"#,
+    ),
+    (0xF012A, "md_check", r#"<path d="M4 12l5 5 11-11"/>"#),
+    (
+        0xF018B,
+        "md_code_tags",
+        r#"<path d="M9 8l-5 4 5 4M15 8l5 4-5 4"/>"#,
+    ),
+    (
+        0xF01BC,
+        "md_console",
+        r#"<rect x="3" y="5" width="18" height="14"/><path d="M7 9l3 3-3 3M12 15h5"/>"#,
+    ),
+    (
+        0xF0219,
+        "md_file_code",
+        r#"<path d="M6 3h9l4 4v14H6z"/><path d="M10 12l-2 2 2 2M14 12l2 2-2 2"/>"#,
+    ),
+    (
+        0xF0256,
+        "md_folder_open",
+        r#"<path d="M3 8h7l2 2h9v9H3z"/>"#,
+    ),
+    (
+        0xF02A5,
+        "md_git",
+        r#"<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 8v8M9 6h5a3 3 0 0 1 3 3"/>"#,
+    ),
+    (
+        0xF031B,
+        "md_language_c",
+        r#"<path d="M16 7a6 6 0 1 0 0 10"/>"#,
+    ),
+    (
+        0xF031C,
+        "md_language_cpp",
+        r#"<path d="M12 7a5 5 0 1 0 0 10M15 12h3M16.5 10.5v3M19.5 12h2M20.5 10.5v3"/>"#,
+    ),
+    (
+        0xF0321,
+        "md_language_python",
+        r#"<rect x="6" y="4" width="9" height="8"/><rect x="9" y="12" width="9" height="8"/>"#,
+    ),
+    (
+        0xF035B,
+        "md_magnify",
+        r#"<circle cx="11" cy="11" r="6"/><line x1="15.5" y1="15.5" x2="20" y2="20"/>"#,
+    ),
+    (
+        0xF048D,
+        "md_shield_check",
+        r#"<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>"#,
+    ),
+    (
+        0xF06A8,
+        "md_rocket",
+        r#"<path d="M12 3c4 3 5 8 4 13l-4 3-4-3c-1-5 0-10 4-13z"/><circle cx="12" cy="10" r="1.5"/>"#,
+    ),
+    (
+        0xF1062,
+        "md_sparkles",
+        r#"<path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>"#,
+    ),
 ];
