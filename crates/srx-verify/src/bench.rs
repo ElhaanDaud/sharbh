@@ -708,12 +708,24 @@ pub fn evaluate_miri_boundary(sample: &MiriBoundarySample) -> Result<VerifyRepor
     let mut findings = Vec::new();
     let rank = AssuranceRank::DeterministicProof;
     if ub_detected {
-        let detail = sample
+        let lines: Vec<&str> = sample
             .stacked_borrows_stderr
             .lines()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("non-zero Stacked Borrows exit code")
-            .trim();
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let detail = lines
+            .iter()
+            .copied()
+            .find(|line| {
+                line.contains("Undefined Behavior:")
+                    || line.contains("unsupported operation:")
+                    || line.contains("error[")
+                    || line.contains("FAILED")
+                    || line.starts_with("error:")
+            })
+            .or_else(|| lines.first().copied())
+            .unwrap_or("non-zero Stacked Borrows exit code");
         findings.push(make_finding(
             "MIRI-STACKED-BORROWS-UB",
             rank,

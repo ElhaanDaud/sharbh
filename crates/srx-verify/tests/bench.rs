@@ -250,14 +250,15 @@ fn miri_boundary_enforces_stacked_borrows_and_allows_tree_borrows_advisory() {
 
     let mut ub = clean.clone();
     ub.stacked_borrows_exit_code = 1;
-    ub.stacked_borrows_stderr =
-        "error: Undefined Behavior: trying to retag from <1234> for SharedReadOnly permission"
-            .to_owned();
+    ub.stacked_borrows_stderr = "Preparing a sysroot for Miri (target: x86_64-unknown-linux-gnu)... done\nerror: Undefined Behavior: trying to retag from <1234> for SharedReadOnly permission"
+        .to_owned();
     let fail = evaluate_miri_boundary(&ub).unwrap_or_else(|e| panic!("ub: {e}"));
     assert_eq!(fail.envelope.status, VerificationStatus::Violated);
     assert_eq!(fail.assurance_rank, AssuranceRank::DeterministicProof);
     assert_eq!(fail.disposition, Disposition::Block);
     assert_eq!(fail.findings[0].rule_id, "MIRI-STACKED-BORROWS-UB");
+    assert!(fail.findings[0].message.contains("Undefined Behavior:"));
+    assert!(!fail.findings[0].message.contains("Preparing a sysroot"));
 
     let mut non_leaf = clean;
     non_leaf.crate_name = "srx-kernel".to_owned();

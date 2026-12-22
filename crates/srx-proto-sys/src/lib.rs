@@ -131,3 +131,69 @@ pub use unix::{
 mod windows;
 #[cfg(windows)]
 pub use windows::{probe_windows_pipe_owner, query_windows_pipe_peer};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_display_path_and_error_display_strip_control_and_bidi() {
+        assert!(is_bidi_control('\u{202E}'));
+        assert!(is_bidi_control('\u{2066}'));
+        assert!(is_bidi_control('\u{061C}'));
+        assert!(!is_bidi_control('a'));
+
+        let dirty = "/tmp/a\x1b[31m\u{202E}b\u{0007}c";
+        assert_eq!(sanitize_display_path(dirty), "/tmp/a[31mbc");
+
+        let sym = SysIpcError::SymlinkRejected(dirty.to_owned()).to_string();
+        assert_eq!(sym, "symlink rejected: /tmp/a[31mbc");
+
+        let perm = SysIpcError::InsecurePermissions {
+            path: dirty.to_owned(),
+            mode: 0o755,
+        }
+        .to_string();
+        assert_eq!(perm, "insecure directory mode 0o755: /tmp/a[31mbc");
+
+        let owner = SysIpcError::WrongOwner {
+            path: dirty.to_owned(),
+            expected_uid: 1000,
+            actual_uid: 0,
+        }
+        .to_string();
+        assert_eq!(
+            owner,
+            "directory owned by uid 0, expected 1000: /tmp/a[31mbc"
+        );
+
+        let fds = SysIpcError::TooManyFds { count: 5, limit: 4 }.to_string();
+        assert_eq!(fds, "descriptor count 5 exceeds limit 4");
+
+        let unsup = SysIpcError::Unsupported("pipe").to_string();
+        assert_eq!(unsup, "unsupported platform capability: pipe");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verify_private_socket_dir_rejects_invalid_paths_before_syscall() {
+        use std::path::Path;
+
+        let overlong = "a".repeat(MAX_SOCKET_DIR_PATH_BYTES + 1);
+        for raw in [
+            "",
+            overlong.as_str(),
+            "/tmp/bad\x1bdir",
+            "/tmp/bad\u{202E}dir",
+            "/tmp/../etc",
+            "/tmp/./sock",
+        ] {
+            match verify_private_socket_dir(Path::new(raw)) {
+                Err(SysIpcError::Io(err)) => {
+                    assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "path={raw:?}");
+                }
+                other => panic!("expected InvalidInput for {raw:?}, got {other:?}"),
+            }
+        }
+    }
+}

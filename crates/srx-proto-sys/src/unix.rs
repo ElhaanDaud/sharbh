@@ -657,6 +657,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn socketpair_peer_cred_matches_current_process() {
         let (a, _b) = match socketpair_cloexec() {
             Ok(pair) => pair,
@@ -676,6 +677,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn scm_rights_passes_fds_and_rejects_excess() {
         let (a, b) = match socketpair_cloexec() {
             Ok(pair) => pair,
@@ -711,6 +713,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn private_socket_dir_accepts_0700_and_rejects_0755_and_symlink() {
         let dir = temp_dir("perm");
         if let Err(e) = fs::create_dir_all(&dir) {
@@ -746,6 +749,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn send_with_fds_rejects_empty_payload_with_fd() {
         let (a, _b) = match socketpair_cloexec() {
             Ok(pair) => pair,
@@ -763,6 +767,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn private_socket_dir_verifies_owner_uid() {
         let dir = temp_dir("owner");
         if let Err(e) = fs::create_dir_all(&dir) {
@@ -779,6 +784,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn private_socket_dir_rejects_trailing_slash_symlink_and_setgid() {
         let dir = temp_dir("special");
         if let Err(e) = fs::create_dir_all(&dir) {
@@ -828,6 +834,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn recv_with_fds_rejects_empty_buffer_and_excess_fds() {
         let (a, b) = match socketpair_cloexec() {
             Ok(pair) => pair,
@@ -912,6 +919,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "invokes OS socket/stat syscalls unsupported by Miri")]
     fn socketpair_and_received_fds_have_cloexec_set() {
         let (a, b) = match socketpair_cloexec() {
             Ok(pair) => pair,
