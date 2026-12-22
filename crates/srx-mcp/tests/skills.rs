@@ -363,6 +363,13 @@ fn skill_anti_toctou_and_cedar_script_gate() -> Result<(), Box<dyn std::error::E
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&cas_skill, fs::Permissions::from_mode(0o644))?;
     }
+    #[cfg(not(unix))]
+    {
+        let mut perms = fs::metadata(&cas_skill)?.permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perms.set_readonly(false);
+        fs::set_permissions(&cas_skill, perms)?;
+    }
     fs::write(&cas_skill, b"tampered content")?;
     assert!(matches!(
         installer.open_verified_skill_body("script-skill"),
