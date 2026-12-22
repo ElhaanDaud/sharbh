@@ -12,7 +12,7 @@ use crate::wire::{
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -25,6 +25,69 @@ pub const MCP_PROTOCOL_VERSION: &str = "2025-03-26";
 const MIN_FRAME_LIMIT_BYTES: usize = 64;
 const HASH_CHUNK_BYTES: usize = 8 * 1024;
 const STDERR_CHUNK_BYTES: usize = 4 * 1024;
+const MAX_STDIO_BINARY_BYTES: u64 = 256 * 1024 * 1024;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0o100000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0o400000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
+fn ct_eq_32(a: &[u8], b: &[u8; 32]) -> bool {
+    if a.len() != 32 {
+        return false;
+    }
+    let mut diff = 0u8;
+    for i in 0..32 {
+        diff |= a[i] ^ b[i];
+    }
+    std::hint::black_box(diff) == 0
+}
 
 fn drain_line_remainder<R: BufRead>(reader: &mut R, max_drain: usize) {
     let mut drained = 0usize;
@@ -195,6 +258,12 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
             reason: "expected_sha256 digest is required for live stdio spawn".to_owned(),
         });
     };
+    if expected.0 == [0u8; 32] {
+        return Err(McpError::BinaryNotPinned {
+            server_id: spec.server_id.clone(),
+            reason: "expected_sha256 digest must not be all-zero".to_owned(),
+        });
+    }
     let path = PathBuf::from(&spec.binary_path);
     let meta = fs::symlink_metadata(&path).map_err(|e| McpError::UnpinnedLauncher {
         reason: format!("cannot stat binary '{}': {e}", spec.binary_path),
@@ -222,7 +291,14 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
             });
         }
     }
-    let mut file = File::open(&path).map_err(|e| McpError::UnpinnedLauncher {
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+    }
+    let mut file = opts.open(&path).map_err(|e| McpError::UnpinnedLauncher {
         reason: format!("cannot open binary '{}': {e}", spec.binary_path),
     })?;
     let file_meta = file.metadata().map_err(|e| McpError::UnpinnedLauncher {
@@ -231,6 +307,14 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
     if !file_meta.file_type().is_file() {
         return Err(McpError::UnpinnedLauncher {
             reason: format!("opened binary '{}' is not a regular file", spec.binary_path),
+        });
+    }
+    if file_meta.len() > MAX_STDIO_BINARY_BYTES {
+        return Err(McpError::UnpinnedLauncher {
+            reason: format!(
+                "binary '{}' exceeds {MAX_STDIO_BINARY_BYTES} byte limit",
+                spec.binary_path
+            ),
         });
     }
     #[cfg(unix)]
@@ -247,6 +331,7 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
     }
     let mut hasher = Sha256::new();
     let mut buf = [0u8; HASH_CHUNK_BYTES];
+    let mut total: u64 = 0;
     loop {
         let n = file
             .read(&mut buf)
@@ -256,10 +341,19 @@ pub fn verify_pinned_stdio_binary(spec: &McpServerSpec) -> Result<PathBuf, McpEr
         if n == 0 {
             break;
         }
+        total = total.saturating_add(n as u64);
+        if total > MAX_STDIO_BINARY_BYTES {
+            return Err(McpError::UnpinnedLauncher {
+                reason: format!(
+                    "binary '{}' exceeds {MAX_STDIO_BINARY_BYTES} byte limit",
+                    spec.binary_path
+                ),
+            });
+        }
         hasher.update(&buf[..n]);
     }
     let digest = hasher.finalize();
-    if digest.as_slice() != expected.0 {
+    if !ct_eq_32(digest.as_slice(), &expected.0) {
         return Err(McpError::BinaryDigestMismatch {
             server_id: spec.server_id.clone(),
         });

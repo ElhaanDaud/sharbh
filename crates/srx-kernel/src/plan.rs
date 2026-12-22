@@ -176,6 +176,16 @@ fn check_ext_limits(ext: &BTreeMap<String, toml::Value>) -> Result<(), KernelErr
     Ok(())
 }
 
+const MAX_EXTERNAL_REF_FIELD_BYTES: usize = 128;
+const MAX_EXTERNAL_REF_URL_BYTES: usize = 512;
+
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
 fn validate_external_ref(v: &toml::Value) -> Result<(), KernelError> {
     let table = v
         .as_table()
@@ -183,19 +193,38 @@ fn validate_external_ref(v: &toml::Value) -> Result<(), KernelError> {
     for (k, val) in table {
         match k.as_str() {
             "provider" | "id" => {
-                if val.as_str().is_none() {
-                    return Err(KernelError::PlanInvalid(
-                        "external_ref provider/id must be string".into(),
-                    ));
+                let s = val.as_str().ok_or_else(|| {
+                    KernelError::PlanInvalid("external_ref provider/id must be string".into())
+                })?;
+                if s.trim().is_empty()
+                    || s.len() > MAX_EXTERNAL_REF_FIELD_BYTES
+                    || s.chars().any(|c| c.is_control() || is_bidi_override(c))
+                {
+                    return Err(KernelError::PlanInvalid(format!(
+                        "external_ref.{k} must be 1..={MAX_EXTERNAL_REF_FIELD_BYTES} non-control bytes"
+                    )));
                 }
             }
             "url" => {
                 let url = val.as_str().ok_or_else(|| {
                     KernelError::PlanInvalid("external_ref.url must be string".into())
                 })?;
-                if !url.starts_with("https://") {
+                if !url.starts_with("https://")
+                    || url.len() > MAX_EXTERNAL_REF_URL_BYTES
+                    || !url.is_ascii()
+                    || url.bytes().any(|b| b <= 0x20 || b == 0x7F)
+                    || url.chars().any(is_bidi_override)
+                {
                     return Err(KernelError::PlanInvalid(
-                        "external_ref.url must use https://".into(),
+                        "external_ref.url must be a clean https:// URL <= 512 bytes".into(),
+                    ));
+                }
+                let rest = url.strip_prefix("https://").unwrap_or("");
+                let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+                if authority.is_empty() || authority.contains('@') {
+                    return Err(KernelError::PlanInvalid(
+                        "external_ref.url authority must be non-empty and free of credentials"
+                            .into(),
                     ));
                 }
             }

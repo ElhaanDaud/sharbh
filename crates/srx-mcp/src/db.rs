@@ -67,6 +67,31 @@ pub struct ReadOnlyDbGuard;
 /// Maximum SQL statement length accepted by [`ReadOnlyDbGuard::validate_read_only_sql`].
 pub const MAX_SQL_BYTES: usize = 16 * 1024;
 
+const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn contains_dollar_quote(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'$' {
+            let mut j = i + 1;
+            while j < bytes.len() && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_') {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'$' {
+                return true;
+            }
+        }
+        i += 1;
+    }
+    false
+}
+
 impl ReadOnlyDbGuard {
     /// Rejects raw connection URLs or credential snippets passed in place of a proxy alias.
     pub fn validate_proxy_alias(proxy_alias: &str) -> Result<(), DbIntrospectError> {
@@ -89,12 +114,14 @@ impl ReadOnlyDbGuard {
         let trimmed = sql.trim();
         if trimmed.is_empty()
             || trimmed.len() > MAX_SQL_BYTES
-            || trimmed.contains('\0')
+            || trimmed.chars().any(|c| {
+                (c.is_control() && !matches!(c, '\t' | '\n' | '\r')) || is_bidi_override(c)
+            })
             || trimmed.contains("--")
             || trimmed.contains("/*")
             || trimmed.contains("*/")
             || trimmed.contains('#')
-            || trimmed.contains("$$")
+            || contains_dollar_quote(trimmed)
         {
             return Err(DbIntrospectError::ReadOnlyViolation);
         }

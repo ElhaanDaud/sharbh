@@ -3,10 +3,13 @@
 use crate::KernelError;
 use serde_json::Value;
 
+/// Maximum nesting depth permitted by [`to_jcs`] and [`canonicalize_json_str`].
+pub const MAX_JCS_DEPTH: usize = 64;
+
 /// Serializes `value` into deterministic RFC 8785 canonical JSON.
 pub fn to_jcs(value: &Value) -> Result<String, KernelError> {
     let mut out = String::new();
-    write_value(value, &mut out)?;
+    write_value(value, &mut out, 0)?;
     Ok(out)
 }
 
@@ -17,7 +20,12 @@ pub fn canonicalize_json_str(raw: &str) -> Result<String, KernelError> {
     to_jcs(&val)
 }
 
-fn write_value(value: &Value, out: &mut String) -> Result<(), KernelError> {
+fn write_value(value: &Value, out: &mut String, depth: usize) -> Result<(), KernelError> {
+    if depth > MAX_JCS_DEPTH {
+        return Err(KernelError::Storage(format!(
+            "jcs nesting depth exceeds {MAX_JCS_DEPTH}"
+        )));
+    }
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(true) => out.push_str("true"),
@@ -40,7 +48,7 @@ fn write_value(value: &Value, out: &mut String) -> Result<(), KernelError> {
                 if idx > 0 {
                     out.push(',');
                 }
-                write_value(item, out)?;
+                write_value(item, out, depth + 1)?;
             }
             out.push(']');
         }
@@ -55,7 +63,7 @@ fn write_value(value: &Value, out: &mut String) -> Result<(), KernelError> {
                 }
                 write_escaped_string(key, out);
                 out.push(':');
-                write_value(val, out)?;
+                write_value(val, out, depth + 1)?;
             }
             out.push('}');
         }

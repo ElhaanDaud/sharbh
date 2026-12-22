@@ -173,6 +173,13 @@ pub fn compute_tool_fingerprint(
 }
 
 fn canonicalize_json(val: &serde_json::Value) -> String {
+    canonicalize_json_bounded(val, 0)
+}
+
+fn canonicalize_json_bounded(val: &serde_json::Value, depth: usize) -> String {
+    if depth > crate::wire::MAX_JSON_NESTING_DEPTH {
+        return "\"[DEPTH_EXCEEDED]\"".to_owned();
+    }
     match val {
         serde_json::Value::Object(map) => {
             let mut sorted: BTreeMap<&str, &serde_json::Value> = BTreeMap::new();
@@ -187,7 +194,7 @@ fn canonicalize_json(val: &serde_json::Value) -> String {
                 let encoded_k = serde_json::to_string(k).unwrap_or_default();
                 out.push_str(&encoded_k);
                 out.push(':');
-                out.push_str(&canonicalize_json(v));
+                out.push_str(&canonicalize_json_bounded(v, depth + 1));
             }
             out.push('}');
             out
@@ -198,7 +205,7 @@ fn canonicalize_json(val: &serde_json::Value) -> String {
                 if idx > 0 {
                     out.push(',');
                 }
-                out.push_str(&canonicalize_json(item));
+                out.push_str(&canonicalize_json_bounded(item, depth + 1));
             }
             out.push(']');
             out

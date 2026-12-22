@@ -60,7 +60,7 @@ pub use breaker::*;
 pub use broker::*;
 pub use config::*;
 pub use dag::*;
-pub use jcs::{canonicalize_json_str, to_jcs};
+pub use jcs::{MAX_JCS_DEPTH, canonicalize_json_str, to_jcs};
 pub use lease::*;
 pub use mdm::*;
 pub use plan::*;
