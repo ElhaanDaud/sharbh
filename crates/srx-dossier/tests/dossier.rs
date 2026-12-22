@@ -217,6 +217,18 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **Daemon crash** | High | Low | Health check | Handover restart |
 | **Queue overflow** | Medium | Medium | Drop counter | Re-sync viewport |
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers and platform teams adopting fast session multiplexing. |
+| **Positioning & Messaging** | Low-latency native multiplexer replacing heavyweight terminal stacks. |
+| **Distribution & Acquisition Channels** | GitHub releases, Homebrew, and Cargo crates for self-serve adoption. |
+| **Pricing, Packaging & Monetization** | Free MIT open-source package; commercial enterprise tier is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up PLG developer onboarding with zero-config local launch. |
+| **Ecosystem, Partnerships & Moats** | Plugin ecosystem, shell hooks, and terminal keymap habits. |
+| **Retention, Expansion & Risks** | Paste spike pain points create churn risk toward `srx-pty`. |
 "#,
     );
     let deep_audit = audit_dossier_text("warp", "dossiers/warp/README.md", &deep, &empty_subs);
@@ -227,7 +239,8 @@ flowchart LR
         deep_audit.issues
     );
     assert_eq!(deep_audit.breakdown.strategic_frameworks, 20);
-    assert_eq!(deep_audit.framework_count(), 5);
+    assert_eq!(deep_audit.framework_count(), 6);
+    assert!(deep_audit.has_gtm_strategy);
     assert!(deep_audit.is_strategic_grade());
     assert_eq!(deep_audit.grade, DepthGrade::Deep);
 }
@@ -421,6 +434,7 @@ fn scaffold_and_sources_parser_work() {
     assert!(content.contains("## Jobs-to-be-Done, Personas, and Switching Costs"));
     assert!(content.contains("## STRIDE Threat Model"));
     assert!(content.contains("## Failure-Mode and Effects Analysis (FMEA)"));
+    assert!(content.contains("## Go-to-Market (GTM) Strategy"));
     assert_eq!(
         extract_header_upstream_repo(&content.lines().collect::<Vec<_>>()),
         Some("org/new-tool".to_owned())
@@ -628,13 +642,24 @@ flowchart LR
 | :--- | :--- | :--- | :--- | :--- |
 | **Crash** | High | Low | Health check | Restart |
 | **Drift** | Medium | Low | Hash verify | Restore |
+
+## Go-to-Market (GTM) Strategy
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo Rust developers and enterprise engineering teams. |
+| **Positioning & Messaging** | Fast local-first editor with zero cloud lock-in. |
+| **Distribution & Acquisition Channels** | GitHub releases and Cargo packages for self-serve adoption. |
+| **Pricing, Packaging & Monetization** | Free OSS core; enterprise pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up PLG developer adoption with quick onboarding. |
+| **Ecosystem, Partnerships & Moats** | Open extensions and `srx-*` displacement wedge. |
+| **Retention, Expansion & Risks** | Migration friction and ecosystem depth drive retention. |
 "#,
     );
     let a_full = audit_dossier_text("full", "dossiers/full/README.md", &full, &empty_subs);
     assert_eq!(a_full.score, 100, "issues={:?}", a_full.issues);
     assert!(a_full.is_build_grade());
     assert!(a_full.is_strategic_grade());
-    assert_eq!(a_full.framework_count(), 5);
+    assert_eq!(a_full.framework_count(), 6);
 
     let all = vec![a_miss, a_prod, a_full];
     let summary = summarize_audits(&all);
@@ -647,6 +672,7 @@ flowchart LR
     assert_eq!(summary.with_competitive_tco, 1);
     assert_eq!(summary.with_jtbd_switching, 1);
     assert_eq!(summary.with_fmea, 1);
+    assert_eq!(summary.with_gtm_strategy, 1);
     assert_eq!(summary.strategic_grade, 1);
 
     let missing_prod_q = build_queue_with_filters(&all, TierFilter::All, None, true, false, 10);
@@ -682,6 +708,9 @@ fn rejects_empty_framework_headings_without_substance() {
 
 ## Failure-Mode and Effects Analysis (FMEA)
 * No table here.
+
+## Go-to-Market (GTM) Strategy
+* Placeholder GTM note without table.
 "#;
     let audit = audit_dossier_text("fake", "dossiers/fake/README.md", fake, &empty_subs);
     assert!(!audit.has_swot);
@@ -689,6 +718,7 @@ fn rejects_empty_framework_headings_without_substance() {
     assert!(!audit.has_competitive_tco);
     assert!(!audit.has_jtbd_switching);
     assert!(!audit.has_fmea);
+    assert!(!audit.has_gtm_strategy);
     assert_eq!(audit.breakdown.strategic_frameworks, 0);
     assert_eq!(audit.framework_count(), 0);
 }
@@ -826,6 +856,17 @@ flowchart LR
 | **Crash** | High | Low | Exit code | Retry |
 | **Drift** | Medium | Low | Hash | Sync |
 
+## Go-to-Market (GTM) Strategy
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | CI platform engineers running strict deterministic checks. |
+| **Positioning & Messaging** | Minimal Rust verifier for automated repo gating. |
+| **Distribution & Acquisition Channels** | GitHub releases and Cargo registry for self-serve setup. |
+| **Pricing, Packaging & Monetization** | Free MIT package; commercial plans are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption through CI config onboarding. |
+| **Ecosystem, Partnerships & Moats** | Optional `Interop` bridge paired with `srx-verify` wedge. |
+| **Retention, Expansion & Risks** | Low lock-in and external install friction shape retention. |
+
 ## How Sharbh Surpasses or Uses This
 ### What Makes FullTool Effective Today
 * Small pure-Rust CLI.
@@ -849,6 +890,21 @@ flowchart LR
     let strict_ok = check_dossiers_with_check_options(&dir, CheckOptions::strict())
         .unwrap_or_else(|e| panic!("{e}"));
     assert!(strict_ok.is_empty(), "unexpected strict: {strict_ok:?}");
+
+    // Confirm omitting GTM alone triggers DOSSIER_STRATEGIC_GRADE naming GTM.
+    let no_gtm = full_dir.join("README.md");
+    let stripped = fs::read_to_string(&no_gtm)
+        .unwrap_or_default()
+        .replace("## Go-to-Market (GTM) Strategy", "## Removed Strategy");
+    fs::write(&no_gtm, stripped).ok();
+    let missing_gtm_v = check_dossiers_with_check_options(&dir, CheckOptions::strict())
+        .unwrap_or_else(|e| panic!("{e}"));
+    assert!(
+        missing_gtm_v
+            .iter()
+            .any(|v| v.code == "DOSSIER_STRATEGIC_GRADE" && v.message.contains("GTM")),
+        "expected DOSSIER_STRATEGIC_GRADE mentioning GTM, got {missing_gtm_v:?}"
+    );
 
     let _ = fs::remove_dir_all(&dir);
 }

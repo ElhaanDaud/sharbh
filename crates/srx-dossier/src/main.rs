@@ -97,7 +97,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
     let s = summarize_audits(&filtered);
     if as_json {
         println!(
-            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"with_release_notes\": {},\n  \"with_settings_schema\": {},\n  \"with_workflow_analysis\": {},\n  \"build_grade\": {},\n  \"with_swot\": {},\n  \"with_stride\": {},\n  \"with_competitive_tco\": {},\n  \"with_jtbd_switching\": {},\n  \"with_fmea\": {},\n  \"strategic_grade\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
+            "{{\n  \"total\": {},\n  \"avg_score\": {},\n  \"deep\": {},\n  \"moderate\": {},\n  \"shallow\": {},\n  \"stub\": {},\n  \"with_urls\": {},\n  \"with_upstream_repo\": {},\n  \"with_research_block\": {},\n  \"with_surface_table\": {},\n  \"with_primary_sources\": {},\n  \"with_mermaid\": {},\n  \"with_release_notes\": {},\n  \"with_settings_schema\": {},\n  \"with_workflow_analysis\": {},\n  \"build_grade\": {},\n  \"with_swot\": {},\n  \"with_stride\": {},\n  \"with_competitive_tco\": {},\n  \"with_jtbd_switching\": {},\n  \"with_fmea\": {},\n  \"with_gtm_strategy\": {},\n  \"strategic_grade\": {},\n  \"tier1_count\": {},\n  \"tier1_avg_score\": {},\n  \"tier1_below_85\": {}\n}}",
             s.total,
             s.avg_score,
             s.deep,
@@ -119,6 +119,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.with_competitive_tco,
             s.with_jtbd_switching,
             s.with_fmea,
+            s.with_gtm_strategy,
             s.strategic_grade,
             s.tier1_count,
             s.tier1_avg_score,
@@ -156,7 +157,7 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.total
         );
         println!(
-            "Strategic Frameworks: swot={}/{} stride={}/{} competitive_tco={}/{} jtbd_switching={}/{} fmea={}/{} strategic_grade={}/{}",
+            "Strategic Frameworks: swot={}/{} stride={}/{} competitive_tco={}/{} jtbd_switching={}/{} fmea={}/{} gtm={}/{} strategic_grade={}/{}",
             s.with_swot,
             s.total,
             s.with_stride,
@@ -166,6 +167,8 @@ fn cmd_audit(args: &[String]) -> Result<(), String> {
             s.with_jtbd_switching,
             s.total,
             s.with_fmea,
+            s.total,
+            s.with_gtm_strategy,
             s.total,
             s.strategic_grade,
             s.total

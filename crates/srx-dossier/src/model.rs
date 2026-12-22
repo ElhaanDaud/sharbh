@@ -156,6 +156,7 @@ pub struct DossierAudit {
     pub has_competitive_tco: bool,
     pub has_jtbd_switching: bool,
     pub has_fmea: bool,
+    pub has_gtm_strategy: bool,
     pub url_count: usize,
     pub upstream_repo: Option<String>,
     pub breakdown: DepthBreakdown,
@@ -179,6 +180,7 @@ impl DossierAudit {
             self.has_competitive_tco,
             self.has_jtbd_switching,
             self.has_fmea,
+            self.has_gtm_strategy,
         ]
         .into_iter()
         .filter(|flag| *flag)
@@ -202,6 +204,9 @@ impl DossierAudit {
         if !self.has_fmea {
             missing.push("FMEA");
         }
+        if !self.has_gtm_strategy {
+            missing.push("GTM");
+        }
         missing
     }
 
@@ -212,6 +217,7 @@ impl DossierAudit {
             && self.has_competitive_tco
             && self.has_jtbd_switching
             && self.has_fmea
+            && self.has_gtm_strategy
     }
 }
 

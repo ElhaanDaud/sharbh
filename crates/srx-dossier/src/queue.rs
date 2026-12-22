@@ -84,7 +84,7 @@ pub fn build_queue_with_filters(
             !missing_product_depth
                 || !(a.has_release_notes && a.has_settings_schema && a.has_workflow_analysis)
         })
-        .filter(|a| !missing_frameworks || a.framework_count() < 5)
+        .filter(|a| !missing_frameworks || a.framework_count() < 6)
         .collect();
 
     items.sort_by(|a, b| {
@@ -143,6 +143,7 @@ pub fn queue_to_json(items: &[&DossierAudit]) -> String {
             );
             obj.set("has_jtbd_switching", JsonValue::Bool(a.has_jtbd_switching));
             obj.set("has_fmea", JsonValue::Bool(a.has_fmea));
+            obj.set("has_gtm_strategy", JsonValue::Bool(a.has_gtm_strategy));
             obj.set("lines", JsonValue::Int(a.lines as i64));
             obj.set(
                 "upstream_repo",

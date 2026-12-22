@@ -38,6 +38,7 @@ pub struct AuditSummary {
     pub with_competitive_tco: usize,
     pub with_jtbd_switching: usize,
     pub with_fmea: usize,
+    pub with_gtm_strategy: usize,
     pub strategic_grade: usize,
     pub tier1_count: usize,
     pub tier1_avg_score: u32,
@@ -109,6 +110,7 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         with_competitive_tco: 0,
         with_jtbd_switching: 0,
         with_fmea: 0,
+        with_gtm_strategy: 0,
         strategic_grade: 0,
         tier1_count: 0,
         tier1_avg_score: 0,
@@ -168,6 +170,9 @@ pub fn summarize_audits(audits: &[DossierAudit]) -> AuditSummary {
         }
         if a.has_fmea {
             s.with_fmea += 1;
+        }
+        if a.has_gtm_strategy {
+            s.with_gtm_strategy += 1;
         }
         if a.is_strategic_grade() {
             s.strategic_grade += 1;
@@ -470,13 +475,14 @@ pub fn audit_dossier_text(
     };
     let visual_and_ste100 = visual_pts + ste_pts;
 
-    // 9. Strategic analysis frameworks (20 pts: 4 pts each)
+    // 9. Strategic analysis frameworks (20 pts: 3 pts each + 2 bonus when all 6 present)
     let has_swot = detect_swot(&lines);
     let has_stride = detect_stride(&lines);
     let has_competitive_tco = detect_competitive_tco(&lines);
     let has_jtbd_switching = detect_jtbd_switching(&lines);
     let has_fmea = detect_fmea(&lines);
-    let mut strategic_frameworks = 0u32;
+    let has_gtm_strategy = detect_gtm_strategy(&lines);
+    let mut present_frameworks = 0u32;
     let mut missing_frameworks = Vec::new();
     for (present, label) in [
         (has_swot, "SWOT"),
@@ -484,13 +490,15 @@ pub fn audit_dossier_text(
         (has_competitive_tco, "TCO"),
         (has_jtbd_switching, "JTBD"),
         (has_fmea, "FMEA"),
+        (has_gtm_strategy, "GTM"),
     ] {
         if present {
-            strategic_frameworks += 4;
+            present_frameworks += 1;
         } else {
             missing_frameworks.push(label);
         }
     }
+    let strategic_frameworks = present_frameworks * 3 + if present_frameworks == 6 { 2 } else { 0 };
     if !missing_frameworks.is_empty() {
         issues.push(format!(
             "missing strategic frameworks: {}",
@@ -543,6 +551,7 @@ pub fn audit_dossier_text(
         has_competitive_tco,
         has_jtbd_switching,
         has_fmea,
+        has_gtm_strategy,
         url_count: urls.len(),
         upstream_repo,
         breakdown,
@@ -1195,4 +1204,70 @@ fn detect_fmea(lines: &[&str]) -> bool {
     .filter(|term| lower.contains(**term))
     .count();
     hits >= 2
+}
+
+fn detect_gtm_strategy(lines: &[&str]) -> bool {
+    let body = extract_h2_body(lines, &["go-to-market", "gtm strategy", "gtm"]);
+    if count_table_rows(&body) < 6 {
+        return false;
+    }
+    let lower = body.join("\n").to_ascii_lowercase();
+    let families: &[&[&str]] = &[
+        &[
+            "icp",
+            "buyer",
+            "persona",
+            "segment",
+            "enterprise",
+            "developer",
+            "team",
+        ],
+        &[
+            "channel",
+            "distribution",
+            "acquisition",
+            "marketplace",
+            "github",
+            "oss",
+            "self-serve",
+        ],
+        &[
+            "pricing",
+            "packaging",
+            "monetiz",
+            "freemium",
+            "seat",
+            "byok",
+            "subscription",
+            "tier",
+            "undisclosed",
+        ],
+        &[
+            "plg",
+            "product-led",
+            "bottom-up",
+            "top-down",
+            "sales",
+            "viral",
+            "adoption",
+            "motion",
+            "onboarding",
+        ],
+        &[
+            "ecosystem",
+            "partner",
+            "wedge",
+            "counter-gtm",
+            "displacement",
+            "migration",
+            "moat",
+            "positioning",
+            "messaging",
+        ],
+    ];
+    let hits = families
+        .iter()
+        .filter(|terms| terms.iter().any(|term| lower.contains(term)))
+        .count();
+    hits >= 4
 }

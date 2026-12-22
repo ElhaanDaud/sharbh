@@ -58,7 +58,7 @@ Use `cargo xtask design` (alias `cargo xtask dossiers`, `crates/srx-dossier`, ze
    cargo xtask design check --min-tier1-score 85 --require-frameworks
    ```
 
-## Build-Grade and Strategic Analysis Standard (17 Sections)
+## Build-Grade and Strategic Analysis Standard (18 Sections)
 
 Every upgraded dossier in `dossiers/<slug>/README.md` includes:
 
@@ -76,9 +76,10 @@ Every upgraded dossier in `dossiers/<slug>/README.md` includes:
 12. `## Jobs-to-be-Done, Personas, and Switching Costs` documenting primary jobs won, personas, lock-in traps, migration friction, and churn triggers.
 13. `## STRIDE Threat Model` covering Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service, and Elevation of Privilege with vectors, controls, and residual risk.
 14. `## Failure-Mode and Effects Analysis (FMEA)` listing concrete failure modes, severity, likelihood, blast radius, detection, and recovery.
-15. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
-16. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
-17. `## Cross-References` linking peer dossiers, `../../design/landscape.md`, `../../design/sharbh.md`, and `../README.md`.
+15. `## Go-to-Market (GTM) Strategy` with a 7-row strategy table (`Target ICP & Buyer`, `Positioning & Messaging`, `Distribution & Acquisition Channels`, `Pricing, Packaging & Monetization`, `Sales Motion & Adoption Loop`, `Ecosystem, Partnerships & Moats`, `Retention, Expansion & Risks`) plus a verdict-aware `### Sharbh Counter-GTM Playbook`.
+16. `## How Sharbh Surpasses or Uses This` with the three mandatory subsections mapped to Sharbh crates, ADRs, and `FF-*` IDs. Core Sharbh license stays `MIT`.
+17. `## Primary Sources` with clickable Markdown links to primary docs, changelogs, advisories, and arXiv papers.
+18. `## Cross-References` linking peer dossiers, `../../design/landscape.md`, `../../design/sharbh.md`, and `../README.md`.
 
 ## Rules
 

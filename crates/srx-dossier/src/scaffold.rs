@@ -229,6 +229,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Record primary developer persona, team size, economic buyer, and compliance profile. |
+| **Positioning & Messaging** | Record category claim, value anchor, and differentiation narrative. |
+| **Distribution & Acquisition Channels** | Record verified repo, package managers, marketplaces, community, and sales channels. |
+| **Pricing, Packaging & Monetization** | Record verified pricing tiers or mark `Undisclosed`; note expansion triggers. |
+| **Sales Motion & Adoption Loop** | Record PLG self-serve loop, time-to-value, viral hooks, and enterprise gates. |
+| **Ecosystem, Partnerships & Moats** | Record model providers, forges, CI/CD, plugin ecosystems, and lock-in barriers. |
+| **Retention, Expansion & Risks** | Record stickiness drivers, churn triggers, and license or security GTM risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Wedge & target trigger:** Record verdict-aligned displacement, attribution, or bridge wedge.
+* **Migration & proof-of-value:** Map concrete transition or trait-wrapper path to `srx-*` crates and `MIT` core.
+* **Counter-messaging:** Record clear boundary message grounded in verified differentiators.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes {title} Effective Today
