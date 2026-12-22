@@ -176,8 +176,9 @@ fn mdm_rejects_relative_path_traversal_directory_oversize_and_non_object_json() 
         FsMdmPolicyLoader::new("relative/org-mdm.json").load_org_policy(),
         Err(KernelError::PolicyDenied(_))
     ));
+    let traversal_path = PathBuf::from(format!("{}/a/../b.json", dir.display()));
     assert!(matches!(
-        FsMdmPolicyLoader::new(dir.join("a/../b.json")).load_org_policy(),
+        FsMdmPolicyLoader::new(&traversal_path).load_org_policy(),
         Err(KernelError::PolicyDenied(_))
     ));
     assert!(matches!(
