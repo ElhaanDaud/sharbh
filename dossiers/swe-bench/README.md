@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets AI evaluation engineers, coding-agent builders, and model researchers grading `GitHub` issue-to-patch resolution on `SWE-bench Verified` and `Multimodal v2`. |
+| **Positioning & Messaging** | Positions as the canonical `MIT` real-world patch benchmark (`v5.0.1`, `6,354` stars) backed by peer-reviewed ICLR 2024 and ICLR 2025 papers. |
+| **Distribution & Acquisition Channels** | Distributes via `SWE-bench/SWE-bench` on `GitHub`, `Hugging Face` datasets (`SWE-bench_Multimodal`), `uv`/`pyproject.toml`, `sb-cli`, and `swebench.com` leaderboards. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT`; operators pay their own `Docker` host or `Modal` cloud runner compute bills (`Undisclosed` commercial monetization). |
+| **Sales Motion & Adoption Loop** | Teams run `swebench` locally inside `Docker` or submit via `sb-cli` to `swebench.com`, then iterate on agent prompts and patches. |
+| **Ecosystem, Partnerships & Moats** | Built with `OpenAI Preparedness` on the `500`-task `Verified` split; strong leaderboard network effects lock in unified-diff grading compatibility. |
+| **Retention, Expansion & Risks** | Expands via `480`-task `Multimodal v2` frontend tasks; risks include heavy `Docker` disk footprint, public training-data leakage, and single-metric leaderboard bias. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `SWE-bench` (`v5.0.1`) strictly as an external `Interop` grading target that ingests unified diffs from `srx-agent` without adding `Python` or `Docker` to `srx`.
+* **Zero-lock-in evaluation loop:** Generate candidate patches inside `srx-agent` CoW worktrees under `Landlock`/`Seatbelt` (`ADR-0007`), log commit SHA and model in `srx-audit.db`, and grade externally beside private holdout suites.
+* **Clear runtime boundary:** Report `SWE-bench` resolution beside token cost, wall-clock latency, idle RSS, and security metrics. Keep benchmark scores external to the IDE runtime.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SWE-bench Effective Today

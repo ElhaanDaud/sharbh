@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise monorepo platform engineers running polyglot `C++`, `Java`, `Go`, `Rust`, `Android`, and `iOS` repositories. Secondary buyers include CI infrastructure teams adopting `REAPI` remote caches. |
+| **Positioning & Messaging** | Google-proven hermetic, reproducible build and test graph delivering deterministic incremental caching and `Build Without the Bytes` bandwidth savings across massive polyglot monorepos. |
+| **Distribution & Acquisition Channels** | Open-source `bazelbuild/bazel` (`26,231` stars, `v9.4.0`), `bazelisk` version wrapper, Bazel Central Registry (`BCR`), and IDE `BSP` plugins (`vscode-bazel`, IntelliJ). |
+| **Pricing, Packaging & Monetization** | Core tool ships free under `Apache-2.0` (`GPLv2+CE` applies to bundled JDK/classpath artifacts). Commercial monetization accrues to third-party `REAPI` vendors (`BuildBuddy`, `EngFlow`, `Aspect`, `NativeLink`). |
+| **Sales Motion & Adoption Loop** | Bottom-up `bazelisk` and `MODULE.bazel` adoption inside multi-language teams expands into paid remote execution farms, `BEP` build-event dashboards, and centralized `CAS` infrastructure. |
+| **Ecosystem, Partnerships & Moats** | Deep `REAPI`/`CAS`/`AC` gRPC standardization, broad `Bzlmod` rule sets (`rules_rust`, `C++`, `Java`, `Go`), and `BuildBuddy`/`Buildbarn`/`BuildGrid` vendor compatibility create high switching barriers. |
+| **Retention, Expansion & Risks** | Multi-GB Java `Skyframe` RAM per `--output_base` strains parallel agent worktrees, while `BUILD.bazel` maintenance drives pure-Rust Cargo teams away toward native `cargo` + `sccache`. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position Sharbh (`srx-verify` and `Refinery`) as an optional `Interop` partner for `MODULE.bazel` monorepos. Teams keep existing `REAPI` farms intact.
+* Keep zero-config `cargo` + `sccache` + `cargo-nextest` as the pure-Rust default. Coordinate Bazel `--output_base` reuse via Resource Lease Broker and isolate `REAPI` write tokens in the host egress proxy + `Cedar` (`adr/0007-sandbox.md`, `specs/verify.md`, `specs/kernel.md`).
+* Market zero JVM overhead and strict `MIT` licensing for Cargo workspaces. Keep user-installed `bazel` (`GPLv2+CE` artifacts) strictly out-of-process and optional.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

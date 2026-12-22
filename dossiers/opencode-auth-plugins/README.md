@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Heavy multi-agent `OpenCode` operators hitting HTTP `429` or `529` limits who juggle work, personal, and backup provider credentials. |
+| **Positioning & Messaging** | Grassroots `MIT` TypeScript/Bun plugins (`opencode-failover`, `opencode-balancer`, `opencode-key-rotator`) patching core `route/auth.ts` pooling gaps. |
+| **Distribution & Acquisition Channels** | npm package installs, GitHub repositories alongside `anomalyco/opencode` (`234,930` stars), and `/connect` or `opencode auth login` workflows. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` community plugins (`OmO` companion uses excluded `SUL-1.0`); indirect token savings depend on preserving provider prompt caches. |
+| **Sales Motion & Adoption Loop** | Developers hit `429` errors under single `active_account_id` limits, install community failover npm packages, and share alias configs across teams. |
+| **Ecosystem, Partnerships & Moats** | Fast npm plugin hooks and model fallback ladders solve immediate rate-limit outages before core upstream SQLite schema updates land. |
+| **Retention, Expansion & Risks** | Plaintext `AccountTable` SQLite tokens, concurrent OAuth refresh races, unofficial IDE OAuth ban risk, and `80-90%` KV-cache discount loss drive churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target users losing `80-90%` prompt-cache discounts to round-robin rotation or suffering concurrent subagent `401` OAuth refresh revocations.
+* **Migration and proof-of-value:** Replace npm auth plugins and plaintext SQLite tokens with built-in `srx-llm` `sticky-cache` pinning, single-flight OAuth locks, `srx-sandbox` OS-keyring proxy injection, and 5 SQLite circuit breakers (`ADR-0001`–`ADR-0008`, `FF-LLM-002`).
+* **Counter-messaging:** Keep multi-account resilience and ordered intent ladders inside one audited `MIT` Rust binary with zero plaintext disk tokens or ToS-violating OAuth scrapers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

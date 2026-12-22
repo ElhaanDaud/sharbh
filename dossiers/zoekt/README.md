@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineering and developer productivity teams that operate multi-gigabyte, multi-repository code mirrors (`GitHub`, `GitLab`, `Gerrit`) across large organizations. |
+| **Positioning & Messaging** | Presents `Zoekt` as a sub-millisecond `Go` trigram inverted-index search engine built for multi-branch regex and `sym:` queries across massive mirrors. |
+| **Distribution & Acquisition Channels** | `sourcegraph/zoekt` GitHub repository (`2,151` stars, pushed `2026-12-17`), official `ghcr.io/sourcegraph/zoekt` containers with `Universal Ctags`, and Sourcegraph server stacks. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source server daemons (`zoekt-indexserver`, `zoekt-webserver`, `zoekt-git-index`), funded by enterprise Sourcegraph deployments (`Commercial pricing Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Infra admins configure `-mirror_config`, tune `800`–`1000` MiB compound shards (`8h` merge, `24h` vacuum), enable `-ssl_cert`/`-ssl_key`, and expose `:6070` web, `/api/search` (`-rpc`), or `gRPC`. |
+| **Ecosystem, Partnerships & Moats** | Rich search DSL (`repo:`, `branch:`, `lang:`, `file:`, `sym:`), `Universal Ctags` symbol rank, multi-branch `.idx` shards, and Sourcegraph heritage. |
+| **Retention, Expansion & Risks** | Multi-GB cross-repo speed keeps org mirrors sticky, while high mmap `.idx` RAM cost, `CoW` worktree churn waste, stale mirror hits, and unauthenticated `:6070` defaults hinder local IDE use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional enterprise bridge positioning:** Connect `srx-index` to operator-managed `zoekt-webserver` endpoints over authenticated `TLS`/`gRPC` (`FF-IDX-001`, `ADR-0005`) when orgs already host multi-GB mirrors. Stamp every hit with branch and commit hash.
+* **Zero-lock-in local-first workflow:** Default solo laptops and dirty `CoW` worktrees to in-process `ignore`/`ripgrep` scans plus AST-chunked `SQLite` `FTS5` and `sqlite-vec` hybrid `RRF` inside `<50 MB` `srxd` (`ADR-0002`, `ADR-0003`, `ADR-0004`). Fall back cleanly if remote search times out.
+* **Clean boundary messaging:** Keep `Go` daemons and `Universal Ctags` out of Sharbh's `MIT` installs (`ADR-0001`, `ADR-0006`, `ADR-0008`). Treat remote `Zoekt` mirrors as optional context rather than a local prerequisite.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

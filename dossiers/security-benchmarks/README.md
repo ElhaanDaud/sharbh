@@ -191,6 +191,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI safety evaluation engineers, AppSec architects, and academic red-team researchers across 20 clustered benchmark and pentest repositories. |
+| **Positioning & Messaging** | Standardized `CTF`, real-world bounty, and defensive safety benchmarks (`PurpleLlama`, `Cybench`, `BountyBench`, `CTF-Dojo`, `PentestGPT`) plus portable `SKILL.md` security guides. |
+| **Distribution & Acquisition Channels** | Peer-reviewed venues (`USENIX Security 2024` through `NeurIPS 2026`), GitHub repositories (`4,535` stars on `PurpleLlama`), and topic-curated skill lists (`secfoo`, `claude-red`). |
+| **Pricing, Packaging & Monetization** | Only `2` entries (`secfoo`, `claude-red`) carry `MIT` while `18` of `20` hold unstated research licenses (`$0` plus lab compute/API spend); commercial revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Lab-operator adoption pulls Docker `CTF` targets or `SKILL.md` packs to score autonomous exploit discovery, prompt refusal, and patch verification. |
+| **Ecosystem, Partnerships & Moats** | Academic and industry lab backing (Meta `PurpleLlama`, Amazon `CTF-Dojo` and `Cyber-Zero`) establishes shared leaderboard baselines. |
+| **Retention, Expansion & Risks** | Unverified SPDX terms on `18` of `20` repos, air-gapped containment complexity, public `CTF` memorization, and offensive flag bias hinder daily ADE workflows. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke this 20-repo cluster solely inside air-gapped offline lab containers (`FF-SEC-008`) and ingest normalized `SARIF 2.1.0` reports into `srx-verify`.
+* **Zero-lock-in land-and-expand path:** Gate lab runs with `Cedar` egress denial (`ADR-0003`, `ADR-0008`), pair public `CTF` tasks with `srx-oracle` blind holdouts (`ADR-0004`), and run daily `Tier 0` Rust scans locally.
+* **Boundary messaging:** Keep `18` unverified-license benchmarks outside `MIT` Sharbh core (`ADR-0001`, `ADR-0006`) and measure real tested defensive patches instead of raw `CTF` flag wins.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | On-the-go `OpenCode` developers wanting native iOS and Android remote session supervision, diff checks, and blocked-prompt approvals. |
+| **Positioning & Messaging** | Zero-local-runtime `MIT` SwiftUI and Jetpack Compose pocket console (`android/v0.9.13`, `117` stars) paired via 5-minute QR codes. |
+| **Distribution & Acquisition Channels** | `anomalyco/opencode-mobile` GitHub repo, `Tuist` iOS and Compose Android builds, `opencode pair --remote`, and Cloudflare Workers/Bun push `relay/`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source clients; relay hosting costs on Cloudflare Workers or Tailscale remain user-borne and `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Desktop `OpenCode` users run `opencode pair`, scan the terminal QR code, and supervise active runs via push alerts and `voice-logs`. |
+| **Ecosystem, Partnerships & Moats** | Native Material 3 Expressive and SwiftUI/TCA ergonomics plus shared desktop pin order (`DrawerPinDrag.swift`) drive companion stickiness. |
+| **Retention, Expansion & Risks** | Plaintext XDG tunnel keys, public CT-log hostname leaks, coarse bearer passwords, dual Swift/Kotlin drift, and `Unmeasured` battery impact limit trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target security-conscious mobile operators and client maintainers exhausted by CT-log hostname leaks, plaintext XDG PEMs, and Swift/Kotlin wire drift.
+* **Migration and proof-of-value:** Pair SwiftUI and Jetpack Compose shells over the frozen 8-symbol `libsrx_mobile` C-ABI (`srx_mobile.h`, `postcard`), OS-keyring Ed25519 NodeIDs, `iroh` QUIC P2P + Rust port-443 fallback, and `Cedar` `Srx::Peer` P-256 `BiometricAssertion` scopes (`ADR-0001`–`ADR-0008`, `FF-MOB-002`).
+* **Counter-messaging:** Keep zero mobile LLM battery burn while removing Cloudflare/Bun push relays, plaintext tunnel keys, and flat bearer passwords completely.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

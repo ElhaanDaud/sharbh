@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | DevSecOps, platform, and compliance engineers who scan containers, Kubernetes manifests, Terraform plans, Git repos, and SBOM pipelines. |
+| **Positioning & Messaging** | All-in-one `Apache-2.0` security scanner that unifies CVE, IaC, secret, license, and SBOM checks under one `trivy` binary. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub repo (`aquasecurity/trivy`, `41,254` stars, `v0.77.0`), `trivy.dev` docs, CI plugins, IDE extensions, and `trivy-mcp`. |
+| **Pricing, Packaging & Monetization** | Open-core funnel: `$0` `Apache-2.0` CLI plus separately licensed DB feeds (`trivy-db`, `trivy-java-db`, `trivy-checks`) and commercial Aqua Platform (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Self-serve CLI and CI use (`trivy image`, `trivy fs`, `SARIF 2.1.0`) converts teams into centralized Aqua Security enterprise dashboards. |
+| **Ecosystem, Partnerships & Moats** | Broad OS and container vulnerability feeds, CycloneDX/SPDX/SARIF support, and an active community plugin ecosystem. |
+| **Retention, Expansion & Risks** | Strong CI pipeline stickiness. Hundreds of MB in local DB caches, separate DB license terms, and default HTTPS pulls hurt air-gapped hosts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat user-installed `trivy` as an optional `Interop` scanner. `srx doctor` finds it on `PATH`, and `srx-verify` runs it inside `srx-sandbox` during async `VerifyLane 2`.
+* **Zero-lock-in land-and-expand path:** Ingest `SARIF 2.1.0` results into `VerificationEnvelope` and `srx-editor` beside fast native `Lane 0` RustSec and OSV checks. Teams stay independent of Go binaries and commercial Aqua SaaS.
+* **Boundary messaging:** Keep `trivy`, `trivy-db`, `trivy-java-db`, and `trivy-checks` external and unbundled. Force `--offline-scan` and `--skip-db-update` under `AirgapLocal`, and block non-loopback `trivy-mcp` HTTP or SSE listeners.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

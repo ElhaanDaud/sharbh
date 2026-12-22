@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Tech leads and multi-agent developers running `Claude Code`, `Cursor`, or `Codex` who want repeatable post-merge learning across sprints. |
+| **Positioning & Messaging** | Frames `Compound Engineering` (`v3.41.0`, `26,536` stars) around a five-step loop (*Brainstorm -> Plan -> Work -> Review -> Compound*) turning bugs into team memory. |
+| **Distribution & Acquisition Channels** | Distributes as a zero-daemon `MIT` Markdown slash-command plugin (`EveryInc/compound-engineering-plugin`) paired with `Every.to` essays and community sync scripts. |
+| **Pricing, Packaging & Monetization** | Ships completely free under `MIT` (`$0`, no runtime server or SaaS plan); indirect media or advisory monetization at `Every.to` remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Viral developer adoption: drop `ce-*` skills into a repo, run `/ce-compound` after merges, and commit `docs/solutions/` plus `CLAUDE.md` updates. |
+| **Ecosystem, Partnerships & Moats** | Gains cross-host reach across `Claude Code`, `Cursor`, and `Codex` with zero binary footprint, though Markdown rules are trivial to fork. |
+| **Retention, Expansion & Risks** | Risks monotonic `AGENTS.md`/`CLAUDE.md` token bloat, silent staleness in `docs/solutions/`, and prompt-injection poisoning from unreviewed `/ce-compound` writes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams hitting `AGENTS.md` context rot, stale `docs/solutions/` references, or recurring bugs that Markdown prose warnings fail to block.
+* **Migration & proof-of-value:** Convert existing `docs/solutions/` lessons into human-gated `.srx/taste.md` proposals with `ChangeId` evidence (`ADR-0006`), promoting repeat defect classes into `<200 ms` `ast-grep-core` Tier 0 rules inside `srx-verify` with `egm-drift-report` pruning.
+* **Counter-messaging:** Stop paying growing prompt-token bills to remind LLMs in prose when `MIT` pure-Rust `srx-verify` enforces deterministic `ast-grep` checks and `TrustRank` scrubbing (`ADR-0007`) automatically.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

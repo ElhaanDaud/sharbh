@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent harness engineers, daemon reliability developers, and security architects who run batched LLM-generated Programmatic Tool Calling (`PTC` / Code Mode) scripts. |
+| **Positioning & Messaging** | Confined, resumable `MIT` JS bytecode VM (`v0.20.0`) with zero ambient `fs`/`fetch`/timer globals and stack-as-data `toBytes` snapshots across restarts. |
+| **Distribution & Acquisition Channels** | `anomalyco/psychoscript` GitHub repo (`837` stars), `psychoscript.com`, `OpenCode` and `Baku` ecosystem adoption, and `rune-psychoscript` Rust bindings. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source embeddable VM and Rust/JS/Bun/Node bindings; commercial monetization plans by `anomalyco` remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Embeds via `Runtime.make()` and `Host.fn` to collapse 10–20 JSON tool turns into one script; durable `toBytes` approval pauses drive deeper host integration. |
+| **Ecosystem, Partnerships & Moats** | Tight integration inside `anomalyco` tools (`OpenCode`, `Baku`) and support for `async/await`, classes, and generators without V8 or Node.js weight. |
+| **Retention, Expansion & Risks** | Pre-1.0 `v0.20.x` API churn, idempotency classification burden on host tools, and lack of OS-level isolation push embedders to wrap it behind outer sandboxes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Integrate `psychoscript` (`rune-psychoscript`) as a candidate `Foundation` `PTC` runtime inside `srx-agent` (`ADR-0002`) under `MIT` with clear `anomalyco` attribution.
+* **Fork/fallback hedge:** Pin exact `v0.20.x` revisions behind a first-party Sharbh trait, persist `toBytes` checkpoints in `srx-kernel.db`, and route heavy compiled plugins to `wasmtime` `WASI 0.3`.
+* **Boundary messaging:** Wrap `psychoscript` inside disposable `srx-sandbox` workers with `AgentPolicyGate` (`Cedar` + `TrustRank`) and `timeoutMs`/`maxOutputBytes` quotas rather than forking pre-1.0 VM internals early.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

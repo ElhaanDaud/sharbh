@@ -186,6 +186,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power users and backend platform leads coordinate `20` to `30` concurrent coding CLI instances per workspace. Buyers are technical operators who tolerate CLI/`tmux` workflows and steep factory jargon. |
+| **Positioning & Messaging** | Gas Town and Beads position as a software-factory orchestrator with *Mayor*, *Polecats*, *Witnesses*, and *Refinery* roles. Messaging emphasizes GUPP hook propulsion and Dolt versioned SQL to cure context-window amnesia. |
+| **Distribution & Acquisition Channels** | Primary channels are GitHub repositories (`gastownhall/gastown`, `19,165` stars, `v1.2.1`; `gastownhall/beads`; `gastownhall/gascity-packs`) and DoltHub blog case studies. Installation uses `gt install` and `bd init` from CLI docs. |
+| **Pricing, Packaging & Monetization** | License cost is \$0 under `Apache-2.0` (Dolt) and `MIT` (Gas Town/Beads). Community reports cite thousands monthly across `20` to `30` frontier agents; commercial pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Pure bottom-up OSS adoption starts with `gt install`, `gt rig add`, and `bd create` single-claim graphs. Operators scale from single rigs to `gt convoy create` batches and `tmux`, subprocess, or Kubernetes Gas City packs. |
+| **Ecosystem, Partnerships & Moats** | Moats center on the **Beads** Dolt graph, **Refinery** sequential merge queue, and transport-agnostic Gas City packs. Multi-vendor CLI hooks (`.claude/settings.json`, `.github/hooks/gastown.json`) wrap `Claude Code`, `Copilot`, and `Gemini`. |
+| **Retention, Expansion & Risks** | Crash-resumable hooks drive deep operational stickiness once rigs are configured. Risks include runaway token spend without budget kill-switches, orphaned `tmux` daemon leaks, laptop thermal saturation, and steep jargon slowing onboarding. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target fleet operators hit by runaway API bills, orphaned `tmux` daemons, or Mayor stalls. Address onboarding friction caused by *Mad Max* jargon.
+* **Migration and proof-of-value:** Map Beads graphs and Gas City rigs into `srxd` with SQLite WAL (`srx-kernel.db`) and `srx-flow` DAGs. Pair `Refinery` with `srx-oracle`, `srx-sandbox`, `srx-vcs`, and five budget breakers (`ADR-0002`, `ADR-0007`).
+* **Counter-messaging:** Keep **Refinery**, **Witness**, and resumable lease invariants in plain English (`Run`, `Task`, `Lease`, `Watcher`, `MergeQueue`). Ship them inside `<50 MB` `MIT` Rust with `srx-llm` routing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Gas Town and Beads Effective Today

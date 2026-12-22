@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets backend migration engineers, data-versioning teams, and parallel-agent builders who want offline Git-style schema and row branches for MySQL or Postgres clients. |
+| **Positioning & Messaging** | Positions `Dolt` (`v2.8.6`) and `DoltgreSQL 1.0` as the `Apache-2.0` SQL databases teams branch, diff, merge, and fork like Git, paired with `dolt-mcp`. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`dolthub/dolt`, `25,170` stars; `dolthub/doltgresql`; `dolthub/dolt-mcp`), Go CLI binaries, `docs.dolthub.com`, and `DoltHub` remotes. |
+| **Pricing, Packaging & Monetization** | Ships `Apache-2.0` local engines and `dolt-mcp` at `$0`; commercial revenue targets hosted `DoltHub` data collaboration and enterprise services (`Undisclosed` exact rates and ARR). |
+| **Sales Motion & Adoption Loop** | Lands bottom-up with local `dolt init` and `/<branch>` DSNs, expanding into shared S3 or `DoltHub` remotes and team data pull requests. |
+| **Ecosystem, Partnerships & Moats** | Differentiates on `prolly tree` structural sharing, `dolt_log`/`dolt_conflicts` system tables, and `dolt-mcp --doltgres` agent integration. |
+| **Retention, Expansion & Risks** | Risks churn when repos expect Go-based `DoltgreSQL` to load native PostgreSQL C `.so` extensions (`PostGIS`, `pgcrypto`, `pgvector`) or leak orphaned Go daemons. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Wrap `Dolt` and `DoltgreSQL` out-of-process behind `DbBranchProvider` (`srx-vcs` / `srx-kernel`). Route `dolt-mcp --doltgres` through `AgentPolicyGate` and `Cedar` rules (`ADR-0006`, `ADR-0007`) so `main` stays protected.
+* **Zero-lock-in land-and-expand path:** Let repos start with branch-qualified DSNs and `dolt_conflicts` checks before `Refinery` merge. Route C-extension repos to real PostgreSQL and keep `srxd` idle RSS under `50 MB` via lease GC.
+* **Boundary messaging:** Keep Go database binaries strictly optional and unlinked from Sharbh's `MIT` Cargo graph so non-Dolt repos pay zero daemon memory tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

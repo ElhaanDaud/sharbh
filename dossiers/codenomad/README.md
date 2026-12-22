@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and small `OpenCode` teams who want a cross-device Rust GUI (`<100 MB` RAM) across Desktop, Web, and Mobile. |
+| **Positioning & Messaging** | Frames `CodeNomad` `v2.0.4` as a pure-Rust `OpenCode` control plane (`codenomad-rs` plus `codenomad-rune`) free of Electron bloat. |
+| **Distribution & Acquisition Channels** | Distributes open-source `MIT` releases on GitHub (`NeuralNomadsAI/CodeNomad`, `2,715` stars), `wasm32` web bundles, and native iOS/Android binaries. |
+| **Pricing, Packaging & Monetization** | Ships `100%` free under `MIT` (`$0` software cost); commercial monetization or hosted relay pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Pure self-serve developer adoption: install `codenomad-rs` over an active `OpenCode` daemon, run playbooks, and pair mobile via `OpenTunnel`. |
+| **Ecosystem, Partnerships & Moats** | Relies tightly on `OpenCode` momentum and a single-codebase `codenomad-rune` engine, creating lock-in to one agent backend. |
+| **Retention, Expansion & Risks** | Retains users via worktree session mobility and `delivery`/`debug`/`wayfinder` playbooks, but risks `OpenCode` churn and missing SSH TUI/TV. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target `CodeNomad` users blocked by `OpenCode`-only lock-in, missing headless SSH TUI/TV surfaces, or `OpenTunnel` relay dependencies.
+* **Migration & proof-of-value:** Offer a side-by-side `<15 MB` `srxd` install (`ADR-0001`) migrating `OpenCode` workflows into `srx-kernel` DAGs, `srx-vcs` CoW worktrees, and direct `iroh` QUIC sync (`ADR-0006`).
+* **Counter-messaging:** Why wrap one agent backend in a custom relay UI when `MIT` pure-Rust Sharbh runs any model across all six surfaces with `Cedar` and blind `srx-oracle` proofs?
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes CodeNomad Effective Today

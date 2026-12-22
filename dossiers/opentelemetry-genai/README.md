@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | LLM framework authors, observability vendors, and platform engineering teams that standardize `OTLP` tracing and token accounting across models. |
+| **Positioning & Messaging** | Positions as the vendor-neutral CNCF wire contract (`gen_ai.*`) for model identity, token metrics, and opt-in prompt capture. |
+| **Distribution & Acquisition Channels** | Distributes `Apache-2.0` schemas (`v1.46.0`, 706 stars) via `open-telemetry/semantic-conventions`, `semantic-conventions-genai`, and OpenTelemetry `Weaver` CLI. |
+| **Pricing, Packaging & Monetization** | Free open specification and `Weaver` schema tooling under `Apache-2.0`; commercial monetization occurs strictly in downstream collector vendors (`Undisclosed` per vendor). |
+| **Sales Motion & Adoption Loop** | Standards-led adoption: teams emit `gen_ai.usage.*` spans over `OTEL_EXPORTER_OTLP_ENDPOINT`, validate with `weaver registry check`, and view traces externally. |
+| **Ecosystem, Partnerships & Moats** | Deep ecosystem moat across `Langfuse`, `Arize Phoenix`, `Opik`, `OpenObserve`, `Grafana`, and Rust crates (`opentelemetry`, `opentelemetry-otlp`, `tracing-opentelemetry`). |
+| **Retention, Expansion & Risks** | Broad vendor support drives retention, while Development-tier schema churn and Rust `0.33.x` constant removals create upgrade friction (`Unmeasured` serialization overhead). |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt OpenTelemetry GenAI (`semconv-genai-dev`) as an attributed `Apache-2.0` `Foundation` schema inside `srx-telemetry` (`ADR-0006`) so teams keep full `OTLP` sink freedom.
+* Insulate Sharbh from `0.33.x` constant removals via typed `AdeSpanEvent` records, one `KeyValue` string adapter, and `AirgapLocal` JSONL/SQLite defaults.
+* Keep Sharbh's core `MIT` and wrap `OTLP` behind `srx-telemetry` rather than forking upstream, while `AgentPolicyGate` stamps `srx.policy_applied=true` and scrubs secrets before export.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets Rust backend engineers, systems teams, and API maintainers who require compile-time-checked SQL queries across `PostgreSQL`, `MySQL`, and `SQLite`. |
+| **Positioning & Messaging** | Positions Diesel (`v2.4.1`) as a safe, zero-overhead Rust ORM and query builder that proves query types offline inside `cargo check`. |
+| **Distribution & Acquisition Channels** | Distributes through `crates.io` (`diesel`, `diesel_cli`), GitHub (`diesel-rs/diesel`, `14,310` stars, pushed `2026-12-20`), and Rust `rust-analyzer` IDE loops. |
+| **Pricing, Packaging & Monetization** | Dual-licensed `MIT OR Apache-2.0` (SPDX `Apache-2.0`) at `$0` cost with no proprietary enterprise tier (`Undisclosed` sponsorship revenue). |
+| **Sales Motion & Adoption Loop** | Spreads organically when teams run `diesel setup`, commit plain `up.sql`/`down.sql` migrations plus `src/schema.rs` (`table!`, `view!`), and gain offline CI checks. |
+| **Ecosystem, Partnerships & Moats** | Builds durable moats via `diesel.toml`, `#[dsl::auto_type]`, `jiff` and `chrono` time types, `sqlite-bundled`, and `diesel-async`. |
+| **Retention, Expansion & Risks** | Retains mature Rust services strongly, though sync-only core APIs block Tokio loops and stale `src/schema.rs` files drift behind `up.sql` edits. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Honor `diesel-rs/diesel` (`MIT OR Apache-2.0`) as a trusted `Foundation` target for user Rust repositories (`ADR-0002`, `ADR-0007`), and keep plain `up.sql`/`down.sql` and `src/schema.rs` workflows intact.
+* **Permissive fallback hedge and governance:** Run `diesel_cli` migrations inside ephemeral per-worktree `DbBranchProvider` databases (`srx-sandbox`), strip production `DATABASE_URL` secrets, and verify `cargo check` offline in CoW worktrees.
+* **Boundary messaging:** Keep `srxd` on direct parameterized `rusqlite` and `sqlx` SQL so Sharbh avoids Tokio stalls or premature Diesel forks and supports Diesel targets cleanly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

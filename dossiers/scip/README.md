@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Monorepo developers, agent context engineers, and CI code-intelligence teams who replace bloated `LSIF` JSON dumps with fast typed symbol graphs. |
+| **Positioning & Messaging** | Open `Apache-2.0` Protobuf code-intelligence schema (`scip.proto`, `~8x` smaller and `~3x` faster than LSIF) with deterministic cross-repo symbol IDs. |
+| **Distribution & Acquisition Channels** | `scip-code/scip` GitHub (`942` stars, `v0.10.0`), `scip-code.org`, `rust-analyzer scip .`, `scip-typescript`/`scip-python`/`scip-clang`, and `scip convert`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open specification and Go CLI governed by a multi-company Core Steering Committee (Sourcegraph, Meta, Uber) via public SEPs. |
+| **Sales Motion & Adoption Loop** | Ecosystem adoption spreads as compilers ship native `index.scip` emission (`rust-analyzer`) and code hosts/ADEs ingest uniform binary symbol artifacts offline. |
+| **Ecosystem, Partnerships & Moats** | Multi-vendor SEP governance (moved from `sourcegraph/scip` to `scip-code/scip`) and broad compiler-accurate indexer support prevent vendor lock-in. |
+| **Retention, Expansion & Risks** | Batch compiler indexing is heavier than syntax-only `tree-sitter`, fast minor updates risk schema skew, and repo build scripts inside indexers pose RCE hazards. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait attribution:** Adopt `scip.proto` (`Apache-2.0`) as `Foundation` inside `srx-index` (`ADR-0002`, `FF-014`). Ingest `index.scip` via bounded `prost` decoding into `srx-index.db` alongside `tree-sitter` PageRank, `FTS5`/`BM25`, and SHA-256 Merkle invalidation.
+* **Fallback hedge and supply-chain governance:** Execute external indexers (`rust-analyzer scip .`, `scip-typescript`) strictly inside `srx-sandbox` under `ResourceLeaseBroker` CPU/RAM caps. Enforce protobuf decode byte limits, and fall back to `tree-sitter` + `FTS5` when a language indexer is absent.
+* **Boundary messaging:** Consume open `scip.proto` as Sharbh's symbol-graph interchange standard instead of a proprietary wire schema. Deliver SaaS-free local navigation inside `MIT` core code.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SCIP Effective Today

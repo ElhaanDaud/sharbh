@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers, SSH/`tmux` power users, and autonomous agent operators wanting local-first `Ollama` and multi-provider flexibility without vendor lock-in. |
+| **Positioning & Messaging** | Long-running `MIT` local-first Python CLI agent (`v0.39.0`, `4,511` stars) bundling shell, Python, web, vision, Plugins, Skills, Lessons, `MCP`, and `ACP`. |
+| **Distribution & Acquisition Channels** | PyPI and `uv.lock` installs, `gptme.org/downloads/` packages, GitHub (`gptme/gptme`, `527` forks), Docker Compose, plus `webui/` and `tauri/` monorepo shells. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source project (`$0` license) with Zenodo citation (`10.5281/zenodo.22816651`); commercial revenue and idle RSS remain `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Bottom-up `uv` install or `gptme.toml` setup connects Anthropic, OpenAI, Google, DeepSeek, OpenRouter, or Ollama and extends loops via Skills and Lessons. |
+| **Ecosystem, Partnerships & Moats** | Broad model and subscription matrix, early Spring 2023 heritage, open `MCP` and `ACP` support, and `AGENTS.md` / `DOMAIN.md` project conventions. |
+| **Retention, Expansion & Risks** | Python startup and `uv.lock` friction, `245` open issues, webview `tauri/`/`webui/` maintenance weight, and host-privileged shell/Python execution without Docker. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target terminal operators hitting Python startup latency, `uv` environment drift, or host-privilege risk from un-sandboxed shell and Python tools.
+* **Migration & proof-of-value:** Port `AGENTS.md`, `MCP` configs, and Skills into `.srx/` on static `MIT` `srx` and `srxd`. Add `WASI 0.3`, `Refinery` (`ADR-0005`), and `ByoProxyInjected` auth.
+* **Counter-messaging:** Replace optional Docker guardrails and webview `tauri/`/`webui/` shells with default-deny `Landlock`/`Seatbelt`/`Cedar` sandboxes (`ADR-0007`) and append-only `srx-audit.db` wave receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes gptme Effective Today

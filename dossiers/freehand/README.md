@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontier-model power users, AI efficiency researchers, and token-cost optimizers who test minimalist single-shell agent harnesses ([arXiv:2612.02442](https://arxiv.org/abs/2612.02442)). |
+| **Positioning & Messaging** | Frames `FreeHand` (`microsoft/FreeHand`, `MIT`, `v0.1.6`, `13,961` stars) around the Bitter Lesson thesis: one Bash tool and `~200`-word prompt cut cost `~45–49%` reported. |
+| **Distribution & Acquisition Channels** | Acquires developers through [arXiv:2612.02442](https://arxiv.org/abs/2612.02442) viral research citations, GitHub (`13,961` stars, pushed `2026-12-21`), and PyPI (`pip`/`uv` `freehand-ai`). |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` open-source Python CLI software paired with user-paid frontier LLM API usage; commercial support or hosted tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Rapid academic-to-developer adoption: install `freehand-ai` on Python 3.10+, run frontier models with per-turn cost/time meters, and let models prune self-managed context. |
+| **Ecosystem, Partnerships & Moats** | Backed by Microsoft research credibility across `11` benchmark settings and `3` frontier families, yet Python CLI-only scope and zero tool ecosystem leave shallow lock-in. |
+| **Retention, Expansion & Risks** | Unconfined raw Bash endangers host credentials, small local models regress sharply without structured schemas, and zero receipts, diffs, or GUI limit production rollout. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Containment and local-model displacement wedge:** Target teams attracted to `FreeHand` token savings (`~45–49%` reported) who cannot risk unconfined raw Bash on laptops or weak quantized local models.
+* **Adaptive dual-mode `srx-agent` migration:** Ship Bitter-Lesson minimalism (short `<1,000`-token Zone 0 prompt, live token/cost/time meter, self-managed `CAS` context) for frontier calls. Auto-activate structured schemas for `mistral.rs` models inside `srx-sandbox` (`Seatbelt`/`Landlock`/`seccompiler`/`WASI 0.3`) plus `Cedar` (`ADR-0001`, `ADR-0007`).
+* **Production-ADE counter-messaging:** Match `FreeHand` cost efficiency with `blake3` `srx-audit.db` receipts and `5` hard spend breakers in `srx-llm`. Add CoW worktrees, `ChangeId` stacked diffs, blind `srx-oracle`, and six-surface parity in static pure-Rust `srx`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes FreeHand Effective Today

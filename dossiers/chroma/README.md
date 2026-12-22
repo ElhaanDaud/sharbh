@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI application developers and platform teams building Python, TypeScript, or Go RAG prototypes and shared semantic search collections. |
+| **Positioning & Messaging** | `Chroma` positions around effortless four-function vector search (`Client`, `create_collection`, `add`, `query`) backed by a Rust server engine and serverless `Chroma Cloud`. |
+| **Distribution & Acquisition Channels** | Weekly Monday PyPI and npm (`chromadb`) releases, `chroma-core/chroma` GitHub (`29,927` stars, `1.5.9`), Docker images, and `trychroma.com` docs. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` self-hosted database (`$0`). Hosted serverless **Chroma Cloud** hybrid and full-text search uses cloud pricing (exact tiers `Undisclosed` here). |
+| **Sales Motion & Adoption Loop** | Developers prototype in-memory via `chromadb`, persist locally via `chroma run --path`, and graduate shared production workloads to **Chroma Cloud**. |
+| **Ecosystem, Partnerships & Moats** | Iconic four-function developer ergonomics, polyglot Python/JS/Go SDKs, and wide RAG tutorial mindshare anchor its ecosystem moat. |
+| **Retention, Expansion & Risks** | Embedded Rust and SQLite stores (`sqlite-vec`, `LanceDB`) squeeze local prototyping while `Qdrant` challenges large-scale serving. `1,059` open issues add friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect `srx-memory` over authenticated TLS to existing self-hosted `Chroma` servers or `Chroma Cloud` collections behind a minimal first-party Rust trait when teams share cross-language collections.
+* **Zero-lock-in land-and-expand path:** Default single-developer workspaces to zero-daemon embedded `SQLite FTS5` + vectors inside `.srx/` so offline repos work with zero server setup, keeping `Chroma` records cleanly exportable.
+* **Boundary messaging:** Keep `Chroma` strictly opt-in `Interop`—require TLS plus OS-keyring `ByoProxyInjected` read-only tokens, tag retrieved chunks as untrusted data spans (`ADR-0007`), and log collection IDs and SHAs in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Chroma Effective Today

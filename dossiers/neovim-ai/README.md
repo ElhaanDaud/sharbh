@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal Neovim engineers and local-model tinkerers who want Cursor-style hunk diffs and editable AI chat splits without Electron RAM bloat. |
+| **Positioning & Messaging** | Covers 2 `Apache-2.0` repos (`avante-corp/avante.nvim` `v0.5.0`, `18,225` stars; `olimorris/codecompanion.nvim`) pitched as lightweight Lua AI plugins with `@lsp` and `ACP`. |
+| **Distribution & Acquisition Channels** | Distributes through GitHub, Neovim plugin managers (`Lazy.nvim`), `avante.md` project conventions, and `ACP` bridges like `opencode.nvim`. |
+| **Pricing, Packaging & Monetization** | Ships `$0` `Apache-2.0` OSS plugins with BYO `Anthropic`, `OpenAI`, `Ollama`, or `ACP` CLIs; commercial monetization stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses DIY Neovim setup: install plugins via `Lazy.nvim`, configure `avante.md` or `@lsp` adapters, and accept/reject inline hunk diffs in terminal splits. |
+| **Ecosystem, Partnerships & Moats** | Integrates directly with `Neovim` `Tree-sitter`, `LSP`, `nui.nvim`, `MCP` servers, and `ACP` adapters (`opencode.nvim`) with optional Rust helpers in `avante.nvim`. |
+| **Retention, Expansion & Risks** | Retains modal tinkerers; `Lazy.nvim`/API upgrade churn, untrusted `avante.md` prompt injection, missing OS sandboxes, and buffer collisions limit team standardization. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target engineering leads tired of maintaining fragile per-developer `Lua`/`Mason`/`MCP` plugin stacks and teams hit by concurrent buffer collisions.
+* **Migration & proof-of-value motion:** Import `avante.md` rules with `TrustRank` tags into zero-config pure-Rust `srx-editor` and `srx-ui` (`Ratatui` TUI plus `gpui` desktop, `FF-EDT-001`). Run `srxd`, `srx-mcp`, `srx-llm`, `srx-sandbox`, and `srx-verify` (`ADR-0001`–`ADR-0008`).
+* **Counter-messaging:** Lua AI plugins break on editor upgrades and drop active loops on SSH disconnect. Sharbh builds modal hunk diffs, persistent `srxd` sessions, and CoW worktrees into one `MIT` binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

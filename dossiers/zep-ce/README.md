@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Previously targeted self-hosted LLM teams on `Go` plus `Postgres`/`pgvector`; active successor targets enterprise `SaaS`/`BYOC` teams (`Zep Cloud`, `Konig`, `Graphiti`). |
+| **Positioning & Messaging** | Originally pitched as an `Apache-2.0` self-hosted memory server (`getzep/zep`); shifted in April 2025 to deprecate `CE` and push `getzep/graphiti` plus proprietary `Zep Cloud`. |
+| **Distribution & Acquisition Channels** | Legacy `getzep/zep` GitHub repo (`5,052` stars, companion `zep-ingest-v0.4.1` pushed `2026-12-04`), Python/TS SDKs (`ZEP_API_KEY`), `getzep/graphiti` (`MCP` wrappers), and `getzep.com`. |
+| **Pricing, Packaging & Monetization** | Legacy `CE` server is `Apache-2.0` (EOL April 2025); `Zep Cloud`, `Konig`, and enterprise `BYOC`/`BYOK` contracts are proprietary (`Pricing Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developers adopted open-source `CE` `Docker` stacks (`ZEP_STORE_POSTGRES_DSN`), then faced forced migration in April 2025 toward paid `Zep Cloud` or self-managed `Graphiti` + `Neo4j`/`FalkorDB`/`Neptune`. |
+| **Ecosystem, Partnerships & Moats** | Bi-temporal fact invalidation (`Graphiti`), `Neo4j`/`FalkorDB`/`Amazon Neptune` connectors, and `MCP` wrappers anchor memory graph workloads. |
+| **Retention, Expansion & Risks** | End-of-life status leaves `CE` with zero security patches since April 2025, high LLM extraction token burn, and trust loss from the `CE`-to-cloud product split. |
+
+### Sharbh Counter-GTM Playbook
+
+* **EOL and lock-in removal wedge:** Exclude deprecated `getzep/zep` `CE` permanently (`Disqualified`, `ADR-0001`, `ADR-0006`). Teams eliminate unpatched `Go` daemons, `Docker`/`Postgres` bloat, and `CE`-to-SaaS migration exposure.
+* **Migration path to pure-Rust `MIT` memory:** Move memory onto zero-daemon embedded `SQLite` WAL inside `srx-kernel.db` (`FF-MEM-001`, `ADR-0002`, `ADR-0004`) with bi-temporal rows and `TrustRank` decay. Add `srx-redact` scrubbing, `srx-audit.db` provenance, and optional out-of-process `getzep/graphiti` `MCP` `Interop` (`ADR-0003`–`ADR-0008`).
+* **Auditability and governance counter-messaging:** Coding memory belongs inside a local, `MIT`, deterministic `SQLite` kernel under `AirgapLocal` defaults. Reject unmaintained `Go` servers, mandatory graph clusters, and forced cloud subscriptions.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

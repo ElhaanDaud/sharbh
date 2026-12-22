@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Early desktop adopters of parallel `Claude Code` and `Codex CLI` sessions who want visual `Git` worktree tabs, `Monaco` diffs, and `Lexical` notes. |
+| **Positioning & Messaging** | Positioned as an `MIT` desktop worktree wrapper (`v0.3.5`) until February 2026 deprecation redirected active users toward `nimbalyst/nimbalyst`. |
+| **Distribution & Acquisition Channels** | Historical GitHub growth (`3,134` stars) across macOS, Windows, and Linux Electron installers; current repo routes traffic to `nimbalyst.com`. |
+| **Pricing, Packaging & Monetization** | `stravu/crystal` shipped free under `MIT`; monetization or paid tiers in successor `Nimbalyst` stay `Undisclosed` inside this deprecated dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download: open Electron shell, spawn `node-pty` agent tabs in separate worktrees, review `Monaco` diffs, then migrate to `Nimbalyst`. |
+| **Ecosystem, Partnerships & Moats** | Early worktree-per-session UX plus `Excalidraw` and `PGLite` integration; zero Rust library moat and frozen since `2026-02-26`. |
+| **Retention, Expansion & Risks** | Frozen maintenance exposes `v0.3.5` users to unpatched `Electron`/`Chromium` CVEs, `node-pty` ABI rebuild breaks, and multi-runtime RAM bloat. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room archive-risk wedge:** Move teams off frozen `stravu/crystal` (`v0.3.5`, last pushed `2026-02-26`) to remove unpatched `Electron`/`Chromium` CVEs, `node-pty` ABI fragility, and `PGLite` bloat.
+* **Pure-Rust `MIT` migration path:** Map worktree tabs, Kanban boards, diffs, and notes straight onto `srx-vcs` CoW worktrees, `srx-kernel` DAGs, `srx-editor`, `srx-pty`, and `srx-ui` inside `<50 MB` `srxd` (`FF-ORC-001`, `ADR-0001`–`ADR-0004`).
+* **Governance counter-messaging:** Keep Sharbh `MIT`, free of Electron/Chromium runtime debt, and strictly separated from active successor evaluation in the `Nimbalyst` dossier (`ADR-0005`–`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

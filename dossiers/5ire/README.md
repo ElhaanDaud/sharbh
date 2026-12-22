@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Non-terminal desktop AI users and small teams under `10` seats who need GUI MCP discovery and local RAG chat. |
+| **Positioning & Messaging** | Friendly TypeScript/Electron cross-platform MCP client that pairs local knowledge bases, prompt libraries, bookmarks, and built-in usage analytics. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`nanbingxyz/5ire`, `5,384` stars, `478` forks) plus prebuilt desktop downloads on `5ire.app` for Windows, macOS, and Linux. |
+| **Pricing, Packaging & Monetization** | Dual split: free `Community Edition` under Modified `Apache-2.0` (`NOASSERTION`) and paid `Commercial Edition` (`Undisclosed` pricing) triggered above `10` enterprise users. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download (`v0.15.4`), manual host `node`/`uvx` setup (`INSTALLATION.md`), local SQLite (`Drizzle`) chat growth, and commercial license conversion at scale. |
+| **Ecosystem, Partnerships & Moats** | Relies on external MCP server ecosystems; mandatory brand-removal and attribution clauses restrict white-label forks while offering zero code-editing moat. |
+| **Retention, Expansion & Risks** | Local `Drizzle` chat history and bookmarks drive retention; Electron RAM overhead, un-sandboxed MCP subprocesses, `119` open issues, and Section 3.2 legal friction cap expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target engineering teams blocked by `5ire`'s Section 3.2 `>10`-user commercial rider, mandatory attribution clause, and un-sandboxed Electron `npx`/`uvx` execution.
+* **Migration to `MIT` pure-Rust crates:** Replace `Drizzle` chat storage, local RAG search, and MCP discovery with `MIT` `srx-gui`, `srxd`, SQLite FTS5, `srx-audit.db`, and `Cedar`/`srx-sandbox` (`ADR-0001`, `ADR-0005`, `ADR-0007`).
+* **Auditability & governance messaging:** Market Sharbh as an unambiguous `MIT` ADE with zero `NOASSERTION` license riders, zero Chromium bloat, and six-surface parity (`Refinery` + CoW worktrees).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes 5ire Effective Today

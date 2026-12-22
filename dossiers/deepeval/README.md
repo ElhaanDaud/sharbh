@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python ML engineers, RAG/chatbot developers, and eval teams who want Pytest-style unit tests for LLM outputs, voice agents, and multi-turn bots. |
+| **Positioning & Messaging** | Frames `DeepEval` (`python-v4.2.4`) as the familiar Pytest unit-test framework for LLMs with local-first G-Eval, task completion, answer relevancy, and hallucination metrics. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub (`20,380` stars snapshot, `2,490` forks), `deepeval.com`, PyPI/Poetry installs, `.claude-plugin/`, `.cursor-plugin/`, and `skills/` bundles. |
+| **Pricing, Packaging & Monetization** | Core framework is free `Apache-2.0` for local execution; README funnels users toward hosted tracking at `confident-ai.com` (commercial SaaS tiers `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | Developer-led PLG: install via `pyproject.toml`, run `test_pydantic_agent.py`-style local Pytest assertions with `.env.example` keys, then optionally connect Confident AI dashboards. |
+| **Ecosystem, Partnerships & Moats** | Broad academic metric library (G-Eval, hallucination), local `sqlite/` option, `setup-wizard/`, and direct `.claude-plugin/` plus `.cursor-plugin/` integrations. |
+| **Retention, Expansion & Risks** | Heavy Python and NLP package tree, `1,199` open issues, probabilistic `LLM-as-a-judge` API cost and variance, prompt-injection sensitivity, and accidental cloud upload risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional CI eval bridge:** Export structured JSON and `OTLP` spans from `srx-agent` into external `DeepEval` CI jobs for teams that run Pytest-style RAG or voice evaluations (`ADR-0007`).
+* **Zero-lock-in native workflow:** Execute deterministic zero-LLM `Lane0` compiler checks and sealed `Blind Oracle` checks in pure-Rust `srx-verify` before any probabilistic `LLM-as-a-judge` sweep.
+* **Optional-tool boundary:** Keep Python NLP libraries out of `srx` binaries and store default receipts locally inside `srx-audit.db` with zero accidental SaaS trace uploads.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes DeepEval Effective Today

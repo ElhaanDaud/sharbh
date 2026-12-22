@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security engineering leads, DevSecOps teams, and polyglot JS/Python/Rust shops that stop typosquats and hostile package install scripts. |
+| **Positioning & Messaging** | Markets behavioral supply-chain analysis that catches malware ahead of reactive `CVE` feeds via `Socket Firewall` (`sfw`) and `socket-mcp`. |
+| **Distribution & Acquisition Channels** | `SocketDev/socket-cli` (`MIT`), `sfw` package-manager wrapper across `npm`, `yarn`, `pnpm`, `pip`, `uv`, and `cargo`, plus `socket-mcp` in `VS Code`, `Cursor`, and `Claude Desktop`. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial SaaS and *Socket Firewall Enterprise* on-prem proxy (`Undisclosed` seat pricing); `socket-cli` is `MIT` while `sfw-free` uses custom non-OSI terms. |
+| **Sales Motion & Adoption Loop** | Bottom-up GitHub PR checks and `sfw` workstation installs expand into enterprise HTTPS proxy rules and threat feeds in the web console. |
+| **Ecosystem, Partnerships & Moats** | Closed cloud behavioral risk scoring, broad package-ecosystem coverage, and `socket-mcp` pre-install lookups for AI coding agents. |
+| **Retention, Expansion & Risks** | Custom `sfw-free` license blocks `MIT` reuse, build-time `build.rs` and `proc-macro` execution bypasses registry proxies, and `AirgapLocal` builds lose cloud feeds. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Replace proxy-only package firewalls when Rust or polyglot teams hit unconfined `build.rs` and `proc-macro` host risk, custom `sfw-free` license blocks, or air-gapped feed timeouts.
+* **Concrete migration and proof-of-value:** Turn on `srx-sandbox` (`FF-SEC-001`, `ADR-0004`) to lock install hooks, `build.rs`, and proc-macros to `OUT_DIR` with zero network and zero secret env vars. Gate overrides with single-hop `Cedar` `AgentPolicyGate` and signed `DeclassificationReceipt` records (`ADR-0002`, `ADR-0007`).
+* **Counter-messaging:** Structural containment stops zero-day payloads offline with concise 3-line block notices instead of closed SaaS threat-feed round-trips.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

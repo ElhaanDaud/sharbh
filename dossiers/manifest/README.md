@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Budget-conscious AI developers and self-hosted engineering teams seeking drop-in OpenAI/Anthropic base-URL routing, cost tags, and local SQLite telemetry off vendor SaaS. |
+| **Positioning & Messaging** | Manifest (`mnfst/llm-gateway`, `manifest@6.34.1`, renamed from `mnfst/manifest`) positions a local-first `MIT` reverse proxy with 5-tier complexity routing, `Autofix` failover, and `OTLP` GenAI cost tracking. |
+| **Distribution & Acquisition Channels** | Acquires users via `mnfst/llm-gateway` (`7,716` stars), `manifest.build` docs, Docker Compose self-hosting, and one-line base-URL swaps for existing coding agents. |
+| **Pricing, Packaging & Monetization** | Ships at `$0` open-source (`MIT`) self-hosted; paid cloud or enterprise add-on pricing and revenue figures remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer runs Docker Compose, points OpenAI/Anthropic SDKs at the gateway base URL, configures `simple`/`standard`/`complex`/`reasoning`/`coding` routing and budget tags, and audits spend in browser. |
+| **Ecosystem, Partnerships & Moats** | Drop-in `OTLP` (`gen_ai.usage.*`) alignment, `429`/`529` `Autofix` failover, and local `llama.cpp`/LM Studio bridging lower initial proxy adoption friction. |
+| **Retention, Expansion & Risks** | NestJS 11 + TypeORM RAM footprint, SQLite write-lock stalls under multi-agent bursts, unredacted full-body disk logs leaking keys/source, and browser-only dashboards erode ADE retention (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace Manifest when NestJS 11 + TypeORM memory spikes, SQLite write-lock contention drops spans during swarm bursts, or unredacted full-body disk logs fail security reviews.
+* Replace Docker Compose base-URL proxies with in-daemon `srx-llm` + `srx-telemetry` (`ADR-0006`) and `srx-kernel.db` 5-breaker caps. Add pre-write secret redaction, encrypted local WAL logs, and `ByoProxyInjected` key isolation.
+* Deliver complexity routing, `429`/`529` failover, and live spend/quota HUDs natively across CLI, TUI, Desktop, Web, Mobile, and TV inside `<50 MB` `srxd` RSS with zero Node.js or browser tab-switching.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Manifest Effective Today

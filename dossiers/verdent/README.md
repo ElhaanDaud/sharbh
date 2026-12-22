@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Tech leads and product engineers on macOS or Windows who want `Plan Mode` Q&A, visual Kanban splits, and automated `P0`–`P2` diff triage. |
+| **Positioning & Messaging** | Multi-agent suite (`Verdent Deck`, IDE extensions, `Verdent Cloud`) that turns plain-language goals into parallel worktree subtasks with cold review. |
+| **Distribution & Acquisition Channels** | Commercial web funnel (`verdent.ai`, `docs.verdent.ai`), `Verdent Deck` desktop installers (macOS/Windows), and VS Code / JetBrains marketplaces. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial desktop and `Verdent Cloud` subscription tiers paired with optional BYOK split-model routing (`Undisclosed` seat/cloud prices). |
+| **Sales Motion & Adoption Loop** | Self-serve desktop or IDE extension install with read-only `Plan Mode` (`Shift+Tab`, `Ctrl+.`) expands into `Verdent Cloud` remote runners. |
+| **Ecosystem, Partnerships & Moats** | Visual Kanban board tied to isolated worktree/clone workers, split planner/coder BYOK routing, and built-in `P0`–`P2` `Reviewer` triage. |
+| **Retention, Expansion & Risks** | Zero CLI/TUI parity blocks SSH and headless CI. Native Linux desktop support and `Agent Mode` OS sandboxing both remain `Undisclosed`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win Linux, SSH, and security-first teams excluded by GUI-only `Verdent Deck` and missing CLI/TUI automation. Also target proprietary `P0`–`P2` prompts and soft prompt-level `Plan Mode` gates.
+* **Concrete migration & proof-of-value motion:** Move Kanban workflows to Git-backed `features/plan.md` graphs with SHA-256 plan approvals in `srx-kernel` (`ADR-0003`, `FF-018`, `specs/kernel.md`). Enforce read-only `Plan Mode` at the kernel + `Cedar` boundary (`ADR-0007`), drive six surfaces from `<50 MB` `srxd` (`ADR-0001`), and run open cold `EGM` + `Refinery` holdouts in `srx-audit.db`.
+* **Crisp counter-messaging:** Deliver `Plan Mode` clarity, parallel CoW worktrees, and `P0`–`P2` review across CLI, SSH TUI, Desktop, Web, Mobile, and Tablet under an auditable `MIT` core with zero seat rent.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Verdent Effective Today

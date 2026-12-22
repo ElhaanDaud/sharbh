@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems and desktop/mobile developers who need production WebRTC media (`SVC`, simulcast, `FlexFEC-03`, `AEC`/`NS`, `VideoToolbox`) without building C++ bindings from scratch. |
+| **Positioning & Messaging** | Delivers modular `Apache-2.0` Rust FFI crates (`livekit`, `livekit-api`, `livekit-session/v0.1.2`) over prebuilt static `libwebrtc` tailored for LiveKit SFU rooms across five OS targets. |
+| **Distribution & Acquisition Channels** | Distributed via `livekit/rust-sdks` (`526` stars, `livekit-capture/v0.3.5`), `crates.io` crates, `docs.rs`, and `webrtc-sys-build` prebuilt binary fetches (`LK_CUSTOM_WEBRTC` override). |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` Rust SDK workspace that drives client compatibility with self-hosted LiveKit SFU and commercial LiveKit Cloud (`Undisclosed` SaaS rates). |
+| **Sales Motion & Adoption Loop** | Rust developers add `livekit` crates for immediate desktop/iOS/Android SFU media parity, then configure `LK_CUSTOM_WEBRTC` and `rustls` alignment as CI security gates tighten. |
+| **Ecosystem, Partnerships & Moats** | Production C++ `libwebrtc` codec/DSP depth (`AV1`/`VP9` `SVC`, `AEC`/`NS`, Apple `VideoToolbox`) unmatched by pure-Rust `webrtc-rs`, paired with LiveKit SFU protocol alignment. |
+| **Retention, Expansion & Risks** | `40-100+ MB` `build.rs` tarball downloads, `BoringSSL` vs `openssl-sys` link collisions, large C++ non-Cargo SBOM audits, and 16 GB laptop VRAM contention require strict feature gating. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Adopt `livekit-webrtc` (`Apache-2.0`) as a `Foundation` media crate behind default-off `collab-livekit` (`FF-040`, `ADR-0005`) in `srx-collab`. Keep `webrtc-rs` for lightweight data channels.
+* **Permissive hedge and supply-chain governance:** Mandate checksum-verified `LK_CUSTOM_WEBRTC` archives in CI and enforce workspace `rustls` via `cargo tree` to block `BoringSSL`/`openssl-sys` collisions. Track `libwebrtc` in non-Cargo SBOMs, arbitrate codecs via `ResourceLeaseBroker`, and exclude proprietary turn-detection weights.
+* **Boundary messaging:** Wrap `livekit-webrtc` inside `srx-collab` rather than forking `libwebrtc` prematurely. Standard `srxd`, `srx-pty`, and `srx-editor` binaries stay free of C++ media bytes while opted-in rooms inherit upstream `SVC` and `VideoToolbox` fixes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

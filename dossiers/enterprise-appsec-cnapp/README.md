@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Regulated enterprise CISOs and security architects who manage `RBAC`, audit retention, and `ASPM` risk across `Checkmarx One`, `Veracode`, `Datadog Code Security`, and `Cortex Cloud`. |
+| **Positioning & Messaging** | Sells unified `SAST`, `SCA`, bytecode analysis, runtime `APM` correlation, and cloud posture governance as mandatory compliance infrastructure. |
+| **Distribution & Acquisition Channels** | Direct enterprise field sales, cloud marketplaces, compliance partners, and first-party extensions across `VS Code`, `JetBrains`, `Visual Studio`, and `Eclipse`. |
+| **Pricing, Packaging & Monetization** | Custom annual enterprise contracts billed by seat, lines of code, or cloud workload (`Undisclosed` public list pricing). |
+| **Sales Motion & Adoption Loop** | Top-down security deals mandate CI uploaders (`cx`, `datadog-ci`, `cortexcli`, Veracode CLI) and web SaaS consoles, followed by IDE and `MCP` bridges. |
+| **Ecosystem, Partnerships & Moats** | Deep compliance audit trails, runtime-to-code telemetry (`Datadog`, `Cortex Cloud`), and `SARIF 2.1.0` plus read-only `MCP` adapters lock in enterprise workflows. |
+| **Retention, Expansion & Risks** | Multi-year contracts drive high retention. However, mandatory SaaS source egress, minute-scale CI latency, and alert noise push developers past slow web portals. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support all `4` suites strictly as read-only `Interop` (`FF-SEC-007`) via offline `SARIF 2.1.0`, `HMAC`/`mTLS` `IncidentAlert` (`W-11`), and `McpScopePolicy` (`U-05`).
+* **Zero-lock-in expansion path:** Keep enterprise compliance intact on day one. Shift developer inner loops to `<200 ms` local `VerifyLane 0` (`ast-grep-core`, `rustsec`, `srx-verify`) and `srx-audit.db` under `AirgapLocal` (`ADR-0001`, `ADR-0002`, `ADR-0003`).
+* **Boundary messaging:** Keep proprietary scanners and rule packs outside `MIT` Sharbh (`ADR-0006`). Tag external alerts `TrustRank::UntrustedExternal` behind `Cedar` (`ADR-0004`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

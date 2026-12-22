@@ -153,6 +153,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python AI engineers and platform teams who build multi-server `MCP` agent workflows without heavyweight graph meta-frameworks. |
+| **Positioning & Messaging** | Minimal `MCP`-first agent framework that implements Anthropic composable patterns (`Router`, `Parallel`, `Eval`) with optional Temporal pause and resume. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`lastmile-ai/mcp-agent`, `8,610` stars, `914` forks), PyPI (`uv` or `pip`), `docs.mcp-agent.com`, `LLMS.txt`, and `gallery.md`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` Python SDK (`v0.0.21`). Commercial revenue and Temporal Cloud hosting spend remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: install via `uv`, wire `MCPApp` with `server_names`, chain patterns, and add Temporal durability later. |
+| **Ecosystem, Partnerships & Moats** | Early mindshare in Anthropic workflow patterns, Temporal durable-execution tie-in, and ready-made `examples/` templates. |
+| **Retention, Expansion & Risks** | Retention faces risk from stalled `v0.0.21` releases (`2025-05-09`, last push `2026-01-25`), `222` open issues, and un-sandboxed stdio lifecycles. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Python `mcp-agent` teams blocked by Temporal cluster operations, `v0.0.21` spec drift against `2026-07-28` stateless `MCP`, or un-sandboxed `filesystem` servers.
+* **Migration and proof-of-value:** Port `MCPApp` `server_names` configs into `srx-agent` over pure-Rust `rmcp` with embedded SQLite checkpoints in `srxd`. Enforce `Cedar` grants (`CMD_MCP_CALL`), `Landlock`/`Seatbelt` isolation (`ADR-0007`), and `Refinery` merge gates (`ADR-0005`).
+* **Counter-messaging:** Keep composable `MCP`-first simplicity without Python async bloat, Temporal server ops, or bare host filesystem exposure under a clean-room `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes mcp-agent Effective Today

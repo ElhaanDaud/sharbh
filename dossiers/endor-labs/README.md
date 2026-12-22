@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise AppSec leads, CISOs, and platform engineering teams that prioritize dependency risk reduction and AI coding-agent governance across large polyglot repositories. |
+| **Positioning & Messaging** | Frames flat lockfile SCA as high-noise clutter and claims `90–95%` alert reduction via full-stack call-graph reachability (`Unmeasured` in Sharbh CI). |
+| **Distribution & Acquisition Channels** | Acquires developers through free local `AURI` MCP (`endorctl` or `npx`) inside Cursor, Claude, VS Code, and IntelliJ, plus enterprise outbound sales. |
+| **Pricing, Packaging & Monetization** | Offers a free Developer tier for local `AURI` MCP; Core, Pro, and Enterprise tiers charge per code contributor per year with `Undisclosed` list prices. |
+| **Sales Motion & Adoption Loop** | Hybrid PLG-to-enterprise motion: developers run `endorctl scan` or `AURI` MCP locally, then security teams buy multi-repo SaaS compliance, Agent Governance, and Package Firewall. |
+| **Ecosystem, Partnerships & Moats** | Covers `Cargo`, `npm`, `PyPI`, `Maven`, `Go`, and container OS layers (`apk`, `deb`, `rpm`), anchored by proprietary cloud call graphs and compliance dashboards. |
+| **Retention, Expansion & Risks** | Multi-repo SaaS evidence creates lock-in, yet per-seat fees, mandatory cloud tenants, duplicate AST parsing, and FFI/macro blind spots stall adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target engineering organizations blocked by `Undisclosed` per-contributor SaaS fees, `AirgapLocal` cloud restrictions, or duplicate `endorctl` AST indexing overhead.
+* **Migration & proof-of-value:** Replace `endorctl` and `npx` `AURI` wrappers with `srx-index` `SCIP` reverse-reachability cones over offline `RustSec` and `OSV` caches. Enforce `srx-verify`, `srx-audit.db`, and `Cedar` `AgentPolicyGate` rules.
+* **Counter-messaging:** Ship honest three-state verdicts (`Reachable`, `ProvenUnreachable`, and `DynamicUnknown`) in a `$0` `MIT` core instead of binary cloud labels.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Endor Labs Effective Today

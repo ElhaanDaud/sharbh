@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, release operators, and enterprises avoiding commercial container desktop fees on macOS and Windows. |
+| **Positioning & Messaging** | Markets a cohesive `Apache-2.0` CLI bundling `containerd/v2` (`2.2.8`), `nerdctl`, and `lima-vm` behind one native installer. |
+| **Distribution & Acquisition Channels** | Distributed via `runfinch/finch` (`4,085` stars, `120` forks, `v1.19.0`), `installer-builder` (macOS), `msi-builder` (Windows), and `www.runfinch.com`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source bundle (`$0`). Commercial support plans and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve bottom-up installation for OCI builds and `nerdctl` workflows; AWS-backed credibility supports enterprise Docker Desktop replacements. |
+| **Ecosystem, Partnerships & Moats** | Anchored in CNCF `containerd/v2`, `nerdctl`, and `lima-vm`, with native registry helpers (`cmd/credserver`) and public benchmark dashboards. |
+| **Retention, Expansion & Risks** | `4GiB` / `4`-CPU VM baseline overhead, `sudo`-backed `socket_vmnet` complexity, and rivalry from `colima`, `podman`, and Apple containerization limit reach. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose `finch` strictly as an optional `Apache-2.0` OCI container `Interop` target invoked only when repositories require container builds or integration tests.
+* **Zero-lock-in land-and-expand path:** Run routine agent isolation directly inside zero-VM `srx-sandbox` (`Seatbelt`, `Landlock`, `seccomp`) while logging optional `finch` image digests in `srx-audit.db` under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Never require a `4GiB` VM or `sudo`-managed `vde_vmnet` helper for local file edits or shell commands.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Finch Effective Today

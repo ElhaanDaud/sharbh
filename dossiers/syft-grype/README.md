@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets DevSecOps, release engineers, and platform security teams scanning OCI container images, OS packages, and polyglot archives for CVEs and SBOM compliance. |
+| **Positioning & Messaging** | Positions as an `Apache-2.0` decoupled SBOM (`Syft` `v1.58.0`) and vulnerability matching (`Grype`) CLI pair supporting `SPDX`, `CycloneDX`, `OpenVEX`, and `SARIF 2.1.0`. |
+| **Distribution & Acquisition Channels** | Distributes via `anchore/syft` (`10,104` stars) and `anchore/grype` on `GitHub`, container registries, CI actions, and `oss.anchore.com` documentation. |
+| **Pricing, Packaging & Monetization** | Offers `Apache-2.0` OSS CLIs at `$0` as a top-of-funnel wedge into the proprietary commercial `Anchore Enterprise` console (`Undisclosed` enterprise seat pricing). |
+| **Sales Motion & Adoption Loop** | Engineers run `syft` to archive immutable SBOMs, re-scan offline with `grype` and `--vex`, and upgrade to `Anchore Enterprise` for fleet governance. |
+| **Ecosystem, Partnerships & Moats** | Built on `Vunnel` multi-feed vulnerability compilation across `apk`, `deb`, `rpm`, and lockfiles, plus standard `OpenVEX` and `CycloneDX VEX` workflows. |
+| **Retention, Expansion & Risks** | Expands via CI `SARIF` gates; risks include separate DB feed terms barring redistribution, default online DB checks under air-gap, and noise without reachability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional container-lane bridge:** Discover host-installed `syft` and `grype` via `srx doctor` as optional `VerifyLane 2` `Interop` for OCI containers. Keep native `cargo-about` plus CycloneDX `1.6` primary for Rust Gate 2.
+* **Zero-lock-in air-gapped integration:** Execute `syft` and `grype` out-of-process inside `srx-sandbox` with `GRYPE_DB_AUTO_UPDATE=false`, log `grype db status` checksums in scan receipts, and pair `SARIF 2.1.0` with `srx-index` reachability verdicts.
+* **Strict boundary against bundling:** Exclude Anchore Go binaries and Grype DB packs from Sharbh `MIT` releases, keeping external vulnerability feed licensing completely decoupled.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Syft / Grype Effective Today

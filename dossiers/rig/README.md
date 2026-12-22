@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust backend and AI library developers who build custom multi-provider agents, typed `serde` tool loops, and RAG pipelines without Python/GIL runtimes. |
+| **Positioning & Messaging** | Idiomatic `MIT` Rust agent SDK (`rig-core`) with `20+` LLM provider adapters, `VectorStoreIndex` RAG crates, and selective `wasm32` edge targets. |
+| **Distribution & Acquisition Channels** | `crates.io` downloads, `0xPlaygrounds/rig` GitHub (`9,510` stars, `v0.47.2`), `rig.rs` docs, and runnable Cargo workspace examples. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source Rust crate ecosystem with zero commercial SaaS control plane or per-seat fees. |
+| **Sales Motion & Adoption Loop** | Pure OSS developer adoption: Rust teams add `rig-core` to `Cargo.toml`, wire `CompletionModel` + `serde`/`schemars` tools, and attach external vector DBs. |
+| **Ecosystem, Partnerships & Moats** | Early Rust community mindshare (`9,510` stars) and `20+` provider plus `Qdrant`/`LanceDB`/`Neo4j`/`MongoDB` integrations, weakened by thin ADE runtime depth. |
+| **Retention, Expansion & Risks** | Frequent `0.x` trait churn (`v0.47.2`), `std::env` API keys in tool processes, missing OS sandbox/`Cedar` gates, and large feature graphs push teams to custom wrappers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Churn and security wedge:** Target Rust ADE builders frustrated by `0.47.x` trait refactors, in-process `std::env` key exposure, external vector-daemon ops, and missing sandboxes.
+* **Migration and PoV path:** Replace `rig-core` loops with stable `MIT` `srx-llm` and `srx-agent` traits (`FF-AGT-002`, `ADR-0011`), `SQLite FTS5` + `sqlite-vec` (`ADR-0003`), and `llguidance`. Enforce `srx-sandbox` (`ADR-0007`) with 5 SQLite circuit breakers (`$50` cap).
+* **Counter-messaging:** Own a full ADE runtime inside `<40 MB` `srx-agent`. Ship sticky KV-cache pools, single-flight OAuth, `429`/`529` failover, `Cedar` gates, CoW worktrees, and `Refinery` merge queues.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

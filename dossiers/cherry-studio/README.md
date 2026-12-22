@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Desktop AI power users, prompt evaluators, and local-LLM builders using `Ollama`, `LM Studio`, `MCP` servers, and local document knowledge bases. |
+| **Positioning & Messaging** | `Cherry Studio` pitches an all-in-one desktop AI workspace uniting multi-model chat comparison, scoped agents, local knowledge bases, automation, and Channels. |
+| **Distribution & Acquisition Channels** | Massive viral GitHub adoption (`CherryHQ/cherry-studio`, `54,665` stars, `5,427` forks, `v2.2.9`) and direct Electron installers on `cherryai.com/download`. |
+| **Pricing, Packaging & Monetization** | Open-source `AGPL-3.0` desktop client (`$0` software download) with BYOK or local model endpoints. Commercial licensing or enterprise pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Users download the Electron binary, connect `Ollama`, `LM Studio`, or cloud keys, attach `MCP` tools and local files, and compare replies side by side. |
+| **Ecosystem, Partnerships & Moats** | `54,665`-star community momentum, `CONTRIBUTING.i18n.yaml` multilingual reach, `MCP`/Skills support, and broad messaging Channel connectors form its adoption moat. |
+| **Retention, Expansion & Risks** | `AGPL-3.0` copyleft blocks permissive enterprise embedding. `4,333` open issues, Electron RAM bloat, and un-sandboxed GUI/shell automation elevate risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and risk removal wedge:** Trigger replacement when `AGPL-3.0` legal reviews block `Cherry Studio` distribution, Electron RAM slows laptops, or teams demand sandboxed automation plus CLI, TUI, and Git parity.
+* **Migration path to pure-Rust `MIT` crates:** Transfer `MCP` servers, `Ollama`/`LM Studio` endpoints, and document corpora into pure-Rust `MIT` `srx-gui`, `srx duel` (`srx-oracle`), and `srx-memory` (SQLite FTS5 + `sqlite-vec`). Pair them with `Refinery` CoW worktrees (`ADR-0001`, `ADR-0005`).
+* **Auditability and governance counter-messaging:** Keep a strict zero-reuse `Disqualified` boundary (`AGENTS.md`) and log wave receipts in `srx-audit.db`. Confine every interactive and scheduled tool call behind `Cedar`, `Landlock`/`Seatbelt`, and `ByoProxyInjected` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cherry Studio Effective Today

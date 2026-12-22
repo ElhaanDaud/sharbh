@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI platform teams and ML evaluation engineers who want self-hostable `Apache-2.0` LLM tracing, prompt versioning, and LLM-as-a-judge CI evals. |
+| **Positioning & Messaging** | Positions as the open `Apache-2.0` alternative to closed trace stores such as Braintrust *Brainstore*, with native `OTLP` `gen_ai.*` ingestion. |
+| **Distribution & Acquisition Channels** | Distributes `2.5.9` (`23,686` stars) via `comet-ml/opik`, Comet Docs, Docker Compose local stacks, PyPI Python SDKs, and npm TypeScript packages. |
+| **Pricing, Packaging & Monetization** | Open-core model: full `Apache-2.0` self-hosted backend (`Java`, `ClickHouse`, `MySQL`, `Redis Streams`, `MinIO`); `ee/` and Comet cloud pricing stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: instrument Python/TS agents or point `OTLP` exporters at Opik, run CI judge evals, and escalate to enterprise teams. |
+| **Ecosystem, Partnerships & Moats** | Comet enterprise distribution, `ClickHouse` `ReplacingMergeTree` scale, `OTLP` `gen_ai.*` compatibility, and nested React/TS trace UI build team stickiness. |
+| **Retention, Expansion & Risks** | Versioned prompt-to-eval datasets retain teams, while `7+`-container RAM cost (`Unmeasured` minimal RSS), unverified `ee/` paths, and trace-everything SDKs add friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position Opik strictly as an optional external `OTLP` `Interop` sink fed by redacted `srx-telemetry` `gen_ai.*` spans (`FF-OBS-001`, `ADR-0006`) for teams with cluster infra.
+* Keep solo laptops and small teams lock-in-free on zero-daemon local `JSONL`/`SQLite`/`Parquet` logs queried in-process by `duckdb` (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0005`).
+* Enforce privacy-first boundaries: keep raw prompts **OFF** by default, scrub secrets before `OTLP` emit (`ADR-0004`, `ADR-0007`, `ADR-0008`), and tag read-back traces low `TrustRank`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

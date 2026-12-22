@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers and sysadmins wanting fast shell command lookup, log summaries, and commit messages via stdin pipes (`12,345` stars). |
+| **Positioning & Messaging** | Lightweight Unix-pipe `LLM` CLI (`sgpt`, `v1.5.1`) generating OS- and `$SHELL`-aware commands across Bash, Zsh, PowerShell, and CMD. |
+| **Distribution & Acquisition Channels** | `PyPI` (`pip install shell-gpt`), GitHub repository (`TheR1D/shell_gpt`, `974` forks), optional `Dockerfile`, and `.devcontainer/` setup. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` CLI (`$0` software cost plus user OpenAI or local Ollama compute); commercial tiers and revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction `pip install` plus one-line pipes (`git diff \| sgpt`) and `--shell` `[E]xecute, [D]escribe, [A]bort` prompts drive word-of-mouth adoption. |
+| **Ecosystem, Partnerships & Moats** | Simple Unix redirection support and GPT-5-era defaults foster habit retention, though the tool lacks `MCP`, `ACP`, or editor plugins. |
+| **Retention, Expansion & Risks** | Python startup latency, plaintext `~/.config/shell_gpt/.sgptrc` keys, un-sandboxed host `[E]xecute`, and weak Ollama optimization cap enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win terminal power users and security teams blocked by Python cold-start lag, plaintext `.sgptrc` API keys, and un-sandboxed host shell execution.
+* **Migration and proof-of-value motion:** Move existing stdin pipe habits onto static `MIT` `srx` commands backed by `ByoProxyInjected` OS-keyring auth, `ADR-0007` sandboxed shell previews, and `srx-audit.db`.
+* **Counter-messaging:** Single-binary pure-Rust `srx` keeps Unix-pipe simplicity while adding tuned local `srx-llm` routing, `MCP`, `ACP v2`, and CoW worktrees.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes ShellGPT Effective Today

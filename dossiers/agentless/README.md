@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Evaluation engineers, research teams, and budget-focused engineering leads who run deterministic SWE-bench or Python issue-repair pipelines. |
+| **Positioning & Messaging** | Frames non-agentic three-phase localization, repair, and test voting as cheaper (`$0.34`/issue in `v1.0`) than open-ended agent loops. |
+| **Distribution & Acquisition Channels** | Spreads through [arXiv:2407.01489](https://arxiv.org/abs/2407.01489) academic citations and GitHub discovery (`2,143` stars, `241` forks on `OpenAutoCoder/Agentless`). |
+| **Pricing, Packaging & Monetization** | Ships free `MIT` Python scripts (`v1.5.0`) with zero commercial tier; users pay only `OPENAI_API_KEY` or Claude API token fees. |
+| **Sales Motion & Adoption Loop** | Zero-sales researcher motion: clone repository, run `pip install -r requirements.txt`, load `swebench_repo_structure`, and execute Docker phases. |
+| **Ecosystem, Partnerships & Moats** | Anchors in SWE-bench Lite (`40.7%` Sonnet 3.5) and SWE-bench Verified (`50.8%`) leaderboards with `classification/` filtered subsets. |
+| **Retention, Expansion & Risks** | No active pushes since `2024-12-22`, Python-only Docker coupling, no interactive UI, and no recovery path after wrong Phase 1 localization. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace stale `2024-12-22` batch Python scripts when teams move from offline SWE-bench benchmarks into live multi-language repositories.
+* Move users onto `srx-index` (`Tree-sitter` + `SCIP`) and `srx-agent` with parallel CoW worktrees, bounded fallback, and `Blind Oracle` checks in `Refinery` (`ADR-0005`, `ADR-0008`).
+* Message Sharbh as the active `MIT` pure-Rust evolution of three-phase cost discipline with `ByoProxyInjected` key isolation and `srx-audit.db` wave lineage (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Agentless Effective Today

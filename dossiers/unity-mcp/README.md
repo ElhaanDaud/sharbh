@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Unity game developers, technical artists, and studio QA engineers who automate scene hierarchies, prefabs, `C#` edits, and `EditMode`/`PlayMode` tests. |
+| **Positioning & Messaging** | Live `Unity Editor` `MCP` bridges that let agents mutate semantic scene graphs safely instead of fragile `.unity` and `.prefab` `YAML`. |
+| **Distribution & Acquisition Channels** | Split channels: official `unity mcp` CLI (replacing `Unity Muse`), `CoplayDev/unity-mcp` (`MIT`, `16,863` stars, `v10.3.0`), and `IvanMurzak/Unity-MCP` (`Apache-2.0`). |
+| **Pricing, Packaging & Monetization** | Official `unity mcp` relay is free under Unity EULA, while `AI Gateway` meters cloud credits (`Undisclosed` rates). Community bridges are `$0` OSS. |
+| **Sales Motion & Adoption Loop** | Bottom-up `MCP` install into `Claude Code`, `Cursor`, or `VS Code` on a live `Unity Editor` converts studio seats to `Unity AI Gateway`. |
+| **Ecosystem, Partnerships & Moats** | Deep lock-in to the proprietary `Unity Editor` object graph, `.meta` GUID lifecycle, and `[AiTool]` discovery on macOS, Linux, and Windows. |
+| **Retention, Expansion & Risks** | High studio retention, offset by open localhost hubs (`:8080`, `/hub/plugin`), heavy `Python`/`ASP.NET Core` stacks, and `Unity Muse` deprecation churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect `srx-agent` over `MCP` (`FF-GAM-001`) to whichever bridge a studio uses (`unity mcp`, `CoplayDev/unity-mcp`, or `IvanMurzak/Unity-MCP`). Avoid mandatory `AI Gateway` tiers.
+* **Zero-lock-in land-and-expand path:** Take `srx-vcs` checkpoints before live scene mutations, isolate `:8080` and `/hub/plugin` inside `srx-sandbox`, and enforce `Cedar` + `AgentPolicyGate` (`ADR-0004`, `ADR-0007`). Record `.meta`/prefab diffs plus `PlayMode` results in `VerificationEnvelope`.
+* **Boundary messaging:** Keep `Unity Editor`, `Python` `FastMCP`, and `ASP.NET Core` external to `<50 MB` pure-Rust `srxd` (`ADR-0001`, `ADR-0006`) so game workflows stay optional and fail-closed.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

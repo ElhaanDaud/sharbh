@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent tool builders and language researchers exploring textless AST manipulation without traditional lexer or bracket failures. |
+| **Positioning & Messaging** | Eliminates hand-typed syntax completely by storing programs as canonical JSON ASTs mutated through standard RFC 6902 JSON patches. |
+| **Distribution & Acquisition Channels** | Distributed as open-source Rust CLI at `x07lang/x07` (`12` stars, `v0.2.17`, pushed `2026-07-12`) and cataloged on `agentlanguages.dev`. |
+| **Pricing, Packaging & Monetization** | Free dual-licensed `Apache-2.0 OR MIT` package (`$0`). Commercial tiers, support plans, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve developer and research trial via Rust compiler CLI; no enterprise sales motion or IDE marketplace channel verified. |
+| **Ecosystem, Partnerships & Moats** | Builds on the RFC 6902 JSON patch standard and Rust compiler safety, alongside peers `Edict` and `ilo`. |
+| **Retention, Expansion & Risks** | Tiny `12`-star pool, quiet period since `2026-07-12`, stale numeric JSON pointer drift, and weak human PR auditability slow adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat `X07` strictly as an optional external `Interop` reference for comparing textless versus text-backed structural edit loops.
+* **Zero-lock-in land-and-expand path:** Let teams evaluate structural patching concepts on `X07`, then adopt `Shulni` `edit-CAS` (`G15`) for readable `.sn` files with hash-pinned `@fn:k` handles (`K <= 4`) under `MIT` core.
+* **Boundary messaging:** Reject textless JSON ASTs as a primary source format inside Sharbh so humans retain line-by-line Git diff audits for security and `SN-INV-01` PQC code (`ADR-0009`, `ADR-0010`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

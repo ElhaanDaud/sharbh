@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise engineering VPs and GitHub-first teams using Copilot Pro, Pro+, Max, or Enterprise across VS Code, JetBrains, and GitHub Mobile. |
+| **Positioning & Messaging** | Single-pane cloud Mission Control uniting Copilot, `Claude Code`, `Codex`, Google, xAI, and Cognition inside GitHub Issues and PRs. |
+| **Distribution & Acquisition Channels** | Bundled natively into GitHub.com Agent tabs, VS Code, JetBrains, GitHub CLI, Codespaces, and GitHub Mobile with zero separate install. |
+| **Pricing, Packaging & Monetization** | Proprietary SaaS bundled in paid Copilot tiers plus metered AI Credits and Actions minutes; seat counts and per-PR cost stay `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Land-and-expand via GitHub Enterprise contracts (`RBAC`, `SCIM`), assigning Issues to parallel partner agents for side-by-side draft PR diffs. |
+| **Ecosystem, Partnerships & Moats** | Multi-vendor routing moat backed by branch protection, `CodeQL`, `check-runs`, and ephemeral `GitHub Actions` runners across GitHub-hosted repositories. |
+| **Retention, Expansion & Risks** | Deep GitHub Enterprise lock-in; parallel comparative runs multiply AI Credit burn, while single-forge coupling excludes `GitLab`, `Forgejo`, and `Airgap-Local` teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position Sharbh as a Git-standard `Interop` companion that consumes Agent HQ branches and PRs without proprietary SDK coupling (`FF-ORC-002`).
+* **Zero-lock-in local expansion:** Move teams from cloud runner cold-starts to offline `srx-kernel`, `srx-vcs` CoW worktrees, `Refinery`, and `srx-oracle` blind holdouts (`ADR-0002`, `ADR-0004`, `ADR-0008`).
+* **Boundary messaging:** Keep Agent HQ strictly optional so forge-neutral `GitLab`, `Forgejo`, `jj`, and `Airgap-Local` workflows run natively in `MIT` Rust (`ADR-0001`, `ADR-0006`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

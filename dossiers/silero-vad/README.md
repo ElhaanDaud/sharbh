@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Voice-pipeline builders, mobile/edge engineers, and local dictation developers preventing silence hallucinations ahead of STT models (`10,944` stars). |
+| **Positioning & Messaging** | Compact `~2 MB` `MIT` neural speech-gating model (`v6.3`) processing `32 ms` chunks in `~180–240 µs` on one CPU thread. |
+| **Distribution & Acquisition Channels** | GitHub releases (`snakers4/silero-vad`), PyPI/TorchHub weights, `silero-vad-rs` crate, and native integration inside `sherpa-onnx` and `ort`. |
+| **Pricing, Packaging & Monetization** | Permissive `MIT` license covering both code and `.onnx` model weights (`$0` royalty-free); commercial enterprise support metrics are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction library embedding drops the `~2 MB` `.onnx` file into `8`/`16 kHz` audio pipelines to cut downstream ASR compute immediately. |
+| **Ecosystem, Partnerships & Moats** | Simplified `v6.3` graph (free of complex `If` nodes) and strong keyboard/fan noise rejection make Silero the default local VAD across runtimes. |
+| **Retention, Expansion & Risks** | Linking `ort` solely for VAD bloats binaries, loud mechanical switches need threshold tuning, and Silero omits diarization or wake-word spotting. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Embed `snakers4/silero-vad` (`MIT`, `v6.3`) inside lazy `srx-voice` (`ADR-0002`, `FF-028`), sharing `sherpa-onnx`'s single `ONNX Runtime` instance for zero duplicate runtime bloat.
+* **Permissive fallback and supply-chain governance:** Verify pinned `.onnx` SHA-256 checksums on worker boot, ship calibrated `.srx/voice.yaml` hysteresis presets with push-to-talk defaults, and bound CPU via `ResourceLeaseBroker`.
+* **Boundary messaging:** Reuse the proven `~2 MB` `MIT` `v6.3` model behind `VoiceEngine` instead of building a premature custom Rust VAD, keeping mic gating 100% local.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Silero VAD Effective Today

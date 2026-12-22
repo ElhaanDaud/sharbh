@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and multi-forge release teams who manage dependency updates across `Cargo`, `npm`, `Docker`, `Terraform`, and `90+` stacks. |
+| **Positioning & Messaging** | Cross-forge dependency automation (`GitHub`, `GitLab`, `Bitbucket`, `Gitea`, `Forgejo`) that cuts alert fatigue via `renovate.json` grouping and Dependency Dashboards. |
+| **Distribution & Acquisition Channels** | Self-hosted `npx renovate` CLI, `renovate/renovate` Docker images (`23,592` GitHub stars, `45.45.3`), org presets, and Mend hosted cloud integrations. |
+| **Pricing, Packaging & Monetization** | Dual commercial model that pairs an `AGPL-3.0` OSS CLI with paid Mend Community and Enterprise SLA contracts (tier rates `Undisclosed` in repo). |
+| **Sales Motion & Adoption Loop** | Bottom-up CI/cron container install expands via shared org presets (`config:base`) and `packageRules` automerge into paid Mend Enterprise governance. |
+| **Ecosystem, Partnerships & Moats** | Broad `90+` manager support, Merge Confidence badges, and multi-forge reach raise switch friction against forge-locked bots like hosted Dependabot. |
+| **Retention, Expansion & Risks** | Heavy `Node.js` container bloat, remote PR churn before local tests, `postUpgradeTasks` RCE exposure, and `AGPL-3.0` copyleft block use inside `MIT` services. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and RCE wedge:** Remove `AGPL-3.0` source-disclosure triggers (`ADR-0001`, `ADR-0006`) and untrusted `postUpgradeTasks` hooks. Exclude `renovatebot/renovate` from Sharbh's Cargo graph and hosted services.
+* **Permissive migration path:** Run native `MIT` Rust checks locally (`cargo deny`, `cargo audit` patterns, `FF-SUP-001`) before push. Track `MIT` `dependabot-core` as optional `Interop`, and review external Renovate PRs in `srx-vcs` and `Refinery`.
+* **Auditability and governance messaging:** Enforce fail-closed `.srx/` policies on committed `HEAD`, immutable `srx-audit.db` logs, and `<50 MB` idle `srxd` budgets. Never embed a `Node.js` bot daemon.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

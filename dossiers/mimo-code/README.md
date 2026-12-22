@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-provider terminal developers, remote SSH engineers, and Xiaomi `MiMo-V2.6` model users who want route-accurate context caps and TUI ergonomics. |
+| **Positioning & Messaging** | An `opencode`-derived TypeScript/Bun coding CLI and remote server (`XiaomiMiMo/MiMo-Code`, `v0.1.18`) co-evolved with `MiMo-V2.6-Pro` and `MiMo-V2.6-Flash`. |
+| **Distribution & Acquisition Channels** | GitHub (`13,816` stars, `1,484` forks), `mimo.xiaomi.com/mimocode`, shell installer (`curl \| bash` and PowerShell), and proprietary Xiaomi MiMo Desktop. |
+| **Pricing, Packaging & Monetization** | `MIT` CLI with `USE_RESTRICTIONS.md` rider (`$0` OSS). It funnels users toward proprietary Xiaomi MiMo Desktop and `MiMo-V2.6` APIs (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Users start with the free `mimo` CLI (`mimo models <provider>`, `/context-limit`, builtin skills), then expand onto Xiaomi MiMo Desktop orchestration. |
+| **Ecosystem, Partnerships & Moats** | Route-truth diagnostics (`mimo models` reseller checks), `60`-second forced-ask auto-reject, SQLite `memory-search`, and tight `MiMo` model co-evolution. |
+| **Retention, Expansion & Risks** | Legal teams flag `USE_RESTRICTIONS.md` riders beside `MIT`, `1,218` open issues show rapid churn, and proprietary desktop splits limit open feature parity. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target enterprises blocked by `USE_RESTRICTIONS.md` license riders, closed Xiaomi MiMo Desktop splits, or plaintext `{env:VAR}` MCP secrets.
+* **Migration and proof-of-value:** Migrate `.mimocode/mimocode.json` MCP entries and OpenAI-compatible routes into `.srx/config.toml`. Pair `srxd` remote-daemon/local-TUI split (`ADR-0001`), verified `srx-router` `max_context` (`ADR-0006`), `ByoProxyInjected` keyring auth (`ADR-0007`), and `MIT` `srx-gui`.
+* **Counter-messaging:** Keep route-accurate context windows and non-hanging timed denials inside a pure `MIT` single-binary Rust stack with zero riders or closed shells.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes MiMo Code Effective Today

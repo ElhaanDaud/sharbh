@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, back-office operations teams, and portal workflow builders needing layout-resilient web automation (`23,733` stars). |
+| **Positioning & Messaging** | Vision-LLM browser agent (`v1.0.59`) replacing brittle XPath selectors with `planner`/`actor`/`validator` screenshot reasoning and WebM replay debugging. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`Skyvern-AI/skyvern`), self-hosted `skyvern run server` (`FastAPI` + `Playwright` + `PostgreSQL`), and `skyvern.com` Cloud. |
+| **Pricing, Packaging & Monetization** | Open-core `AGPL-3.0` server (`$0` plus vision-LLM API spend) paired with commercial Skyvern Cloud tiers; exact SaaS pricing and ARR remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-hosted `Playwright` + `Pydantic` JSON extraction proves layout resilience quickly, then operational complexity pulls teams toward Skyvern Cloud. |
+| **Ecosystem, Partnerships & Moats** | Bounding-box visual grounding, `Pydantic`/JSON Schema validation, and step-by-step DOM plus WebM traces create strong portal-automation stickiness. |
+| **Retention, Expansion & Risks** | Strong `AGPL-3.0` copyleft exclusion, high vision-token cost per click, multi-GB Python/Chromium/DB weight, and DOM prompt injection block ADE adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win engineering and compliance teams blocked by `AGPL-3.0` network copyleft, multi-GB Python/Chromium/`PostgreSQL` infrastructure, and expensive screenshot-first vision loops.
+* **Migration and proof-of-value motion:** Shift browser QA onto clean-room `MIT` `srx-verify` and `srx-drive` (`FF-QA-001`, `ADR-0001`, `ADR-0006`). Use fast CDP and accessibility trees first, isolate profiles with `TrustRank` guards, and log `srx-audit.db` receipts (`ADR-0007`).
+* **Counter-messaging:** Accessibility-first `MIT` QA with optional permissive `Interop` (`browser-use`, `playwright-mcp`, `chrome-devtools-mcp`) and mandatory human stops for logins or CAPTCHAs beats `AGPL-3.0` vision bloat.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

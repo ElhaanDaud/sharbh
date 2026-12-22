@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Analytics engineers, AI eval leads, and `dbt` platform teams that benchmark coding agents on multi-layer warehouse transformations. |
+| **Positioning & Messaging** | Deterministic Domain B benchmark (`Apache-2.0`, tag `databases`) that grades real `dbt` DAGs on `DuckDB` and `Snowflake` with `dbt test` instead of LLM judges. |
+| **Distribution & Acquisition Channels** | GitHub (`dbt-labs/ade-bench`, `129` stars, pushed `2026-09-30`), `getdbt.com` ecosystem docs, and `ade run` Python CLI paired with `Docker Compose`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` harness with free offline `DuckDB` mode; cloud `Snowflake` matrix runs incur external warehouse compute spend (`Undisclosed` CI matrix cost). |
+| **Sales Motion & Adoption Loop** | Developer runs `ade run` locally on `DuckDB` with `setup.sh` drift fixtures, measures `dbt-mcp` lift over prompt baselines, and scales into `Snowflake` CI gates. |
+| **Ecosystem, Partnerships & Moats** | Backed by `dbt Labs`; authentic staging/intermediate/mart project fixtures and `dbt-mcp` integration give Domain B realism beyond toy SQL tests. |
+| **Retention, Expansion & Risks** | Deterministic `dbt test` scoring retains data-eval teams; `Python` + `Docker Compose` weight, `dbt`-only scope, `Snowflake` credit burn, and static secret risk restrict non-data adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `ade-bench` strictly as an out-of-process Domain B CI evaluation target for `duckdb`, `dbt-mcp`, and `DbBranchProvider` (`FF-EVL-002`).
+* **Zero-lock-in land-and-expand path:** Default routine CI smoke runs to zero-cost offline `DuckDB` and proxy `Snowflake` tokens via the host (`ADR-0004`, `ADR-0005`, `ADR-0007`). Pair Domain B scores with native `srx-oracle` verification.
+* **Clear boundary messaging:** Keep `Python` and `Docker Compose` completely outside Sharbh's `<50 MB` idle pure-Rust `srxd` desktop runtime (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

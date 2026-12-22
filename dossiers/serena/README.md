@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Developers using `Claude Code`, `Cursor`, `Windsurf`, `Cline`, or JetBrains who want symbol-level `MCP` tools across large repos (`32,419` stars). |
+| **Positioning & Messaging** | Semantic `MCP` toolkit (`find_symbol`, `find_referencing_symbols`, `insert_after_symbol`) cutting token waste across `40+` languages via `SolidLSP`. |
+| **Distribution & Acquisition Channels** | Viral `GitHub` repo (`oraios/serena`, `v2.1.0`), `uv tool install serena-agent`, optional JetBrains plugin, and `MCP` server registry guides. |
+| **Pricing, Packaging & Monetization** | Declared `MIT` in documentation (`SPDX` `NOASSERTION` on GitHub API, `$0` local runtime); commercial plans, ARR, and customer counts are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led `MCP` JSON registration (`serena start-mcp-server --context`) delivers immediate token savings over full-file regex reads. |
+| **Ecosystem, Partnerships & Moats** | Broad `40+` language `SolidLSP` coverage plus JetBrains index reuse across `stdio`, `streamable-http`, and `sse` `MCP` clients. |
+| **Retention, Expansion & Risks** | Per-worktree Python plus `LSP` RAM bloat, cold-start index delays, unsandboxed file writes, and `web_dashboard_listen_address` bind risks limit swarm scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target multi-worktree teams hit by per-worktree `SolidLSP` memory exhaustion, cold index stalls, and unsandboxed `MCP` symbol mutations.
+* **Migration and proof-of-value motion:** Drop external `serena` JSON configs for `srxd`'s pooled `MIT` `srx-index` (`<30 MB` idle, `tree-sitter` + `SCIP` + pooled `LSP`, `ADR-0003`), `ropey` `ChangeId` edits, and `Cedar` intent leases (`ADR-0007`).
+* **Counter-messaging:** Shared pure-Rust semantic indexing with loopback UDS `MCP`/`ACP v2` transport and built-in call-graph UI eliminates Python daemon bloat.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Serena Effective Today

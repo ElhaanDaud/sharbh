@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent systems builders and embedded engineers who want zero-VM, explicit intermediate code stripped of implicit framework magic. |
+| **Positioning & Messaging** | Markets a C intermediate language core for machine authorship with minimal token waste and declarative MCP tool hooks. |
+| **Distribution & Acquisition Channels** | Distributed as open-source C core at `Nerd-Lang/nerd-lang-core` (`175` stars, `v0.1.4`, pushed `2026-01-24`) and `nerd-lang.org`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source package (`$0`). Enterprise licensing, support plans, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Bottom-up self-serve CLI download and developer experimentation; no enterprise sales funnel or compliance pack verified. |
+| **Ecosystem, Partnerships & Moats** | Early MCP-aware framing and lightweight zero-VM footprint; moat is eroded by eleven months without upstream commits. |
+| **Retention, Expansion & Risks** | Raw C parser memory-safety risk on untrusted LLM input, stale `2026-01-24` cadence, and missing `RP2350`/PQC proofs block production adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Keep `NERD` strictly as an optional external CLI `Interop` tool discovered by `srx doctor` and confined inside `srx-sandbox`.
+* **Zero-lock-in land-and-expand path:** Teams seeking zero-VM portability transition to `Shulni` (`srx-sn`), which keeps the parser memory-safe in `#![forbid(unsafe_code)]` Rust and emits UBSan-verified ISO C11 (`G8`, `G9`) under `MIT` core.
+* **Boundary messaging:** Route MCP auth and tool discovery through `srx-mcp` (`ADR-0008`) and `AgentPolicyGate`, and never link raw C compiler parsers inside `srxd` (`ADR-0009`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

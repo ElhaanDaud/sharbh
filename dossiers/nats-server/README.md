@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, distributed systems operators, and cloud-native teams building multi-node pub/sub, `JetStream`, and `wasmCloud` `wRPC` lattices. |
+| **Positioning & Messaging** | Positions `nats-server` (`v2.15.4`, `21,408` stars) as a CNCF Graduated single-binary `Apache-2.0` broker uniting pub/sub, `JetStream`, `KV`, and `Object Store`. |
+| **Distribution & Acquisition Channels** | Distributes static `Go` binaries, `nats` CLI, `nats-top`, CNCF channels, `nats-io/nats-server` on GitHub, and `async-nats` on `crates.io`. |
+| **Pricing, Packaging & Monetization** | Ships `Apache-2.0` CNCF open-source software at zero cost; commercial `Synadia` enterprise or managed cloud pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses bottoms-up infra adoption: drop one static binary without `ZooKeeper` or `etcd`, run `nats bench`, and scale to leaf nodes and `JetStream`. |
+| **Ecosystem, Partnerships & Moats** | Anchors teams via CNCF Graduated trust, `wasmCloud` `wRPC` lattices, `JWT`/`NKey` decentralized auth, and `v2.15` `ADR-62` desired-state reconciliation. |
+| **Retention, Expansion & Risks** | Expands across multi-region clusters; plaintext port `4222` misconfigs, misused `KV` latency, and solo-laptop daemon overhead limit single-machine use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Position `nats-server` (`Interop`) strictly as an operator-managed multi-node cluster fabric connected lazily by `srx-cluster` via `async-nats` (`Apache-2.0`, `FF-CLU-002`).
+* **Zero-lock-in land-and-expand path:** Keep solo laptops on zero-broker `LocalIpcTransport` (`UDS`) and `SQLite` `srx-kernel.db` (`ADR-0001`–`ADR-0003`). Connect `srx-cluster` bursts with `mTLS`/`SPIFFE` and `JWT`/`NKey` ACLs (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Boundary messaging:** Sharbh never bundles a `Go` broker binary in desktop archives (`ADR-0006`, `ADR-0008`) or opens port `4222` locally, keeping `nats-server` optional for cluster scale.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

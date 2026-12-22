@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise teams on Gemini Code Assist Standard/Enterprise, GitHub Code Assist, Vertex AI, and paid Gemini API plans. Mid-2026 split shifted free individuals to Antigravity CLI (`agy`). |
+| **Positioning & Messaging** | Open-source `Apache-2.0` CLI for `1M+` token repo analysis with hardened Node 22 container sandboxes, RFC 8414 OAuth checks, SHA-256 extension consent, and `ACP` stdio support. |
+| **Distribution & Acquisition Channels** | GitHub repo (`google-gemini/gemini-cli`, `110,149` stars, `v0.74.1`), weekly Stable/Preview/Nightly tracks, `geminicli.com`, GitHub Actions, and `ACP` hosting in Zed, JetBrains, and VS Code. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` CLI with proprietary backend billing via Gemini API, Vertex AI, or Code Assist Enterprise seats (`Undisclosed` exact fleet pricing and ARR). |
+| **Sales Motion & Adoption Loop** | Enterprise Google Cloud IAM drives top-down rollout alongside developer `GEMINI.md` and `.gemini/settings.json` configs. `BeforeTool`/`AfterTool` hooks and shadow-Git `/restore` anchor CI adoption. |
+| **Ecosystem, Partnerships & Moats** | Google Cloud / Vertex AI distribution, `1M+` token context window, mature `ACP` stdio server, and active weekly security engineering across `v0.73` to `v0.74`. |
+| **Retention, Expansion & Risks** | Vertex AI IAM and `GEMINI.md` hooks retain enterprise accounts. Risks include `CVE-2026-85259`, `CVE-2026-12537`, Node 22 container overhead, single-vendor coupling, and `agy` audience split. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Expose `gemini-cli` as an `ACP` `Interop` worker inside Sharbh for enterprises with paid Gemini Code Assist or Vertex AI seats.
+* **Zero-lock-in land-and-expand path:** Run `gemini-cli` out of process behind `srx-sandbox`, `AgentPolicyGate`, and `ByoProxyInjected` or `ByoOAuthEscrow` (`ADR-0003`, `ADR-0006`). Teams add `srx-vcs` CoW worktrees, `Refinery`, and native `srx-mcp` without rewriting `GEMINI.md`.
+* **Boundary messaging:** Keep `gemini-cli` strictly optional outside Sharbh's core `MIT` loop. Avoid Node 22 container cold starts, auto-trusted CI workspaces, and single-vendor lock-in by default.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Gemini CLI Effective Today

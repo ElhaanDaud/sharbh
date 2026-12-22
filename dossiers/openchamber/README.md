@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, tech leads, and remote operators already running `OpenCode` who want visual diff tours and browser annotations. |
+| **Positioning & Messaging** | Multi-client `MIT` graphical control plane adding Session Goals, 5-model Multi-Run/Fusion, Guided Diffs, and passkey security atop `OpenCode`. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`13,924` stars at `v2.11.1`), `openchamber.dev`, VS Code Marketplace, Open VSX, and Capacitor mobile builds. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source distribution with zero listed commercial tiers; vendor monetization or ARR remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve local install attaches to running `OpenCode` HTTP/WebSocket backends and expands across desktop, browser PWA, IDE, and mobile. |
+| **Ecosystem, Partnerships & Moats** | Tight integration with the `OpenCode` SDK, WebAuthn passkeys, and desktop Browser Panel visual element overlays creates UX loyalty. |
+| **Retention, Expansion & Risks** | High Electron, Node.js, and Capacitor RSS (`Unmeasured`), `OpenCode` SDK breaking changes, and desktop-locked annotations risk user churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams hitting `OpenCode` SDK lock-in, Electron memory bloat, or missing browser annotations on Web and IDE surfaces.
+* **Migration and proof-of-value:** Replace `OPENCHAMBER_UI_PASSWORD` HTTP shells with `<15 MB` `srxd`, `srx-ui` shared-IR annotations, `srx-vcs` `ChangeId` Guided Diffs, and `srx-oracle` Fusion gates (`ADR-0001`, `ADR-0006`).
+* **Counter-messaging:** Keep multi-model Fusion, Session Goals, and visual frontend feedback across all six surfaces inside one engine-agnostic `MIT` Rust daemon with `Cedar` policies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenChamber Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | PostgreSQL app teams, preview-environment builders, and AI agent platforms that need CoW database branches with full `pgvector` and `PostGIS` parity. |
+| **Positioning & Messaging** | Markets serverless `PostgreSQL` (`release-proxy-8853`, `23,538` stars) separating stateless compute from a `Rust` `Pageserver` and `Safekeepers` storage engine for `<500 ms` branching. |
+| **Distribution & Acquisition Channels** | Acquires developers through `neondatabase/neon` (`Apache-2.0`), `MIT` `mcp-server-neon`, `neonctl`, Docker `neon_local`, and `Neon Cloud` (`Databricks` `Lakebase` SaaS). |
+| **Pricing, Packaging & Monetization** | Pairs an `Apache-2.0` storage core with proprietary `Neon Cloud` and `Lakebase` SaaS billing (`Databricks`, May `2025`); exact plan rates stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses developer PLG: connect via `postgres://`, wire `mcp-server-neon` or `neon_local`, spawn ephemeral branches from `PARENT_BRANCH_ID`, and scale usage. |
+| **Ecosystem, Partnerships & Moats** | Builds moat via `GetPage@LSN` CoW storage, `256 MiB` stripe sharding, native `.so` extensions, `MIT` `MCP` tooling, and `Databricks` distribution. |
+| **Retention, Expansion & Risks** | Retains teams through instant `PG` branch previews; mandatory `NEON_API_KEY` cloud connectivity, heavy self-hosting, and key blast radius hurt offline solo workflows. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose `Neon` (`Interop`) exclusively behind Sharbh's frozen `DbBranchProvider` trait (`FF-DB-004`), marked `Degraded` offline so solo local sessions never hang.
+* **Zero-lock-in land-and-expand path:** Default offline worktree branches to `SQLite` snapshots and `Dolt`/`DoltgreSQL` (`ADR-0001`–`ADR-0003`). Seal `NEON_API_KEY` inside the `srx-sandbox` host egress proxy with `Cedar` parent-branch locks (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Boundary messaging:** Sharbh never embeds `pageserver`/`safekeepers` inside `srxd` (`ADR-0006`, `ADR-0008`) or forces `NEON_API_KEY` cloud reliance, keeping `Neon` purely optional for real `PG` `.so` tests.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

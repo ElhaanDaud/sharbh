@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack web developers, startup product teams, and AI app builders who run `PostgreSQL`, `PostgREST`, `GoTrue`, and `Supabase Cloud` projects. |
+| **Positioning & Messaging** | Delivers official `MCP` database, docs, logs, and branching access (`v0.22.0`) guarded by dynamic `OAuth`, `?read_only=true`, and `?features=` allowlists. |
+| **Distribution & Acquisition Channels** | `supabase/mcp` (`3,069` stars, `Apache-2.0`), `npx @supabase/mcp-server-supabase`, hosted `https://mcp.supabase.com/mcp`, and local `Supabase CLI` (`localhost:54321/mcp`). |
+| **Pricing, Packaging & Monetization** | `MCP` server code is `$0` `Apache-2.0`; hosted remote `MCP` and cloud database branching tie into commercial *Supabase Cloud* plans (`Undisclosed` tier table in dossier). |
+| **Sales Motion & Adoption Loop** | Zero-cost `npx` `stdio` or local `6`-container Docker stack setup inside `Cursor`, `Claude Code`, and `VS Code` pulls teams toward *Supabase Cloud* hosting and branching. |
+| **Ecosystem, Partnerships & Moats** | Integrated `PostgreSQL` + `Auth` + `Storage` + `Studio` platform, `read_only=true` Postgres role guards, and native database branching RPCs. |
+| **Retention, Expansion & Risks** | Production mutation fear without `read_only=true`, heavy `6`-container local Docker RAM tax, `Node.js` dependency, and cloud-bound branching limit offline workspaces. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect Supabase projects to pinned `@supabase/mcp-server-supabase` strictly as an optional out-of-process `Interop` (`FF-DB-002`, `ADR-0001`).
+* **Zero-lock-in land-and-expand path:** Default `srx-mcp` to `?read_only=true` and minimal `?features=docs,database,development,branching`, and seal Management API `PAT`s inside the host egress proxy (`ADR-0004`, `ADR-0005`, `ADR-0007`). Serve non-Supabase or offline branch tasks locally via embedded `SQLite`/`DuckDB` and `Dolt` behind `DbBranchProvider` (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Boundary messaging:** Keep `Docker Desktop`, `Node.js`, and `6`-container stacks off solo developer laptops unless an active Supabase project explicitly requests them.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

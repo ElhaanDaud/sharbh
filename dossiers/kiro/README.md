@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Staff feature architects and CI/CD automation leads seek repeatable spec-driven development across desktop IDEs and pipelines. Enterprise buyers are AWS-aligned engineering orgs moving forward from Amazon Q Developer CLI flows. |
+| **Positioning & Messaging** | Kiro positions as a spec-driven `Code - OSS` IDE and `kiro` CLI `V3+` that turns prompts into `requirements.md`, `design.md`, and `tasks.md`. Messaging focuses on EARS acceptance criteria, persistent steering rules, and deterministic lifecycle hooks. |
+| **Distribution & Acquisition Channels** | Distribution operates through `kiro.dev`, `kiro.dev/cli`, VS Code extension parity, and AWS ecosystem positioning succeeding Amazon Q Developer CLI. Remote workflows link directly to `app.kiro.dev/settings/cloud-config` via `--cloud`. |
+| **Pricing, Packaging & Monetization** | Credit-metered plans include Free `\$0` (`50` credits/mo), Pro `\$20` (`1,000` credits), Pro+ `\$40`, Pro Max `\$100`, and Power `\$200` (`10,000` credits). Overage bills at `~\$0.04/credit` to align charges with multi-step reasoning effort. |
+| **Sales Motion & Adoption Loop** | Self-serve adoption starts on the `50`-credit free tier with guided spec triplets and `Autopilot` or `Supervised` wave execution. Heavy spec generation converts teams into higher monthly credit plans and `--cloud` CI automation. |
+| **Ecosystem, Partnerships & Moats** | Moats stem from AWS cloud integration, shared `.kiro/{specs,steering,hooks}` parity across IDE and CLI `V3+`, and `AGENTS.md` subdirectory discovery. Deep adoption of proprietary `.kiro/hooks/` JSON schemas raises switching friction toward AWS tooling. |
+| **Retention, Expansion & Risks** | Git-committed specs anchor multi-developer workflows. Risks include steep spec-triplet credit burn, heavy ceremony on tiny fixes, `~/.kiro/` versus `--cloud` drift, and closed-source audit limits. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams shocked by `~\$0.04/credit` overage bills on spec triplets or heavy ceremony on small fixes. Address `~/.kiro/` versus `--cloud` guardrail drift.
+* **Migration and proof-of-value:** Convert `.kiro/specs/` Markdown into Git-native `AGENTS.md` and `features/plan.md` inside `srxd`, `srx-editor`, and `srx-tui`. Pair `srx-llm` drafting with `srx-sandbox`, `Cedar`, and `srx-oracle` (`ADR-0003`, `ADR-0006`).
+* **Counter-messaging:** Deliver progressive disclosure: skip ceremony on tiny fixes and gate large features with blind oracles. Enforce single-source `Cedar` rules everywhere without `.kiro/` lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Kiro Effective Today

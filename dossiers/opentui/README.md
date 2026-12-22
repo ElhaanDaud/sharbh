@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | CLI and coding-agent builders who want React 19, Solid, TypeScript/Bun, or Rust terminal UIs without Node Ink frame throttling. |
+| **Positioning & Messaging** | Positions as a native Zig scene-graph terminal engine (`opentui.h` C ABI + Yoga Flexbox) built for high-frequency agent streams. |
+| **Distribution & Acquisition Channels** | Distributes `MIT` packages (`v0.9.19`, 14,186 stars) via `anomalyco/opentui`, `opentui.com`, npm (`@opentui/core`, `@opentui/react`, `@opentui/solid`), and `crates.io`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source library across Zig, C, Rust, and JS/TS packages; no paid tier or commercial support (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developer-led framework adoption: install `@opentui/core` or `opentui-sys`, compose `v0.9` Slot Trees, test `.ansi` snapshots, and deploy via `@opentui/ssh`. |
+| **Ecosystem, Partnerships & Moats** | Proven in production as the live TUI engine inside `OpenCode`, plus satellite packages (`@opentui/keymap`, `@opentui/qrcode`, `@opentui/three`). |
+| **Retention, Expansion & Risks** | Slot Trees and `OpenCode` visibility drive retention, while Zig (`build.zig.zon`), experimental Node `v26.4.0+` FFI, and zero `AccessKit` support (`Unmeasured` RSS) limit reach. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace OpenTUI in Rust-first teams stalled by mandatory Zig (`build.zig.zon`) toolchains, cross-language `opentui-sys` C ABI crashes, or missing `AccessKit` screen-reader trees.
+* Offer a pure-Rust `Cargo`-only path (`Ratatui` `ratatui-core`, `ratatui-widgets`, `crossterm`, `taffy`) inside `srxd` and `srx-pty` (`ADR-0001`, `ADR-0005`) for SSH TUIs and GPU `srx-ui`.
+* Counter JS/Zig FFI complexity with one `MIT` pure-Rust dependency tree, `cargo nextest` snapshot checks, `Cedar` clipboard isolation, and `srx-audit.db` action logs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

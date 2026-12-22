@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Operations leads, growth teams, and automation builders who seek an `n8n`-style AI workflow platform (`AI Experts` such as "Otto" and "Maria"). |
+| **Positioning & Messaging** | Pivoted from viral 2023 autonomous CLI loops to a managed and self-hostable coordinator-to-specialist AI workforce (`platform.agpt.co`) with connected apps. |
+| **Distribution & Acquisition Channels** | Massive organic funnel from `Significant-Gravitas/AutoGPT` (`188,668` stars, `45,772` forks, `autogpt-platform-beta-v0.12.6`), Docker Hub (`significantgravitas/autogpt`), and `agpt.co`. |
+| **Pricing, Packaging & Monetization** | Split license: `MIT` outside `autogpt_platform/`, non-OSI `Polyform Shield License` inside `autogpt_platform/`; managed `platform.agpt.co` trial tiers (`Undisclosed` exact rates). |
+| **Sales Motion & Adoption Loop** | Freemium SaaS and self-hosted Docker Compose funnel: teams trial specialist workflows in the browser and upgrade for managed execution and app connectors. |
+| **Ecosystem, Partnerships & Moats** | Unmatched brand recognition, `mcp` and `mcp-client` support, connected business apps, and repo security hygiene (`.gitleaks.toml`, `.secrets.baseline`, `.oss-scanner`). |
+| **Retention, Expansion & Risks** | `Polyform Shield` non-compete rules fail enterprise permissive audits (`NOASSERTION` masks split); `864` open issues, Docker bloat, and broad app-token blast radius hurt adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `Significant-Gravitas/AutoGPT` `Disqualified` to strip `Polyform Shield License` non-compete exposure hidden under `NOASSERTION` and eliminate multi-container Python/Docker weight.
+* **Migration to `MIT` pure-Rust Sharbh crates:** Implement coordinator-to-specialist role graphs cleanly inside `MIT` `srx-orch` and `srxd` with native CoW worktrees, `Cedar` gates, and `ByoProxyInjected` secret isolation (`ADR-0007`).
+* **Auditability & governance counter-messaging:** Provide explicit SPDX transparency, signed task DAG receipts in `srx-audit.db`, input taint tagging, and hard per-DAG cost circuit breakers for engineering teams.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AutoGPT Effective Today

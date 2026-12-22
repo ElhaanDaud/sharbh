@@ -185,6 +185,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Self-hosted AI power users running always-on agents with chat gateways (Telegram, Discord, Slack), memory-systems builders testing `MemoryProvider`, and headless automation tinkerers. Targets developers wanting zero mandatory vector databases. |
+| **Positioning & Messaging** | Frames Hermes Agent as an open-source, self-improving autonomous harness with plain-Markdown memory (`MEMORY.md`, `USER.md`), SQLite `FTS5`, and a `SKILL.md` Curator. Highlights `40+` built-in tools and six execution backends (`Local`, `Docker`, `SSH`, `Modal`, `Daytona`, `Vercel`). |
+| **Distribution & Acquisition Channels** | Driven by `275,052` GitHub stars (`NousResearch/hermes-agent`, `v1.0.8`), `hermes-agent.org`, and ecosystem wrappers like `oh-my-hermes`. Messaging bot integrations turn everyday chat channels into discovery and steering surfaces. |
+| **Pricing, Packaging & Monetization** | Core harness ships free under `MIT` (GitHub classifier reports `NOASSERTION` despite `/license` API). Users pay inference costs via Nous Portal, OpenRouter, or local OpenAI-compatible servers; separate SaaS revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Fast Python CLI setup (`-z/--oneshot`, `-p/--profile`, `-w/--worktree`) hooks users with frozen prefix caching and `/rollback`. Long-term adoption compounds through scheduled Crons, chat gateways, and Curator-generated `SKILL.md` files. |
+| **Ecosystem, Partnerships & Moats** | Massive star velocity, `MCP` client support, pluggable `MemoryProvider` backends (`Honcho`, `Cognee`), and multi-backend sandboxing build a wide community moat. Plain-Markdown memory lowers onboarding barriers for non-specialist users. |
+| **Retention, Expansion & Risks** | Accumulated `MEMORY.md` and `SKILL.md` libraries create personal retention. Six 2026 CVEs (`CVE-2026-144411` through `CVE-2026-130164`), untrusted skill poisoning, YAML comment stripping (`config set`), and Python runtime bloat deter security-focused teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams auditing the six 2026 CVEs (`shell=True` gateway injection, localhost CORS token theft, skill-view traversal, bundled MCP risk), tainted auto-written skills, or Python dependency sprawl. Trigger evaluation on enterprise security reviews.
+* **Migration & proof-of-value:** Import plain-Markdown memory and `SKILL.md` assets into `TrustRank`-tagged `srx-dream` (`ADR-0003`) with Zone 0 capped under `1,000` tokens (`<= 8` inline stubs). Run `srxd` (`<50 MB` idle RSS target), `srx-bots`, `srx-relay`, and `srx-proto` binary IPC with comment-preserving TOML `ConfigLayer`.
+* **Counter-messaging:** Keep Hermes-style zero-vector `FTS5` memory and multi-channel reach without `shell=True`, HTTP token dashboards, or host-privilege defaults. Gate promoted skills with `srx-verify`, `srx-oracle`, `Tier2OsSandbox`, and `Cedar` rules under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Hermes Agent Effective Today

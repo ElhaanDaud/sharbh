@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems engineers, SDK embedders, and `GPUI` users who want a crash-resumable pure-Rust `Pi` alternative. Enterprise security teams require stronger plugin memory isolation and parallel worktree verification before adoption. |
+| **Positioning & Messaging** | Positions as a library-first, `11`-crate `MIT` Rust rewrite of `Pi` with a durable crash-resumable loop, stable plugin ABI, host mode, and offline `faux` demos. Bilingual (`README.md`, `README.zh-CN.md`) docs target English and Chinese Rust builders. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`bigfish1913/pi-rust`, `432` stars, `76` forks at `v1.4.0`), `cargo install rpi-cli`, and `rpi.bigfisharc.cn`, aided by zero-key `demo/tui.tape` demos. Companion `RPI Work` lives in a separate `pi-rust/rpi-work` repo. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open-source Cargo workspace and CLI binary (`$0`) with zero hosted SaaS or commercial tiers. Commercial sponsorship or revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up Rust adoption: run `cargo install rpi-cli`, test `/help` offline with the `faux` provider without API keys, and embed crates via host mode. Teams expand into `rpi-web` or `RPI Work` for side-by-side Git diffs. |
+| **Ecosystem, Partnerships & Moats** | Differentiates via `11` composable Cargo crates, `SECURITY.md`/`NOTICE` hygiene, and a native Rust plugin ABI aligned to the `Pi` ecosystem. Small community scale (`432` stars) limits third-party plugin network effects. |
+| **Retention, Expansion & Risks** | Open `MIT` crates and standard Git workflows keep switch friction low. Key risks include UB or host crashes from un-sandboxed native plugins, unauthenticated `rpi-web` binds, and split `RPI Work` repo skew. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target `rpi` teams that need safe plugin isolation, parallel crash-resumed retries, or unified desktop builds without `pi-rust/rpi-work` repo drift.
+* **Migration & proof-of-value motion:** Preserve offline `faux` tests inside one `30`-crate `MIT` workspace (`ADR-0001`), and swap native plugin ABIs for `wasmtime` `WASI 0.3` + `Cedar` (`ADR-0007`). Unify SQLite WAL `srx-kernel` loops with CoW `Refinery` worktrees, `srx-gui`, and `srx-web` (`ADR-0005`).
+* **Counter-messaging:** Keep pure-Rust durability and offline testability, and remove host-process segfault risk, unauthenticated `rpi-web` exposure, and split companion desktop repos.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes rpi Effective Today

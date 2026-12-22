@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Academic CRS researchers, DARPA `AIxCC` evaluators, and specialized vulnerability-research teams analyzing C, C++, and Java cluster fuzzing pipelines. |
+| **Positioning & Messaging** | Holds prestige as the DARPA AI Cyber Challenge (`AIxCC`) winning Cyber Reasoning System uniting fuzzing, static/symbolic analysis, and LLM patch synthesis. |
+| **Distribution & Acquisition Channels** | Released across `Team-Atlanta/aixcc-*-atlantis` research repositories, `team-atlanta.github.io`, and `AIxCC` competition showcases (`manual` verified `2026-12-20`). |
+| **Pricing, Packaging & Monetization** | `$0` public research artifacts under mixed/unspecified non-OSI licenses; no commercial SaaS pricing (`Undisclosed` cluster run costs; `Unmeasured` minimal-node footprint). |
+| **Sales Motion & Adoption Loop** | Academic citation and architecture study rather than developer self-serve: researchers inspect competition fuzzers, crash deduplication, and `PoV` patch loops. |
+| **Ecosystem, Partnerships & Moats** | Competition validation from winning `AIxCC` and deep multi-language C/C++/Java harness experience across distributed Linux container clusters. |
+| **Retention, Expansion & Risks** | Mixed/unspecified research licenses yield `0%` reusable crates; heavy C/C++/Python clusters exclude developer laptops and lack interactive ADE workflows. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `Team-Atlanta/aixcc-*-atlantis` `Disqualified` (`0%` code or crate reuse) to eliminate ambiguous non-OSI copyright exposure and competition-cluster bloat.
+* **Migration to `MIT` pure-Rust Sharbh crates:** Rebuild the fuzz, static/symbolic, and `PoV`-verified patch loop cleanly in `MIT` `srx-verify` (`<200 ms` Lane 0) and `srx-oracle` via `bolero`, `cargo-fuzz`, `ast-grep-core`, and `z3`/`cvc5` (`FF-VRF-003`, `ADR-0001`–`ADR-0008`).
+* **Auditability & governance counter-messaging:** Enforce strict OSI SPDX gates (`cargo-deny`), signed `DSSE` receipts in `srx-audit.db`, and optional `srx-cluster` burst jobs without competition-only `AIxCC` lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

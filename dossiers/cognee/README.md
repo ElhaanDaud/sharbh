@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI platform engineers and knowledge-management teams unifying unstructured org docs, tickets, and architecture notes inside a Python graph-plus-vector memory layer. |
+| **Positioning & Messaging** | Markets modular `ECL` (`Extract -> Cognify -> Load`) and `memify` consolidation over hybrid graph, vector, and relational stores with ontology grounding. |
+| **Distribution & Acquisition Channels** | Distributes open-source `Apache-2.0` packages on GitHub (`topoteretes/cognee`, `v1.6.17`, `34,115` stars), PyPI, and a built-in `MCP` stdio/HTTP server. |
+| **Pricing, Packaging & Monetization** | Core Python SDK and `MCP` server are free (`Apache-2.0`, `$0` software plus user `LLM_API_KEY` extraction spend); hosted cloud dashboard/service pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up Python developers call `cognee.add()` and `cognee.cognify()`, expose datasets via `MCP`, and scale into multi-dataset `v1.6` org deployments. |
+| **Ecosystem, Partnerships & Moats** | Builds ecosystem pull through pluggable graph/vector/SQL DSNs, custom domain ontologies, and `v1.6` per-dataset ownership controls. |
+| **Retention, Expansion & Risks** | Retains org-prose teams, but suffers heavy Python/3-store footprints, high `cognify` LLM extraction bills, branch-switch code staleness, and prompt-injection risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Attach existing `Cognee` deployments through `srx-mcp` (`FF-MEM-002`) strictly for org prose and ticket recall, tagged low `TrustRank` (`ADR-0005`, `ADR-0007`).
+* **Zero-lock-in land-and-expand:** Keep live workspace code indexing inside deterministic, zero-token `srx-index` (`tree-sitter`, `SCIP`/`LSP`, `SQLite FTS5`, `sqlite-vec`, `ADR-0002`, `ADR-0003`) so solo laptops run zero Python or graph DBs.
+* **Boundary messaging:** Let `Cognee` stay an optional external `MCP` prose pool while `srx-index` delivers instant branch-accurate symbol search at zero LLM extraction cost.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

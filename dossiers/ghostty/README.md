@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal power users on macOS/Linux/FreeBSD who want native GPU rendering, plus IDE, tool, and mobile embedders linking `libghostty-vt` (`vt-1.1.0`). Targets platform teams standardizing VT semantics. |
+| **Positioning & Messaging** | Positions Ghostty as a fast, native, standards-faithful emulator and `libghostty-vt` as a stable semver C ABI state machine. Highlights `10,000` concurrent server sessions (`4-core`, `8 GB` RAM) and `12.5M+` JetBrains users. |
+| **Distribution & Acquisition Channels** | Powered by `65,359` GitHub stars (`ghostty-org/ghostty`, `vt-1.1.0`), `ghostty.org`, distro packages, and freestanding `wasm32`/`xcframework` builds. Downstream adopters (`JetBrains`, `opencode-pty`, `Rex`, `Turborepo`, `devenv`) multiply reach. |
+| **Pricing, Packaging & Monetization** | Entire project ships free under `MIT` with permissive bundled helpers (`simdutf`, Highway, Wuffs). Commercial monetization or paid support offerings are absent (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Zero-friction OSS adoption via plain `key = value` config (`config.ghostty`), `ghostty +validate-config`, and automatic shell integration. Embedders adopt `vt.h` once and upgrade `1.x` minor releases without recompilation. |
+| **Ecosystem, Partnerships & Moats** | Stable C ABI with community bindings (Rust, Zig, C++, Swift, Go, Python, `.NET`) and Kitty protocol fidelity create a deep embedding moat. JetBrains adoption validates production reliability at scale. |
+| **Retention, Expansion & Risks** | Safe clipboard defaults (`clipboard-read = ask`) and Quick Terminal workflows anchor user loyalty. Pinned Zig `0.17+` build requirements, non-Cargo C/C++ helpers, non-`Send`/`Sync` handles, and CoreText/FreeType drift raise maintainer cost. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Treat `libghostty-vt` (`MIT`, `vt-1.1.0`) as an optional `Foundation` backend behind Sharbh's `VtBackend` trait inside `srx-pty` (`ADR-0002`, `FF-004`), preserving upstream credit. Keep `alacritty_terminal` as the zero-Zig default offline Cargo build.
+* **Fork/fallback hedge & supply-chain governance:** Pin every `libghostty-vt` handle to one dedicated actor thread with owned snapshots to isolate `!Send`/`!Sync` FFI state. Require `simdutf`, Highway, and Wuffs to pass Sharbh's non-Cargo SBOM gate alongside `cargo-deny` before shipping optional binaries.
+* **Boundary messaging:** Sharbh wraps rather than forks `libghostty-vt` so downstream `vt-1.x` agent-stream memory fixes flow cleanly without maintenance drift. Meanwhile, Sharbh owns persistence (`srx-pty`), `srx-ui`, `srx-editor`, `srx-sandbox`, and `Cedar` policies under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Ghostty Effective Today

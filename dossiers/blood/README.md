@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Programming-language researchers, formal-methods developers, and `WASM`/`WASI` plugin authors seeking zero-`unsafe` memory safety with algebraic effects and refinement types. |
+| **Positioning & Messaging** | Self-hosting `MIT` systems language (`LLVM 18` + `WASM`/`WASI`) replacing manual lifetimes and `unsafe` blocks with generational refs, effect handlers, and content-addressed `AST` definitions. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`anomalyco/blood`, `2,748` stars, pushed `2026-12-13`), self-hosting compiler binaries, and `WASI` guest target workflows (`jkindrix/blood` earlier lineage tracked separately). |
+| **Pricing, Packaging & Monetization** | Free open-source `MIT` compiler and language specification with zero commercial SaaS or enterprise licensing tiers (`Undisclosed` commercial plans). |
+| **Sales Motion & Adoption Loop** | Language adopters test experimental `Blood` toolchains on `WASI` guest modules or content-addressed incremental builds while tracking rapid compiler and stdlib iteration. |
+| **Ecosystem, Partnerships & Moats** | Novel combination of zero-`unsafe` generational refs, typed algebraic effects, refinement bounds, and `Unison`-style content hashing inside an `MIT` codebase. |
+| **Retention, Expansion & Risks** | Immature stdlib, debugger, and `LSP` ecosystem compared with stable `Rust` (`1.100.x`, rolling MSRV `1.92.0+`), generational runtime check costs, and experimental ABI churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `Blood` as an optional external target language and `WASI` guest `Interop` inside `srx-wasm`. Apply `wasmtime 48.0.x` LTS `fuel` and linear-memory caps (`ADR-0001`, `ADR-0006`, `FF-FRM-003`).
+* Study `Blood`'s content-addressed hashing to key `srx-oracle.db` proofs by `(ast_hash, spec_hash, solver_version, flags)`. Keep developers anchored on stable `Rust` for host systems (`ADR-0002`, `ADR-0004`, `ADR-0009`).
+* Enforce clear boundaries: never link an experimental self-hosting compiler into `<50 MB` `srxd`. Always wrap `WASI` guests in `Cedar`/`AgentPolicyGate` and `srx-sandbox` (`ADR-0003`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

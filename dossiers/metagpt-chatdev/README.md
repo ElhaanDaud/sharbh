@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI researchers, hackathon builders, and non-production prototypers who generate small greenfield apps from one natural-language prompt. |
+| **Positioning & Messaging** | Multi-agent software-company simulation (`Code = SOP(Team)` in MetaGPT; sequential `Chat Chain` in ChatDev) across `PM`, `Architect`, `Engineer`, and `QA` personas. |
+| **Distribution & Acquisition Channels** | Two academic/OSS GitHub repos (`FoundationAgents/MetaGPT`, `71,829` stars, `v0.8.1`; `OpenBMB/ChatDev`), PyPI, [arXiv:2308.00352](https://arxiv.org/abs/2308.00352), and the `MGX` SaaS web app. |
+| **Pricing, Packaging & Monetization** | Free OSS (`MIT` MetaGPT; `Apache-2.0` ChatDev) plus user LLM API spend via `team.invest`. Commercial `MGX` web platform pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Viral greenfield demos pull developers into `~/.metagpt/config2.yaml` Python scripts. Later FoundationAgents efforts funnel users toward `MGX` cloud app generation. |
+| **Ecosystem, Partnerships & Moats** | Academic citation gravity (`AFlow`, `LangGraph`/`CrewAI` benchmarks) and recognizable role-play abstractions (`Role`, `Action`, `Team`, `Environment`). |
+| **Retention, Expansion & Risks** | Stalled OSS maintenance (`2026-01-21` last push), high persona token burn, weak brownfield monorepo fit, and bare host execution risk erode retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Disqualify MetaGPT, ChatDev, and `MGX` SaaS completely to remove stalled Python async stacks, `config2.yaml` plaintext keys, and un-sandboxed code execution.
+* **Migration to `MIT` Rust crates:** Replace waterfall persona chatter with `srx-kernel` Typed Task DAG IR and `srx-vcs` CoW Git worktrees. Add live `LSP`/`SCIP` context, blind `srx-oracle` checks, `srx-sandbox`, and `5` SQLite circuit breakers in `srx-kernel.db`.
+* **Auditability and governance messaging:** Keep every artifact handoff, spend cap, and patch receipt signed inside `srx-audit.db` + `ChangeId` under `MIT` with `srx-redact` and `Cedar` default-deny gates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

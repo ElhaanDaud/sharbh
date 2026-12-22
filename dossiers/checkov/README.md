@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud platform engineers, DevSecOps teams, and compliance officers mapping Terraform, OpenTofu, Kubernetes, and Dockerfile IaC to CIS, SOC 2, PCI-DSS, and HIPAA. |
+| **Positioning & Messaging** | Palo Alto Networks positions `Checkov` as a comprehensive `Apache-2.0` IaC scanner (`1,000+` policies plus `CKV2_` cross-resource graphs) bridging CLI runs to Prisma Cloud. |
+| **Distribution & Acquisition Channels** | PyPI (`checkov`), Docker images, `pre-commit` hooks, VS Code and JetBrains plugins, GitHub Actions, and `bridgecrewio/checkov` (`3.4.15`, `9,236` stars). |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` CLI (`$0`). Central dashboards, drift tracking, and enterprise governance upsell into commercial Prisma Cloud (`Undisclosed` quotes here). |
+| **Sales Motion & Adoption Loop** | Developers run `checkov -d .` in `pre-commit` or CI (`--output sarif`), accumulate `# checkov:skip` exceptions, and upgrade to Prisma Cloud (`--bc-api-key`). |
+| **Ecosystem, Partnerships & Moats** | Broadest `1,000+` compliance policy catalog, Terraform plan JSON evaluation, and Palo Alto Networks Prisma Cloud enterprise reach create strong retention. |
+| **Retention, Expansion & Risks** | `CVE-2026-0303` untrusted `.checkov.yaml` auto-loading, Python CVE noise, slow `CKV2_` monorepo graphs, and breaking custom Python checks frustrate CI teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run instant pure-Rust `ast-grep-core` IaC rules (`10–20` high-signal checks) natively in `srx-verify`. Invoke host-installed `checkov` optionally in `VerifyLane 2` via `srx doctor` without bundling Python.
+* **Zero-lock-in land-and-expand path:** Launch `checkov` inside egress-blocked `srx-sandbox` with `--no-guide` and an explicit trusted `--config-file` (neutralizing `CVE-2026-0303`). Triage `SARIF 2.1.0` reports alongside native diagnostics.
+* **Boundary messaging:** Keep `checkov` optional for deep CIS or SOC 2 breadth while Sharbh flags `# checkov:skip` and `.checkov.yaml` bypasses as `TrustRank::RepoUnverified` until an operator signs an `srx-audit.db` receipt.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Checkov Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets solo maintainers and DevOps engineers who automate GitHub or Feishu ticket triage via proactive background CLI workers. |
+| **Positioning & Messaging** | Positions `dsh-super-agent` (`v2.0.1`) as an `MIT` TypeScript orchestrator with immutable host admission tables and an `off`/`observe`/`auto` shadow trust ladder. |
+| **Distribution & Acquisition Channels** | Distributes directly through GitHub (`vicfei/dsh-super-agent`, `35` stars, pushed `2026-12-09`) alongside conceptual alignment with `deepseek-ai/dsh-superagent-prototype`. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` OSS at `$0` (`Undisclosed` commercial services); operators pay their own external CLI agent token bills directly. |
+| **Sales Motion & Adoption Loop** | Enters workflows in `observe` default mode, logs shadow "would accept" SQLite verdicts, and promotes validated rules to timed `auto` worktree workers. |
+| **Ecosystem, Partnerships & Moats** | Relies on executor-agnostic CLI worker dispatch, single-writer `better-sqlite3` transactions, and per-ticket Git worktrees with narrow ecosystem reach (`35` stars). |
+| **Retention, Expansion & Risks** | Faces churn risk from `better-sqlite3` C++ addon ABI breaks across Node upgrades, worktree-only credential exposure, static SQL table limits, and headless logs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target maintainers who want `off`/`observe`/`auto` shadow admission without `better-sqlite3` native Node addon breaks, static SQL limits, or unsandboxed per-ticket worktrees.
+* **Migration and proof-of-value motion:** Map SQL admission rules into typed `Cedar` policies inside `srx-policy` (`ADR-0007`) and run `srx-orchestrate` in default `observe` mode. Isolate workers in CoW worktrees plus `srx-sandbox`, and review shadow queues across all six surfaces (`ADR-0001`).
+* **Counter-messaging:** Replace a `35`-star Node.js CLI prototype with one pure-Rust `srxd` daemon backed by `srx-proxy --broker`, `srx-oracle` gates, and hash-chained `DSSE` receipts in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes dsh-super-agent Effective Today

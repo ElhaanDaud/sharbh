@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Experimental Rust and Nushell power users on desktop who want GPU-accelerated command blocks with zero plugin startup delay. |
+| **Positioning & Messaging** | Modern Rust Edition 2024 terminal (`raijin-hq/raijin`) built on the custom `Inazuma` GPU engine with Nushell structured tables, `97` context chips, and `715` built-in completions. |
+| **Distribution & Acquisition Channels** | Niche GitHub discovery (`raijin-hq/raijin`, `4` stars, pushed `2026-04-22`) with local `~/.config/raijin/config.toml` setup and `Undisclosed` binary release channels. |
+| **Pricing, Packaging & Monetization** | **Unverified (`NOASSERTION`)** repository license; commercial pricing, distribution terms, and monetization plans remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-plugin-lag desktop launch appeals to terminal tinkerers, though missing SPDX terms and stale commits halt viral team adoption. |
+| **Ecosystem, Partnerships & Moats** | Integrates Nushell structured record rendering and TUI-aware block scrollback, yet lacks IDE, Web, Mobile, or community plugin moats. |
+| **Retention, Expansion & Risks** | Legal `NOASSERTION` blocker, `~8`-month inactivity since `2026-04-22`, bespoke `Inazuma` accessibility debt, and static recompile churn for `715` completions severely limit viability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Win Nushell and structured-block terminal users blocked by `NOASSERTION` legal compliance failures, stale maintenance (`2026-04-22`), or desktop-only reach.
+* **Migration & proof-of-value:** Deliver structured command blocks, typed tables, and `OSC 133` TUI containment natively in clean-room `MIT` `srx-ui` + `srx-pty` across CLI, TUI, Desktop, Web, Mobile, Tablet, and TV (`ADR-0001`).
+* **Counter-messaging:** Pair `cargo-deny`-verified `MIT` licensing and dynamic external completion schemas with `srx-editor`, CoW worktrees, `Cedar` policies, and `srx-oracle`—copying zero code or assets from Raijin.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Raijin Effective Today

@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust infrastructure teams and ML/asset groups who share multi-GB weights, datasets, or build blobs across LAN peers without Git LFS or S3 egress bills. |
+| **Positioning & Messaging** | Pure-Rust `Edition 2024` BitTorrent engine (`librqbit` `v9.1.0`) that removes C++ `libtorrent-rasterbar` FFI and adds selective file fetch, `uTP`, and `rust-tls`. |
+| **Distribution & Acquisition Channels** | `crates.io` (`librqbit`, `librqbit-core`, `librqbit-dht`, `mtorrent`), `ikatson/rqbit` GitHub (`2,087` stars, `v9.1.0`), Tauri desktop app, and HTTP/Web UI releases. |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` Rust crates (`rqbit` GitHub API reports `NOASSERTION` due to license format); zero commercial SaaS tiers. |
+| **Sales Motion & Adoption Loop** | Zero-sales OSS adoption: engineers embed headless `librqbit` or run the `rqbit` binary over LANs to bypass paid cloud object-storage and Git LFS quotas. |
+| **Ecosystem, Partnerships & Moats** | Clean `Edition 2024` pure-Rust modularity (`rust-tls`, zero Boost/C++ cross-compile tax), in contrast with `mtorrent`'s BitTorrent v1-only scope. |
+| **Retention, Expansion & Risks** | Default public `DHT` (`BEP 5`) info-hash leaks, firewall TCP/`uTP` blocks, `NOASSERTION` SPDX friction, and `mtorrent` missing `BEP 52` v2 pose deployment risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait attribution:** Consume headless `librqbit` `v9.1.0` (`Apache-2.0`) behind `srx-collab`'s `BlobSwarm` trait (`ADR-0005`). Skip the Tauri/Web UI and drop `mtorrent`.
+* **Permissive hedge and governance:** Enforce `rust-tls` (`cargo tree` gate, zero `openssl-sys`) and verify `Apache-2.0` headers in `cargo-deny`. Lock `BEP 27` `private=1` (`DHT`/`PEX`/`LSD`/UPnP/`WebSeeds` off) and pair with `iroh-blobs` plus a clean-room `BEP 52` validator.
+* **Boundary messaging:** Wrap `librqbit` inside `BlobSwarm` rather than an early fork. Gain verified LAN swarming under `AirgapLocal` and `LanVpnMesh` while Sharbh keeps `MIT` core boundaries.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

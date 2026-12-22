@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-sensitive terminal users who want zero-telemetry Claude Code UX and simple five-provider routing without enterprise procurement checks. |
+| **Positioning & Messaging** | Markets `free-code` (`freecodexyz/free-code`, `8,858` stars, `2,014` forks) as a stripped-telemetry, unlocked-flags build of a terminal coding agent with `/login` routing. |
+| **Distribution & Acquisition Channels** | Spreads virally on GitHub (`8,858` stars, pushed `2026-07-29`, zero tagged releases) via a `curl | bash` `install.sh` script that points at the stale `paoloanzn/free-code` slug. |
+| **Pricing, Packaging & Monetization** | Distributed free on GitHub without a root `LICENSE` (`NONE`, all-rights-reserved); users bring Anthropic Direct, OpenAI Codex, or `3` other API accounts; monetization `N/A`. |
+| **Sales Motion & Adoption Loop** | Zero-friction viral pull: run `install.sh` to auto-install Bun and build from `main`, authenticate via `/login` or env vars, and use unlocked experimental flags. |
+| **Ecosystem, Partnerships & Moats** | Has zero formal ecosystem, zero SemVer releases, and `2,014` unverified forks; legal ambiguity (`NONE`) and Bun runtime requirements prevent institutional adoption. |
+| **Retention, Expansion & Risks** | Intentionally stripped security-prompt guardrails, stale `curl | bash` slug-hijack risk, absent license (`NONE`), and zero sandboxing trigger immediate security blocks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Legal and safety quarantine wedge:** Disqualify `freecodexyz/free-code` cleanly on its absent `LICENSE` (`NONE` all-rights-reserved risk). Block its stripped security guardrails and stale `paoloanzn/free-code` `curl | bash` installer.
+* **Zero-telemetry `MIT` migration path:** Move privacy-focused engineers onto SSH-signed SemVer pure-Rust `MIT` `srx` binaries that ship zero outbound telemetry by default. Keep `Landlock`/`Seatbelt`/`Cedar` and `ByoProxyInjected` key custody active (`ADR-0006`, `ADR-0007`).
+* **Auditability counter-messaging:** Prove that zero telemetry never requires removal of safety rails by recording every session in `srx-audit.db` under fail-closed policy enforcement.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes free-code Effective Today

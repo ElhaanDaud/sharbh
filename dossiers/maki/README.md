@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Neovim-style terminal engineers and ToS-conscious Rust practitioners seeking programmable pre-call and post-call tool hooks with concise prompt token usage. |
+| **Positioning & Messaging** | Maki (`v0.8.1`, `maki.sh`) positions itself as a lean pure-Rust coding agent with minimal context prompts, Neovim-style Lua hooks, `OSC 9` turn alerts, and strict Anthropic API-key/Bedrock ToS hygiene. |
+| **Distribution & Acquisition Channels** | Acquires adopters through `tontinton/maki` (`1,594` stars, `258` forks), `maki.sh/install.sh` and `.ps1`, Nix Flakes (`flake.nix`), and Zed `ACP` editor workflows. |
+| **Pricing, Packaging & Monetization** | Distributes at `$0` open-source (`MIT`) with BYO keys (`ANTHROPIC_API_KEY`, `CLAUDE_CODE_USE_BEDROCK=1`, `OPENAI_API_KEY`, `XAI_API_KEY`, `GEMINI_API_KEY`, `maki auth login`); paid plans remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer installs via `install.sh` or Nix, authenticates provider keys, writes Lua hooks to rewrite tool calls or redact secrets, mounts `MCP` servers, and receives `OSC 9` notifications. |
+| **Ecosystem, Partnerships & Moats** | Disciplined Rust hygiene (`deny.toml`, `clippy.toml`, `.stylua.toml`), dual `stdio`/HTTP `MCP` with OAuth, `ACP` Zed integration, and explicit anti-OAuth-ban compliance build developer trust. |
+| **Retention, Expansion & Risks** | Pre-`1.0` churn (`237` open issues), un-sandboxed Lua argument-rewriting risk, plaintext shell env keys, and lack of CoW worktrees, merge queues, or GUI/Mobile surfaces cap expansion (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement when teams outgrow single-terminal `v0.8.x` pre-`1.0` churn, need parallel CoW worktrees and merge queues, or audit un-sandboxed Lua tool-rewrite hooks.
+* Preserve `MCP` servers, `ACP` workflows, concise prompts, and Anthropic key/Bedrock ToS rules on `srx` and `srxd`. Upgrade Lua hooks into `WASI 0.3` + `Cedar` policies (`ADR-0007`) and `Refinery` queues (`ADR-0005`).
+* Counter optional user scripts with host-enforced security: mandatory `srx-proxy` secret redaction, `ByoProxyInjected` keyring custody, and six-surface supervision combining `OSC 9` with `iroh` mobile push alerts (`ADR-0001`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Maki Effective Today

@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust ML infrastructure engineers, edge or `wasm32` builders, and inference framework authors (such as `mistral.rs`) shipping Python-free binaries. |
+| **Positioning & Messaging** | Hugging Face positions `Candle` as a minimalist pure-Rust tensor framework that removes `Python` and `libtorch` overhead across CPU, `Metal`, `CUDA`, and `wasm32`. |
+| **Distribution & Acquisition Channels** | Crates.io workspace (`candle-core`, `candle-nn`, `candle-transformers`), `huggingface/candle` GitHub (`21,584` stars, `0.11.0`), docs.rs, and Hugging Face Hub ecosystem pull. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT OR Apache-2.0` Cargo crates (`$0` software cost). Hugging Face monetizes adjacent Hub, enterprise, and compute offerings (`Undisclosed` Candle share). |
+| **Sales Motion & Adoption Loop** | Rust developers enable `--features metal`, `cuda`, or `flash-attn`, map zero-copy `.safetensors` weights from `HF_HOME`, and embed models directly. |
+| **Ecosystem, Partnerships & Moats** | Deep Hugging Face Hub and `safetensors` integration plus downstream frameworks like `mistral.rs` create strong Rust ML ecosystem adoption. |
+| **Retention, Expansion & Risks** | Missing built-in `PagedAttention` chat serving and heavy GPU compile or driver surface push teams toward `mistral.rs` or `llama.cpp` for large decoding. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Wrap `candle-core`, `candle-nn`, and `candle-transformers` behind first-party Sharbh traits with explicit `MIT OR Apache-2.0` attribution inside disposable `srx-index` and `srx-llm` workers.
+* **Permissive fallback hedge and supply-chain governance:** Keep `ort` and `fastembed-rs` swappable behind the same trait and enforce SHA-256 `.safetensors` loads under `AirgapLocal`. Reclaim GPU RAM via `ResourceLeaseBroker` inside `Tier2OsSandbox`.
+* **Boundary messaging:** Wrap `Candle` strictly for embeddings, rerankers, and PII classifiers rather than forking tensor kernels or linking GPU crates into `<50 MB` `srxd`. Route chat decoding to `mistral.rs` or `llama-server`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

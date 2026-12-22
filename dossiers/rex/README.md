@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS, iOS, and iPadOS engineers who run persistent remote devbox sessions over SSH or Tailscale and track CLI agents (`Claude Code`, `Codex`). Also attracts orchestrator authors scripting `rex run`, `rex wait`, and `rex capture`. |
+| **Positioning & Messaging** | Markets Rex (Superlogical, founded by Mitchell Hashimoto and co-founders) as a native Apple client-server terminal atop `libghostty` with account-free remote persistence. Highlights `OSC 7501` agent badges and drag-and-drop remote file staging. |
+| **Distribution & Acquisition Channels** | Distributed directly via `superlogical.com/rex` after waitlist removal in late 2026, paired with iOS and iPadOS app store companions. Founder pedigree (`libghostty`) and `terminaltrove.com` reviews drive organic developer awareness. |
+| **Pricing, Packaging & Monetization** | Individual binary ships free under a proprietary closed-source license embedding `MIT` `libghostty`. Future commercial, team, or enterprise pricing and packaging remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Waitlist-free, account-free install removes trial friction on macOS and Apple mobile devices. Developers expand across Linux, Windows, macOS, and FreeBSD hosts via headless Rex Server daemons over existing SSH or Tailscale setups. |
+| **Ecosystem, Partnerships & Moats** | Polished Apple UX, native `libghostty` speed, and first-mover branding around `OSC 7501` badges build mindshare. Closed wire protocol blocks third-party clients and forces automation through `rex` CLI verbs. |
+| **Retention, Expansion & Risks** | Seamless lid-close survival and iPadOS attachment retain Apple-only users. Closed binaries, undisclosed protocol, zero Linux/Windows/Android/Web native clients, missing editor/sandbox, and future pricing uncertainty threaten team expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target mixed-OS engineering teams stranded by Apple-only native clients, security reviewers rejecting unaudited closed daemons, or teams worried about undisclosed future pricing tiers. Pitch transparent source availability and six-surface parity.
+* **Migration & proof-of-value:** Migrate `rex run`/`wait`/`capture` scripts and `OSC 7501` agents directly to `srx pty` and documented `srx-proto` (`N-1` `proto_minor` skew, `ADR-0002`, `FF-004`). Pair `srx-pty` and `srxd` with `srx-mobile` (iOS plus Android), `srx-tui`, `srx-web`, and `iroh` P2P.
+* **Counter-messaging:** Deliver Rex-grade daemon survival and `OSC 7501` clarity without closed wire lock-in or platform asymmetry. Keep `srx-editor`, `srx-vcs` CoW worktrees, `Refinery`, `srx-sandbox`, `srx-policy` (`Cedar`), and `srx-audit` open under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Rex Effective Today

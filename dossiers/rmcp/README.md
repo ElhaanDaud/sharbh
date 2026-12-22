@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust ADE, agent-runtime, and MCP tool-server authors who implement `MCP 2026-07-28` JSON-RPC 2.0 sessions without Node.js or Python sidecars. |
+| **Positioning & Messaging** | Official Tokio-native Rust SDK (`rmcp` `3.x`) under `modelcontextprotocol/rust-sdk` that pairs `#[tool]`/`#[prompt]` macros and `schemars` with `stdio` and Streamable HTTP. |
+| **Distribution & Acquisition Channels** | `crates.io` (`rmcp`, `rmcp-macros`), `docs.rs`, `modelcontextprotocol/rust-sdk` GitHub (`4,264` stars, `rmcp-v3.16.0`), and official `modelcontextprotocol.io` specs. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source SDK crates (moved from `MIT`; repo SPDX reports `NOASSERTION`, verified per release via `cargo-deny`). |
+| **Sales Motion & Adoption Loop** | Spec-driven Rust adoption: crate authors enable `server`/`client`/`transport-*` Cargo feature gates beneath `MSRV 1.88.0+` to ship compliant MCP servers and hosts. |
+| **Ecosystem, Partnerships & Moats** | Official MCP organization stewardship and tight `axum`/`hyper`/`schemars` integration make `rmcp` the canonical Rust MCP wire codec. |
+| **Retention, Expansion & Risks** | Frequent minor-version MCP draft churn breaks raw callers, `NOASSERTION` SPDX needs CI checks, and unpinned `npx -y`/`uvx` examples risk supply-chain and double-proxy bugs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait attribution:** Adopt `rmcp 3.16.x` as `Foundation` strictly behind Sharbh's `srx-mcp` adapter trait with full `Apache-2.0` attribution verified per release by `cargo-deny`.
+* **Supply-chain and fallback hedge:** Isolate `stdio` subprocesses in `Tier2OsSandbox` with pinned executable paths and no `npx -y` or `uvx`. Route every call through single-hop `AgentPolicyGate` (`srx.policy_applied=true`) and tag payloads `TrustRank::ToolOutput`.
+* **Boundary messaging:** Wrap `rmcp` inside `srx-mcp` instead of an early fork. Keep rapid MCP OAuth, Streamable HTTP, and elicitation updates quarantined away from `srxd`, `srx-kernel`, and UI crates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

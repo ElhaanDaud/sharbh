@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `Hermes Agent` power users, solo engineers, and agentic workflow builders that want parallel `/dag-ulw` lanes, `LSP` navigation, and auditable memory without forked runtimes. |
+| **Positioning & Messaging** | Markets a non-invasive Python operating layer (`v6.0.1`, `6,834` stars) over unmodified `Hermes Agent` featuring non-overlapping write scopes, `100+` specialist skills, and `kept`/`refused`/`deferred` memory logs. |
+| **Distribution & Acquisition Channels** | Organic developer adoption via `rlaope/oh-my-hermes` GitHub (`6,834` stars) and `Hermes Agent` community sharing; no paid SaaS portal or enterprise sales team exists. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` package at `$0` with `None` disclosed commercial tiers; user spend flows directly to external LLM APIs across `ultrabrain`, `deep`, `visual-engineering`, and `quick` fallback chains. |
+| **Sales Motion & Adoption Loop** | Zero-friction bottom-up install atop `Hermes Agent` uses `/dag-ulw` and on-demand skills. Expansion stops at CLI and partial TUI views without Desktop, Web, Mobile, Tablet, or TV surfaces. |
+| **Ecosystem, Partnerships & Moats** | Non-invasive hook design avoids fork drift across `Hermes Agent` releases, while `100+` dynamic skills and transparent recall packs build daily workflow habit. |
+| **Retention, Expansion & Risks** | Python `Hermes Agent` coupling and prompt-only write scopes lack kernel sandboxes. Soft completion checks and uncapped fallback API bills push security teams toward compiled ADE kernels. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Kernel-isolation & multi-surface displacement wedge:** Target `Hermes` teams hit by parallel lane write collisions, runaway fallback API spend, or CLI-only visibility on complex tasks.
+* **Compiled DAG & memory migration path:** Convert `/dag-ulw` lanes, per-lane chains, and `kept`/`refused`/`deferred` logs into `srx-kernel` `STRICT` SQLite DAG tables, `srx-llm` `spend_reservations`, and `TrustRank`-tagged `srx-dream` memory. Isolate work inside `srx-vcs` CoW worktrees and blind `srx-oracle` (`VerifyLane::Lane0`, `ADR-0006`, `ADR-0007`, `FF-135`).
+* **Crisp counter-messaging:** Frame `oh-my-hermes` as prompt discipline on one Python harness. `MIT` Sharbh enforces OS sandboxes, cryptographic `srx-audit.db` receipts, and six-surface supervision.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes oh-my-hermes Effective Today

@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, solo builders, and AI-native product teams who want Git-tracked visual rules without Figma enterprise seats or spreadsheet token drift. |
+| **Positioning & Messaging** | Google Labs / Google Stitch (`0.4.0`) single-file UTF-8 contract (`DESIGN.md`) beside `README.md` and `AGENTS.md`. Pairs YAML front matter (`colors`, `typography`, `rounded`, `spacing`) with agent prose. |
+| **Distribution & Acquisition Channels** | Viral GitHub adoption (`30,140` stars snapshot on `google-labs-code/design.md`), `Google Stitch` exports, and community template registries. `Cursor`, `Windsurf`, `Kiro`, and `Claude Code` read it natively. |
+| **Pricing, Packaging & Monetization** | Completely free `Apache-2.0` open specification (`0 MB` runtime, zero CLI/SaaS fees) that serves as an open on-ramp alongside Google Stitch workflows. |
+| **Sales Motion & Adoption Loop** | Zero-friction file-standard loop: drop `DESIGN.md` into repo root next to `AGENTS.md` (or export from Stitch), point coding agents at it, and standardize UI generation offline. |
+| **Ecosystem, Partnerships & Moats** | Parallel trio positioning (`README.md` + `AGENTS.md` + `DESIGN.md`), broad multi-IDE agent literacy, and native `Google Stitch` export support. |
+| **Retention, Expansion & Risks** | Format-only repo ships zero schema linter, WCAG contrast checker, or typed emitter. Teams face YAML-vs-prose drift, third-party Markdown prompt injection, and multi-brand alias gaps vs `W3C DTCG`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Parse `Apache-2.0` `DESIGN.md` YAML front matter inside `srx-ui` and `srx-lint` (`FF-UI-003`, `ADR-0001`, `ADR-0004`) with upstream attribution. Emit typed Rust, CSS, and Tailwind themes.
+* **Fallback hedge and governance:** Enforce `<200 ms` `VerifyLane 0` WCAG contrast and YAML-vs-prose checks, and downgrade external templates via `TrustRank` (`ADR-0005`–`ADR-0008`). Map optional `W3C DTCG` imports for multi-brand aliases.
+* **Foundation boundary messaging:** Adopt and validate the open `30k`-star `DESIGN.md` contract natively rather than forking an incompatible proprietary Markdown format prematurely.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

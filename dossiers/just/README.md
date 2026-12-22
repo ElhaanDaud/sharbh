@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Repository engineers, CI operators, and polyglot teams replacing brittle `Makefile` tab rules with readable cross-platform recipes. |
+| **Positioning & Messaging** | Markets a public-domain (`CC0-1.0`) pure-Rust command runner (`Edition 2024`, `1.60.0`) with an `LL(k)` grammar and zero Make timestamp quirks. |
+| **Distribution & Acquisition Channels** | Distributed via `casey/just` (`37,181` stars, `910` forks, `1.60.0`), OS package managers, Cargo, and `just.systems/man/en/`. |
+| **Pricing, Packaging & Monetization** | Free public-domain `CC0-1.0` binary (`$0`). Commercial tiers, paid support, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Bottom-up viral PLG adoption across developer repos via single-file `justfile` readability, shell completions, and `--usage` discovery. |
+| **Ecosystem, Partnerships & Moats** | Wide community editor syntax plugins, `blake3` caching primitives, and `skills/` support; low lock-in keeps recipes plain shell lines. |
+| **Retention, Expansion & Risks** | Arbitrary shell/backtick execution, auto-loaded `.env` exposure, and competition from typed runners (`cargo xtask`, `mise`, `dagger`) shape churn risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke existing target-repo `justfile` recipes optionally as `Interop` commands confined inside `srx-sandbox` without forcing repo rewrites.
+* **Zero-lock-in land-and-expand path:** Let teams keep `just` for external repos while Sharbh runs its own build, sync, and packaging gates in typed pure-Rust `crates/srx-xtask` under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Scrub `.env` and `PATH` overrides before running untrusted `justfile` recipes, and log recipe exit codes inside `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes just Effective Today

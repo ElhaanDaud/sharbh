@@ -166,6 +166,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Brownfield software engineers, team leads, and parallel agent operators replacing heavyweight greenfield PRDs with compact delta specs. |
+| **Positioning & Messaging** | Lightweight `MIT` Node.js CLI (`v2.4.1`, `77,518` stars) structuring brownfield changes under `openspec/changes/` (`ADDED`/`MODIFIED`/`REMOVED`) and `openspec preset`. |
+| **Distribution & Acquisition Channels** | GitHub (`Fission-AI/OpenSpec`), `openspec.dev`, global npm installs (`@fission-ai/openspec@latest`), and slash-command skills for `Claude Code`, `Cursor`, `Copilot`, `Gemini CLI`, and `Zed`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source CLI and skill templates; commercial enterprise support or revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers run `openspec init`, adopt the five-step `/openspec-explore` to `/openspec-archive-change` loop, and share `v2.4` `preset` schemas across repos. |
+| **Ecosystem, Partnerships & Moats** | Cross-editor skill portability, `openspec view` TUI dashboard, and low-token per-change delta folders drive massive brownfield adoption. |
+| **Retention, Expansion & Risks** | Unarchived PR spec drift (`unmeasured` rate), zero AST/symbol grounding, flat `tasks.md` without worktree locks, Node.js overhead, and split `openspec store` checkouts hurt reliability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target brownfield teams suffering stale unarchived `openspec/changes/` specs after PR merges or symbol drift during codebase refactors.
+* **Migration and proof-of-value:** Parse existing `openspec/` folders (`proposal.md`, `spec.md`, `tasks.md`) natively inside pure-Rust `srx-flow` with zero Node.js, binding deltas to `ChangeId` atomic Refinery folds, `srx-index` symbols, `srx-oracle` holdouts, and `egm-drift-report` (`ADR-0002`, `ADR-0006`).
+* **Counter-messaging:** Keep compact brownfield delta workflows while folding specs atomically inside the exact code commit transaction so specs never lag merged or reverted branches.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

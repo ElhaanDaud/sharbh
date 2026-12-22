@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo multitasking developers and frontend team engineers on macOS or Linux running parallel coding CLIs across Git worktrees. |
+| **Positioning & Messaging** | Positions as a fast `MIT` Electron + SolidJS desktop cockpit (`Ctrl+Tab` switching, `Needs you` attention lanes, inline diff comments, and change tours). |
+| **Distribution & Acquisition Channels** | Distributes `MIT` desktop releases (`v6.0.1`, `1,137` stars, `8` curated lists) via `johannesjo/parallel-code` and `parallelcode.app`. |
+| **Pricing, Packaging & Monetization** | Free `$0` `MIT` open-source Electron desktop app wrapping BYO CLI subscriptions; no paid tier or revenue reported (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Zero-config desktop pull: select `Claude Code`, `Codex CLI`, `Gemini CLI`, `OpenCode`, or `Copilot CLI`, spawn a worktree with symlinked `node_modules`, and triage `Needs you`. |
+| **Ecosystem, Partnerships & Moats** | Supports `5` major coding CLIs and lowers disk churn via auto-symlinked ignored dependency folders plus one-click merge, PR, or discard buttons. |
+| **Retention, Expansion & Risks** | Crisp `Ctrl+Tab` ergonomics hook users, while mutable `node_modules` symlinks corrupt sibling builds, Electron crashes kill sessions (`Unmeasured` RSS), and Windows/TUI/Web are absent. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target Parallel Code users hit by sibling `node_modules` symlink corruption, Electron RAM bloat across 8+ tasks, crashed window session loss, or missing Windows, TUI, and Mobile surfaces.
+* Migrate worktree fleets into `<15 MB` `srxd` and `srx-pty` (`ADR-0001`), pairing attention lanes (`Needs you`, `Stopped`, `Working`, `In PR`) with crash-proof sessions and `reflink`/`APFS` `srx-vcs` CoW clones.
+* Counter Electron worktree wrappers with `ChangeId`-anchored `srx-review` change tours, `srx-sandbox` plus `srx-proxy --broker`, blind `srx-oracle` merge gates, `DSSE` receipts, and an `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Parallel Code Effective Today

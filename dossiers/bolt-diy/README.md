@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | JavaScript and TypeScript web developers, indie prototypers, and AI app tinkerers seeking self-hosted browser AI coding across `22+` BYOK LLM providers. |
+| **Positioning & Messaging** | Open-source (`MIT`-badged app repo) community alternative to hosted AI app builders offering zero-VM browser previews (`@webcontainer/api`) and `Ollama`/`LM Studio` local models. |
+| **Distribution & Acquisition Channels** | Viral GitHub repository (`stackblitz-labs/bolt.diy`, `20,230` stars, `v1.0.3`), `pnpm`/Docker self-hosting scripts, optional `Electron` packages, and `Vercel`/`Netlify`/`Supabase` community tutorials. |
+| **Pricing, Packaging & Monetization** | App code is `MIT` (`$0`), yet `@webcontainer/api` is **Proprietary** StackBlitz software. Commercial or production use requires a paid StackBlitz license agreement. |
+| **Sales Motion & Adoption Loop** | Developers clone `bolt.diy`, supply `.env.local` keys across `22+` providers, boot `Remix` previews, and hit StackBlitz commercial walls on production rollout. |
+| **Ecosystem, Partnerships & Moats** | Tight StackBlitz `WebContainers` (`COOP`/`COEP`) integration, `Vercel AI SDK` multi-provider adapters, and one-click `Supabase`, `Netlify`, `Vercel`, and `GitHub Pages` deploy hooks. |
+| **Retention, Expansion & Risks** | Proprietary `@webcontainer/api` terms surprise teams trusting the `MIT` badge. `WASM` blocks `rustc`/`Cargo`/`Docker`/`Postgres`, and `node_modules` installs crash browser tab heaps. |
+
+### Sharbh Counter-GTM Playbook
+
+* Disqualify `bolt.diy` and `@webcontainer/api` immediately. Eliminate StackBlitz commercial license traps hidden beneath top-level `MIT` repository badges (`cargo-deny` verified).
+* Migrate JS/TS web prototypers onto pure-Rust `srxd` (`<50 MB`), `srx-editor`, `srx-pty`, and `srx-llm` (`60+` providers). Trade `WASM` ceilings for `Landlock`/`seccompiler`, `Firecracker`, and `apple/containerization` OS sandboxes plus open `MCP`/Playwright/CDP previews.
+* Lead governance pitches with zero proprietary runtime gates. Keep keys in `srx-proxy --broker` instead of browser `.env.local` storage under `AirgapLocal` native polyglot builds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

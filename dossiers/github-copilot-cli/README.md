@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | GitHub Copilot seat holders, terminal-centric developers, and GitHub Enterprise admins running scripted CI hooks via `--json` and `--host`. |
+| **Positioning & Messaging** | Official worktree-aware terminal coding agent (`v1.0.129`) bringing interactive diff approvals and `copilot mcp add` to local Git repositories. |
+| **Distribution & Acquisition Channels** | Distributed via `github/copilot-cli` (`11,601` stars, pushed `2026-12-21`) as a Node.js and standalone binary beside separate IDE and web Copilot surfaces. |
+| **Pricing, Packaging & Monetization** | Proprietary (`NOASSERTION` SPDX) gated by paid Copilot subscriptions and cloud endpoints; standalone pricing and idle RSS remain `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Bottom-up adoption by existing Copilot subscribers using `trustedFolders` in `~/.copilot/config.json`, `COPILOT_HOME`, and portable `.mcp.json` server files. |
+| **Ecosystem, Partnerships & Moats** | Direct tie-in to GitHub Enterprise `--host` endpoints, paid Copilot seat licensing, and `MCP` server registries (`~/.copilot/mcp-config.json`). |
+| **Retention, Expansion & Risks** | Cloud-only dependency blocks air-gapped teams; closed packaging prevents CVE audits, and interactive approvals expose host UIDs to prompt fatigue. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Expose `github/copilot-cli` strictly as an optional BYO-subscription `Interop` worker inside `srx-sandbox` and `AgentPolicyGate`.
+* **Zero-lock-in local expansion:** Transition CLI users from cloud-gated loops to `MIT` `srx-agent` (`<40 MB` target), offline `srx-llm`, `srx-flow` breakers, and `Refinery`.
+* **Boundary messaging:** Keep `copilot-cli` outside Sharbh's core runtime so auditable Rust code, `Tier2OsSandbox`, `Cedar` policies, and signed trust receipts stay primary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

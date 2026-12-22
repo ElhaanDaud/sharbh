@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo orchestrators and SSH terminal operators running persistent teams of unmodified `Claude Code`, `Codex`, and `Pi` CLIs. |
+| **Positioning & Messaging** | `Apache-2.0` TypeScript orchestrator (`v0.8.1`, `9,148` stars) turning `tmux` sessions into YAML-defined seats backed by Hono, SQLite queues, and embedded `MCP`. |
+| **Distribution & Acquisition Channels** | GitHub (`mvschwarz/openrig`), `openrig.dev`, npm `rig` CLI installs, and shareable YAML rig topology skill templates. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source CLI and local Hono daemon; commercial services or hosted tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers install `rig` via npm, check in a YAML lead/developer/reviewer topology, and keep `tmux` agent queues surviving SSH disconnects. |
+| **Ecosystem, Partnerships & Moats** | Agent-neutral `tmux` wrapping of unmodified upstream CLIs plus crash-safe SQLite work queues drive fast viral adoption among terminal users. |
+| **Retention, Expansion & Risks** | Fragile `tmux` scraping, Node.js/npm prerequisite, ambient host permissions without CoW worktrees or `Cedar`, and `Unmeasured` daemon RSS/recovery latency limit scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target SSH operators hit by `tmux` server drops, concurrent checkout edit collisions, or unverified YAML configs running unsandboxed on host shells.
+* **Migration and proof-of-value:** Map YAML seat topologies to committed-`HEAD` `.srx/config.toml` and `srx-kernel` `STRICT` SQLite DAG tables (`Run`, `Task`, `Dispatch`, `Mailbox`) over `<15 MB` `srx-pty`, `srx-vcs` CoW worktrees, and `srx-proxy --broker` (`ADR-0001`).
+* **Counter-messaging:** Keep durable named seats and crash-resilient queues across all six surfaces in one static `MIT` Rust binary with zero `tmux` or Node.js dependencies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenRig Effective Today

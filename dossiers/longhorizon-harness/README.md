@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Autonomous factory leads and agent harness researchers running multi-hour CLI and desktop computer-use jobs across existing coding agents. |
+| **Positioning & Messaging** | Alibaba AMAP-ML positions LongHorizon-Harness (`v0.1.8`) around the Manage-Execute-Audit (`MEA`) loop to eliminate context rot, goal drift, and false executor self-reports. |
+| **Distribution & Acquisition Channels** | Acquires adopters via GitHub (`AMAP-ML/LongHorizon-Harness`, `1,936` stars), the August 2026 research paper, and upstream `WeaveBench`, `Terminal-Bench 2.1`, and `OSWorld 2.0` claims. |
+| **Pricing, Packaging & Monetization** | Ships at `$0` open-source (`MIT`) with BYO agent subscriptions or API keys; commercial services or managed hosting remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Operator wraps `Claude Code`, `Codex CLI`, or `OpenClaw` unmodified via `AgentAdapter`, externalizes `task_state` into checkpoints, and lets the Read-Only Auditor gate progress. |
+| **Ecosystem, Partnerships & Moats** | Drop-in `AgentAdapter` compatibility across leading CLI agents plus verified-only checkpointing drives rapid experimentation without rewriting inner tool loops. |
+| **Retention, Expansion & Risks** | Prompt-only Auditor isolation lets executors plant fake files in shared workspaces, GUI automation lacks `INV-GUI-10` modal pause guards, and CLI-only logs limit supervision (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace LongHorizon-Harness when multi-hour Python runs face workspace audit spoofing, GUI agents self-click security modals, or operators refuse CLI-only babysitting.
+* Migrate `MEA` subtasks into `srx-kernel` `CAS` `HolisticCheckpoint` tasks with `srx handoff` resets and blind OS-namespace `srx-oracle` auditing. Add `LoopThrashGuard`, `INV-GUI-10` `srx-computer` guards, and optional `ACP` `Interop`.
+* Counter prompt-only role separation with real Linux mount and K8s namespaces, cryptographic `srx-audit.db` receipts (`ADR-0007`), and live steering across CLI, TUI, Desktop, Web, Mobile, Tablet, and TV.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LongHorizon-Harness Effective Today

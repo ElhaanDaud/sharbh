@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, frontend teams, and browser-agent builders who pair Playwright locators with AI resilience across TypeScript, Python, Go, Java, and Rust. |
+| **Positioning & Messaging** | Frames Stagehand (`v4.5.0`) as deterministic-first browser automation (`getByRole`, `getByText`) with AI primitives (`act`, `extract`, `observe`) and `Zod` schemas. |
+| **Distribution & Acquisition Channels** | `browserbase/stagehand` (`26,385` stars, `MIT`), `npm` (`@browserbasehq/stagehand@4.5.0`), polyglot SDKs, and `stagehand.dev` documentation. |
+| **Pricing, Packaging & Monetization** | SDK stays free `MIT` for local `Chromium` runs; optional proprietary *Browserbase Cloud* monetizes stealth browser fleets, proxies, and replay videos (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Open-source local `Playwright` adoption funnels teams that hit local browser scaling or replay pain into paid *Browserbase Cloud* tiers. |
+| **Ecosystem, Partnerships & Moats** | Massive `26,385`-star community, multi-language SDKs, action caching, and zero-token `v4.5` locator routing backed by Browserbase infrastructure. |
+| **Retention, Expansion & Risks** | Indirect DOM prompt injection via `extract()`/`observe()`, personal cookie bleed in shared profiles, and heavy `Node.js` + `Chromium` RAM spikes hurt local reliability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Invoke user-configured Stagehand scripts strictly as an optional out-of-process browser QA `Interop` under `srx-verify` (`FF-QA-001`, `ADR-0001`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Run local `Chromium` inside isolated `srx-sandbox` profiles capped by Sharbh's Resource Lease Broker. Tag DOM reads `UntrustedExternal` and record pass/fail verdicts inside `VerificationEnvelope` bound to `ChangeId` (`ADR-0002`, `ADR-0003`, `ADR-0004`, `ADR-0005`, `ADR-0007`, `ADR-0008`).
+* **Boundary messaging:** Keep `Browserbase Cloud` optional and keep `Node.js` and `Chromium` out of Sharbh's core `MIT` `srxd` daemon.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

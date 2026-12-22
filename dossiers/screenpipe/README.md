@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual knowledge workers, operations engineers, and automation builders seeking local screen and audio recall (`22,829` stars, `YC S26`). |
+| **Positioning & Messaging** | Markets continuous local screen and audio recording as workflow discovery (`capture, discover, review, run anywhere`) feeding coding agents. |
+| **Distribution & Acquisition Channels** | Open-source GitHub funnel (`screenpipe/screenpipe`, `2,350` forks), downloadable desktop releases (`app-v2.7.221`), and `screenpipe.com` outbound links. |
+| **Pricing, Packaging & Monetization** | Source-available `Screenpipe Commercial License` (`NOASSERTION` on GitHub) paired with optional cloud AI, sync, and managed team storage; exact pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Free local desktop app install captures screen and audio history, surfaces recurring workflows, and upgrades teams toward managed cloud sync. |
+| **Ecosystem, Partnerships & Moats** | Exports reviewed workflows via `MCP`, REST API, SDK, and pipes to external agents including Hermes and OpenClaw across Rust and TypeScript packages. |
+| **Retention, Expansion & Risks** | High friction from all-rights-reserved licensing, always-on PII capture risks, and separate cloud data paths; ARR and customer counts remain `Undisclosed`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target security-conscious teams rejecting `Screenpipe Commercial License` (`NOASSERTION`) terms and always-on screen or microphone surveillance of credentials.
+* **Migration path to `MIT` pure-Rust crates:** Capture opt-in, redacted Git, editor, and PTY receipts in `srx-audit.db` inside `srxd`. Replay reviewed workflows over `MCP`, `ACP v2`, and `WASI 0.3` in `ADR-0007` CoW worktrees.
+* **Auditability and governance counter-messaging:** Pure-Rust `MIT` provenance with `Cedar`, `Landlock`, and `Seatbelt` enforcement replaces proprietary all-rights-reserved video capture with verifiable zero-surveillance automation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Screenpipe Effective Today

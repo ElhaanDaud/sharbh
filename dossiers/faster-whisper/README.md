@@ -149,6 +149,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Voice-first developers, dictation tool builders, and ML engineers who want fast offline Whisper transcription (`int8`/`fp16`) without cloud STT API fees. |
+| **Positioning & Messaging** | Markets `faster-whisper` (`SYSTRAN/faster-whisper`, `v1.2.1`) as a `MIT` `CTranslate2` drop-in replacement delivering `4x` speedups and steep VRAM cuts (`2926 MB` `int8` vs `4525 MB` `fp16` on `Large-v2`). |
+| **Distribution & Acquisition Channels** | Distributes via PyPI (`pip install faster-whisper`), Docker assets, and GitHub (`27,681` stars, `2,434` forks, `48` open issues, pushed `2026-12-21`). |
+| **Pricing, Packaging & Monetization** | Ships free `MIT` open-source Python library software (`$0`; commercial SYSTRAN enterprise services remain `Undisclosed` in the repo). |
+| **Sales Motion & Adoption Loop** | Library-led adoption: install via `pip` with zero system `ffmpeg` needed (`PyAV` bundles FFmpeg wheels), download `CTranslate2` weights, and tune `beam_size` or `batch_size`. |
+| **Ecosystem, Partnerships & Moats** | Anchors on `OpenNMT/CTranslate2`, `PyAV` wheels, `distil-whisper-large-v3`, and NVIDIA CUDA `int8` benchmarks against `openai/whisper`, `whisper.cpp`, and `transformers` SDPA. |
+| **Retention, Expansion & Risks** | Python `>=3.9` and `cuBLAS`/`cuDNN` wheel friction, `PyAV` bundled FFmpeg demuxer CVEs and GPL/LGPL codec-flag risks, and non-streaming batch bias push native apps toward pure Rust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target voice-first IDE builders and desktop maintainers blocked by Python `>=3.9` runtime size, CUDA DLL mismatch, or `PyAV` bundled FFmpeg GPL/LGPL codec-license audits.
+* **Migration & proof-of-value:** Replace Python and `CTranslate2` pipelines with static pure-Rust `srx-voice` (`MIT`) and pure-Rust PCM/WAV decoders. Pair `srx-llm` quantized weights with `Cedar` `srx-policy` gates in `srx-audit.db` (`ADR-0008`).
+* **Counter-messaging:** Deliver local push-to-talk dictation inside one static binary with zero Python wheels, zero FFmpeg demuxer CVEs, and mandatory confirmation before voice transcripts trigger tools.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes faster-whisper Effective Today

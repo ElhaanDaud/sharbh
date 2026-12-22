@@ -157,6 +157,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Knowledge workers, prosumer AI builders, and small teams who deploy private document RAG, no-code `agent-flows`, and multi-user chat on desktop or Docker. |
+| **Positioning & Messaging** | Sells an all-in-one, turnkey local RAG workspace with source citations, scheduled cron agents, `MCP`, and zero-setup installers (`anythingllm.com`). |
+| **Distribution & Acquisition Channels** | Massive organic GitHub viral loop (`Mintplex-Labs/anything-llm`, `69,464` stars, `7,901` forks, `v1.21.0`), `anythingllm.com/download`, Docker Hub, and browser extensions. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` core (`TERMS_SELF_HOSTED.md` noted); desktop and self-hosted Docker ship `$0`, while commercial enterprise/hosted details remain `Undisclosed` in dossier. |
+| **Sales Motion & Adoption Loop** | Frictionless PLG desktop download or Docker pull: connect `Ollama`/`llama.cpp`, drop files into RAG workspaces, wire `MCP` tools, and automate cron tasks. |
+| **Ecosystem, Partnerships & Moats** | Huge `69K+`-star community, broad model/embedder/vector-DB pluggability (`NVIDIA NIM`, `Ollama`, `llama.cpp`), no-code `agent-flows`, and `anythingllm-embed` widget. |
+| **Retention, Expansion & Risks** | Desktop-versus-Docker feature split, heavy Electron/Node.js RSS, `322` open issues, SSRF/sandbox exposure on multi-user Docker cron agents, and zero Git/code ADE tools. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target software engineers who outgrow document-only RAG workspaces and need CLI/TUI speed, Git diffs, CoW worktrees, and `Refinery` merge validation.
+* Migrate RAG docs and `MCP` tools into `srxd`, SQLite FTS5/`sqlite-vec` (`RRF`), `srx-kernel` durable cron, and `srx-proxy` SSRF defense (`ADR-0001`, `ADR-0003`, `ADR-0007`).
+* Counter split Desktop/Docker editions and Electron bloat with one pure-Rust `MIT` runtime that delivers parity across CLI, TUI, Desktop, IDE, Web, and Mobile (`ADR-0005`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AnythingLLM Effective Today

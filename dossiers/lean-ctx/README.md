@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Token-conscious coding-agent users and polyglot maintainers who pay per API token and want smaller file, shell, and web-fetch payloads. |
+| **Positioning & Messaging** | Markets instant context compression via `tree-sitter` signatures (up to `27` languages), `80-95` shell output filters, Shannon entropy cuts, `PathJail`, and `lean-ctx gain` receipts. |
+| **Distribution & Acquisition Channels** | Acquires developers through `3,996` GitHub stars on `yvgude/lean-ctx` (`v3.12.25`), `cargo install lean-ctx --locked`, and drop-in `ctx_*` MCP configuration snippets. |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` Rust binary; commercial tiers, hosted services, or paid support are `Undisclosed` (none documented). |
+| **Sales Motion & Adoption Loop** | Single Cargo install drops `ctx_*` tools into existing coding agents, then hooks developers via visible token-savings counters in `lean-ctx gain` and `lean-ctx cockpit`. |
+| **Ecosystem, Partnerships & Moats** | Multi-language `tree-sitter` parser coverage (`27` languages) and `80-95` built-in CLI filters, though standalone MCP wrappers face native ADE context engines. |
+| **Retention, Expansion & Risks** | Opt-in `ctx_*` tools get bypassed by raw shell reads (`cat`), MD5 cache keys fail cryptographic audit needs, and lossy cuts can hide safety invariants without auto-expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Win `lean-ctx` users frustrated when agents bypass `ctx_*` MCP tools via raw shell commands. Target teams hurt by lossy truncation regressions and weak MD5 receipts.
+* **Migration and proof-of-value motion:** Ship native `srx-ctx` inside `srxd` (`ADR-0001`) at the PTY boundary with BLAKE3 `ChangeId` receipts in `srx-audit.db`. Enforce `srx-policy` `Cedar` rules, `TrustRank::UntrustedExternal` tags, and lossless expansion on `srx-oracle` failure.
+* **Counter-messaging:** Eliminate separate sidecar installs and bypassable MCP wrappers. Unite token compression, cryptographic provenance, and proof-triggered recovery across all six `MIT` Sharbh surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes lean-ctx Effective Today

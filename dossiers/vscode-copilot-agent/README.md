@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Existing VS Code developers and enterprise engineering organizations standardizing on Microsoft and GitHub toolchains across desktop and Codespaces (`vscode.dev`). |
+| **Positioning & Messaging** | Positions Ask, Edit, and Agent modes as unified multi-file coding inside VS Code with automatic compiler/lint repair and `.vscode/mcp.json` extensibility. |
+| **Distribution & Acquisition Channels** | Ships natively inside proprietary `microsoft/vscode` builds and the VS Code Marketplace after archiving standalone `microsoft/vscode-copilot-chat` (`v0.43.0`, `9,928` stars) on `2026-05-20`. |
+| **Pricing, Packaging & Monetization** | Pairs an `MIT` client design (now archived) with proprietary seat and usage-based GitHub Copilot cloud subscriptions (`Undisclosed` enterprise contract pricing). |
+| **Sales Motion & Adoption Loop** | Lands via inline `Ctrl+I`/`Cmd+I` chat and Next Edit Suggestions, then expands into Agent Mode, `.github/copilot-instructions.md`, and multi-harness routing (`Claude`, `Codex`). |
+| **Ecosystem, Partnerships & Moats** | Anchored by the VS Code extension marketplace, GitHub repository context, proprietary semantic search cloud indices, and `MCP` tool discovery. |
+| **Retention, Expansion & Risks** | Retains users via zero-install VS Code defaults; risks include Electron per-window RAM bloat, dialog-only approval fatigue, cloud lock-in, and archived standalone source. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target teams hitting Electron per-window memory limits, Copilot cloud seat lock-in, or prompt-fatigue risks from unsandboxed extension-host terminal dialogs.
+* Migrate `.vscode/mcp.json` and `.github/copilot-instructions.md` into `srx-mcp` (`rmcp` + `agentgateway`) and `srx-agent`. Pair `<200 ms` `srx-verify` Tier 0 self-repair (`ast-grep-core` + `srx-index`), `srx-llm` routing, and `srx-oracle` holdouts inside `<50 MB` `srxd`.
+* Deliver unified Ask/Edit/Agent execution in pure `MIT` Rust (`gpui` desktop) with `Cedar` `AgentPolicyGate`, `Tier2OsSandbox`/`Tier1MicroVm` jails, `srx-flow` circuit breakers, and zero proprietary IDE lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Academic security researchers, CTF automation teams, and offensive evaluation engineers who build tiered supervisor-to-subagent benchmarks. |
+| **Positioning & Messaging** | Showcases decoupled security orchestration that pairs a Python `uv` supervisor with compiled Rust `codex-rs` subagents driven by declarative YAML scenario files. |
+| **Distribution & Acquisition Channels** | Spreads via Stanford Trinity research publications and GitHub discovery (`Stanford-Trinity/ARTEMIS`, `Apache-2.0`, `592` stars, `156` forks, zero tagged releases). |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` research repository (`LICENSE` plus `NOTICE`); operators supply `OPENROUTER_API_KEY` or `OPENAI_API_KEY` and `SUBAGENT_MODEL` compute. |
+| **Sales Motion & Adoption Loop** | Lab-first research adoption: install `uv`, `libssl-dev`, and Rust, compile `codex-rs`, populate `.env`, and run `run_docker.sh` on `configs/tests/ctf_easy.yaml`. |
+| **Ecosystem, Partnerships & Moats** | Academic credibility from Stanford Trinity, tiered `SUBAGENT_MODEL` routing (`anthropic/claude-sonnet-4`), and containerized Docker CTF evaluation harnesses. |
+| **Retention, Expansion & Risks** | Dual Python + Rust build tax (`libssl-dev`), zero SemVer release tags, slow pushes since `2026-04-14`, plaintext `.env` secrets, and forked `codex-rs` drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Integrate `ARTEMIS` strictly as an isolated off-host security lab `Interop` peer to benchmark tiered defensive workflows, and keep Python and forked `codex-rs` out of Sharbh.
+* Offer teams a clean transition from YAML lab scenarios and `.env` keys into pure-Rust `srx-kernel`, `srx-agent`, `rustls`, `ByoProxyInjected`, and `srx-audit.db` (`ADR-0001`, `ADR-0007`).
+* Maintain strict boundary discipline that keeps offensive CTF harnesses isolated behind dedicated lab networks, `Cedar` scope approvals, and `srx-sandbox` confinement.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes ARTEMIS Effective Today

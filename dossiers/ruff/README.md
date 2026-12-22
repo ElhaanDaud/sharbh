@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python engineers, monorepo maintainers, and coding-agent teams replacing `Flake8`, `Black`, `isort`, `pydocstyle`, and `pyupgrade` with one tool. |
+| **Positioning & Messaging** | Markets `10–100x` faster pure-Rust Python linting and formatting with `900+` unified rules, incremental caching, and Python `3.15` readiness. |
+| **Distribution & Acquisition Channels** | Distributed via `astral-sh/ruff` (`52,112` stars, `2,824` forks, `0.17.8`), `uv`, `pip`, standalone binaries, `ruff-vscode`, LSP, and `play.ruff.rs`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source binary and LSP (`$0`, Astral Software Inc. / OpenAI copyrights noted in `LICENSE`). Commercial revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Dominant bottom-up PLG adoption via drop-in `pyproject.toml` replacement, instant CI speedups, and first-party VS Code / LSP integrations. |
+| **Ecosystem, Partnerships & Moats** | Tight synergy with Astral's `uv` ecosystem, `fuzz/`-tested parser resilience, and widespread `pyproject.toml` config gravity across Python repos. |
+| **Retention, Expansion & Risks** | Pre-`1.0` (`0.17.8`) rule changes (`BREAKING_CHANGES.md`), `2,347` open issues, and silent `--unsafe-fixes` risks during agent loops require pinning. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke a repo's pinned `ruff` binary optionally as Sharbh's fastest `Interop` Python check and format gate inside `srx-sandbox`.
+* **Zero-lock-in land-and-expand path:** Let Python teams keep cascading `pyproject.toml` configs while running `ruff` inside Sharbh's isolated CoW worktrees with receipt logging in `srx-audit.db` under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Block `--unsafe-fixes` during autonomous agent runs without explicit human approval, and keep Python linter crates outside Sharbh's minimal core binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Ruff Effective Today

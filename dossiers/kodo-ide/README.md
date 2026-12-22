@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Desktop developers in `.NET` and `C#` environments who prefer a standalone `GPL-3.0` FOSS graphical editor over proprietary IDEs. |
+| **Positioning & Messaging** | Presents a free, copyleft `.NET` desktop coding environment (`Kodo-IDE/Kodo`) with project documentation published at `kodo-ide.github.io`. |
+| **Distribution & Acquisition Channels** | Direct GitHub releases (`Kodo-IDE/Kodo`, `v2.4.3b`, `23` stars) and static project pages at `kodo-ide.github.io`; frequently confused with `ikamensh/kodo`. |
+| **Pricing, Packaging & Monetization** | `$0` `GNU GPL-3.0` open-source distribution with no disclosed commercial cloud, team seat, or enterprise pricing model (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Pure desktop download and local `.NET` `CLR` installation without a headless CLI daemon, SSH TUI, or hosted SaaS onboarding funnel. |
+| **Ecosystem, Partnerships & Moats** | Relies on `.NET` desktop ecosystem and `GPL-3.0` source freedoms; no multi-agent orchestrator, `MCP`, or cloud control plane moat observed. |
+| **Retention, Expansion & Risks** | Small community (`23` stars), `.NET` `CLR` dependency overhead (`Unmeasured` RSS), desktop-only lock-in, and `GPL-3.0` incompatibility block commercial `MIT` integration. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Eliminate `GNU GPL-3.0` copyleft risk, `.NET` `CLR` runtime overhead, and `Kodo-IDE/Kodo` versus `ikamensh/kodo` audit confusion from commercial and `MIT` toolchains.
+* **Migration path to `MIT` pure-Rust crates:** Replace desktop-only windows with pure-Rust `srx-editor` (`ropey` + `tree-sitter`) and crash-isolated `srx-pty`. Run `srx-kernel` CoW worktrees and native `srx-ui` plus `Ratatui` TUI (`ADR-0001`, `ADR-0002`, `ADR-0004`, `FF-ORC-001`).
+* **Auditability and governance counter-messaging:** Guarantee clean `MIT` compliance via `cargo-deny` license gates, exact repo-ID pinning, `Cedar` + `Landlock`/`Seatbelt` confinement, and signed `srx-audit.db` histories (`ADR-0005` to `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Release engineers, package-registry maintainers, and enterprise supply-chain security teams requiring keyless artifact provenance (`540` core stars). |
+| **Positioning & Messaging** | OpenSSF standard (`v1.11.4`) replacing static CI signing keys with ephemeral OIDC `Fulcio` certificates, `Rekor v2` tile logs, and `in-toto` bundles. |
+| **Distribution & Acquisition Channels** | OpenSSF ecosystem adoption across `PyPI`, `npm`, `Homebrew`, `Kubernetes`, and `GitHub Actions`, plus `cosign`, `sigstore.dev`, and `sigstore-rs`. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` tooling and free public-good `Fulcio`/`Rekor` infrastructure (`$0`); enterprise self-hosting spend and commercial revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Ecosystem-driven registry enforcement pulls maintainers into `cosign` OIDC signing and offline Protobuf bundle verification via `TUF` `SigningConfig`. |
+| **Ecosystem, Partnerships & Moats** | Linux Foundation / OpenSSF governance, `Trillian-Tessera` tile-log economics, and multi-language SDKs (`Go`, `Python`, `Java`, `Rust`) cement industry lock-in. |
+| **Retention, Expansion & Risks** | Public `Rekor` logs expose private repo OIDC claims permanently, online OIDC signing requires network access, and Go `cosign` adds binary weight. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Embed OpenSSF `Sigstore` (`Apache-2.0`, `v1.11.4`) as `srx-verify`'s `Foundation` root (`ADR-0006`) using pure-Rust `sigstore-rs`, pinning `--certificate-identity`, `--certificate-oidc-issuer`, SCTs, and `TUF` `SigningConfig`.
+* **Permissive fallback and supply-chain governance:** Route internal and `AirgapLocal` artifacts to local `SSHSIG` / `Ed25519` receipts in `srx-audit.db` so private metadata stays off public `Rekor` logs. Exclude Go `cosign` from `<50 MB` `srxd`.
+* **Boundary messaging:** Consume upstream `Sigstore` Protobuf bundles and `TUF` rotation cleanly under `MIT` rather than inventing a custom PKI or trusting unpinned TLS URLs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Sigstore Effective Today

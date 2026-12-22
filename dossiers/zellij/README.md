@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | SSH and devbox engineers seeking approachable multiplexing, terminal plugin authors targeting `wasm32-wasip1`, and remote pair programmers. Appeals to developers moving away from steep `tmux` setup costs. |
+| **Positioning & Messaging** | Frames Zellij as a batteries-included Rust workspace multiplexer with discoverable UX, KDL layouts, pinned floating panes, and Zen mode. Emphasizes unlock-first keybinds (`Ctrl+o` then `c`) and bookmarkable HTTPS multiplayer sessions. |
+| **Distribution & Acquisition Channels** | Driven by `36,754` GitHub stars (`zellij-org/zellij`, `v0.46.1`), `zellij.dev`, desktop `zellij terminal` wrappers, and package managers. Built-in HTTPS web client lowers friction for remote pairing demos. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT` with self-hosted HTTPS web sessions (\$0 license). No hosted SaaS tier or paid enterprise plan is disclosed (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developers start with zero-config interactive status bars and unlock-first presets, then codify team layouts in `config.kdl` or `--layout-string`. Automation expands via `zellij pipe` and `zellij events` JSON streams. |
+| **Ecosystem, Partnerships & Moats** | Stable `zellij-tile` WASM plugin ABI and Kitty/Sixel scaling foster a reusable plugin ecosystem. Auto-resurrecting HTTPS URLs keep distributed debugging sessions sticky across restarts. |
+| **Retention, Expansion & Risks** | Declarative KDL layouts and backward-compatible `.wasm` plugins drive retention. Resident `wasmtime` RSS overhead, `CVE-2026-138334` host-export traversal, risky remote URL `.wasm` grants, and lack of native mobile apps weaken expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target devbox operators paying resident `wasmtime` RSS taxes for built-in UI bars. Also target teams auditing `CVE-2026-138334`, URL `.wasm` `RunCommands` grants, or mobile gaps.
+* **Migration & proof-of-value:** Map `config.kdl` layouts to declarative TOML recipes inside `srx-tui` (`Ratatui`) and `srx-pty` (`<15 MB` base target, `ADR-0002`, `FF-004`). Keep `srxd --no-default-features` free of `wasmtime` and isolate plugins in optional `srx-wasm` (`WASI 0.3`) workers.
+* **Counter-messaging:** Keep Zellij's discoverable UX and `pipe`/`events` automation (`srx-proto`). Replace bearer web URLs and one-time prompts with `iroh` Ed25519 pairing, `openat2` path checks, `Cedar` rules, and `srx-audit` (`MIT`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Zellij Effective Today

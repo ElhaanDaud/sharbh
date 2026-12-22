@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `React Native` and `Expo` mobile teams who connect coding agents (`Claude Code`, `Cursor`, `VS Code`) to `Metro`, `expo-doctor`, and `iOS`/`Android` simulators. |
+| **Positioning & Messaging** | Positions `expo/expo-mcp` as the official `MIT` `MCP` bridge that gives coding agents structured `Expo` docs, dependency checks, and simulator automation. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`expo/expo-mcp`, `9` stars, pushed `2026-07-29`), Expo docs (`docs.expo.dev`), `EAS` accounts, and `everything-react-native-expo`. |
+| **Pricing, Packaging & Monetization** | Self-hosted `Bun`/`TypeScript` `MCP` adapter ships under `MIT` (`$0`); hosted Expo MCP runs on Free Expo accounts (quota limits `Undisclosed`) and paid `EAS` build plans. |
+| **Sales Motion & Adoption Loop** | Ecosystem PLG motion: start with local `expo start` and `expo-mcp` over `stdio`, then link remote `@expo/mcp-tunnel` WebSockets to paid `EAS` cloud mobile build workflows. |
+| **Ecosystem, Partnerships & Moats** | Ties directly into `Expo` SDK conventions, `@modelcontextprotocol/sdk`, `zod` schemas, and `EAS` cloud accounts to retain mobile teams inside Expo tooling. |
+| **Retention, Expansion & Risks** | Slow upstream cadence (`9` stars, last push `2026-07-29`), `Bun` plus `npm` supply-chain surface, and outbound `@expo/mcp-tunnel` exposure limit enterprise adoption outside `Expo` repos. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Enable `expo-mcp` solely as opt-in out-of-process `Interop` (`FF-MOB-003`) inside `Expo` workspaces behind `Cedar` and `AgentPolicyGate`. Non-Expo repos pay zero idle cost.
+* **Zero-lock-in expansion path:** Pair local `Metro` inspection with `srx-verify` `VerificationEnvelope` capture across `adb`, `xcodebuild`, and `expo-doctor` (`ADR-0005`, `ADR-0007`, `ADR-0008`). Disable `@expo/mcp-tunnel` under `AirgapLocal`.
+* **Boundary messaging:** Pin `expo/expo-mcp` digests inside `srx-sandbox`, exclude `Bun` and `Node.js` from `srxd` (`ADR-0001`, `ADR-0006`), and bypass hosted `EAS` quota limits locally.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

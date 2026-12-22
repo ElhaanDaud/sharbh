@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack TypeScript teams, serverless/Cloudflare builders, and startups that manage multi-stage `AWS` and edge apps via `sst.config.ts`. |
+| **Positioning & Messaging** | Promotes typed full-stack resource linking (`import { Resource } from "sst"`) and fast `sst dev` live tunneling without CloudFormation 500-resource limits. |
+| **Distribution & Acquisition Channels** | `anomalyco/sst` (`v4.17.2`, `26,503` stars, `MIT`), `sst.dev/docs/`, `npm` SDK components, and Go CLI binaries (`sst dev`, `sst deploy`, `sst diff`). |
+| **Pricing, Packaging & Monetization** | Core framework and CLI stay free `MIT`; optional managed *SST Console* web dashboard provides commercial monitoring, logs, and alerting (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Developer-led `sst dev --stage` local workflow leads teams to adopt self-hosted S3 state or upgrade into *SST Console* for team deployment visibility. |
+| **Ecosystem, Partnerships & Moats** | Massive TypeScript community (`26,503` stars), `Pulumi` Automation API plus `Terraform`-bridged providers (`AWS`, `Cloudflare`, `Vercel`), and `sst-env.d.ts` type safety. |
+| **Retention, Expansion & Risks** | Heavy Go + TS + provider footprint, live-cloud `sst remove` blast radius, ambient `AWS_*` credential risks, and lack of native `MCP` tools challenge autonomous agent safety. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support `sst.config.ts` repositories as an optional out-of-process `Interop` inside sandboxed deployment lanes (`FF-BLD-005`, `ADR-0001`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Run `sst diff` inside `VerificationEnvelope` alongside local tests before `Cedar` and `AgentPolicyGate` approve `sst deploy` or `sst remove`. Inject cloud credentials strictly at the host egress proxy (`ADR-0002`, `ADR-0003`, `ADR-0004`, `ADR-0005`, `ADR-0008`).
+* **Boundary messaging:** Keep `sst`, `Pulumi`, `Terraform` providers, `AWS_*` secrets, and *SST Console* SaaS outside `<50 MB` `srxd` and agent worker environments.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

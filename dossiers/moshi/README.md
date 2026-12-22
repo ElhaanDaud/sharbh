@@ -157,6 +157,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Voice-AI builders, researchers, and Apple Silicon/GPU operators who need low-latency full-duplex speech models with open code and weights. |
+| **Positioning & Messaging** | Markets an open full-duplex spoken dialogue system (`160-200 ms` latency) with inner-monologue text alignment and a `1.1 kbps` streaming `Mimi` codec. |
+| **Distribution & Acquisition Channels** | Acquires developers via `kyutai-labs/moshi` (`11,732` stars, `1,089` forks), live `moshi.chat` web demo, `rustymimi-0.2.2`, and Hugging Face model collections. |
+| **Pricing, Packaging & Monetization** | Ships dual `Apache-2.0`/`MIT` code and external Hugging Face weights (`kyutai/moshi-v01-release`) at zero code license fee; commercial terms stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses research-to-production self-serve adoption: test `moshi.chat`, pull weights from Hugging Face, and select `rust/`, `moshi_mlx/`, or `moshi/`. |
+| **Ecosystem, Partnerships & Moats** | Builds technical moat via `rustymimi` (`80 ms` frame latency), Apple Silicon `MLX` support, and sibling Kyutai models (`Hibiki`, Delayed Streams Modeling). |
+| **Retention, Expansion & Risks** | Retains users through real-time full-duplex quality; 7B GPU VRAM demands, `104` open issues, and weight-license verification limit lightweight desktop use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Credit Kyutai (`Apache-2.0`/`MIT` code) and wrap `rustymimi` cleanly behind a first-party `srx-voice` `Foundation` trait without Python or PyTorch.
+* **Fallback hedge & supply-chain governance:** Keep `Silero VAD` plus `Parakeet`/`whisper-rs` as the default low-RSS path. Verify SHA-256 hashes on Hugging Face weights, and gate spoken commands via `Cedar` and `srx-audit.db` (`ADR-0007`).
+* **Boundary messaging:** Sharbh wraps `rustymimi` behind a replaceable trait instead of forking early, so `srx-voice` upgrades codecs or swaps backends without UI rework.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Moshi (Kyutai) Effective Today

@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, JS/TS monorepo teams, and build-tool authors replacing slow Node-based ESLint and Prettier pipelines. |
+| **Positioning & Messaging** | Markets the modular pure-Rust JS/TS compiler stack (`oxlint`, `oxfmt`, parser, transformer, minifier, `oxc_resolver`) powering VoidZero and `Rolldown`. |
+| **Distribution & Acquisition Channels** | Distributed via `oxc-project/oxc` (`23,956` stars, `1,561` forks, `oxlint_v1.99.0`), Cargo crates, `napi/` bindings, npm CLI packages, and `oxc.rs`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source crates and CLI packages (`$0`). Commercial enterprise plans, VoidZero revenue, and support tiers are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | High-velocity bottom-up PLG adoption via `npx oxlint@latest` drop-in runs and proof points at `Shopify`, `ByteDance`, `Preact`, `Shopee`, and `Nuxt`. |
+| **Ecosystem, Partnerships & Moats** | Deep strategic tie to Vite/`Rolldown` (VoidZero), `.vscode`/`.zed` configs, and strict `deny.toml` / `THIRD-PARTY-LICENSE` supply-chain hygiene. |
+| **Retention, Expansion & Risks** | Fast `v1.99.0` multi-crate churn, `1,325` open issues, unpinned `npx @latest` risks, and direct overlap with `Biome` compete for mindshare. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run repo-pinned `oxlint` and `oxfmt` optionally as fast `Interop` JS/TS verification gates inside `srx-sandbox` when `oxlintrc.json` or `oxfmtrc.jsonc` is present.
+* **Zero-lock-in land-and-expand path:** Let JS/TS teams keep fast Oxc checks while adopting Sharbh's CoW worktrees, `srx-verify` orchestration, and unified `srx-audit.db` receipts under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Mirror Oxc's `deny.toml` discipline, refuse unpinned `npx ...@latest` execution on untrusted repos, and keep JS AST crate churn out of Sharbh's core binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Oxc Effective Today

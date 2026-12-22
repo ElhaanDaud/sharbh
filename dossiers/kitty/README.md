@@ -165,6 +165,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Linux and macOS power users, Neovim developers, and TUI builders who demand GPU text speed and rich terminal wire protocols. |
+| **Positioning & Messaging** | Frames Kitty as a fast, extensible GPU terminal (`C`, `OpenGL`, `Python`, `Go`) that defines modern terminal graphics and keyboard specs. |
+| **Distribution & Acquisition Channels** | Organic GitHub distribution (`kovidgoyal/kitty`, `36,166` stars, `v0.51.1`), OS package managers, and terminal protocol adoption across third-party TUI apps. |
+| **Pricing, Packaging & Monetization** | `$0` `GPL-3.0` open-source distribution with no paid SaaS tier; commercial revenue or sponsorship telemetry remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Pure bottom-up developer adoption: install binary, tune `kitty.conf`, adopt `kitty +kitten` helpers (`icat`, `diff`, `ssh`), and script `kitty @`. |
+| **Ecosystem, Partnerships & Moats** | De facto wire-protocol moat around Kitty Graphics (`APC _ G` / `ST`) and Kitty Keyboard (`CSI > flags u`), plus cross-terminal adoption. |
+| **Retention, Expansion & Risks** | Deep `kitty.conf` and `kitty @` socket habits retain users; `GPL-3.0` blocks `MIT` embedding, and coarse `listen_on` sockets widen local attack surface. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Position `srx-pty` and `srx-ui` as clean-room `MIT` implementers of public Kitty Graphics (`APC _ G` / `ST`) and Keyboard (`CSI > flags u`) wire specs, while Sharbh's `Ratatui` TUI runs inside outer Kitty terminals cleanly.
+* **Zero-lock-in path to native Sharbh workflows:** Invite Kitty users to keep familiar keybindings and TUI apps while they transition to `srxd`. Users gain `<15 MB` crash-isolated persistence, partitioned `client`/`worker`/`admin` UDS, and `Cedar` automation without `GPL-3.0` code.
+* **Optional boundary for outer Kitty:** Frame outer Kitty as a user choice rather than a hard dependency. Sharbh ships one pure-Rust `MIT` binary across macOS and Linux with zero C, Python, or Go tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

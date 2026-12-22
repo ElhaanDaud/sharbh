@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and enterprise AI teams who seek centralized SOC 2 / GDPR observability, cost data, and failover routes across `100+` models. |
+| **Positioning & Messaging** | Markets `Helicone` (`helicone.ai`, YC W23) as a one-line AI gateway and observability platform with automatic provider fallbacks and prompt versions. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`Helicone/helicone`, `6,324` stars), OpenAI/Anthropic/Gemini/LangChain/Vercel AI SDK URL swaps, and self-hosted Docker/ClickHouse bundles. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` self-hosted gateway (`$0` license plus ClickHouse/Docker ops) and a hosted SaaS tier that starts at `10k` requests/month free; paid tiers are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Product-led developer signup swaps one base URL on the `10k` requests/month tier, then expands into org-wide gateway governance and SOC 2 / GDPR compliance. |
+| **Ecosystem, Partnerships & Moats** | `Bifrost` gateway (`100+` models), one-line `PostHog` export, and YC W23 enterprise compliance credentials anchor centralized gateway workflows. |
+| **Retention, Expansion & Risks** | Stored ClickHouse traces and gateway prompt versions lock in orgs. Proxy-hop latency, older release tags (`v2025.08.21-1`), and remote prompt storage risk churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional enterprise gateway bridge:** Position `Helicone` strictly as an optional `Interop` sink when an organization mandates central gateway bills or `ClickHouse` audit dashboards.
+* **Zero-lock-in local-first expansion:** Run solo and air-gapped teams on `MIT` `srx-telemetry` (`OTLP` plus embedded `SQLite`), `srx-router`, `srx-audit.db`, and `ByoProxyInjected` secret redaction (`ADR-0007`).
+* **Boundary counter-messaging:** Never put a mandatory remote TypeScript and ClickHouse stack in the critical coding path when local `srxd` circuit breakers work offline at zero latency cost.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Helicone Effective Today

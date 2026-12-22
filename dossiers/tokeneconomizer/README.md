@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets FinOps leads, AI engineering managers, and CLI agent users cutting recurring token bills on long-lived repositories without fine-tuning models. |
+| **Positioning & Messaging** | Positions as an `MIT` black-box cost-control plane (`v0.1.0`, `9,559` stars) from `Microsoft Research`, `Microsoft Security`, and `UC Berkeley` cutting `SWE-Bench` token spend `18.4%` to `30.9%`. |
+| **Distribution & Acquisition Channels** | Distributes via `microsoft/TokenEconomizer` on `GitHub`, `Microsoft Research` publications, and lifecycle plugin hooks for `Claude Code`, `Codex CLI`, `GitHub Copilot CLI`, and `Pi`. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT` (`$0` research plugin; `Undisclosed` commercial plans while users save directly on external provider token bills). |
+| **Sales Motion & Adoption Loop** | Developers attach the zero-modification `Python` hook, distill repo facts every `k=3` sessions, prune unused tools at `(p, m, s)`, and trigger loop guards. |
+| **Ecosystem, Partnerships & Moats** | Built on empirical `277`-task `SWE-Bench` evidence and drop-in black-box compatibility across four major terminal coding CLIs. |
+| **Retention, Expansion & Risks** | Expands via cross-session micro-skills; risks include `KV-cache` prefix invalidation under cached billing, stored cross-session prompt injection, blind safety-tool pruning, and brittle host CLI hooks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Capture cost-focused teams hitting `KV-cache` prefix busts, stored prompt-injection exposure in unreviewed micro-skills, or broken `Python` lifecycle hooks across external CLIs.
+* **Migration & proof-of-value:** Replace external hooks with `srx-router` immutable `KV-cache` prefixes (`ADR-0006`) and `TrustRank`-quarantined `srx-memory` gated by `srx-oracle`. Add lazy `srx-mcp` discovery and zero-token `srx-kernel` hash loop breakers.
+* **Counter-messaging:** Match `TokenEconomizer` cost reductions natively inside `MIT` `srxd` with zero extra `Python` hook fragility, non-prunable `Cedar` `AgentPolicyGate` tools, and full diff/revoke audit trails in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes TokenEconomizer Effective Today

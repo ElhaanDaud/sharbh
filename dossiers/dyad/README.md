@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets frontend React and Next.js builders and solo makers who want a local desktop alternative to metered cloud builders like `v0`, `Lovable`, `Bolt`, and `Replit`. |
+| **Positioning & Messaging** | Positions Dyad (`v1.26.0`, `dyad.sh`) as a zero-signup, BYO-key local AI app builder with `Apache-2.0` core code and `src/pro/` Pro extensions. |
+| **Distribution & Acquisition Channels** | Acquires users rapidly via GitHub (`dyad-sh/dyad`, `22,650` stars, `2,882` forks since `2025-04-11`) and direct macOS and Windows installers (`dyad.sh/#download`). |
+| **Pricing, Packaging & Monetization** | Uses an open-core split: free `Apache-2.0` base outside `src/pro/` plus commercial fair-source `FSL-1.1-Apache-2.0` Pro modules (`Undisclosed` revenue and exact Pro fees). |
+| **Sales Motion & Adoption Loop** | Removes signup friction with instant local BYO keys (OpenAI, Anthropic, Gemini, DeepSeek, Qwen, Ollama), then upsells Pro modules inside `src/pro/`. |
+| **Ecosystem, Partnerships & Moats** | Relies on React/Next.js templates, `components.json` / `.storybook/` tools, `benchmarks/`, and multi-agent repo hints (`AGENTS.md`, `CLAUDE.md`, `.cursor/`) rather than OS isolation moats. |
+| **Retention, Expansion & Risks** | Risks legal friction from `FSL-1.1-Apache-2.0` inside `src/pro/` (`NOASSERTION`), `CLA.md` contributor drag, `438` open issues, and macOS/Windows desktop limits. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Displace split `Apache-2.0` / `FSL-1.1-Apache-2.0` repos (`NOASSERTION`) so security and legal teams eliminate nested fair-source license traps and `CLA.md` hurdles.
+* **Migration to `MIT` Rust crates:** Move zero-signup BYO-key local app builders onto `srx` and `srx-design` with `ByoProxyInjected` keyring custody, CoW worktrees (`ADR-0005`), and `Landlock`/`Seatbelt`/`Cedar` build jails (`ADR-0007`).
+* **Auditability and governance counter-messaging:** Guarantee uniform clean-room `MIT` code across Linux, macOS, Windows, Web, and Mobile alongside append-only `srx-audit.db` wave receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Dyad Effective Today

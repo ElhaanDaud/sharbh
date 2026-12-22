@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust game developers, simulation engineers, and `wgpu` application builders using Bevy `ECS` who need live runtime inspection and screenshot feedback loops inside AI coding agents. |
+| **Positioning & Messaging** | Pure-Rust, zero-runtime-bloat `JSON-RPC 2.0` remote `ECS` inspection and `MCP` bridge (`bevy_remote` + `bevy_brp_mcp`) bringing live reflection and mutation to code-first Bevy apps. |
+| **Distribution & Acquisition Channels** | Upstream `bevyengine/bevy` (`50,664` stars, `v0.20.1`), `crates.io` (`bevy_remote`, `bevy_brp_mcp`, `bevy_brp_extras`), `docs.rs`, and `MCP` client integrations (`Claude Code`, `Cursor`, `Zed`). |
+| **Pricing, Packaging & Monetization** | Completely free open-source `MIT OR Apache-2.0` crates for core `bevy_remote` and `bevy_brp_mcp` (community helpers require per-crate SPDX verification). |
+| **Sales Motion & Adoption Loop** | Bevy projects opt into dev-gated `RemotePlugin` and `RemoteHttpPlugin` (`127.0.0.1:15702`), attach `bevy_brp_mcp` over `stdio`, and iterate on `ECS` state with `discover_format` and screenshots. |
+| **Ecosystem, Partnerships & Moats** | Massive Rust `ECS` community momentum, zero Node.js/Python/`.NET` dependencies, and native `bevy_reflect` schema discovery unmatched by external game editors. |
+| **Retention, Expansion & Risks** | Unauthenticated localhost mutation ports (`:15702`/`:15703`), missing release feature guards exposing debug servers, and un-audited SPDX licenses on secondary helper crates (`bevy_fairy`, `mcp-bevy-buddy`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `bevy_remote` and `bevy_brp_mcp` as clean out-of-process `Interop` targets driven by `srx-mcp`. Never embed Bevy or `wgpu` crates inside `<50 MB` `srxd` (`ADR-0001`, `ADR-0006`).
+* Give Bevy teams zero-lock-in `Cargo.toml` builds. Add `AgentPolicyGate` + `Cedar` read-vs-mutate gates, `srx-sandbox`, `srx-audit.db` logs, and `VerificationEnvelope` release-guard checks (`ADR-0007`).
+* Emphasize strict domain boundaries. Sharbh orchestrates builds, `cargo-nextest`, and policy-gated `ECS` visual checks without bloating core ADE releases with game-engine crates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

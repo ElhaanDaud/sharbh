@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Minimalist tiling-window-manager users, Linux/BSD/macOS/Windows engineers tailing heavy logs, and Rust systems builders embedding `alacritty_terminal`. Targets operators who pair emulators with `tmux`, `zellij`, or custom mux daemons. |
+| **Positioning & Messaging** | Frames Alacritty as a minimalist, fast, GPU-accelerated pure-Rust terminal that refuses tabs, splits, and image bloat. Emphasizes OpenGL 3.3 / GLES 2.0 instanced shaders, damage tracking, and strict TOML 1.1 configuration. |
+| **Distribution & Acquisition Channels** | Driven by `66,560` GitHub stars (`alacritty/alacritty`, `v0.17.0`), `alacritty.org`, OS distro repositories, and crates.io (`alacritty_terminal`). Reputation in `vttest` and large-`cat` throughput comparisons fuels organic adoption. |
+| **Pricing, Packaging & Monetization** | Free open-source software under dual `Apache-2.0 OR MIT` (`LICENSE-APACHE`, `LICENSE-MIT`). No commercial product, hosted service, or paid enterprise tier is disclosed (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Zero-friction adoption via `alacritty.toml` (with `/etc/alacritty/alacritty.toml` fallback and `alacritty migrate` from YAML). Users script live overrides via `alacritty msg` and adopt Vi mode (`Ctrl+Shift+Space`) for keyboard scrollback. |
+| **Ecosystem, Partnerships & Moats** | Clean `alacritty_terminal` split (`vte` parser, `Grid<Cell>`, `TermDamage`, `FairMutex`, `ConPTY`) forms a durable pure-Rust VT moat. Mature `v0.17.0` stability and offline Cargo builds anchor downstream embedders. |
+| **Retention, Expansion & Risks** | Low complexity and clean core CVE history retain purists. Window-bound PTY death, missing Kitty/Sixel and ligatures, OpenGL driver quirks on hybrid Optimus/Wayland laptops, and sparse prose docs limit standalone ADE expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Embed `alacritty_terminal` (`Apache-2.0 OR MIT`) as Sharbh's default pure-Rust `VtBackend` `Foundation` crate inside `srx-pty` (`ADR-0002`, `FF-004`) with full attribution. Keep offline Cargo-only builds free of mandatory C/C++ or Zig toolchains.
+* **Fork/fallback hedge & supply-chain governance:** Isolate `alacritty_terminal` behind the `VtBackend` trait alongside opt-in `libghostty-vt` so throughput regressions or missing features never block `srx-pty`. Audit updates through `cargo-deny` and Checkpoint `0B` benchmarks.
+* **Boundary messaging:** Sharbh wraps `alacritty_terminal` instead of forking prematurely to benefit from mature `vte` and `ConPTY` maintenance. Above the headless cell grid, Sharbh ships `srxd` persistence, Metal/Vulkan/DX12/WebGPU `srx-ui`, Kitty `t=d`/`OSC 1337` image peek, and `Cedar` policies under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Alacritty Effective Today

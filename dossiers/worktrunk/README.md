@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-native engineers and AI coding power users rotating parallel Claude Code or CLI agent branches on macOS and Linux. |
+| **Positioning & Messaging** | Positions `Worktrunk` (`v0.85.1`, `13,091` stars) as branch-named Git worktree ergonomics (`wt switch -c -x claude`) with instant `APFS`, `btrfs`, and `XFS` CoW build-cache cloning. |
+| **Distribution & Acquisition Channels** | Distributes via Homebrew and `cargo install worktrunk` (`crates.io` and `max-sixty/worktrunk` GitHub releases) with native shell integration. |
+| **Pricing, Packaging & Monetization** | Ships free open-source Rust binaries under `MIT OR Apache-2.0` (`Apache-2.0` GitHub SPDX) with optional user-funded LLM commit summaries (`$0` tool fee). |
+| **Sales Motion & Adoption Loop** | Lands via zero-config `wt switch` speed and CoW `target/`/`node_modules/` reuse, then embeds into daily habits through `wt list` tables and `create`/`switch`/`merge` lifecycle hooks. |
+| **Ecosystem, Partnerships & Moats** | Built on permissive Rust ergonomics, `-x` direct agent launch flags, cross-filesystem CoW reflink helpers, and massive community momentum (`13,091` stars). |
+| **Retention, Expansion & Risks** | Risks include CLI-only isolation (no PTY daemon or six-surface UI), late merge-time semantic conflicts, untrusted repo hook code execution, and `git` CLI (`GPL-2.0`) subprocess coupling. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target `wt` power users hitting late semantic merge collisions, untrusted repository hook risks, or missing PTY persistence and merge queues.
+* Keep branch-named `APFS`/`btrfs`/`XFS` CoW speed while migrating `wt switch -c -x` onto `srx-vcs` `ChangeId` stacks and persistent `srx-pty` sessions. Add pre-write symbol intent guards in `srxd`, `srx-oracle` + `Refinery` queues, and six-surface fleet views (`ADR-0001`).
+* Eliminate `GPL-2.0` `git` CLI bottlenecks inside an `MIT` Rust core enforcing human hook trust gates, `srx-sandbox` boundaries, `srx-proxy --broker`, and `Cedar` policies by default.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Worktrunk Effective Today

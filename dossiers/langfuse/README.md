@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML platform engineers and AI product teams who operate multi-user LLM apps that need trace analytics, prompt versions, and dataset evals. |
+| **Positioning & Messaging** | Positions Langfuse (`v4.101.0`) as an open-core LLM engineering platform that pairs `PostgreSQL` metadata with `ClickHouse` 25.12+ OLAP trace speed and `OTLP` ingestion. |
+| **Distribution & Acquisition Channels** | GitHub (`langfuse/langfuse`, `38,879` stars, `v4.101.0`), Docker Compose and Helm self-hosting guides, `ClickHouse` ecosystem co-distribution (acquired Jan 2026), and `/api/public/otel`. |
+| **Pricing, Packaging & Monetization** | Open-core model: `$0` `MIT` self-hosting with zero usage caps, paired with paid commercial `/ee/` governance modules and managed cloud hosting (`Undisclosed` pricing in dossier). |
+| **Sales Motion & Adoption Loop** | Land via self-hosted Docker Compose or `OTEL_EXPORTER_OTLP_ENDPOINT` integration (`x-langfuse-ingestion-version=4`), build prompt/eval datasets, and expand into `/ee/` enterprise governance. |
+| **Ecosystem, Partnerships & Moats** | Standard `/api/public/otel` endpoint avoids SDK lock-in, `ClickHouse` backing strengthens OLAP scale, and `BullMQ` workers automate async LLM-as-a-judge evaluations. |
+| **Retention, Expansion & Risks** | Dual `PostgreSQL` + `ClickHouse` histories create high migration inertia; five+ backing services overload laptops, no official Rust SDK exists, and `/ee/` split (`NOASSERTION`) adds roadmap watch. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Support Langfuse strictly as an optional out-of-process `Interop` sink where `srx-telemetry` exports metadata-only redacted `gen_ai.*` `OTLP` spans to `/api/public/otel` through `Cedar` egress policies (`ADR-0007`).
+* **Zero-lock-in path to native Sharbh workflows:** Let solo developers inspect traces, cost breakers, and SQL analytics offline via `JSONL`/`SQLite` plus in-process `duckdb` inside `srx-index`. Seal `pk-lf-*`/`sk-lf-*` keys in the host proxy and block export under `AirgapLocal`.
+* **Optional boundary for Langfuse:** Never bundle `Next.js`, `Node.js`, `PostgreSQL`, `ClickHouse`, `Redis`/`Valkey`, `S3`, or commercial `/ee/` modules inside Sharbh. Core `srx-policy` and diagnostics stay 100% `MIT` and offline-capable.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

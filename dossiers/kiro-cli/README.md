@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AWS-centric enterprise engineering teams and cloud platform developers who use `Builder ID` or `IAM Identity Center` for spec-driven infrastructure and application coding. |
+| **Positioning & Messaging** | Proprietary AWS terminal agent (`kiro-cli`, rebranded from `Amazon Q Developer CLI` with `q` aliases) that pairs `.kiro/specs/` `EARS` workflows, AWS `MCP` servers, and stdio `ACP`. |
+| **Distribution & Acquisition Channels** | `kiro.dev/cli` distribution, automated `Amazon Q` migration (`2027-04-30` legacy IDE plugin EOS), AWS enterprise accounts, and `ACP` bridges for `JetBrains` and compatible editors. |
+| **Pricing, Packaging & Monetization** | Proprietary AWS commercial subscription tiers (`Undisclosed` exact rates in dossier; legacy `Amazon Q` paid tiers sunset on `2027-04-30`). |
+| **Sales Motion & Adoption Loop** | Enterprise cloud account expansion: retain existing `Builder ID`/`IAM` auth and `q chat` habits, standardize teams on `.kiro/specs/`, and wire AWS `MCP` servers plus event hooks. |
+| **Ecosystem, Partnerships & Moats** | Deep `IAM Identity Center` governance, pre-wired AWS documentation/resource `MCP` servers, and `.kiro/specs/` steering conventions anchor AWS enterprise shops. |
+| **Retention, Expansion & Risks** | `.kiro/specs/` artifacts and `IAM` billing create vendor lock-in. Risks include closed-source un-auditability, `Q`-to-`Kiro` migration churn, and untrusted repo hook execution. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `kiro-cli` as an optional `BYO`-subscription stdio `ACP` `Interop` target (`FF-AGT-003`). AWS teams keep `IAM Identity Center` workflows inside `srx-sandbox`, `AgentPolicyGate`, and pinned egress allowlists (`ADR-0001`, `ADR-0004`, `ADR-0006`).
+* Eliminate AWS lock-in through clean-room `.kiro/specs/` `EARS` import directly into Sharbh's pure-Rust `Task DAG IR` (`ADR-0002`, `ADR-0003`, `ADR-0005`). Teams transition smoothly to offline `srx-agent` + `mistral.rs` without losing spec history.
+* Counter-message on open auditability and fail-closed safety (`ADR-0007`, `ADR-0008`): Sharbh ships zero closed cloud binaries, enforces `AirgapLocal` defaults, and blocks untrusted `.kiro/` hooks or `MCP` servers until `Cedar` approves.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

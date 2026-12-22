@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend developers, solo builders, and product operators drafting React, Vue, Tailwind, Bootstrap, or Ionic screens from mockups (`81,880` stars). |
+| **Positioning & Messaging** | Instant visual-to-code conversion turning screenshots, Figma exports, and screen recordings into multi-model UI variants with image asset extraction. |
+| **Distribution & Acquisition Channels** | Viral `MIT` GitHub repository (`abi/screenshot-to-code`, `10,010` forks), Docker Compose local stack, and independent hosted SaaS at `screenshottocode.com`. |
+| **Pricing, Packaging & Monetization** | Self-hosted code stays `MIT` (`$0` plus BYOK OpenAI, Anthropic, Gemini, and Replicate keys); evolvAI LLC operates `screenshottocode.com` with `Undisclosed` SaaS pricing. |
+| **Sales Motion & Adoption Loop** | Product-led GitHub clone or `screenshottocode.com` trial draws developers via side-by-side LLM output comparison across six frontend frameworks. |
+| **Ecosystem, Partnerships & Moats** | Multi-provider LLM routing (`Gemini`, `GPT`, `Claude`, Replicate `z-image-turbo`) plus Playwright Chromium preview builds broad visual prototyping reach. |
+| **Retention, Expansion & Risks** | Heavy Poetry, Vite, and Chromium setup, plaintext `backend/.env` keys, no tagged GitHub releases, and weak repo-token awareness drive post-draft churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win frontend teams frustrated by Poetry, Node, and Playwright installs, plaintext `backend/.env` keys, and isolated HTML snippets disconnected from `DESIGN.md`.
+* **Migration and proof-of-value motion:** Run visual capture inside `srx` and `srxd`, protect provider keys via `ByoProxyInjected`, isolate previews under `ADR-0007`, and log variant receipts in `srx-audit.db`.
+* **Counter-messaging:** Single-binary `MIT` synthesis wired to repo ASTs, `DESIGN.md` tokens, and native `Taffy` previews delivers production diffs instead of un-versioned prototype snippets.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes screenshot-to-code Effective Today

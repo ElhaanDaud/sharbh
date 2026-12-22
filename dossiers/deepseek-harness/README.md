@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent-runtime builders, prompt engineers, and TypeScript/`Node.js` teams who want a hyper-modular `Agent = Model + Harness` runtime with batched tool scripting. |
+| **Positioning & Messaging** | Viral `MIT` manifesto ("everything is a plugin") that pairs the `Cordis` mount/unmount kernel, four presets (`Minimal`, `Standard`, `Code`, `Creator`), `tool-cordis`, and `PTC` Code Mode. |
+| **Distribution & Acquisition Channels** | Massive GitHub virality (`298,162` stars snapshot at `dsh-v0.3.0-rc.4`), `deepseek.com` halo, `npm` plugin installs, and `MCP` ecosystem bridges. |
+| **Pricing, Packaging & Monetization** | Free `MIT` TypeScript/`Node.js` CLI (`dsh`) with zero hosted harness fee; users pay separate model API costs (DeepSeek or external endpoints). |
+| **Sales Motion & Adoption Loop** | Instant viral CLI adoption: boot `Minimal` or `Standard` preset, switch to `Code` (`PTC`) to cut JSON round trips, then hot-load plugins in `Creator` mode. |
+| **Ecosystem, Partnerships & Moats** | Unmatched `298k`-star mindshare, clean `Cordis` effect-unwinding DI, and ergonomic TypeScript `PTC` batching that cuts intermediate context noise. |
+| **Retention, Expansion & Risks** | Pre-1.0 `rc.4` slot churn, an unprivileged core that lets `Creator Mode` unmount or shadow sandboxes, unpinned `npm` TOCTOU risks, and `Node.js` weight. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target security engineers and ADE teams burned by `dsh`'s swappable sandbox plugin hazard (`Creator Mode` or prompt injection unmounts isolation), pre-1.0 `rc.4` churn, and `Node.js` RSS overhead.
+* **Concrete migration and PoV:** Lock sandbox, `Cedar` policy, `srx-oracle` holdouts, VCS invariants, and 5 SQLite circuit breakers inside immutable `srxd`. Run `PTC` scripts inside confined `psychoscript` or `srx-wasm` (`wasmtime 48.0`, `WASI 0.3`, `fuel` caps, `sigstore` `CAS-FD`, `ADR-0006`, `ADR-0007`).
+* **Crisp counter-messaging:** Keep Sharbh's outer extension planes (`SKILL.md`, `MCP`, `ACP`, `WASI 0.3`) swappable. Make the `<50 MB` Rust trusted kernel, `Cedar`, and `AgentPolicyGate` impossible to unmount.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

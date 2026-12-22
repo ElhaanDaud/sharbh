@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Small-team platform engineers, serverless `SST` adopters, and internal relay builders that want self-hosted `OAuth 2.0` and `OIDC` without per-MAU Auth0, Clerk, or Okta fees. |
+| **Positioning & Messaging** | Positions as a lightweight `MIT` (`@openauthjs/openauth@0.4.3`, `7,480` stars) `Hono` `OAuth 2.0`/`OIDC` server. Decouples auth from user databases across `Lambda`, `Workers`, `Node.js`, and `Bun`. |
+| **Distribution & Acquisition Channels** | Distributed via `anomalyco/openauth` GitHub (`7,480` stars), `npm` (`@openauthjs/openauth`), `SST` infrastructure components, and edge TypeScript developer communities. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open source at `$0` with zero per-MAU SaaS billing (`None` disclosed commercial tiers); operators pay low serverless compute or KV storage fees directly to cloud hosts. |
+| **Sales Motion & Adoption Loop** | Self-serve deployment via `SST` connects `GitHub`, `Google`, email, or PIN logins with external KV stores (`DynamoDB`, Cloudflare KV). Edge gateways then verify standard `JWT` claims. |
+| **Ecosystem, Partnerships & Moats** | Built by `anomalyco` (`SST` creators); `Hono` multi-runtime portability and zero forced ORM schema create low-cost adoption appeal for TypeScript cloud teams. |
+| **Retention, Expansion & Risks** | Pre-`1.0` `0.4.x` API churn, absent enterprise SAML/SCIM compliance suites, self-managed JWKS rotation, and offline breakage if forced onto solo laptops constrain broad enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Zero-MAU edge `OIDC` bridge:** Position `OpenAuth` as an optional team or cluster `Interop` identity issuer for `srx-cluster`, remote relays, and `kgateway` or `agentgateway`. Pin `iss` URLs and JWKS keys cleanly (`ADR-0006`, `ADR-0010`).
+* **Zero-lock-in path to local-first auth:** Map standard `OIDC` `JWT` claims into `Cedar` `Principal` records and `srx-audit.db` logs today, swappable across `Keycloak`, `Dex`, or `Okta`. Solo laptops authenticate offline via OS peer creds (`SO_PEERCRED`/`LOCAL_PEERCRED`) and `Ed25519` keys (`iroh`, `ADR-0007`).
+* **Clear boundary messaging:** Never bundle `Hono` or Node.js inside `MIT` Sharbh binaries or require cloud login locally. Terminate all OAuth bearer or refresh tokens strictly at the host egress proxy or `srx-cluster` edge.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

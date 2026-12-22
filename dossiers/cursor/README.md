@@ -183,6 +183,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack product engineers, fast-moving startups, and enterprises adopt AI-native editing, stacked PR reviews, and background cloud agents. Buyers span individual seats through org admins deploying Team Marketplaces and Service Accounts. |
+| **Positioning & Messaging** | Cursor offers three-tier latency UX: sub-`300 ms` Tab, `2` to `5 s` inline edit, and async Agent. Messaging highlights `~92%` Merkle overlap and `~90 s` `Bugbot` reviews. |
+| **Distribution & Acquisition Channels** | Distribution runs through `cursor.com`, Electron desktop downloads, `cursor-agent` CLI, iOS Beta, and the App Marketplace (Vercel, Cloudflare, Netlify, Socket, Semgrep, Linear). Acquisitions of Graphite (Dec 2025) and Continue Dev (June 2026) expand funnel reach. |
+| **Pricing, Packaging & Monetization** | Cursor uses proprietary commercial subscription tiers covering cloud indexing, inference, and background Cloud Agents; exact fixed prices are `Undisclosed` in this dossier. Enterprise packaging adds Team MCPs, Service Accounts, and admin network controls. |
+| **Sales Motion & Adoption Loop** | PLG converts VS Code users via extensions and Tab habits, then adds `/review`, Design Mode, Voice, and Cloud Agents. Enterprise tiers layer Team Marketplaces and admin security controls. |
+| **Ecosystem, Partnerships & Moats** | Moats include proprietary cloud Merkle indexing, Graphite stacked PRs and *Diamond* review, `Cursor Blame` line attribution, and App Marketplace integrations. Continue Dev archival reduced independent OSS competition inside VS Code. |
+| **Retention, Expansion & Risks** | Extension compatibility, Tab habits, and Team MCP rollouts lock in accounts. Risks include Electron/`Code - OSS` RAM overhead, air-gap rejection of cloud uploads, and critical CVEs (`CVE-2025-54135` CurXecute, `CVE-2026-50548` and `CVE-2026-50549` DuneSlide). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target enterprises barred from cloud Merkle uploads or reacting to `CurXecute` and `DuneSlide` CVEs. Also reach former Continue Dev users facing proprietary consolidation.
+* **Migration and proof-of-value:** Migrate `.cursor/mcp.json` and subagents into `srx-editor`, local SHA-256 `srx-index.db`, and sub-`300 ms` `srx-llm` FIM. Add `srx-design`, `srx-vcs` stacked diffs, `Refinery`, and `srx-sandbox` (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0006`, `FF-014`).
+* **Counter-messaging:** Deliver tiered-latency UX and stacked diffs under `MIT` with default `AirgapLocal` indexing, read-only config trust roots, symlink-safe `Cedar` isolation, and zero Electron rebase tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cursor Effective Today

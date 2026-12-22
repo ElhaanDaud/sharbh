@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Formal specification authors, protocol designers, and high-assurance systems teams who prove correctness once and emit targets across six languages. |
+| **Positioning & Messaging** | Mature correctness-by-construction language (`v4.11.0`) that combines `requires`/`ensures` contracts, ghost proofs, `Boogie`/`Z3` solving, and multi-target compilation (`-t:rs`, `-t:cs`, `-t:go`, `-t:py`, `-t:js`, `-t:java`). |
+| **Distribution & Acquisition Channels** | GitHub (`dafny-lang/dafny`, `3,760` stars snapshot), `.NET` `dotnet` tool installs, Homebrew, Nix, VS Code `dafny server` (`LSP`), and `dafny_runtime` on `crates.io`. |
+| **Pricing, Packaging & Monetization** | Free open-source toolchain (`MIT` repo distribution; `NOASSERTION` SPDX on GitHub API) with `Boogie` and `Z3` backends; no commercial SaaS gate. |
+| **Sales Motion & Adoption Loop** | Language-centric adoption: write `.dfy` modules in VS Code `LSP`, stabilize CI with `--resource-limit`, then emit target crates backed by `dafny_runtime`. |
+| **Ecosystem, Partnerships & Moats** | Deep academic and industry proof corpus, `v4.11.0` automated `:|` trigger inference, four new standard library modules, and `6`-language codegen breadth. |
+| **Retention, Expansion & Risks** | Heavy `.NET` SDK weight, inability to verify existing idiomatic Rust directly, `Z3` quantifier instability, and non-idiomatic `dafny_runtime` wrapper overhead. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional leaf bridge:** Invoke host-installed `dafny` strictly out-of-process (`FF-VER-002`) for repositories that opt into `.dfy` modules, keeping `.NET` out of `srxd` (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in native workflow:** Isolate `-t:rs` output inside leaf sub-crates tracked by `VerificationEnvelope` hashes. Run `Verus`, `Kani`, `proptest`, `bolero`, and `Miri` in `srx-verify` for hot-path Rust (`ADR-0002`, `ADR-0004`, `ADR-0005`).
+* **Optional-tool boundary:** Keep core Sharbh Rust crates idiomatic and zero-cost without mandatory `.NET` toolchains or `dafny_runtime` wrappers (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

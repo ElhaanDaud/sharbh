@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Big Sleep serves internal Google Project Zero security researchers exclusively. `XBOW` targets enterprise CISOs and AppSec teams buying autonomous cloud offensive penetration testing. |
+| **Positioning & Messaging** | Tool-grounded vulnerability discovery pairing LLM agents with live debuggers (`Big Sleep`) or ephemeral exploit swarms (`XBOW`) to emit verified `PoV` findings instead of static noise. |
+| **Distribution & Acquisition Channels** | Project Zero technical blog disclosures (`SQLite` and `WebKit` zero-days) build authority; `XBOW` sells directly via `xbow.com` enterprise SaaS onboarding with zero public CLI or OSS distribution. |
+| **Pricing, Packaging & Monetization** | Big Sleep is non-commercial closed internal research. `XBOW` operates as proprietary managed enterprise SaaS with `Undisclosed` contract pricing and swarm compute rates. |
+| **Sales Motion & Adoption Loop** | Enterprise buyers scope contracted web or API targets in `XBOW`'s portal, receive verified non-destructive `PoV` exploit reports, and renew recurring continuous-pentesting engagements. |
+| **Ecosystem, Partnerships & Moats** | Google's private vulnerability research infrastructure and `XBOW`'s proprietary ephemeral swarm orchestration plus `PoV` validation loops limit direct self-hosted replication. |
+| **Retention, Expansion & Risks** | Zero local `AirgapLocal` support, third-party SaaS custody of sensitive target findings, late post-deploy feedback outside Git worktrees, and complete absence of inspectable source code. |
+
+### Sharbh Counter-GTM Playbook
+
+* Disqualify both closed systems immediately. Remove opaque SaaS custody, contract lock-in, and `AirgapLocal` policy violations from developer security pipelines (`ADR-0001`, `ADR-0006`).
+* Replicate the public debugger-and-browser discovery pattern natively in `MIT` pure-Rust `srx-verify` and `srx-oracle`. Combine `DAP`, `SCIP`/`LSP`/`tree-sitter` (`srx-index`), and sandboxed `bolero`/`cargo-fuzz`/`z3` (`ADR-0002`, `ADR-0004`, `ADR-0007`, `FF-VRF-003`).
+* Counter cloud pentest delays with pre-merge CoW worktree `PoV` verification. Record `VerificationEnvelope` receipts in `srx-audit.db` under fail-closed `Cedar` scope rules (`ADR-0003`, `ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

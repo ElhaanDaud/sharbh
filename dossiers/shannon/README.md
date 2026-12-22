@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec engineers, CI/CD platform teams, and SaaS security leads seeking exploit-verified web and API pentesting (`55,003` stars). |
+| **Positioning & Messaging** | Autonomous white-box plus black-box AI pentester (`v3.7.0`) enforcing a "no exploit, no report" rule to cut static `SAST` noise. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`KeygraphHQ/shannon`), npm CLI (`npx @keygraph/shannon@latest`), GitHub Actions, and GitLab CI/CD components. |
+| **Pricing, Packaging & Monetization** | Dual-tier open-core: `AGPL-3.0` CLI (`$0` plus `BYOK` LLM spend) paired with proprietary Keygraph Pro and Enterprise tiers (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Developer-led `npx` staging runs produce `PDF`, `Markdown`, `JSON`, and `SARIF 2.1.0` reports, funneling teams toward hosted dashboards. |
+| **Ecosystem, Partnerships & Moats** | Combines read-only repo mounts, `Playwright` `TOTP`/`MFA` flows, multi-provider `BYOK` routing, and `shannon-run` resumable workspaces. |
+| **Retention, Expansion & Risks** | Strong `AGPL-3.0` copyleft blocks vendor embedding, while active exploit traffic, Node/Docker weight, and token burn limit daily local scans. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run user-installed `@keygraph/shannon` strictly out-of-process inside Tier 1/2 `srx-sandbox` (`ADR-0007`, `ADR-0008`) against allowlisted loopback staging hosts, ingesting only `SARIF 2.1.0`.
+* **Zero-lock-in land-and-expand path:** Record ingested `SARIF 2.1.0` hashes in `srx-audit.db` and guard `BYOK` keys in the host egress proxy. Run daily offline static checks natively in `srx-verify` (`ast-grep-core`) and `srx-oracle`.
+* **Boundary messaging:** Quarantine all `AGPL-3.0` code, prompts, and container images outside `MIT` `srxd` (`<50 MB`) so teams add staging pentests only when needed.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

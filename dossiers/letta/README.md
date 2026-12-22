@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Long-horizon agent developers and researchers who need explicit, self-edited `Core`, `Recall`, and `Archival` memory across multi-week tasks. |
+| **Positioning & Messaging** | Popularizes an OS-inspired virtual memory hierarchy (MemGPT lineage) paired with `@letta-ai/letta-code` terminal loops (`0.16.8`) that replaced archived `lettabot`. |
+| **Distribution & Acquisition Channels** | Driven by `25,792` GitHub stars on `letta-ai/letta`, Python `letta server` and `npm install -g @letta-ai/letta-code` installs, plus MCP memory server integrations. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` server and Python/TS SDKs; commercial cloud or managed service pricing is `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Developers launch `letta server` on port `8283` backed by `LETTA_PG_URI` Postgres/`pgvector` and attach `@letta-ai/letta-code` via `LETTA_BASE_URL` or MCP tools. |
+| **Ecosystem, Partnerships & Moats** | Iconic MemGPT three-tier memory terminology and auditable explicit memory-paging tools across Python and TypeScript SDKs. |
+| **Retention, Expansion & Risks** | Heavy Python + Postgres/`pgvector` ops, `--host 0.0.0.0` LAN exposure, extra tool-call token latency, and unrestricted `Core Memory` poisoning push security teams away. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target local-first operators blocked by a separate Python `letta server` and Postgres/`pgvector` stack. Win security teams exposed to persistent `Core Memory` prompt injection.
+* **Migration and proof-of-value motion:** Deliver three-tier `Core` / `Recall` / `Archival` memory in `srx-agent` and `srx-index` (`srx-index.db` `FTS5` + `sqlite-vec`, `ADR-0003`) over `srx-proto` UDS. Enforce `TrustRank` `min(source_ranks)` (`ADR-0007`), secret scrubbing, and `holdout_derived` exclusions (`specs/kernel.md`).
+* **Counter-messaging:** Keep optional external Letta MCP connectivity for legacy servers. Prove zero-Postgres local speed, read-only sidecar nudges, and signed declassification receipts inside `srx-audit.db` under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

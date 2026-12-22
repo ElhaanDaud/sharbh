@@ -149,6 +149,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Polyglot developers and platform teams who replace `asdf`, `direnv`, and `make`/`just` with one fast Rust binary across laptops and CI. |
+| **Positioning & Messaging** | Unified `MIT` Rust CLI (`jdx/mise`, `v2026.12.14`, formerly `rtx`) that pins dev tools, scoped env vars, and cached tasks in `mise.toml`. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub (`37,266` stars, `1,580` forks, `24` open issues), `mise.jdx.dev`, `crates.io/crates/mise`, Dockerfiles, and `.signpath` signed binaries. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source CLI (`$0`). Enterprise sponsor or commercial revenue figures remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Individual engineers adopt `mise` as a faster drop-in `.tool-versions` runner, then standardize CI and private PyPI/artifact mirrors with `mise.toml`. |
+| **Ecosystem, Partnerships & Moats** | Low issue backlog (`24` issues), `.oss-scanner` + `.signpath` hygiene, per-host HTTP mirror credentials (`v2026.12.14`), and repo configs (`.agents`, `.claude`, `.codex`, `.cursor`). |
+| **Retention, Expansion & Risks** | Auto-trust on untrusted repo `mise.toml` `PATH`/env hooks risks arbitrary execution. Third-party runtime tarballs inherit upstream supply-chain exposure. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support `mise` strictly as an optional out-of-process `Interop` polyglot toolchain resolver inside `srx-sandbox`, gated by explicit user trust in `srx-policy` (`ADR-0007`).
+* **Zero-lock-in land-and-expand:** Respect existing `mise.toml` manifests inside sandboxed runs, and route HTTP mirror tokens through `ByoProxyInjected`. Record resolved versions in `srx-audit.db`, and keep Sharbh builds self-contained in `cargo xtask` (`srx-xtask`).
+* **Boundary messaging:** Never duplicate polyglot version managers inside `srx`, and never let untrusted repository `mise.toml` hooks weaken Sharbh security defaults.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes mise Effective Today

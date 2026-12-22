@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `MCP` server developers, QA engineers, and CI operators who inspect tools, resources, prompts, and OAuth flows across live servers. |
+| **Positioning & Messaging** | Official deterministic `MCP` debugger (`modelcontextprotocol/inspector`) that unites Web SPA, `--cli`, `--tui`, and `mcpdo` daemon modes in one package. |
+| **Distribution & Acquisition Channels** | Official Model Context Protocol GitHub (`11,534` stars, `1,623` forks, `2.20.0`), `npx @modelcontextprotocol/inspector`, `modelcontextprotocol.io` docs, and `skills/`. |
+| **Pricing, Packaging & Monetization** | Free open-source developer tool (`Apache-2.0` transition from `MIT`, GitHub SPDX `NOASSERTION`). Commercial tier is absent (`Undisclosed` project budget). |
+| **Sales Motion & Adoption Loop** | Zero-setup `npx` launch opens the Vite/React/Mantine Web UI. Developers then adopt `--cli` for CI checks and `mcpdo` for persistent sessions. |
+| **Ecosystem, Partnerships & Moats** | Official protocol stewardship, shared `specification/` and `test-servers/` conformance assets, and a low backlog (`14` open issues). |
+| **Retention, Expansion & Risks** | Retention weakens on strict Node floors (`^22.23.4`, `^24.22.1`, `>=26.12.1`), non-workspace per-client `node_modules`, and plaintext `~/.mcp-inspector/secrets.json` fallback. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target SSH, container, and headless Linux CI teams hit by Node version mismatches or fail-open `~/.mcp-inspector/secrets.json` credential leaks.
+* **Migration and proof-of-value:** Import `--config` and `--catalog` server entries into `.srx/`. Run `srx mcp` inside `srxd` with OS keyring custody, `ByoProxyInjected` auth, `Cedar` dry-runs, and `srx-audit.db` receipts (`ADR-0007`).
+* **Counter-messaging:** Ship one static `MIT` Rust binary that inspects `MCP` schemas and `Cedar` grants together with zero Node runtime and zero plaintext token files.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes MCP Inspector Effective Today

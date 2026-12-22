@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS developers and AI terminal power users who want a ready-made WezTerm setup with `Claude Code` alerts and quick shell helpers. |
+| **Positioning & Messaging** | Zero-config `MIT` macOS Metal terminal (`V0.33.0`) that bundles JetBrains Mono, `Yazi`/`Lazygit` shortcuts, `kaku ai`, `kaku chat`, and `kaku remote`. |
+| **Distribution & Acquisition Channels** | Homebrew (`brew install --cask kaku`), GitHub momentum (`tw93/Kaku`, `6,320` stars), `kaku.fun` portal, and cross-links with `tw93/Waza`, `tw93/Kami`, and `Clam`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source cask (`$0`). Users supply own `assistant.toml` API keys; commercial monetization or paid companion tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Instant single-command onboarding: install cask, run `kaku init` and `kaku doctor`, use `Cmd+Shift+E` fixes and `Cmd+L` chat, and share panes via `kaku remote`. |
+| **Ecosystem, Partnerships & Moats** | Pre-configured `kaku.lua` compatibility, built-in zsh kit, `5`-CLI AI Tools Config alerts, and familiar `Cmd+D` splits lower WezTerm setup friction. |
+| **Retention, Expansion & Risks** | Daily shell habits and `kaku.lua` customization lock in macOS users. Risks include macOS-only scope, window-bound PTY drops, Lua script risk, and missing `OSC 8` guards. |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement among cross-OS teams (Linux, Windows, SSH) and macOS power users burned when a terminal window crash kills active `Claude Code` or `Codex` sessions.
+* Deliver immediate zero-config parity via `<15 MB` crash-isolated `srx-pty` (`OSC 133`, `OSC 7501`, `OSC 7577`) and declarative `.srx/config.toml` (zero Lua). Add `INV-SURF-24` Punycode/`OSC 8` verification and `srx share --qr` over `iroh` QUIC E2EE (`ADR-0001`, `ADR-0006`).
+* Counter-message on cross-platform reach and security: one `MIT` Rust binary spans CLI, TUI, Desktop, IDE, Web, Mobile, Tablet, and TV. Sharbh enforces `Cedar` confinement instead of macOS-only WezTerm forks and executable `kaku.lua`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Kaku Effective Today

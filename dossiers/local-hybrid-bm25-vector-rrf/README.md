@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo developers, agent context architects, and air-gapped engineering teams needing exact identifier plus semantic code search without Docker vector DBs. |
+| **Positioning & Messaging** | Combines Public Domain `SQLite FTS5`, `MIT` `tantivy`, `MIT OR Apache-2.0` `sqlite-vec`, and `Apache-2.0` `fastembed-rs` via calibration-free `RRF k=60` into zero-daemon local search. |
+| **Distribution & Acquisition Channels** | Adopts through `crates.io` and GitHub (`quickwit-oss/tantivy` `16,615` stars at `0.26.1`, `asg017/sqlite-vec`, SQLite `FTS5`), plus IR literature (`Cormack et al.`) proving `RRF k=60`. |
+| **Pricing, Packaging & Monetization** | All constituent crates and SQLite `FTS5` ship at `$0` under permissive `MIT`, `Apache-2.0`, or Public Domain licenses, eliminating cloud embedding bills and SaaS vector DB fees. |
+| **Sales Motion & Adoption Loop** | Workspace opens with immediate `SQLite FTS5` lexical recall while background `fastembed-rs` + `tree-sitter` AST chunking populates `sqlite-vec` inside one single-file WAL DB. |
+| **Ecosystem, Partnerships & Moats** | Zero external daemon requirements (`Qdrant`, `Chroma`, `Milvus`, `Postgres`), `AirgapLocal` privacy, and optional `tantivy` `0.27.x` monorepo scaling create strong architectural durability. |
+| **Retention, Expansion & Risks** | Flat `sqlite-vec` scans slow at huge scale, bulk CPU embeddings compete with `cargo`, and raw `MATCH` strings risk `FTS5` syntax errors unless escaped (`Undisclosed` retention). |
+
+### Sharbh Counter-GTM Playbook
+
+* Wrap `SQLite FTS5`, `tantivy`, `sqlite-vec`, and `fastembed-rs` behind Sharbh's first-party `HybridSearch` trait inside `srx-index` and `srx-memory` (`ADR-0003`, `FF-IDX-001`), honoring permissive attribution.
+* Hedge scale risks by defaulting to hash-keyed SQLite WAL storage and switching large monorepos to `tantivy` via `.srx/index.yaml`. Escape `FTS5` `MATCH` inputs, and throttle cold embeds under `ResourceLeaseBroker` `Batch` leases (`ADR-0004`).
+* Explain the clean wrapper boundary: Sharbh avoids forking commoditized BM25 or vector stores and differentiates on `tree-sitter` AST chunking, `scip_edges` 1-2 hop graph fusion, and zero-egress `AirgapLocal` indexing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo builders, knowledge workers, and multi-machine macOS/Windows operators who run scheduled checks and resume agent chats from mobile IM apps. |
+| **Positioning & Messaging** | Markets a local-first `Apache-2.0` desktop assistant (`v0.6.3`, `603` stars) with zero-token `Command Detector` triggers, `AgentNet` E2EE mesh, and IM bridges. |
+| **Distribution & Acquisition Channels** | Distributes via `hAcKlyc/MyAgents` GitHub releases, `myagents.io`, macOS `.dmg`, Windows `-setup.exe`, experimental Linux build scripts, and `en-US`/`zh-CN` UI. |
+| **Pricing, Packaging & Monetization** | Offers `Apache-2.0` desktop software (relicensed in `v0.6.0`) with BYO API or subscription runtimes; optional `Space` cloud pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Drives self-serve installs: bind `Claude`/`Codex`/`DeepSeek`, create `Command Detector` cron tasks, search history with `Cmd+K`, and pair devices over `AgentNet`. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via `HEARTBEAT.md`/`UPDATE_MEMORY.md` files, `OpenClaw` npm IM plugins (`Telegram`/`Feishu`/`WeCom`), `tantivy` search, and `Record` OCR. |
+| **Retention, Expansion & Risks** | Retains users via desktop-to-IM continuity; `24.9 MB` TypeScript + Node sidecar weight, missing Linux GA, and missing `Landlock`/`Cedar` confinement limit team growth. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target Linux engineers, macOS/Windows users hit by hybrid `Tauri 2` + Node sidecar memory weight, and security teams auditing `OpenClaw` npm plugins.
+* **Migration & proof-of-value motion:** Import `HEARTBEAT.md`, `UPDATE_MEMORY.md`, and `SKILL.md` into `srx-memory` (`TrustRank` + `SQLite FTS5`) and `srx-index` (`FF-MEM-001`). Pair hosts over `iroh` (`srx-relay`) with `<50 MB` `srxd` and `gpui` `srx-ui` (`ADR-0001`–`ADR-0008`, `FF-DAEMON-001`, `FF-AGT-002`).
+* **Counter-messaging:** Hybrid webview apps and unpinned npm IM bridges widen attack surfaces and omit kernel confinement; Sharbh ships pure-Rust `MIT` 3-OS parity with `Cedar` and `srx-sandbox`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

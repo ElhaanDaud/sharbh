@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Token-conscious CLI agent users and leads who want to cut noisy `cargo test`, `pytest`, `git status`, and `docker logs` prompt bills. |
+| **Positioning & Messaging** | Zero-dependency static Rust filter (`60–90%` claimed raw stdout reduction at `10–25 ms`) plus `rtk init` `PreToolUse` hooks and `rtk gain --history` telemetry. |
+| **Distribution & Acquisition Channels** | Massive GitHub velocity (`90,572` stars on `rtk-ai/rtk`, `v1.4.0`), `rtk-ai.app`, and instant `rtk init -g --agent` onboarding for Claude Code, Cursor, Gemini CLI, and Windsurf. |
+| **Pricing, Packaging & Monetization** | Open-core split that pairs an `Apache-2.0` local Rust CLI with closed commercial `RTK Pro` team governance and analytics (pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Product-led viral install (`rtk gain --history` savings views) hooks solo developers and funnels orgs that want policy controls to commercial `RTK Pro`. |
+| **Ecosystem, Partnerships & Moats** | Drop-in `PreToolUse` rewrite compatibility across 7+ coding agents and `tee` raw fallback give rapid time-to-value with minimal workflow disruption. |
+| **Retention, Expansion & Risks** | Lossy stdout drops force slow rebuild retries, nested shells/direct `exec` bypass `PreToolUse`, separate `rtk-proxy` widens API-key risk, and MCP JSON/prompts stay unoptimized. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Lossless recovery and open-governance wedge:** Displace lossy `PreToolUse` alias hacks and commercial `RTK Pro` upsells. Show how rebuild retries erase net token savings.
+* **Migration and PoV path:** Replace `~/.config/rtk/config.toml` and `rtk-proxy` with native `OSC 133` PTY reducers inside `srx-pty` (`<15 MB` base, `ADR-0003`) and lossless `srx-cas` (`read_cas_span`). Add SQLite `FTS5`/`BM25`, KV-cache prefix pins, and `MIT` `Cedar` + `AgentPolicyGate` (`ADR-0006`).
+* **Counter-messaging:** Optimize shell streams, MCP JSON payloads, and `<1k`-token prompts through one zero-cost `MIT` host egress proxy (`ByoProxyInjected`) with full byte recovery.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual Rust developers and Neovim/VS Code terminal users who want an instant side-pane file watcher for `cargo check`, `clippy`, and tests. |
+| **Positioning & Messaging** | Markets a zero-scroll, error-first background compiler TUI (`c`, `t`, `d`, `f` hotkeys) that puts root Rust compiler errors at the top on every save. |
+| **Distribution & Acquisition Channels** | Spreads organically via `Canop/bacon` (`3,489` stars, `v3.27.0`), `crates.io` (`cargo install --locked bacon`), `dystroy.org/bacon`, and GitHub binary releases. |
+| **Pricing, Packaging & Monetization** | `$0` `AGPL-3.0` open-source standalone binary and companion `bacon-ls` bridge; zero commercial SaaS tiers (`Undisclosed` maintainer donations). |
+| **Sales Motion & Adoption Loop** | Single-command bottom-up adoption: developers run `bacon --init` for `bacon.toml`, keep a terminal pane open, and pair `bacon-ls` with `Neovim` or `VS Code`. |
+| **Ecosystem, Partnerships & Moats** | Fast UX reputation in the Rust community, `replace-job-with:` chaining, `BURP` analyzers for `ESLint` and Python tests, and lightweight `bacon-ls` diagnostics. |
+| **Retention, Expansion & Risks** | `AGPL-3.0` blocks permissive `MIT` linking (`0` usable crates); fights `rust-analyzer` over Cargo `target/` locks; ANSI panes lack `VerificationEnvelope` or CoW worktree awareness. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `Canop/bacon` and `bacon-ls` `Disqualified` under `cargo-deny` SPDX gates to keep `AGPL-3.0` copyleft code completely out of Sharbh's `MIT` workspace.
+* **Migration to `MIT` pure-Rust Sharbh crates:** Stream OS events and `cargo check --message-format=json` (`clippy`/`nextest`) inside `MIT` `srxd` (`<15 MB`), `srx-tui`, and `srx-ui`. Coordinate `target/` locks with `sccache` and the Resource Lease Broker.
+* **Auditability & governance counter-messaging:** Deliver error-first hotkeys alongside structured `SARIF` and `VerificationEnvelope` receipts in `srx-audit.db`, pre-display `srx-redact` masking, and `srx-sandbox` execution.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems, cryptography, codec, and infrastructure engineers who verify safety invariants and arithmetic bounds without manual deductive proof scripts. |
+| **Positioning & Messaging** | AWS-backed bit-precise bounded model checker (`kani-0.68.0`) that lowers Rust `MIR` to `CBMC` for automated `#[kani::proof]` checks, stubs, and contracts. |
+| **Distribution & Acquisition Channels** | GitHub open-source (`model-checking/kani`, `3,950` stars), `cargo kani setup` installer, AWS engineering publications, and Rust formal-methods community workflows. |
+| **Pricing, Packaging & Monetization** | Free open-source verifier (`MIT`/`Apache-2.0` Rust frontend plus mandatory `BSD-4-Clause` `CBMC` backend). Commercial tiers or support contracts remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Leaf-crate proof adoption: install `cargo kani` with pinned nightly `rustc`, add `#[kani::proof]` harnesses on parsers or arithmetic, and run CI checks. |
+| **Ecosystem, Partnerships & Moats** | Low specification effort relative to `Verus` or `Lean 4`, `#[kani::stub]` `FFI` mocks, and `-Z function-contracts` make `MIR`-level bounded checking practical. |
+| **Retention, Expansion & Risks** | Proof harnesses build test investment. Risks include `BSD-4-Clause` `CBMC` Clause 3 redistribution bans, pinned nightly `rustc`, `SAT`/`SMT` timeouts, and unwind truncation. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `cargo kani` strictly as an optional, user-installed out-of-process `Interop` verifier inside `srx-verify` Tier 1/2 (`FF-VRF-004`). Keep Sharbh releases 100% free of `BSD-4-Clause` `CBMC` and `bolero-kani` (`ADR-0001`, `ADR-0006`).
+* Give teams a stable-toolchain default lane with permissive `MIT`/`Apache-2.0` tools (`proptest`, `cargo-fuzz`, `bolero`, `turmoil`, `Miri`, `Z3`, optional `Verus`). Record exact `#[kani::unwind(N)]` bounds honestly inside `VerificationEnvelope` (`ADR-0002`, `ADR-0004`, `ADR-0007`).
+* Maintain strict boundary messaging: Sharbh blocks `--no-unwinding-checks` and isolates external `cargo kani` inside `srx-sandbox`. Stable `1.100.x` builds never couple to a pinned nightly driver (`ADR-0003`, `ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

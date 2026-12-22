@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust application builders who want zero-Python local text, Whisper audio, image generation, and RAG pipelines inside one crate workspace. |
+| **Positioning & Messaging** | Ergonomic local-first Rust AI meta-framework (`kalosm-0.4.0`) that pairs `Candle`/GGUF inference, `#[derive(Parse)]` constrained decoding, and embedded `SurrealDB`. |
+| **Distribution & Acquisition Channels** | `crates.io` and GitHub (`floneum/kalosm`, `2,236` stars), Floneum documentation (`floneum.com`), example binaries, and the Floneum visual node-graph companion. |
+| **Pricing, Packaging & Monetization** | Free open-source Rust crate (dual `MIT OR Apache-2.0`, GitHub SPDX `Apache-2.0`). Commercial pricing or hosted services remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Cargo-first developer adoption: add `kalosm` with `cuda` or `metal` features, annotate output structs with `#[derive(Parse)]`, and index local docs into `SurrealDB`. |
+| **Ecosystem, Partnerships & Moats** | Unified async multimodal traits (`Candle`, `llama.cpp`, Whisper, `SurrealDB`) and macro-driven structured parsing lower early prototype friction for Rust teams. |
+| **Retention, Expansion & Risks** | Coupling to `#[derive(Parse)]` and `SurrealDB` schemas creates lock-in. Risks include `PagedAttention`/`ISQ` lag vs. `mistral.rs`, VRAM OOMs, and `0.4.x` API churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target Rust AI builders hit by `kalosm` VRAM contention during concurrent builds, `SurrealDB` compile weight, or throughput bottlenecks from absent `PagedAttention` and `ISQ`.
+* Migrate `#[derive(Parse)]` grammars to `schemars` plus `llguidance` inside `srx-llm` (`Foundation` `mistral.rs`, `ADR-0001`, `ADR-0005`, `FF-LLM-001`). Export `SurrealDB` data to `SQLite FTS5` + `sqlite-vec` (`srx-index`, `ADR-0002`, `ADR-0003`), and arbitrate GPUs via Resource Lease Broker (`ADR-0004`, `ADR-0006`).
+* Counter-message on composable ADE readiness: decoupled `SQLite` indexing, `TrustRank` taint tags, `ChangeId` provenance, and `srx-sandbox` + `Cedar` isolation beat bundled meta-framework crates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

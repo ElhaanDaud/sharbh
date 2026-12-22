@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec engineers, enterprise security leads, and GitHub Advanced Security (`GHAS`) buyers running interprocedural `SARIF` scans in CI. |
+| **Positioning & Messaging** | Markets declarative `QL` relational taint analysis and Rust GA support (`CLI 2.23.3`) as authoritative security scanning inside `GitHub Actions`. |
+| **Distribution & Acquisition Channels** | Distributes `MIT` query packs via `github/codeql` (`v1.27.0`, `10,542` stars), VS Code extension, and `GitHub Actions` code-scanning workflows. |
+| **Pricing, Packaging & Monetization** | Splits open `MIT` queries from proprietary `codeql-cli-binaries`: free for OSI open-source and academic research, paid `GHAS` license for private CI (`Undisclosed` exact tier rates). |
+| **Sales Motion & Adoption Loop** | Open-source and IDE freemium funnel converts private-repo teams into enterprise `GHAS` seat contracts once automated CI/CD licensing applies. |
+| **Ecosystem, Partnerships & Moats** | Anchors deep moats inside `GitHub` pull-request autofix alerts, `qlpack.yml` suites, and `CodeQL` query-authoring lock-in. |
+| **Retention, Expansion & Risks** | Expands across polyglot repos via `--db-cluster`, yet faces compliance pushback over split `MIT`/proprietary licensing and heavy DB extraction times. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Lead with eliminating the `github/codeql-cli-binaries` proprietary Terms trap so private commercial repos run automated local and CI scans with zero `GHAS` seat fees.
+* **Migration to `MIT` Sharbh crates:** Route fast inner-loop checks through permissive `srx-verify` (`FF-VRF-001`, `SCIP`, `tree-sitter`, `ast-grep-core`, `clippy`, `Miri`, `Z3`) emitting standard `SARIF` (`ADR-0001`–`ADR-0008`), while ingesting legacy `GHAS` alerts via PR `Interop`.
+* **Auditability & governance messaging:** Never risk non-OSI engine Terms on private code when `MIT` pure-Rust `srx-verify` audits every rule locally offline and seals findings in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

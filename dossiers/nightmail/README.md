@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Self-hosted email operators and AI workflow builders who want an agent-bootstrapped mail stack with `OIDC` webmail and an `MCP` server. |
+| **Positioning & Messaging** | Markets an `MIT` TypeScript email platform (`v0.6.1`, `297` stars) combining webmail, `IMAP`/`SMTP` gateways, SDKs, sender screening, and `MCP` triage. |
+| **Distribution & Acquisition Channels** | Distributes via `anomalyco/nightmail` on GitHub (`nightmail.dev`), agent-guided `Docker` setup, `Cloudflare Workers` plus `Pulumi` IaC, and `anomalyco` ecosystem links. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source code at zero license fee plus user-paid `Docker` or `Cloudflare Workers` hosting; commercial monetization stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses agent-assisted bootstrap: clone `anomalyco/nightmail`, prompt an AI agent to provision `Docker` or `Pulumi` IaC, configure `OIDC`, and attach `MCP`. |
+| **Ecosystem, Partnerships & Moats** | Connects to external coding agents over `MCP`, standard mail apps over `IMAP`/`SMTP`, and `anomalyco` adjacent repos (`opencode`, `openauth`). |
+| **Retention, Expansion & Risks** | Faces high `SPF`/`DKIM`/`DMARC` maintenance burden, inbound email prompt-injection risk over `MCP`, and zero fit with software-engineering ADE tracks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Maintain strict `Disqualified` scope isolation so MIME parsers, HTML mail renderers, and `IMAP`/`SMTP` credential risk never enter Sharbh's Cargo graph.
+* **Migration path to `MIT` Rust crates:** Route developer notifications, review queues, and peer handoffs into `MIT` `<50 MB` `srxd`, `OSC 7501` events, `Refinery` inboxes, and `AirgapLocal` `iroh` messaging. Isolate any external mail `MCP` behind `Cedar`, `srx-redact`, and lowest `TrustRank`.
+* **Auditability & governance counter-messaging:** General mail stacks feed untrusted email bodies into tool loops. Sharbh treats developer approvals as signed `Cedar` inbox events with zero `SMTP` infrastructure overhead.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

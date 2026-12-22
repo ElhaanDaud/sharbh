@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Apple Silicon macOS engineers running `3-10` concurrent `Claude Code` or `Codex` agents per repository. Post-acquisition (Nov 2026 Meta buyout), buyers are mainly displaced teams planning exits before early 2027 sunset. |
+| **Positioning & Messaging** | Previously marketed as a low-friction, vendor-neutral macOS worktree dashboard featuring `conductor.json` hooks, `Option + V` Voice Mode, `Ship it` PR loops, and iOS QR Remote Control. Current posture is maintenance-only wind-down inside Meta Superintelligence Labs. |
+| **Distribution & Acquisition Channels** | Distributed via `conductor.build` as a proprietary macOS binary and iOS companion app. Organic buzz came from side-by-side multi-agent UX, now eclipsed by acquisition and Cloud shutdown coverage (`TechTarget`, `MLQ.ai`, `DEV Community`). |
+| **Pricing, Packaging & Monetization** | Operated on BYO-subscription CLI execution plus Pro/Cloud orchestration fees before November 2026. Exact historical revenue and sunset refund/enterprise terms remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve macOS onboarding wrapped existing local `Claude Code` and `Codex` logins in `~/conductor/workspaces/`. Teams expanded to Conductor Cloud sync and iOS QR control until the mid-November 2026 Cloud shutdown forced local-only fallback. |
+| **Ecosystem, Partnerships & Moats** | Vendor-neutral CLI supervision and `conductor.json` setup automation created early category mindshare. Zero open SDK, zero OSS license, and Meta buyout dissolved hosted moats and pushed users toward open alternatives. |
+| **Retention, Expansion & Risks** | Active local macOS habits retain users temporarily until early 2027 EOL. Realized cloud shutdown, missing Linux/Windows/TUI/Web support, unsandboxed `.env` copy hooks, and single-vendor lock-in fears drive urgent churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target every displaced macOS Conductor team facing the realized November 2026 Cloud shutdown and early 2027 desktop sunset, plus mixed-OS teams excluded by macOS-only builds. Lead with zero acquisition kill-switch risk.
+* **Migration & proof-of-value:** Convert standard `~/conductor/workspaces/` Git worktrees and `conductor.json` scripts directly into `srx-vcs` CoW snapshots (`APFS clonefile`/`FICLONE`), `srxd`, and `srx-ui` (`ADR-0002`, `ADR-0006`, `FF-001` through `FF-010`). Replace `Ship it` auto-merges with `Refinery` and `srx-oracle` gates.
+* **Counter-messaging:** Keep Conductor's worktree dashboard, voice dictation, and vendor-neutral multi-agent UX across six native surfaces (`srx-ui`, `srx-tui`, `iroh` remote control). Replace closed SaaS and unsandboxed `.env` hooks with `MIT` pure Rust, `srx-sandbox`, and `Cedar` policies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Conductor Effective Today

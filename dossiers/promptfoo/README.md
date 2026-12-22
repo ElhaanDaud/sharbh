@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI evaluation engineers, AppSec red-teamers, and air-gapped CI maintainers who gate prompt regressions and `BOLA`/`BFLA`/`SSRF` flaws pre-merge. |
+| **Positioning & Messaging** | Local-first `MIT` YAML eval matrix and adversarial red-team CLI (`0.128.0`) with `50+` vulnerability probes, `ModelAudit` `0.3.0`, and `SARIF` baselines. |
+| **Distribution & Acquisition Channels** | `promptfoo/promptfoo` GitHub repo (`28,685` stars), `npm`/`npx` CLI distribution, `promptfoo.dev/docs`, and CI/CD SARIF security pipelines. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source CLI and local `promptfoo view` UI; acquired by OpenAI on March 9, 2026, with commercial enterprise details `Undisclosed` in the OSS repo. |
+| **Sales Motion & Adoption Loop** | Five-minute `promptfooconfig.yaml` init and local SQLite `promptfoo view` diffs spread bottom-up across engineering teams into mandatory PR exit-code gates. |
+| **Ecosystem, Partnerships & Moats** | Multi-provider fixtures (`OpenAI`, `Anthropic`, `Gemini`, `Bedrock`, `Ollama`, `Claude Managed Agents`) and `SARIF` exports anchor CI habits; `/v1/responses` defaults show OpenAI gravity. |
+| **Retention, Expansion & Risks** | Post-acquisition vendor-neutrality concerns, `Node.js` dependency weight, floating `npx` supply-chain risk, and high `prompts * test_cases * providers` API spend threaten adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Invoke a user-installed, version-pinned `promptfoo` CLI strictly out-of-process behind `AgentPolicyGate` and host egress proxies with `PROMPTFOO_DISABLE_TELEMETRY=1` against local `mistral.rs` endpoints.
+* **Zero-lock-in path:** Ingest `SARIF` and `json`/`yaml` outputs into `srx-verify` while keeping live runtime policy gates (`Cedar`), `srx-sandbox`, and `srx-oracle` `VerificationEnvelope` sealing vendor-independent.
+* **Boundary messaging:** Keep `Node.js` and npm binaries out of Sharbh's `MIT` installer, block floating `npx @latest`, and keep solo offline workflows complete without Promptfoo.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

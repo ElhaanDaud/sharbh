@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers on large multi-file refactors who want AI edits quarantined before files change. Platform and security teams avoid it post-`2025-10-03` over stalled upkeep and heavy `Docker Compose` plus `PostgreSQL` setup. |
+| **Positioning & Messaging** | Positions as an `MIT` Go engine for large multi-file plans with `Tree-sitter` maps (`30+` languages) and a cumulative diff review sandbox. Messages cost control via role-based JSON model packs that mix frontier APIs with `Ollama`. |
+| **Distribution & Acquisition Channels** | Built wide top-of-funnel reach on GitHub (`15,937` stars at `cli/v2.2.1`) before Plandex Cloud wound down on October 3, 2025. Self-hosted engineers still discover the `MIT` repository for local `BYOK` usage. |
+| **Pricing, Packaging & Monetization** | Hosted Plandex Cloud SaaS wound down starting October 3, 2025, leaving the `MIT` Go CLI and `Docker Compose` stack free (`$0`) with `BYOK`. Historical cloud tier prices and revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve local setup: boot `Docker Compose` with `PostgreSQL` and the `60+`-endpoint Go server, pick JSON model packs, and run `plandex tell`, `diff`, `apply`, and `rewind`. Adoption stalls without active upstream releases. |
+| **Ecosystem, Partnerships & Moats** | Connects across `Anthropic`, `OpenAI`, `Vertex`, `Bedrock`, `DeepSeek`, `Perplexity`, and `Ollama` without provider lock-in. Absent native `MCP` or `ACP` support limits ecosystem integration after the cloud wind-down. |
+| **Retention, Expansion & Risks** | Standard Git repos keep switch friction low. Key risks include stale post-`2025-10-03` model adapters, heavy Postgres laptop footprint, unsandboxed auto-debug shells, and staging buffers disconnected from Git audit logs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target stalled `plandex` (`cli/v2.2.1`) users tired of local `Docker Compose` + `PostgreSQL` upkeep, unmaintained adapters since `2025-10-03`, or absent `MCP` and `ACP` support.
+* **Migration & proof-of-value motion:** Keep cumulative diff review and role routing inside one `<50 MB` pure-Rust `srxd` binary via `srx-vcs` CoW worktrees (`clonefile`/`FICLONE`) and `ChangeId` stacks. Unify `HolisticCheckpoint` on SQLite WAL `srx-kernel.db` (`ADR-0002`, `specs/kernel.md`) with `srx-index`, `srx-llm` (`ADR-0006`), `rmcp`, and `ACP`.
+* **Counter-messaging:** Keep multi-file diff review, branch, and rewind without `Go`, `Docker`, or `PostgreSQL`, backed by active `MIT` code, `Cedar` OS sandboxing, and `srx-oracle` verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

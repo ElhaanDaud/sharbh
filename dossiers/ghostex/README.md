@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS-first GPU power users and mobile-assisted engineers who run persistent `Claude Code` or `Codex` host sessions and reject Electron memory bloat. |
+| **Positioning & Messaging** | Markets `Ghostex` (`maddada/Ghostex`, `MIT`, `v13.10.1`, `1,911` stars) as a native Rust and Zed `gpui` agent terminal hub with `libghostty-vt` speed and `Tailscale` mobile control. |
+| **Distribution & Acquisition Channels** | Acquires developers through GitHub releases (`v13.8.0`–`v13.10.1`, pushed `2026-12-21`) plus companion iOS and Android mobile builds connected over private tailnets. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` open-source software and requires user-managed `Tailscale` accounts for mobile links; commercial or pro team tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop pull: launch Rust/`gpui` panes on macOS, keep persistent `Claude Code` or `Codex` processes alive after close, and attach iOS/Android apps over `Tailscale`. |
+| **Ecosystem, Partnerships & Moats** | Combines Zed `gpui`, `libghostty` / `libghostty-vt` Zig/C FFI, and `Tailscale` tailnets; external VPN dependency and terminal-only focus narrow its long-term ADE moat. |
+| **Retention, Expansion & Risks** | Cross-language Zig/C `libghostty` FFI complicates multi-OS CI builds, `Tailscale` setup adds friction, and absent code editor, TUI, Web, `Cedar`, and `srx-oracle` cap team adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **FFI-free and zero-VPN displacement wedge:** Target GPU terminal users frustrated by Zig/C `libghostty` cross-compile complexity, external `Tailscale` client setup, macOS-first skew, and absent editor or policy surfaces.
+* **Pure-Rust and `iroh` P2P migration:** Deliver `gpui` speed atop pure-Rust `alacritty_terminal` behind a first-party trait (`ADR-0001`), and replace external VPNs with built-in `iroh` QUIC P2P (`srx-net`, `ADR-0006`). Unify `srxd`, `srx-pty`, `srx-editor`, `srx-vcs` CoW worktrees, and `ACP v2` across Desktop, TUI, `wasm32` Web, Mobile, Tablet, and TV.
+* **Full-ADE security counter-messaging:** Upgrade chat-and-terminal hubs to verifiable engineering with `Cedar` default-deny rules, `srx-redact`, and `srx-proxy --broker`. Add `ChangeId` stacked diffs, `srx-audit.db`, and blind `srx-oracle` gates under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Ghostex Effective Today

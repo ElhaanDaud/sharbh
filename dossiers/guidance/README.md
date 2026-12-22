@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML researchers and Python LLM developers who prototype regex, CFG, and `select()` constrained generation inside Jupyter notebooks. |
+| **Positioning & Messaging** | Markets `Guidance` (`0.3.2`) as programmable constrained decode with immutable model state handles that guarantee valid syntax on the first pass. |
+| **Distribution & Acquisition Channels** | PyPI (`pip install guidance`), GitHub (`guidance-ai/guidance`, `21,834` stars, transferred from `microsoft/guidance`), example notebooks, and `guidance-stitch` Jupyter widgets. |
+| **Pricing, Packaging & Monetization** | Pure open-source `MIT` library (`$0`) with user-supplied `Transformers`, `llama.cpp`, `OpenAI`, or `Azure AI` inference compute. Commercial revenue is `Undisclosed` (`None`). |
+| **Sales Motion & Adoption Loop** | Zero-friction notebook install (`pip install guidance`) drives rapid prototypes, then points production inference teams toward the underlying Rust `llguidance` crate (`1.6.1`). |
+| **Ecosystem, Partnerships & Moats** | Early Microsoft Research origin, `21,834` stars, and the fast `llguidance` Earley-parser Rust engine (`~50 us` per step per Section 15) build broad mindshare. |
+| **Retention, Expansion & Risks** | Heavy `jinja2`/`numpy`/`pydantic`/`psutil` deps, `361` open issues, and direct `llguidance` adoption inside `vLLM` and `llama.cpp` erode Python DSL retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target inference and agent teams tired of Python GIL overhead, `numpy`/`jinja2` dependency conflicts, and notebook HTML widget risks over `llguidance`.
+* **Migration & proof-of-value motion:** Load Guidance regexes, JSON Schemas, and Lark/CFG grammars straight into pure-Rust `srx-llm` over the `MIT` `llguidance` `Foundation` crate. Pair them with `srx-ui` diff views, `ByoProxyInjected`, `Cedar`, and `srx-audit.db` (`ADR-0006`).
+* **Counter-messaging:** Keep Guidance's immutable branch model and first-pass grammar guarantees without Python FFI hops, ambient API keys, or `jinja2` template surfaces under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Guidance Effective Today

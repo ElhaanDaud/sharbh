@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-session agent developers and IDE `MCP` users (`Cursor`, `Claude Code`, `Windsurf`) who need persistent cross-turn user and project memory. |
+| **Positioning & Messaging** | Semantic and temporal memory layer (`valid-from`/`valid-to` timelines plus per-turn `Add`/`Update`/`Delete` reconciliation) that cuts full-history prompt replay. |
+| **Distribution & Acquisition Channels** | High-visibility GitHub (`mem0ai/mem0`, `70,779` stars, `ts-v3.3.1`), `docs.mem0.ai`, PyPI/npm SDKs, and `OpenMemory`/`MCP` IDE wrappers. |
+| **Pricing, Packaging & Monetization** | Dual OSS and SaaS model: `Apache-2.0` self-hosted SDK (`Memory.from_config`) alongside proprietary `Mem0 Cloud` (`MEM0_API_KEY`; tier pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Teams land via the free `Apache-2.0` SDK or `OpenMemory` `MCP` hook, then upsell to `Mem0 Cloud` hosted retention and Web dashboards. |
+| **Ecosystem, Partnerships & Moats** | Pluggable `Qdrant`, `Chroma`, `pgvector`, `milvus`, `pinecone`, and `Neo4j` integrations plus broad `Python`/`TypeScript` developer mindshare. |
+| **Retention, Expansion & Risks** | Risks stem from memory poisoning without `TrustRank`, secret/PII memorization, per-turn LLM token spend (`Unmeasured`), and missing `ChangeId` branch provenance. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support `Mem0` strictly as an optional external `MCP` `Interop` bridge guarded by `AgentPolicyGate` and `TrustRank::UntrustedExternal` (`ADR-0001`, `ADR-0006`, `FF-MEM-002`).
+* **Zero-lock-in land-and-expand:** Connect existing `Qdrant`/`Neo4j` or `Mem0 Cloud` stores on day one. Migrate gradually to `MIT` `srx-memory` (`SQLite FTS5` + `sqlite-vec` + RRF `k=60`), `min(source_ranks)`, secret redaction, and `ChangeId` provenance (`ADR-0002`–`ADR-0008`).
+* **Boundary messaging:** Keep `Mem0` optional outside `<50 MB` `srxd` so Sharbh users never depend on Python, Node.js, external vector DB daemons, or proprietary cloud SaaS.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

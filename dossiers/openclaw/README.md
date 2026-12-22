@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Remote engineering teams and mobile operators steering coding agents and MCP servers from Slack, Discord, Telegram, or WhatsApp. |
+| **Positioning & Messaging** | Viral `MIT` WebSocket chat gateway (`396,556` stars, `v2026.12.16`) turning everyday team messaging apps into remote agent control planes. |
+| **Distribution & Acquisition Channels** | GitHub (`openclaw/openclaw`), `docs.openclaw.ai`, npm CLI onboarding (`openclaw onboard`), Vite/Solid Web UI, `ClawX` tray, and mobile stores. |
+| **Pricing, Packaging & Monetization** | Free `$0` `MIT` software with self-hosted Tailscale or Teleport links; commercial support revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via `openclaw channels add` and strict JSON5 Zod validation spreads quickly across team chat channels. |
+| **Ecosystem, Partnerships & Moats** | Broad four-channel bot connectors, `--json`/`--dry-run` automation flags, and multi-surface companions build deep workflow habits. |
+| **Retention, Expansion & Risks** | Group-chat prompt injection, `Non-Reversible` outbound messages, and Node.js runtime footprint (`Unmeasured` vs `srxd`) threaten security-sensitive deployments. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support `OpenClaw` strictly as an out-of-process `Interop` webhook trigger outside `srxd`, never inside the local trust kernel.
+* **Zero-lock-in expansion path:** Tag `OpenClaw` payloads with `TrustRank × ActionRisk`, badge outbound posts `Non-Reversible` before `HolisticCheckpoint`, and route mobile approvals natively via `srx-collab` (`iroh` QUIC + MLS).
+* **Boundary messaging:** Teams keep existing Slack or Discord alerts while native encrypted `srx-relay` and `Cedar` policies protect local repositories from chat-borne escalation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

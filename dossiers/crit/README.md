@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo CLI agent users, stacked-diff authors (`git`, `jj`, Sapling), and frontend engineers review AI-generated plans and live web prototypes locally. Individual developers adopt it without team procurement. |
+| **Positioning & Messaging** | Crit positions itself as a GitHub-style local browser review UI in one lightweight `MIT` Go binary. Messaging emphasizes clean inline comments across Markdown plans, multi-VCS diffs, static HTML, and proxied live web apps. |
+| **Distribution & Acquisition Channels** | Distribution runs through `tomasz-tomczyk/crit` (`MIT`, `1,445` stars, `v0.25.1`), Homebrew, Nix, and `crit.md` async shares. Built-in `crit install opencode` and `crit install cursor` commands capture active AI agent users. |
+| **Pricing, Packaging & Monetization** | Ships completely free under `MIT` as a single self-hosted Go binary with `$0` subscription tiers. Commercial SaaS or enterprise support pricing is absent (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developers launch `crit plan.md` or wire an agent hook to review diffs in browser tabs and write structured feedback files back to disk. GitHub PR and GitLab MR sync extends usage into team reviews. |
+| **Ecosystem, Partnerships & Moats** | Three-VCS support (`git`, `jj`, Sapling), round-to-round diff history, and DOM-level live proxy comments set Crit apart from plain terminal diff tools. Zero-config `opencode` and `cursor` installers drive sticky review habits. |
+| **Retention, Expansion & Risks** | Retention relies on local review ergonomics and multi-VCS support. Risks include detached browser tab switching, zero `Ratatui` TUI over SSH, poll-file agent handoffs, rebase-orphaned comments, and weak live-proxy origin isolation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win SSH/TUI developers, `jj`/`git` stacked-diff authors, and security-conscious frontend teams frustrated by browser context switches, poll-file lag, and unisolated DOM proxies.
+* **Migration & proof-of-value motion:** Replace `crit install` hooks with native `srx-review` across all eight surfaces (`ADR-0001`), and stream typed inline comments directly over `srxd` IPC with `ChangeId`-anchored threads (`srx-vcs`), `Ratatui` TUI diffs, and `Cedar`-sandboxed HTML/DOM previews.
+* **Counter-messaging:** Keep every capability of Crit (plans, multi-VCS diffs, HTML artifacts, live DOM critique, forge sync) inside one unified `MIT` Rust ADE with zero browser detours, zero poll files, and `iroh`-encrypted `srx-share` collaboration.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Crit Effective Today

@@ -166,6 +166,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first engineers, compiler-grounded builders, and parallel-worktree users that want LSP semantic edits, DAP breakpoints, and `hashline` reliability inside one CLI and TUI. |
+| **Positioning & Messaging** | Markets `OMP` (`v19.8.6`, `41,630` stars) as a batteries-included terminal IDE. It combines an `~80k` LOC Rust core, `60+` providers, `31+` tools, `hashline` (`~61%` token cut), LSP/DAP, and `Hindsight`. |
+| **Distribution & Acquisition Channels** | Distributed through `can1357/oh-my-pi` GitHub (`41,630` stars), Stencil Labs community channels, `Pi` framework lineage, and `Bun`/npm package installs. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` (`cargo-deny` enforced) at `$0`; commercial monetization is `None` (`Undisclosed`), while user TCO stems from external LLM API spend across `60+` providers. |
+| **Sales Motion & Adoption Loop** | Bottom-up CLI and TUI adoption relies on `hashline` savings, `workspace/willRenameFiles` refactors, and `dlv`/`debugpy`/`lldb-dap` hooks. Desktop, Web, and Mobile UIs are absent. |
+| **Ecosystem, Partnerships & Moats** | Mario Zechner's `Pi` lineage, `~80k` LOC `MIT` Rust core, `hashline` fail-closed edit format, and `60+` provider adapters build strong developer retention. |
+| **Retention, Expansion & Risks** | Hybrid `TypeScript`/`Bun` FFI overhead, `400 MB`–`2 GB` per-worktree LSP/DAP RAM saturation on `16 GB` laptops, and unconfined Python or Bun kernels limit safe team scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **16 GB RAM & kernel-confinement displacement wedge:** Target `OMP` teams slowed by `400 MB`–`2 GB` per-worktree LSP/DAP memory spikes, hybrid `Bun`/Rust FFI churn, or ambient Python and Bun kernel injection risk.
+* **Pure-Rust parity migration path:** Reimplement `hashline` semantics via `BufferRev` CAS edits (`ADR-0004`) and pool LSP/DAP inside LRU-evicted `srx-index` (`<30 MB` idle, `srx diag top`). Replace ambient REPL kernels with `WASI 0.3` (`wasmtime 48.0` LTS, `fuel` caps, `psychoscript`) plus `<40 MB` `srx-agent`, `Refinery`, and `srx-oracle` (`ADR-0006`, `ADR-0007`).
+* **Crisp counter-messaging:** Present `OMP` as an `80k` LOC Rust core saddled with a `Bun` outer loop. `MIT` Sharbh drops JS completely and brings compiler-grounded edits to all six surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

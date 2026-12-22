@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise engineering VPs, CI platform owners, and AppSec teams that standardize pull-request quality gates across multi-language repositories. |
+| **Positioning & Messaging** | Owns the `Clean as You Code` narrative that gates new code without stalls on legacy debt, now extended with `AI Code Assurance` and `AI CodeFix`. |
+| **Distribution & Acquisition Channels** | Community Build (`LGPL-3.0`), `sonar-scanner` CLI in CI, SonarQube for IDE (`VS Code`, `JetBrains`, `Eclipse`, `Visual Studio`), and Server `2026.3+` MCP server. |
+| **Pricing, Packaging & Monetization** | Open-core split: free `LGPL-3.0` Community Build versus `Proprietary` Developer, Enterprise, and Data Center tiers priced by lines of code (`Undisclosed` fixed table). |
+| **Sales Motion & Adoption Loop** | Free `LGPL-3.0` self-hosted server and IDE plugin adoption converts teams upward to unlock branch analysis, interprocedural taint, and `AI CodeFix`. |
+| **Ecosystem, Partnerships & Moats** | Decades of enterprise CI compliance inertia, `sonar-project.properties` ubiquity, multi-language rule catalogs, and broad IDE plugin integration. |
+| **Retention, Expansion & Risks** | Heavy `JVM`, `Elasticsearch`, and `PostgreSQL` ops cost (`Unmeasured` peak RSS), `LGPL-3.0` incompatibility, silent `sonar.exclusions` blind spots, and cloud `AI CodeFix` egress erode fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Win teams frustrated by gigabyte-scale `JVM`/`Elasticsearch`/`PostgreSQL` server upkeep, `LOC`-tiered commercial renewals, or silent `sonar.exclusions` blind spots.
+* **Concrete migration and proof-of-value:** Run `srx-verify` `NewCodeQualityGate` (`FF-VRF-002`) locally with zero JVM (`<50 MB` `srxd`), and record `ai_blame_spans` per `ChangeId` in `srx-vcs`. Emit `DSSE` and `SARIF 2.1.0` receipts, flag exclusions as `CoverageGap` (`AssuranceRank 3`), and keep corporate servers as optional `Interop` (`ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Counter-messaging:** Deliver pure-Rust `MIT` new-code gates locally in `Airgap-Local` mode without copyleft splits, server clusters, or untrusted `sonar.host.url` config risks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

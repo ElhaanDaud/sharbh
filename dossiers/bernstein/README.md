@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cost-conscious multi-agent fleet operators and regulated enterprise engineering leads coordinating `Claude Code`, `Codex CLI`, `Gemini CLI`, and `Aider` under strict audit rules. |
+| **Positioning & Messaging** | Zero-LLM-token deterministic Python orchestrator delivering reproducible task replay, `HMAC-SHA256` (`RFC 2104`) audit chains, and `Ed25519` JWS agent cards across `40+` CLIs. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`sipyourdrink-ltd/bernstein`, `1,224` stars, `v4.1.2`), PyPI (`pipx` / `uv tool install`), `bernstein.run` documentation, and air-gapped enterprise guides. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` Python CLI package; users supply underlying CLI coding agent subscriptions or API keys (`Undisclosed` commercial enterprise support pricing). |
+| **Sales Motion & Adoption Loop** | Engineers install via `uv` or `pipx`, initialize atomic backlogs with `bernstein init`, and adopt air-gapped profiles plus signed artifact lineage across compliance teams. |
+| **Ecosystem, Partnerships & Moats** | Broad `40+` external CLI adapter matrix, zero-token scheduler economics, and built-in cryptographic audit logs (`HMAC-SHA256` and detached `Ed25519` JWS). |
+| **Retention, Expansion & Risks** | Auto-commit pipelines risk merging weakened tests without blind `srx-oracle` isolation or `Refinery` gates, while `40+` CLI flags create high Python wrapper maintenance churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace Python wrapper overhead and unsafe auto-commit loops when teams scale parallel CLI crews or hit adapter breakage.
+* Keep the `0` coordinator LLM token model inside `<50 MB` pure-Rust `srx-kernel`. Upgrade `Janitor` into blind `srx-oracle` namespaces, `AssertionBalanceGate`, `Refinery` merge queues, `srx-sandbox`, `ScopedReverseProxy`, and `srx-audit.db` (`ADR-0007`).
+* Pitch zero-token deterministic Rust orchestration with `ApprovalReceipt` provenance and `6`-surface visibility (`CLI`, `TUI`, `Desktop`, `Web`, `Mobile`, `TV`). Never auto-push unreviewed agent commits.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Bernstein Effective Today

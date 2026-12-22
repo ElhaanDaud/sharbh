@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `MCP` server authors, platform engineering teams, and `IDE` or `ADE` vendors that need canonical server discovery and federated private sub-registries. |
+| **Positioning & Messaging** | Positions as the open, vendor-neutral discovery root (`registry.modelcontextprotocol.io`, `OpenAPI v0/v0.1`) with reverse-DNS `server.json` manifests and `GitHub OIDC` or DNS namespace proofs. |
+| **Distribution & Acquisition Channels** | Distributed through `modelcontextprotocol/registry` (`7,593` stars, `v1.8.41`), the public web catalog, `mcp-publisher` CI workflows, and `Docker Compose` or `ko` images. |
+| **Pricing, Packaging & Monetization** | Open-source at `$0` under mixed `Apache-2.0`, legacy `MIT`, and `CC-BY-4.0` docs (GitHub API reports `NOASSERTION`); monetization is `None`, while TCO lands on self-hosted `Go` plus `PostgreSQL` ops. |
+| **Sales Motion & Adoption Loop** | Standard-driven ecosystem flywheel: maintainers publish `server.json` via `mcp-publisher`, which draws `MCP` clients and enterprise sub-registry deployments on the same `OpenAPI v0.1` contract. |
+| **Ecosystem, Partnerships & Moats** | Official `Model Context Protocol` governance, reverse-DNS ownership proofs, and multi-client adoption create a strong catalog-standard moat despite zero runtime sandboxing. |
+| **Retention, Expansion & Risks** | Protocol incumbency drives retention. Yet floating `npx` or `uvx` links, absent `sigstore` verification, `NOASSERTION` SPDX noise, and heavy `Go` plus `PostgreSQL` hosting hinder air-gapped use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Supply-chain & footprint displacement wedge:** Target platform teams blocked by heavy `Go` plus `PostgreSQL` self-host requirements, `NOASSERTION` mixed-license flags, and unpinned floating `npx` or `uvx` server entries.
+* **Clean-room `SQLite` migration path:** Implement the public `OpenAPI v0.1` contract inside `<50 MB` `srxd` via an offline `SQLite` mirror and `sigstore` `(OIDC issuer, subject, repo)` pins. Gate execution with `CAS-FD`, `AgentPolicyGate`, `Cedar`, and `Landlock` or microVMs (`ADR-0006`, `ADR-0007`, `ADR-0010`).
+* **Crisp counter-messaging:** Frame the upstream portal as an unsigned metadata directory. `MIT` Sharbh turns `OpenAPI v0.1` discovery into zero-DB, cryptographically pinned execution.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

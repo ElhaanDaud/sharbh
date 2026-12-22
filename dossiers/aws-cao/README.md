@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Tech leads and platform operators who run multi-agent fleets across existing CLI tools (`Claude Code`, `Kiro CLI`, `Codex`, `Copilot CLI`, `Cursor CLI`, `Antigravity CLI`). |
+| **Positioning & Messaging** | Pitches a lightweight, vendor-neutral `Apache-2.0` supervisor-worker orchestrator built on `tmux` 3.3+ and three clean `MCP` verbs (`Handoff`, `Assign`, `Send Message`). |
+| **Distribution & Acquisition Channels** | Distributes via `awslabs/cli-agent-orchestrator` (`2,003` stars, `v2.6.0`), `uv tool install`, AWS Labs documentation, and `localhost:9889` local dashboards. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source orchestrator backed by AWS Labs; operators pay existing vendor CLI subscriptions and API token bills (`Undisclosed` AWS internal spend). |
+| **Sales Motion & Adoption Loop** | Zero-cost CLI pull: operators keep native CLI auth state, install Python 3.10+ / `uv` / `tmux` 3.3+, run `cao-server` and `cao launch`, and schedule cron flows. |
+| **Ecosystem, Partnerships & Moats** | AWS Labs trust, native auth preservation across `6` major coding CLIs, direct `tmux` pane attach for human overrides, and simple 3-verb LLM composition. |
+| **Retention, Expansion & Risks** | `tmux` scraping breaks when upstream CLIs change TUI layouts; shared working directories cause file collisions; lacks OS sandboxes, `Cedar` budgets, and mobile/IDE views. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target multi-agent leads who hit `tmux` keystroke-scrape failures after CLI updates, parallel checkout collisions, and Python/`uv`/`tmux` host version drift.
+* **Migration & proof-of-value motion:** Map `Handoff`, `Assign`, and `Send Message` directly to typed `Task`, `Dispatch`, and `Mailbox` RPCs in `MIT` `srx-kernel`, `srxd`, and `srx-pty` (`<15 MB` RSS) over `ACP v2` (`ADR-0001`, `ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Ship one static `MIT` Rust binary that gives every delegated worker an isolated CoW worktree, `Cedar` capability envelope, `5`-breaker `srx-llm` budget cap, and six-surface control.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes CLI Agent Orchestrator Effective Today

@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Release engineers, security operators, and agent builders connecting AI hosts to GitHub repositories, PRs, Actions workflows, and Dependabot alerts. |
+| **Positioning & Messaging** | Official `MIT`-licensed Go v2 `MCP` bridge (`v2.4.1`, `35,448` stars) offering both local Go/Docker execution and hosted `api.githubcopilot.com/mcp/`. |
+| **Distribution & Acquisition Channels** | Open-source distribution on `github/github-mcp-server` (`5,596` forks) with `server.json`, `.goreleaser.yaml`, `Dockerfile`, and one-click VS Code install links. |
+| **Pricing, Packaging & Monetization** | Free `MIT` software (`$0` license) for Go binary and Docker modes; hosted HTTP endpoint pairs with Copilot accounts (`Undisclosed` standalone SLA). |
+| **Sales Motion & Adoption Loop** | Developer registers `server.json` or `api.githubcopilot.com/mcp/` inside an `MCP` host to triage CI failures, Dependabot alerts, and PR diffs. |
+| **Ecosystem, Partnerships & Moats** | First-party GitHub REST/GraphQL API coverage, `agent-plugin/` and `.gemini-plugin/` manifests, and per-OS third-party license audit files. |
+| **Retention, Expansion & Risks** | GitHub-only forge lock-in, `541` open issues, broad PAT blast radius, and indirect prompt injection from untrusted public issues and PR comments. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Connect Sharbh's pure-Rust `srx` `MCP` client to `github-mcp-server` out of process without embedding Go dependencies.
+* **Zero-lock-in local expansion:** Wrap every `CMD_MCP_CALL` in per-session `Cedar` grants, OS-keyring `ByoProxyInjected` auth, untrusted-data framing, and `srx-audit.db` logs (`ADR-0007`).
+* **Boundary messaging:** Keep `github-mcp-server` strictly an optional GitHub forge bridge while core local VCS, `jj`, and `Forgejo` or `GitLab` workflows stay forge-neutral.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes GitHub MCP Server Effective Today

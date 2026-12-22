@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise platform architects and multi-vendor AI teams that connect opaque remote agents across organizational boundaries. |
+| **Positioning & Messaging** | Neutral Linux Foundation (`AAIF`) open standard (`Apache-2.0`, `v1.0.1`) for cross-vendor Agent Card discovery and asynchronous `Task` delegation. |
+| **Distribution & Acquisition Channels** | GitHub specification repo (`a2aproject/A2A`, `27,029` stars), `a2a-protocol.org`, and official `Python`, `Go`, `TypeScript`, `Java`, `.NET`, and `Rust` SDKs. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` protocol specification and SDKs; monetization sits on external enterprise auth (`OAuth 2.0`), gateway infrastructure (`agentgateway`, `kgateway`), and hosted remote agents. |
+| **Sales Motion & Adoption Loop** | Standards-led developer adoption: publish `/.well-known/agent-card.json`, expose `JSON-RPC 2.0`/`HTTP+JSON`/`gRPC` endpoints with `SSE` or webhooks, and federate partner agents. |
+| **Ecosystem, Partnerships & Moats** | Google origin transferred to Linux Foundation `AAIF` creates neutral multi-vendor governance alongside complementary `MCP` and `ACP` specs. |
+| **Retention, Expansion & Risks** | Multi-language SDKs embed A2A across enterprise gateways; pre-v1.0 schema churn, prompt injection across opaque `Artifact` chains, and heavy local HTTP/OAuth overhead limit solo-laptop use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `A2A v1.0.1` strictly as an opt-in enterprise `Interop` bridge behind `AgentPolicyGate`, `Cedar`, and optional `agentgateway` egress proxies (`srx.policy_applied=true`).
+* **Zero-lock-in land-and-expand path:** Route same-machine subagent calls inside `srxd` and `srx-agent` over authenticated `UDS`. Quarantine remote A2A `Artifact` payloads with low `TrustRank` inside `VerificationEnvelope`.
+* **Clear boundary messaging:** Keep remote A2A HTTP/gRPC listeners off by default on solo laptops so users avoid web-stack latency and webhook exposure.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

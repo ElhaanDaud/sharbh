@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec teams, CISOs, and product developers fight noisy `Semgrep`, `Snyk`, `Checkmarx`, and `GHAS` alert queues. Security leaders hold budget to cut manual triage hours and ship remediation diffs faster. |
+| **Positioning & Messaging** | Corgea positions itself as an agentic `SAST` triage and `AutoFix` PR platform that filters false positives automatically. Messaging expands toward AI pentest beta workflows and in-IDE vulnerability queries. |
+| **Distribution & Acquisition Channels** | Distribution runs through `corgea.com`, the `corgea-cli` scanner wrapper, and `corgea mcp install` hooks for `VS Code`, `Cursor`, `Windsurf`, and `Claude Code`. Existing `SAST` connectors pull enterprise pipelines directly into the platform. |
+| **Pricing, Packaging & Monetization** | Ships as a closed commercial SaaS platform with an interactive web workbench, CLI client, and MCP bridge. Exact seat pricing, tier caps, and AI pentest packaging remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Security engineers attach `Semgrep`, `Snyk`, or `GHAS` feeds, review suppressed alerts in the web workbench, and open `AutoFix` pull requests. Developers extend adoption when they install Corgea MCP tools locally. |
+| **Ecosystem, Partnerships & Moats** | Multi-scanner ingestion plus stored web suppression history create workflow inertia around Corgea's cloud dashboard. Tight IDE MCP hooks embed Corgea inside daily coding loops without a standalone editor. |
+| **Retention, Expansion & Risks** | Retention depends on vendor-hosted triage waivers and AI pentest expansion. Risks include source code egress to third-party servers, zero `Airgap-Local` mode, and probabilistic LLM triage that hides true bugs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win regulated teams and AppSec leads who reject source uploads to third-party SaaS or silent `Bucket N` dismissals of deterministic `SAST` (`Bucket D`) failures.
+* **Migration & proof-of-value motion:** Import standard `SARIF 2.1.0` reports directly into `MIT` `srx-verify` (`FF-VER-002`) across `VerifyLane 0/1/2` inside `Airgap-Local` mode (`ADR-0001`–`ADR-0008`). Require `PoV` proofs or signed `ChangeId` waivers in `srx-audit.db` and fix bugs in local CoW worktrees.
+* **Counter-messaging:** Deliver faster inline remediation inside local worktrees at `$0` license cost without vendor-locked suppression dashboards, SaaS egress, or unverified `AutoFix` dismissals.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

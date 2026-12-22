@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS `14.0+` solo developers and AI-native teams who run parallel coding agents with native `Ghostty` panes, `CodeEdit`, and mobile check-ins. |
+| **Positioning & Messaging** | Polished native macOS orchestrator ("one task = one worktree = one terminal") that wraps `30+` external CLIs with line-comment diffs and Chromium Design Mode. |
+| **Distribution & Acquisition Channels** | Direct website distribution (`agentastic.dev`, `agentastic.com`) plus iOS TestFlight and Android companion apps (`Undisclosed` source repo). |
+| **Pricing, Packaging & Monetization** | Freemium commercial tiers: free `Hobby` desktop tier with BYO keys/subscriptions, plus paid `A+`, `Pro`, `Teams`, and `Agentastic Cloud` (`Undisclosed` exact prices). |
+| **Sales Motion & Adoption Loop** | Zero-signup `Hobby` install with BYO keys, parallel worktree/Apple-container workflow with `Cmd+P` and Design Mode, and paid conversion for 24/7 `Agentastic Cloud` offload. |
+| **Ecosystem, Partnerships & Moats** | Polished `SwiftUI`/`AppKit` + `Ghostty` + `CodeEdit` ergonomics and `30+` preconfigured CLI profiles create macOS-user attachment without open-source lock-in protection. |
+| **Retention, Expansion & Risks** | Line-comment diff loops and iOS/Android companions boost stickiness; macOS-only single-OS lock-in, embedded Chromium RAM cost, closed cloud custody, and wrapper drift limit cross-OS enterprise expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target mixed-OS teams locked out of Linux and Windows by `SwiftUI`, or security teams that block private repo execution on proprietary `Agentastic Cloud`.
+* **Migration & proof-of-value motion:** Migrate "one task = one worktree = one terminal" and line-comment diff flows onto `MIT` 3-OS pure-Rust `srx-ui`, `srx-pty`, and `srx-agent`. Pair `ADR-0008` Tier-1 microVMs with self-hosted `srxd` + `srx-relay` (`ADR-0001`, `ADR-0005`).
+* **Crisp counter-messaging:** Market Sharbh as open `MIT` cross-OS native speed—matching macOS smoothness on Linux and Windows with zero Chromium bloat and zero cloud lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Agentastic Effective Today

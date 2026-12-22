@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `Claude Code` power users, multi-model code reviewers, and solo or small-team engineers that want structured planning, execution, and QA loops without custom scripts. |
+| **Positioning & Messaging** | Markets zero-config multi-agent orchestration (`v5.27.0`, `41,411` stars) atop `Claude Code` via staged `team-plan`, `team-prd`, `team-exec`, `team-verify`, and `team-fix` cycles plus `Autopilot`, `Execute`, and `Ralph` modes. |
+| **Distribution & Acquisition Channels** | Distributed through `Yeachan-Heo/oh-my-claudecode` (`41,411` stars), `npm`, `ohmyclaudecode.com`, and slash commands (`/team`, `/oh-my-claudecode:team`) inside `Claude Code`. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` (GitHub API reports `NOASSERTION`) at `$0` with `None` disclosed SaaS tiers; user TCO comes from `Claude Code`, `codex`, and `gemini` token burn across `team-fix` and `Ralph` loops. |
+| **Sales Motion & Adoption Loop** | Zero-config drop-in install via `hooks/hooks.json` (`UserPromptSubmit`, `SessionStart`) and persistent `.omc` disk state across compactions; surfaces stay limited to CLI and `tmux` panes. |
+| **Ecosystem, Partnerships & Moats** | `41,411` stars, shared lineage with `OmO` and `omx`, and cross-provider `tmux` pane delegation (`claude`, `codex`, `gemini`) anchor strong `Claude Code` community loyalty. |
+| **Retention, Expansion & Risks** | Deep `Claude Code` CLI coupling, unbounded `team-fix` retry spend, shared-file executor/verifier collusion, and `SessionStart` npm registry pings erode offline and enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Runaway-spend & air-gap displacement wedge:** Target `OMC` users burned by `Ralph`/`team-fix` token loops, `Claude Code` hook breaks, automatic `SessionStart` npm pings, or shared-workspace verifier collusion.
+* **Compiled state-machine migration path:** Import `.omc` Markdown plans into `.srx/` Task DAG inputs and run `team-plan`/`team-exec`/`team-verify`/`team-fix` inside `MIT` `srx-kernel` (`srx-kernel.db`, `5` SQLite breakers). Pair read-only `srx-verify` plus `srx-oracle` with APFS `clonefile`/`FICLONE` CoW worktrees and `srx-llm` (`ADR-0006`, `specs/kernel.md`).
+* **Crisp counter-messaging:** Frame `OMC` as a Node.js plus `tmux` wrapper locked to one vendor CLI. Sharbh executes compiled pure-Rust waves offline with tamper-evident `srx-audit.db` logs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

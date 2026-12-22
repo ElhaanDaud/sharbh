@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual terminal developers and small engineering teams who adopt multi-session `Go` TUI coding agents over `JSON` configs. Commercial ADE vendors remain blocked by `FSL-1.1-MIT`. |
+| **Positioning & Messaging** | Frames `Crush` (`v1.1.0`) as Charmbracelet's ergonomic `Bubble Tea` continuation of Go `opencode-ai/opencode` with `LSP`, `SKILL.md`, and push `Channels`. |
+| **Distribution & Acquisition Channels** | Organic GitHub distribution (`29,800` stars snapshot), single `Go` binary installs, `Docker MCP Catalog` integrations, and Charm ecosystem visibility. |
+| **Pricing, Packaging & Monetization** | Free binary under non-OSI `FSL-1.1-MIT` with a 2-year non-compete delay before conversion to `MIT`; commercial SaaS or enterprise pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-signup CLI/TUI bottom-up loop: install single binary, attach `JSON` LLM providers and `MCP` servers (`stdio`/`http`/`sse`), then add `--yolo` or push `Channels`. |
+| **Ecosystem, Partnerships & Moats** | Deep `Bubble Tea`, `Bubbles`, `Lip Gloss`, and `Glamour` brand loyalty plus `OAuth` `MCP` and `Docker MCP Catalog` reach; lacks native `ACP` (`#990`, `#2091`). |
+| **Retention, Expansion & Risks** | Retains terminal power users through multi-session UX, yet loses commercial builders to `FSL-1.1-MIT` and security teams to prompt-only `--yolo` bypasses. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target commercial ADE teams and security leads blocked by `FSL-1.1-MIT` non-compete terms, `Go` GC coupling, and prompt-only `--yolo` permissions in `charmbracelet/crush`.
+* **Pure-Rust `MIT` migration path:** Replace `Crush` cleanly with `Ratatui` TUI, `rmcp`, `ACP` v2 framing, `SKILL.md` parity, LRU-bounded `srx-index`, and sanitized `srx-kernel` `EventBus` channels (`FF-AGT-001`, `ADR-0001`, `ADR-0006`).
+* **Governance counter-messaging:** Guarantee permanent `MIT` licensing with zero 2-year delay, kernel-backed `srx-sandbox` isolation, fail-closed `Cedar` policies, and host credential-injecting egress proxies (`ADR-0003`, `ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

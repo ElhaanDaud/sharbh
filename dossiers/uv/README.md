@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python developers, CI/CD platform teams, and coding-agent operators replacing `pip`, `pip-tools`, `pipx`, `poetry`, `pyenv`, `twine`, and `virtualenv`. |
+| **Positioning & Messaging** | Markets `10–100x` faster pure-Rust Python packaging with universal `uv.lock`, Cargo-style workspaces, inline script deps, and zero-Python bootstrap. |
+| **Distribution & Acquisition Channels** | Distributed via `astral-sh/uv` (`93,586` stars, `3,950` forks, `0.14.0`), `pip`, `pipx`, OS packages, `curl | sh`, PowerShell `irm | iex`, and `docs.astral.sh/uv`. |
+| **Pricing, Packaging & Monetization** | Free dual-licensed `Apache-2.0 OR MIT` binary (`$0`, Astral Software Inc. / OpenAI copyrights in `LICENSE-*`). Commercial revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Explosive bottom-up PLG adoption via single-binary speed, drop-in `pyproject.toml` support, and viral CI runtime reductions across Linux, macOS, and Windows. |
+| **Ecosystem, Partnerships & Moats** | Anchors modern Python tooling beside Astral's `ruff`, reinforced by `BENCHMARKS.md`, deduplicated wheel caching, and universal `uv.lock` gravity. |
+| **Retention, Expansion & Risks** | Pre-`1.0` (`0.14.0`) churn, `3,165` open issues, `curl | sh` installer norms, and PyPI `sdist` build-hook execution risk require strict sandboxing. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Use `uv` optionally as Sharbh's preferred Python `Interop` resolver inside `srx-sandbox` when agents test or patch external Python repositories.
+* **Zero-lock-in land-and-expand path:** Let Python teams keep universal `uv.lock` workflows while adopting Sharbh's CoW worktrees, `ByoProxyInjected` index auth, and pure-Rust `cargo xtask` automation under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Confine untrusted `sdist` build hooks strictly inside `srx-sandbox`, prefer checksum-verified binaries over `curl | sh`, and keep Python runtimes out of Sharbh's core build.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes uv Effective Today

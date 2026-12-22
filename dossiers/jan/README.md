@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused desktop developers and AI power users who want local `GGUF` chat and a loopback OpenAI-compatible server without cloud accounts. |
+| **Positioning & Messaging** | Offline-first Tauri desktop AI client with direct `llama.cpp` execution (`Cortex` removed in `v0.6.6+`) and `v0.8.8` `Trusted Hosts` localhost hardening. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub open-source funnel (`janhq/jan`, `46,788` stars, `v0.8.8`), cross-platform macOS/Windows/Linux installers, and local model catalog discovery. |
+| **Pricing, Packaging & Monetization** | Free open-source client (`Apache-2.0` after May 2025 relicense from `GNU AGPL-3.0`; GitHub SPDX `NOASSERTION`). Commercial monetization tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-account local install: Tauri shell scans CPU SIMD and GPU (`Metal`/`CUDA`/`Vulkan`), downloads matching `llama.cpp` and `GGUF` weights, and exposes local HTTP routes. |
+| **Ecosystem, Partnerships & Moats** | Large `46,788`-star community, automatic hardware-matched `llama.cpp` updates, React extension runtime, and portable `GGUF` model directories. |
+| **Retention, Expansion & Risks** | Local chat history and React plugins drive retention. Risks include SPDX `NOASSERTION` audit friction, unpinned binary auto-updates, and missing multi-worker VRAM arbitration. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace Jan when developers outgrow a standalone Tauri/React consumer chat shell and need local `GGUF` inference coordinated alongside code builds, embeddings, and voice workers (`ADR-0011`).
+* Migrate users cleanly because existing `GGUF` weights stay reusable inside `srx-llm` (`mistral.rs` and `llama.cpp` traits). Enforce `Resource Lease Broker` VRAM eviction, `llguidance` tool grammars, pinned SHA-256 manifests, and `srx-audit.db` lease receipts ([ADR-0006](../../adr/0006-transport.md), [ADR-0011](../../adr/0011-inference.md)).
+* Counter-message on verifiable `MIT` provenance and deterministic security: zero SPDX `NOASSERTION` ambiguity, zero silent binary auto-updaters, and fail-closed `Trusted Hosts` plus capability tokens on loopback endpoints.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

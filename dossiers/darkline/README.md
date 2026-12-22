@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused knowledge workers, compliance engineers, and coding-agent builders who need local PDF editing, permanent redaction, and offline `OCR`. |
+| **Positioning & Messaging** | Pure-Rust, zero-telemetry native PDF suite (`v1.4.0` snapshot / `v1.2.0` body) with zero AI bloat, structured `darkline batch` `JSONL`, `darkline schema`, and `stdio` `MCP`. |
+| **Distribution & Acquisition Channels** | GitHub releases (`1,337` stars snapshot on `anomalyco/darkline`), `anoma.ly` product site, prebuilt desktop/CLI binaries, and `MCP` server directories. |
+| **Pricing, Packaging & Monetization** | Free open-source distribution (`Apache-2.0` SPDX on GitHub API; upstream notes dual `MIT` / `Apache-2.0` terms) with zero cloud subscription or upsell tiers. |
+| **Sales Motion & Adoption Loop** | Bottom-up prebuilt install: replace Electron/cloud PDF viewers with `darkline`, verify schemas via `darkline schema`, and connect `stdio` `MCP` to local coding agents. |
+| **Ecosystem, Partnerships & Moats** | Clean `CLI` + `batch` + `schema` + `MCP` parity, genuine glyph/pixel/metadata redaction, `JBIG2` scanner support, and `anomalyco/rune` GPU UI heritage. |
+| **Retention, Expansion & Risks** | Pre-1.0 `rune` UI dependency requires `25-60` minute fat-LTO rebuilds from source. Permanent redaction and hostile PDF parsing demand strict approval gates. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional prebuilt bridge:** Attach user-installed `darkline` out-of-process over `CLI` or `stdio` `MCP` (`FF-DSN-002`) for RFC and compliance PDFs. Keep `rune` outside `srxd` (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in native workflow:** Apply `AgentPolicyGate` and `Cedar` splits between read-only extraction and permanent redactions (`ADR-0004`, `ADR-0005`, `ADR-0007`). Copy `CLI` + `MCP` + `schema` parity across Sharbh panes (`ADR-0002`, `ADR-0003`).
+* **Optional-tool boundary:** Keep PDF rendering, `OCR`, and `25-60` minute fat-LTO `rune` builds outside `<50 MB` `srxd`. Coding stays offline without `darkline` (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

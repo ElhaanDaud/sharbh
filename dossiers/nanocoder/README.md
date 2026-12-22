@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first engineers, open-source maintainers, and local-model (`Ollama`/`OpenRouter`) operators who want vendor-neutral CLI coding and PR review. |
+| **Positioning & Messaging** | Markets a community-collective `MIT` TypeScript agent (`v1.32.0`, `2,615` stars) offering fullscreen vs inline scrollback TUI, five boot modes, and PR worktrees. |
+| **Distribution & Acquisition Channels** | Distributes via `Nano-Collective/nanocoder` (`520` forks), `docs.nanocollective.org/nanocoder`, npm (`@nanocollective/nanocoder`), Homebrew `Formula/`, and Nix Flakes. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source packages at zero fee with BYO `Ollama` or `OpenRouter` spend; commercial tiers stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses instant CLI onboarding: install via npm, Brew, or Nix, pick `plan` or `architect` boot mode, and run built-in branch/PR audits. |
+| **Ecosystem, Partnerships & Moats** | Builds community pull via `examples/` recipes (`MCP`, skills, hooks, plugins), `AGENTS.md`/`CLAUDE.md` support, and vendor-neutral local model parity. |
+| **Retention, Expansion & Risks** | Retains terminal users via inline scrollback; Node.js RSS overhead, `NOASSERTION` `LICENSE.md` header friction, `yolo` host risk, and `265` open issues limit adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams slowed by Node.js cold starts, `NOASSERTION` SPDX procurement flags, and un-sandboxed `yolo` / `auto-accept` host risks.
+* **Migration & proof-of-value motion:** Import `AGENTS.md`, `.mcp.json`, and PR worktree flows onto `<15 MB` `srxd` and `srx-tui` (`ADR-0001`, `ADR-0006`). Pair inline scrollback with `Landlock`/`Seatbelt`/`Cedar` (`ADR-0007`) and `Refinery` (`ADR-0005`).
+* **Counter-messaging:** Community Node.js agents trade static binary speed and kernel sandboxing for npm friction; Sharbh delivers SPDX-clean `MIT` Rust binaries across Brew, Nix, and all 6 surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Nanocoder Effective Today

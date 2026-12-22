@@ -200,6 +200,26 @@ Measured M1 Max medians (`port/results/project/benchmark.md`, `1.151.0.4`, media
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Performance-focused VS Code users and telemetry-averse engineers who explicitly reject AI chat, agents, MCP, and cloud sync. Appeals to Rust builders studying clean `#![forbid(unsafe_code)]` GPUI architecture. |
+| **Positioning & Messaging** | Frames RSCode as a native GPU replacement for classic VS Code `1.151.0` without Electron bloat or telemetry. Highlights M1 Max medians (`234 MiB` footprint vs. VS Code `741 MiB`, `1.79 s` ready vs. `11.99 s`). |
+| **Distribution & Acquisition Channels** | Spreads through `14,340` GitHub stars (`rokartur/rscode`, `v1.151.0.5`) and native macOS/Linux/Windows builds (Windows CI manual-only). Benchmarks against VS Code and Zed drive developer shares. |
+| **Pricing, Packaging & Monetization** | Ships completely free under `Apache-2.0` (preserving VS Code `MIT` credit in `NOTICE.txt`). No commercial tier, hosted cloud, or paid support offering is disclosed (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Zero-friction adoption for classic VS Code users via Open VSX (`extensions.stores`) and familiar `contextkey` keybindings. Inert telemetry patches reinforce trust during initial evaluation. |
+| **Ecosystem, Partnerships & Moats** | Compatibility with unmodified VS Code extensions through Bun `1.4.5` (`13-byte` `PersistentProtocol`) preserves marketplace value. Vendored forks (`gpui-fast`, `libghostty-rs`, `onig`, `notify`) carry maintenance weight. |
+| **Retention, Expansion & Risks** | Fast startup and lower RAM retain minimalist editors. Hard `VSCODE_SRC` build coupling (`442` ledger rows), missing AI/SSH/WSL, `20 MB`/`300,000`-line syntax cutoffs, and unsandboxed Bun hosts limit long-term enterprise fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target engineers who outgrow a zero-AI, zero-SSH shell or resist maintaining `11` VS Code patches across `VSCODE_SRC`, Bun `1.4.5`, Node `24`, and Zig `0.17`. Win teams that need native Git, LSP, and remote devboxes.
+* **Migration & proof-of-value:** Study RSCode's `Apache-2.0` leaf crates (`diff` -> `srx-editor::diff`, `TokenStore`, `WorkspaceSearch`, `pixeldiff` -> `srx-drive`) and `PartView` patterns in `srx-kit` (`ADR-0001`, `ADR-0002`, `FF-014`). Prove fast startup inside `srx-ui` alongside `srx-vcs` and `srx-index`.
+* **Counter-messaging:** Offer `PartView`-class GPU responsiveness without deleting AI, MCP, or SSH/WSL workflows. Keep a single self-contained `MIT` Rust workspace with `ropey` buffers, pinned extension signatures, and `WASI 0.3` sandboxing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes RSCode Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo developers and small teams running parallel `Claude Code`, `GitHub Copilot CLI`, `Cursor`, or `OpenCode` sessions inside one shared local checkout. |
+| **Positioning & Messaging** | `claude-bulkhead` positions as a zero-dependency `MIT` `PreToolUse` guard suite stopping sibling `pkill` kills, port clashes, stray `git add -A` commits, and RAM spikes with recovery hints. |
+| **Distribution & Acquisition Channels** | One-line npm execution (`npx claude-bulkhead setup`) and open-source discovery on `dooly6276/claude-bulkhead` (`v0.5.4`, `32` stars). |
+| **Pricing, Packaging & Monetization** | Free open-source `MIT` package (`$0`, zero external npm dependencies) with no paid tier or commercial offering disclosed (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Operators install hooks in seconds, receive `permissionDecision: "deny"` JSON hints (exact PID, open port, explicit paths), and let agents self-correct mid-loop. |
+| **Ecosystem, Partnerships & Moats** | Multi-CLI hook compatibility (`Claude Code`, `Copilot CLI`, `Cursor`, `OpenCode`) and auditable zero-dependency JS files drive quick grassroots adoption. |
+| **Retention, Expansion & Risks** | Shell regex bypasses via subshells or aliases, `TOCTOU` port/PID races, and Node.js cold-start spawns per tool call fail under heavy parallel automation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Convert parallel CLI users the moment an agent bypasses shell regex via a wrapper script, hits a `TOCTOU` port/PID race, or slows down under per-call Node.js cold starts.
+* **Migration and proof-of-value motion:** Move hook-guarded workflows into `<50 MB` `srxd` with isolated CoW worktrees per agent (`srx-vcs`), atomic ephemeral port/RAM leases, PID namespaces (`srx-sandbox`, `ADR-0007`), and sub-millisecond in-process `srx-guard` (`ADR-0001`).
+* **Counter-messaging:** Keep `claude-bulkhead`'s best UX idea—actionable denial recovery hints logged in `srx-audit.db`—while replacing fragile string-regex hooks with structural kernel and worktree isolation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes claude-bulkhead Effective Today

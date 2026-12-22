@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust developers, modal Vim users, and remote SSH engineers who reject Electron RAM bloat and want GPU-rendered desktop editing (`v0.4.6`). |
+| **Positioning & Messaging** | Promotes zero-Electron pure-Rust speed powered by `floem` (`wgpu` and `Taffy`), native modal bindings, `lapce-proxy` SSH separation, and sandboxed WASI plugins. |
+| **Distribution & Acquisition Channels** | Organic developer traction via `39,260` GitHub stars on `lapce/lapce`, desktop binary releases, and downstream Rust library adoption of `lapce/floem`. |
+| **Pricing, Packaging & Monetization** | Free open-source software (`lapce/lapce` under `Apache-2.0` and `lapce/floem` under `MIT`); commercial monetization or paid tiers are `Undisclosed` (none documented). |
+| **Sales Motion & Adoption Loop** | Pure bottom-up desktop download and SSH `lapce-proxy` install; UI toolkit evaluators adopt `MIT` `floem` independently from maintenance-mode `lapce/lapce`. |
+| **Ecosystem, Partnerships & Moats** | Decoupled `MIT` `floem` reactive signal crate and multi-language WASI extension manifests, offset by a small plugin catalog vs Open VSX and VS Code. |
+| **Retention, Expansion & Risks** | Maintenance-mode cadence through 2025-2026, missing Web/Mobile/Tablet/TUI surfaces, and lack of agentic orchestration push active users toward modern AI ADEs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Capture `lapce/lapce` users stalled by 2025-2026 maintenance-mode velocity. Win teams blocked by sparse WASI extensions and absent multi-agent or SSH-TUI workflows.
+* **Migration and proof-of-value motion:** Evaluate `MIT` `floem` behind `srx-ui` traits, run `srx-editor` synchronously (`<16 ms`), and isolate PTYs in `srx-pty` (`prepareHandover`). Upgrade extensions to `srx-wasm` (`WASI 0.3`, `wasmtime 48.0.x` LTS, `fuel`, `sigstore`, `CAS`).
+* **Counter-messaging:** Deliver active `MIT` pure-Rust speed across CLI, TUI, Desktop, Web, Mobile, and Tablet. Pair `WASI 0.3` isolation with open `MCP`, `ACP` v2, and `SKILL.md` ecosystems.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

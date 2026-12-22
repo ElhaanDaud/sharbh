@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Large monorepo platform teams (`Rust`, `C++`, `Python`, `Go`, `Kotlin`, `OCaml`, `Swift`) seeking JVM-free hermetic builds and `REAPI` caching. |
+| **Positioning & Messaging** | Meta's pure-Rust, zero-JVM successor to Buck1 delivering ~2x faster internal build completion, strict `Starlark` rule separation, and `Build Without the Bytes` SSD savings. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`meta/buck2`, `4,571` stars, rolling `latest` releases), `buck2.build` docs, standalone `crates.io` components (`starlark-rust`, `superconsole`), and `Reindeer` Cargo bridge. |
+| **Pricing, Packaging & Monetization** | Free dual-licensed `Apache-2.0` / `MIT` open-source engine (`SPDX` `Apache-2.0`). Teams pay separately only for optional `REAPI` farms (`NativeLink`, `Buildbarn`, `BuildBuddy`, `EngFlow`). |
+| **Sales Motion & Adoption Loop** | Monorepo leads escape Java Bazel/Buck1 GC stalls with `buck2` + `.buckconfig`, wire `bxl` to `rust-project.json` for `rust-analyzer`, and connect `BwoB` `REAPI` remote caches. |
+| **Ecosystem, Partnerships & Moats** | Reusable Rust crates (`starlark-rust`, `superconsole`), native gRPC `REAPI` compatibility with Bazel build farms, `EdenFS`-style virtual checkout hooks, and `Reindeer` `Cargo.toml` migration. |
+| **Retention, Expansion & Risks** | Rule coverage trails Bazel, while `BUCK` vs. `Cargo.toml` sync and monorepo daemon RAM add friction. Rolling `latest` digest pinning and remote `CAS` poisoning stay risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support existing `BUCK` monorepos cleanly as an out-of-process `Interop` engine inside `srx-verify` and `Refinery`. Keep `buck2` daemon state outside `<50 MB` `srxd` (`ADR-0001`, `ADR-0006`, `FF-BLD-002`).
+* Keep ordinary Rust repos on zero-config `cargo` + `sccache` + `cargo-nextest` while capping `buck2` daemon RAM (`srx diag top`). Record `VerificationEnvelope` digests and gate `REAPI` write credentials behind `Cedar` + host egress proxy (`ADR-0002`, `ADR-0003`, `ADR-0004`, `ADR-0005`, `ADR-0008`).
+* Keep `buck2` strictly optional so standard Cargo teams avoid parallel `BUCK` + `Reindeer` manifest overhead and rolling `latest` pinning work.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

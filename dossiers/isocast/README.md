@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Apple Silicon macOS developers, DevRel authors, and QA teams who record high-FPS demos, isolated tracks, and scripted `MCP` bug proofs. |
+| **Positioning & Messaging** | Pure-Rust, lower-CPU macOS screen recorder and live studio that replaces `OBS Studio` with master-clock `.session.json` ISO tracks. |
+| **Distribution & Acquisition Channels** | GitHub open-source releases (`anomalyco/isocast`, `v0.0.11`, `313` stars), `obs-websocket` drop-in compatibility, and word of mouth among macOS agent builders. |
+| **Pricing, Packaging & Monetization** | Dual-licensed `Apache-2.0` and `MIT` open-source workspace (`$0` download); commercial cloud tiers or support revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve developer adoption: install macOS binaries, grant Screen Recording and Microphone TCC permissions, import OBS scenes, and trigger `isocast-cli` or `MCP`. |
+| **Ecosystem, Partnerships & Moats** | `Slint` desktop UI (`isocast-ui`), `WASM` plugin fault sandboxes (`64 MB` cap), `obs-websocket` bridges, and NLE exports (`program.mov`, `screen.mov`, `camera.mov`). |
+| **Retention, Expansion & Risks** | Stickiness grows via `.session.json` NLE workflows and `MCP` scripts. Risks include Apple Silicon lock-in, `v0.0.11` API churn, and silent TCC exposure. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `Isocast` strictly as an optional macOS Apple Silicon `Interop` utility for DevRel walkthroughs and visual bug proofs (`FF-UI-004`).
+* Land cross-platform developers with lean `<50 MB` pure-Rust `srxd` across Linux and macOS (`ADR-0001`, `ADR-0002`, `ADR-0005`). Invoke `isocast-cli` or `MCP` only after local TCC grants and `Cedar` `AgentPolicyGate` rules approve (`ADR-0003`, `ADR-0004`, `ADR-0008`).
+* Keep media codecs and capture frameworks outside Sharbh's `MIT` Cargo workspace (`ADR-0006`). Linux builds and non-media loops carry zero `ScreenCaptureKit` bloat or silent capture risk.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

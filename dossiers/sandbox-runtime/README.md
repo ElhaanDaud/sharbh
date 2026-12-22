@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent security engineers and Claude Code operators who want container-free OS filesystem and network isolation for bash tools and `MCP` `stdio` servers. |
+| **Positioning & Messaging** | Lightweight `Apache-2.0` `srt` CLI (`@anthropic-ai/sandbox-runtime`) that wraps macOS `Seatbelt`, Linux `bubblewrap`, and early Windows `WFP` without Docker. |
+| **Distribution & Acquisition Channels** | `npm` (`@anthropic-ai/sandbox-runtime`), `anthropics/sandbox-runtime` GitHub (`7,621` stars, `v0.0.84`), Claude Code hooks, and Anthropic blog posts. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` experimental research preview (`v0.0.84`); zero standalone commercial pricing. |
+| **Sales Motion & Adoption Loop** | Distributed alongside Claude Code sandboxing docs, which pulls developers into JSON path/domain rules via one `srt <cmd>` CLI prefix. |
+| **Ecosystem, Partnerships & Moats** | Anthropic engineering brand trust and sensible `.git/hooks` write blocks drove fast mindshare, though experimental `v0.0.x` JS wrappers lack deep moats. |
+| **Retention, Expansion & Risks** | Node.js per-invocation cold starts, Apple-deprecated `sandbox-exec` strings, experimental MITM TLS CA trust risks, and Windows `AppContainer` parity gaps hurt production trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Zero-Node and TLS-trust wedge:** Displace `v0.0.84` Node.js `srt` cold starts, string-built `sandbox-exec` profiles, and experimental host MITM CAs on enterprise workstations.
+* **Migration and PoV path:** Convert JSON path and domain rules into typed `Cedar` policies inside pure-Rust `srx-sandbox` (`ADR-0007`). Replace MITM TLS inspection with `srx-proxy --broker`, `Landlock`/`seccomp`/self-tested `Seatbelt`/explicit `AppContainer` diagnostics, and `srx-audit.db` (`DSSE` receipts).
+* **Counter-messaging:** Deliver millisecond in-process `srxd` kernel confinement under `MIT` with zero Node runtime tax and honest cross-OS capability verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Sandbox Runtime Effective Today

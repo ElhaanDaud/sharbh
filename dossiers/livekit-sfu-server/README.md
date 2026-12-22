@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Distributed engineering teams and real-time communications architects who need scalable self-hosted WebRTC audio, video, screen-share, and data routing (`v1.14.1`). |
+| **Positioning & Messaging** | Frames `livekit-server` as a single Go WebRTC SFU binary with simulcast, `FlexFEC`, `Redis` clustering, hardened `v1.14` JWT grants, and broad multi-platform SDKs. |
+| **Distribution & Acquisition Channels** | Acquires operators through `22,789` GitHub stars on `livekit/livekit`, official Docker images, Kubernetes Helm charts, companion `lk` CLI, and LiveKit Cloud sign-ups. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` self-hosted SFU core that acts as an adoption funnel into commercial LiveKit Cloud hosting and Ingress/Egress services (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Teams launch `livekit-server --dev` locally with `LIVEKIT_CONFIG` and `LIVEKIT_KEYS`, expand to `Redis`-clustered Kubernetes Helm deployments or migrate to LiveKit Cloud at scale. |
+| **Ecosystem, Partnerships & Moats** | Cross-language official SDKs (Rust, JS, Swift, Kotlin, Flutter, Unity, Go, C++), `WHIP`/`RTMP` Ingress, and S3/GCS Egress create strong infrastructure standardization. |
+| **Retention, Expansion & Risks** | Heavy Go daemon, `Redis` clustering, UDP `50000-60000` / `TURN` firewall ops, and default non-E2EE server-side egress create excess friction for solo or 1:1 pairing workflows. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Enable `LiveKit SFU Server` (`v1.14.1`) via the default-off `collab-livekit` flag inside `srx-collab` (`specs/collab.md`). Restrict its use to multi-party A/V or high-FPS screen-share rooms.
+* **Zero-lock-in land-and-expand path:** Default solo edits and 1:1 pairing to offline or E2EE `iroh` P2P + `Loro` CRDTs and `webrtc-rs` (`ADR-0006`, `ADR-0010`). Mint short-TTL `v1.14` `Srx::Peer` JWTs isolated from `Cedar` tool rights and logged in `srx-audit.db` (`specs/kernel.md`).
+* **Boundary messaging:** Keep Go SFU binaries, `Redis`, and open UDP port ranges completely outside Sharbh's `MIT` desktop release archives and `<50 MB` `srxd` baseline.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

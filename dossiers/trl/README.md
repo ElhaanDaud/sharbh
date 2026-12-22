@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML engineers and post-training researchers who run `SFT`, `DPO`, `KTO`, `ORPO`, `GRPO`, or `RLOO` on Linux NVIDIA or AMD GPUs. |
+| **Positioning & Messaging** | Official Hugging Face `Apache-2.0` post-training library that pairs lean Python trainers (`SFTTrainer`, `GRPOTrainer`, `AsyncGRPOTrainer`) with `PEFT` and `vLLM`. |
+| **Distribution & Acquisition Channels** | Hugging Face ecosystem (`huggingface/trl`, `20,057` stars, `v1.20.0`), PyPI wheels, `accelerate launch` recipes, and official Hugging Face docs. |
+| **Pricing, Packaging & Monetization** | Pure `Apache-2.0` open-source library (`$0` license) that drives Hugging Face Hub usage and external GPU compute (`Undisclosed` infra spend). |
+| **Sales Motion & Adoption Loop** | Developer-led Python script adoption atop `transformers`, `peft`, and `accelerate`. Teams scale up to multi-GPU `FSDP`/`DeepSpeed` and async `vLLM` clusters. |
+| **Ecosystem, Partnerships & Moats** | Canonical integration with Hugging Face Hub checkpoints, `vLLM` rollouts, and critic-free `GRPO` that cuts VRAM demand. |
+| **Retention, Expansion & Risks** | Dominant Linux GPU stickiness, limited by heavy `Python`/`PyTorch` stacks, zero Apple `MLX` support, and reward-hacking or RCE hazards on un-sandboxed hosts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Position `TRL` as Sharbh's optional external Python `Interop` target (`FF-TRN-001`). Feed it taint-scrubbed `JSONL` exports with secrets, PII, and `srx-oracle` holdouts stripped.
+* **Zero-lock-in land-and-expand path:** Share one portable `JSONL` schema across `TRL`, `Axolotl`, and `Apache-2.0` `Unsloth` core. Gate every `GRPO` reward check through read-only `srx-verify` (`ADR-0004`, `ADR-0005`, `ADR-0007`) before weights return to `srx-llm`.
+* **Boundary messaging:** Keep `Python`, `PyTorch`, `transformers`, and `accelerate` completely outside Sharbh's `MIT` Cargo workspace (`ADR-0001`, `ADR-0002`). Desktop `srxd` stays lean while GPU clusters handle external post-training.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Speed-focused systems developers, large-log analysts, and polyglot programmers who reject sluggish Electron editors. |
+| **Positioning & Messaging** | Owns native C++ GPU performance (`<100 ms` cold start, `30-80 MB` idle RAM), multi-cursor precision, `.sublime-syntax` `DFA` speed, and `Goto Anything`. |
+| **Distribution & Acquisition Channels** | Direct cross-OS desktop downloads at `sublimetext.com`, `subl` CLI launcher, and community `Package Control` (`sublimelsp/LSP` `MIT` and third-party `ACP` plugins). |
+| **Pricing, Packaging & Monetization** | Proprietary commercial desktop license on a paid three-year upgrade cycle with companion Git client *Sublime Merge* sold separately (`Undisclosed` team volume pricing). |
+| **Sales Motion & Adoption Loop** | Unlimited un-nagging or evaluation desktop installs drive individual developer purchases and separate *Sublime Merge* cross-sells. |
+| **Ecosystem, Partnerships & Moats** | Loyal keyboard-first developer base, fast `.sublime-syntax` grammar ecosystem, and `Package Control` extensions built in `Python 3.8`. |
+| **Retention, Expansion & Risks** | Closed source, split Git billing, unsandboxed `Python 3.8` GIL plugins, and zero headless `SSH` `TUI`, Web, Mobile, Tablet, or persistent `PTY` daemon erode modern agentic fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Sublime Text users who refuse Electron bloat yet need built-in `Git` staging, `WASI 0.3` plugin isolation, and persistent `SSH` `TUI` attach without split *Sublime Merge* licenses.
+* **Concrete migration and proof-of-value:** Match `<100 ms` GPU speed in pure-Rust `MIT` `srx-editor` + `gpui` atop `ropey` (`FF-EDT-001`, `ADR-0001`, `ADR-0004`), and reuse `.sublime-syntax` grammars via `MIT` `syntect` fallback behind `tree-sitter`. Upgrade `Python 3.8` extensions to capability-bounded `srx-wasm` (`WASI 0.3`) plus `srx-pty` daemons (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
+* **Counter-messaging:** Keep native desktop speed and `Goto Anything` fluency under a single `MIT` six-surface ADE with zero closed C++ core or split upgrade taxes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

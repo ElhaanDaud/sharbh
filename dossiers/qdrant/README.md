@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Search infrastructure engineers and enterprise AI platform teams that run multi-tenant, payload-filtered hybrid vector retrieval at cluster scale. |
+| **Positioning & Messaging** | Memory-safe pure-Rust `Apache-2.0` vector database (`v1.21.0`) with HNSW quantization, horizontal sharding, OpenAPI 3.0 + gRPC contracts, and official `qdrant/skills`. |
+| **Distribution & Acquisition Channels** | `qdrant/qdrant` GitHub traction (`36,128` stars, `2,941` forks), Docker Hub containers, `qdrant.tech/benchmarks/`, and self-serve `cloud.qdrant.io`. |
+| **Pricing, Packaging & Monetization** | Open-core SaaS: `$0` `Apache-2.0` self-hosted Docker/K8s engine pairs with managed **Qdrant Cloud** (`cloud.qdrant.io`) free tier and paid clusters (`Undisclosed` rates in repo). |
+| **Sales Motion & Adoption Loop** | Developers spin up Docker or `cloud.qdrant.io` free clusters via OpenAPI SDKs and `qdrant/skills`; multi-tenant sharding and ops load convert teams to paid Cloud tiers. |
+| **Ecosystem, Partnerships & Moats** | Rust performance credibility, rich JSON payload filtering, and `qdrant/skills` coding-agent guides build strong platform stickiness. |
+| **Retention, Expansion & Risks** | Embedded zero-server rivals (`sqlite-vec`, LanceDB Embedded, `pgvector`) displace dedicated servers for local workspaces, while unauthenticated Docker quickstarts create exposure. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Connect `srx-memory` to existing self-hosted or Qdrant Cloud clusters over TLS + OpenAPI 3.0/gRPC using scoped read-only OS-keyring credentials (`ADR-0007`).
+* **Zero-lock-in path:** Default solo and repo-local memory to zero-daemon embedded SQLite FTS5 + vectors inside `.srx/` while hiding all backends behind one first-party Rust trait.
+* **Boundary messaging:** Keep vector server ops optional rather than mandatory so local developers pay zero Docker RAM or cloud fees while enterprises reuse existing Qdrant indices.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Qdrant Effective Today

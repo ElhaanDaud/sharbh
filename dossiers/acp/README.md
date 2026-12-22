@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ADE and editor maintainers, BYO-subscription developers, and security architects who decouple IDE buffers from external coding-agent runtimes across vendor CLIs. |
+| **Positioning & Messaging** | Open `Apache-2.0` "LSP-for-Agents" JSON-RPC 2.0 wire spec (`schema-v1.39.0`, `ACP v2` preview) co-developed by Zed Industries and JetBrains with Session Config Options and background task rules. |
+| **Distribution & Acquisition Channels** | GitHub repo (`agentclientprotocol/agent-client-protocol`, `4,923` stars), `agentclientprotocol.com`, generated Rust/TS/Python SDKs, and adapters (`claude-agent-acp`, `gemini-cli`, `opencode acp`, `agy acp`). |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` open specification at zero royalty. Developers continue paying respective model vendors directly for BYO subscriptions (`Undisclosed` adapter or host revenues). |
+| **Sales Motion & Adoption Loop** | Editors adopt one JSON-RPC 2.0 host contract to unlock multiple vendor agents without custom SDK forks. Users bring existing subscriptions across Zed, JetBrains, and OpenCode Desktop. |
+| **Ecosystem, Partnerships & Moats** | Joint Zed and JetBrains stewardship, schema-first multi-language codegen, and official CLI adapters preserving BYO-subscription access for major coding agents. |
+| **Retention, Expansion & Risks** | Multi-editor reach sustains adoption. Risks include `v1`-to-`v2` preview schema churn, uneven vendor replay fidelity, extra Node/Bun shim processes, and host shell-allowlist bypass bugs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Adopt `ACP v2` (with `v1` fallback) as a `Foundation` BYO-subscription boundary inside `srx-agent` with attribution to Zed and JetBrains stewardship.
+* **Permissive fork and supply-chain hedge:** Isolate every external ACP binary behind `srx-sandbox`, `AgentPolicyGate`, `ByoProxyInjected` (`ToolGate: OsSandboxOnly`), or `ByoOAuthEscrow`. Pin adapter digests, reap process groups, and separate `stdout`/`stderr` strictly.
+* **Boundary messaging:** Sharbh wraps `ACP` only for optional external BYO agents rather than inventing a custom vendor bridge. Sharbh keeps native `srx-agent` (`NativeCedar`) and binary `srx-proto` (`postcard` over `UDS`) primary inside its `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes ACP Effective Today

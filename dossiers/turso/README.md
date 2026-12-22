@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust engineers, cross-platform SDK teams, and edge/embedded builders seeking a pure-Rust `MIT` SQLite `3.50.4`-compatible database without C toolchains. |
+| **Positioning & Messaging** | Markets the pure-Rust SQLite rewrite (formerly `limbo`) with `9` language bindings, differential simulator testing, built-in `mcp_server.rs`, and experimental IVM/Postgres frontends. |
+| **Distribution & Acquisition Channels** | Distributed via `tursodatabase/turso` (`25,647` stars, `1,628` forks, `v0.8.4` / `v0.9.0-pre.9`), Cargo, `@tursodatabase/database`, `pyturso`, and `turso_cli`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source database and CLI (`$0`); hosted Turso platform pricing, enterprise contracts, and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up PLG adoption across Rust, JS, Python, Go, Java, .NET, and React Native ecosystems via SQLite compatibility and zero-C builds. |
+| **Ecosystem, Partnerships & Moats** | Broad `9`-binding SDK footprint, `testing/simulator` credibility, and built-in MCP server; low SQLite dialect lock-in keeps switching easy. |
+| **Retention, Expansion & Risks** | Pre-`1.0` (`v0.9.0-pre.9`) API churn, `2,288` open issues, SQLite `3.50.4` edge-case gaps, and experimental IVM/Postgres flags slow production migration. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Track `turso` as an `MIT` `Interop` target for external repos and future trait-wrapped evaluation once `1.0` stability and full `COMPAT.md` parity land.
+* **Zero-lock-in land-and-expand path:** Keep Sharbh's core `srx-audit.db` storage behind first-party traits while gating optional `cli/mcp_server.rs` queries inside `srx-sandbox` under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Avoid betting core audit durability on pre-`1.0` (`v0.9.0-pre.x`) prereleases or enabling experimental IVM and mutating MCP SQL tools by default.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Turso Effective Today

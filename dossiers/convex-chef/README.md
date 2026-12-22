@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Product engineers and startup founders build full-stack reactive web prototypes from natural-language prompts. Buyers adopt Convex cloud teams and skip manual database, auth, and upload setup. |
+| **Positioning & Messaging** | Chef by Convex markets backend-aware AI app generation that succeeds on first pass through strict Convex API targets. Open system prompts (`prompts-v0.0.1`) signal transparency over black-box builders. |
+| **Distribution & Acquisition Channels** | Acquisition flows through the hosted `chef.convex.dev` app and the open `convex/chef` GitHub repository (`4,599` stars, `918` forks). Forks of `bolt.diy` extend community visibility across TypeScript builders. |
+| **Pricing, Packaging & Monetization** | The `convex/chef` codebase ships free under `Apache-2.0` (`package.json` retains `MIT` from `bolt.diy`). Hosted `chef.convex.dev` and Convex team backend pricing remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Developers test `chef.convex.dev` in browser or clone the Remix/Vite repo with `pnpm` and `nvm`. Local runs require a `dashboard.convex.dev` OAuth app (`VITE_CONVEX_URL`), which funnels users into Convex cloud teams. |
+| **Ecosystem, Partnerships & Moats** | Deep coupling to Convex reactive databases, file storage, auth, and `iframe-worker` live previews creates a sticky vertical stack. Public `buildSystemPrompts.ts` prompt releases encourage ecosystem tuning around Convex schemas. |
+| **Retention, Expansion & Risks** | Retention grows once generated apps rely on Convex runtime semantics and `.env.local` team credentials. Risks include zero offline mode, Windows `nvm` friction, single-team OAuth lock-in, and `Apache-2.0`/`MIT` metadata drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams blocked by mandatory `dashboard.convex.dev` OAuth logins, zero offline capability, or proprietary Convex runtime lock-in during prototype-to-production handoff.
+* **Migration & proof-of-value motion:** Generate equivalent full-stack apps offline inside `srx-orch` and `srx-ui` that target portable `SQLite` or `Postgres` schemas with `srx-sandbox` isolation (`ADR-0007`) and `srx-audit.db` prompt receipts.
+* **Counter-messaging:** Keep narrow, machine-checkable backend contracts without a single hosted SaaS control plane, database lock-in, or ambiguous license metadata across `MIT` core crates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Chef by Convex Effective Today

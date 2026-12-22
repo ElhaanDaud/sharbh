@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | RAG engineers, ML platform teams, and CI operators who benchmark retrieval relevance and generate synthetic test sets when golden labels are scarce. |
+| **Positioning & Messaging** | Open-source `Apache-2.0` Python evaluation toolkit (`v0.4.4`) that pairs deterministic metrics, LLM Aspect Critique, and `ragas quickstart` scaffolding. |
+| **Distribution & Acquisition Channels** | `vibrantlabsai/ragas` (`16,657` stars, `1,952` forks), PyPI (`pip install ragas`), `docs.ragas.io`, and LangChain/observability integrations. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` Python library; commercial platform offerings or revenue from `vibrantlabsai` remain `Undisclosed` in the open repository. |
+| **Sales Motion & Adoption Loop** | `ragas quickstart rag_eval -o ./my-project` gets teams running in minutes; production trace feedback loops embed Ragas into recurring CI checks. |
+| **Ecosystem, Partnerships & Moats** | Deep Python ML ecosystem mindshare, `.claude`/`.cursor` guidance artifacts, and synthetic dataset generation build habit before golden sets exist. |
+| **Retention, Expansion & Risks** | `722` open issues, incomplete `quickstart` templates (`agent_evals`, `workflow_eval`), judge-model API cost, and PII leak risks in synthetic datasets challenge scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Support Ragas strictly as an optional external CI `Interop` scorer (`ADR-0007`) consuming scrubbed JSON/CSV exports from `srx-audit.db` and `sqlite-vec` retrieval runs.
+* **Zero-lock-in path:** Gate code merges on deterministic pure-Rust `srx-verify`, `Lane0`, and `Blind Oracle` checks while reserving LLM Aspect Critique for non-blocking RAG quality audits.
+* **Boundary messaging:** Scrub secrets via `ByoProxyInjected` filters before synthetic generation and keep Python eval dependencies outside Sharbh's `MIT` developer binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Ragas Effective Today

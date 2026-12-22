@@ -163,6 +163,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-repo tech leads and agent operators supervising `Claude Code`, `Codex`, and `OpenCode` tasks linked to Jira, Linear, Trello, GitHub, and GitLab. |
+| **Positioning & Messaging** | Native desktop `Task` control plane combining a Live Agent Graph, commit-graph agent overlay, `Kep` assistant, and cross-provider session forking. |
+| **Distribution & Acquisition Channels** | Direct `0.x` public preview download on `gitkraken.com/kepler` with workspace importers for `Conductor`, `Orca`, and `Vibe Kanban`. |
+| **Pricing, Packaging & Monetization** | Proprietary closed-source `0.x` preview requiring a GitKraken account; commercial pricing tiers and idle RSS remain `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Account-gated desktop install imports existing `Conductor`, `Orca`, or `Vibe Kanban` workspaces, binds issue trackers, and runs `.worktreeinclude` setup scripts. |
+| **Ecosystem, Partnerships & Moats** | GitKraken desktop brand distribution, multi-repo `Task` abstraction, `MCP` and `SSH` connectors, and per-task spending budget guards. |
+| **Retention, Expansion & Risks** | Mandatory GitKraken login blocks offline `AirgapLocal` workflows; `.worktreeinclude` copies plaintext `.env` files across worktrees, and closed binaries block security audits. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target security leads and air-gapped teams blocked by mandatory GitKraken logins, closed preview binaries, and plaintext `.worktreeinclude` `.env` copies.
+* **Migration & proof-of-value:** Move multi-repo workflows to `MIT` `srx-kernel` and `srx-vcs` CoW worktrees with `ByoProxyInjected` credential proxies, `$50` `CampaignUsdCap` breakers (`FF-008`, `FF-021`), and `srx-oracle` (`ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Deliver cross-provider session forking and commit-graph provenance locally under `AirgapLocal` with zero vendor logins, zero plaintext secret copies, and independent blind holdouts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes GitKraken Kepler Effective Today

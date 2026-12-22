@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust platform engineers and SRE teams who build Kubernetes operators, CRD controllers, and cluster tooling without Go `client-go` sidecars. |
+| **Positioning & Messaging** | Presents the CNCF Sandbox (`Apache-2.0`) async Rust Kubernetes client (`5.3.0`) that includes typed `#[derive(CustomResource)]` schemas, `tower` middleware, and default `rustls`. |
+| **Distribution & Acquisition Channels** | `crates.io`, `kube.rs` documentation, CNCF Sandbox ecosystem visibility, and GitHub (`kube-rs/kube`, `3,884` stars, release `5.3.0`). |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` CNCF Sandbox open-source crate library with zero commercial SaaS tiers, support contracts, or hosted monetization (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developer crate adoption: add `kube` (`runtime`, `derive`, `rustls-tls`), call `Config::infer()`, warm `Store` caches, and ship `Controller` reconcilers. |
+| **Ecosystem, Partnerships & Moats** | Deep `tokio`/`hyper`/`tower` composability, `k8s-openapi` schema coverage, and Server-Side Apply `field_manager` interoperability with `Argo CD` and `Flux`. |
+| **Retention, Expansion & Risks** | Strong Rust ecosystem lock-in; `k8s-openapi` compile bloat, accidental `openssl-tls` feature drift, broad RBAC scope, and cold-cache reconcile races create risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Build on CNCF Sandbox `kube-rs` (`Apache-2.0`, `5.3.0`) inside lazily spawned `srx-cluster` behind Sharbh's `8` local-default kernel traits (`ADR-0002`, `ADR-0004`).
+* **Permissive fallback hedge and supply-chain governance:** Pin revisions in `Cargo.lock`, enforce `cargo-deny` `Apache-2.0` and `rustls` checks, and keep `kube`/`k8s-openapi` out of `<50 MB` `srxd` via `cargo tree`. Mandate `store.wait_until_ready()` and `SPIFFE` mTLS on cluster boot.
+* **Boundary against premature forks:** Wrap `kube-rs` out-of-process instead of upstream Kubernetes API forks. Solo Sharbh stays local-first on `srx-kernel.db` with zero mandatory `kubeconfig` or cluster dependency.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

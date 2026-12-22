@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual macOS and Linux developers, local-AI experimenters, and internal tool builders that want single-command local inference (`ollama run`) without manual `llama.cpp` flags. |
+| **Positioning & Messaging** | Owns zero-friction local LLM onboarding (`v0.40.25`, `190,926` stars) via declarative `Modelfile` bundles, dual `llama.cpp` plus Apple Silicon `MLX` engines, and a `127.0.0.1:11434` OpenAI-compatible server. |
+| **Distribution & Acquisition Channels** | Massive developer reach via `ollama/ollama` GitHub (`190,926` stars), `ollama.com` model registry pulls, macOS tray launcher, Linux `systemd` packages, and wrappers (`Open WebUI`, `Continue`, `Cline`). |
+| **Pricing, Packaging & Monetization** | Core Go daemon (`ollama serve`) and CLI ship under `MIT` at `$0`; commercial cloud or enterprise monetization details remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Viral `ollama pull` and `ollama run` self-serve loop anchors `127.0.0.1:11434` as shared local model infrastructure consumed by IDEs, web UIs, and terminal agents. |
+| **Ecosystem, Partnerships & Moats** | `190,926` stars, pre-staged `OLLAMA_MODELS` weight caches on developer laptops, `Modelfile` templates, and ubiquitous `/v1/chat/completions` compatibility create a deep distribution moat. |
+| **Retention, Expansion & Risks** | Cached weights lock in repeat use. Yet an external Go daemon competes outside IDE VRAM brokers, `OLLAMA_NUM_PARALLEL` multiplies KV-cache RAM, and `0.0.0.0:11434` or online pulls create risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Zero-download localhost bridge:** Position `ollama` as an auto-discovered `Interop` endpoint on `127.0.0.1:11434` behind `srx-llm` `LlmTransport`. Developers keep existing `OLLAMA_MODELS` weights on day one.
+* **Zero-lock-in path to native engines:** Query `/api/ps` and `/v1/models` to flag VRAM contention against `srx-index` or Cargo builds (`ResourceLeaseBroker`). Clean machines run embedded `mistral.rs` or supervised `llama-server` under `Airgap-Local`.
+* **Clear boundary messaging:** Act strictly as an unprivileged HTTP client where `srx doctor` flags `OLLAMA_HOST=0.0.0.0:11434` and implicit pulls. Never bundle Go binaries inside `MIT` Sharbh.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

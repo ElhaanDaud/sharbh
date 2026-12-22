@@ -194,6 +194,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack web teams, enterprise AI platform builders, and optimization researchers assembling multi-provider LLM loops in TypeScript, Python, or Ruby. |
+| **Positioning & Messaging** | Positions `25` repos (`vercel/ai` `28,672` stars, `haystack` `27,282` stars, `rocketride-server` `19,832` stars) as composable SDKs for streaming, hibernation, RAG, and prompt search. |
+| **Distribution & Acquisition Channels** | Distributes via `npm`, `PyPI`, `RubyGems`, starter kits (`cloudflare/vibesdk`), and GitHub frameworks with optional web consoles (`Vercel AI`, `TrueForge`, `Checkfu`). |
+| **Pricing, Packaging & Monetization** | Open-source SDKs (`MIT`, `Apache-2.0`, and several unstated harvest entries) paired with paid edge compute (`Durable Objects`) or hosted memory and OAuth connectors (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Lands via quickstart SDK imports (`vercel/ai` streams, `haystack` pipelines, `openevolve`/`gepa` loops), then expands into stateful hibernation, `MCP` connectors, and team control planes. |
+| **Ecosystem, Partnerships & Moats** | Built on React/Next.js frontend ecosystems, Cloudflare Durable Objects, LangChain/OpenAI Agents interop, and large Python ML/RAG contributor communities. |
+| **Retention, Expansion & Risks** | Risks include wide `npm`/`PyPI` supply-chain trees, Durable Objects vendor lock-in, reward hacking in `openevolve`/`gepa`, missing SPDX grants, and zero local ADE surfaces. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target teams fatigued by stitching `25` fragmented TypeScript/Python SDKs, managing `npm`/`PyPI` CVE churn, Durable Objects lock-in, and bolted-on tracing.
+* Consolidate provider streams, deferred `MCP` tools, local `SQLite` hibernation, and `OTLP` spans (`srx-otel`) inside `<40 MB` `srx-agent` and `<50 MB` `srxd` (`ADR-0006`, `ADR-0011`). Add signed envelopes (`srx-relay`), Task DAG IR (`srx-kernel`), and blind `srx-oracle` holdouts (`srx-eval`, `ADR-0007`).
+* Replace interpreter bloat and unverified-license scripts with one pure-Rust `MIT` runtime enforcing `Cedar` policies, `AirgapLocal` SQLite + `iroh` state, and verified `Cargo.lock` governance.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Frameworks Effective Today

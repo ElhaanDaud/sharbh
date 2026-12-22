@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-native Rust and swarm power users who run 20 or more parallel agent sessions on one laptop and reject slow `Node.js` CLI harnesses. |
+| **Positioning & Messaging** | Ultra-fast `MIT` Rust single-daemon coding agent (`v1.11.7`) with ~`14 ms` reported boot, ~`10–30 MB` session RSS, `agentgrep` retrieval, and live self-reload. |
+| **Distribution & Acquisition Channels** | Viral GitHub growth (`1jehuang/jcode`, `23,274` stars), Rust developer social proof, `crates/jcode-harness-api` NDJSON integrations, and `Ratatui` terminal ergonomics. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source repository (`$0`). Users supply own model API keys or local backends; commercial support or hosted tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Instant terminal install: launch shared daemon, fan out `Ratatui` swarm sessions over NDJSON, and let the agent inspect conflicts or hot-reload itself. |
+| **Ecosystem, Partnerships & Moats** | Companion `agentgrep` lexical-structural search, native swarm messaging with vector memory, and sub-50 ms cold attach create strong terminal speed loyalty. |
+| **Retention, Expansion & Risks** | Multi-session speed builds habit. Risks include dangerous live binary self-modification, reactive shared-tree conflict warnings, missing OS sandboxes, and terminal-only reach. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target swarm power users and AppSec reviewers hit by `jcode`'s reactive shared-checkout collisions, missing `Seatbelt`/`Landlock` sandboxes, and live binary self-edit risk.
+* Deliver matching `<15 MB` base `srxd` attach speed and migrate swarms onto isolated CoW worktrees (`srx-vcs`) and `srx-index` (`SCIP` + Tree-sitter + BM25). Add `Cedar` + `srx-sandbox` confinement, blind `srx-oracle` gates, and six-surface `iroh` P2P control (`ADR-0001`, `ADR-0006`, `ADR-0007`).
+* Counter-message on immutable integrity and full-surface reach: Sharbh ships signed, non-self-modifying `MIT` binaries with `ChangeId` stacked diffs across CLI, TUI, Desktop, IDE, Web, Mobile, Tablet, and TV.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes jcode Effective Today

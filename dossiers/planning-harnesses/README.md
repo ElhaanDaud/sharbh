@@ -187,6 +187,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Autonomous-loop engineers, multi-agent leads, and `Claude Code`, `Codex`, `Cursor`, or `Antigravity` users who want durable specs and bounded loops. Security reviewers block prompt harnesses without OS sandboxes or independent test verification. |
+| **Positioning & Messaging** | Positions across `20` OSS tools as lightweight discipline layers for Markdown continuity (`planning-with-files`, `backlog.md`), staged specs (`moai-adk`), bounded loops (`ralph-claude-code`, `fractal`), and token trim (`tokentamer`, `agy-fast`). Messaging promises safer multi-turn runs around current CLIs. |
+| **Distribution & Acquisition Channels** | Grows via GitHub stars (`planning-with-files` `28,688`, `loop-engineering` `11,943`, `ralph-claude-code` `9,751`, `100x-engineer-skill` `8,132`, `Backlog.md` `7,803`, `ouroboros` `6,451`, `agy-fast` `6,005`) and skill hubs. Rust tools (`moai-adk`, `funzzy`, `claude-code-tools`) spread via Cargo. |
+| **Pricing, Packaging & Monetization** | Ships as free open-source (`$0`) `MIT` or `Apache-2.0` CLI scripts, `MCP` plugins, and Markdown skill packs (with several entries that omit SPDX in harvest data). Users pay underlying CLI model providers; direct cluster revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: drop Markdown plans into a repo, launch a shell loop (`ralph`) or `MCP` plugin (`agy-fast`), and share slash commands across teams. Cross-CLI hook churn slows enterprise rollout. |
+| **Ecosystem, Partnerships & Moats** | Clusters around external CLIs (`Claude Code`, `Codex`, `Cursor`, `Antigravity`, `Ollama`), creating thin wrapper layers rather than deep compiler or VCS moats. Plain Markdown files ease adoption yet remain easy to supersede. |
+| **Retention, Expansion & Risks** | Standard Markdown and Git keep switch friction minimal. Risks include runaway API spend on stuck loops, forged `"DONE"` exits, branch-versus-board conflicts, and missing SPDX metadata (`claude-code-tools`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams that juggle fragmented hooks across `20` loop or spec tools and hit runaway retry API bills, Markdown task drift, or self-declared `"DONE"` completion bugs.
+* **Migration & proof-of-value motion:** Unify Markdown specs and loops into canonical `.agents/` rules and `srx-orchestrate` SQLite + `git`/`jj` Task DAGs (`specs/kernel.md`) bound to `ChangeId` worktrees. Add `srx-kernel` circuit breakers, Tree-sitter `srx-context` slicing, `srx-memory` search (`ADR-0003`), and read-only `srx-oracle` gates (`ADR-0007`).
+* **Counter-messaging:** Keep file-backed continuity, quality ratchets, and fast `Tantivy`-style recall inside one `<50 MB` `MIT` Rust daemon. Replace fragile shell loops and unverified SPDX tools cleanly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today

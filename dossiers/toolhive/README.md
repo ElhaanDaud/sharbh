@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets Kubernetes platform teams, enterprise security engineers, and multi-IDE developers running vetted, container-isolated `MCP` server fleets. |
+| **Positioning & Messaging** | Positions as an `Apache-2.0` container-per-`MCP` gateway and registry (`v0.81.0`, `2,401` stars) uniting `Docker`/`Podman`/`K8s` isolation, `Argon2id` secrets, `CEL` policies, and semantic search. |
+| **Distribution & Acquisition Channels** | Distributes via `stacklok/toolhive` and `stacklok/toolhive-core` on `GitHub`, `thv` Go CLI, desktop app, `K8s` operator CRDs, and `docs.stacklok.com/toolhive`. |
+| **Pricing, Packaging & Monetization** | Ships `$0` OSS under `Apache-2.0` (`Undisclosed` commercial enterprise support or cloud control-plane tiers from `Stacklok`). |
+| **Sales Motion & Adoption Loop** | Teams run `thv` over `DOCKER_HOST` or deploy `VirtualMCPServer` CRDs and `thv secret set`. Semantic catalog search claims ~`85%` tool-token cuts. |
+| **Ecosystem, Partnerships & Moats** | Built on curated `MCP` registries with pinned digests, `OTel`/`Prometheus` observability, `CEL` authorization, and broad `VS Code`/`Cursor`/`Claude` setup automation. |
+| **Retention, Expansion & Risks** | Expands via `vMCP` cluster aggregation; risks include mandatory local container daemons, plaintext `/proc/<pid>/environ` container secrets, `CEL` policy drift, and double-hop proxy latency. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional fleet bridge:** Attach existing `thv` and `VirtualMCPServer` (`vMCP`) deployments as optional out-of-process `Interop` (`FF-MCP-002`) behind Sharbh's single `AgentPolicyGate` (`srx.policy_applied=true`) and `srx-cluster` bridge.
+* **Zero-lock-in local path:** Run solo laptop `MCP` tools daemonless inside native `Landlock`/microVM pure-Rust workers (`ADR-0001`, `ADR-0002`, `ADR-0008`). Adapt `Argon2id` and OS-keyring storage strictly inside Sharbh's host egress proxy (`ADR-0005`, `ADR-0007`).
+* **Clear boundary messaging:** Keep `Go` binaries and `Docker`/`Podman` daemons external to `srxd`, prevent `/proc/<pid>/environ` secret leaks, and stop competing `CEL` and `Cedar` policy evaluations (`ADR-0004`, `ADR-0006`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

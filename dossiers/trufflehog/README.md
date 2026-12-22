@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec teams, DevSecOps engineers, and enterprise security buyers who track leaked secrets and Non-Human Identities across Git and SaaS. |
+| **Positioning & Messaging** | High-precision secret scanner with `800+` Go detectors and live vendor API checks to separate active keys from dead test tokens. |
+| **Distribution & Acquisition Channels** | Open-source Go CLI (`trufflesecurity/trufflehog`, `30,255` stars, `v3.100.2`), `pre-commit` hooks, IDE wrappers, and TruffleHog Enterprise outreach. |
+| **Pricing, Packaging & Monetization** | Dual open-core model: `AGPL-3.0` (`v3+`) and legacy `GPL-2.0` CLI alongside a proprietary Enterprise SaaS console (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Bottom-up CLI scans on Git repos and S3/Slack/Jira connectors convert security teams into Enterprise NHI governance contracts. |
+| **Ecosystem, Partnerships & Moats** | Large `800+` detector catalog, broad SaaS connectors, and default live verification built into the Go v3 architecture. |
+| **Retention, Expansion & Risks** | Enterprise security lock-in meets `AGPL-3.0` copyleft blocks, `AirgapLocal` outbound probe leaks, and `CVE-2024-43379` / `CVE-2025-41390` risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark TruffleHog `Disqualified` to remove `AGPL-3.0` / `GPL-2.0` copyleft taint. Eliminate default outbound secret probes (`AirgapLocal` leaks) and `CVE-2024-43379` SSRF exposure.
+* **Migration path to `MIT` pure-Rust crates:** Replace TruffleHog scans with Sharbh's clean-room linear-time Rust secret matcher inside `srx-verify` and `srx-telemetry`. Teams can add user-installed `MIT` `gitleaks` (`Interop`) inside `srx-sandbox`.
+* **Auditability & governance counter-messaging:** Keep zero copied regexes or copyleft code inside Sharbh's `MIT` core, and grant zero org-wide Slack/Jira daemon tokens. Flag every `trufflehog:ignore` comment as `TrustRank::RepoUnverified`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes TruffleHog Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Formal-methods researchers and systems-verification engineers who study dependent types, cubical proof assistants, and x86-64 machine models. |
+| **Positioning & Messaging** | Research preview that pairs a Polonius borrow-checked language (`rattle/`), Cartesian cubical checker (`antt/`), and formal Linux `x86-model/`. |
+| **Distribution & Acquisition Channels** | Organic viral reach on GitHub (`27,769` stars under `anthropics/rattle`) plus bundled root `AGENTS.md` and `SKILL.md` agent guides. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` source monorepo with folder-specific license exceptions; unmaintained December 2026 preview with zero commercial SaaS tiers. |
+| **Sales Motion & Adoption Loop** | Zero sales motion; developers clone the monorepo, run `rattle/` and `antt/` via CLI, and test AI-authored proofs on Linux x86-64. |
+| **Ecosystem, Partnerships & Moats** | Anthropic research brand authority, deterministic non-SMT cubical checks, and Lean cross-models, offset by zero crates.io interoperability. |
+| **Retention, Expansion & Risks** | Unmaintained preview status, known proof holes, zero third-party audits, and Linux x86-64 lock-in block macOS ARM64 and production retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position Rattle as an optional `Interop` oracle inside `srx-verify`. Run user-installed tools out-of-process inside `srx-sandbox` only when a workspace opts in.
+* **Zero-lock-in path to native workflows:** Cache `(ast_hash, spec_hash, solver_version, flags)` in `srx-oracle.db` and tag `VerificationEnvelope` outputs as research-preview signals. Route production Rust verification to `Verus`, `Kani`, `Miri`, and `cargo-fuzz`.
+* **Clear boundary messaging:** Keep Sharbh's `MIT` core on stable Rust (`Edition 2024`, rolling MSRV `1.92.0+`) for macOS ARM64 and Linux (`ADR-0007`, `ADR-0009`). Never vendor un-audited Rattle, AnTT, or Lean files.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `OpenCode` CLI and TUI developers, solo builders, and cost-conscious engineers that want `OmO`-style orchestration without `13` personas or `SUL-1.0` commercial bans. |
+| **Positioning & Messaging** | Competes as the clean `MIT` `6+2` functional compression of `OmO` (`Orchestrator`, `Explorer`, `Librarian`, `Oracle`, `Fixer`, `Designer`, `Observer`, `councillor-*`) with `_modelArray` fallbacks, `/interview`, and `/preset`. |
+| **Distribution & Acquisition Channels** | Distributed via `alvinunreal/oh-my-opencode-slim` GitHub (`10,620` stars, `v3.0.9`), `OpenCode` plugin installs under `~/.config/opencode/`, and the optional Rust `oh-my-opencode-companion` monitor. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open source at `$0` with `None` disclosed commercial plans; users pay external LLM API providers or run local models mapped in `_modelArray`. |
+| **Sales Motion & Adoption Loop** | Self-serve plugin setup via `/interview` and `/preset` profile switching plus generated `codemap.md` summaries; reach stays bounded to `OpenCode` CLI and TUI surfaces. |
+| **Ecosystem, Partnerships & Moats** | Permissive `MIT` license vs `SUL-1.0` `OmO`, straightforward JSON role-to-model arrays, and external Rust companion monitoring create strong `OpenCode` community loyalty. |
+| **Retention, Expansion & Risks** | `OpenCode` plugin API churn, `Bun`/TypeScript host overhead, zero OS sandboxes or `Cedar` rules, `codemap.md` Git churn, and `councillor-*` token burn limit team scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Sandboxed & hardware-aware displacement wedge:** Capture `OpenCode` users hit by `Bun` memory tax, `16 GB` laptop VRAM thrashing on council runs, stale `codemap.md` commits, or absent OS sandboxes.
+* **Direct preset & role migration path:** Port JSON `/preset` blocks into `~/.config/srx/config.toml` `[presets.<name>]` (`UserGlobal`) and map `6+2` roles into `srx-agent` (`FF-134`, `FF-136`). Replace `codemap.md` with `srx-index` `/map` (`0x0800..=0x08FF`) and enforce `srx-store` `spend_reservations` plus `srx-sandbox` (`ADR-0006`, `ADR-0007`, `FF-132`, `FF-133`, `FF-135`).
+* **Crisp counter-messaging:** Present `oh-my-opencode-slim` as the right `6+2` functional model trapped in an unsandboxed `Bun` plugin. `MIT` Sharbh compiles it inside `<50 MB` `srxd` with `Cedar` Invariant `9b` and `AirgapLocal`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes oh-my-opencode-slim Effective Today

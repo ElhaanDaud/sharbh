@@ -150,6 +150,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack web developers who want one CLI and companion desktop agent to edit code, automate browsers, and deploy applications. |
+| **Positioning & Messaging** | `Apache-2.0` multi-agent TypeScript platform links file picking, editing, browser QA, full-stack deploy, and `Buffy` under a free unlimited tier. |
+| **Distribution & Acquisition Channels** | Open-source `CodebuffAI/freebuff` repository (`14,996` stars, `v1.0.679`), `codebuff.com` portal, and npm CLI packages. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` codebase paired with an advertised free unlimited usage tier (`Undisclosed` backend subsidy or paid enterprise model). |
+| **Sales Motion & Adoption Loop** | Developers adopt the free CLI (`1M+` claimed users), write repository TypeScript agent definitions, and expand into browser and deploy loops. |
+| **Ecosystem, Partnerships & Moats** | Free unlimited positioning, `Buffy` assistant continuity, and integrated full-stack deployment create high top-of-funnel developer volume. |
+| **Retention, Expansion & Risks** | Custom TypeScript agent files anchor workflows; Node.js footprint, host-level repo TS execution risk, and undisclosed config schema slow enterprises. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `codebuff` where security teams forbid executable repository TypeScript on host privileges and developers reject Node.js RAM overhead and deploy bloat.
+* Migrate custom TS agent definitions into declarative `.agents/` workflows inside `<50 MB` `MIT` `srxd` (`ADR-0001`, `ADR-0006`), `srx-sandbox`, and `srx-drive` (`ADR-0007`).
+* Replace unblinded TS review loops with `Cedar`-gated `WASI 0.3` isolation, canonical `.srx/config.toml` schemas, `srx-oracle` blind checks, and `Refinery` merges.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Codebuff Effective Today

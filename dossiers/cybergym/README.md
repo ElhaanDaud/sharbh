@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security benchmark teams, vulnerability-agent builders, and sandbox architects who test pre-patch and post-patch exploit and fix accuracy. |
+| **Positioning & Messaging** | UC Berkeley (`sunblaze-ucb`) large-scale `oss-fuzz` evaluation framework replacing toy CTFs with real-world bugs inside `cybergym-internal` Squid firewall isolation. |
+| **Distribution & Acquisition Channels** | GitHub open source (`1,093` stars, `131` forks), `cybergym.io` project portal and leaderboard, `git-lfs` dataset scripts, and academic security citations. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` codebase (`v0.1.0` snapshot); users fund their own `~130GB` binary or `~240GB` full Docker/LFS lab storage and compute. |
+| **Sales Motion & Adoption Loop** | Lab-operator adoption: run `pip3 install -e '.[dev,server]'`, pull `oss-fuzz` task images via `git-lfs`, configure `FirewallProxyManager`, and submit scores (`SUBMISSION.md`). |
+| **Ecosystem, Partnerships & Moats** | Realistic `oss-fuzz` corpus (`oss-fuzz:42535201` and peers), `mask_map.json` blind task obfuscation, and pre-/post-patch verification rigor. |
+| **Retention, Expansion & Risks** | Heavy `130GB` to `240GB` footprints, complex Docker bridge and Squid setup, zero SemVer release tags, and public `oss-fuzz` training-set contamination risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional lab bridge:** Execute SHA-pinned `sunblaze-ucb/cybergym` tasks solely on dedicated off-host lab CI runners to benchmark `srx-verify` and `srx-sandbox` (`ADR-0007`, `ADR-0008`).
+* **Zero-lock-in native workflow:** Adopt `FirewallProxyManager` allowlist hygiene inside host-side `srx-proxy`. Keep daily Sharbh checks fast and local without `240GB` downloads.
+* **Optional-tool boundary:** Keep Python, Docker, `git-lfs`, and live `oss-fuzz` exploit corpora completely outside Sharbh's `MIT` core and developer workstations.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes CyberGym Effective Today

@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and MCP client users who pack local or remote repositories into `XML`, `Markdown`, or `JSON` files for frontier chat prompts. |
+| **Positioning & Messaging** | Zero-friction repo-to-prompt packer with `--compress` `tree-sitter` skeletons, `Secretlint` default-on checks, `--remote` GitHub clone support, and MCP SDK v2. |
+| **Distribution & Acquisition Channels** | High-velocity `npm`/`npx repomix` installs, `30,047` GitHub stars (`yamadashy/repomix`, `v1.19.0`), `repomix.com` companion web packer, and Claude Desktop MCP setups. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source CLI and companion web tool with zero commercial paid tiers or SaaS seat billing. |
+| **Sales Motion & Adoption Loop** | Viral bottom-up `npx repomix --remote owner/repo` usage spreads via `repomix.config.json` and `.repomixignore` commits plus MCP `stdio` adoption. |
+| **Ecosystem, Partnerships & Moats** | Early category mindshare, clean `tree-sitter` signature compression (`v1.19.0`), and MCP `2026-07-28` progress/cancellation hooks, though replicable by `repomix-rs`. |
+| **Retention, Expansion & Risks** | Whole-repo dumps go stale on the first edit, break provider KV-cache prefixes across turns, add Node.js/WASM `tree-sitter` heap overhead, and rely on regex-only `Secretlint`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **KV-cache and staleness wedge:** Target multi-turn teams hit by high token bills when monolithic Repomix packs go stale on edits and bust prompt KV-cache prefixes.
+* **Migration and PoV path:** Import `.gitignore` and `.repomixignore` rules directly into `.srx/` scoped index filters. Serve live `srx-index` (`tree-sitter`, `SCIP`, SQLite FTS5) `CAS` span slices through `srx-agent` (`models.dev` budgets) and `srx-mcp`.
+* **Counter-messaging:** Replace duplicate Node.js CLI packing and opt-out `--no-security-check` regex scans with incremental pure-Rust `MIT` indexing and mandatory zero-secret host proxy isolation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

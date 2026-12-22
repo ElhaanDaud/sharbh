@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Velocity-focused engineers, async task operators, and enterprise procurement teams seek fast agentic completions and cloud handoff. Individual buyers select Free or Pro; enterprise IT buys Teams, Max, or compliance-backed Enterprise seats. |
+| **Positioning & Messaging** | Rebranded OTA to **Devin Desktop** in June 2026, it positions around co-designed `SWE-1.5` served on Cerebras at up to `950 tokens/s`. Messaging ties tight `Cascade` / `Devin Local` editor signals to outcome-driven `Devin Bots`. |
+| **Distribution & Acquisition Channels** | Distribution runs through `devin.ai` (redirected from `windsurf.com`), OTA updates to `Code - OSS` installs, and VS Code parity. Enterprise sales use Cognition AI's `devin.ai` customer base (`~$250M` buyout). |
+| **Pricing, Packaging & Monetization** | Uses hybrid daily and weekly quotas: Free `\$0`, Pro `\$20` (zero-quota `SWE-1.5`), Teams `\$40/seat`, Max `\$200`, and Enterprise `\$60+/seat` with SOC 2, HIPAA, and RBAC. Cloud continuation funnels paid usage to `devin.ai`. |
+| **Sales Motion & Adoption Loop** | Self-serve signup starts on Free or zero-quota `SWE-1.5` Pro (`\$20`), converting users via `Tab to Jump`, `Supercomplete`, and `Turbo Mode`. Teams expand into parallel `Cascade` panes, `devin.ai` cloud sessions, and Enterprise compliance tiers. |
+| **Ecosystem, Partnerships & Moats** | Core moats are end-to-end RL co-design of `SWE-1.5` inside `Cascade`, Cerebras fast-inference serving, and persistent `Cascade Memories`. Settings survival through the June 2026 OTA rebrand keeps switching friction modest for incumbents. |
+| **Retention, Expansion & Risks** | Zero-quota `SWE-1.5` and `.windsurf/rules/` or `.devin/rules/` retain speed-focused users. Risks include M&A churn (OpenAI `\$3B` bid, Google `\$2.4B` deal, Cognition buyout), gated SOC 2, and weak rollback. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target buyers fatigued by M&A and June 2026 rebrand churn or Enterprise-gated SOC 2 privacy. Also engage engineers losing work to drifted `Cascade` loops.
+* **Migration and proof-of-value:** Import `.windsurf/rules/` and `.devin/rules/` into `srx-editor` with fast BYOK or local `srx-llm` backends. Prove two-phase `HolisticCheckpoint` rollback across `srx-store`, `srx-vcs`, and `srx-sandbox` (`ADR-0002`, `ADR-0007`).
+* **Counter-messaging:** Keep `AirgapLocal` privacy, `Cedar` policy gates, and `srx-audit.db` free on every tier under an acquisition-proof `MIT` core without single-vendor harness lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Windsurf / Devin Desktop Effective Today

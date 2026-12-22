@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Originally targeted individual pair-programmers and SWE-bench experimenters who wanted local Python and Electron code automation with Anthropic or OpenAI keys. |
+| **Positioning & Messaging** | Marketed itself through `MANIFESTO.md` and `evals/` as an open-source `AGPL-3.0` pair programmer with both `devon-tui` and Electron GUI surfaces. |
+| **Distribution & Acquisition Channels** | Distributed through GitHub (`entropy-research/Devon`, `3,449` stars, `283` forks), `pipx install devon_agent`, `npm` Electron builds, and zero tagged releases. |
+| **Pricing, Packaging & Monetization** | Ships `AGPL-3.0` source code at `$0` with no hosted SaaS tier (`Undisclosed` revenue); users supply personal Anthropic or OpenAI API keys. |
+| **Sales Motion & Adoption Loop** | Relied on grassroots stars and `.autopr/` curiosity, yet dual `pipx` plus `npm` setup and `2025-05-26` stagnation broke adoption loops. |
+| **Ecosystem, Partnerships & Moats** | Built narrow hooks around `.devon.config`, `poetry.lock`, and `devon_swe_bench_experimental/`, with no `MCP`, `ACP`, or durable ecosystem moats. |
+| **Retention, Expansion & Risks** | Faces severe retention loss from stagnant `2025-05-26` maintenance, unpatched Electron/Python packages, zero tagged releases, and `AGPL-3.0` copyleft risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Displace stagnant `AGPL-3.0` dual-runtime clones to remove network-copyleft exposure and unpatched May 2025 Electron and PyInstaller stacks from developer workstations.
+* **Migration to `MIT` Rust crates:** Move dual TUI and desktop users onto one static `srxd` daemon and `srx-gui` client (`ADR-0001`) backed by `srx-agent`, `ByoProxyInjected` keyring custody, and `Landlock`/`Seatbelt`/`Cedar` (`ADR-0007`).
+* **Auditability and governance counter-messaging:** Guarantee zero `AGPL-3.0` code, prompt, or schema reuse alongside SSH-signed SemVer tags, `srx-audit.db` wave lineage, and `MCP`/`ACP v2` support (`ADR-0005`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Devon Effective Today

@@ -210,6 +210,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets fleet operators, SSH engineers, and solo studio builders supervising parallel coding agents across `tmux` panes, worktrees, and mobile companion views. |
+| **Positioning & Messaging** | Positions across `39` tracked repositories (`ai-devkit` `1,683` stars, `Codeman` `872` stars, `agent-manager` `742` stars) as lightweight status dashboards (`working`/`blocked`/`idle`) over `tmux` or PTYs. |
+| **Distribution & Acquisition Channels** | Distributes via individual `GitHub` repos, `npm`/`cargo`/`go` installs, checked-in `.summon` and `ide.yml` repo layouts, and `awesome-agent-orchestrators` lists. |
+| **Pricing, Packaging & Monetization** | Ships almost entirely `$0` open-source (`MIT`, `Apache-2.0`, `NOASSERTION`, or unstated SPDX across the `39`-repo cluster; `Undisclosed` commercial tiers). |
+| **Sales Motion & Adoption Loop** | Developers launch split panes via `.summon` or `ide.yml`, monitor waiting badges, inject prompts or diff comments without attaching, and open PWA/phone views. |
+| **Ecosystem, Partnerships & Moats** | Built around existing `tmux` muscle memory, `Ghostty`/`Rex` splits, `MCP` sibling steering (`ReevesAgents`), and `Linear`/`Jira` issue wiring (`pappardelle`). |
+| **Retention, Expansion & Risks** | Expands via shared layout files; risks include `tmux` version skew, spinner-scraping errors, unauthenticated sockets, shared-server SSH key leaks, and `14/29` unverified initial SPDX licenses. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target multi-agent terminal users tired of `tmux` OSC/Kitty passthrough breaks, false `idle` spinner scrapes, unauthenticated sockets, and missing per-pane OS sandboxes across the `39`-repo cluster.
+* **Migration & proof-of-value:** Replace `.summon`/`ide.yml` scripts and `tmux` with `<15 MB` `srx-pty` (`FF-TRM-001`, `ADR-0005`) and `OSC 133`/`7501` plus `ACP v2` markers (`ADR-0002`, `ADR-0006`). Run each pane in CoW worktrees and `Cedar` `srx-sandbox` (`ADR-0007`).
+* **Counter-messaging:** Project live sessions across CLI, TUI, Desktop, Web, Mobile, Tablet, and TV via `iroh` P2P (`ADR-0001`, `ADR-0008`). Ship clean-room `MIT` code with `srx-audit.db` trails and zero unverified-SPDX baggage.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

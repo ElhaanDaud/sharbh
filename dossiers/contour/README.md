@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Systems engineers, Vi-motion terminal power users, and multi-OS (`Linux`, `macOS`, `Windows`, `FreeBSD`, `OpenBSD`) operators wanting strict VT compliance and inline graphics. |
+| **Positioning & Messaging** | Markets `Contour` (`v0.8.0.9335`, `3,126` stars) as a modern `Apache-2.0` C++/`Qt 6`/OpenGL terminal pioneering `OSC 133`/`OSC 3008` command folding and inline graphics. |
+| **Distribution & Acquisition Channels** | Distributes open-source builds via `contour-terminal/contour` GitHub releases, `contour-terminal.org`, and OS package managers across desktop and BSD platforms. |
+| **Pricing, Packaging & Monetization** | Completely free `Apache-2.0` open-source terminal (`$0`); zero commercial SaaS, enterprise license, or paid account tier exists. |
+| **Sales Motion & Adoption Loop** | Pure self-serve terminal adoption: install binary, run `contour generate integration shell` across five shells, and navigate folded blocks with `[m`/`]m`. |
+| **Ecosystem, Partnerships & Moats** | Differentiates via **SIXEL**, **Kitty graphics animations**, and **ReGIS** support plus `OSC 133`/`OSC 3008` shell hooks without cloud lock-in. |
+| **Retention, Expansion & Risks** | Retains VT purists, yet faces C++/`Qt 6`/OpenGL memory-safety and packaging weight, lost fold state on plain SSH, and zero native agent orchestration. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target `Contour` operators frustrated by plain-SSH sessions losing `OSC 133` blocks, fragile desktop-process fold state, or missing agent telemetry and worktrees.
+* **Migration & proof-of-value:** Reuse existing `bash`/`zsh`/`fish`/`nushell`/`powershell` `OSC 133` habits via `srx shell-init`, running pure-Rust `srx-pty` (`alacritty_terminal` foundation) + `srx-ui`/`srx-tui` (`<15 MB` `srx-pty` plus `<50 MB` `srxd`), `waitpid` fallbacks in `srx-kernel.db`, `OSC 7501`/`7577`, and `AccessKit` updates.
+* **Counter-messaging:** Keep `Contour`'s crisp collapsible command blocks and `[m`/`]m` jumps without `C++`/`Qt 6` memory risks, gained alongside persistent daemon reconnects and `srx-sandbox` agent execution.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Contour Effective Today

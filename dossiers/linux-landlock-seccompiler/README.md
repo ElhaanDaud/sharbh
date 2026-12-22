@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Linux systems engineers, sandbox authors, and Rust CLI/ADE builders who need daemonless, unprivileged process confinement without root or container runtimes. |
+| **Positioning & Messaging** | Delivers sub-millisecond kernel-enforced filesystem, TCP (`6.7+`), IPC (`ABI::V5+`), and syscall allowlist confinement directly inside static Rust binaries. |
+| **Distribution & Acquisition Channels** | Adopted via `crates.io` (`landlock` and `rust-vmm/seccompiler`), AWS Firecracker VMM lineage, upstream `landlock-lsm/linux` (`v7.3-rc5`) kernel docs, and peer Rust coding agents (`codex`, `claude-code`). |
+| **Pricing, Packaging & Monetization** | Free permissive open-source Rust crates (`landlock` `MIT OR Apache-2.0`; `seccompiler` `Apache-2.0 OR BSD-3-Clause`) atop upstream Linux kernel LSM/seccomp; commercial revenue is `Undisclosed` (none). |
+| **Sales Motion & Adoption Loop** | Zero-procurement crate integration: Rust teams embed `landlock` rulesets and pre-compiled `seccompiler` cBPF filters to replace brittle `bwrap` or shell wrappers. |
+| **Ecosystem, Partnerships & Moats** | Maintained within `landlock-lsm` and `rust-vmm` (Firecracker heritage) with progressive ABI expansion (`V1` through `V7+`) and zero external daemon footprint. |
+| **Retention, Expansion & Risks** | Linux-only scope, silent `BestEffort` downgrade hazards on `<6.7` LTS kernels, `unsafe pre_exec` post-fork deadlock bugs, and shared-kernel CVE exposure require disciplined wrappers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Adopt `landlock` (dual `MIT` / `Apache-2.0` crate) and `rust-vmm/seccompiler` (`Apache-2.0 OR BSD-3-Clause`) as Sharbh's `Foundation` Tier 2 Linux stack. Wrap both inside audited `srx-sandbox-sys` behind `SandboxProvider` traits (`ADR-0007`), keeping Sharbh core `MIT`.
+* **Permissive hedge and supply-chain governance:** Pre-compile cBPF buffers before `fork` and forbid `CompatLevel::BestEffort` downgrades via `srx doctor` probes. Fall back to `netns` + proxy or Tier 1 `Firecracker` on `<6.7` kernels, and log denials in `srx-audit.db` with `cedar-policy`.
+* **Boundary messaging:** Wrap both permissive crates rather than forking prematurely so Sharbh tracks upstream ABI updates (`V1`–`V7+`) and Firecracker fixes. Confine all `unsafe CommandExt::pre_exec` code outside `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Linux Landlock + seccompiler Effective Today

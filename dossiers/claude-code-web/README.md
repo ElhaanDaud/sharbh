@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Claude-subscribed engineers and engineering managers who offload long background coding tasks from laptops to managed cloud VMs. |
+| **Positioning & Messaging** | Parallel cloud sessions run inside `~8 GB` Ubuntu VMs with Playwright checks and a zero-key scoped Git credential proxy. |
+| **Distribution & Acquisition Channels** | Direct `claude.ai/code` portal, Claude mobile app, Claude Desktop, and `claude` CLI `--cloud` and `--teleport` flags. |
+| **Pricing, Packaging & Monetization** | Proprietary SaaS bundled inside commercial Claude plans (`Undisclosed` per-VM compute pricing and quota ceilings). |
+| **Sales Motion & Adoption Loop** | Local `claude` CLI users hit laptop or concurrency limits, trigger `--cloud`, and steer runs from Web or Mobile. |
+| **Ecosystem, Partnerships & Moats** | Smooth `--cloud` and `--teleport` continuity, pre-baked Playwright VMs, and AWS/GCP environments create single-vendor lock-in. |
+| **Retention, Expansion & Risks** | Mobile and web steering sustain daily habits; `0%` offline parity, quota caps, and remote source custody restrict regulated teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support `claude.ai/code` strictly as an optional BYO-subscription remote PR `Interop` bridge without Anthropic cloud control-plane dependency (`FF-CLU-002`).
+* Pull returned PR branches into `srx-vcs` worktrees for `srx-verify` and `srx-oracle` checks while local tasks burst via `srx-cluster` (`kagent`, `Argo`, `Tekton`, `SSH`).
+* Keep `Claude Code Web` optional while native `srx-sandbox` delivers hookless Git proxy safety and `AirgapLocal` execution (`ADR-0004`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec engineers, compliance leads, and DevSecOps teams migrating off commercial Semgrep for open cross-file taint scanning. |
+| **Positioning & Messaging** | Multi-vendor `LGPL-2.1` pure OCaml 5 SAST fork (`v2.2.0`, `3,536` stars) preserving Semgrep YAML rules and interfile taint without Python. |
+| **Distribution & Acquisition Channels** | GitHub (`opengrep/opengrep`), `opengrep.dev`, `opengrep/opengrep-rules`, consortium promotion by Endor Labs, Aikido, and Orca Security, and CI SARIF uploads. |
+| **Pricing, Packaging & Monetization** | `$0` `LGPL-2.1` CLI engine; vendor members monetize separate commercial AppSec platforms whose revenues remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Drop-in `opengrep scan --sarif --enable-interfile` replaces Semgrep CE CI steps with zero rule rewrites across `30+` languages. |
+| **Ecosystem, Partnerships & Moats** | Consortium governance prevents single-vendor source-available pivots while `SARIF 2.1.0` and `opengrep-rules` preserve existing AppSec rule investments. |
+| **Retention, Expansion & Risks** | `LGPL-2.1` blocks static linking in `MIT` tools, `Semgrep Rules License v1.0` traps risk compliance, and subprocess scan speed (`Unmeasured`) stalls edit loops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Detect user-installed `opengrep` via `srx doctor` as an optional out-of-process `VerifyLane 2` (`Bucket D`) scanner inside `srx-sandbox`, keeping Sharbh core strictly `MIT`.
+* **Zero-lock-in expansion path:** Pair `<200 ms` pure-Rust `ast-grep-core` (`VerifyLane 0`) on every edit with async `SARIF 2.1.0` OpenGrep ingestion tagged by rule hash and `CoverageGap`, blocking `Semgrep Rules License v1.0` packs before launch.
+* **Boundary messaging:** AppSec teams keep existing community YAML rules and interfile taint scans without forcing `LGPL-2.1` dependencies or slow subprocesses onto inner coding loops.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenGrep Effective Today

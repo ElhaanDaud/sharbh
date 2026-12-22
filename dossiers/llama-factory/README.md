@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML engineers, academic labs, and enterprise AI teams who fine-tune 100+ LLMs and VLMs (`Qwen3.5/3.6`, `Gemma 4`) via `LoRA`, `QLoRA`, `PEFT`, and `RLHF` (`v0.9.5`). |
+| **Positioning & Messaging** | Markets unified, low-code post-training via `llamafactory-cli` and the `LLaMA-Board` browser UI backed by `Transformers v5` and Docker GPU recipes. |
+| **Distribution & Acquisition Channels** | Driven by `76,657` GitHub stars (`9,470` forks), `hiyouga/llamafactory` Docker images, ACL 2024 citations, and Colab, Spaces, SageMaker, Aliyun, and Novita templates. |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` Python training suite; direct commercial vendor revenue is `Undisclosed`, while cloud GPU partners capture compute spend from deploy guides. |
+| **Sales Motion & Adoption Loop** | Practitioners launch `LLaMA-Board` via Colab or Docker on `data/` JSONL sets, train adapters on `Qwen`/`Gemma`, and export checkpoints to `vLLM` or local `GGUF` routers. |
+| **Ecosystem, Partnerships & Moats** | Broad 100+ model/VLM recipe coverage and co-marketing across Amazon SageMaker HyperPod, NVIDIA, Aliyun, and companion `PenguinHarness`. |
+| **Retention, Expansion & Risks** | Heavy PyTorch/CUDA/Gradio matrix, `1,358` open issues, pickle checkpoint RCE hazards, unauthenticated `LLaMA-Board` exposure, and faster single-GPU rivals (`Unsloth`, `Axolotl`) challenge retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Treat `LlamaFactory` (`v0.9.5`) as an external batch `Interop` training pipeline. Run jobs inside pinned Docker GPU containers (`hiyouga/llamafactory`) outside Sharbh's core runtime.
+* **Zero-lock-in land-and-expand path:** Export fine-tuned checkpoints solely as `safetensors` or `GGUF`, and ban Python pickle files. Verify SHA-256 digests and secret-scrubbed datasets in `srx-audit.db`, and promote models into `srx-llm` (`ADR-0006`) after `EvalPlus` / `SWE-bench` checks pass.
+* **Boundary messaging:** Keep PyTorch, `Transformers v5`, CUDA, and `Gradio` `LLaMA-Board` out of `srxd` so everyday coding workflows stay lightweight and pure Rust.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LlamaFactory Effective Today

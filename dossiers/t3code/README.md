@@ -164,6 +164,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets multi-agent power users and mobile-supervising developers running `Claude Code`, `Codex`, `Cursor`, `Grok Build`, and `OpenCode` in parallel worktrees. |
+| **Positioning & Messaging** | Positions as a BYO-subscription, `MIT` multi-agent thread hub (`v0.1.17`, `107,109` stars) unifying Desktop, Web, iOS, and Android without new AI billing. |
+| **Distribution & Acquisition Channels** | Distributes via `pingdotgg/t3code` on `GitHub`, `t3.codes`, `brew install --cask t3-code`, `npx t3@latest`, mobile app stores, and `Ping` community reach. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT` with BYO vendor logins; `T3 Connect` relay and commercial roadmap monetization remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers run `t3 up`, connect existing CLI logins on port `3773`, spin per-thread worktrees via `t3.json`, and pair phones with `t3 connect`. |
+| **Ecosystem, Partnerships & Moats** | Built on fast `5`-CLI aggregation, mid-thread model switching, inline diff and PR workflows, and cross-device live thread sync over `LAN`, `Tailscale`, or `T3 Connect`. |
+| **Retention, Expansion & Risks** | Expands across mobile companion supervision; risks include `Electron` plus `Node.js` RAM bloat, fragile upstream CLI flag breaks, and unsandboxed `t3.json` hooks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target multi-CLI developers hitting `Electron`/`Node.js` memory bloat, broken upstream CLI flags, or missing SSH `TUI` and `IDE` surfaces on `t3code`.
+* **Migration & proof-of-value:** Move `t3.json` worktree workflows to trust-gated `srx-vcs` CoW clones, sub-15 MB `srxd`, `iroh` QUIC `srx-net` (`ADR-0006`), `Cedar` sandboxes (`ADR-0007`), and `gpui` `srx-ui` (`ADR-0001`).
+* **Counter-messaging:** Deliver the same BYO freedom and six-surface live sync under `MIT`. Add hard `srx-kernel` spend breakers without `T3 Connect` relay exposure or `Electron` overhead.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes T3 Code Effective Today

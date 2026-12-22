@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent harness engineers, CI maintainers, and ML post-training teams who run quantitative systems benchmarks and RL/SFT trajectory rollouts. |
+| **Positioning & Messaging** | Frames `Harbor` (`v0.30.0`) and `Terminal-Bench` as deterministic post-execution OS state grading that replaces subjective "vibe checks". |
+| **Distribution & Acquisition Channels** | GitHub (`harbor-framework/harbor`, `8,275` stars), `uv tool install harbor`, public `tbench.ai` leaderboards, and `harborframework.com` documentation. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` (`Harbor`) and `MIT`/`Apache` (`Terminal-Bench`) (`$0` software). Users pay frontier LLM tokens and `Docker`/`Modal`/`Daytona`/`GKE` compute (`Undisclosed` discounts). |
+| **Sales Motion & Adoption Loop** | Teams start locally with `Docker` sweeps (`harbor run`), then scale `--n-concurrent` grids onto `Modal`, `Daytona`, or `GKE` for CI gates and RL rollouts. |
+| **Ecosystem, Partnerships & Moats** | Multi-benchmark support (`Terminal-Bench`, `SWE-bench`, `Aider Polyglot`), thin adapters (`Claude Code`, `OpenHands`, `Codex CLI`, `srx`), and `tbench.ai` leaderboards anchor adoption. |
+| **Retention, Expansion & Risks** | Reproducible trajectory archives drive CI lock-in. High token/cloud bills, unpinned Dockerfile drift, and container egress leaks risk budget overruns and invalid scores. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional CI benchmark bridge:** Position `Harbor` and `Terminal-Bench` strictly as external `Interop` CI regression suites that grade `srx` CLI, `srx-agent`, `srx-pty`, and local `srx-llm` routers (`specs/verify.md`, `specs/kernel.md`).
+* **Zero-lock-in hermetic path:** Implement Harbor's thin adapter so `srx` runs beside external harnesses in CI with pinned digests, strict egress allowlists, and ephemeral tokens (`ADR-0007`, `ADR-0008`).
+* **Boundary counter-messaging:** Keep Python, `Docker`, and cloud sandbox SDKs completely outside `MIT` Sharbh desktop and CLI release binaries so user installs stay lean and offline-ready.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

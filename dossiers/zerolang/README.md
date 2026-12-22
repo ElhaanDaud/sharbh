@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent-harness engineers, TypeScript platform teams, and systems architects seeking machine-readable compiler checks and repair plans. |
+| **Positioning & Messaging** | Markets an agent-first language with typed JSON diagnostics (`zero check --json`), repair plans (`zero fix --plan --json`), call graphs, and size reports. |
+| **Distribution & Acquisition Channels** | Distributed as open-source CLI via `vercel-labs/zerolang` (`5,894` stars, `v0.14.2`, pushed `2026-12-21`), `zerolang.ai`, and `agentlanguages.dev`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source package (`$0`). Commercial tiers, Vercel-hosted plans, and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Strong bottom-up PLG distribution amplified by Vercel brand reach, zero-regex JSON agent loops, and rapid `v0.14.2` release velocity. |
+| **Ecosystem, Partnerships & Moats** | Backed by Vercel Labs ecosystem reach and verification-camp visibility beside `BAML`; pre-`1.0` churn weakens long-term lock-in. |
+| **Retention, Expansion & Risks** | Node/TypeScript host overhead breaches Misery Floor targets (`<= 32 MiB` SBC RSS), and missing `RP2350`/PQC proofs block regulated targets. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose `zero` as an optional external `Interop` target probed by `srx doctor`, keeping Node and TypeScript completely outside `srxd` and `MIT` core binaries.
+* **Zero-lock-in land-and-expand path:** Teams using `zero check --json` adopt Sharbh Track A (`srx-verify`, `srx-oracle`, `Cedar`) on mainstream repos, then expand into pure-Rust Track B `Shulni` (`srx-sn`) for `edit-CAS` JSONL (`G15`) and `RP2350` ISO C11 output.
+* **Boundary messaging:** Gate automated repair plans behind `FixKind` approvals and human sign-off on policy or signature changes, and pair structured diagnostics with `SN-INV-01` PQC opacity (`ADR-0009`, `ADR-0010`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

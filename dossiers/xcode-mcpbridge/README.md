@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `iOS`, `iPadOS`, `macOS`, `watchOS`, `visionOS`, and `tvOS` developers on `Apple Silicon` Macs inside Apple-first product teams. |
+| **Positioning & Messaging** | Markets `Xcode Intelligence` (`Xcode 26.3+`) and `xcrun mcpbridge` as the official first-party `stdio` `MCP` bridge into private `Xcode` `XPC` build, diagnostic, and `RenderPreview` tools. |
+| **Distribution & Acquisition Channels** | Built into `macOS` Xcode releases (`developer.apple.com/xcode`) with opt-in activation under **Settings > Intelligence** and standard `xcodebuild` CLI paths. |
+| **Pricing, Packaging & Monetization** | Closed-source proprietary software governed by the Apple Developer Program License Agreement and Xcode `EULA`; commercial seat pricing `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero third-party install: Apple developers enable external agent slots (`Claude Agent`, `Codex`) in Xcode GUI and invoke `/usr/bin/xcrun mcpbridge` over `stdio`. |
+| **Ecosystem, Partnerships & Moats** | Exclusive access to private `Xcode` `XPC` services, `Swift`/`Objective-C` Predictive Code Completion (`Xcode 16+`), Apple-signed simulators, and `SwiftUI` `RenderPreview` snapshots. |
+| **Retention, Expansion & Risks** | Deep hardware lock-in (`16–32 GB` `Apple Silicon` Macs) drives ecosystem retention, while `0%` Linux/Windows support, open-window dependency, and untrusted `Run Script` risk restrict automation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional `macOS` `MCP` bridge:** Connect `xcrun mcpbridge` as an opt-in `macOS` `Interop` adapter (`FF-MOB-002`). Route calls behind `Cedar`, `AgentPolicyGate`, and `VerificationEnvelope` normalization (`ADR-0004`, `ADR-0007`).
+* **Zero-lock-in cross-OS workflow:** Run core builds, `cargo-nextest`, and agent loops through `srx-verify` and `srxd` across `Linux`, `Windows`, and `macOS` (`ADR-0002`, `ADR-0003`). Non-Apple workflows carry zero Apple SDK dependencies.
+* **Explicit boundary messaging:** Keep proprietary `Swift`/`Objective-C` `XPC` internals outside Sharbh's `MIT` core (`ADR-0001`, `ADR-0006`). Non-Apple contributors pay zero platform tax while Apple targets remain optional.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

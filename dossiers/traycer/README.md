@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and tech leads who run `Claude Code`, `Codex`, `Cursor`, or `OpenCode` across parallel branches. |
+| **Positioning & Messaging** | Spec-driven `BYOA` desktop workspace (`traycer-desktop`) that replaces scattered terminals with compact mini-specs, worktrees, and phase checks. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`traycerai/traycer`, `1,915` stars, `desktop-v1.5.4`), `traycer.ai`, and skills (`/traycer-epic-brief`, `/traycer-tech-plan`). |
+| **Pricing, Packaging & Monetization** | Freemium open-core model: `MIT`-licensed Electron desktop app paired with proprietary Sync and managed inference cloud tiers (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Bottom-up desktop install after VS Code retirement. Teams start with local mini-specs and convert to paid Sync for multi-device continuity. |
+| **Ecosystem, Partnerships & Moats** | `BYOA` handoff across four external agent CLIs plus bundled PTY, file, and diff panes inside one Electron window. |
+| **Retention, Expansion & Risks** | Paid cloud sync drives team lock-in. Electron RAM overhead, non-CoW Git checkouts, and missing `srx-oracle` isolation raise churn risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target developers who hit Electron RAM pressure or slow non-CoW Git copies. Also target teams blocked by proprietary Sync paywalls across multiple CLIs.
+* **Concrete migration & proof-of-value motion:** Import `/traycer-epic-brief` and `/traycer-tech-plan` workflows into `.agents/` Task DAG IR inside `srx-kernel.db`. Run `srx-ui` (`ADR-0001`), CoW worktrees, blind `srx-oracle` proofs (`specs/kernel.md`), encrypted `iroh` sync (`ADR-0006`), and optional `ACP`.
+* **Crisp counter-messaging:** Keep spec-driven planning, CoW worktrees, isolated oracle proofs, and encrypted P2P sync inside one `<50 MB` `MIT` Rust runtime with zero paywalls.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

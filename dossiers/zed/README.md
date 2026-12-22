@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Latency-sensitive systems developers, Rust builders, and multiplayer teams seek `120 fps` native editing with integrated `ACP` agents. Individual developers adopt the free editor; teams buy hosted AI and collaboration tiers. |
+| **Positioning & Messaging** | Zed positions as a high-performance Rust GPU editor (`176 MiB` footprint vs. VS Code `741 MiB` on M1 Max) with native `Zeta2` edit prediction and multiplayer channels. Messaging separates the permissive `Apache-2.0` `gpui` framework from the copyleft editor. |
+| **Distribution & Acquisition Channels** | Primary channels are GitHub (`zed-industries/zed`, `97,340` stars, `v1.33.0`; `zed-industries/gpui`), `zed.dev`, weekly releases, and `crates.io` packages (`gpui`, `gpui_platform`). Native `ACP` hosting pulls users from `claude-agent-acp`, `gemini-cli`, and `agy acp`. |
+| **Pricing, Packaging & Monetization** | The desktop editor is free open source under a split license (`gpui` `Apache-2.0`, editor/`rope`/`sum_tree` `GPL-3.0-or-later`, `crates/collab` `AGPL-3.0-or-later`). Hosted AI and collaboration pricing is `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Bottom-up adoption starts with the `zed` CLI (`0.61 s` window open on M1 Max) and `keymap.json` Vim mode. Users expand into `AgentPanel`, `DAP` debugging, WASM extensions, and Zed Cloud multiplayer channels. |
+| **Ecosystem, Partnerships & Moats** | Moats are single-process `gpui` (`Metal`, `DX11`, `Vulkan`, `WebGPU`/`wasm32`), `97,340` stars, `Zeta2` open-weight prediction, and independent `crates.io` `gpui` adoption. `ACP` host support bridges rival agent CLIs without vendor lock-in. |
+| **Retention, Expansion & Risks** | Native speed, `agent.profiles`, and multiplayer habits drive strong retention. Risks include `GPL-3.0`/`AGPL-3.0` adoption blockers for permissive forks, zero headless SSH TUI, narrower extensions than Open VSX, and 2026 CVEs (`CVE-2026-27976`, `CVE-2026-44465`, `CVE-2026-44461`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Wrap standalone `zed-industries/gpui` (`Apache-2.0`) as a `Foundation` crate behind `StranglerSeam` (`ADR-0001`, `ADR-0002`, `FF-014`). Quarantine all `GPL-3.0` editor and `AGPL-3.0` collab crates completely.
+* **Fallback hedge and supply-chain governance:** Pin `gpui` behind trait adapters to absorb API drift and pair with `Ratatui` (`srx-tui`) for SSH. Enforce symlink-safe extraction and `.git/config` trust gates in `srx-sandbox`.
+* **Boundary messaging:** Wrap `gpui` instead of forking prematurely to keep `120 fps` upstream GPU fixes. Build `srx-editor` (`ropey`, `tree-sitter`) and `srx-collab` (`iroh`, `Loro`) cleanly under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Zed Effective Today

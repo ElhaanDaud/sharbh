@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise knowledge architects and AI platform operators who deploy self-hosted or cloud context engines across large internal PDF and wiki corpora. |
+| **Positioning & Messaging** | Agent-native context database and retrieval harness (`v1.1.0`, `Apache-2.0`) uniting deep document parsing, knowledge compilation, `Dockerfile_tei` embeddings, and Go servers. |
+| **Distribution & Acquisition Channels** | Massive GitHub discovery (`95,764` stars, `11,664` forks on `infiniflow/ragflow`), Docker Hub (`infiniflow/ragflow`), `ragflow.io/docs`, and `cloud.ragflow.io`. |
+| **Pricing, Packaging & Monetization** | Open-core model: `Apache-2.0` community Docker stack (`build.sh`, `$0`) pairs with enterprise packaging (`build_ee.sh`) and hosted `cloud.ragflow.io` (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Self-hosted Docker Compose quickstarts win departmental pilots fast; enterprise security, embedding ops, and managed scaling steer buyers toward `build_ee.sh` and Cloud. |
+| **Ecosystem, Partnerships & Moats** | Huge `95,764`-star community funnel, Go `v1.1.0` core rewrite, web/desktop UIs, and `.agents/` integration create strong enterprise RAG mindshare. |
+| **Retention, Expansion & Risks** | Multi-container RAM/disk bloat on developer laptops, `.trivyignore` container CVE maintenance, `1,235` open issues, and `build_ee.sh` gating drive local teams to embedded engines. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target workstation and IDE teams exhausted by multi-container Docker + `Dockerfile_tei` OOMs, container CVE sprawl, or enterprise features locked behind `build_ee.sh`.
+* **Migration & proof-of-value:** Migrate chunked corpora into embedded pure-Rust `srx-index` and `srx-memory` (SQLite FTS5, vectors, AST/`Git` diffs, or optional `Qdrant` `Interop`) without containers (`ADR-0007`).
+* **Counter-messaging:** Ship instant offline startup, audited `cargo deny` binaries, and AST-grounded retrieval under uniform `MIT` licensing with zero enterprise-edition split.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes RAGFlow Effective Today

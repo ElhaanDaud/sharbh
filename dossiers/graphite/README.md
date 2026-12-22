@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | High-velocity GitHub engineering teams, PR authors using `gt` stacked diffs, and tech leads managing multi-part review queues. |
+| **Positioning & Messaging** | Stacked-branch `gt` CLI (`create`, `submit`, `sync`, `restack`), web review inbox, cloud merge queue, and `Graphite Agent` (formerly `Diamond`), acquired by Anysphere (`Cursor`, Dec 2025). |
+| **Distribution & Acquisition Channels** | Proprietary `gt` CLI paired with `graphite.dev` GitHub App webhooks and growing `Cursor` / `Bugbot` ecosystem distribution. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial SaaS with Hobby (`$0` personal), Starter (`$20`/user/mo annual), Team (`$40`/user/mo annual), and Enterprise custom tiers; revenue and active counts stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up `gt` CLI adoption by GitHub developers expands into team-wide review inbox seats, cloud merge queues, and `Graphite Agent` AI PR scans. |
+| **Ecosystem, Partnerships & Moats** | Polished `gt` auto-restack ergonomics, GitHub branch-protection queue hooks, `Diamond` / `Graphite Agent` code review, and Anysphere (`Cursor`) distribution backing. |
+| **Retention, Expansion & Risks** | Anysphere acquisition creates competing-vendor lock-in for non-Cursor teams; per-seat fees scale across orgs, cloud queues fail `Airgap-Local`, and AI review sends private diffs off-host. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target non-Cursor orgs concerned by Anysphere lock-in, `$20-$40`/user/mo seat bills, cloud webhook outages, or off-host diff egress.
+* **Migration & proof-of-value:** Move stacked branches to `MIT` `srx-vcs` (`jj` `ChangeId` plus AST hash fallback) and local `Refinery` queues (`FF-VCS-001`, `ADR-0001`, `ADR-0003`, `ADR-0006`).
+* **Counter-messaging:** Bind `VerificationEnvelope` and `Tier 0/1/2` checks to local slices offline (`ADR-0004`, `ADR-0007`) with zero seat fees or closed CLI gates (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

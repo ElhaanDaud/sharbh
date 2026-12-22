@@ -166,6 +166,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first engineers, local-model tinkerers, and toolsmiths who want `<1,000` system-prompt tokens for maximum code context. Security buyers hesitate because OS sandboxes and permissions depend on community `npm` packs. |
+| **Positioning & Messaging** | Positions as a minimalist, extensible `MIT` agent kernel with 4 core tools (`read`, `write`, `edit`, `bash`), `/tree` and `/fork` JSONL sessions, and cache-safe compaction. Contrasts sharply against multi-kilotoken commercial agent harnesses. |
+| **Distribution & Acquisition Channels** | Achieves massive viral reach on GitHub (`127,972` stars at `v1.10.0`), `pi.dev`, and npm (`@earendil-works/pi-coding-agent`). Community `pi install` packs, `omp` forks, and `--mode rpc` bridges (`pi-acp`, `pi-gui`) extend distribution. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open-source packages (`$0`) across npm workspaces (`pi-ai`, `pi-agent-core`, `pi-tui`, `pi-web-ui`, `pi-coding-agent`) with `BYOK` model billing. Commercial monetization or vendor revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Instant npm or Bun CLI install, followed by `/tree` exploration and custom pack setup via `pi install`. Teams expand into IDE or orchestrator workflows through headless `--mode rpc` and `pi-acp`. |
+| **Ecosystem, Partnerships & Moats** | Normalizes four provider wire protocols (`OpenAI Completions`, `OpenAI Responses`, `Anthropic Messages`, `Google GenAI`) inside `pi-ai`. Moat rests on minimalist culture and `npm` extension velocity rather than built-in security. |
+| **Retention, Expansion & Risks** | Open JSONL logs and `MIT` licensing keep switch friction low. Risks include unconfined host `bash` calls, unattested `npm` extensions, desynced code-versus-chat forks, and `pi`-versus-`omp` fragmentation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target `Pi` teams that struggle with unattested `npm` security packs, unsandboxed host `bash` runs, or `/fork` JSONL branches that diverge from working files.
+* **Migration & proof-of-value motion:** Deliver an opt-in `<1k`-token 4-tool profile inside `<40 MB` pure-Rust `srx-agent` (`FF-AGT-001`, `ADR-0001`, `ADR-0002`) with `cacheRetention: "none"` compaction (`ADR-0007`). Bind `/fork` to `HolisticCheckpoint` + `srx-vcs` `ChangeId` worktrees (`ADR-0003`), and keep `pi-acp` optional.
+* **Counter-messaging:** Keep lean prompt discipline and branchable trajectories without `Node.js` or Bun. Gain immutable `srx-sandbox`, `Cedar` policies, and `sigstore`-verified `WASI 0.3` extensions in one Rust binary (`ADR-0004`–`ADR-0006`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

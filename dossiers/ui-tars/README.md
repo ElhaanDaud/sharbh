@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Visual QA engineers and AI automation teams who need DOM-free GUI grounding for canvas apps, legacy desktop UIs, or mobile benchmarks. |
+| **Positioning & Messaging** | Open-weight (`Apache-2.0`) vision-language models (`UI-TARS`, `UI-TARS-1.5`, `UI-TARS-2`) that map raw screenshots to unified OS and browser actions. |
+| **Distribution & Acquisition Channels** | Archived GitHub repo (`bytedance/UI-TARS`, `11,718` stars), Hugging Face weights, [arXiv:2501.12326](https://arxiv.org/abs/2501.12326), and successors `bytedance/UI-TARS-desktop` and `Midscene.js`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-weight research checkpoints deployed on user-funded local GPUs (`vLLM`, `SGLang`, `Ollama`, `llama-server`). |
+| **Sales Motion & Adoption Loop** | Research-to-open-source funnel: teams test OpenAI-compatible HTTP VLM endpoints on opaque UIs and move production desktop loops to `UI-TARS-desktop`. |
+| **Ecosystem, Partnerships & Moats** | ByteDance research backing, System-2 reasoning plus RL across desktop/mobile/game targets, and cloud-free local VLM deployment parity. |
+| **Retention, Expansion & Risks** | Archived status since `2026-01-27` freezes upstream fixes. 7B+ VRAM load, slow pixel latency, DPI drift, and screenshot prompt injection limit production use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect to external `Apache-2.0` `UI-TARS` (or successor `UI-TARS-desktop` / `Midscene.js`) HTTP endpoints strictly as an `Interop` fallback when `AccessKit` and Playwright DOM fail on opaque canvases.
+* **Zero-lock-in land-and-expand path:** Run deterministic `AccessKit` and CDP selectors first inside `srx-verify` and `srx-browser` (`ADR-0001`, `ADR-0011`). Broker VLM VRAM via `srx-kernel` (`specs/kernel.md`) and gate OS input with `srx-sandbox` (`ADR-0007`).
+* **Boundary messaging:** Keep multi-GB VLM weights, Electron (`UI-TARS-desktop`), and broad macOS Accessibility grants outside Sharbh's `MIT` archives while active successors stay tracked explicitly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

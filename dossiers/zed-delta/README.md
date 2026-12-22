@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Collaborative engineering teams and `Claude Code` users seeking multiplayer human-plus-agent threads with sub-commit `Agent Blame` provenance. |
+| **Positioning & Messaging** | Frames `Zed Delta & DeltaDB` (`delta.dev`, launched August 2026) as a continuous multiplayer forge where live `CRDT` threads replace manual handoff notes. |
+| **Distribution & Acquisition Channels** | Direct desktop downloads via `delta.dev` and `zed.dev`, shareable multiplayer thread links, and the `zed-industries/delta-claude` `ACP` companion bridge. |
+| **Pricing, Packaging & Monetization** | Proprietary closed desktop/CLI (`DeltaDB` closed with zero OSI release as of December 2026), `AGPL-3.0` `delta-claude`, BYOK, subscriptions, and hosted Zed routing (`Pricing Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Teams open a `GPUI` virtual worktree thread, attach `Claude Code` via `delta-claude`, inspect `Agent Blame` spans, and collaborate through hosted Early Access links while teammates keep `Git`. |
+| **Ecosystem, Partnerships & Moats** | Combines Rust/`GPUI` responsiveness, `WASM` browser tabs, `CRDT` multiplayer rooms, `ACP` hooks, and standard `Git` backward compatibility. |
+| **Retention, Expansion & Risks** | Sub-commit `Agent Blame` builds team habit, while closed `DeltaDB` binaries, `AGPL-3.0` `delta-claude` copyleft, unredacted CRDT secret risk, and Zed ToS lock-in block compliance buyers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Open-provenance displacement wedge:** Target compliance-sensitive teams blocked by closed `DeltaDB` storage, `AGPL-3.0` `delta-claude` licensing, unredacted `CRDT` prompt logs, and Zed cloud Early Access lock-in.
+* **Concrete `MIT` migration motion:** Deliver rebase-stable `ChangeId` plus `(oid_algo, oid_bytes)` provenance in `srx-vcs` (`FF-VCS-002`, `Git 3.0`, `jj`) and immutable `srx-audit.db` logs (`ADR-0004`, `ADR-0007`). Add `srx-oracle`, `Refinery`, and `iroh`/MLS airlocked `srx-collab` (`ADR-0002`, `ADR-0005`, `ADR-0008`).
+* **Crisp counter-messaging:** Edit-to-prompt provenance belongs in an open, `MIT`, `ChangeId`-keyed local SQLite WAL and encrypted P2P airlock. Never trap team attribution inside a proprietary binary or `AGPL-3.0` bridge.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal emulator authors, multiplexer maintainers, shell plugin developers, and coding-agent CLIs seeking reliable in-band status and resume metadata. |
+| **Positioning & Messaging** | Positions as zero-sidecar open ANSI escape protocols (`OSC 133` prompts, `OSC 7501` status/attention, `OSC 7577` crash resume) replacing fragile regex scraping. |
+| **Distribution & Acquisition Channels** | Distributes as open public specifications across `freedesktop.org`, `otty.sh`, shell configs (`zsh`, `bash`, `fish`, `nushell`), and terminal emulators (`Ghostty`, `WezTerm`, `iTerm2`, `Alacritty`). |
+| **Pricing, Packaging & Monetization** | Public royalty-free open escape-sequence specifications with `$0` licensing and no commercial vendor entity (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Ecosystem network-effect loop: terminals implement parsers while shells and tools (`Neovim`, `lazygit`, `Claude Code`, `Codex`) emit standard markers on stdout. |
+| **Ecosystem, Partnerships & Moats** | Portable across local TTYs, SSH, `tmux`, and WebTransport mirrors without custom sidecar sockets or daemon protocols. |
+| **Retention, Expansion & Risks** | Cross-emulator portability drives adoption, while draft status (`OSC 7501` Oct 2026, `OSC 7577`), forged `cat evil.log` streams, and unmeasured legacy fallback rates create risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt `OSC 133`, `OSC 7501`, and `OSC 7577` as `Foundation` in-band protocols inside pure-Rust `srx-proto` and `srx-pty` (`ADR-0001`, `ADR-0002`, `FF-PTY-001`) so shells and external CLIs work unmodified.
+* Harden upstream gaps with a `4,096`-byte sequence cap (`DEF-001`), `10-15 Hz` `AccessKit` debouncing, and display-only `Cedar` rules (`ADR-0004`, `ADR-0007`) blocking auto-exec.
+* Standardize on open `OSC` enums behind `srx-proto` rather than inventing proprietary PTY sidecars, preserving `MIT` portability across `srx-tui`, `srx-ui`, Mobile, and TV over `iroh` (`ADR-0003`–`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

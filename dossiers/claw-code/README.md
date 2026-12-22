@@ -152,6 +152,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers and local-model operators (`Ollama`, `llama.cpp`, `vLLM`) who want a fast `MIT` Rust CLI with slash diagnostics. |
+| **Positioning & Messaging** | Autonomous Rust `claw` binary reconstructs coding REPLs, `/doctor`, `/context`, `/security-review`, and `/cron` without Node.js bloat. |
+| **Distribution & Acquisition Channels** | Viral `MIT` GitHub repository (`194,222` stars, `v0.1.206`) spread through source Cargo builds alongside a crates.io notice stub. |
+| **Pricing, Packaging & Monetization** | Free `MIT` project (`$0`); operators bring `ANTHROPIC_API_KEY` or local OpenAI-compatible inference endpoints (`Undisclosed` monetization). |
+| **Sales Motion & Adoption Loop** | Developers discover the viral "agent-managed museum exhibit," build `rust/` from source, run `/doctor`, and wire `.claude.json` defaults. |
+| **Ecosystem, Partnerships & Moats** | Massive `194K+` star visibility, `.claude.json` familiarity, and wide `/mcp` and `/providers` slash commands create fast trial gravity. |
+| **Retention, Expansion & Risks** | Broad slash diagnostics engage solo users; zero-human commit stewardship, crates.io stub traps, and plaintext env keys block enterprise trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `claw` where zero-human commit stewardship, crates.io notice stubs, and shared `.claude.json` trust collisions prevent production rollout.
+* Replace source-built `claw` with human-signed `MIT` `srx` binaries that deliver `doctor`, `context`, `tasks`, and `security-review` across six surfaces (`ADR-0001`, `ADR-0006`).
+* Counter unverified autonomous churn with dedicated `.srx/` config isolation, `ByoProxyInjected` OS-keyring secrets, `Cedar` OS sandboxes (`ADR-0007`), and `Refinery` merges.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Claw Code Effective Today

@@ -163,6 +163,28 @@ flowchart LR
 | Runaway Actions bill | Mention loops spawn fresh cold VM runners repeatedly. | Drains CI minute quotas and token budgets quickly. | Medium | Enforce concurrency groups, timeouts, and retry caps. |
 | License audit failure | Sample Action lacks clear SPDX header in release review. | Delays compliance approval for external automation. | Low | Never bundle Action code; verify upstream SPDX before adoption. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | GitHub repository maintainers, DevOps platform engineers, and enterprise cloud teams (Bedrock, Vertex, Foundry) automating `@review`, `/triage`, and ticket-to-PR workflows across `15` cataloged runners. |
+| **Positioning & Messaging** | Official vendor Actions (`claude-code-action`, `codex-action`, `run-gemini-cli`) and community runners pitch zero-local-setup PR automation triggered straight from comments, labels, schedules, or ticket queues. |
+| **Distribution & Acquisition Channels** | GitHub Marketplace and Actions YAML snippets (`anthropics/claude-code-action` at `v1`, `10,397` stars), AWS reference architectures (`remote-swe-agents`), and community repos (`aeon` `807` stars, `Machinist` `652` stars). |
+| **Pricing, Packaging & Monetization** | Open-source runners (`MIT`/`Apache-2.0`, `$0` software; vendor Action licenses unverified in harvest) shift compute cost onto GitHub Actions VM minutes, AWS Lambda/EC2 bills, and API tokens (`Undisclosed` cost per PR). |
+| **Sales Motion & Adoption Loop** | Maintainers drop a workflow YAML file into `.github/workflows/`, add provider OIDC or API secrets, and invoke `@claude`, `@codex`, or `@gemini-cli /review` on pull requests. |
+| **Ecosystem, Partnerships & Moats** | Tight GitHub PR event hooks, Bedrock/Vertex/Foundry OIDC auth, and issue-tracker integrations (Jira, Linear, Sentry) anchor forge-native adoption. |
+| **Retention, Expansion & Risks** | Cold VM startup lag, Actions minute burn on retries, public-PR prompt injection, `.github/workflows/*.yml` tampering, and single-forge lock-in push teams toward portable runners. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Use external CI Actions strictly as optional PR-thread bridges or `SARIF 2.1.0` producers when remote GitHub mentions or vendor OIDC accounts are required.
+* **Zero-lock-in land-and-expand path:** Run primary verification and patch loops with `srx run --ci` identically on local worktrees, Rust workers, or K8s runners. Emit signed `SARIF 2.1.0`, `ChangeId`, and `EvidenceTier` artifacts free of GitHub Actions lock-in.
+* **Boundary messaging:** Keep forge Actions optional and untrusted by default—enforce maintainer author allowlists, read-only `drop-sudo` plus `srx-sandbox` confinement, and `Cedar` blocks on `.github/workflows/*.yml` mutations (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Runners Effective Today

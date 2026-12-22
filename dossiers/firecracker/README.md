@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Linux cloud platform engineers, CI fleet operators, and security teams that isolate multi-tenant serverless functions, containers, or untrusted AI agent runs on `/dev/kvm` hosts. |
+| **Positioning & Messaging** | Minimalist Rust VMM with Linux KVM, `jailer`, `seccomp-bpf`, and five `virtio-mmio` devices. Targets `<125 ms` cold boot and `<5 MiB` VMM RSS per microVM. |
+| **Distribution & Acquisition Channels** | GitHub repo (`firecracker-microvm/firecracker`, `38,641` stars, `v1.19.0`), `firecracker-microvm.github.io`, Linux Foundation/AWS stewardship, and embedding inside Lambda, Fargate, Fly.io, E2B, and Kata. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` open-source VMM at zero license fee. Operators fund bare-metal or nested-virt Linux KVM infrastructure and guest rootfs upkeep (`Undisclosed` commercial wrapper margins). |
+| **Sales Motion & Adoption Loop** | Infrastructure teams adopt `firecracker` and `jailer` through its local UDS REST API and snapshot cloning. Broad production proof inside AWS drives bottom-up trust. |
+| **Ecosystem, Partnerships & Moats** | Linux Foundation/AWS backing, battle-tested serverless multi-tenancy, minimalist device attack surface, and widespread adoption across sandbox startups (`E2B`, `microsandbox`) and containerd/Kata. |
+| **Retention, Expansion & Risks** | Deep rootfs, kernel, and `tap` networking integration locks in Linux fleets. Risks include `0` native macOS/Windows KVM support, `CVE-2026-5747` (`virtio-pci`), `CVE-2026-1386` (`jailer`), and rootfs ops toil. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat `firecracker` (`>= 1.15.1`, `1.19.0+`) as Sharbh's optional Linux `/dev/kvm` `Tier1MicroVm` `Interop` backend inside `srx-sandbox` (`ADR-0003`, `FF-021`).
+* **Zero-lock-in land-and-expand path:** Run `firecracker` out of process with `virtio-mmio` defaults while `AgentPolicyGate` and `Cedar` govern `virtio-vsock` egress. Pair it with `Tier2OsSandbox` (`Landlock`, `Seatbelt`, Job Objects) for seamless laptop-to-CI policy portability.
+* **Boundary messaging:** Keep `srxd --no-default-features` free of VMM linkage so Firecracker stays strictly optional for Linux KVM hosts. Core Sharbh stays `MIT` and zero-config on macOS and Windows.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Firecracker Effective Today

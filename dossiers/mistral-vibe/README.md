@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Mistral `Devstral` developers, SSH terminal users, and IDE/ACP adopters (`Zed`, `VS Code`) who seek multi-surface agent coding loops. |
+| **Positioning & Messaging** | Mistral AI's `Apache-2.0` agent suite (`mistralai/mistral-vibe`, `v3.2.7`) that pairs a Python core (`vibe/core/`) with a `Ratatui` Rust TUI (`vibe-rs`). |
+| **Distribution & Acquisition Channels** | GitHub (`5,692` stars), `docs.mistral.ai`, `vibe-acp` entrypoint, Vibe Desktop (macOS/Windows), VS Code extension, and Vibe Code Web. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` client and server (`$0`). It drives Mistral `Devstral` API usage and hosted Vibe Code Web (`Undisclosed` tier pricing). |
+| **Sales Motion & Adoption Loop** | Developers adopt `vibe-rs` CLI/TUI or `vibe-acp` in Zed/VS Code with `.vibe/agents/` TOML subagents, then scale into Vibe Code Web. |
+| **Ecosystem, Partnerships & Moats** | Native `MCP` (`[[mcp_servers]]`) and `ACP` (`vibe-acp`) openness, clean NDJSON-RPC 2.0 `stdio` split, and close `Devstral` model tuning. |
+| **Retention, Expansion & Risks** | Hybrid `~73%` Python backend blocks single-binary distribution, local `--sandbox` kernel confinement lacks verification, and community `mistral-vibe-rs` forks compete. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Attach `vibe-acp` (`vibe/acp/entrypoint.py`) strictly as an optional BYO-subscription `ACP` `Interop` escape hatch inside `srx-sandbox` and `AgentPolicyGate`.
+* **Zero-lock-in land-and-expand:** Keep existing `.vibe/agents/` and `[[mcp_servers]]` workflows behind `Cedar` policies and 5-breaker caps. Transition default runs to 100% pure-Rust `srxd`, `srx-agent`, `srx-pty`, and `srx-tui` (`Ratatui`).
+* **Boundary messaging:** Keep Python and `uv` outside Sharbh release binaries and deliver verified `Landlock`/`seccompiler`/Seatbelt/microVM isolation beyond unverified `--sandbox` flags.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Mistral Vibe Effective Today

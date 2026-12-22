@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rapid app prototypers, solo founders, and product teams who want prompt-to-deployed web apps without local toolchain setup or cloud DB ops. |
+| **Positioning & Messaging** | Autonomous `Agent 3` studio that runs up to `200`-minute unattended builds, headless browser self-tests, holistic checkpoints, and 4-stage cloud deploys. |
+| **Distribution & Acquisition Channels** | Browser IDE (`replit.com`), Replit Desktop (Microsoft Execution Containers), native iOS and Android apps, and viral live-preview app links. |
+| **Pricing, Packaging & Monetization** | Proprietary cloud SaaS with usage-based compute, AI credit, and managed Postgres billing (`Undisclosed` average cost per completed app in dossier). |
+| **Sales Motion & Adoption Loop** | Product-led self-serve sign-up converts prompt trials into repeat usage spend as `200`-minute loops and visual QA multiply credit burn. |
+| **Ecosystem, Partnerships & Moats** | Tight vertical lock-in across `replit.nix` Agent Habitat containers, managed dev/prod Postgres, and built-in Stripe and Slack integrations. |
+| **Retention, Expansion & Risks** | Zero offline cloud parity, unpredictable `200`-minute invoice spikes, non-reversible external calls on restore, and poor fit for local Rust/C++ systems repos. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Local-first cost and lock-in wedge:** Target teams hit by `200`-minute SaaS credit burn, `0%` cloud offline parity, and proprietary Agent Habitat/Postgres lock-in.
+* **Migration and PoV path:** Pair `srx-kernel` two-phase `HolisticCheckpoint` WAL manifests (`FF-VCS-002`) with portable `DbBranchProvider` (`Dolt`, `Neon`, `Supabase`), local `SandboxProvider`, and Playwright MCP self-tests. Keep `srx-audit.db` ledgers non-rewindable and enforce 5 SQLite circuit breakers (`ADR-0004`, `ADR-0007`).
+* **Counter-messaging:** Own full-stack checkpoints, dev DB branches, and browser QA inside an auditable `MIT` `<50 MB` Rust core. Eliminate SaaS fees and display explicit side-effect restore warnings.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

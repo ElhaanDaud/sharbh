@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Real-time voice AI and telephony teams who build multi-device WebRTC or `SIP` conversational agents across web, mobile, and PSTN callers. |
+| **Positioning & Messaging** | Markets full-duplex `AgentSession` barge-in, semantic turn detection, `MCP` tool calls, and `STT`/`LLM`/`TTS` or OpenAI Realtime / Gemini Live parity (`livekit-agents@1.9.6`). |
+| **Distribution & Acquisition Channels** | Driven by `15,934` GitHub stars on `livekit/agents`, Python (`uv`) and `@livekit/agents` TypeScript packages, `livekit-plugins-*` adapters, and LiveKit Cloud docs. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` Python/Node SDKs paired with proprietary **LiveKit Model License Agreement** turn-detection weights (`download-files`) and commercial LiveKit Cloud / Inference (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Developers build locally with `console` mode and `LIVEKIT_URL` against self-hosted SFUs or LiveKit Cloud, then scale into managed worker dispatch and LiveKit Inference. |
+| **Ecosystem, Partnerships & Moats** | Deep `Deepgram`, `AssemblyAI`, `Cartesia`, `ElevenLabs`, and `SIP` plugin ecosystem plus proprietary turn-detection weights restricted to LiveKit Agents runtimes. |
+| **Retention, Expansion & Risks** | Proprietary model weight restrictions block third-party IDE redistribution, while Go SFU + Python/Node stack weight and missing official Rust `Agents` SDKs deter solo local coding tools. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `LiveKit Agents` as an out-of-process `Interop` bridge (`ADR-0006`, `specs/collab.md`). Activate it only when teams connect external multi-device WebRTC or `SIP` rooms via `MCP`/`ACP` or `srx-collab`.
+* **Zero-lock-in land-and-expand path:** Run solo dictation offline inside pure-Rust `srx-voice` (`ADR-0011`) with `MIT` Silero VAD, `Parakeet`/`Whisper`/`Kokoro`, and open heuristics. Route external room commands through `Srx::Peer`, `Cedar`, `AgentPolicyGate`, and `srx-audit.db` (`ADR-0007`, `specs/kernel.md`).
+* **Boundary messaging:** Prohibit `download-files` proprietary turn-detection weights and cloud-only LiveKit Inference. Keep Sharbh's `<50 MB` `MIT` binary air-gap clean and legally pure.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

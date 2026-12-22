@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust application builders, local RAG infrastructure engineers, and privacy-focused ADE maintainers who want native dense, sparse, and cross-encoder reranking models without Python or PyTorch. |
+| **Positioning & Messaging** | Positions `fastembed-rs` (`anush008/fastembed-rs`, `v8.0.0`) as a fast, zero-Python `Apache-2.0` Rust embedding crate powered by `ort` (ONNX Runtime) with `INT8` presets for commodity CPUs. |
+| **Distribution & Acquisition Channels** | Distributes via `crates.io` (`fastembed`), `docs.rs/fastembed`, and GitHub (`1,076` stars, pushed `2026-12-17`), reinforced by Qdrant ecosystem visibility. |
+| **Pricing, Packaging & Monetization** | Ships completely free under `Apache-2.0` (`$0`); users incur local compute and storage costs only, while downloaded ONNX model weights carry separate third-party Hugging Face licenses. |
+| **Sales Motion & Adoption Loop** | Library-led developer adoption: add `fastembed` in `Cargo.toml`, pick `BGE`, `AllMiniLM`, `Nomic`, `Jina`, or `MultilingualE5` presets, and feed `sqlite-vec` plus `FTS5`/`BM25` hybrid search. |
+| **Ecosystem, Partnerships & Moats** | Abstracts `ort` execution providers (`CPU`, `CUDA`, `CoreML`, `DirectML`, `OpenVINO`) and unifies dense, SPLADE sparse, and reranker models behind one idiomatic Rust crate API. |
+| **Retention, Expansion & Risks** | Rapid SemVer churn (`v8.0.0`), `ort` `build.rs` network downloads in air-gapped CI, and heavy C++ ONNX Runtime RSS push teams toward `candle` or `FTS5`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Adopt `fastembed-rs` as an `Apache-2.0` `Foundation` crate inside lazy `srx-onnx` workers behind `EmbeddingEngine` (`ADR-0002`, `FF-014`) with `NOTICE` attribution.
+* **Permissive fork & fallback hedge:** Keep `srx-index` 100% operational offline on `FTS5`/`BM25`, `SCIP`, and `tree-sitter` PageRank without weights. Verify SHA-256 digests on opt-in and isolate `v8.x`/`ort` churn in one crate.
+* **Boundary messaging:** Wrap `fastembed-rs` outside `<50 MB` `srxd` instead of an early fork. `ResourceLeaseBroker` then evicts heavy ONNX Runtime RAM right after indexing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `fastembed-rs` Effective Today

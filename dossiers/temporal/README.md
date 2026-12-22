@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets distributed-systems engineers and enterprise platform teams running multi-node, multi-day AI agent fleets that need durable signals, retries, and approvals. |
+| **Positioning & Messaging** | Positions as the gold-standard `MIT` durable execution engine (`v1.33.0`, `25,196` stars) pairing a `Go` server with a shared pure-Rust `temporalio/sdk-core`. |
+| **Distribution & Acquisition Channels** | Distributes via `temporalio/temporal` and `temporalio/sdk-core` on `GitHub`, `temporal` CLI (`temporal server start-dev`), language registries, and `docs.temporal.io`. |
+| **Pricing, Packaging & Monetization** | Ships server and SDKs `$0` under `MIT`; self-hosters fund `Postgres`/`Cassandra` clusters while commercial managed pricing remains `Undisclosed` in the dossier. |
+| **Sales Motion & Adoption Loop** | Developers test locally with SQLite `start-dev`, separate `Workflow` and `Activity` code, deploy onto `Postgres`/`Cassandra`, and scale via signals and branching. |
+| **Ecosystem, Partnerships & Moats** | Built on polyglot `sdk-core` parity (`Python`, `TS`, `.NET`, `Ruby`, `Rust`, `Go`) and 2026 AI streaming, large-payload, and serverless worker extensions. |
+| **Retention, Expansion & Risks** | Deep `Workflow`/`Activity` replay lock-in raises switching cost; risks include solo-laptop cluster ops bloat, plaintext default histories without `DataConverter`, and determinism bugs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional cluster bridge:** Expose `Temporal` (`v1.33.0`) strictly as opt-in `srx-cluster` `Interop` (`FF-CLU-001`, `ADR-0006`) for multi-day enterprise fleets, keeping `Go` servers and `Postgres`/`Cassandra` out of solo `srxd` binaries (`ADR-0001`).
+* **Zero-lock-in local-to-cluster path:** Default solo runs to zero-daemon `<50 MB` `srx-kernel.db` SQLite WAL Task DAGs and `HolisticCheckpoint` (`ADR-0002`, `ADR-0005`). Wrap `Interop` jobs in `srx-vcs` CoW worktrees, `DataConverter` encryption, and `srx-audit.db` (`ADR-0007`, `ADR-0008`).
+* **Clear boundary messaging:** Keep `Temporal` optional for burst fleet durability so solo developers avoid `Continue-As-New` replay gymnastics and plaintext history leaks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

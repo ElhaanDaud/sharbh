@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Safety-critical `C/C++` verification engineers, compiler researchers, and Rust `Kani` users proving bounds, pointer safety, and overflow properties. |
+| **Positioning & Messaging** | `CBMC` positions as the mature `CPROVER` bit-precise bounded model checker with `6.x` strict UB/nullable-`malloc` defaults and pluggable `Z3` or `CVC5` solving. |
+| **Distribution & Acquisition Channels** | Open-source `diffblue/cbmc` GitHub (`cbmc-6.11.0`, `1,214` stars), `cprover.org`, distro packages, and downstream pull from `AWS Kani` `Rust` `MIR` workflows. |
+| **Pricing, Packaging & Monetization** | Open-source `BSD-4-Clause` binary and source (`$0` tool cost). Separate Diffblue commercial Java/enterprise product pricing remains `Undisclosed` outside `cbmc`. |
+| **Sales Motion & Adoption Loop** | Engineers compile targets with `goto-cc` (or `Kani` out-of-process), tune `--unwind` and `--unwinding-assertions`, and inspect counterexample traces. |
+| **Ecosystem, Partnerships & Moats** | Decades of `CPROVER` `GOTO` binary tooling, `MiniSat`/`Z3`/`CVC5` solver backends, and `AWS Kani` adoption form a deep formal-methods moat. |
+| **Retention, Expansion & Risks** | `BSD-4-Clause` Clause 3 advertising mandates, SPDX `NOASSERTION` ambiguity, and multi-GB formula blowups block permissive `MIT` ADE bundling. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and compliance wedge:** Eliminate `BSD-4-Clause` Clause 3 advertising obligations and `NOASSERTION` SBOM ambiguity by excluding `diffblue/cbmc` from Sharbh archives, installers, and Cargo graphs (`ADR-0001`, `ADR-0006`).
+* **Migration path to pure-Rust `MIT` crates:** Default `srx-verify` to permissive native lanes (`Miri`, `cargo-fuzz`, `proptest`, `bolero`, `turmoil`, `Z3` `MIT`, `Verus` `MIT` under `FF-VRF-004`, `ADR-0002`, `ADR-0004`). Keep user-installed `Kani` strictly as optional out-of-process `Interop`.
+* **Auditability and governance counter-messaging:** Require `--unwinding-assertions` on any optional `Interop` run, record exact flags and signed `DSSE` receipts in `srx-audit.db` (`ADR-0003`, `ADR-0008`), and cap solver RAM inside `srx-sandbox` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

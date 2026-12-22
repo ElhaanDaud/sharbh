@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal power users and remote SSH operators who want PTYs, inline file previews, embedded browsers, and multi-provider AI panes inside one desktop workspace. |
+| **Positioning & Messaging** | Positions `WaveTerm` (`v0.14.5`, `22,860` stars) as an account-free, open-source graphical terminal workspace bridging shell stdout to rich UI blocks via `wsh`. |
+| **Distribution & Acquisition Channels** | Distributes via `wavetermdev/waveterm`, cross-platform Electron desktop installers, `wsh` CLI bindings, and customizable `config/widgets.json` panels. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` (`$0` license cost) with OS-keychain `BYOK` or local `Ollama`/`LM Studio` routing (`Undisclosed` commercial tier). |
+| **Sales Motion & Adoption Loop** | Lands via drop-in terminal replacement with inline Markdown/CSV/PDF/browser tiles and `wsh ai` shell pipes, then deepens stickiness via `waveshell` SSH and `waveterm.db`. |
+| **Ecosystem, Partnerships & Moats** | Differentiates through `wsh` shell-to-GUI scripting (`wsh edit`, `wsh setvar`, `wsh file`), ephemeral Go `waveshell` reconnects, and multi-provider AI support. |
+| **Retention, Expansion & Risks** | Risks include Electron + Go `wavesrv` RSS, WebSocket-to-DOM stdout lag, `127.0.0.1` `waveterm.authkey` exposure, Go/React state drift, and locked-host `waveshell` upload blocks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target WaveTerm power users hitting Electron/WebSocket frame lag on noisy builds, `127.0.0.1` `authkey` security findings, or `waveshell` upload failures on locked SSH hosts.
+* Preserve typed block workflows and shell-to-UI pipes while migrating to `<50 MB` `srxd`, `<15 MB` `srx-pty`, and `srx-kernel.db` SQLite WAL. Add native GPU grids (`ADR-0001`) and static Rust `OSC 133`/`7501`/`7577` SSH shims (`ADR-0005`).
+* Replace `127.0.0.1` `X-AuthKey` listeners and Chromium renderers with `MIT` Rust UI, `SO_PEERCRED` partitioned Unix sockets, and `Cedar`-gated `srx-audit.db` trails across six surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

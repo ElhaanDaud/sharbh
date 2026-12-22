@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust backend and CLI developers who target OpenAI APIs (`Responses`, `Realtime`, `Chat Completions`) or OpenAI-compatible local inference proxies. |
+| **Positioning & Messaging** | Presents itself as complete, strongly-typed `MIT` Rust bindings with granular Cargo feature gates (`13+` modules) and `byot` schema escape hatches. |
+| **Distribution & Acquisition Channels** | Organic distribution through `64bit/async-openai` (`2,050` stars, `async-openai-v0.43.0`), `crates.io`, `docs.rs`, and `OPENAI_BASE_URL` proxy guides. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source crate; users pay third-party LLM API token bills (`Undisclosed` maintainer sponsorship or commercial backing). |
+| **Sales Motion & Adoption Loop** | Pure `cargo add async-openai` developer pull: callers configure `OPENAI_API_KEY`, pick feature flags, and stream SSE or WebSocket deltas via `Tokio`. |
+| **Ecosystem, Partnerships & Moats** | Broad coverage of OpenAI endpoints (`responses`, `realtime`, `batch`, `vectorstore`), `tower` middleware hooks, and optional WASM compilation. |
+| **Retention, Expansion & Risks** | Single-vendor OpenAI wire types break multi-provider swaps; strict `serde` fails on proxy field drift; adding beside multi-provider crates duplicates `reqwest` and `rustls`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `async-openai` `Disqualified` to remove redundant `reqwest`/`rustls` dependency trees, single-vendor schema lock-in, and ambient `OPENAI_BASE_URL` redirect exposure.
+* **Migration to `MIT` pure-Rust Sharbh crates:** Route OpenAI, Anthropic, Gemini, Bedrock, and local `GGUF` endpoints through one `MIT` `srx-llm` boundary (`FF-LLM-003`, `ADR-0001`, `ADR-0002`, `ADR-0006`).
+* **Auditability & governance counter-messaging:** Enforce one shared `rustls` plus `HTTP/3` egress proxy, sealed keychain credentials, `5` SQLite circuit breakers, and `srx-audit.db` cost ledgers (`ADR-0003`–`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

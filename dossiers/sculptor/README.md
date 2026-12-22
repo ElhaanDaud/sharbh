@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS Apple Silicon and Linux engineers running parallel `Claude Code` and `Pi` sessions inside isolated workspaces (`289` stars). |
+| **Positioning & Messaging** | Desktop orchestrator combining Git worktrees, cached Docker dev containers, structured agent streaming, and `Pairing Mode` external IDE sync. |
+| **Distribution & Acquisition Channels** | Open-source GitHub distribution (`imbue-ai/sculptor`, release `sculptor-v0.50.0`), Imbue website (`imbue.com`), and signed desktop binaries. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` license (`$0` software cost plus user API fees); commercial enterprise plans, ARR, and customer counts are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led download activates cached Docker containers to skip `pip install` or `npm install` wait times and mirrors edits via `Pairing Mode`. |
+| **Ecosystem, Partnerships & Moats** | Built by Imbue with first-party structured harness adapters for `Claude Code` and `Pi` plus crash-recovery control logs. |
+| **Retention, Expansion & Risks** | Niche adoption (`289` stars), Electron plus ~`56.7%` Python RAM weight, Docker dependency, and zero Windows, TUI, Web, or Mobile support limit expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Capture macOS, Linux, Windows, and SSH engineers stalled by Sculptor's Electron plus Python (`~56.7%`) footprint, Docker Engine requirement, and desktop-only reach.
+* **Migration and proof-of-value motion:** Import existing Git worktrees into `<15 MB` `srxd` (`ADR-0001`), activate `srx-vcs` CoW worktrees, `ADR-0007` `Seatbelt`/`Landlock`/`Cedar` sandboxes, `srx-editor`, and `ChangeId` stacked diffs.
+* **Counter-messaging:** Native `MIT` six-surface parity, zero-Docker OS sandboxes, and blind `srx-oracle` checks remove Electron lag and external `Pairing Mode` bridges.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Sculptor Effective Today

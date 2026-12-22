@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python and TypeScript AI application builders and enterprise Anthropic, Bedrock, Vertex AI, and Microsoft Foundry teams embedding Claude Code loops headlessly. |
+| **Positioning & Messaging** | Anthropic pitches `query()`, `ClaudeSDKClient`, `permission_mode`, and in-process `MCP` hooks as the fastest way to reuse Claude Code's editing and compaction loop. |
+| **Distribution & Acquisition Channels** | PyPI and npm SDK wheels bundling the closed `claude` binary, `anthropics/claude-agent-sdk-python` (`v0.2.200`, `8,833` stars), and official Anthropic/cloud partner docs. |
+| **Pricing, Packaging & Monetization** | Wrapper repo carries `MIT` SPDX, while the bundled CLI falls under Anthropic Commercial Terms and bills token usage through Anthropic, Bedrock, Vertex, or Foundry (`Undisclosed` standalone fee). |
+| **Sales Motion & Adoption Loop** | Teams install the Python or TypeScript wheel, wire `ClaudeAgentOptions` (`allowed_tools`, `max_turns`, `skills`), and scale via enterprise cloud billing (`ANTHROPIC_API_KEY` or OIDC). |
+| **Ecosystem, Partnerships & Moats** | First-party Claude Code tool-loop fidelity, enterprise Bedrock/Vertex/Foundry auth, and community language wrappers over `claude -p --output-format json` form its moat. |
+| **Retention, Expansion & Risks** | Closed binary redistribution conflicts with `MIT` software compliance. Per-session subprocess spawns inflate RAM, and single-vendor lock-in blocks `AirgapLocal` or multi-model routing. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and lock-in removal wedge:** Disqualify `claude-agent-sdk-python` whenever `MIT` release audits catch the bundled proprietary `claude` binary, subprocess RAM spikes, or air-gapped multi-model mandates (`ADR-0001`, `ADR-0006`).
+* **Migration path to pure-Rust `MIT` crates:** Rebuild `query()`, compaction, `skills`, and in-process `rmcp` tools inside `srx-agent` (`FF-AGT-003`, `ADR-0002`, `ADR-0004`). Multiplex agents as async Rust tasks in `<50 MB` `srxd` with multi-provider `srx-llm` and `AirgapLocal`.
+* **Auditability and governance counter-messaging:** Keep prompts and schemas open in `srx-audit.db` behind fail-closed `Cedar` and `srx-sandbox` boundaries (`ADR-0003`, `ADR-0007`). Let users connect self-installed `claude` strictly as an optional `ACP` escape hatch (`ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

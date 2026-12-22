@@ -157,6 +157,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers and multi-editor engineers (`Zed`, `JetBrains`) who reject Node.js, Python, and Electron bloat and demand fast local CLI agents. |
+| **Positioning & Messaging** | Markets `xibe` (`v0.9.83`, renamed from `agentty`) as a `~23 MB` single static `C++26` binary with self-reported `47 ms` startup, `21 MB` RSS, and default `.ssh`/`.aws`/`.env` masking. |
+| **Distribution & Acquisition Channels** | `xibe.ai` curl and PowerShell installers (`install.sh`, `install.ps1`), GitHub releases (`xibe-ai/xibe`, `579` stars, `36` forks), `ACP` editor integrations, and `MCP` server mode. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source binary; monetizes zero vendor subscription directly and passes through user API keys, `Ollama`, or consumer plans (`Claude Pro/Max`, `ChatGPT`, `Copilot`, `Kimi`). |
+| **Sales Motion & Adoption Loop** | Zero-friction one-line install auto-migrates `~/.agentty` to `~/.xibe`, preserves `$AGENTTY_*` variables, and connects to existing plans or keys with `^P`/`^/` model switches. |
+| **Ecosystem, Partnerships & Moats** | Bidirectional `ACP` and `MCP` protocol support pairs with native `CMake` static builds and low-overhead `C++26` terminal UX. |
+| **Retention, Expansion & Risks** | Seamless `agentty` migration preserves users, while manual `C++26` memory safety, denylist-only sandboxing, consumer OAuth ToS risk, and absent worktree/GUI/Mobile ADE workflows cap growth. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Memory-safe replacement wedge:** Target terminal users exposed to `C++26` parser risks, denylist gaps outside `.ssh`/`.aws`/`.env`, or consumer OAuth revocations on single-loop CLI harnesses.
+* **Concrete `MIT` migration motion:** Move `xibe` `ACP` and `MCP` workflows onto `srx` and `srxd` (`<15 MB` base RSS target, `ADR-0001`). Replace path denylists with `Landlock`/`Seatbelt`/`Cedar` allowlists, `ByoProxyInjected` auth (`ADR-0007`), `CoW` worktrees, and `Refinery` queues verified by `srx-verify`.
+* **Crisp counter-messaging:** Native speed does not require `C++26` memory risk or single-pane limits. Sharbh matches sub-`50 ms` startup in pure Rust across six surfaces under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes xibe Effective Today

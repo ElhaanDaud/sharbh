@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Formal methods engineers, security policy authors (`Cedar`), Rust verification teams (`Verus`, `Kani`), and CI owners who prove safety invariants offline. |
+| **Positioning & Messaging** | Serves as the de facto `MIT` `DPLL(T)`/`CDCL` SMT solver (`z3-5.5.0`) across `SMT-LIB2`/`3`, tactics, `int-blast`, and checkable `Lean`/`F*` proof certificates. |
+| **Distribution & Acquisition Channels** | `Z3Prover/z3` GitHub repository (`13,162` stars, pushed `2026-12-21`), prebuilt `x86_64`/`ARM64`/`riscv64` wheels, `z3guide` WASM playground, `SMT-COMP` benchmarks, and language bindings. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source solver (`NOASSERTION` GitHub classifier from notice/subcomponents) with zero paid commercial tier documented. |
+| **Sales Motion & Adoption Loop** | Toolchain maintainers invoke `z3` via `cedar-policy-symcc`, `Verus`, `Kani`, or `.smt2` scripts, debug `SAT` counterexamples, and enforce `-T:<sec>` and `-memory:<mb>` ceilings in CI. |
+| **Ecosystem, Partnerships & Moats** | Deep ecosystem entrenchment across `Cedar`, `Verus`, `Kani`, `Lean`, `F*`, and polyglot bindings (`C`, `C++`, `Python`, `.NET`, `Java`, `OCaml`, `Rust`). |
+| **Retention, Expansion & Risks** | Universal `SMT-LIB2` standard locks in tool integrations, while heavy `z3-sys` C++ build friction, rare quantifier soundness bugs, and version timeout shifts demand out-of-process isolation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Credit `Z3Prover/z3` (`MIT`, `z3-5.5.0`) as a `Foundation` verifier inside `srx-policy` (`FF-023`) via `cedar-policy-symcc` off the hot path (`ADR-0003`). Invoke the `z3` binary out of process instead of `z3-sys` inside `srxd --no-default-features`.
+* **Dual-solver hedge and supply-chain governance:** Pin `z3` SHA-256 digests, enforce `-T:<sec>`, `-memory:<mb>`, and `Tier2OsSandbox` caps, and record verdicts in `srx-audit`. Cross-check critical `UNSAT` invariants with optional `cvc5` (`BSD-3-Clause`, `Interop`) or `Lean` proofs (`ADR-0006`).
+* **Clean boundary messaging:** Wrap `z3` as an out-of-process CLI foundation rather than fork an SMT solver prematurely. This keeps offline pure-Rust Cargo builds fast and runtime `cedar-policy` checks in microseconds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Z3 Effective Today

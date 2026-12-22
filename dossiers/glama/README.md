@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-first agent developers and workspace admins seeking browsable `MCP` server grades and hosted OAuth connector proxying. |
+| **Positioning & Messaging** | Proprietary web `MCP` catalog (`glama.ai`) pairing automated A-D server security grades with a managed SSE and streamable-HTTP reverse-proxy gateway. |
+| **Distribution & Acquisition Channels** | Web portal discovery on `glama.ai` reinforced by creator-maintained `punkpeye/awesome-mcp-servers` (`MIT`, `99,430` stars) and IDE URL paste. |
+| **Pricing, Packaging & Monetization** | Proprietary closed-source SaaS with freemium discovery and paid multi-tenant workspace RBAC tiers; exact pricing and active server counts remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers find servers via `awesome-mcp-servers` or `glama.ai`, inspect A-D scores, and vault downstream OAuth tokens into Glama's hosted proxy. |
+| **Ecosystem, Partnerships & Moats** | Strong top-of-funnel SEO and community distribution linked to the `99,430`-star `awesome-mcp-servers` directory. |
+| **Retention, Expansion & Risks** | Multi-tenant OAuth vaulting creates a concentrated cloud breach target, opaque A-D grades resist offline audits, and proxy hops break `AirgapLocal`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Eliminate third-party OAuth vault exposure, closed proxy hops, and opaque A-D grading risk with zero proprietary SaaS dependency (`ADR-0001`, `ADR-0006`).
+* **Migration to `MIT` Rust crates:** Query the Official `MCP` Registry (`OpenAPI v0.1`) into local SQLite (`FF-MCP-001`). Run `srx-mcp` via `Cedar`, `srx-proxy --broker`, and `srx-audit.db` (`ADR-0004`, `ADR-0007`).
+* **Auditability & governance messaging:** Replace unverified heuristic grades with reproducible `sigstore` publisher attestations, SBOMs, `osv-scanner`, `rustsec`, and `cargo-deny` enforcement offline.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

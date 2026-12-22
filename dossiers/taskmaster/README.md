@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets solo and team developers inside `Cursor`, `Claude Code`, `Windsurf`, and `Roo Code` turning PRDs into structured subtask plans. |
+| **Positioning & Messaging** | Positions as an `MCP`-native PRD-to-task planner (`task-master-ai@0.43.1`, `28,641` stars) featuring tiered `7`/`15`/`36` tool presets and 3-role `main`/`research`/`fallback` routing. |
+| **Distribution & Acquisition Channels** | Distributes via `eyaltoledano/claude-task-master` on `GitHub`, `npx task-master-ai` on `npm`, `task-master.dev`, and community `VS Code` Kanban wrappers. |
+| **Pricing, Packaging & Monetization** | Uses source-available `MIT with Commons Clause` (`SPDX NOASSERTION`), granting `$0` CLI use while barring commercial resale, bundling, or paid SaaS hosting (`Undisclosed` revenue). |
+| **Sales Motion & Adoption Loop** | Developers run `npx task-master-ai`, call `parse_prd` to seed `.taskmaster/tasks.json`, tune `TASK_MASTER_TOOLS`, and run `next_task` loops across `MCP` editors. |
+| **Ecosystem, Partnerships & Moats** | Built on cross-IDE `stdio` `MCP` portability and multi-provider routing (`Anthropic`, `OpenAI`, `Gemini`, `Perplexity`, `Vertex AI`, `Ollama`). |
+| **Retention, Expansion & Risks** | Expands via `36`-tool tag and research workflows; risks include `Commons Clause` legal blocks for ADE builders, flat-JSON parallel races, and `--dangerously-skip-permissions` loops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Disqualify `Taskmaster` on non-OSI `Commons Clause` bundling bans (`SPDX NOASSERTION`), unguarded `.taskmaster/tasks.json` concurrency races, and `36`-tool schema token bloat.
+* **Migration to `MIT` Rust crates:** Import Markdown PRDs into WAL-transactional `srx-kernel.db` Task DAG IR (`FF-ORC-001`) backed by `srx-vcs` CoW worktrees (`ADR-0002`), role-scoped `srx-mcp` discovery (`ADR-0003`), and blind `srx-oracle` gates.
+* **Auditability & governance counter-messaging:** Enforce `cargo-deny` exclusion of `Commons Clause` code (`ADR-0001`, `ADR-0006`), replace `--dangerously-skip-permissions` with fail-closed `Cedar` and `srx-sandbox` (`ADR-0007`), and log leases in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

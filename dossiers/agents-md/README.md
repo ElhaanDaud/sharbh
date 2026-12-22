@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Polyglot engineering leads, platform teams, and AI tool vendors who need one repo-level instruction file across multiple coding agents. |
+| **Positioning & Messaging** | Positions `AGENTS.md` as a vendor-neutral `README.md` for coding agents that stops fragmented `CLAUDE.md`, `GEMINI.md`, and `.cursorrules` files. |
+| **Distribution & Acquisition Channels** | Expands through AAIF ecosystem adoption, vendor docs (`Codex CLI`, `OpenCode`, `Gemini CLI`, `Goose`, `Cursor`, `Zed`), and `26,152` GitHub stars. |
+| **Pricing, Packaging & Monetization** | Operates as a `$0` `MIT` open convention (`agentsmd/agents.md`) with zero commercial SaaS, paid tiers, or proprietary schema fees. |
+| **Sales Motion & Adoption Loop** | Zero-friction repo adoption: commit a plain Markdown root or nested `<pkg>/AGENTS.md` file and every compliant agent loads it automatically. |
+| **Ecosystem, Partnerships & Moats** | Network-effect moat backed by rival IDE and CLI vendors under `MIT`, reinforced by plain-text Git diffs and zero executable syntax. |
+| **Retention, Expansion & Risks** | Instruction files bloat past `1,000` tokens, shims drift across vendor filenames, and untrusted repo text creates indirect prompt-injection risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt `AGENTS.md` as a `Foundation` repo standard, credit AAIF conventions, and wrap intake behind `srx-agent` trust classification (`ADR-0003`, `ADR-0006`).
+* Render Core-6 runtime shims from `.agents/rules/` via `cargo xtask flow agents render` and verify zero drift in CI with `cargo xtask flow agents check`.
+* Keep `AGENTS.md` wrapped as advisory `TrustRank::RepoUnverified` prose under `Cedar` rather than fork the format, so Sharbh preserves cross-tool compatibility.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `AGENTS.md` Effective Today

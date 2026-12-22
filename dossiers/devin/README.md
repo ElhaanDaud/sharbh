@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets engineering managers, AI-forward product teams, and enterprise VP buyers who delegate parallel backlog PRs across `devin.ai` cloud sessions. |
+| **Positioning & Messaging** | Positions Devin as an autonomous AI software engineer across Devin Cloud, Devin Desktop (`Windsurf` plus `Devin Local` ACP), `DeepWiki`, and `Codemaps`. |
+| **Distribution & Acquisition Channels** | Acquires users via `deepwiki.com` URL swaps on `github.com` repos, Devin CLI `/handoff` flows, Slack/GitHub PR hooks, and Windsurf IDE distribution. |
+| **Pricing, Packaging & Monetization** | Sells tiered SaaS (`Free $0`, `Pro $20/mo`, `Max $200/mo`, `Teams $80/mo` min plus `$40/seat`) and Enterprise ACU contracts; ARR stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Converts free `DeepWiki` and low-tier users into `Teams` and Enterprise ACU accounts as parallel `SWE-2.1` bots consume `otterlink` microVMs. |
+| **Ecosystem, Partnerships & Moats** | Builds lock-in around proprietary `otterlink` microVMs, `blockdiff` snapshot diffs, private `DeepWiki` indexes, `Codemaps` MCP, and the acquired `Windsurf` IDE base. |
+| **Retention, Expansion & Risks** | Expands via Slack/PR bot loops and `SWE-2`/Fusion tiers, yet risks churn from variable ACU burn, `0%` air-gap parity, and remote source custody. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target `Teams` and Enterprise engineering leaders who hit unpredictable ACU quota spikes or fail InfoSec reviews over vendor custody of private repositories.
+* **Migration and proof-of-value motion:** Run a pilot that pairs offline `srx-index` repo maps (`ADR-0002`, `ADR-0005`) with `srx-sandbox` microVMs (`ADR-0008`, `FF-SEC-002`). Add `FencedSessionPivot` and `5` SQLite cost breakers in `srx-flow` (`ADR-0003`, `ADR-0006`).
+* **Counter-messaging:** Replace proprietary `otterlink` lock-in, unlicensed `blockdiff` code, and metered ACU bills with an `MIT` local-first ADE. Deliver `100%` air-gapped execution at `$0` SaaS seat cost.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI product engineering leads, ML eval teams, and enterprise SaaS buyers running Python and JS/TS LLM workflows who want hosted playgrounds and regression tracking. |
+| **Positioning & Messaging** | Enterprise AI evaluation and observability SaaS combining dataset CI diffs (`braintrust eval`), LLM judges, and closed *Brainstore* trace search over S3/GCS. |
+| **Distribution & Acquisition Channels** | Commercial `braintrust.dev` SaaS funnel paired with `MIT` open-source peripheral repos (`braintrustdata/autoevals`, `py-0.6.2`, `1,102` stars; `braintrust-proxy`) and `Apache-2.0` SDKs/Helm charts. |
+| **Pricing, Packaging & Monetization** | Proprietary usage-based SaaS tiers scaling by ingested traces, user seats, and Enterprise BYOC contracts (`Undisclosed` exact Enterprise contract tables; peripheral `autoevals` stays `MIT`). |
+| **Sales Motion & Adoption Loop** | Engineers adopt `MIT` `autoevals` or free SDK eval runners locally, upload traces to hosted prompt playgrounds, and convert to usage-billed or BYOC contracts (`braintrust.dev/pricing`). |
+| **Ecosystem, Partnerships & Moats** | Closed *Brainstore* columnar object-storage engine, vendor-managed auth/UI control plane retained even under Enterprise BYOC, and Python/TS experiment diff UX. |
+| **Retention, Expansion & Risks** | Zero offline UI (`0%` `AirgapLocal`), blocked direct SQL access inside *Brainstore*, prompt/secret egress risk, rising per-trace bills on verbose loops, and SDK metadata discrepancies. |
+
+### Sharbh Counter-GTM Playbook
+
+* Disqualify Braintrust completely. Remove mandatory SaaS control-plane lock-in, closed *Brainstore* database traps, and third-party prompt egress from developer workflows (`ADR-0001`, `ADR-0006`).
+* Replace proprietary trace ingestion with `MIT` pure-Rust `srx-telemetry` (`FF-OBS-001`), `srx-oracle`, and `srx-redact`. Write `gen_ai.*` OTLP spans locally to JSONL/SQLite/Parquet queried via `duckdb`, with optional `Langfuse`/`Opik`/`Arize Phoenix` `Interop` (`ADR-0002`, `ADR-0004`, `ADR-0007`).
+* Counter with `$0` zero-seat telemetry governance. Pair immutable Parquet + `blake3` hashes with `DSSE`-signed `srx-oracle` receipts and pre-write redaction under `AirgapLocal` (`ADR-0003`, `ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

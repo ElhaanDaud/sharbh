@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets TypeScript and JavaScript full-stack engineers and edge-runtime teams on `Workers`, `Deno`, `Bun`, and `Vercel Edge`. |
+| **Positioning & Messaging** | Positions `Drizzle` (`0.45.4`, `v1.0` RCs with `defineRelations()`) as a zero-binary `SQL`-first ORM that beats legacy `Prisma v6` on edge bundle size. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`drizzle-team/drizzle-orm`, `36,631` stars), `npm` (`drizzle-orm`, `drizzle-kit`), `orm.drizzle.team/docs/overview`, and `PlanetScale` ecosystem channels. |
+| **Pricing, Packaging & Monetization** | Uses a split model: `Apache-2.0` `drizzle-orm` and free local `Drizzle Studio`, plus paid commercial terms for remote, embedded, or B2B `Studio`/`Gateway`; exact fees stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Wins developers bottom-up via `TS` `LSP` schemas (`pgTable`, `mysqlTable`, `sqliteTable`) and `drizzle-kit generate`, then upsells `Studio`/`Gateway` to B2B teams. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via the `PlanetScale` acquisition tie-in, edge drivers (`libsql`, `neon-http`, `postgres.js`), and proprietary `Drizzle Studio` tooling. |
+| **Retention, Expansion & Risks** | Risks friction over `drizzle-kit` source-openness history, closed `Studio`/`Gateway` license walls, destructive `drizzle-kit push`, and `sql.raw()` injection bugs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Support `TS` repos on `Drizzle` via pinned out-of-process `drizzle-kit` calls gated by `srx-sandbox` `AgentPolicyGate` (`ADR-0001`, `ADR-0004`, `FF-DB-001`), and keep `Drizzle Studio`/`Gateway` excluded.
+* **Zero-lock-in land-and-expand path:** Route `drizzle-kit generate` runs onto `DbBranchProvider` (`Dolt`/`DoltgreSQL`), and flag `sql.raw()` in `<200 ms` `VerifyLane 0` `ast-grep-core` scans. Inspect data via Rust `READ ONLY` queries or `sqlx` (`ADR-0002`, `ADR-0005`, `ADR-0007`).
+* **Boundary messaging:** Keep `drizzle-kit` optional and digest-pinned while `Cedar` blocks unreviewed `drizzle-kit push` mutations against shared or production databases.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

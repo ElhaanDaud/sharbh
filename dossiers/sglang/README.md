@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Inference platform engineers, ML infra teams, and enterprises serving LLMs, VLMs, RL rollouts, and diffusion models on multi-GPU clusters. |
+| **Positioning & Messaging** | Markets `v1.0.0` high-throughput serving across NVIDIA Blackwell, AMD `MI300X`–`MI355X`, TPUs, and Apple Silicon with Rust `sgl-router` and `SGLang Diffusion`. |
+| **Distribution & Acquisition Channels** | Distributed via `sgl-project/sglang` (`40,078` stars, `11,823` forks, `v1.0.0`), Docker Hub `lmsysorg/sglang:latest`, PyPI (`uv pip`), `docs.sglang.io`, and `cookbook.sglang.io`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source serving engine (`$0`). Managed hosting, enterprise support contracts, and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up ML-team adoption via hardware cookbook recipes and OpenAI-compatible endpoints, scaling into production multi-GPU cluster fleets. |
+| **Ecosystem, Partnerships & Moats** | Strong hardware vendor breadth (`B200`/`GB200`, `MI355X`, TPU, Jetson) plus Rust `sgl-router`; intense rivalry with `vLLM` limits exclusive lock-in. |
+| **Retention, Expansion & Risks** | Very high `9,489` open-issue churn, multi-GB CUDA images, and PyPI CUDA `13.2` vs tested `13.4` wheel skew raise ops maintenance costs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose enterprise SGLang `v1.0.0` OpenAI-compatible endpoints strictly as optional LAN/cluster `Interop` backends inside `srx-llm`.
+* **Zero-lock-in land-and-expand path:** Keep developer laptops lean on pure-Rust `mistral.rs`, `Candle`, and `llguidance` defaults while routing heavy batch requests to internal SGLang clusters over TLS under `MIT` core (`ADR-0006`).
+* **Boundary messaging:** Reject non-loopback plaintext HTTP endpoints, never pass `trust_remote_code` flags from `srx`, and keep multi-GB CUDA/PyTorch containers off solo workstations.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SGLang Effective Today

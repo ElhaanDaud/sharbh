@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal power users, DevOps engineers, and Android Termux operators who want a fast static Rust binary for piped LLM prompts and shell commands. |
+| **Positioning & Messaging** | Markets an all-in-one Rust LLM CLI that unites CMD mode, Shell Assistant, interactive Chat-REPL, Roles, Sessions, Macros, and local RAG. |
+| **Distribution & Acquisition Channels** | Distributes broadly via `cargo install aichat`, Homebrew, Scoop, Termux (`pkg install aichat`), and GitHub (`sigoden/aichat`, `10,665` stars, `771` forks). |
+| **Pricing, Packaging & Monetization** | Ships completely free under dual `Apache-2.0` and `MIT` terms (`v0.30.0`); users bring their own provider keys inside `models.yaml` and `config.example.yaml`. |
+| **Sales Motion & Adoption Loop** | Pure bottom-up CLI loop: install static binary, populate `models.yaml`, pipe stdin into CMD mode, and save reusable Roles or Macros. |
+| **Ecosystem, Partnerships & Moats** | Broad multi-provider YAML model catalog and unmatched cross-OS package availability (Linux, macOS, Windows Scoop, Android Termux). |
+| **Retention, Expansion & Risks** | No tagged release since `v0.30.0` (`2025-07-06`, last pushed `2026-02-23`), `114` open issues, custom YAML tools instead of `MCP`/`ACP`, plaintext keys, and no OS sandbox. |
+
+### Sharbh Counter-GTM Playbook
+
+* Win over terminal engineers who like `aichat`'s Unix-pipe speed yet hit its `2025-07-06` release freeze and absent `MCP`/`ACP` tool ecosystem.
+* Migrate `models.yaml` and Roles into `.srx/config.toml` with `srx-router`, `srx-llm`, `ByoProxyInjected` OS-keyring secrets, `Landlock`/`Seatbelt` confinement, and `Refinery` worktrees (`ADR-0005`, `ADR-0006`, `ADR-0007`).
+* Message Sharbh as the active `MIT` pure-Rust successor that keeps single-binary CLI velocity and adds `MCP`, `ACP v2`, `WASI 0.3`, and `srx-audit.db` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AIChat Effective Today

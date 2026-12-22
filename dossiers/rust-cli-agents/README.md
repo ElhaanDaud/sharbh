@@ -184,6 +184,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-native developers, CI/CD automation engineers, and local-LLM builders across 16 lightweight CLI tools (`Octomind`, `nanocode`, `killi`, `albatross`, `Mercury CLI`). |
+| **Positioning & Messaging** | Minimalist single-binary Rust/Go/Swift harnesses (`Apache-2.0`, `MIT`, plus one excluded `GPL-3.0`) that ship fast cold starts, compact local prompts, or `WASM`/worktree loops. |
+| **Distribution & Acquisition Channels** | GitHub awesome-lists, Cargo/Homebrew binary releases (`Muvon/octomind` `0.82.0`, `673` stars), and local-inference communities (`Ollama`, `MLX`, `llama.cpp`). |
+| **Pricing, Packaging & Monetization** | Predominantly free OSS (`MIT` / `Apache-2.0`) with BYOK cloud or local weights; select entries (`freebuff`) bundle free-tier hosted endpoints. |
+| **Sales Motion & Adoption Loop** | Zero-friction `cargo install` or binary download inside existing terminals drives solo experimentation, though 16 incompatible schemas stall team standardization. |
+| **Ecosystem, Partnerships & Moats** | Low cold-start overhead (`killi`, `localix-cli`), `ACP`/WebSocket modes (`Octomind`), and `WASM` embeds (`nanocode`) show demand, yet fragmentation prevents shared moats. |
+| **Retention, Expansion & Risks** | Unsandboxed host `bash`, leaked `.env` API keys in child builds, missing `srx-oracle`/`Refinery` checks, single-vendor lock-in (`Grok CLI`, `deeptide`), and `GPL-3.0` (`zerostack`) risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Unification and sandbox wedge:** Target teams that fight incompatible flags across 16 CLIs or run unsandboxed `bash` loops that leak `.env` keys.
+* **Migration and PoV path:** Consolidate CLI, pipe, CI, daemon, `ACP v2`, and `WASI 0.3` modes into one `<40 MB` `MIT` `srx-agent` binary (`FF-AGT-001`, `ADR-0001`–`ADR-0008`). Back runs with `srx-llm` (`mistral.rs`, `llama.cpp`, `MLX`, cloud), `srx-sandbox`, CoW worktrees, `srx-oracle`, and `Refinery`.
+* **Counter-messaging:** Keep single-binary Rust startup speed while Sharbh adds kernel isolation, `ChangeId` provenance, and 6-surface parity. Quarantine `GPL-3.0` (`zerostack`) strictly outside `MIT` code.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

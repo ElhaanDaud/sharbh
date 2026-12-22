@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and small AI teams that want automatic turn-by-turn model cost savings across CLI, Web, and chat channels. |
+| **Positioning & Messaging** | Positions as one unified Python microkernel plus Vue control console with local cost-aware routing across 20+ LLM providers. |
+| **Distribution & Acquisition Channels** | Distributes open-source `Apache-2.0` releases (`v0.5.8`, 7,104 stars) via GitHub, `opensquilla.ai`, Homebrew `Formula`, `Dockerfile`, and OS installers. |
+| **Pricing, Packaging & Monetization** | Ships the open-source client free under `Apache-2.0`; commercial pricing and revenue for the affiliated `TokenRhythm` hosted router stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Product-led self-serve funnel: install a prebuilt desktop binary or checksum-verified Python wheel, add keys in `.env.example`, and route turns. |
+| **Ecosystem, Partnerships & Moats** | Connects `TokenRhythm`, `OpenRouter`, `OpenAI`, `Anthropic`, `Ollama`, `DeepSeek`, `Gemini`, and `Qwen/DashScope`, plus localized docs (`de`, `es`, `fr`, `ja`). |
+| **Retention, Expansion & Risks** | Cross-session memory creates stickiness, while `301` open issues, Python + `Git LFS` build weight, and hosted router vendor bias risk trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target OpenSquilla users hit by Python + Vue + `Git LFS` build friction, `301` open issues, or worries over `TokenRhythm` default routing bias.
+* Migrate provider keys (`OpenRouter`, `Ollama`, `OpenAI`, `Anthropic`) into `srx-router` inside `srxd` (`ADR-0001`, `ADR-0006`) with CoW worktrees, `srx-index`, and `Refinery` (`ADR-0005`, `ADR-0007`).
+* Counter with zero-hidden-egress local routing, `Landlock`/`Seatbelt`/`Cedar` chat-ingress gates, append-only `srx-audit.db` receipts, and a pure-Rust `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenSquilla Effective Today

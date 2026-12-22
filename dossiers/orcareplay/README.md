@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent debugger engineers and evaluation teams running `LangGraph`, `CrewAI`, or `Aider` who need zero-code-change flight recordings and offline step forks. |
+| **Positioning & Messaging** | Positions as a framework-agnostic boundary recorder (`orca record`) producing portable `CC-BY-4.0` `orca-trace v0` archives for offline replay and model forks. |
+| **Distribution & Acquisition Channels** | Distributes `Apache-2.0` CLI packages (`v0.5.0`, 1,244 stars) via `Continuum-AI-Corp/OrcaReplay`, npm/Node ecosystems, and the open `orca-trace v0` archive format. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` tool and `CC-BY-4.0` archive specification; hosted team replay or enterprise commercial pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction CLI wrapper loop: run `orca record` to insert an `MCP` tee, PTY wrapper, and shadow Git store, then replay or fork failed turns offline. |
+| **Ecosystem, Partnerships & Moats** | Framework-agnostic capture below `LangGraph`, `CrewAI`, and `Aider`, paired with an exposed trace-query `MCP` server and open `orca-trace v0` spec. |
+| **Retention, Expansion & Risks** | Portable archives reduce lock-in, while raw secrets in `events.jsonl`, shadow Git subprocess churn, TS/Python runtime weight (`Unmeasured` RSS), and CLI-only UX slow adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace OrcaReplay when teams hit CLI-only debugging limits, shadow Git subprocess overhead on large repos, or plaintext secret exposure inside `events.jsonl` and CAS blobs.
+* Migrate capture workflows into pure-Rust `srx-trace` inside `<15 MB` `srxd` (`ADR-0001`) with mandatory pre-write `srx-redact`, `Cedar` gates, `srx-vcs` `ChangeId` snapshots, and `DSSE` receipts.
+* Counter observation-only TS/Python wrappers with fail-closed `srx-sandbox` replay isolation, six-surface visual DAG timelines, and optional `CC-BY-4.0` `orca-trace v0` export under an `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OrcaReplay Effective Today

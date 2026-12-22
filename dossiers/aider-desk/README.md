@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and Aider users who prefer a visual Electron desktop workspace with project tabs and line-level diff comments over raw CLI loops. |
+| **Positioning & Messaging** | Positions a cross-platform desktop control plane around Python Aider with `Updated Files` diffs (`Side-by-Side`, `Unified`, `Compact`), AI SDK v7 streams, and MCP Skills. |
+| **Distribution & Acquisition Channels** | Distributes through GitHub releases (`magiksoft/aider-desk`, formerly `hotovo/aider-desk`, `1,501` stars, `v0.97.0`, pushed `2026-12-21`) and Aider community threads. |
+| **Pricing, Packaging & Monetization** | Ships `$0` OSS under `Apache-2.0`; users connect BYOK providers (`OpenAI`, `Anthropic`, `Mistral`, `LiteLLM`, `Synthetic`, `OpenCode ZEN`). |
+| **Sales Motion & Adoption Loop** | Self-serve desktop install: open project tab groups, spawn tasks via worktrees or `--background --project-dir`, wire MCPs, and queue batch diff edits. |
+| **Ecosystem, Partnerships & Moats** | Bridges Python Aider, global/repo `mcp-servers.json` files with OAuth `Skills` discovery, Memory API, Extensions API cards, and symlinked dependency trees. |
+| **Retention, Expansion & Risks** | Three-runtime footprint (Electron + Node.js + Python), cross-task corruption via writable `node_modules` symlinks, auto-trusted repo MCP configs, and no OS kernel sandbox. |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger migration when desktop Aider users hit 16 GB laptop RAM exhaustion, slow Python warmup, or package corruption across symlinked `node_modules` worktrees.
+* Replace Electron, Node, and Python bridges with `<50 MB` `srxd` + `srx-ui`, `APFS`/`Btrfs`/`ReFS` CoW worktrees (`srx-vcs`, `FF-009`), and `srx-audit.db` `ChangeId` provenance (`ADR-0001`, `ADR-0002`).
+* Counter `AiderDesk`'s auto-loaded `.aider-desk/mcp-servers.json` exposure with fail-closed `srx-sandbox` and cryptographic `srx-policy` approval before any repo MCP starts (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AiderDesk Effective Today

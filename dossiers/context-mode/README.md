@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Token-conscious solo developers and multi-client `MCP` users on `Claude Code`, `Cursor`, and `Pi` seeking 95–99% payload reduction on verbose logs and docs. |
+| **Positioning & Messaging** | Rebranded from `claude-context-mode` to `Context Mode` (`v2.2.23`, `43,508` stars) as universal context virtualization using `ctx_execute` and SQLite `FTS5`/`BM25`. |
+| **Distribution & Acquisition Channels** | Spreads virally via `mksglu/context-mode`, npm plugin installs, and `PreToolUse`/`PostToolUse`/`PreCompact`/`SessionStart` hook setups across `MCP` clients. |
+| **Pricing, Packaging & Monetization** | Source-available under non-OSI `Elastic License 2.0` (`ELv2`, GitHub SPDX `NOASSERTION`), free for local self-use while forbidding managed third-party hosted services (`Undisclosed` commercial plan). |
+| **Sales Motion & Adoption Loop** | Instant bottom-up install: developers register `ctx_execute` and `ctx_search`, measure claimed savings with `ctx_stats`, and standardize hooks across client setups. |
+| **Ecosystem, Partnerships & Moats** | Gains traction from multi-client `MCP` hook portability and high star velocity, though `ELv2` blocks commercial ADE bundling and hosted multi-tenant adoption. |
+| **Retention, Expansion & Risks** | Risks compliance rejections over `ELv2`, unconfined host subprocesses in `ctx_execute`, duplicate `~/.context-mode/context.db` drift, and ungated URL fetch egress. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams blocked by non-OSI `ELv2` licensing restrictions, unconfined Python/Node/Bash `ctx_execute` scripts, or extra Node.js `MCP` overhead.
+* **Migration & proof-of-value:** Replace `~/.context-mode/context.db` and Node.js hooks cleanly with native `MIT` `srx-index.db` virtualization (`ADR-0003`), `WASI 0.3`/`psychoscript` execution (`ADR-0007`), `HolisticCheckpoint` in `srx-kernel.db`, and `AgentPolicyGate` URL filtering.
+* **Counter-messaging:** Keep 95%+ verbose-payload virtualization inside a single `MIT` pure-Rust `srxd` binary with zero `ELv2` legal friction and real kernel isolation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Parallel agent operators, monorepo systems developers, and CLI toolsmiths automating multi-worktree isolation, port allocation, and merge-conflict checks. |
+| **Positioning & Messaging** | Positions `11` repos (`gwm-cli` `158` stars, `workz` `96`, `clash` `66`, `rem-graph` `47`, `carryctx` `28`) as modular Rust, SQLite, and MCP worktree plumbing. |
+| **Distribution & Acquisition Channels** | Distributes via `crates.io`, GitHub (`rem-graph` `v1.1.0`, `clash`, `workz`, `gwm-cli`), standalone `MCP` servers (`AIDrive`, `Loom`), and `NATS JetStream` or `ClickHouse` adapters. |
+| **Pricing, Packaging & Monetization** | Open-source tools (`MIT`, `Apache-2.0`, plus unverified SPDX entries in harvest) with `$0` license cost; external `NATS` or `ClickHouse` clusters add infra cost (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Lands via single-purpose CLI installs (`workz` `.env`/port setup, `clash` dry-run merges, `wit` function locks), then layers external graph/message buses (`rem-graph`, `Cotal`, `Loom`). |
+| **Ecosystem, Partnerships & Moats** | Connects via `MCP` tools, branch-scoped `Tree-sitter` SQLite graphs (`rem-graph`), exit-code `3` file-claim protocols (`aisync`), and E2EE P2P messaging (`Reason Network`). |
+| **Retention, Expansion & Risks** | Risks include stitching `11` fragmented tools, `.env` secret copies across worktrees, orphaned `.git/worktrees` locks, `O(N^2)` merge polling, heavy `NATS`/`ClickHouse` ops, and advisory-only locks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target teams exhausted by assembling separate CLIs (`workz` + `clash` + `wit` + `rem-graph` + `carryctx`), cleaning orphaned `.git/worktrees` locks, or running `NATS`/`ClickHouse` on solo laptops.
+* Consolidate CoW `APFS clonefile`/`FICLONE` worktrees in `srx-vcs` (`gix` + `jj` `ChangeId`, `FF-VCS-001`, `ADR-0003`) and port/DB leases in `srx-env` (`ADR-0002`, `ADR-0004`). Add branch-isolated Tree-sitter + SCIP locks in `srx-index` (`ADR-0001`, `ADR-0005`) and SQLite + `iroh` P2P in `srx-sync` (`ADR-0006`, `ADR-0008`).
+* Replace advisory function locks, `.env` secret duplication, and `O(N^2)` merge polling with enforced `srxd` WAL leases and egress-proxy secret injection. Enforce `Cedar` + OS sandboxes (`ADR-0007`) and `Refinery` merge queues inside pure `MIT` Rust.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today

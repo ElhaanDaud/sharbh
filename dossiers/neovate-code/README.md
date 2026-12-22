@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | JavaScript and TypeScript engineers plus SDK maintainers who want an `MIT` terminal agent with `/model` switching and clear diff prompts. |
+| **Positioning & Messaging** | Markets a lightweight `Node.js` CLI (`0.28.5`, `1,559` stars, `152` forks) offering interactive diff/tool approvals, `AGENTS.md`/`CLAUDE.md` support, and `api-extractor.json` discipline. |
+| **Distribution & Acquisition Channels** | Distributes through `npm install -g @neovate/code`, `neovateai/neovate-code` on GitHub, and quickstart documentation at `neovateai.dev`. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source CLI software at zero cost with BYO `.env` provider keys; commercial plans or revenue stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses npm self-serve onboarding: install globally, run `/model` to select a provider, submit natural-language tasks, and approve proposed file diffs. |
+| **Ecosystem, Partnerships & Moats** | Relies on `AGENTS.md` and `CLAUDE.md` compatibility, `.neovate/` workspace overrides, and `pnpm`/`Biome`/`api-extractor.json` TypeScript tooling. |
+| **Retention, Expansion & Risks** | Slowing push cadence (`2026-03-24`, `62` open issues), Node.js RSS weight, plaintext `.env` secrets, and absent OS sandboxes drive churn toward Rust ADEs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams exposed to slowing upstream maintenance (`2026-03-24`), prompt-only approval fatigue, and plaintext `.env` provider keys.
+* **Migration & proof-of-value motion:** Move `AGENTS.md` rules and provider profiles into `.srx/config.toml` atop `<15 MB` `srxd`, `srx-router`, and `srx-agent` (`ADR-0001`). Replace prompt-only checks with `Landlock`/`Seatbelt`/`Cedar`, `ByoProxyInjected`, CoW worktrees, and `Refinery` (`ADR-0005`, `ADR-0007`).
+* **Counter-messaging:** Single-checkout Node.js CLIs rely on manual diff clicks and `.env` files; Sharbh adds kernel confinement, blind oracle gates, and 6-surface parity under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Neovate Code Effective Today

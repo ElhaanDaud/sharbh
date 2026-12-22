@@ -186,6 +186,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, AI code-review vendors (such as CodeRabbit), and Rust toolmakers who need deterministic AST search and rewrites across Tree-sitter languages. |
+| **Positioning & Messaging** | Positions as a fast, zero-token `MIT` structural lint and rewrite engine that avoids fragile regexes and non-OSS Semgrep rule licenses. |
+| **Distribution & Acquisition Channels** | Distributes through `ast-grep/ast-grep` (`17,158` stars, `0.51.4`), `crates.io` (`ast-grep-core`), `sg lsp` IDE integrations, and its WASM web playground. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source CLI and embeddable Rust crate library; no commercial SaaS wall gates `sgconfig.yml`, `testConfigs`, or `--json=stream`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: engineers test patterns in the playground, add `sgconfig.yml` CI gates, and embed `ast-grep-core` traits inside agent reviewers. |
+| **Ecosystem, Partnerships & Moats** | Rich `Tree-sitter` multi-language grammar reach, typed metavariables (`$EXPR`, `$$$ARGS`), `stopBy` bounds, and commercial adoption inside AI review pipelines. |
+| **Retention, Expansion & Risks** | Syntax-only CST scope misses cross-file taint; C grammar crate licenses need per-crate audits; unguarded regexes or missing `stopBy` bounds cause CI DoS. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Credit `ast-grep-core` (`MIT`, `0.51.4`) as a `Foundation` crate wrapped behind Sharbh's `StructuralRuleEngine` trait and typed offset wrappers (`ByteOffset`, `CharOffset`, `Utf16UnitOffset`).
+* **Permissive fork hedge & supply-chain governance:** Audit every bundled `tree-sitter-*` C grammar via `cargo-about`, pin rule packs by content hash under `Cedar`, and enforce timeouts plus `stopBy` defaults.
+* **Boundary messaging:** Wrap `ast-grep-core` inside disposable `srx-verify` Tier 0 (`<200 ms`) and `srx-index` workers instead of an early fork, and never link grammars into `<50 MB` `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

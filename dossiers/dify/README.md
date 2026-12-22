@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets AI app builders, low-code product teams, and enterprise IT units who assemble visual chatflows, RAG pipelines, and webhook bots in browsers. |
+| **Positioning & Messaging** | Positions Dify (`1.21.0`) as an all-in-one visual agentic workflow studio (`dify.ai`) across `Workflows`, `Chatflows`, `dify-agent`, `MCP`, and `Skills`. |
+| **Distribution & Acquisition Channels** | Acquires users via GitHub (`langgenius/dify`, `163,470` stars, `25,915` forks), self-hosted Docker Compose, `cloud.dify.ai`, 15+ translated READMEs, and the Marketplace. |
+| **Pricing, Packaging & Monetization** | Uses an open-core model (`Modified Apache-2.0`, SPDX `NOASSERTION`) with commercial cloud and VPC plans; exact revenue and enterprise fees remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Pulls developers in via Docker Compose quickstarts and Marketplace connectors, then converts multi-tenant teams onto `cloud.dify.ai` or private VPC licenses. |
+| **Ecosystem, Partnerships & Moats** | Builds network effects through `connectors/`, `dify-agent-runtime/`, visual RAG retrieval previews, `MCP` support, and Marketplace plugin distribution. |
+| **Retention, Expansion & Risks** | Locks teams into visual DAG JSON and Marketplace plugins, yet carries `1,693` open issues, multi-container Docker complexity, and `Modified Apache-2.0` legal friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target platform and compliance teams who discover `NOASSERTION` hides `Modified Apache-2.0` commercial clauses and reject heavy multi-container Python and Next.js maintenance.
+* **Migration to `MIT` Rust crates:** Replace browser-bound visual blobs and `dify-agent-runtime` containers with single-binary `srxd` orchestration, Git-tracked workflows, CoW worktrees, `Refinery`, embedded SQLite FTS5/`sqlite-vec`, and `WASI 0.3` / `ACP v2`.
+* **Auditability and governance counter-messaging:** Guarantee pure OSI `MIT` compliance, append-only `srx-audit.db` receipts, `ByoProxyInjected` keyring isolation, and fail-closed `Landlock`/`Seatbelt`/`Cedar` sandboxes (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Dify Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Monorepo platform engineers, TypeScript teams, and hybrid JS/Rust orgs that optimize CI and local `turbo run` task pipelines. |
+| **Positioning & Messaging** | Fast `MIT`-licensed Rust monorepo task DAG runner with content-addressed caching, `HMAC`-signed remote artifacts, and agent-ready `turbo docs`. |
+| **Distribution & Acquisition Channels** | GitHub (`vercel/turborepo`, `31,494` stars, `v2.11.17`), npm packages, `turborepo.dev`, `AGENTS.md` guidance, and `npx skills add vercel/turborepo`. |
+| **Pricing, Packaging & Monetization** | Open-core SaaS funnel: `$0` `MIT` `turbo` CLI and open HTTP cache spec plus optional commercial Vercel Remote Cache (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Self-serve `turbo.json` adoption in local dev and CI converts teams to hosted Vercel Remote Cache or self-hosted HTTP servers via `TURBO_TOKEN`. |
+| **Ecosystem, Partnerships & Moats** | Deep Vercel alignment, Cargo `.d` dependency-info support, interactive TUI logs, and `agentGuidance: true` schema accuracy for coding agents. |
+| **Retention, Expansion & Risks** | Strong CI stickiness, offset by non-hermetic manual `inputs`, cloud-leaning defaults, and unsigned remote cache poisoning if `signature: true` is unset. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke user-installed `turbo` out-of-process from `srx-verify` and `Refinery` (`FF-BLD-001`). Default to `--cache=local:` inside offline `AirgapLocal` workspaces.
+* **Zero-lock-in land-and-expand path:** Route optional self-hosted HTTP caches through Sharbh's egress proxy with mandatory `HMAC` signatures (`remoteCache.signature: true`) and `Cedar` policies (`ADR-0004`, `ADR-0006`). Run pure-Rust builds through `sccache`, `cargo-nextest`, and `cargo test --doc`.
+* **Boundary messaging:** Keep `turbo` an optional `Interop` build runner for hybrid JS/TS monorepos without an `srxd` embed or false hermetic assumptions on `turbo.json` `inputs`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

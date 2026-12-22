@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems maintainers, unsafe-crate authors, and security verification teams who audit FFI, allocator, and lock-free concurrency code. |
+| **Positioning & Messaging** | Official Rust MIR interpreter (`rust-lang/miri`) that detects undefined behavior via shadow memory, pointer provenance, Stacked Borrows, and `-Zmiri-tree-borrows`. |
+| **Distribution & Acquisition Channels** | Official `rust-lang/miri` GitHub (`6,839` stars), `rustup +nightly component add miri`, `cargo +nightly miri test`, and Rust Playground Web snippets. |
+| **Pricing, Packaging & Monetization** | Free open-source Rust component (`Apache-2.0` SPDX; dual `MIT` or `Apache-2.0` Rust project terms, `$0`) with zero commercial monetization. |
+| **Sales Motion & Adoption Loop** | Zero-cost `rustup` install runs existing unit and `proptest` suites under Miri. CI teams then pin nightly lanes with `-Zmiri-seed` flags. |
+| **Ecosystem, Partnerships & Moats** | First-party `rustc` MIR fidelity, Tree Borrows (~54% fewer cited false positives), and offline `rustup` packaging with zero external SMT dependencies. |
+| **Retention, Expansion & Risks** | Slow workspace-wide interpretation, nightly `rustc` MIR churn, dynamic path limits, and C/C++ FFI blind spots (`libz3`, `libonnxruntime`) cause CI timeouts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Run `Miri` (`cargo +nightly miri`) out-of-process inside `srx-verify` Tier 1 CI lanes (`specs/verify.md`, `specs/kernel.md`) scoped to isolated `unsafe` leaf crates (`srx-sandbox-sys`, queues).
+* **Zero-lock-in land-and-expand:** Keep production `cargo build` on stable Rust `1.100.x` (`Edition 2024`, MSRV `1.92.0+`). Log Stacked Borrows, Tree Borrows, and `-Zmiri-seed` in `VerificationEnvelope` / `srx-audit.db`, and pair C-FFI boundaries with `cargo-fuzz` and optional `Verus`/`Kani`.
+* **Boundary messaging:** Never link nightly `rustc` MIR internals into `srxd` or UI crates, and never report stubbed C-FFI paths as Miri-verified safety.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

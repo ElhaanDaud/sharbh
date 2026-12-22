@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and small engineering teams using `Goose` who want a desktop GUI for branch worktrees, structured tool chats, and local `MCP` connections. |
+| **Positioning & Messaging** | Block's open-source (`Apache-2.0`) desktop AI agent workspace pairing structured changeset chats and sibling worktree isolation with a pinned `goose serve` sidecar. |
+| **Distribution & Acquisition Channels** | GitHub releases (`block/berd`, `1,102` stars, `v0.6.5`), Block `Goose` ecosystem cross-promotion, and shareable agent/skill export bundles across developer teams. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` desktop binary with zero intermediary cloud proxy. Users bring `OpenAI`, `Anthropic`, or local `Ollama` endpoints (`Undisclosed` commercial roadmap). |
+| **Sales Motion & Adoption Loop** | Zero-cost desktop install creates `<repo>-worktrees/<name>` workspaces around `goose-backend.lock.json`, spreading organically when teams share exported agent definitions and `MCP` configs. |
+| **Ecosystem, Partnerships & Moats** | Official Block backing, tight `Goose` WebSocket `ACP` integration, and multi-harness parity targeting `Claude Code`, `Codex`, `GitHub Copilot`, `Cursor Agent`, and `Amp`. |
+| **Retention, Expansion & Risks** | Tauri 2 + React 19 WebView memory overhead, tight `Goose` sidecar coupling, absent TUI/Web/Mobile/TV surfaces, and unverified shared-agent imports widening host permissions. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target desktop `Goose` users hitting Tauri 2 WebView memory pressure. Address SSH and mobile supervision gaps where `block/berd` ships zero TUI, `wasm32` Web, or Mobile clients.
+* Migrate `<repo>-worktrees/<name>` layouts and `MCP`/skill bundles onto native `gpui` `srx-ui` (`<= 180 MiB` PSS target) and `<50 MB` `srxd` (`ADR-0001`). Add `srx-vcs` CoW worktrees and `TrustRank`-checked `SKILL.md` manifests, keeping `Goose` optional via `ACP`.
+* Emphasize engine-agnostic multi-agent control. Pair `Cedar` taint policies with `srx-sandbox` OS confinement, `srx-proxy --broker` secret custody, and blind `srx-oracle` verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Berd Effective Today

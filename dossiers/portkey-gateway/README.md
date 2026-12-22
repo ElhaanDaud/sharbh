@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Edge/JS platform teams on `Cloudflare Workers` or Kubernetes and enterprise AI governance leads who manage multi-provider keys and EU residency rules. |
+| **Positioning & Messaging** | Compact ~100–120 KB `MIT` AI gateway (`v1.15.2`) that moves `250+` provider adapters, fallback chains, caching, and `50+` guardrails into JSON `Configs`. |
+| **Distribution & Acquisition Channels** | `Portkey-AI/gateway` GitHub repo (`13,536` stars), `npx @portkey-ai/gateway`, Docker images, Kubernetes Helm charts, and `portkey.ai` cloud docs. |
+| **Pricing, Packaging & Monetization** | Open-core model: `$0` `MIT` OSS gateway feeds commercial Portkey Cloud with SSO, SOC 2, ISO 27001, HIPAA, and audit stores (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Product-led OpenAI-SDK base-URL swap and `x-portkey-config` headers onboard developers fast; compliance and isolated audit logs convert teams to Cloud tiers. |
+| **Ecosystem, Partnerships & Moats** | First-class `Cloudflare Workers`, `Node.js`, `Bun`, and Helm targets plus `BYOG` outbound webhooks create broad edge-proxy stickiness. |
+| **Retention, Expansion & Risks** | Header-config override hazards, `BYOG` webhook latency, and commercial enterprise feature splits push local-first teams toward embedded routing. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Connect existing Portkey Cloud or edge deployments as optional OpenAI-compatible HTTP endpoints in user-global `.srx/` config behind `AgentPolicyGate`, `Cedar`, and egress rules (`ADR-0006`, `ADR-0011`).
+* **Zero-lock-in path:** Route local and direct-API sessions natively through pure-Rust `srx-llm` (`reqwest` + `rustls`) with `5` SQLite spend breakers and single-authority retry budgets.
+* **Boundary messaging:** Keep Node.js, Bun, and Cloudflare Workers runtimes out of Sharbh's `MIT` daemon so teams avoid duplicate JS sidecars and cloud lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

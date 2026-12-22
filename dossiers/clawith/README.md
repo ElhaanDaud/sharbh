@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering and ops teams who deploy persistent multi-agent crews ("OpenClaw for Teams") with shared memory and scheduled triggers. |
+| **Positioning & Messaging** | `Aware` autonomous teams bind `cron`, `poll`, and `on_message` triggers to Focus Items (`focus_ref`) that auto-cancel on completion. |
+| **Distribution & Acquisition Channels** | `Apache-2.0` GitHub repository (`4,204` stars, `v1.12.0`), live `try.clawith.ai` demo, `cloud.clawith.ai`, and Docker/Helm charts. |
+| **Pricing, Packaging & Monetization** | Open-source self-hosted stack (`$0`) paired with hosted `cloud.clawith.ai` cloud plans (`Undisclosed` commercial SaaS tiers). |
+| **Sales Motion & Adoption Loop** | Teams test `try.clawith.ai`, launch `setup.sh` or `docker-compose.yml` locally, and scale persistent crews onto Kubernetes Helm charts. |
+| **Ecosystem, Partnerships & Moats** | Six-language docs (`en`, `zh-CN`, `ja`, `ko`, `es`, `ar`), `focus_ref` trigger hygiene, and CI/CD Helm manifests drive team adoption. |
+| **Retention, Expansion & Risks** | Persistent crew identities hold teams; `268` open issues, Python/Vite/Docker weight, and `poll` SSRF risks slow engineering uptake. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `Clawith` where teams reject Python, Vite, Docker Compose, and `setup.sh` overhead that still lacks Git worktree merge queues and code indexing.
+* Migrate Focus-bound `cron` and `on_message` schedules into native low-RSS `srxd` with `Cedar` trigger quotas, CoW worktrees, and `Refinery` (`ADR-0005`, `ADR-0007`).
+* Preserve `focus_ref` auto-cancellation ergonomics inside a single `MIT` Rust daemon with SSRF egress blocks, `ByoProxyInjected`, and `srx-audit.db` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Clawith Effective Today

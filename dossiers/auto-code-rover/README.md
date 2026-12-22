@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Software-maintenance engineers, SWE-bench researchers, and commercial DevSecOps buyers (`autocoderover.dev`) focused on automated GitHub issue repair. |
+| **Positioning & Messaging** | Differentiates on AST program-structure retrieval and `SBFL` test-spectrum localization ([arXiv:2404.05427](https://arxiv.org/abs/2404.05427)) that beats naive text grep on SWE-bench (`46.20%` Verified). |
+| **Distribution & Acquisition Channels** | Spreads via `AutoCodeRoverSG/auto-code-rover` (`3,106` stars, `326` forks, `v1.1.0`), `action.yml`, Docker images, and Sonar-backed `autocoderover.dev` channels. |
+| **Pricing, Packaging & Monetization** | Public repo uses `SONAR Source-Available License v1.0` (non-compete against SonarQube; GitHub SPDX `NOASSERTION`); commercial `autocoderover.dev` pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Open-benchmark credibility funnel: teams test `ACR.py` or `action.yml` in Docker on SWE-bench tasks and evaluate commercial cloud offerings on `autocoderover.dev`. |
+| **Ecosystem, Partnerships & Moats** | Academic citations, published two-stage retrieve-then-patch architecture, fix-location-only triage mode, and commercial association with Sonar. |
+| **Retention, Expansion & Risks** | `SONAR Source-Available License v1.0` blocks OSS commercialization; Conda and Docker setup adds friction; public tag `v1.1.0` (`2024-09-10`) lags commercial cloud releases. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `AutoCodeRoverSG/auto-code-rover` `Disqualified` to prevent `SONAR Source-Available License v1.0` non-compete contamination hidden behind GitHub's `NOASSERTION` SPDX report.
+* **Migration to `MIT` pure-Rust Sharbh crates:** Deliver zero-Docker AST symbol retrieval, `SBFL` test ranking, and location-first triage natively in `MIT` `srx-index` (`Tree-sitter` + `SCIP`) and `srx locate` (`ADR-0005`, `ADR-0007`).
+* **Auditability & governance counter-messaging:** Pair permissive `MIT` licensing with native `Landlock`/`Seatbelt` confinement, `ByoProxyInjected` vaults, CoW worktrees, and signed `Refinery` receipts with zero Conda/Docker weight.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AutoCodeRover Effective Today

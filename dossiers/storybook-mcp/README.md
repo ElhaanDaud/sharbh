@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend design-system engineers, React/Web UI teams, and `a11y` QA owners who run Storybook component catalogs. |
+| **Positioning & Messaging** | Stops coding agents from inventing duplicate UI components via `docs-list`, `docs-show`, `Vite` `stories-changed` selection, and `Vitest` `test-run` loops. |
+| **Distribution & Acquisition Channels** | `@storybook/addon-mcp` (`v0.7.0`, `MIT`), `storybook dev` (`http://localhost:6006/mcp`), and consolidation from archived `storybookjs/mcp` (`272` stars) into `storybookjs/storybook`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source addon bundled inside Storybook's local `Vite` dev server with zero cloud SaaS tier. |
+| **Sales Motion & Adoption Loop** | Zero-cost `npm` install inside Storybook repos connects `Claude Code`, `Cursor`, and `VS Code` over loopback `HTTP` `MCP`. |
+| **Ecosystem, Partnerships & Moats** | Deep `Vite` module-graph awareness, built-in `Vitest` plus `a11y` assertions, and tight integration with Storybook's frontend ecosystem. |
+| **Retention, Expansion & Risks** | Archived standalone repo (`2026-09-07`), transient RAM-only `Vite` graph drops on `npm` restarts, orphan port `6006` leaks, and web-only scope limit retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Attach `http://localhost:6006/mcp` as an optional loopback `Interop` exclusively inside `Storybook`-enabled web repositories (`FF-UI-003`, `ADR-0001`).
+* **Zero-lock-in land-and-expand path:** Gate loopback calls via `AgentPolicyGate` and `Cedar` (`ADR-0004`, `ADR-0007`), and track dev-server PIDs inside Sharbh's Resource Lease Broker. Isolate `test-run` in `srx-sandbox` and merge `Vitest` plus `a11y` verdicts into `VerificationEnvelope` alongside `srx-index` (`ADR-0002`, `ADR-0003`, `ADR-0005`).
+* **Boundary messaging:** Keep `Node.js`, `Vite`, and `Chromium` out of `srxd` (`ADR-0006`, `ADR-0008`) so non-web workspaces pay zero RAM or startup cost.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

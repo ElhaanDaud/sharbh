@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Ops teams, automation engineers, and AI builders who want self-hosted Zapier/`n8n` flows plus MCP-exposed SaaS connectors. |
+| **Positioning & Messaging** | Open-ecosystem TypeScript workflow builder (`0.95.0`) that turns `280+` (`~400`) npm pieces into MCP servers for Claude Desktop, Cursor, and Windsurf. |
+| **Distribution & Acquisition Channels** | GitHub (`activepieces/activepieces`, `26,233` stars, `4,715` forks), `activepieces.com` cloud/docs, `npmjs.com` hot-reload piece registry, and `Dockerfile`/`Dockerfile.worker` images. |
+| **Pricing, Packaging & Monetization** | Open-core split: `MIT Expat` community core alongside proprietary Enterprise features (`packages/ee/`, `packages/server/api/src/app/ee`, `Undisclosed` paid EE pricing; GitHub SPDX `NOASSERTION`). |
+| **Sales Motion & Adoption Loop** | Free self-hosted Docker or `activepieces.com` start, rapid community piece creation (`60%` community-built), MCP IDE attach, and paid `packages/ee/` governance upgrades. |
+| **Ecosystem, Partnerships & Moats** | Large TypeScript connector catalog (`~400` pieces) and automatic piece-to-MCP exposure create connector gravity across external AI IDEs. |
+| **Retention, Expansion & Risks** | Embedded approval flows and npm pieces create stickiness; misleading `MIT` badge vs `packages/ee/` carve-out, `1,009` open issues, Node/Docker footprint, and npm supply-chain exposure slow regulated buyers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target compliance reviewers and developers burned by `NOASSERTION` `MIT`/`packages/ee/` license splits and community npm credential exposure.
+* **Migration to `MIT` pure-Rust crates:** Rebuild typed tool-to-MCP exposure inside `MIT` `srx-mcp` and `srx-orch`. Run extensions as capability-scoped `WASI 0.3` plugins in `srx-sandbox` with `ByoProxyInjected` secrets and `Cedar` gates (`ADR-0007`).
+* **Auditability & governance messaging:** Contrast Sharbh's uniform `MIT` single-binary footprint and signed `srx-audit.db` tool receipts against Docker/Node sprawl and proprietary `ee/` directories.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Activepieces Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | SSH-first modal power users, systems engineers, and plugin builders who value `<20 ms` terminal launch speed and keyboard-only editing. |
+| **Positioning & Messaging** | Positions Neovim (`v0.13.0`, `104,509` stars) as an extensible `Apache-2.0` modal editor uniting `libuv`, `LuaJIT`, `Tree-sitter`, native `LSP`, and MessagePack-RPC. |
+| **Distribution & Acquisition Channels** | Spreads organically via GitHub (`neovim/neovim`), OS package managers, `nvim-lspconfig`, `Neovide`/`Goneovim` GUIs, and community `init.lua` configs. |
+| **Pricing, Packaging & Monetization** | Ships `Apache-2.0` (with legacy Vim charityware portions, SPDX `NOASSERTION`) at `$0` license cost; commercial pricing is not applicable (`$0`). |
+| **Sales Motion & Adoption Loop** | Uses developer craft adoption: launch `nvim` over SSH, wire `vim.lsp.config()`/`vim.lsp.enable()`, customize `init.lua`, and attach GUIs via `--listen`. |
+| **Ecosystem, Partnerships & Moats** | Sustains a deep moat via `LuaJIT` plugin breadth, `nvim-lspconfig` server definitions, muscle-memory macros, and headless MessagePack-RPC client decoupling. |
+| **Retention, Expansion & Risks** | Retains modal veterans strongly; `init.lua` plugin drift, blocking `LuaJIT` UI stalls, unsandboxed plugins, and missing agent/worktree primitives create ADE friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target SSH power users gluing `tmux`, AI plugins, and diff tools manually, plus security teams auditing unsandboxed `LuaJIT` plugins.
+* **Migration & proof-of-value motion:** Preserve modal operators, motions, marks, and macros inside `MIT` `srx-editor` (`ropey`, `ADR-0004`), `<15 MB` `srx-pty`, and `srx-tui` (`<20 ms` target). Move extensions into `WASI 0.3` (`srx-wasm`) and `Tier2OsSandbox` + `Cedar` (`ADR-0007`) with `Refinery`.
+* **Counter-messaging:** Legacy C cores and main-thread `LuaJIT` plugins risk frame freezes and ambient secret leaks; Sharbh delivers Neovim's modal speed in memory-safe Rust with native ADE worktrees.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

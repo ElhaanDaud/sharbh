@@ -186,6 +186,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power users of `OpenCode`, `Codex`, and standalone `omo` CLI (`v5.1.164`, `71,615` stars) that want single-prompt multi-model planning (`ulw`, `/hyperplan`) and `Herdr DAG` TUI telemetry. |
+| **Positioning & Messaging** | Leads as the flagship `13`-persona multi-agent harness (`Sisyphus` through `Kibitzer`) running standalone on `MIT` `senpi` (`pi-mono` fork) with model fallback chains and read-only sidecar warnings. |
+| **Distribution & Acquisition Channels** | Viral GitHub adoption (`code-yeongyu/oh-my-openagent`, `71,615` stars), `omo-ai`/`oh-my-openagent` `npm` releases, standalone `omo` CLI on `senpi`, and `OpenCode`/`Codex` plugin channels. |
+| **Pricing, Packaging & Monetization** | Source-available `SUL-1.0` (`NOASSERTION` on GitHub) allows personal or non-commercial internal use at `$0` but bars commercial redistribution. `senpi` is `MIT`, while `mass ulw` drives high API spend. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer virality powered by `ulw` shortcuts, `/hyperplan` critique, and `Herdr DAG` progress views; `MIT` derivatives such as `oh-my-opencode-slim` amplify awareness. |
+| **Ecosystem, Partnerships & Moats** | `71,615`-star community scale, `senpi` runtime decoupling from `OpenCode`, and memorable persona workflows (`Kibitzer`, `Herdr DAG`) establish strong category mindshare. |
+| **Retention, Expansion & Risks** | Non-OSI `SUL-1.0` restrictions block commercial bundling, and `13` personas inflate prompt tokens. `Bun`/TS runtime overhead plus absent sandboxes or SQLite breakers risk runaway bills. |
+
+### Sharbh Counter-GTM Playbook
+
+* **License & budget-safety displacement wedge:** Target commercial engineering teams blocked by `SUL-1.0` redistribution bans and power users frustrated by `13`-persona prompt overlap or uncapped `mass ulw` token spend.
+* **Clean-room pure-Rust migration path:** Port workflows into `UserGlobal` `[aliases]` and `[presets.<name>]` (`~/.config/srx/config.toml`), and compress `13` personas into `6+2` roles (`srx-agent`, `FF-134`). Move `Herdr DAG` to `srx-kernel` plus `srx-store` (`OSC 7501`, `AdeSpanEvent`, `FF-135`), run two-stage `/hyperplan` (`Apache-2.0` `EGM`, `FF-132`, `FF-133`, `FF-136`), clamp Advisory Sidecar via `TrustRank`, and cap `TaskUsdCap` (`$5.00`) in `srx-llm` plus `srx-audit.db` (`ADR-0006`, `ADR-0007`).
+* **Crisp counter-messaging:** State clearly that `MIT` Sharbh copies zero `SUL-1.0` code or prompts. It delivers commercial-safe, sandboxed, pure-Rust multi-agent orchestration inside `<50 MB` idle `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OmO Effective Today

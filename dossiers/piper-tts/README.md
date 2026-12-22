@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Smart-home hobbyists, `Home Assistant` users, and offline Linux edge builders who need lightweight CPU speech synthesis. Commercial `MIT` software vendors reject it over `GPL-3.0` copyleft and un-audited corpus weights. |
+| **Positioning & Messaging** | Positions as a fast, zero-cloud, CPU-only `VITS` neural TTS engine shipped in portable `.onnx` plus `.onnx.json` voice packs. Messages single-board edge speed and native `Wyoming` support for local assistants. |
+| **Distribution & Acquisition Channels** | Spreads via archived `rhasspy/piper` (`11,349` historical stars), active `OHF-Voice/piper1-gpl`, `PyPI` (`pip install piper-tts`), and `Home Assistant` `Wyoming` add-ons. Multi-language community `.onnx` voice catalogs drive global organic adoption. |
+| **Pricing, Packaging & Monetization** | Free open-source (`$0`) C++ and Python packages under `GPL-3.0-or-later` (`piper1-gpl`), while archived `rhasspy/piper` stays `MIT` with `GPL-3.0` `espeak-ng`. Direct project revenue is `Undisclosed` under Open Home Foundation stewardship. |
+| **Sales Motion & Adoption Loop** | Pure community self-serve: run `pip install piper-tts`, download `.onnx` plus `.onnx.json` weights, and pipe `stdin` to `aplay`, `sox`, or `wyoming-piper`. Maintenance under Open Home Foundation relies on volunteer contributors. |
+| **Ecosystem, Partnerships & Moats** | Deep `Home Assistant` and `Wyoming` integration drives its main distribution moat. Dependency on `espeak-ng` for `G2P` locks its build tree into `GPL-3.0` copyleft. |
+| **Retention, Expansion & Risks** | Switch friction is low because `.onnx` voice swaps need only CLI flag edits. Top risks include silent `GPL-3.0` contamination, unpatched C++ bugs in archived `rhasspy/piper`, and unclear training-corpus weight licenses. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Protect strict `MIT` binaries via `cargo-deny` (`ADR-0001`, `ADR-0006`). Block `OHF-Voice/piper1-gpl` (`GPL-3.0-or-later`), `espeak-ng` (`GPL-3.0`), and unpatched archived `rhasspy/piper` C++ code.
+* **Migration path to `MIT` pure-Rust crates:** Replace `VITS` plus `espeak-ng` with `Apache-2.0` `Kokoro-82M` weights inside `srx-voice` (`FF-VOI-001`) via `srx-onnx`. Pair permissive rule `G2P`, `srx-redact`, and optional user-owned external stdio hooks (`ADR-0002`–`ADR-0005`, `ADR-0007`, `ADR-0008`).
+* **Auditability & governance counter-messaging:** Ship audited `Apache-2.0` or `CC-BY` voice checkpoints with SBOM provenance records, and avoid hidden `espeak-ng` `GPL-3.0` traps masked by legacy `MIT` SPDX tags.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

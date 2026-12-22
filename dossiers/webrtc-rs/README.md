@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems engineers and collaboration-tool builders who need browser-interoperable WebRTC `DataChannels` without C++ `libwebrtc` toolchains. |
+| **Positioning & Messaging** | Positions `webrtc-rs` (`v0.21.4`, `5,211` stars) as a pure-Rust `ICE`/`STUN`/`TURN`/`DTLS`/`SCTP` stack compiling via Cargo with zero `gn`/`ninja` or BoringSSL clashes. |
+| **Distribution & Acquisition Channels** | Distributes as open-source Cargo crates from `webrtc-rs/webrtc` and `webrtc.rs` documentation for Tokio and `smol` runtimes. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT` or `Apache-2.0` (`Apache-2.0` GitHub SPDX); teams fund only external `STUN`/`TURN` relay servers (`Undisclosed` ops cost). |
+| **Sales Motion & Adoption Loop** | Lands via pure-Rust `cargo build` speed (avoiding 40–100+ MB `libwebrtc` downloads), then embeds deeply via Sans-I/O `rtc` state machines and browser `RTCPeerConnection` tests. |
+| **Ecosystem, Partnerships & Moats** | Anchored by `rustls` compatibility, RFC 8831 `DataChannel` conformance, and virtual-clock simulation across desktop, Web, and mobile cross-compiles. |
+| **Retention, Expansion & Risks** | Risks include lacking production `AEC`/`NS`/`FlexFEC` and hardware video codecs, `TURN` relay cost on symmetric NATs, `v0.21.x` churn, and DTLS/SCTP attack surface. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt `webrtc-rs` as Sharbh's trusted `Foundation` data-channel transport behind `srx-collab` traits (`ADR-0005`, `FF-040`) with explicit `MIT` / `Apache-2.0` attribution for browser cursor and `Loro` sync.
+* Hedge `0.x` API churn by wrapping `rtc`/`PeerConnectionDriver` behind first-party traits. Enforce `rustls` in `cargo tree` CI gates and airlock sockets in lazy `srx-collab` workers behind `Srx::Peer` and `Cedar`.
+* Wrap `webrtc-rs` strictly for `DataChannels` rather than forking it into a DIY A/V DSP engine. Offload multi-party audio/video to default-off `collab-livekit` (`livekit-webrtc`) alongside `iroh` QUIC relays.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

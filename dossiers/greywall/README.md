@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security-first macOS and Linux developers who run local CLI agents (`claude`) and want kernel confinement without Docker daemons; Windows teams lack support. |
+| **Positioning & Messaging** | Frames `Greywall` (`v0.3.7`) as container-free `Landlock`, `Seccomp BPF`, `eBPF`, and `Seatbelt` isolation paired with `greyproxy` secret substitution. |
+| **Distribution & Acquisition Channels** | Open-source GitHub release channel (`GreyhavenHQ/greywall`, `322` stars), `greywall.io` docs, and drop-in CLI wrapper flows (`greywall -- claude`). |
+| **Pricing, Packaging & Monetization** | Pure open-source `Apache-2.0` (`$0`) CLI and `greyproxy` toolset. Commercial tiers, enterprise support, and revenue figures are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Pure self-serve developer adoption uses `--watch` (`greywatch`) activity feeds and `--learning` (`strace`/`eslogger`) JSON policy generation for repeat runs. |
+| **Ecosystem, Partnerships & Moats** | Native OS primitives (`Landlock`, `Seatbelt`) and HTTP-layer API key substitution stand apart from heavier container wrappers, though community reach remains modest (`322` stars). |
+| **Retention, Expansion & Risks** | JSON policy profiles anchor repeat workflows. Yet `--learning` can bake `~/.ssh` or `*` domains into profiles, and separate browser approvals add friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target security engineers burned by `--learning` overbroad allowlists, permissive `*/*` `--watch` defaults, absent Windows support, or browser-tab approval fatigue.
+* **Migration & proof-of-value motion:** Translate JSON allowlists into versioned `Cedar` rules inside `srx-policy`. Pair them with `srx-sandbox`, `srx-proxy --broker`, and `srx-audit.db` across six surfaces (`ADR-0001`, `ADR-0007`).
+* **Counter-messaging:** Zero Docker and zero blind trace trust. Sharbh pairs host-pinned `srx-proxy --broker` secret injection with hard-blocked secret directories and human-reviewed `Cedar` diffs under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Greywall Effective Today

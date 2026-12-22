@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and multiplayer teams at crypto or fintech organizations (such as Paradigm and Tempo) running Slack-driven cloud agent pods. |
+| **Positioning & Messaging** | `Centaur` pitches durable multiplayer agent execution in Rust (`api-rs`) with Postgres transcripts, per-thread Kubernetes isolation, and `iron-proxy` zero-secret pods. |
+| **Distribution & Acquisition Channels** | Open-source releases at `paradigmxyz/centaur` (`v2026.12.18`, `1,501` stars), Paradigm engineering channels, and self-hosted cluster deployments. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0 OR MIT` software (`$0` license). Operators self-fund Kubernetes, Postgres, Slack workspace, and LLM API bills (`Undisclosed` hosted tier). |
+| **Sales Motion & Adoption Loop** | Platform teams deploy `api-rs`, Postgres, `iron-proxy`, and Kubernetes RBAC, then developers invoke `@centaur` inside Slack threads for shared tasks. |
+| **Ecosystem, Partnerships & Moats** | Paradigm and Tempo Rust pedigree, `iron-proxy` credential injection, and native Slack thread ergonomics drive team adoption without local IDE installs. |
+| **Retention, Expansion & Risks** | Mandatory Kubernetes and Postgres baselines block solo laptop usage. Slack data-residency rules and missing local diff views fragment developer flow. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Capture teams stalled by Kubernetes and Postgres cluster setup for single-developer runs, Slack data-residency restrictions, or context-switching out of Slack to review diffs.
+* **Migration and proof-of-value motion:** Start developers on single-binary `srxd` with local `Landlock`/`Seatbelt` sandboxes and `srx-policy` egress credential injection (`ADR-0001`). Bind `loro` CRDT `srx-collab` rooms to `ChangeId` diffs, keeping `srx-cluster` (`ADR-0008`) and `srx-bots` Slack webhooks optional.
+* **Counter-messaging:** Keep `iron-proxy`-grade secret custody and durable transcripts in a local-first `MIT` Rust daemon with six-surface parity, making Kubernetes and Slack strictly optional.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Centaur Effective Today

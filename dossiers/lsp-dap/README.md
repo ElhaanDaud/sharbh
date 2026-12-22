@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ADE builders, polyglot IDE maintainers, and headless coding-agent teams needing universal compiler diagnostics and live runtime debugging without bespoke language plugins. |
+| **Positioning & Messaging** | Microsoft's `LSP 3.18` (`13,121` stars on `microsoft/language-server-protocol`) and `DAP` establish the `M x N` JSON-RPC 2.0 decoupling standard, adding `inlineCompletionProvider` and UTF-8 negotiation. |
+| **Distribution & Acquisition Channels** | Adopts organically via open GitHub specifications, official JSON schemas, and ubiquitous compiler/debugger support (`rust-analyzer`, `harper-ls`, `lldb-dap`, `codelldb`, `delve`, `debugpy`). |
+| **Pricing, Packaging & Monetization** | Open specifications ship at `$0` under `MIT` / `CC-BY-4.0` docs; individual language servers carry their own licenses and commercial support terms (`Undisclosed` aggregate ecosystem spend). |
+| **Sales Motion & Adoption Loop** | Client negotiates `ClientCapabilities` and `positionEncoding: "utf-8"` over `stdio`, streams `publishDiagnostics` or `textDocument/diagnostic`, and attaches `DAP` probes (`scopes`, `variables`, `evaluate`). |
+| **Ecosystem, Partnerships & Moats** | Universal cross-editor adoption across VS Code, Zed, Helix, Neovim, and Emacs creates an insurmountable specification network effect against proprietary editor APIs. |
+| **Retention, Expansion & Risks** | Parallel worktrees exhaust laptop RAM (`10` `rust-analyzer` instances), UTF-16 assumptions trigger Rust buffer panics, and untrusted `serverPath` or proc-macros expose RCE (`Undisclosed` failure rate). |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt open `LSP 3.18` and `DAP` specifications with attribution natively inside `srx-index` and `srx-debug` (`W-08`, `ADR-0002`, `ADR-0004`, `FF-014`), overtaking no-LSP CLI agents such as OpenCode `v2.6.4`.
+* Keep JSON-RPC 2.0 on external `stdio` edges while `srx-proto` uses binary `postcard`. Throttle parallel servers via `ResourceLeaseBroker`, gate `serverPath` trust, and confine servers in `srx-sandbox`.
+* Explain why Sharbh wraps open standards rather than building a bespoke bus: `LSP 3.18` + `DAP` unlock compilers immediately. `BufferRev` and typed offset newtypes stop UTF-16 panics.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LSP 3.18 and DAP Effective Today

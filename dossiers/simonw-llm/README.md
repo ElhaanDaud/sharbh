@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Unix-minded developers, data journalists, and CLI operators seeking composable shell prompts with automatic SQLite logging (`12,980` stars). |
+| **Positioning & Messaging** | Composable `Apache-2.0` Python CLI and library (`0.38`) unifying stdin pipes, multimodal inputs, `llm keys set`, tool calls, and Datasette-queryable SQLite logs. |
+| **Distribution & Acquisition Channels** | Official docs (`llm.datasette.io`), GitHub (`simonw/llm`, `1,198` forks), `brew install llm`, `pip`, `pipx`, `uv tool install`, and plugin packages. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` CLI and plugin architecture (`$0` plus user provider API bills); commercial sponsorships and revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Frictionless `brew` or `uv tool` install plus `llm install llm-gemini` / `llm-anthropic` pulls users into persistent SQLite prompt archives. |
+| **Ecosystem, Partnerships & Moats** | Deep `Datasette` synergy and a thriving third-party Python plugin ecosystem create strong workflow stickiness around SQL-queryable history. |
+| **Retention, Expansion & Risks** | Python cold-start latency, `941` open issues, un-sandboxed PyPI plugin execution, un-redacted SQLite secret logging, and zero ADE surfaces limit scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win Unix-pipe practitioners tired of Python interpreter latency, `941` open issues, un-redacted SQLite prompt logs, and un-sandboxed PyPI plugins.
+* **Migration and proof-of-value motion:** Export SQLite logs into secret-redacted, hash-chained `srx-audit.db` (FTS5) and move `llm keys set` to `ByoProxyInjected` via `srx auth set`. Replace PyPI plugins with `WASI 0.3` and `Cedar` (`ADR-0003`, `ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Pure-Rust `MIT` `srx ask` keeps Unix-pipe ergonomics and SQL auditability at sub-`50 ms` startup while scaling into CoW worktrees and `Refinery` merge queues.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LLM (Simon Willison) Effective Today

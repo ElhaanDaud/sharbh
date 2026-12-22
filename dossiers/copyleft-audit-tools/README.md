@@ -187,6 +187,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo engineers, design-focused AI builders, and small teams adopt specialized MCP memory servers, code indexers, and UI critique tools (`Vestige`, `Repowise`, `Unslop`, `DESIGN:OS Studio`). Legal teams block them from commercial `MIT` products. |
+| **Positioning & Messaging** | Quarantined tools pitch focused developer relief: anti-slop UI checks (`Unslop`), spaced-repetition agent memory (`Vestige`), caller-graph context (`Repowise`), and turn-by-turn PTY rewind (`Agent Console`). |
+| **Distribution & Acquisition Channels** | Discovery centers on viral GitHub lists (`awesome-ai-design.md`, `awesome-cli-coding-agents.md`) and MCP directories. High star counts cluster on guides and UI tools (`Unslop` `32,038` stars, `Repowise` `8,649`, `Claude Code Ultimate Guide` `7,740`, `SuperDesign` `7,726`). |
+| **Pricing, Packaging & Monetization** | Copyleft MCPs and wrappers (`AGPL-3.0`, `GPL-3.0`) rely on free community installs plus commercial dual-licensing (`SuperDesign`). `PolyForm Shield` and custom source-available repos restrict competing developer tools behind `Undisclosed` commercial deals. |
+| **Sales Motion & Adoption Loop** | Developers drop MCP servers (`DESIGN:OS`, `SDL-MCP`, `Vestige`) or `CC-BY-SA-4.0` prompt guides directly into `Claude Code` or `Cursor`. Silent license drift (`Agent Console` shifted from `MIT` at `<= v0.75.0` to `AGPL-3.0`) traps upgrades. |
+| **Ecosystem, Partnerships & Moats** | Each repository builds narrow protocol hooks (`MCP` design canvases, `Tree-sitter` co-change maps, `FSRS-6` memory). No unified cross-tool moat exists across the `14` fragmented stacks. |
+| **Retention, Expansion & Risks** | Retention breaks when starters archive (`Vuesion` moved to commercial Nuxt 4) or non-code licenses taint codebases (`CC-BY-4.0`, `CC-BY-SA-4.0`). Unpinned tag updates expose teams to sudden copyleft and non-compete clauses. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Eliminate `AGPL-3.0` contamination, `PolyForm Shield` non-compete traps, `CC-BY-SA-4.0` doc taint, and silent tag re-licensing across all `14` quarantined repositories (`ADR-0001`, `ADR-0006`).
+* **Migration path to `MIT` pure-Rust crates:** Reimplement all `10` tracked public capabilities cleanly under `FF-SUP-002` inside `srx-pty`, `srx-design`, `srx-index`, `srx-dream`, `srx-mcp`, `srx-ledger`, and `srx-verify`.
+* **Auditability & governance counter-messaging:** Keep continuous `MIT` provenance through `srx-supply` and `cargo-deny` tag checks in CI, with `0%` borrowed code, prompts, or templates inside commercial builds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Notable Today

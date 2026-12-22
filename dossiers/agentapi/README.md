@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | CI/CD bot authors, platform engineers, and `MCP` integrators who want an HTTP OpenAPI wrapper over interactive terminal coding CLIs. |
+| **Positioning & Messaging** | Zero-patch Go + embedded Next.js wrapper (`v0.12.2`, archived `2026-09-13`) that exposes `POST /message`, `GET /messages`, and `localhost:3284/chat` across `7` CLIs. |
+| **Distribution & Acquisition Channels** | Historical GitHub distribution (`coder/agentapi`, `1,493` stars, pushed `2026-09-13`, status `ARCHIVED`) as a standalone Go binary. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source utility (`v0.12.2`); archived status shifts all ongoing TUI-parser and Go/Next.js CVE patching onto end-user teams. |
+| **Sales Motion & Adoption Loop** | Run `agentapi server -- <agent_command>`, test `/docs` OpenAPI routes and `/chat`, and wire CI scripts before upstream CLI updates break `lib/screentracker`. |
+| **Ecosystem, Partnerships & Moats** | Built by `Coder` to bridge `Claude Code`, `Aider`, `Goose`, `Codex`, `Gemini CLI`, `Amp`, and `OpenCode`; archival erased its maintenance moat as `ACP v2` rose. |
+| **Retention, Expansion & Risks** | Simplicity drove early prototypes; permanent `2026-09-13` archival, brittle ANSI scraping, dropped tool/token telemetry, unauthenticated loopback HTTP, and crash-lost sessions force migration off it. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target CI/bot teams stranded on archived `coder/agentapi` (`v0.12.2`) whenever CLI TUI updates break `lib/screentracker` or security audits flag unauthenticated port `3284`.
+* **Migration & proof-of-value motion:** Replace `POST /message` and `localhost:3284/chat` with `MIT` `srxd` native `ACP v2`, `MCP`, and `srx-proto` RPCs (`ADR-0001`, `ADR-0006`). Keep crash-isolated `srx-pty` only for legacy CLIs behind `SO_PEERCRED`, `Cedar`-gated `WebTransport`, and `srx-redact`.
+* **Crisp counter-messaging:** Market Sharbh as actively maintained pure-Rust structured telemetry and durable session control to replace dead Go/Next.js screen scraping.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AgentAPI Effective Today

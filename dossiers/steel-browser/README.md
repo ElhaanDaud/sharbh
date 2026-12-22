@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI web-agent developers, QA automation engineers, and scraping teams that need session-isolated headless `Chromium` over `CDP`. |
+| **Positioning & Messaging** | Markets an open-source, self-hosted browser API (`v0.5.7-beta`) with quick-action `/v1/scrape`, `/v1/screenshot`, `/v1/pdf` routes and a live `/ui` debug viewer. |
+| **Distribution & Acquisition Channels** | `steel-dev/steel-browser` (`8,132` stars, `Apache-2.0`), Docker images, `CDP` WebSocket endpoints, and official TypeScript and Python SDKs. |
+| **Pricing, Packaging & Monetization** | Self-hosted Docker server stays `$0` `Apache-2.0`; managed *Steel Cloud* and commercial anti-bot add-ons sit outside the repo (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Self-serve Docker container startup (`POST /v1/sessions`) and Playwright/Puppeteer `CDP` attachment funnel workloads toward commercial *Steel Cloud*. |
+| **Ecosystem, Partnerships & Moats** | `8,132`-star OSS adoption, drop-in `session.websocketUrl` compatibility, session persistence, and real-time `/ui` human observation. |
+| **Retention, Expansion & Risks** | Heavy Docker and `Chromium` RSS (`Unmeasured` RAM per session), dual Node.js plus browser patch burden, SSRF risks, and anti-bot policy exposure limit core fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect `srx-browser` to self-hosted `steel-browser` strictly as an optional external `Interop` worker when tasks demand real `Chromium` rendering (`ADR-0001`).
+* **Zero-lock-in land-and-expand path:** Gate `POST /v1/sessions`, `/v1/scrape`, and `/v1/sessions/{id}/files` via `srx-policy` `Cedar` rules and tag extracted text `TrustRank::UntrustedExternal` inside `srx-ctx`. Log actions in `srx-audit.db` and render `/ui` inside `srx-ui` for direct human CAPTCHA or login handoff.
+* **Boundary messaging:** Keep Docker, Node.js, headless `Chromium`, and commercial anti-bot bypasses completely outside `<50 MB` `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Steel Browser Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI backend engineers, platform architects, and application teams build multi-step agent pipelines in Python, TypeScript, or Go. Cloud platform buyers align frameworks with OpenAI, Google Cloud, AWS, or Anthropic ecosystems. |
+| **Positioning & Messaging** | Each SDK targets one core developer pattern: explicit `Handoffs` and `Guardrails` (`OpenAI`), deterministic `A2A` workflow graphs (`Google ADK v2.0+`), schema-typed DI (`PydanticAI`), programmatic `CodeAgent` loops (`smolagents`), or embedded harness tools (`Claude Agent SDK`). |
+| **Distribution & Acquisition Channels** | Distribution runs through PyPI, npm, Go modules, cloud vendor docs, and flagship GitHub repos (`openai/openai-agents-python` at `31,447` stars, `v0.28.0`, `MIT`). Built-in `adk web` debuggers and `OpenTelemetry` viewers speed local setup. |
+| **Pricing, Packaging & Monetization** | `OpenAI Agents SDK`, `Google ADK`, `AWS Strands`, `PydanticAI`, and `smolagents` ship free under `MIT` or `Apache-2.0`, while `Claude Agent SDK` follows Anthropic commercial/SDK terms. Revenue flows indirectly to cloud LLM APIs (`Undisclosed` per-SDK enterprise support). |
+| **Sales Motion & Adoption Loop** | Engineers install an SDK via pip or npm, set `OPENAI_API_KEY` or provider env vars, and define typed tool schemas with `pytest` evals. Production teams then add external containers or VMs to confine `CodeAgent` and `Bash` tools. |
+| **Ecosystem, Partnerships & Moats** | Cloud hyperscaler support (`OpenAI`, `Google`, `AWS`, `Anthropic`), `FastAPI`/`Pydantic` developer inertia, and `OpenTelemetry` integrations build deep language-ecosystem moats. None ship a unified ADE kernel, CoW worktrees, or local merge queues. |
+| **Retention, Expansion & Risks** | Retention sticks via Python/TS application glue and vendor-tuned handoff primitives. Risks include unsandboxed `CodeAgent` RCE, prompt-only `Guardrails`, npm/PyPI supply-chain bloat, `TrustRank` taint leaks across `Handoffs`, and heavy interpreter RSS. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win teams slowed by heavy Python/Node runtimes, npm/PyPI supply-chain audits, and external container ops required to make `CodeAgent` and `Bash` tools safe in production.
+* **Migration & proof-of-value motion:** Port `Handoffs`, graph workflows, typed schemas, and programmatic tool calls into `MIT` pure-Rust `srx-agent` and `srx-kernel` (`FF-AGT-002`, `ADR-0001`, `ADR-0002`) that execute `llguidance`, `psychoscript`/`WASI 0.3`, `Cedar`, `TrustRank x ActionRisk`, and `srx-sandbox` (`ADR-0004`, `ADR-0007`) under `<40 MB` RSS.
+* **Counter-messaging:** Unify the four proven cross-language SDK patterns inside one single-binary `MIT` Rust ADE with `SO_PEERCRED` `ACP v2` security, `srx-vcs` `ChangeId` worktrees, `HolisticCheckpoint` receipts, and `Refinery` queues (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

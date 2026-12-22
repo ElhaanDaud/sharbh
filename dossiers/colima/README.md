@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS (`Intel` and `Apple Silicon`) and Linux engineers replacing licensed `Docker Desktop` GUIs with a lightweight headless CLI container runtime. |
+| **Positioning & Messaging** | Positions `Colima` (`v0.10.3`, `32,123` stars) as a zero-GUI, free `MIT` runtime unifying `Docker`, `containerd`/`nerdctl`, `Kubernetes`, and `Incus` over `Lima`. |
+| **Distribution & Acquisition Channels** | Spreads via GitHub (`abiosoft/colima`), `colima.run`, `Homebrew`, `MacPorts`, `Nix` flakes (`flake.nix`), `mise`, and a built-in `skills/` folder. |
+| **Pricing, Packaging & Monetization** | Completely free `MIT` open-source CLI (`$0`); zero commercial SaaS, paid enterprise tier, or seat licensing exists. |
+| **Sales Motion & Adoption Loop** | Instant developer adoption: run `colima start` (`--runtime containerd` or `--kubernetes`), keep existing `docker`/`kubectl` workflows, and avoid proprietary desktop licenses. |
+| **Ecosystem, Partnerships & Moats** | Anchors adoption on `lima-vm/lima`, shared `Docker`/`k8s.io` image caches, GPU-accelerated AI container support, and package-manager ubiquity. |
+| **Retention, Expansion & Risks** | Retains macOS fleets via simplicity, but inherits `Lima` multi-GB RAM reservations, `429` open issues, and broad volume-mount/`docker.sock` risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Wire `Colima` profiles cleanly as an optional `SandboxProvider` target (`ADR-0008`) for teams running `Docker`, `containerd`, or `Kubernetes` integration tests on macOS.
+* **Zero-lock-in land-and-expand:** Default everyday agent tasks to zero-VM pure-Rust `srx-sandbox` (`Landlock`, `Seatbelt`, `AppContainer`) and fast `Tier1MicroVm` backends with CoW worktrees and deny-by-default mounts.
+* **Boundary messaging:** Keep `Colima` free and optional for heavy container suites without reserving gigabytes of laptop RAM or exposing `docker.sock` during routine coding edits.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Colima Effective Today

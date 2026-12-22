@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo full-stack builders and small OSS teams run parallel coding agents with live browser previews. Buyers are individual developers because Bloop shut down commercial operations on April 10, 2026. |
+| **Positioning & Messaging** | Vibe Kanban positions as a local-first `Apache-2.0` Kanban board for CLI agents (`Claude Code`, `Codex`, `OpenCode`). It highlights per-task Git worktree isolation and Playwright MCP preview proxies. |
+| **Distribution & Acquisition Channels** | Adoption flows through GitHub (`BloopAI/vibe-kanban`, `29,065` stars), `vibekanban.com`, and one-command `npx vibe-kanban@latest` startup. Releases through `v0.1.48.1796459290` sustain organic developer discovery. |
+| **Pricing, Packaging & Monetization** | License cost is \$0 under `Apache-2.0` with user BYO agent CLI subscriptions. Bloop ended hosted cloud services due to a free-tier monetization gap; commercial revenue is `Undisclosed` and defunct. |
+| **Sales Motion & Adoption Loop** | Zero-touch bottom-up adoption starts with `npx vibe-kanban@latest` and local `Axum` + `Tokio` orchestration. Teams adopt repo `setup`, `cleanup`, and `dev server` scripts in `Settings -> Repositories`. |
+| **Ecosystem, Partnerships & Moats** | Core moats are `29,065` GitHub stars, SQLite metadata with flat-file append logs, and self-modifying MCP tools (`update_setup_script`, `update_cleanup_script`, `update_dev_server_script`). Playwright MCP ties visual QA directly to preview proxies. |
+| **Retention, Expansion & Risks** | Local-first cloud removal (`VK_SHARED_API_BASE`) retains self-hosters, yet volunteer maintenance creates patch risk. Four 2026 GHSAs (`GHSA-xjpw-fvhj-34hg`, `GHSA-r5v8-r4wp-gwfc`, `GHSA-6x2m-grfc-8m6f`, `GHSA-rrhv-24wq-6q5j`) and OpenSSL vendoring slow enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Vibe Kanban teams after Bloop's April 2026 shutdown or AppSec reviews flagging four 2026 localhost HTTP GHSAs and React DOM freezes.
+* **Migration and proof-of-value:** Import `setup`, `cleanup`, and `dev server` scripts into `srx-store` flat-log Task DAGs. Run them behind `srx-proto` `UDS` IPC, `srx-ui` (`gpui`), `srx-webview`, `srx-sandbox`, `srx-oracle`, and `Refinery` (`ADR-0002`, `ADR-0005`).
+* **Counter-messaging:** Keep local-first zero-cloud ownership under `MIT` without vendor sunset risk, OpenSSL vendoring, or unauthenticated localhost HTTP control APIs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Vibe Kanban Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Design engineers, product designers, and AI frontend builders standardizing brand rules inside `DESIGN.md`, `manifest.json`, and `tokens.css`. |
+| **Positioning & Messaging** | Local-first `Apache-2.0` AI design workspace (`112,974` stars, `open-design-v0.27.4`) combining live CSS sliders, iframe comments, and HTML/PDF/PPTX export. |
+| **Distribution & Acquisition Channels** | GitHub (`nexu-io/open-design`), `open-design.ai`, Electron desktop packages, and `od mcp install claude` auto-discovery of `PATH` CLI agents. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source distribution (separate `MIT` sibling `open-codesign` holds `~8,363` stars); commercial pricing or ARR remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Designers drop `DESIGN.md` into a project, wire coding agents over `od mcp`, adjust spacing/color tokens live, and share exported decks. |
+| **Ecosystem, Partnerships & Moats** | Viral `DESIGN.md` contract format, zero-LLM direct CSS sliders, and pinpoint iframe review create strong product-led frontend pull. |
+| **Retention, Expansion & Risks** | Heavy Electron + Next.js 16 RAM (`Unmeasured`), `OD_API_TOKEN` loopback CSRF exposure, detached export drift (`Unmeasured`), and missing TUI/IDE/Mobile surfaces hurt retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target design-engineering teams tired of detached HTML/PPTX prototype drift, Electron + Next.js 16 RAM spikes, and loopback HTTP bearer-token risk.
+* **Migration and proof-of-value:** Import existing `DESIGN.md` and `tokens.css` contracts into pure-Rust `srx-design`, converting CSS sliders and `srx-review` spatial comments straight into CoW `ChangeId` diffs behind `SO_PEERCRED` + `Cedar` (`ADR-0001`).
+* **Counter-messaging:** Keep portable `DESIGN.md` contracts while driving live token edits directly inside real repository branches across all six surfaces with zero webview bloat.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Open Design Effective Today

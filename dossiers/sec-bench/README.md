@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI agent researchers, security benchmark operators, and evaluation engineers testing automated vulnerability patching (`116` stars). |
+| **Positioning & Messaging** | NeurIPS 2025 automated OSV and CVE Docker benchmark grading coding agents on PoC exploit generation and defensive vulnerability patching. |
+| **Distribution & Acquisition Channels** | Academic paper (`arXiv:2506.11791`), GitHub (`SEC-bench/SEC-bench`), Hugging Face dataset (`SEC-bench/SEC-bench`), and `sec-bench.github.io` leaderboard. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` harness (`$0` plus operator API keys for OpenAI/Anthropic); commercial plans and customer counts are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Research-driven adoption via Hugging Face dataset pulls and `secb.preprocessor` Docker runs comparing `SWE-agent`, `OpenHands`, `Aider`, and `smolagents`. |
+| **Ecosystem, Partnerships & Moats** | UIUC and Purdue academic backing plus automated OSV/CVE instance synthesis create high reproducibility alongside `CVE-Bench` and `CyberGym`. |
+| **Retention, Expansion & Risks** | Heavy `>200 GB` Docker footprint, missing GitHub release tags, quiet commits since `2026-01-27`, and plaintext env tokens restrict workstation use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat `SEC-bench` as an optional CI `Interop` benchmark target for `srx-agent` defensive patching alongside `CVE-Bench` and `CyberGym`, keeping `>200 GB` images off laptops.
+* **Zero-lock-in land-and-expand path:** Pin exact `SEC-bench` commit SHAs, strip host API keys, block container egress (`ADR-0007`), and store reproducible patch scorecards inside `srx-audit.db`.
+* **Boundary messaging:** Keep `SEC-bench` isolated in ephemeral CI labs so `MIT` `srx` stays lean and focuses strictly on verified defensive patching rather than live exploit generation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SEC-bench Effective Today

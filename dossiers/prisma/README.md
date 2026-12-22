@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | TypeScript and Node.js full-stack developers and serverless edge teams on `Cloudflare Workers`, `Vercel Edge`, `Deno`, and `Bun`. |
+| **Positioning & Messaging** | Declarative `schema.prisma` data modeling and versioned SQL migrations (`Apache-2.0`, `7.10.1`) with a Rust-free pure-TS/WASM query compiler. |
+| **Distribution & Acquisition Channels** | Massive GitHub reach (`47,830` stars on `prisma/orm`), npm package installs, official VS Code extension, `Prisma Studio`, and `prisma.io/docs`. |
+| **Pricing, Packaging & Monetization** | Open-core model: `$0` `Apache-2.0` ORM CLI and local `Prisma Studio` funnel into proprietary `Prisma Cloud` and OAuth 2.1 `mcp.prisma.io` (`Undisclosed` commercial tiers). |
+| **Sales Motion & Adoption Loop** | Developer-led `schema.prisma` init and typed client generation create high codebase lock-in; cloud Postgres provisioning and hosted MCP target team expansion. |
+| **Ecosystem, Partnerships & Moats** | Edge runtime portability after `v7` dropped the native Rust binary, deep TypeScript IDE ergonomics, and `_prisma_migrations` checksums form its moat. |
+| **Retention, Expansion & Risks** | Archived unmaintained local `prisma/mcp`, proprietary `mcp.prisma.io` cloud OAuth dependency, and lack of native DB branching open gaps for CoW tools. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Run pinned `Apache-2.0` `prisma` CLI commands (`validate`, `migrate deploy`) strictly out-of-process behind `AgentPolicyGate` for existing TypeScript repos (`ADR-0001`, `ADR-0004`, `FF-DB-001`).
+* **Zero-lock-in path:** Pair `Prisma` migrations with `DbBranchProvider` (`Dolt`/`DoltgreSQL`), native Rust `AST` + `READ ONLY` SQL guards, and `Cedar` blocks on `migrate reset` (`ADR-0002`, `ADR-0005`, `ADR-0007`).
+* **Boundary messaging:** Exclude archived `prisma/mcp` and proprietary `mcp.prisma.io` OAuth by default so local `AirgapLocal` workflows keep zero `Node.js` or cloud lock-in inside Sharbh's `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

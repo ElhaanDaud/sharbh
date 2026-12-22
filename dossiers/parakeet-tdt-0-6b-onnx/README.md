@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused developers, accessibility users, and voice-enabled ADE builders seeking fast offline dictation without cloud STT billing. |
+| **Positioning & Messaging** | Positions as NVIDIA's `600M`-parameter FastConformer + `TDT` ASR model delivering `~2.16% WER` and native punctuation at `~18-29x RT` on CPU `INT8`. |
+| **Distribution & Acquisition Channels** | Distributes via `NVIDIA-NeMo/Speech` (`v3.1.0`, `18,857` stars, `Apache-2.0` code), Hugging Face (`CC-BY-4.0` weights), `parakeet-rs`, and `sherpa-onnx` ONNX packs. |
+| **Pricing, Packaging & Monetization** | Free `$0` `CC-BY-4.0` weights (NVIDIA attribution required) and `MIT` or `Apache-2.0` / `Apache-2.0` Rust runtimes; enterprise NeMo services stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Opt-in model-pack loop: download `v2` English or `v3` 25-language `INT8` ONNX graphs (`encoder`, `decoder`, `joiner`, `tokens.txt`) and run local dictation. |
+| **Ecosystem, Partnerships & Moats** | NVIDIA Research credibility, zero external `ITN` requirement, and dual Rust execution (`parakeet-rs` over `ort`/`burn` and `sherpa-onnx`) anchor adoption. |
+| **Retention, Expansion & Risks** | Sub-second CPU chunks retain users, while `~1.5-2.0 GB` `INT8` RAM contention, unprofiled Apple Silicon Metal/CoreML, and unverified `parakeet-rs` hotwords pose risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt Parakeet TDT `0.6B` `INT8` as Sharbh's default downloadable `Foundation` ASR pack behind `VoiceEngine` (`FF-028`) and `.srx/voice.yaml` (`AirgapLocal`), preserving explicit `CC-BY-4.0` NVIDIA notices.
+* Download `INT8` weights solely into external SHA-256 caches outside `MIT` binaries, gated by `Silero VAD v6.3` and `ResourceLeaseBroker` idle eviction.
+* Wrap `parakeet-rs` and `sherpa-onnx` behind `VoiceEngine` rather than forking upstream, log `RT` plus `RTF`, and require user confirm before `srx-audit.db` submit.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

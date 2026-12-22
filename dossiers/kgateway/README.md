@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise Kubernetes platform architects and security teams who govern shared `LLM`, `MCP`, and `A2A` egress alongside standard `Envoy` ingress. |
+| **Positioning & Messaging** | CNCF Sandbox `Gateway API` control plane (`v2.5.3`) that pairs `Envoy` (`C++`) L4/L7 routing with embedded Rust `agentgateway` v2.1+ for stateful AI streams. |
+| **Distribution & Acquisition Channels** | CNCF Sandbox governance (from Solo.io's `Gloo Gateway`, `kgateway-dev/kgateway`, `5,782` stars), `Helm` charts, `kubectl` CRDs, and `agentgateway` docs. |
+| **Pricing, Packaging & Monetization** | Free CNCF `Apache-2.0` open-source project (`$0` software license). Enterprise support or commercial Solo.io distribution tiers remain `Undisclosed` in dossier. |
+| **Sales Motion & Adoption Loop** | Platform-team standard adoption: deploy `GatewayClass`, `AgentgatewayPolicy`, and `AgentgatewayBackend` CRDs via `Helm`, then attach `Prometheus`/`OTel` and `SPIFFE` `mTLS`. |
+| **Ecosystem, Partnerships & Moats** | Standards lock-in via `Kubernetes Gateway API`, `SPIFFE`/`cert-manager`, `OpenTelemetry`, and dual-engine `Envoy` plus zero-GC Rust `agentgateway` streaming. |
+| **Retention, Expansion & Risks** | Cluster-wide key custody and `CRD` policies create sticky ops gravity. Risks include solo-laptop incompatibility, `CRD` churn, central key blast radius, and double `PII` masking. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `kgateway` as an optional cluster-edge `Interop` gateway for `srx-cluster` burst workers (`FF-MCP-003`). Send `srx.policy_applied=true` so `PII` masking and `OTel` token accounting run once (`ADR-0001`, `ADR-0004`, `ADR-0006`).
+* Onboard solo developers with zero Kubernetes or `Envoy` friction. Use `srxd`'s built-in offline egress proxy and `Z3`-analyzable `Cedar` policies inside `AgentPolicyGate` (`ADR-0002`, `ADR-0003`, `ADR-0005`).
+* Reinforce clean-room boundaries: Sharbh keeps `Envoy` `C++` and Go `Gateway API` controllers outside its `MIT` Rust workspace (`ADR-0007`, `ADR-0008`). Teams run local-first on laptops and bridge to `kgateway` only for shared cluster bursts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

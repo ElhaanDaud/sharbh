@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Editor builders, IDE platform teams, static-analysis authors, and AI context engineers who need fast syntax trees across `100+` languages. |
+| **Positioning & Messaging** | Universal `MIT`-licensed incremental C11 parser generator and query DSL that deliver sub-millisecond keystroke updates and error-tolerant trees. |
+| **Distribution & Acquisition Channels** | Ubiquitous GitHub ecosystem (`tree-sitter/tree-sitter`, `27,823` stars, `v0.27.3`), Cargo crates, `WASM` browser builds, and OSS-Fuzz validation. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open-source infrastructure (`$0` license cost) backed by community grammar maintainers and major editor adopters. |
+| **Sales Motion & Adoption Loop** | Library-first adoption: teams embed Rust bindings or the C11 runtime, write `.scm` queries, and reuse query dialects (`v0.26+`–`v0.27+`). |
+| **Ecosystem, Partnerships & Moats** | Wide adoption across Zed, Helix, Neovim, Emacs, and `100+` community grammars plus zero-copy `Input` callbacks and `QueryCursor` bounds. |
+| **Retention, Expansion & Risks** | Standard `.scm` queries drive retention. Handwritten C `scanner.c` safety risks, grammar ABI churn, and optional `wasmtime-c-api` bloat add friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution story:** Wrap static `tree-sitter` C11 grammars behind Sharbh's `SyntaxEngine` trait (`ADR-0002`, `FF-014`). Keep `MIT` attribution and `ropey` + `TokenStore` zero-copy `Input` callbacks intact.
+* **Permissive fork/fallback hedge & supply-chain governance:** Ban dynamic `wasmtime-c-api` grammar loads in `srx-editor`, and add byte-size fallbacks on minified files. Audit every `scanner.c` through Sharbh's non-Cargo SBOM and fuzz gate.
+* **Boundary messaging:** Sharbh wraps `tree-sitter` instead of a premature `100+` grammar rewrite because syntax trees are `Foundation` infrastructure. Semantic types stay in `ast-grep-core`, `SCIP`, and `LSP 3.18`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Tree-sitter Effective Today

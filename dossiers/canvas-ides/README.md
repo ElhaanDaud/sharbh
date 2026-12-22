@@ -183,6 +183,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-agent visual developers, solo builders, and VS Code power users coordinating parallel terminals, code diffs, and previews across `5` clustered projects. |
+| **Positioning & Messaging** | Cluster projects (`Cate`, `collaborator`, `kyde`, `IfAI`, `Facade Code`) pitch 2D zoomable planes or Tauri/GPU shells to replace cramped browser-style IDE tabs. |
+| **Distribution & Acquisition Channels** | Open-source GitHub launches (`0-ai-ug/cate` at `v2.1.3` and `2,289` stars), awesome-agent lists, Tauri installers, and the VS Code marketplace (`Facade Code`). |
+| **Pricing, Packaging & Monetization** | Distributed free across `MIT` (`Cate`, `Facade Code`), `Apache-2.0` (`kyde`), `NOASSERTION` (`IfAI`), and unstated (`collaborator`) repos. Commercial plans remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers install a desktop canvas or VS Code panel, spawn parallel agent PTYs beside files, and navigate visually by pan/zoom or SSH panel links. |
+| **Ecosystem, Partnerships & Moats** | `Tauri 2.0`, VS Code extension hosts, and native GPU canvas renderers (`kyde`) lower entry friction for visual multi-agent orchestration. |
+| **Retention, Expansion & Risks** | Tile clutter past `8` panes, window-bound PTY loss, weak keyboard/`AccessKit` flow, `NOASSERTION` licenses, and missing SSH TUI or mobile parity limit growth. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Capture visual multi-agent developers when infinite canvases clutter past `8` tiles, GUI closes kill PTYs, or teams need SSH TUI and `NOASSERTION`-free audits.
+* **Migration and proof-of-value motion:** Move teams to `MIT` `srx-ui` (`FF-UI-001`, `ADR-0001`, `ADR-0002`), pairing keyboard-first tiling with an optional zoomable canvas. Back panes with `<50 MB` `srxd`, `srx-pty`, `ropey` (`ADR-0004`), and `ChangeId` CoW worktrees (`ADR-0003`, `ADR-0007`).
+* **Counter-messaging:** Keep spatial canvas visibility without sacrificing `AccessKit` keyboard speed, six-surface parity (`Ratatui` SSH TUI, Mobile, Tablet, TV), crash-isolated PTYs, or pure-Rust `gpui` safety free of WebView IPC risks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

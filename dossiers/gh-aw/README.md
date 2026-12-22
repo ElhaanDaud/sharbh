@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | GitHub repository maintainers, DevSecOps engineers, and CI automation teams that run AI triage or docs workflows and refuse to grant push tokens to agents. |
+| **Positioning & Messaging** | Frames `gh-aw` (`github/gh-aw`, `MIT`, `v1.4.8`, `5,872` stars) as least-privilege Markdown-to-Actions workflows that pair read-only jobs with `safe-outputs` and intent threat checks. |
+| **Distribution & Acquisition Channels** | Distributes as an official GitHub CLI extension (`gh aw`) via GitHub (`5,872` stars, pushed `2026-12-21`) and compiles `.md` specs into Actions `.lock.yml` files. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` open-source tooling while execution consumes standard GitHub Actions runner minutes and configured `Copilot`, `Claude`, or `Gemini` API usage. |
+| **Sales Motion & Adoption Loop** | Adopts natively inside GitHub repos: author `.github/workflows/<name>.md`, run `gh aw compile --actionlint --zizmor --poutine`, commit `.lock.yml`, and trigger on repo events. |
+| **Ecosystem, Partnerships & Moats** | Deep first-party GitHub Actions integration plus bundled `v1.4+` JS threat detection and `Slack`/`Jira`/`Discord`/`Notion` `safe-outputs` create a strong GitHub ecosystem moat. |
+| **Retention, Expansion & Risks** | Strict GitHub Actions lock-in blocks GitLab/Forgejo/local execution, commit-push-wait CI loops stall debug work, and runaway cron jobs risk Actions bill spikes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional GitHub Actions export compatibility:** Position `gh-aw` as a supported `Interop` CI target exported from canonical `srx-ci` specs when repositories already standardize on GitHub Actions.
+* **Zero-lock-in local-first workflow path:** Run sub-second local `srx-oracle`, `Cedar` policies, `ApprovalReceipt` gates, and `srx-sandbox` read-only workers (`ADR-0007`). Export deterministic `.md` and `.lock.yml` (`--actionlint --zizmor --poutine`) artifacts only when GitHub Actions runs are required.
+* **Forge-neutral boundary messaging:** Keep `gh-aw` strictly optional so canonical workflow logic stays inside `MIT` pure-Rust `srx-ci`. Portable specs run across local laptops, Forgejo, GitLab, and GitHub without cloud CI lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes gh-aw Effective Today

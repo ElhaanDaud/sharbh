@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power terminal users and remote operations engineers who want collapsible command output frames, `from`/`show` output piping, scrollback mini-maps, and built-in `SSH` file transfers. |
+| **Positioning & Messaging** | Markets Extraterm (`sedwards2009/extraterm`, `extraterm.org`) as a maximalist `MIT` terminal emulator (`v0.82.0`) that treats shell output as structured, reusable visual blocks. |
+| **Distribution & Acquisition Channels** | Organic developer word-of-mouth through GitHub releases (`2,838` stars, pushed `2026-12-12`) and `extraterm.org` desktop packages (`Qt 6`/`NodeGui` `extratermqt`). |
+| **Pricing, Packaging & Monetization** | Distributes completely free under `MIT` (`$0`) with zero commercial cloud tier, SaaS backend, or disclosed revenue model. |
+| **Sales Motion & Adoption Loop** | Self-serve OSS adoption: install `extratermqt`, source Python/shell hooks in `bash`, `zsh`, or `fish`, and adopt framed blocks, regex colorizers, and `iTerm2` theme/image compatibility. |
+| **Ecosystem, Partnerships & Moats** | Relies on `iTerm2` theme/image compatibility and custom `TypeScript`/`Node.js` extensions, though bespoke frame markers diverge from standard `OSC 133` terminal ecosystems. |
+| **Retention, Expansion & Risks** | `Qt 6`/`NodeGui` plus `Node.js` and Python packaging fragility, unsandboxed JS extensions, GUI-coupled crash loss, and pre-1.0 status drive users toward lighter Rust terminals. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Disqualify Extraterm from Sharbh's runtime. Remove `Qt 6`/`NodeGui`, `Node.js`, and Python multi-runtime bloat, bespoke shell hooks, and unsandboxed JS extensions (`ADR-0001`, `ADR-0006`).
+* **Migration path to pure Rust:** Replace `from`/`show` helpers and GUI-coupled sessions with `<15 MB` `srx-pty` blocks (`FF-TRM-001`), `<50 MB` `srxd` persistence, `srx-ui`, and `iroh` P2P (`ADR-0007`).
+* **Auditability & governance messaging:** Standardize strictly on `OSC 133`, `OSC 7501`, and `OSC 7577` sequences with `srx-audit.db` receipts and capability-bounded `WASI 0.3` plugins under `MIT` (`ADR-0004`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

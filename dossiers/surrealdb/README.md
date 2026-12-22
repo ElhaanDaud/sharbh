@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Application builders, AI/graph startups, and developers seeking a unified pure-Rust document, graph, relational SQL, and realtime database. |
+| **Positioning & Messaging** | Markets an all-in-one Rust multi-model database (`resolver = "3"`, `v4.0.2`) bundling `surrealdb/mcp`, `pgwire`, `mywire`, `gql`, and embedded modes. |
+| **Distribution & Acquisition Channels** | Distributed via `surrealdb/surrealdb` (`33,479` stars, `1,432` forks, `v4.0.2`), `surrealdb.com`, Surrealist desktop/web companion, and Rust crates. |
+| **Pricing, Packaging & Monetization** | Source-available `BSL-1.1` banning third-party `"Database Service"` until `2030-01-01` (`Apache-2.0` change date). Commercial Cloud pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via embedded/local Rust binary and SurrealQL ergonomics, monetized via commercial licensing and managed SurrealDB Cloud. |
+| **Ecosystem, Partnerships & Moats** | Proprietary query language, pluggable `kvs-surrealkv`, and five wire protocols create strong lock-in once apps adopt SurrealDB schemas. |
+| **Retention, Expansion & Risks** | `BSL-1.1` legal exposure on multi-tenant products, `LICENSE` header lag (`3.0` vs `v4.0.2`), `487` open issues, and broad protocol attack surface drive enterprise friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target SaaS, platform, and enterprise teams blocked from embedding SurrealDB by its `BSL-1.1` `"Database Service"` prohibition and delayed `2030-01-01` Apache conversion date.
+* **Migration path to pure-Rust `MIT` Sharbh:** Enforce `Disqualified` status via `cargo deny`, keep zero SurrealDB linkage, and pair Sharbh `MIT` storage with permissive options (`turso` `MIT`, `pglite` `Apache-2.0`) behind first-party traits (`ADR-0008`).
+* **Auditability & governance counter-messaging:** Ship clean `MIT` crates free of commercial multi-tenant restrictions and avoid embedding five overlapping database wire protocols inside the core ADE.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SurrealDB Effective Today

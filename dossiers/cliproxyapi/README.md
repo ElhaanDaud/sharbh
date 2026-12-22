@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-account CLI subscribers and third-party editor users (`Cursor`, `Cline`, `Roo Code`) who pool consumer OAuth logins into REST APIs. |
+| **Positioning & Messaging** | Go HTTP proxy converts `Claude Code`, `Codex`, and `Gemini CLI` logins into unified OpenAI/Claude/Gemini endpoints with failover. |
+| **Distribution & Acquisition Channels** | Viral `MIT` GitHub repository (`61,075` stars, `v8.1.34`), `cliproxyapi.org` documentation, and companion `CLIProxyAPIHome` node pooling. |
+| **Pricing, Packaging & Monetization** | Free `MIT` Go binary (`$0`); operators arbitrage consumer AI subscriptions instead of paying metered API rates (`Undisclosed` commercial hosting). |
+| **Sales Motion & Adoption Loop** | Developers run `--codex-login` or `--claude-login`, aim editor base URLs at localhost, and scale multi-node pools via `CLIProxyAPIHome`. |
+| **Ecosystem, Partnerships & Moats** | Large `61K+` star base, `utls` `HelloChrome_Auto` cloaking, and drop-in REST compatibility across five rival editors drive rapid viral adoption. |
+| **Retention, Expansion & Risks** | Multi-account fill-first failover retains heavy users; provider ToS bans, `allow-remote` token leaks, and KV-cache thrashing trigger sudden outages. |
+
+### Sharbh Counter-GTM Playbook
+
+* Remove provider ToS account-ban risk, brittle `utls` fingerprint cloaking, and centralized `OAuth` token pools from Sharbh stacks (`ADR-0001`, `ADR-0006`).
+* Migrate multi-account pooling to ToS-compliant `BYOK`, `OIDC`/`STS`/`SPIRE`, OS-keychain sealing, and `sticky-cache` routing in `MIT` `srx-llm` (`FF-LLM-004`, `ADR-0004`).
+* Keep paid CLI subscriptions strictly out-of-process over sanctioned `ACP` (`ADR-0008`) with `srx-audit.db` usage logs and zero `utls` traffic mimicry.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

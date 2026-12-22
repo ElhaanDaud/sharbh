@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust desktop UI engineers, QA automation leads, and accessibility-focused teams building high-FPS GPU and `wasm32`/WebGPU apps. |
+| **Positioning & Messaging** | Pure-Rust `MIT` GPU UI framework (`13,482` stars) delivering 128-byte SDF rendering, `Windfoil` text, `cpu-boot` CI fallback, `a11y-tree`, and `rune-drive`. |
+| **Distribution & Acquisition Channels** | `anomalyco/rune` GitHub repo consumed via pinned git commits (`rev = a1fcfba7c6ba27e0c1a80031b95933a3f01cef46`) inside `OpenCode Desktop` rather than `crates.io`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source framework funded alongside `OpenCode`; external support contracts or commercial revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Rust engineers evaluate `rune` after seeing `OpenCode Desktop` drop Electron and adopt `rune-drive` headless WebSocket PNG/MP4 assertions in CI. |
+| **Ecosystem, Partnerships & Moats** | Integrated companion crates (`rune-taffy`, `rune-justify`, `rune-motion`, `rune-edit`, `rune-parts`) and `cpu-boot` solve headless Rust GPU testing gaps. |
+| **Retention, Expansion & Risks** | No `crates.io` semver releases, `25–60 min` / `~10 GB RAM` fat-LTO builds, `rustc 1.99.1` workarounds, and `Unmeasured` FPS vs `gpui`/`iced` pose risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Attribution and wrapper story:** Evaluate `anomalyco/rune` as an ADR-gated `Foundation` UI candidate (`ADR-0001`) behind Sharbh's Unix-socket RPC boundary, preserving `MIT` attribution and `srx-verify` `rune-drive` gates.
+* **Fallback hedge and governance:** Vendor or mirror pinned commits with an exit ADR, disable `rune-drive` in release builds, and keep plugins on `WASI 0.3` and `MCP` rather than `rune-psychoscript`.
+* **Boundary messaging:** Keeping `srxd`, `srx-kernel`, and workers strictly UI-agnostic over UDS lets Sharbh wrap or swap `rune`, `gpui`, `iced`, or `floem` based on benchmark proof rather than premature forking.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Rune Effective Today

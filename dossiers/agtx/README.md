@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers and multi-model operators who run `Claude Code`, `Codex`, `Cursor`, `OpenCode`, `Grok`, and `Gemini CLI` in parallel. |
+| **Positioning & Messaging** | Markets a fast ~94% Rust five-stage SQLite Kanban blackboard that coordinates CLI agents across Git worktrees without SaaS seats. |
+| **Distribution & Acquisition Channels** | Grows organically via GitHub (`fynnfluegge/agtx`, `v1.0.7`, `1,770` stars, pushed `2026-12-19`) and developer word-of-mouth for `tmux` worktree workflows. |
+| **Pricing, Packaging & Monetization** | Distributes free `Apache-2.0` OSS binaries and source with `$0` license fees; users supply their own CLI agents and model keys. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: start `agtx` TUI, spawn `.agtx/worktrees/` tasks over `agtx server tmux`, and wire `agtx mcp-serve` or `/agtx:oneshot`. |
+| **Ecosystem, Partnerships & Moats** | Integrates across six major agent CLIs via `stdio` MCP (`agtx mcp-serve`) plus an optional QR-paired LAN/Tailscale mobile web monitor. |
+| **Retention, Expansion & Risks** | Hard `tmux` dependency, Linux `GLIBC` mismatches, duplicated `target/` or `node_modules/` builds, cold per-worktree LSPs, and absent single-lease fencing. |
+
+### Sharbh Counter-GTM Playbook
+
+* Credit `agtx`'s permissive `Apache-2.0` five-stage blackboard schema as a `Foundation` pattern wrapped inside `srx-kernel` Task DAG IR traits (`ADR-0002`).
+* Hedge `tmux` and `GLIBC` fragility with pure-Rust `srx-pty` (`<15 MB` RSS), `APFS clonefile` / `FICLONE` clones, and `UNIQUE WHERE released_at IS NULL` leases.
+* Explain clearly why Sharbh wraps `agtx`'s state-transition model behind `srx-kernel`, `Refinery`, and `srx-oracle` rather than fork a `tmux`-bound TUI prematurely.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

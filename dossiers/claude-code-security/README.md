@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security engineers, DevSecOps leads, and Claude-subscribed teams who review pull requests for auth and injection flaws. |
+| **Positioning & Messaging** | Semantic diff review catches complex logic bugs that regex SAST misses while a skeptical second pass cuts noisy warnings. |
+| **Distribution & Acquisition Channels** | Public `MIT` GitHub repository (`7,420` stars), GitHub Action CI workflows, and `/security-review` inside Claude Code CLI. |
+| **Pricing, Packaging & Monetization** | Wrapper repo ships free under `MIT`; cloud inference and enterprise multi-agent scanners require paid proprietary Anthropic plans (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Developers start free with `/security-review` or the Action on branch diffs, then expand into enterprise Anthropic security dashboards. |
+| **Ecosystem, Partnerships & Moats** | Tight integration with Claude Code CLI, IDE extensions, GitHub PR threads, and proprietary Anthropic models reinforces cloud gravity. |
+| **Retention, Expansion & Risks** | CI workflow adoption drives retention; stale public pushes (`2026-02-11`), prompt injection, and cloud egress hinder regulated teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `anthropics/claude-code-security-review` strictly as an optional BYO `Interop` check for teams on active Claude plans (`FF-VRF-003`).
+* Run `<200 ms`, zero-token `VerifyLane 0` (`ast-grep-core`, `rustsec`, `osv-scanner`) inside `srx-verify` before any optional cloud scan (`ADR-0002`, `ADR-0004`).
+* Keep external scanners out of `srx` core, while `AirgapLocal` semantic audits route to local `srx-llm` weights and `srx-oracle` (`ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Keyboard-first solo developers and Vim users who want a native GPU-rendered Rust desktop editor wired to `ACP` coding agents and remote sandboxes. |
+| **Positioning & Messaging** | Pitches a fast Rust and `gpui` rewrite (which replaced Tauri and React) that unites Vim, `LSP`, `ACP` agents, and `E2B`/`Daytona`/`Boat` targets in one window. |
+| **Distribution & Acquisition Channels** | Spreads via `athasdev/athas` (`3,365` stars, `v0.21.3`), `athas.dev`, and multi-agent communities (`Claude Code`, `Codex`, `Gemini CLI`, `OpenCode`, `Ollama`). |
+| **Pricing, Packaging & Monetization** | `$0` `AGPL-3.0` open-source desktop app; users fund external model tokens and third-party cloud sandboxes (`Undisclosed` commercial plans). |
+| **Sales Motion & Adoption Loop** | Product-led desktop download: developers drop in existing `ACP` CLIs or `Ollama`, pick Docker/SSH/cloud runners, and use Vim bindings immediately. |
+| **Ecosystem, Partnerships & Moats** | Native Zed `gpui` responsiveness, broad `ACP` agent interoperability, and pre-wired connectors to `E2B`, `Daytona`, and `Boat` sandboxes. |
+| **Retention, Expansion & Risks** | `AGPL-3.0` blocks permissive corporate embedding; window-bound PTYs die on crashes; zero TUI, Web, Mobile, Tablet, or TV surfaces limits team reach. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target enterprise teams blocked by `AGPL-3.0` legal reviews and operators who lose live builds when desktop windows crash or SSH lacks TUI parity.
+* **Migration & proof-of-value motion:** Keep `ACP v2` and Vim ergonomics as you move editors and terminals to `MIT` `srx-editor`, `srx-pty` inside `srxd` (`<15 MB`), and six-surface `srx-ui` (`ADR-0001`, `ADR-0007`, `ADR-0008`).
+* **Counter-messaging:** Replace `AGPL-3.0` desktop-only editors with a permissive `MIT` ADE that offers crash-isolated `srxd` daemons, `Seatbelt`/`Landlock`/`Cedar` sandboxes, CoW worktrees, and blind `srx-oracle` gates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Athas Effective Today

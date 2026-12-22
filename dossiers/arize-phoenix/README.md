@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML observability engineers and AI application teams who want local `SQLite` trace waterfalls, embedding drift views, and LLM evals without `ClickHouse` ops. |
+| **Positioning & Messaging** | Markets lightweight single-process `OTel` traces, `OpenInference` instrumentation, RAG evals, and built-in `/mcp` agent triage as a zero-ops alternative to heavy stacks. |
+| **Distribution & Acquisition Channels** | Acquires developers via `pip`/`uv`, Docker, `Helm`, `docs.arize.com/phoenix`, `Apache-2.0` `OpenInference` adapters, and GitHub (`Arize-ai/phoenix`, `12,746` stars, `arize-phoenix-v23.2.0`). |
+| **Pricing, Packaging & Monetization** | Split model: free self-hosted server under source-available `ELv2` (bans commercial managed hosting), `Apache-2.0` client SDKs, and paid `Arize AX` `SOC 2` SaaS (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Open-core PLG funnel: run `phoenix serve` on `~/.phoenix/` `SQLite`, send `OTLP` spans to `:6006`/`:4317`, upgrade teams to `PostgreSQL` or `Arize AX` SaaS. |
+| **Ecosystem, Partnerships & Moats** | Broad framework reach through `Apache-2.0` `OpenInference` specs, `React`/`Relay` waterfalls, `UMAP`/`t-SNE` drift plots, and `/mcp` integration with `Claude Code` and `Cursor`. |
+| **Retention, Expansion & Risks** | Non-OSI `ELv2` server blocks bundling inside `MIT` distributions, Python/React runtime consumes extra RAM, `OpenInference` drifts from `OTel` `gen_ai.*`, and `SQLite` locks under burst writes. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support `Arize Phoenix` strictly as an optional wire-only `OTLP`/`OpenInference` and `/mcp` `Interop` endpoint (`localhost:6006`/`4317`) gated by `AgentPolicyGate` (`FF-OBS-002`, `ADR-0006`).
+* Provide zero-lock-in local observability inside `srx-telemetry` (`AdeSpanEvent`), `srx-index`, and `duckdb` with pre-egress secret redaction, and keep raw prompts OFF by default (`ADR-0001`–`ADR-0008`).
+* Enforce a strict legal boundary that keeps all `ELv2` Python server code outside Sharbh's `MIT` Cargo dependency graph and release artifacts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

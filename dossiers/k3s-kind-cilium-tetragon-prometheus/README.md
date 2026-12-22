@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, cluster SREs, and CI infrastructure teams who operate edge or multi-node Kubernetes (`k3s`/`kind`), `eBPF` security (`Cilium`/`Tetragon`), and metrics (`Prometheus`). |
+| **Positioning & Messaging** | Vendor-neutral CNCF `Apache-2.0` infrastructure stack that unites `<100 MB` K8s (`k3s`), Docker test clusters (`kind`), kernel `eBPF` enforcement, and `PromQL` observability. |
+| **Distribution & Acquisition Channels** | CNCF ecosystem distribution, GitHub releases (`k3s-io/k3s` `v1.37.4+k3s1` at `34,758` stars across this 5-repo stack), OCI registries, Helm charts, and distro packages. |
+| **Pricing, Packaging & Monetization** | All five CNCF projects ship free under `Apache-2.0` (`$0` software license). Monetization sits with downstream enterprise support vendors and cloud providers (`Undisclosed` here). |
+| **Sales Motion & Adoption Loop** | Infra-led bottom-up adoption: test manifests offline in `kind` or `k3s`, enforce `CiliumNetworkPolicy` and `Tetragon` `TracingPolicy` in Linux CI/prod, and scrape `/metrics` with `Prometheus`. |
+| **Ecosystem, Partnerships & Moats** | De facto Kubernetes CRD, `eBPF`, and `OTLP`/`Prometheus` wire standards backed by broad CNCF maintainer governance and zero single-vendor lock-in. |
+| **Retention, Expansion & Risks** | Deep `YAML`/`CRD` and `PromQL` investment anchors cluster teams. Risks for ADE users include Linux `eBPF` privileges, kernel skew, and solo-laptop RAM overhead. |
+
+### Sharbh Counter-GTM Playbook
+
+* Integrate this five-project CNCF `Apache-2.0` stack strictly as an optional `srx-cluster` `Interop` plane (`FF-CLU-001`). Use `k3s`/`kind` for offline CI CRD verification and mirror Sharbh's egress lattice onto `Cilium` and `Tetragon` on burst nodes (`ADR-0004`, `ADR-0006`).
+* Give solo developers a zero-cluster laptop path with native `Landlock`/`seccomp` or `Seatbelt`, `srx diag top`, and local `AdeSpanEvent` `JSONL`/`OTLP` telemetry (`ADR-0001`, `ADR-0002`, `ADR-0005`). Enable `srx-telemetry` `Prometheus` exports only when cluster burst runs.
+* Communicate clear boundaries: never bundle `Go` control-plane binaries or require Kubernetes, Docker, or `eBPF` privileges inside Sharbh's `MIT` desktop or `<50 MB` `srxd` core (`ADR-0003`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

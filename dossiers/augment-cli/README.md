@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Large-monorepo engineering teams and IDE users who seek relationship-graph code search (`500k` files claimed) across VS Code, JetBrains, Zed, and CI. |
+| **Positioning & Messaging** | Markets a decoupled Context Engine (`auggie --mcp`) with sub-`100 ms` retrieval claims and native `ACP` compatibility across CLI, SDK, and editors. |
+| **Distribution & Acquisition Channels** | Distributes via npm (`@augmentcode/auggie`, `@augmentcode/auggie-sdk`), `augmentcode/auggie` (`299` stars, `v0.28.0`), GitHub App sync, and IDE marketplaces. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial SaaS (`SEE LICENSE IN LICENSE.md`; SPDX `NOASSERTION`) with metered token and retrieval plans (`Undisclosed` exact tier rates). |
+| **Sales Motion & Adoption Loop** | Hybrid developer-led and enterprise sales: engineers install `auggie` or IDE extensions, plug `auggie --mcp` into peer agents, and scale to cloud billing. |
+| **Ecosystem, Partnerships & Moats** | Proprietary multi-repo relationship-graph index (`~/.augment`), native `ACP` parity, `.augment/agents/` subagents, and peer-agent MCP portability (`Factory Droid`). |
+| **Retention, Expansion & Risks** | No built-in OS sandbox; metered retrieval creates ongoing spend and cloud metadata sync; Node.js/npm trees and unverified `.augment/agents/` add supply-chain risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Attach `@augmentcode/auggie` strictly via native `ACP` or `auggie --mcp` out-of-process `Interop` behind `AgentPolicyGate`, `srx-sandbox`, and folder-trust gates (`FF-AGT-003`, `ADR-0001`, `ADR-0004`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Default offline search to `srx-index` (`tree-sitter`, `SCIP`, PageRank, `SQLite FTS5`, RRF `k=60` under `<30 MB`, `ADR-0002`, `ADR-0005`). Map `.augment/agents/` rules to `.agents/`.
+* **Boundary messaging:** Keep proprietary cloud retrieval optional so teams work offline in `Airgap-Local` mode with zero metered search fees, zero Node.js deps, and kernel sandboxing (`ADR-0003`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

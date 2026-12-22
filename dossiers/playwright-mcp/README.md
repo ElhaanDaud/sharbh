@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, IDE coding-agent users, and local-model developers who run deterministic E2E browser checks across `Chromium`, `Firefox`, and `WebKit`. |
+| **Positioning & Messaging** | Official Microsoft `Apache-2.0` MCP bridge (`v0.0.88`) that replaces brittle pixel screenshots with compact `ref=e14` accessibility-tree snapshots. |
+| **Distribution & Acquisition Channels** | Massive GitHub pull (`41,293` stars on `microsoft/playwright-mcp`), `npx @playwright/mcp` npm distribution, and built-in VS Code, Cursor, Claude Code, and Windsurf guides. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` Node.js CLI and MCP package; acts as a Microsoft ecosystem adoption funnel for Playwright and VS Code with `Undisclosed` direct revenue. |
+| **Sales Motion & Adoption Loop** | Zero-friction `npx` `stdio` or `--port 8931` HTTP setup inside IDE configs; text-only LLMs adopt `ref=e14` trees without vision-model fees. |
+| **Ecosystem, Partnerships & Moats** | Backed by Microsoft's Playwright team; unifies `Chromium`, `Firefox`, `WebKit`, and `msedge` drivers under one open schema. |
+| **Retention, Expansion & Risks** | Pre-1.0 schema churn (`v0.0.88`), parallel browser OOM spikes on 16 GB laptops, and `--user-data-dir` cookie leaks push teams toward `ResourceLeaseBroker` caps. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Connect `microsoft/playwright-mcp` strictly as an optional out-of-process `Interop` E2E runner (`FF-QA-001`) behind `Cedar`, `srx-sandbox`, and `UntrustedExternal` tags (`ADR-0001`, `ADR-0004`, `ADR-0007`).
+* **Zero-lock-in path:** Normalize Playwright pass/fail outputs into `VerificationEnvelope` alongside `cargo-nextest` checks bound to `ChangeId` under `ResourceLeaseBroker` caps (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
+* **Boundary messaging:** Keep Node.js and multi-hundred-MB browser binaries external to Sharbh's `MIT` binary, and keep `--isolated` ephemeral profiles on by default.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

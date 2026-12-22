@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets Python ML engineers, applied AI researchers, and evaluation teams who replace fragile prompt strings with metric-tuned LM pipelines. |
+| **Positioning & Messaging** | Positions DSPy (`3.5.1`, `dspy.ai`) as an `MIT` declarative Python framework to program, rather than hand-prompt, language models (`arXiv:2310.03714`, `arXiv:2507.19457`). |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`stanfordnlp/dspy`, `39,603` stars, `3,635` forks), PyPI (`pip install dspy`), `uv.lock` setups, and Stanford academic papers. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` OSS at `$0` (`Undisclosed` sponsorship or commercial ecosystem revenue); consumers pay upstream LM provider API bills directly. |
+| **Sales Motion & Adoption Loop** | Wins teams when declarative signatures and `GEPA` or `MIPRO` optimizers lift eval scores, then expands across classifiers, RAG pipelines, and agent loops. |
+| **Ecosystem, Partnerships & Moats** | Anchors on Stanford NLP research credibility, `GEPA` reflective prompt evolution, `DSPy Assertions`, and bundled native `lm15` engines free of LiteLLM. |
+| **Retention, Expansion & Risks** | Faces drag from Python runtime lock-in, `941` open issues, breaking `lm15` API migrations, unbounded optimizer token spend, and opaque compiled prompt blobs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Rust ADE and platform teams who want DSPy reliability without Python runtime overhead, breaking `lm15` migrations, or runaway optimizer token bills.
+* **Migration and proof-of-value motion:** Port structured signature contracts to typed Rust schemas with `llguidance` grammar constraints inside `srx-llm` `LlmTransport` (`ADR-0006`). Gate updates with `Blind Oracle` holdouts, `srx-dream`, and `srxd` cost circuit breakers (`ADR-0007`).
+* **Counter-messaging:** Match DSPy's LiteLLM removal on day one while Sharbh ships a single `MIT` pure-Rust binary with secret-scrubbed `srx-audit.db` provenance and `WASI 0.3` / `Landlock` tool isolation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes DSPy Effective Today

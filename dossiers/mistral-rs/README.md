@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems builders, Apple Silicon laptop developers, and GPU workstation teams who serve local quantized LLMs without Python or PyTorch. |
+| **Positioning & Messaging** | Pure-Rust `MIT` inference engine (`EricLBuehler/mistral.rs`, `v0.9.5`) over `Candle` with `ISQ`, Metal `PagedAttention`, `llguidance`, and OpenAI/Anthropic API parity. |
+| **Distribution & Acquisition Channels** | GitHub (`7,958` stars), `docs.rs/mistralrs` crate ecosystem (`mistralrs-core`, `mistralrs-audio`, `mistralrs-flash-attn`, `mistralrs-mcp`), and Hugging Face weight pipelines. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source Rust crates and CLI server (`$0`) with zero SaaS lock-in (`Undisclosed` sponsorship revenue). |
+| **Sales Motion & Adoption Loop** | Developers launch `mistralrs serve --isq` for local `/v1/chat` or `/v1/messages` endpoints, then embed `mistralrs-core` directly into Rust apps. |
+| **Ecosystem, Partnerships & Moats** | Zero-Python `Candle` runtime, dynamic `ISQ` (`GGUF`, `GPTQ`, `AWQ`, `HQQ`, `FP8`, `Bnb`), CUDA 13.4 FlashAttention-2 (H100/B200/GB10), and native `llguidance`. |
+| **Retention, Expansion & Risks** | Heavy GPU kernel compile times, model lag behind `llama.cpp`/`mlx-lm`, optional un-gated server tools, and weight SHA checks pose risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Adopt `mistral.rs` (`MIT`) as Sharbh's `Foundation` pure-Rust backend behind `LocalInferenceBackend` inside lazy VRAM-leased `srx-llm` child workers (`ADR-0002`, `ADR-0004`, `FF-025`), with full `MIT` attribution.
+* **Permissive fallback and governance:** Strip built-in Python/shell/web server tools so `AgentPolicyGate` + `Cedar` remain sole boundaries. Enforce SHA-256 weight digests in `Tier2OsSandbox`, manage memory via `ResourceLeaseBroker`, and keep `llama-server` + `mlx-lm` (`Interop`) ready.
+* **Boundary messaging:** Wrap `mistral.rs` behind `LocalInferenceBackend` in an isolated worker binary instead of an early fork or heavy CUDA links in `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `mistral.rs` Effective Today

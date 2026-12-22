@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo full-stack developers and small teams who juggle multiple uncommitted fixes in one repo and publish stacked PRs across GitHub, GitLab, or Bitbucket. |
+| **Positioning & Messaging** | Visual Virtual Branches desktop client built with Tauri, Rust (`gitbutler-*`), and Svelte. Drag diff hunks into stacked lanes without `git stash` or `git checkout`. |
+| **Distribution & Acquisition Channels** | GitHub repo (`gitbutlerapp/gitbutler`, `22,123` stars, `release/0.23.7`), `gitbutler.com` downloads, `but` CLI, `but mcp serve`, and agent lifecycle hook integrations. |
+| **Pricing, Packaging & Monetization** | Source-available `FSL-1.1-MIT` local desktop (converts to `MIT` after two years; GitHub reports `NOASSERTION`). Optional hosted PR dashboard carries `Undisclosed` team tier pricing. |
+| **Sales Motion & Adoption Loop** | Free local desktop download backed by standard Git objects requires zero server migration. Teams discover stacked PR sync, `but oplog`, and `but mcp serve` organically. |
+| **Ecosystem, Partnerships & Moats** | Polished drag-and-drop hunk lane UX, built-in GPG/SSH commit signing, multi-forge stacked PR sync, and early agent hook lane assignment. |
+| **Retention, Expansion & Risks** | Visual stacking retains GUI-first Git users. Risks include `CVE-2026-45261` WebView RCE, shared-directory parallel build collisions, `but mcp serve` probe aborts, and `FSL-1.1-MIT` compliance bans. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target teams blocked by `FSL-1.1-MIT` terms, `CVE-2026-45261` WebView risk, or concurrent build collisions inside one shared directory.
+* **Migration and proof-of-value:** Migrate standard Git objects in place to `srx-vcs` `ChangeId` stacks, CoW worktrees, `srx-mcp`, and `Refinery` (`ADR-0002`, `FF-001` through `FF-006`).
+* **Counter-messaging:** Deliver clean-room `MIT` stacked diffs natively inside `srx-ui` (`gpui` and `Ratatui`) with zero main-window WebView, isolated parallel builds, and `srx-oracle` verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes GitButler Effective Today

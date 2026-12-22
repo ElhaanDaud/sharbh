@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-conscious desktop users and local Python developers running one-click `GGUF` chats and `LocalDocs` SQLite RAG offline. |
+| **Positioning & Messaging** | Early `MIT` desktop LLM client (`nomic-ai/gpt4all`, `v3.10.0`, `77,331` stars) pairing `gpt4all-chat` (`Qt`/`QML`), `gpt4all-backend`, and a loopback `127.0.0.1:4891` HTTP server. |
+| **Distribution & Acquisition Channels** | Cross-platform installers for macOS, Windows, and Linux, PyPI `gpt4all` SDK, and GitHub releases (`v3.10.0`, last pushed `2025-05-27`). |
+| **Pricing, Packaging & Monetization** | Free `MIT` software (`$0` license) with separate per-model weight licenses; commercial enterprise revenue and current throughput benchmarks remain `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Zero-account desktop install pulls `GGUF` models from hardcoded JSON catalogs, indexes folders into `localdocs_v0.db`, and exposes port `4891` locally. |
+| **Ecosystem, Partnerships & Moats** | Large historical `77,331`-star mindshare, simple loopback privacy posture, and multi-backend `CPU`, `Metal`, `Vulkan`, and `CUDA` execution. |
+| **Retention, Expansion & Risks** | Stalled >18 months since May 2025 (`v3.10.0`); misses `llama.cpp` parser CVEs and `llguidance`, freezes on `localdocs_v0.db` write locks, and orphans port `4891` processes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Remove >18-month stalled-fork CVE exposure, `Qt`/`QML` runtime bloat, `localdocs_v0.db` SQLite freezes, and orphaned port `4891` hangs (`ADR-0001`, `ADR-0006`).
+* **Migration to `MIT` Rust crates:** Move `GGUF` workloads to `MIT` `srx-llm` (`llama.cpp` and `mistral.rs` with `llguidance`). Pair headless `srx-index` (`SCIP`, `tree-sitter`, `fastembed-rs`, `ort`) with `srxd` (`FF-LLM-001`, `ADR-0002`, `ADR-0004`).
+* **Auditability & governance messaging:** Ship supervised `AirgapLocal` local inference with pinned model digests, capability-scoped IPC, and `srx-audit.db` call logs without stale JSON catalogs (`ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

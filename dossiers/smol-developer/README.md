@@ -163,6 +163,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual prototype engineers, indie builders, and SDK evaluators who test whole-program generation from a single `prompt.md` specification. |
+| **Positioning & Messaging** | Coined "Human-centric and Coherent Whole Program Synthesis" as a lightweight alternative to rigid framework starters like `create-react-app`. |
+| **Distribution & Acquisition Channels** | Organic GitHub viral growth on `smol-ai/developer` (`12,165` stars, `1,063` forks), `v0/` prototype demos, and README badges for E2B and Modal. |
+| **Pricing, Packaging & Monetization** | Free `MIT` Python library (`smol_dev/`) and CLI (`main.py`) with zero commercial tier; users pay underlying LLM API costs directly. |
+| **Sales Motion & Adoption Loop** | Zero-friction clone, `poetry install`, `.example.env` setup, and rapid `prompt.md` edit cycles with clean human code takeover. |
+| **Ecosystem, Partnerships & Moats** | Early community mindshare (`12,165` stars) plus cloud sandbox badges (`app.e2b.dev/agent/smol-developer`, `modal-labs/devlooper`, Morph), though upstream stopped pushes on `2024-04-07`. |
+| **Retention, Expansion & Risks** | Dormant codebase with zero tagged releases, stale `gpt-4-0613` defaults, plaintext `.env` keys, and zero OS sandboxing or test gates block production retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Capture developers outgrowing dormant 2023 prompt-to-file scripts (`pushed 2024-04-07`) when greenfield scaffolds break on real brownfield repositories.
+* **Concrete migration and proof-of-value:** Import `prompt.md` specifications into `.srx/` workflows on `srx-agent` and route live models via `srx-router` and `srx-llm`. Seal keys with `ByoProxyInjected` and verify builds inside CoW worktrees plus `Refinery` merge queues (`ADR-0007`).
+* **Counter-messaging:** Keep clean spec-first human takeover from `smol developer`, but enforce `Landlock`, `Seatbelt`, `Cedar`, and `srx-audit.db` receipts automatically.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes smol developer Effective Today

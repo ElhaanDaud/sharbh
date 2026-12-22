@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Self-hosted AI operators, internal IT teams, and Ollama power users that want an offline-capable browser hub for chat, RAG, `MCP`, and `ACP` agents. |
+| **Positioning & Messaging** | Markets an all-in-one self-hosted AI web platform (`v0.14.3`, `161,663` stars, `23,444` forks) uniting Ollama, OpenAI-compatible APIs, RAG, and `ACP` open-terminal agents across 20+ languages. |
+| **Distribution & Acquisition Channels** | Massive organic reach via `open-webui/open-webui` GitHub (`161,663` stars), `openwebui.com`, `uvx` / `pip`, and five `ghcr.io` Docker tags (`:main`, `:slim`, `:cuda`, `:ollama`, `:dev`). |
+| **Pricing, Packaging & Monetization** | Custom source-available *Open WebUI License* (all rights reserved, branding/commercial limits, CLA, GitHub API `NOASSERTION`); exact commercial license fees remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve launch via `uvx --python 3.12 open-webui@latest serve` or Docker Compose hooks teams via Ollama. Custom license compliance review follows later. |
+| **Ecosystem, Partnerships & Moats** | `161,663`-star mindshare, `:slim` vs `:cuda` container tiers, low open-issue count (`194`), and deep Ollama plus OpenAI-compatible community integrations form a strong hub moat. |
+| **Retention, Expansion & Risks** | Custom *Open WebUI License* terms (`LICENSE_HISTORY`) and CLA friction push compliant firms toward `MIT` tools. Heavy Python 3.12 Docker stacks also lack native editors or CoW worktrees. |
+
+### Sharbh Counter-GTM Playbook
+
+* **License-risk & Docker-bloat displacement wedge:** Target compliance-sensitive teams caught by `NOASSERTION` metadata that masks the all-rights-reserved *Open WebUI License* and CLA, plus heavy `:main`/`:cuda` Python 3.12 Docker images.
+* **Clean-room `MIT` Rust migration path:** Reconnect Ollama endpoints, OpenAI-compatible APIs, `MCP` servers, and `ACP v2` agents into `MIT` `srx` and `srxd`. Replace container env keys with OS-keyring `ByoProxyInjected`, local RAG, `srx-editor`, CoW worktrees, `Refinery`, and `Landlock`/`Seatbelt`/`Cedar` (`ADR-0007`).
+* **Auditability & governance counter-messaging:** Guarantee unambiguous OSI-approved `MIT` licensing with zero copied code, templates, or CLA gates, verified by `cargo deny` and append-only `srx-audit.db` wave receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Open WebUI Effective Today

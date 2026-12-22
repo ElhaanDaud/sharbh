@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust-friendly terminal power users and multi-agent CLI developers on `Claude Code` or `Codex` who want persistent panes, `CmdEditor`, and native SSH. |
+| **Positioning & Messaging** | Pure-Rust persistent terminal workbench (`v26.10.0`) that unites Zed `gpui`, `alacritty_terminal`, `russh` SSH/SFTP, agent status badges, and CLI scripting. |
+| **Distribution & Acquisition Channels** | Open-source GitHub release stream (`l0ng-ai/tty7`, `1,618` stars, CalVer `v26.10.0`) aimed at terminal-centric desktop developers. |
+| **Pricing, Packaging & Monetization** | Pure `Apache-2.0` open-source distribution (`$0` software price, `Undisclosed` commercial roadmap or enterprise plans). |
+| **Sales Motion & Adoption Loop** | Developer self-serve adoption driven by crash-safe PTY daemons, multi-line `CmdEditor` prompts, and programmatic session forks. |
+| **Ecosystem, Partnerships & Moats** | Zero Electron, Node.js, or OpenSSH subprocess overhead, native `russh` transport, and `working`/`needs input`/`done` badges for agent CLIs. |
+| **Retention, Expansion & Risks** | Fast desktop feel meets zero SSH TUI, Web (`wasm32`), Mobile, Tablet, or TV surfaces, upstream `gpui` churn, and unscoped CLI pane injection risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win teams who outgrow desktop-only terminal splitters when they need SSH TUIs, mobile/web approvals, integrated diff review, or `Cedar` isolation across agent panes.
+* **Concrete migration & proof-of-value motion:** Keep pure-Rust speed via `<15 MB` `srxd`, trait-wrapped `alacritty_terminal` (`srx-pty`), and `russh` (`srx-net`, `ADR-0006`). Add six-surface `srx-ui` (`ADR-0001`), `CmdEditor` prompt UX, `OSC 7501` badges, `srx-editor`, CoW worktrees, and `SO_PEERCRED` + `Cedar` pane RPC gates.
+* **Crisp counter-messaging:** Upgrade from a desktop-only terminal daemon to a full `MIT` pure-Rust ADE where PTY persistence, diffs, worktrees, and six-surface control run fail-closed.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes tty7 Effective Today

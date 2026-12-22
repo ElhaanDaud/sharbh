@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI application developers, research engineers, and agent builders who need dynamic JavaScript web pages converted into token-lean Markdown or JSON. |
+| **Positioning & Messaging** | Markets Firecrawl (`AGPL-3.0`, `v2.11.0`, `222,649` stars) as web knowledge infrastructure uniting zero-signup `firecrawl-cli` with cloud scale and structured catalogs. |
+| **Distribution & Acquisition Channels** | Acquires developers via GitHub (`222,649` stars, `11,640` forks), `npx -y firecrawl-cli@latest`, `firecrawl-skills/`, `firecrawl-workflows/`, and `firecrawl.dev`. |
+| **Pricing, Packaging & Monetization** | Uses an open-core `AGPL-3.0` model: Firecrawl Local (`MCP` binary) and `docker-compose.yaml` self-hosted `apps/api` funnel into paid Firecrawl Cloud (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Lands bottom-up with zero-signup `npx` scrape runs and local `MCP`, then expands teams into cloud search, Interact/Agent modes, and Alexandria (`alexandria.firecrawl.dev`). |
+| **Ecosystem, Partnerships & Moats** | Builds moat via `firecrawl-skills/`, `AGENTS.md`/`CLAUDE.md` integration packs, and cloud-exclusive Alexandria data providers (company filings, court records, papers). |
+| **Retention, Expansion & Risks** | Faces `AGPL-3.0` copyleft rejection in permissive stacks, `1,048` open issues, Docker self-host weight, SSRF exposure, and indirect prompt injection in scraped payloads. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and stack wedge:** Disqualify `firecrawl/firecrawl` strictly on `AGPL-3.0` copyleft exposure and replace multi-service Docker/TypeScript stacks with zero-container `MIT` Rust extraction.
+* **Native pure-Rust migration path:** Deliver fast HTML-to-Markdown conversion, token-budget trimming, and optional open `MCP` or headless-browser `Interop` directly inside `srx` and `srxd` (`ADR-0007`).
+* **SSRF and taint governance messaging:** Block loopback and `169.254.169.254` metadata IPs by default under `Landlock` or `Seatbelt` confinement. Pair `ByoProxyInjected` auth with `srx-audit.db` SHA-256 fetch receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Firecrawl Effective Today

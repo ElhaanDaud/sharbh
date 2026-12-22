@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Data engineers, analytics builders, and Python teams who add Text-to-SQL chat over `PostgreSQL`, `Snowflake`, `SQLite`, or `BigQuery`. |
+| **Positioning & Messaging** | Agentic RAG Text-to-SQL Python framework (`v2.0.2`) that pairs DDL and verified SQL vector search with `RLS` hooks and `<vanna-chat>` SSE UI. |
+| **Distribution & Acquisition Channels** | Archived GitHub repo (`vanna-ai/vanna`, `23,768` stars, `v2.0.2`), PyPI history, `vanna.ai/docs`, and redirect funnel to **Vanna Cloud**. |
+| **Pricing, Packaging & Monetization** | Former `$0` `MIT` Python library archived read-only on `2026-03-29` (`0` patches since March 2026) to funnel users into closed **Vanna Cloud** (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Historical bottom-up Python notebook and FastAPI use stalled at archival, which pushed teams toward hosted SaaS or `MCP` DB servers. |
+| **Ecosystem, Partnerships & Moats** | Early popularity of DDL + exemplar RAG mixins and `<vanna-chat>` UI, though it lacks CoW DB branches, schema diffs, or migration verification. |
+| **Retention, Expansion & Risks** | Archive freeze since `2026-03-29` ends upstream retention. Unpatched `SQLAlchemy`/DB driver CVEs and vector-only SQL without `READ ONLY` guards add high risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Mark `vanna-ai/vanna` `Disqualified` to remove archived-dependency CVE decay (`2026-03-29` EOL). Also remove closed **Vanna Cloud** lock-in and unvalidated vector-RAG SQL mutations.
+* **Migration path to `MIT` pure-Rust crates:** Move local analytics into embedded `duckdb` inside `srx-index` (`MIT`) with Rust SQL AST allowlists, `READ ONLY` transactions, `Cedar` roles, and `srx-audit.db` receipts. Connect external warehouses via `DBHub`, `Dolt`/`DoltgreSQL`, `dbt`, and `WrenAI`.
+* **Auditability & governance counter-messaging:** Keep local schema analytics `100%` offline under `AirgapLocal` with `srx-redact` masking. Ship zero archived Python drivers and verifiable deterministic SQL safety bounds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

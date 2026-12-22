@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI researchers, multi-agent Python engineers, and synthetic-data teams who build cooperative `ChatAgent` societies and simulated environments. |
+| **Positioning & Messaging** | `CAMEL` leads with its NeurIPS 2023 role-play society lineage ([arXiv:2303.17760](https://arxiv.org/abs/2303.17760)) for scalable agent cooperation, simulation, and synthetic dataset pipelines. |
+| **Distribution & Acquisition Channels** | PyPI (`camel-ai`) and `uv` installs, `camel-ai/camel` GitHub (`18,150` stars, `2,185` forks, `v0.2.90`), `docs.camel-ai.org` cookbooks, and academic citations. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` Python library (`$0` software cost) with BYOK model APIs. Commercial cloud or enterprise support pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Engineers install `camel-ai` via `uv`, configure `.env.example` keys, compose `ChatAgent` societies with `mcp` tools, and inspect `camel_log_viewer.html`. |
+| **Ecosystem, Partnerships & Moats** | Broad research monorepo (`camel/`, `apps/`, `services/`, `data/`), `mcp>=1.3.0,<2` compatibility, and strong academic community inertia form its moat. |
+| **Retention, Expansion & Risks** | Token-heavy dialog loops, `735` open issues, pre-release churn (`0.2.91a7`), and Python-only execution push production teams toward deterministic DAG engines. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams hitting runaway token bills, polite infinite loops, or `.env.example` key exposure when moving `CAMEL` role-play scripts into production coding workflows.
+* **Migration and proof-of-value motion:** Port structured roles (`planner`, `executor`, `verifier`) and `mcp` schemas into pure-Rust `srx-orch` DAGs. Add `srx-policy` (`Cedar`, `ADR-0007`), `ByoProxyInjected` key custody, and `srx-audit.db` plus `OTLP` tracing.
+* **Counter-messaging:** Replace open-ended Python role-play chatter and static `camel_log_viewer.html` dumps with deterministic, budget-capped, cryptographically audited Rust worker graphs inside `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes CAMEL Effective Today

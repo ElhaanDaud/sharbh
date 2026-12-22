@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets monorepo leads and docs-first developers orchestrating parallel `Claude Code`, `Codex CLI`, `Gemini CLI`, `Cline`, `Aider`, and `Goose` worktrees. |
+| **Positioning & Messaging** | Positions as an `Apache-2.0` `Tauri 2` desktop orchestrator (`v0.1.25`, `204` stars) cutting redundant file scans via a shared `SQLite` Atlas graph and `D3` canvas. |
+| **Distribution & Acquisition Channels** | Distributes via `tempestai-dev/tempest` on `GitHub` (`v0.1.25` releases) and `tempestai.dev`. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` (`$0` desktop app; `Undisclosed` commercial plans while users fund external CLI subscriptions). |
+| **Sales Motion & Adoption Loop** | Developers index a repo into `.tempest/atlas/atlas.db`, view `describes` doc-to-symbol edges on `D3`, and launch `6` wrapped CLIs inside `hephaestus` worktrees. |
+| **Ecosystem, Partnerships & Moats** | Built on cross-OS `hephaestus` (`Job Objects`, `Seatbelt`, `bubblewrap`) and shared Atlas context across six existing terminal coding agents. |
+| **Retention, Expansion & Risks** | Expands via shared-graph workflows; risks include `allowSkipPermissions` `--yolo` flag hazards, incomplete Windows `Job Objects` FS/net isolation, and WebView IPC overhead. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win `Tempest` users hitting `Tauri 2`/`React 19` WebView lag, `allowSkipPermissions` safety hazards, Windows `Job Objects` isolation gaps, or missing SSH `TUI`, `Web`, and `Mobile` surfaces.
+* **Migration & proof-of-value:** Replace `.tempest/atlas/atlas.db` and `D3` views with native `srx-index` (`SCIP` + `Tree-sitter` doc links), pure-Rust `srx-ui` (`ADR-0001`), `srx-agent` over `ACP v2`, and `Cedar`-enforced `srx-sandbox` (`ADR-0007`).
+* **Counter-messaging:** Share one incremental symbol-plus-doc graph across parallel worktrees inside `<15 MB` `srxd` under `MIT` while forbidding `--yolo` skip flags permanently and closing Windows `AppContainer`/`WFP` gaps.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Tempest Effective Today

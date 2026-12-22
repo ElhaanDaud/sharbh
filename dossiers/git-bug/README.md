@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Offline-first developers, decentralized open-source maintainers, and `b4` mailing-list teams who track issues directly inside Git without SaaS forge lock-in. |
+| **Positioning & Messaging** | Markets `git-bug` (`git-bug/git-bug`, `GPL-3.0`, `v0.12.0`, `10,922` stars) as an offline-first CRDT issue tracker in Git refs with `termui`, web UI, and SQLite FTS5 cache. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub releases (`v0.12.0`, pushed `2026-12-20`), OS packages, `git bug` CLI subcommands, and `git bug bridge` connectors for GitHub, GitLab, Jira, and `b4`. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `GPL-3.0` open-source software that removes SaaS issue-tracker seat fees; commercial hosting or paid bridge support remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve repo adoption: run `git bug add` or `git bug termui`, query concurrent lock-free SQLite FTS5 views (`v0.12.0`), bridge external trackers, and sync via `git bug push`. |
+| **Ecosystem, Partnerships & Moats** | `v0.12.0` incremental SQLite FTS5, spec-faithful `gitconfig`, and `git-transport git` fallback build a loyal niche moat across decentralized Git workflows. |
+| **Retention, Expansion & Risks** | `GPL-3.0` copyleft blocks `MIT` IDE embedding, separate Go FTS5 caches duplicate ADE databases, and human-only issues lack Task DAG, `ChangeId`, or oracle proof links. |
+
+### Sharbh Counter-GTM Playbook
+
+* **License and single-daemon displacement wedge:** Target permissive `MIT` toolchains blocked from `GPL-3.0` Go code and engineering teams tired of duplicate `git-bug` FTS5 caches beside their ADE.
+* **Unified CRDT and `srx-index.db` migration:** Replace siloed bug refs with clean-room pure-Rust `MIT` `srx issue` over append-only CRDT `refs/sharbh/issues/*` and `refs/sharbh/boards/*` (`srx-collab`, `ADR-0002`). Index issues alongside docs and code symbols in shared `srx-index.db` FTS5 (`ADR-0003`) with native `gix` transport in `srx-vcs`.
+* **Agent-verified planning counter-messaging:** Extend offline issues into epics, sprints, Kanban boards, and `srx-kernel` Task DAGs (`specs/kernel.md`). Bind every work item to `VerificationEnvelope` receipts, `HolisticCheckpoint` snapshots, `TrustRank` taint tags, and `Cedar` gates across `Ratatui` and `srx-ui`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

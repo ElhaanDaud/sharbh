@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-native platform engineers, Kubernetes security architects, and zero-trust infrastructure teams that remove static bearer tokens from clusters. |
+| **Positioning & Messaging** | Serves as the CNCF Graduated open standard for cryptographic workload identity (`spiffe://<trust-domain>/<path>`) and auto-rotated `X509-SVID`/`JWT-SVID` credentials. |
+| **Distribution & Acquisition Channels** | Open-source `spiffe/spire` (`v1.16.1`, `2,677` stars, `Apache-2.0`), CNCF landscape listings, Kubernetes Helm/daemon deployments, and service-mesh integrations (`Envoy`, `kube-rs`, `async-nats`). |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` CNCF project with zero upstream license fee; total cost lies in cluster operations, HA datastore maintenance, and `spire-server`/`spire-agent` compute. |
+| **Sales Motion & Adoption Loop** | Community-driven zero-trust adoption inside Kubernetes and multi-cloud clusters via `SPIFFE_ENDPOINT_SOCKET` gRPC Workload API and `UpstreamAuthority` plugins (`Vault`, `cert-manager`, KMS). |
+| **Ecosystem, Partnerships & Moats** | Neutral CNCF Graduated governance, cross-cluster trust-domain federation, and deep integration across service meshes and enterprise KMS vendors. |
+| **Retention, Expansion & Risks** | Multi-daemon Go footprint (`Unmeasured` exact MB), selector misconfiguration risks, partition TTL lag, and NTP clock-skew sensitivity make solo-laptop installs heavy. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Integrate `spiffe/spire` strictly as an optional `srx-cluster` burst `Interop` edge behind Sharbh's unified `Principal` trait in `srx-kernel` (`FF-CLS-003`, `ADR-0001`, `ADR-0003`).
+* **Zero-lock-in land-and-expand path:** Let solo developers authenticate locally with zero Go daemons via kernel `SO_PEERCRED`/`LOCAL_PEERCRED` plus capability tokens. Upgrade seamlessly to `SPIFFE` `mTLS` SVIDs plus monotonically attenuated delegation tokens (`ADR-0004`, `ADR-0008`) when jobs burst to clusters.
+* **Boundary messaging:** Keep `spire-server` and `spire-agent` completely out of `srxd` (`<50 MB` laptop RSS) so single-machine offline workflows stay zero-dependency.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

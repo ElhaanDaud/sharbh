@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML engineers and post-training platform teams who run `SFT`, `LoRA`/`QLoRA`, `DPO`, `ORPO`, and `GRPO` fine-tuning across single GPUs and multi-node `CUDA` clusters. |
+| **Positioning & Messaging** | Markets declarative `Apache-2.0` YAML pipelines that track new open-weight architectures quickly and scale from single GPUs to `FSDP` and `DeepSpeed` clusters. |
+| **Distribution & Acquisition Channels** | Spreads via `axolotl-ai-cloud/axolotl` (`12,809` stars, `v0.22.0`), `docs.axolotl.ai`, container registries, and Hugging Face / `W&B` / `MLflow` / `Opik` ecosystem links. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source toolchain; managed cloud or enterprise training revenue via `axolotl-ai-cloud` remains `Undisclosed` (`Unmeasured` vs Unsloth inside Sharbh CI). |
+| **Sales Motion & Adoption Loop** | Config-first ML adoption: teams pick a model YAML, wire `FlashAttention`/`Triton`/`Liger Kernel`, train on Linux `NVIDIA` nodes, and run `axolotl merge-lora` to export weights. |
+| **Ecosystem, Partnerships & Moats** | Broad model-family support, `GRPO` verifiable-reward RL, native `FSDP`/`DeepSpeed` scale, and clean `safetensors`/`GGUF` exports into inference engines. |
+| **Retention, Expansion & Risks** | Heavy multi-GB `Python`/`PyTorch`/`CUDA` wheel drift frustrates local installs; unredacted training transcripts risk secret memorization; `pickle` and `GRPO` rewards pose RCE hazards. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run `Axolotl` strictly as out-of-process `Interop` via `srx-cluster` on isolated Linux `CUDA` nodes (`FF-TRN-001`, `ADR-0001`, `ADR-0006`) so zero Python or PyTorch enters `<50 MB` `srxd`.
+* **Zero-lock-in land-and-expand path:** Scrub datasets with `srx-redact` before export, run `GRPO` reward verifiers inside `srx-sandbox`, reject `*.bin` `pickle` files, and serve merged `safetensors`/`GGUF` offline via `srx-llm` (`mistral.rs` `ISQ`, `ADR-0004`, `ADR-0007`).
+* **Boundary messaging:** Keep training optional and cluster-isolated while solo laptop developers import verified `GGUF` outputs directly into local `AirgapLocal` inference (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | DevOps platform engineers, engineering managers, and enterprise teams that automate backlog-to-PR "software factory" pipelines across multiple repositories. |
+| **Positioning & Messaging** | Markets a declarative Go workflow control plane and TypeScript web dashboard that turn GitHub issues into CI-verified pull requests via isolated Docker runners (`runner/v0.7.1`). |
+| **Distribution & Acquisition Channels** | `superplanehq/superplane` (`10,615` stars, `v1.2.0`), container runner images (`runner/v0.7.1`), GitHub webhook triggers, and `superplane.com`. |
+| **Pricing, Packaging & Monetization** | Open-core split: `Apache-2.0` core automation paired with proprietary enterprise `/ee/LICENSE` (`NOASSERTION` SPDX) that gates RBAC, SSO, and compliance (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Self-hosted `Apache-2.0` Go server and web dashboard adoption expands enterprise buyers into paid `/ee/LICENSE` governance and approval modules. |
+| **Ecosystem, Partnerships & Moats** | Declarative issue-to-PR trigger nodes, multi-repo orchestration, and decoupled container runner execution (`10,615` stars). |
+| **Retention, Expansion & Risks** | Proprietary `/ee/` governance paywall, web-only detachment from local `PTY`/editors, Docker cold-start latency over CoW worktrees, and missing `srx-oracle` blind holdouts drive friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Win teams blocked by `/ee/LICENSE` RBAC/audit paywalls, web-only server detachment from local `PTY` debugging, or slow per-issue Docker container pulls.
+* **Concrete migration and proof-of-value:** Run the full backlog-to-PR loop inside Sharbh's single `MIT` core using `srx-kernel.db`, `srx-flow`, APFS/Btrfs/ReFS CoW worktrees in `srx-vcs`, and `Refinery` queues. Enforce `srx-oracle` blind holdouts, `TrustRank` + `Cedar` gates (`ADR-0007`), and `in-toto`/`DSSE` receipts in `srx-audit.db` across six surfaces (`ADR-0001`, `ADR-0002`, `specs/kernel.md`).
+* **Counter-messaging:** Ship enterprise audit trails, approvals, and local-first `loro` CRDT sync inside one `MIT` `<50 MB` daemon with zero `/ee/` split.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

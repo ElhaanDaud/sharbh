@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, DBAs, and backend teams who manage declarative `HCL`/`SQL` schemas and versioned migrations across `PostgreSQL`, `MySQL`, `SQLite`, and `MariaDB`. |
+| **Positioning & Messaging** | Markets deterministic "schema-as-code" infrastructure automation (`schema diff`, `migrate apply`) that parallels Terraform workflows for relational databases. |
+| **Distribution & Acquisition Channels** | Spreads via `ariga/atlas` (`8,881` stars, `v1.4.0`), `atlasgo.sh`, Homebrew, `arigaio/atlas` Docker images, Kubernetes Operators, and Terraform providers. |
+| **Pricing, Packaging & Monetization** | Open-core `MSA` split: Community source is `Apache-2.0`; default installers ship proprietary `EULA` binaries and gate `lint`/`down`/`rebase` plus `Atlas Cloud` (`Undisclosed` seat fees). |
+| **Sales Motion & Adoption Loop** | PLG-to-enterprise funnel: developers install via `Homebrew` or `atlasgo.sh`, hit Pro walls on `migrate lint` or enterprise drivers, and run `atlas login`. |
+| **Ecosystem, Partnerships & Moats** | Broad dialect matrix (`Snowflake`, `Oracle`, `Spanner` in Pro), `Atlas Cloud` Registry, IDE plugins, and `CI` drift-detection integrations. |
+| **Retention, Expansion & Risks** | Default installers silently pull `EULA` binaries despite `Apache-2.0` GitHub SPDX tags; offline air-gapped teams reject `atlas login` checks and `Go`/`Docker` weight. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat checksum-verified, source-built `Apache-2.0` `Atlas Community` (`atlas version` verified) strictly as out-of-process `Interop` behind `AgentPolicyGate` and `Cedar` (`FF-DB-003`, `ADR-0001`, `ADR-0004`).
+* **Zero-lock-in land-and-expand path:** Default Rust workspaces to zero-`Go`, zero-`Docker` plain versioned `SQL` migrations via `sqlx` offline (`ADR-0002`, `ADR-0005`, `ADR-0008`), and reject `atlasgo.sh`/`Homebrew`/`EULA` binaries in SBOM gates (`ADR-0006`).
+* **Boundary messaging:** Keep `Atlas` strictly optional and block `atlas login` in `AirgapLocal` mode so core `VerificationEnvelope` gates never depend on paid `Atlas Pro` linting.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

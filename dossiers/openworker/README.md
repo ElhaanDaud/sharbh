@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security engineers, engineering managers, and SDK builders who want a local-first AI coworker for security re-scans, cloud audits, and triage. |
+| **Positioning & Messaging** | Positions as an `MIT` Rust desktop coworker and embeddable harness SDK with `OpenShell` isolation, hard-floor approvals, and audit trails. |
+| **Distribution & Acquisition Channels** | Distributes `MIT` releases (`v0.3.1`, 24,077 stars) via `andrewyng/openworker`, `openworker.com`, desktop installers, and the companion `TypeScript SDK`. |
+| **Pricing, Packaging & Monetization** | Free `$0` `MIT` open-source application and SDK with `14+` BYOM providers or local `Ollama`; any paid team or cloud tier stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Viral desktop-plus-SDK loop: install locally with an ephemeral HTTP token, link GitHub/Slack/Jira/`MCP` (`25+` connectors), and schedule cron briefs. |
+| **Ecosystem, Partnerships & Moats** | Andrew Ng brand reach (`24,077` stars), `25+` built-in SaaS connectors, `MCP` extensibility, and `14+` BYOM endpoints form strong distribution momentum. |
+| **Retention, Expansion & Risks** | Standing cron automations lock in daily usage, while desktop-only reach, same-trust re-scans, and Python desktop drift (`Unmeasured` RSS) cap engineering fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace OpenWorker when engineering teams outgrow desktop-only approvals, Python component drift, or same-trust security re-scans that grade inside mutable workspaces.
+* Upgrade workflows onto `srxd` and `srx-agent` with `srx-verify` (`VerifyLane::Lane0`, `cvc5` `Lane1`, `SARIF`, `Bucket D`), blind `srx-oracle` checks (`ADR-0008`), and `srx-proxy --broker`.
+* Counter single-surface coworker shells with six-surface parity (`srx-ui`, SSH `Ratatui` TUI, `wasm32`, Mobile, Tablet, TV via `ADR-0001`), `Cedar` taint rules, and `MIT` code.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenWorker Effective Today

@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Kubernetes SREs and platform operators who triage broken `Pods`, `PVCs`, `Ingresses`, `Trivy` findings, and `Kyverno` violations with minimal token waste. |
+| **Positioning & Messaging** | Deterministic-first CNCF Sandbox Go diagnostic engine (`v0.4.41`) that extracts compact cluster faults locally before optional `--explain` LLM triage or `MCP` serving. |
+| **Distribution & Acquisition Channels** | CNCF Sandbox visibility, GitHub releases (`k8sgpt-ai/k8sgpt`, `8,405` stars), Homebrew/binary installs, `k8sgpt-operator` Helm charts, and `k8sgpt serve --mcp`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source CLI and operator (`$0`). Operators pay configured `OpenAI`, `Anthropic`, or local `Ollama` compute costs; commercial support remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Instant CLI triage hook: run `k8sgpt analyze` for zero-token diagnostics, add `--explain --anonymize` or `k8sgpt serve --mcp`, and graduate to cron-scheduled `kind: K8sGPT` CRDs. |
+| **Ecosystem, Partnerships & Moats** | Built-in `Trivy` and `Kyverno` integrations, `stdio` and HTTP `:8089` `MCP` server modes, and CNCF Sandbox neutrality across `Kubernetes` distributions. |
+| **Retention, Expansion & Risks** | Custom Go analyzers and operator CRDs retain SRE teams. Risks include `--anonymize` missing raw log secrets, unauthenticated `--mcp-http :8089`, and broad `RBAC` fixes. |
+
+### Sharbh Counter-GTM Playbook
+
+* Wire user-installed `k8sgpt serve --mcp` (`stdio`) as an optional out-of-process SRE `Interop` tool behind `Cedar` `AgentPolicyGate` (`FF-SRE-001`). Keep `Go` binaries out of Sharbh desktop archives (`ADR-0001`, `ADR-0006`).
+* Mirror `k8sgpt`'s deterministic-before-LLM principle inside native `srx-verify` (Tier-0 `ast-grep-core`, compiler, and linter checks before cold-context LLM review). Add deterministic `srxd` secret scrubbing pre-egress (`ADR-0002`, `ADR-0004`, `ADR-0005`, `ADR-0007`).
+* Maintain strict boundaries: treat `k8sgpt` as an optional cluster diagnostic skill rather than a general code ADE. Block unauthenticated `--mcp-http :8089` listeners by default (`ADR-0003`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

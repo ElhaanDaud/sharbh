@@ -185,6 +185,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | CLI coding-agent operators, TDD practitioners, and AppSec engineers who guard `.claude/settings.json`, `.codex/hooks.json`, and Cursor shells. |
+| **Positioning & Messaging** | Lightweight `4`-repo pre-execution safety cluster (`cc-safety-net`, `tdd-guard`, `Prismor`, `superagent`) that stops `rm -rf`, force pushes, and secret reads via hooks. |
+| **Distribution & Acquisition Channels** | GitHub (`kenryu42/cc-safety-net` at `2,267` stars/`v2.10.2`, `nizos/tdd-guard`, `prismorsec/prismor`, `sanflow10/superagent`) plus awesome-list and npm/PyPI installs. |
+| **Pricing, Packaging & Monetization** | `$0` OSS (`MIT` for `cc-safety-net`, `tdd-guard`, `superagent`; unstated license on `Prismor`; `Undisclosed` commercial tiers across the `4` repos). |
+| **Sales Motion & Adoption Loop** | Copy JSON `PreToolUse` hook snippets into vendor CLI settings, block one accidental destructive Git command or skipped test, and share rules across teammates. |
+| **Ecosystem, Partnerships & Moats** | Vendor CLI hook conventions drive rapid bottom-up adoption, yet create zero moat because policies fragment across TypeScript/Python regex scripts. |
+| **Retention, Expansion & Risks** | Immediate command-block feedback retains solo users; `python -c`/`sh -c` regex bypasses, fail-open hook crashes, Node/Python latency, and untrusted repo overrides block enterprise trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target security leads and CLI developers whose `PreToolUse` regex hooks fail open on crash, slow down every tool call, or fall to `python -c` and subshell wrappers.
+* **Migration & proof-of-value motion:** Replace fragmented `.claude/settings.json` and `.codex/hooks.json` scripts with `MIT` `srx-sandbox` and `srx-verify` (`FF-SEC-001`, `ADR-0007`). Gain microsecond `Cedar` `APPROVE`/`REJECT`/`ESCALATE` verdicts, `Landlock`/`seccomp`/Seatbelt isolation, TDD gates, and host secret-proxy injection.
+* **Crisp counter-messaging:** Position Sharbh as a kernel-enforced, fail-closed policy plane immune to shell obfuscation and untrusted repo config overrides.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

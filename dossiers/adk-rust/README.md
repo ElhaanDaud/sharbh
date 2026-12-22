@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust backend and microservice engineers who want Google ADK sequential, parallel, and loop agent abstractions without Python or Node runtimes. |
+| **Positioning & Messaging** | Pure-Rust async multi-crate SDK (`v3.0.0`) that delivers deterministic workflow combinators, `MCP` client tools, `A2A` endpoints, and `OpenTelemetry` tracing. |
+| **Distribution & Acquisition Channels** | GitHub (`zavora-ai/adk-rust`, `808` stars, pushed `2026-12-20`) and modular `Cargo.toml` feature-gated workspace crates. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` core workspace crates (`Undisclosed` commercial services); optional `adk-vision-sam-codec` introduces non-permissive `SAM License` constraints. |
+| **Sales Motion & Adoption Loop** | Cargo dependency adoption: enable provider/memory/`MCP`/`A2A` feature flags, implement typed `Tool` traits on `tokio`, and deploy headless binaries or HTTP servers. |
+| **Ecosystem, Partnerships & Moats** | Google ADK pattern parity lowers migration friction for Python/Go ADK teams; `808`-star niche trails `rig` (`9,496` stars) and lacks ADE runtime lock-in. |
+| **Retention, Expansion & Risks** | Feature-gated crates support backend expansion; `v3.0.0` API breaking churn, `SAM License` hazard, and absent OS sandbox/`Cedar`/`ChangeId` controls deter production ADE buyers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target Rust teams that hit `adk-rust` `v3.0.0` breaking-trait churn, `SAM License` blockers, or absent OS sandboxing and host credential proxies.
+* **Migration & proof-of-value motion:** Port sequential, parallel, and loop workflows to `MIT` `srx-agent` and `srx-kernel` `Task DAG IR` (`FF-AGT-002`, `ADR-0001`, `ADR-0002`). Add `srx-sandbox`, `llguidance`, and `HolisticCheckpoint` `ChangeId` provenance (`ADR-0004`, `ADR-0007`).
+* **Crisp counter-messaging:** Market Sharbh as an ADE-native `MIT` Rust kernel with stable internal traits, zero `SAM License` contamination, and fail-closed `Cedar` execution.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust developers, monorepo maintainers, and CI platform engineers needing isolated test execution, `JUnit XML` flaky tracking, and build-once test archives. |
+| **Positioning & Messaging** | `cargo-nextest` positions as a fast, process-per-test Cargo subcommand that isolates static state, filters tests with `-E` expressions, and replays `.tar.zst` archives. |
+| **Distribution & Acquisition Channels** | Crates.io (`cargo install cargo-nextest`), GitHub releases (`nextest-rs/nextest`, `cargo-nextest-0.9.154`, `3,472` stars), `nexte.st` docs, and Rust CI templates. |
+| **Pricing, Packaging & Monetization** | Open-source dual `MIT` / `Apache-2.0` (`$0` tool cost) supported by Nextest maintainers. Commercial pricing or paid tiers remain `Undisclosed` or absent. |
+| **Sales Motion & Adoption Loop** | Teams swap `cargo test` for `cargo nextest run`, commit `.config/nextest.toml` (`--profile ci`, `retries`, `JUnit XML`), and pass `archive.tar.zst` between CI lanes. |
+| **Ecosystem, Partnerships & Moats** | Standard `.config/nextest.toml` configs, `nextest-filtering` DSL, `JUnit XML` `<flakyFailure>` tags, and `archive.tar.zst` workflows create deep Rust ecosystem adoption. |
+| **Retention, Expansion & Risks** | Silently skipping `///` doctests, OS process spawn overhead on tiny unit tests, and masking races behind high `retries` counts cause false-green verification gaps. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run user-installed `cargo-nextest` cleanly out-of-process from `srx-verify` and `Refinery` (`FF-BLD-002`, `ADR-0001`, `ADR-0006`) without linking test-runner CLI crates into `<50 MB` `srxd`.
+* **Zero-lock-in land-and-expand path:** Pair every `cargo nextest run` with mandatory `cargo test --doc` and ingest compact `junit.xml` (with `<flakyFailure>` counts) into `VerificationEnvelope`. Replay `archive.tar.zst` inside `srx-sandbox` (`ADR-0002`, `ADR-0004`, `ADR-0007`).
+* **Boundary messaging:** Keep `cargo-nextest` as the external Rust test-execution engine rather than duplicating Cargo runner internals. Sharbh owns doctest enforcement, secret redaction, and `Refinery` merge gates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

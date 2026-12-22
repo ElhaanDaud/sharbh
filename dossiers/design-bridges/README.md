@@ -152,6 +152,28 @@ flowchart LR
 | Layout truncation bug | Trimmed JSON omits variable modes or constraint math. | Generated code misaligns responsive breakpoints. | Medium | Flag trimmed summaries and verify UI visually before merge. |
 | Rate-limit outage | Agent repeatedly polls uncached Figma REST endpoints. | Exhausts plan API quota for entire design team. | Low | Cache fetched frame payloads inside the task workspace. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend developers, design-system engineers, and AI product teams who translate live `Figma` frames or `Google Stitch` prototypes into production UI code. |
+| **Positioning & Messaging** | Cluster of `4` external TypeScript/`MCP` bridges (`stitch-skills` `Apache-2.0` `v1.0`, `figma-context-mcp` `MIT`, `cursor-talk-to-figma-mcp` `MIT`). Quarantined `PolyForm Shield` `design-os-figma-plugin` sits outside this cluster. |
+| **Distribution & Acquisition Channels** | High-momentum GitHub OSS (`google-labs-code/stitch-skills` at `18,610` stars snapshot), `awesome-ai-design.md`, `Cursor`/`Claude Code` `MCP` listings, and Figma plugin directories. |
+| **Pricing, Packaging & Monetization** | The `3` permissive bridges are free `MIT` or `Apache-2.0` (`$0`), yet require paid `Figma` seats or cloud `Google Stitch` accounts (upstream SaaS tiers `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | Bottom-up `MCP` install: export `FIGMA_API_KEY` or attach loopback WebSocket plugin relays to `Cursor`, `Claude Code`, or `Codex`, trim JSON trees, and generate UI components. |
+| **Ecosystem, Partnerships & Moats** | Token-trimmed Figma REST trees (`figma-context-mcp`), live plugin WebSocket node edits (`cursor-talk-to-figma-mcp`), and `Google Stitch` skill packs (`stitch-skills`). |
+| **Retention, Expansion & Risks** | Proprietary SaaS lock-in, raw `FIGMA_API_KEY` custody risks, unauthenticated local WebSockets, silent live-canvas overwrites, and `PolyForm Shield` license quarantine hazards. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional design-canvas bridge:** Connect `srx-mcp` to permissive `MIT` or `Apache-2.0` `Figma` and `Google Stitch` bridges strictly on user opt-in. Block quarantined `PolyForm Shield` bundles (`ADR-0001`, `ADR-0007`).
+* **Zero-lock-in native workflow:** Default open design-to-code work to `srx-design` DTCG tokens and `Penpot` `MCP` offline. Inject `FIGMA_API_KEY` solely in host egress proxies and gate live writes with `Cedar`.
+* **Optional-tool boundary:** Keep core `srx-agent` UI generation free of mandatory `Figma` seats, cloud `Stitch` logins, or Node.js bridge processes in local builds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Bridges Effective Today

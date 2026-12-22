@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Analytics engineers, data platform teams, and legal-conscious enterprises who build `SQL` transformation DAGs across `DuckDB`, `Snowflake`, `BigQuery`, and `Postgres`. |
+| **Positioning & Messaging** | Markets `dbt OSS` (`v2.0.15`) as the `Apache-2.0` pure-`Rust` `dbt` engine (merged from archived `ELv2` `dbt-fusion`) paired with `Apache-2.0` `dbt-mcp`, `Parquet` manifests, and `ADBC`/`Arrow`. |
+| **Distribution & Acquisition Channels** | Massive analytics install base (`14,330` stars snapshot on `dbt-labs/dbt`), `docs.getdbt.com`, `dbt-labs/dbt-mcp`, `ade-bench` evaluations, and `pip` / binary channels. |
+| **Pricing, Packaging & Monetization** | `dbt OSS` and `dbt-mcp` are free `Apache-2.0`. Default `pip install dbt` pulls proprietary `Product Licensing Agreement` builds tied to paid `dbt Cloud` (`Undisclosed` tiers in dossier). |
+| **Sales Motion & Adoption Loop** | Open-core land-and-expand: adopt local `SQL` `ref()`/`source()` DAGs and `DuckDB` tests, then attach `dbt-mcp`. Upsell paths steer teams toward proprietary IDE `LSP`, column lineage, and `dbt State`. |
+| **Ecosystem, Partnerships & Moats** | Industry-standard `ref()`/`source()` lineage semantics, `Arrow`/`ADBC` warehouse adapters, fast `Rust v2.0` DAG parses, and deep warehouse vendor integrations. |
+| **Retention, Expansion & Risks** | Dual-distribution `PLA` installer confusion, plaintext `~/.dbt/profiles.yml` secrets, lack of DB-per-worktree branching, and warehouse-centric upsell friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional analytics bridge:** Invoke explicitly SBOM-verified, pinned `Apache-2.0` `dbt OSS v2.0` and `dbt-mcp` out-of-process behind `AgentPolicyGate`, `Cedar`, and host egress proxies (`FF-DB-006`, `ADR-0001`, `ADR-0004`).
+* **Zero-lock-in native workflow:** Keep `dbt` outside Cargo and run native `duckdb` inside `srx-index` for local `Parquet` and trace queries with zero warehouse setup (`ADR-0002`, `ADR-0003`, `ADR-0005`–`ADR-0008`).
+* **Optional-tool boundary:** Block proprietary `PLA` binaries in SBOM gates, seal `~/.dbt/profiles.yml` away from sandboxed workers, and keep core software DAGs independent of warehouse `SQL` tools.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

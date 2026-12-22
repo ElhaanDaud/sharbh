@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, privacy-minded macOS/Windows power users, and computer-use researchers who automate desktop and web apps. |
+| **Positioning & Messaging** | Open `Apache-2.0` computer-use agent (`v0.3.21`) that pairs top self-reported `OSWorld` scores (`72.60%` for Agent S3) with private local Ollama execution. |
+| **Distribution & Acquisition Channels** | GitHub (`simular-ai/Agent-S`, `13,270` stars, `1,561` forks, `94` open issues), `simular.ai` website, macOS `.dmg`, Windows `.exe`/`.zip`, and PyPI `gui-agents`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` desktop apps and Python framework (`Undisclosed` paid enterprise plans on `simular.ai`); users supply cloud MLLM keys or local Ollama. |
+| **Sales Motion & Adoption Loop** | Zero-config macOS `.dmg` or PyPI install, test *Sandbox on This Mac* with local Ollama, benchmark via `osworld_setup/`, and deploy desktop workflows. |
+| **Ecosystem, Partnerships & Moats** | `OSWorld`/`WAA` benchmark leadership (where `Sai` reports `73%` lower cost on `OSWorld 2.0`) and native Swift macOS packaging build strong developer trust. |
+| **Retention, Expansion & Risks** | Low open-issue count (`94`) and local Ollama privacy retain users; split Swift/Python codebase, second-class Linux parity, pixel-click fragility, and un-gated GUI blast radius slow enterprise rollout. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target cross-OS QA teams and security reviewers blocked by Agent S's Swift/Python split, Linux Python-only packaging, brittle pixel coordinates, or un-gated screen actions.
+* **Migration & proof-of-value motion:** Port `OSWorld` automation suites to `MIT` pure-Rust `srx-computer`. Combine `AccessKit`-first semantic tree diffs with vision fallback, `srx-llm` local routing, `Cedar` blast-radius confirm cards, and `srx-audit.db` receipts (`ADR-0007`).
+* **Crisp counter-messaging:** Market Sharbh as single-binary cross-OS GUI automation across Linux, macOS, and Windows with semantic speed and fail-closed secret-app blocklists.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Agent S Effective Today

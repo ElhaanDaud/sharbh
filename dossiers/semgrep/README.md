@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec engineers, platform CI teams, and enterprise security leaders deploying multi-language `YAML` `AST` rules and `SARIF` gates (`18,401` stars). |
+| **Positioning & Messaging** | Fast declarative code scanning (`v1.190.0`) bridging developer-friendly `YAML` rules locally with `Semgrep Pro` cross-file taint and `Semgrep Cloud`. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`semgrep/semgrep`), Python CLI (`semgrep scan` and `semgrep ci`), `Semgrep Cloud` web UI, plus VS Code, JetBrains, and Neovim `LSP` plugins. |
+| **Pricing, Packaging & Monetization** | Open-core split: `LGPL-2.1` CE engine, `Semgrep Rules License v1.0` (blocks vendor packaging), and proprietary `Semgrep Pro`; commercial pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Free CE local CLI adoption lands in developer CI pipelines, while cross-file taint, `SEMGREP_APP_TOKEN`, and login-gated `JSON`/`SARIF` fields drive Pro upsell. |
+| **Ecosystem, Partnerships & Moats** | Rich `tree-sitter` rule registry across web, cloud, and `IaC` languages; late-2024 license changes triggered the competing `Opengrep` (`v1.100`) fork. |
+| **Retention, Expansion & Risks** | Excluded `LGPL-2.1` and `Rules v1.0` licensing, `OCaml` plus `Python` weight, default telemetry (`SEMGREP_SEND_METRICS=off`), and login walls erode OSS trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Let `srx doctor` detect user-installed `semgrep`, execute it inside `srx-sandbox` with `SEMGREP_SEND_METRICS=off`, and ingest `SARIF 2.1.0` as `UntrustedExternal` (`FF-VRF-002`).
+* **Zero-lock-in land-and-expand path:** Deliver zero-login, offline `Tier 0` structural scans in pure-Rust `MIT` `ast-grep-core` (`ADR-0001`, `ADR-0002`) with open `JSON` and `SARIF` outputs (`ADR-0004`, `ADR-0005`).
+* **Boundary messaging:** Enforce strict CI license checks (`ADR-0006`, `ADR-0007`) so zero `LGPL-2.1` engines or `Semgrep Rules License v1.0` packs enter `MIT` Sharbh binaries.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

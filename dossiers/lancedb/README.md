@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multimodal AI engineers, ML data teams, and Rust platform builders who store embeddings, text, images, video, and audio in one embedded lakehouse. |
+| **Positioning & Messaging** | Positions `LanceDB` (`v0.42.1`) as an open-source, SQLite-style embedded multimodal database built on the open `Lance` columnar format with zero daemon setup. |
+| **Distribution & Acquisition Channels** | `crates.io`, PyPI (`lancedb`), npm (`@lancedb/lancedb`), GitHub (`lancedb/lancedb`, `12,119` stars, `1,283` forks), `lancedb.com/docs`, `.agents/`, and `.claude-plugin/`. |
+| **Pricing, Packaging & Monetization** | Open-core split: `$0` `Apache-2.0` `LanceDB Embedded` for local/object-store tables paired with commercial `LanceDB Enterprise` (exact pricing `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | Bottom-up SDK install in Rust, Python, Node.js, or Java, open a local or S3 `Lance` URI, run hybrid vector/FTS/SQL queries, and upgrade to distributed Enterprise. |
+| **Ecosystem, Partnerships & Moats** | Open `Lance` columnar format (`lance.org`), zero-rewrite schema evolution, PyTorch batch streaming, and strong `deny.toml` plus `about.toml` Rust supply-chain hygiene. |
+| **Retention, Expansion & Risks** | Columnar data gravity drives enterprise expansion; heavy Arrow/object-store compile weight (`Unmeasured` RSS), pre-`1.0` churn (`v0.42.1`), and `551` open issues create friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose `LanceDB` as an optional `Interop` lakehouse adapter behind `srx-memory` so multimodal teams query existing versioned `Lance` tables without duplicating corpora.
+* **Zero-lock-in path to native Sharbh workflows:** Start solo developers on Sharbh's lightweight `MIT` embedded SQLite FTS5 + vector core (`ADR-0007` `ByoProxyInjected` keyring and `srx-audit.db` table-version logging), then opt into `Lance` bridges only when needed.
+* **Optional boundary for LanceDB:** Exclude heavy Arrow and object-store dependency trees from Sharbh's default binary build so standard code/text ADE workflows stay fast and compact.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LanceDB Effective Today

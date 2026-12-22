@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise data developers, platform engineers, and agent UX teams who connect `Claude`, `Cursor`, `VS Code`, and `Augment` to multi-engine `SQL` databases. |
+| **Positioning & Messaging** | Universal `MIT` database `MCP` server (`v2.3.0`) built around a `~261`-token `2`-tool surface (`search_objects`, `execute_sql`) and `libpg-query` `AST` guards across `7` engines. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`4,169` stars snapshot on `bytebase/dbhub`), `dbhub.ai`, `Bytebase` blog posts, `--demo` `SQLite` smoke runs, and `npx @bytebase/dbhub` docs. |
+| **Pricing, Packaging & Monetization** | Free `MIT` `Node.js` CLI and `MCP` server with `:8080` local trace workbench; commercial upsell ties indirectly to Bytebase's broader database platform (pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Zero-friction PLG: run `dbhub --demo` on bundled `SQLite`, configure `dbhub.toml` with `readonly = true` and `max_rows`, then attach `stdio` or `HTTP`/`SSE` `MCP`. |
+| **Ecosystem, Partnerships & Moats** | Covers `PostgreSQL`, `MySQL`, `MariaDB`, `SQLite`, `SQL Server`, `Oracle`, and `ClickHouse` with `SSH`/`TLS` tunnels and tiny `~261`-token progressive disclosure. |
+| **Retention, Expansion & Risks** | External `Node.js` runtime weight, lack of schema diffing or DB-per-worktree branching, multi-DB `dbhub.toml` credential concentration, and floating `npx` supply-chain risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional legacy-DB bridge:** Attach version-pinned `DBHub` behind `AgentPolicyGate`, `Cedar`, and host credential injection strictly for external `Oracle`, `SQL Server`, and `MariaDB` targets (`FF-DB-005`, `ADR-0001`, `ADR-0004`).
+* **Zero-lock-in native workflow:** Adopt `DBHub`'s `~261`-token progressive-disclosure pattern inside pure-Rust `sqlparser`, `rusqlite`/`sqlx`, `PRAGMA query_only`, and `BEGIN READ ONLY` for local `SQLite`, `DuckDB`, and `PostgreSQL` (`ADR-0002`, `ADR-0003`).
+* **Optional-tool boundary:** Keep `Node.js` and unpinned `npx` auto-installs outside `srxd`. Seal raw DSNs off `/proc/<pid>/environ` and mark fetched rows low `TrustRank` (`ADR-0005`–`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Coding-agent harness builders, AI gateway maintainers, and cost-conscious operators who track context windows, modalities, and token prices across providers. |
+| **Positioning & Messaging** | Open `MIT` community-curated LLM specs catalog (`anomalyco/models.dev`, `sdk-v0.0.5`) that separates canonical lab TOML facts from provider cost and limit overrides. |
+| **Distribution & Acquisition Channels** | GitHub (`8,025` stars), public JSON endpoints (`api.json`, `models.json`, `catalog.json`, `/logos`), `models.dev` site, and OpenCode `use_models_dev`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source data catalog and TypeScript SDK (`$0`), maintained by Anomaly Innovations alongside OpenCode (`Undisclosed` commercial budget). |
+| **Sales Motion & Adoption Loop** | Agent tools consume `api.json?type=decision` or embed static snapshots offline, while contributors submit TOML PRs for day-one model launches. |
+| **Ecosystem, Partnerships & Moats** | Daily-active community curation across `5` modalities (`text`, `image`, `audio`, `video`, `PDF`), cache-read/write pricing fields, and OpenCode integration. |
+| **Retention, Expansion & Risks** | Silent cloud price drift, unvalidated negative/zero PR pricing errors, TypeScript build scripts, and omitted local GPU VRAM curves create risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Embed `models.dev` (`MIT`) as a pinned, schema-validated `Foundation` JSON snapshot inside `srx-llm` with clear attribution and zero startup HTTP calls (`AirgapLocal`).
+* **Permissive fallback and governance:** Reject upstream Node/TS build scripts via `cargo xtask validate`. Enforce non-negative fixed-point integer rates for `5` SQLite cost breakers + `srx-audit`, and layer `.srx/models.yaml` overrides for private vLLM/`mistral.rs` weights.
+* **Boundary messaging:** Consume compiled `MIT` JSON data cleanly behind `srx-llm` schemas instead of a catalog fork or unvalidated runtime pricing fetches.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

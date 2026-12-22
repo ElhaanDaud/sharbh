@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python developers and early autonomous-agent adopters who prefer structured three-stage (`Research`, `Planning`, `Implementation`) terminal coding runs with `BYOK` keys. |
+| **Positioning & Messaging** | Open-source `Apache-2.0` `LangGraph` coding agent (`v0.30.2`) offering interactive `--chat` steering, `--use-aider` fallback, and optional expert reasoning escalation. |
+| **Distribution & Acquisition Channels** | `ai-christianson/RA.Aid` (`2,223` stars), PyPI `pip`/`uv` installs (`Python 3.12`), and word-of-mouth among `LangChain` and `Aider` practitioners. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` community Python package (`BYOK` to `Anthropic`, `OpenAI`, `DeepSeek`, `OpenRouter`, `Gemini`) with zero commercial SaaS tier or revenue disclosed. |
+| **Sales Motion & Adoption Loop** | Single `pip install` plus API key env vars starts autonomous three-stage runs quickly; `--cowboy-mode` lowers interactive prompt friction for local experiments. |
+| **Ecosystem, Partnerships & Moats** | Built atop `LangChain`, `LangGraph`, `LiteLLM`, `GitPython`, `Rich`, and `MCP` client hooks (`v0.18.4`), yet lacks IDE/`ACP` protocols or a persistent user moat. |
+| **Retention, Expansion & Risks** | Stagnant maintenance since `2026-01-30`, transitive `LiteLLM` 2026 supply-chain exposure (`v1.82.7`/`v1.82.8`, `v1.107.0`), and prompt-only safety block serious adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Disqualify `ra-aid` permanently from Sharbh's runtime and attract stalled users who need active model support without transitive `LiteLLM`, `LangChain`, or `LangGraph` PyPI exposure.
+* **Migration to `MIT` Rust crates:** Rebuild *Research -> Plan -> Implement -> Verify -> Refinery* inside `MIT` `srx-kernel` DAG IR, `<40 MB` `srx-agent`, and `srx-llm` (`ADR-0001`–`ADR-0008`, `FF-AGT-004`).
+* **Auditability & governance counter-messaging:** Replace bypassable `--cowboy-mode` prompts and unmaintained `Python 3.12` venvs with fail-closed `Cedar` + `srx-sandbox` isolation, `ACP v2`, and `cargo-deny` provenance.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

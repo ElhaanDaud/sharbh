@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Distributed backend and agent-platform engineers who need crash-safe stateful `Virtual Objects`, `Workflows`, and `ctx.awakeable` pauses without external queue DBs. |
+| **Positioning & Messaging** | Single-binary `Rust` (`Tokio` + `RocksDB`) partitioned log engine that runs durable push-based `HTTP/2` and Lambda execution with `MIT` polyglot SDKs. |
+| **Distribution & Acquisition Channels** | GitHub (`4,851` stars, `v1.8.2`), Docker images, official Kubernetes Helm charts, AWS Lambda adapters, and comparative Temporal latency benchmarks. |
+| **Pricing, Packaging & Monetization** | Source-available `BSL-1.1` server (converts to `Apache-2.0` after `4` years) with Additional Use Grant limits on third-party managed hosting; commercial terms `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers adopt `MIT` Rust/TS/Python/Go/Java SDKs and self-host `restate-server` internally, which steers multi-tenant or managed platform needs toward vendor deals. |
+| **Ecosystem, Partnerships & Moats** | Low-latency single-binary `RocksDB` journal design and `HTTP/2` push invocation avoid long-lived poll workers, though `BSL-1.1` slows broad OSS platform adoption. |
+| **Retention, Expansion & Risks** | Non-OSI `BSL-1.1` (`SPDX NOASSERTION`), `4`-year `Apache-2.0` lag, Additional Use Grant SaaS trap, and `MIT` SDK vs `BSL-1.1` server confusion block `MIT` redistribution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room `BSL-1.1` risk wedge:** Eliminate non-OSI `BSL-1.1` server exposure, `4`-year conversion lag, and the `MIT`-SDK versus `BSL-1.1`-server legal trap. Exclude `restate-server` via `cargo-deny` (`ADR-0001`, `ADR-0006`).
+* **Pure-`MIT` migration path:** Journal per-step agent checkpoints, tool outputs, and approval `awakeables` natively in `rusqlite` `srx-kernel.db` inside `<50 MB` `srxd` (`FF-ORC-002`). Route multi-node scale-out strictly to optional `Temporal` (`MIT`) `Interop`.
+* **Auditability and governance messaging:** Ship one unrestricted `MIT` pure-Rust codebase with `srx-redact` pre-persist secret masks, `Cedar` approval queues, and zero external `RocksDB` cluster daemon tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

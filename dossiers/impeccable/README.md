@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, design-system leads, and AI agent operators (`Claude Code`, `Cursor`, `Codex`, `Gemini CLI`) who remove generic AI UI anti-patterns cleanly. |
+| **Positioning & Messaging** | Markets `Impeccable` (`loop-v0.3.2`) as a zero-token deterministic Rust lint engine (`60+` rules) plus slash-command skill words (`/polish`, `/audit`, `/critique`, `/bolder`) that cure "AI slop". |
+| **Distribution & Acquisition Channels** | Viral GitHub adoption (`pbakaus/impeccable`, `129,051` stars), `impeccable.style`, one-command `npx impeccable detect` / `install`, and `--sarif` CI gates for GitHub Code Scanning. |
+| **Pricing, Packaging & Monetization** | Pure open-source `Apache-2.0` (`$0`) CLI, Rust workspace (`impeccable-detect`, `impeccable-html`), and agent skill pack. Commercial services or ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers run `npx impeccable install` to drop `DESIGN.md` slash commands into coding agents, then wire `--sarif` into PR CI pipelines across teams. |
+| **Ecosystem, Partnerships & Moats** | Massive `129,051`-star mindshare, multi-framework parsing (`HTML`, `CSS`, `JSX`, `TSX`, `Vue`, `Svelte`, `Astro`), and non-circular zero-token checks build a huge community moat. |
+| **Retention, Expansion & Risks** | `PRODUCT.md`/`DESIGN.md` hooks embed into repos. Unpinned `npx` Node.js supply-chain friction, context-blind false positives, and missed rendered CSS overflow hurt trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target frontend teams frustrated by `npx` Node.js supply-chain exposure, context-blind rule noise that fights brand tokens, and missed dynamic layout/contrast bugs.
+* **Migration & proof-of-value motion:** Carry `DESIGN.md` contracts and `SARIF` CI flows into first-party `MIT` `srx-design` inside `srxd`. Pair `brand/tokens.toml` and `CVD` delta-E checks with `srx-editor` gutters, `srx-sandbox`, `srx-audit.db`, and rendered `srx-oracle` gates (`ADR-0001`).
+* **Counter-messaging:** Zero `npx` wrappers and zero circular LLM grading. Sharbh delivers native pure-Rust UI checks wired to active design tokens and real headless render verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Impeccable Effective Today

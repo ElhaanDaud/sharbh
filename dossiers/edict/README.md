@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | MCP tool authors, agent-harness builders, and WASM sandbox operators who want zero syntax-parse errors during automated edits. |
+| **Positioning & Messaging** | Pairs a parserless JSON-AST compiler with an MCP server so agents emit typed, effect-checked, contract-checked WASM modules directly. |
+| **Distribution & Acquisition Channels** | Distributed as open-source JavaScript CLI and MCP server at `Sowiedu/Edict` (`15` stars, `v1.23.3`, pushed `2026-12-17`) and indexed on `agentlanguages.dev`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source package (`$0`). Commercial pricing, hosted plans, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve PLG setup through MCP server wiring into existing coding agents. No enterprise procurement or SSO layer is verified. |
+| **Ecosystem, Partnerships & Moats** | Ties into MCP tool transport and portable WebAssembly outputs, alongside syntactic-camp peers `X07` and `ilo`. |
+| **Retention, Expansion & Risks** | Small `15`-star contributor base, Node/npm supply-chain surface, and opaque JSON-AST Git PR reviews limit enterprise expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat `Edict`-compiled `.wasm` outputs as optional sandboxed guests executed via `srx-wasm` (`wasmtime 48.0.x`) with strict `fuel` and memory limits.
+* **Zero-lock-in land-and-expand path:** Let MCP-centric teams run `Edict` outputs safely inside `srx-sandbox`, then move security-critical modules to readable canonical `.sn` files with `edit-CAS` handles (`G15`) under `MIT` core.
+* **Boundary messaging:** Keep JavaScript and Node compiler hosts outside `srxd` (`ADR-0009`), and preserve human-readable Git diff review for policy and `SN-INV-01` PQC code (`ADR-0010`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -150,6 +150,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Web and app developers, search engineers, and SaaS teams seeking typo-tolerant faceted full-text and hybrid vector search via REST API. |
+| **Positioning & Messaging** | Markets instant Rust-powered search (`crates/milli`, `v1.60.2`) with zero-config developer UX, while root `LICENSE` applies split `MIT AND OpenLDAP AND BUSL-1.1` terms. |
+| **Distribution & Acquisition Channels** | Distributed via `meilisearch/meilisearch` (`60,283` stars, `2,832` forks, `v1.60.2`), `www.meilisearch.com`, Meilisearch Cloud SaaS, and client SDKs. |
+| **Pricing, Packaging & Monetization** | Split open-core/commercial model: `MIT` core vs `BSL-1.1` (`LICENSE-EE`) requiring commercial licenses in production; Cloud pricing and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Strong bottom-up PLG developer traction (`:7700` preview UI, green `MIT` README badge), converting production Enterprise Edition adopters to paid Cloud/EE licenses. |
+| **Ecosystem, Partnerships & Moats** | Broad client SDK ecosystem, hybrid semantic/keyword ranking, and switching costs for apps built around `LICENSE-EE` features and LMDB indexes. |
+| **Retention, Expansion & Risks** | `BSL-1.1` (`LICENSE-EE`) restrictions, `OpenLDAP` (`heed`) terms, opt-out telemetry defaults, `v1.60.2` security-fix urgency, and LMDB disk growth drive compliance churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Target legal-sensitive engineering teams surprised to discover `BSL-1.1` (`LICENSE-EE`) and `OpenLDAP` terms behind Meilisearch's green `MIT` README badge, plus opt-out telemetry defaults.
+* **Migration path to pure-Rust `MIT` Sharbh:** Disqualify Meilisearch from linkage under `AGENTS.md` and deliver clean-room hybrid symbol, full-text, and vector search inside Sharbh `MIT` crates with zero telemetry and fail-closed embedder errors (`ADR-0008`).
+* **Auditability & governance counter-messaging:** Guarantee unambiguous `MIT` core compliance verified by `cargo deny` with zero dual-edition feature walls or `BSL-1.1` production audits.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Meilisearch Effective Today

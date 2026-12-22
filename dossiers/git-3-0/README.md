@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Every software organization, monorepo platform team, and Git forge maintainer that prepares repositories and CI tooling for `SHA-256`, `reftable`, and `main` defaults. |
+| **Positioning & Messaging** | Establishes `Git 3.0` (`BreakingChanges.adoc`) as the canonical next-generation VCS baseline that fixes `SHA-1` collision limits and `.git/refs/` scale bottlenecks. |
+| **Distribution & Acquisition Channels** | Distributes globally via upstream `git/git` source releases, OS package managers, IDE bundles, and hosted Git forges (`GitHub`, `GitLab`, `Forgejo`, `Radicle`). |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `GPL-2.0` open-source infrastructure (`git/git`); commercial monetization occurs indirectly through hosted forges and enterprise developer platforms. |
+| **Sales Motion & Adoption Loop** | Standards-driven transition: preview `--object-format=sha256` and `--ref-format=reftable` in `Git 2.x` before OS distributions and forges shift `git init` defaults in `Git 3.0`. |
+| **Ecosystem, Partnerships & Moats** | Universal ecosystem ubiquity across `packfile`/`upload-pack` wire protocols, hardware/SSH signing, and every modern forge forms a near-absolute VCS moat. |
+| **Retention, Expansion & Risks** | `GPL-2.0` forbids links into `MIT` workspaces, tools that hardcode `[u8; 20]` `SHA-1` or `.git/refs/` reads break silently, and untrusted `.git/config` hooks enable RCE. |
+
+### Sharbh Counter-GTM Playbook
+
+* **License-clean `Interop` compatibility:** Position the `GPL-2.0` `git` binary strictly as an out-of-process `Interop` fallback invoked over pipes, and keep Sharbh's `MIT` Cargo graph zero-copyleft (`ADR-0001`, `ADR-0006`).
+* **Zero-migration `Git 3.0` native path:** Execute local VCS operations via pure-Rust `gix` (`Foundation`) inside `srx-vcs`, and store tagged `(oid_algo: u8, oid_bytes: BLOB)` alongside `ChangeId` in `srx-audit.db` from day one (`FF-VCS-001`). Isolate external `git` calls in `srx-sandbox` with `GIT_CONFIG_NOSYSTEM=1` and empty `core.hooksPath` (`ADR-0007`).
+* **Optional CLI boundary messaging:** Keep external `git` optional for `reftable` or remote edge cases while users stay safe from `[u8; 20]` assumptions and hostile `.git/config` `core.fsmonitor` or `core.sshCommand` vectors.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

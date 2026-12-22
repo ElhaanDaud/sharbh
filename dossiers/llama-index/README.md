@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python AI engineers who build document RAG pipelines and enterprise data teams who need complex PDF, table, and OCR extraction. |
+| **Positioning & Messaging** | Combines modular `MIT` Python indexing abstractions (`llama-index-core` `v0.14.26`) with commercial `LlamaParse` cloud OCR plus open `LiteParse`, `ParseBench`, and `ExtractBench` benchmarks. |
+| **Distribution & Acquisition Channels** | Built on `53,323` GitHub stars (`8,876` forks) at `run-llama/llama_index`, PyPI (`llama-index` / `llama-index-core`), `developers.llamaindex.ai` docs, and `cloud.llamaindex.ai` sign-ups. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` Python framework that acts as top-of-funnel distribution for commercial **LlamaParse** (`cloud.llamaindex.ai`), whose enterprise pricing is `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Developers prototype RAG via `llama-index` and `llama-index-integrations`, then route hard PDF and table extraction workloads to hosted `LlamaParse` when local loaders fall short. |
+| **Ecosystem, Partnerships & Moats** | Massive PyPI connector ecosystem (`llama-index-integrations`), `llama-index-instrumentation` hooks, and `LlamaAgents` workflow docs. |
+| **Retention, Expansion & Risks** | Maintainer pivot toward commercial `LlamaParse`, `1,841` open issues, Python plugin version skew, cloud document egress concerns, and loader deserialization risks push IDE teams toward local Rust engines. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams tired of `llama-index-integrations` dependency sprawl, `1,841` open issues, and minor-version refactors. Win security reviewers who block off-workstation file uploads to `LlamaParse` OCR clouds.
+* **Migration and proof-of-value motion:** Migrate raw chunking specs and index schemas into native pure-Rust `srx-index`, `srx-memory`, and `srx-orch`. Build on `tree-sitter`, `tantivy`, zero-`pickle` `serde`, and taint-tagged spans logged in `srx-audit.db` (`ADR-0007`).
+* **Counter-messaging:** Keep clean-room `MIT` local-first workspace indexing inside one static `srx` binary with `ByoProxyInjected` keyring auth and zero commercial cloud-OCR funnel.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LlamaIndex Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python LLM application developers and batch extraction teams enforcing `Pydantic`, `JSON Schema`, regex, or `Lark` `CFG` outputs. |
+| **Positioning & Messaging** | Positions as a zero-failure structured-generation library using `outlines-core` finite-state automata (`FSM`) intersected upfront with model tokenizers. |
+| **Distribution & Acquisition Channels** | Distributes `Apache-2.0` packages (`1.3.3`, `16,066` stars) via `dottxt-ai/outlines`, `dottxt-ai/outlines-core`, PyPI, `crates.io`, and `vLLM`/`SGLang` integrations. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source Python and Rust libraries backed by `.txt` (`dottxt-ai`); commercial platform pricing and revenue stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer library funnel: wrap `transformers`, `MLX`, `llama-cpp-python`, or `vLLM` with `Pydantic` schemas and cache compiled `FSM` tables in `OUTLINES_CACHE_DIR`. |
+| **Ecosystem, Partnerships & Moats** | Early category recognition (`16,066` stars), Hugging Face collaboration on `outlines-core`, and broad Python backend adapters drive inertia. |
+| **Retention, Expansion & Risks** | Static batch reuse stays fast, while per-turn dynamic `MCP` schemas spike `TTFT` and RAM (`Unmeasured` dynamic table), driving `vLLM` and `SGLang` toward `llguidance` and `XGrammar`. |
+
+### Sharbh Counter-GTM Playbook
+
+* Disqualify `outlines` and `outlines-core` from Sharbh's Cargo graph (`ADR-0001`, `ADR-0006`) to eliminate upfront full-vocabulary `FSM` `TTFT` stalls, `OUTLINES_CACHE_DIR` cache leaks, and `pyo3` bloat.
+* Route all structured decoding in `srx-llm` onto pure-Rust `llguidance` (`MIT` `Foundation`, `FF-LLM-002`, `ADR-0002`, `ADR-0004`), delivering `~50 µs` CPU lazy masking via `Earley` and `derivre`.
+* Counter static-schema libraries with `Cedar`-filtered dynamic per-turn `MCP` schemas, bounded worker RAM, `srx-audit.db` schema hashes (`ADR-0003`–`ADR-0008`), and a single `MIT` dependency tree.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

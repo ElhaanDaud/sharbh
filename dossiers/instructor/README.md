@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python backend engineers and ML application developers who extract validated `Pydantic` v2 structured records from unstructured LLM responses. |
+| **Positioning & Messaging** | Markets `Instructor` (`v1.18.0`, formerly `jxnl/instructor`) as a schema-first Python extraction library (`from_provider`, `response_model`) that pairs with `PydanticAI` for full agents. |
+| **Distribution & Acquisition Channels** | PyPI (`pip install instructor`), GitHub (`567-labs/instructor`, `14,205` stars, `1,487` forks), `python.useinstructor.com` docs, and cookbook examples (`benchmarks/`, `examples/`). |
+| **Pricing, Packaging & Monetization** | Pure open-source `MIT` (`$0`) Python library. Users pay upstream LLM API providers (`OPENAI_API_KEY`) and commercial SaaS or support revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction `pip install instructor` onboarding converts manual JSON-parse scripts to `BaseModel` validation retries, and directs teams that need full agent runs to `PydanticAI`. |
+| **Ecosystem, Partnerships & Moats** | Early Pydantic v2 mindshare, low issue backlog (`192` open issues), stream iterables, and OpenAI Decisions API / Jev support sustain strong Python developer loyalty. |
+| **Retention, Expansion & Risks** | Typed `BaseModel` contracts anchor codebase adoption. Post-hoc retry token amplification, ambient API key env vars, and native grammar decode erode library necessity. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target platform teams that cut wasted retry tokens, high Python latency, and ambient `OPENAI_API_KEY` exposure in structured extraction pipelines.
+* **Migration & proof-of-value motion:** Import JSON Schemas exported from `Pydantic` v2 `response_model` definitions into `MIT` `srx-llm` (`serde`, `schemars`, `llguidance`). Pair with `srx-agent`, `srxd` retry circuit breakers, `srx-audit.db`, `Cedar`, and `ByoProxyInjected` (`ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Replace multi-round Python retry loops and single-purpose extraction wrappers with single-pass Rust grammar guarantees, OS-keyring proxy custody, and full `MCP` plus CoW worktree execution.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Instructor Effective Today

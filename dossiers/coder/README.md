@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise platform engineering teams and CISOs requiring centralized `Terraform`-defined remote `CDEs` across `Docker`, `Kubernetes`, `Nomad`, or cloud VMs. |
+| **Positioning & Messaging** | Positions `Coder` (`v2.39.7`, `17,692` stars) as self-hosted cloud workspace infrastructure keeping source code and `Coder Agents` LLM keys off laptops. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`coder/coder`, `AGPL-3.0`), `Terraform` registry templates, `VS Code`/`JetBrains` Gateway plugins, and `coder config-ssh`. |
+| **Pricing, Packaging & Monetization** | Open-core `AGPL-3.0` core (`$0`) paired with commercial JWT license keys unlocking enterprise RBAC, audit exports, and multi-org governance (`Undisclosed` exact seat price). |
+| **Sales Motion & Adoption Loop** | Platform teams pilot self-hosted `coderd` + `PostgreSQL` via community templates, then buy commercial JWT licenses for compliance and org scale. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness around versioned `Terraform` workspace templates, `WireGuard` zero-port tunnels, and control-plane AI gateways. |
+| **Retention, Expansion & Risks** | Retains enterprise infra via `coder config-ssh` IDE neutrality, but risks offline outages, `PostgreSQL` ops burden, and `AGPL-3.0` network obligations. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position Sharbh as a zero-overhead `SSH`/CLI client for existing `coderd` fleets via `coder config-ssh`, never requiring `AGPL-3.0` code inside `srxd`.
+* **Zero-lock-in land-and-expand:** Let engineers attach Sharbh to team `Coder` workspaces today, then adopt `<50 MB` `srx-sandbox` host-proxy isolation (`ADR-0007`, `ADR-0008`) and offline CoW worktrees on solo laptops.
+* **Boundary messaging:** Keep `Coder` strictly optional for centralized `Terraform` cloud fleets while solo developers work offline with zero `PostgreSQL` or commercial JWT dependencies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

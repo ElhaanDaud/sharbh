@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform, release, and DevOps engineers who replace brittle `YAML` CI scripts with typed container DAGs across `Go`, `Python`, `TypeScript`, and `Rust`. |
+| **Positioning & Messaging** | Programmable `BuildKit` engine (`v0.21.12`) that executes identical local-to-CI containers over `GraphQL`, native `dagger mcp`, and `dag.LLM().WithEnv(env)`. |
+| **Distribution & Acquisition Channels** | High-reach GitHub OSS (`16,725` stars snapshot), Homebrew/CLI binaries, polyglot SDKs (`dagger-sdk`), and `Dagger Cloud` trace links. |
+| **Pricing, Packaging & Monetization** | Core engine and SDKs are free `Apache-2.0`; commercial `Dagger Cloud` sells hosted traces, DAG visualizations, and shared remote caching (pricing `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | Open-core land-and-expand: adopt `dagger call` locally for CI parity, publish typed modules or `dagger mcp` tools, then upgrade teams to `Dagger Cloud` shared caches. |
+| **Ecosystem, Partnerships & Moats** | Custom `BuildKit` content-addressed caching, `8` language SDKs, and absorption of archived `dagger/container-use` primitives into core `v0.21.x`. |
+| **Retention, Expansion & Risks** | Mandatory `Docker`/`BuildKit` Linux VM overhead on `macOS`, `GraphQL` `dagger-sdk` schema churn on minor bumps, and nested `dag.LLM()` policy-bypass conflicts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional CI leaf bridge:** Invoke `dagger` out-of-process from `srx-verify` or `Refinery` (`FF-BLD-004`) strictly for repositories with existing `Dagger` release pipelines (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in native workflow:** Keep daily laptop edits on APFS `clonefile`/`FICLONE` CoW worktrees and `Landlock`/microVMs (`ADR-0002`, `ADR-0003`). Enforce budgets and `Cedar` inside `srx-kernel` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Optional-tool boundary:** Never link `dagger-sdk` inside `srxd` or delegate agent loops to nested `dag.LLM()` calls (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

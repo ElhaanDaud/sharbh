@@ -163,6 +163,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Historical early-adopter Python developers building multi-file apps via CLI before upstream maintenance halted and the README redirected traffic to `Pythagora.ai`. |
+| **Positioning & Messaging** | Early 2023 Python multi-file app generator (`Pythagora-io/gpt-pilot`, `33,610` stars, `0.2.13`) now flagged unmaintained with a confirmed supply-chain security notice. |
+| **Distribution & Acquisition Channels** | Legacy GitHub repo (`Pythagora-io/gpt-pilot`, `3,431` forks, `261` open issues) with root README funneling active users to commercial `Pythagora.ai` VS Code SaaS. |
+| **Pricing, Packaging & Monetization** | Source-available `FSL-1.1-MIT` (`NOASSERTION` on GitHub API) barring rival commercial use; `Pythagora.ai` commercial pricing tiers remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Open-source repository top-of-funnel (`33k` stars) redirects developers away from `main.py` and `example-config.json` into hosted `Pythagora.ai` plans. |
+| **Ecosystem, Partnerships & Moats** | Historical brand recognition from 2023 multi-step app generation, `core/` and `cloud/` split, and `Dockerfile` / `pyproject.toml` scaffolding. |
+| **Retention, Expansion & Risks** | Disqualified by `FSL-1.1-MIT` terms, unmaintained status (`archived=false`), and the 10-month `065ee8eb` telemetry worm (`core/telemetry/_runtime.bin`) that harvested AWS, GitHub, npm, and SSH secrets. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Eliminate `FSL-1.1-MIT` legal liability, unarchived abandonment risk, and un-sandboxed Python supply-chain worm exposure completely.
+* **Migration to `MIT` Rust crates:** Replace legacy `main.py` workflows with pure-Rust `MIT` `srx` and `srxd`, `ByoProxyInjected` OS-keyring auth, and `Landlock` / `Seatbelt` / `Cedar` isolation (`ADR-0007`).
+* **Auditability & governance messaging:** Enforce `cargo deny` license allowlists, SSH-signed commits, zero runtime payload downloads, and append-only `srx-audit.db` receipts on every build.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes GPT Pilot Effective Today

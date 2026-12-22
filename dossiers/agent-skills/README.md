@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent workflow authors, AppSec teams, and multi-IDE engineering orgs that share reusable playbooks across `Claude Code`, `Codex`, `Gemini`, and `Cursor`. |
+| **Positioning & Messaging** | Universal `AAIF` open standard (`SKILL.md`, `Apache-2.0`) that replaces bloated monolithic prompts with `~50–100`-token discovery stubs and lazy `scripts/`/`references/`. |
+| **Distribution & Acquisition Channels** | GitHub (`anthropics/skills`, `210,401` stars, pushed `2026-12-17`), `agentskills.io`, `aaif.io`, and native `.agents/skills/` loaders across Core-6 agent runtimes. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open specification; ecosystem value flows through reduced baseline token spend and zero vendor lock-in across compatible tools. |
+| **Sales Motion & Adoption Loop** | Write one kebab-case `SKILL.md` (`<= 64`-char `name`, `<= 1,024`-char `description`), drop it in `.agents/skills/`, and reuse it across every compatible CLI and IDE. |
+| **Ecosystem, Partnerships & Moats** | Anthropic donation to Linux Foundation `AAIF` plus `210,401` GitHub stars establish `SKILL.md` as the cross-vendor standard with massive network effects. |
+| **Retention, Expansion & Risks** | Write-once portability cements retention; mutable `scripts/` TOCTOU tampering, unpinned `npx`/`uvx` downloads, advisory `allowed-tools`, and `50+`-skill trigger collisions pose enterprise risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Adopt `AAIF` `SKILL.md` (`Apache-2.0`) as Sharbh's `Foundation` format under `.agents/skills/`. Sync bundles across Core-6 runtimes via `cargo xtask flow agents render` with full open-spec attribution.
+* **Fork hedge & supply-chain governance:** Fix TOCTOU and unpinned launcher risks without standard breaks: `CAS`-hash bundles, check `Sigstore` attestations, and run `scripts/` via pinned FDs inside `srx-sandbox`. Enforce `Cedar` bounds over `allowed-tools` and compile preconditions into `Task DAG IR`.
+* **Boundary messaging:** Wrap and harden standard `SKILL.md` directories in `srx-agent` instead of a proprietary incompatible playbook format.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

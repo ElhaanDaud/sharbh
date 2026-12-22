@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack web engineers, database teams, and test authors running PostgreSQL `19.0` inside browsers, Node.js (`>=20`), or Bun without Docker. |
+| **Positioning & Messaging** | Markets a `3.7mb` gzipped WASM PostgreSQL build with zero daemon setup, `pgvector`, React/Vue hooks, and wire-compatible `pglite-socket`. |
+| **Distribution & Acquisition Channels** | Distributed via `electric-sql/pglite` (`16,476` stars, `505` forks, `0.6.x`), npm/pnpm `@electric-sql/pglite` suite, and `pglite.dev`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` + `POSTGRES-LICENSE` packages (`$0`). ElectricSQL commercial sync/cloud pricing and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve bottom-up PLG adoption via `pnpm add @electric-sql/pglite`, expanding into `pglite-sync`, `pglite-react`, and ElectricSQL local-first stacks. |
+| **Ecosystem, Partnerships & Moats** | Deep PostgreSQL `19.0` compatibility (`pg_dump`, `initdb`, `psql`, `pgvector`, `pglite-age`) plus reactive frontend framework adapters. |
+| **Retention, Expansion & Risks** | Upstream `alpha` status, single-user WASM concurrency limits, JS/TS runtime coupling, and `205` open issues limit core production durability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Use `@electric-sql/pglite` strictly as an optional Postgres test `Interop` target inside `srx-sandbox` for zero-Docker migration dry-runs.
+* **Zero-lock-in land-and-expand path:** Run target repo PGlite tests on disposable CoW worktrees with receipt tracking in `srx-audit.db` while keeping Sharbh metadata in pure-Rust storage under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Never embed Node.js or `alpha`-status WASM Postgres inside Sharbh's core binary, and keep `pglite-socket` restricted to loopback ephemeral paths.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes PGlite Effective Today

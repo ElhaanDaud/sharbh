@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local-first app architects and collaborative ADE teams building offline-capable Kanban boards, nested outlines, and multiplayer review comments without `AGPL-3.0` server taint. |
+| **Positioning & Messaging** | Loro (`loro.dev`, `1.x` / `loro.js@0.4.5`) positions a fast `MIT` Rust CRDT core combining `Fugue` text, `Peritext` marks, `LoroTree` fractional indexing, and `O(log N)` hot paths. |
+| **Distribution & Acquisition Channels** | Acquires developers through `loro-dev/loro` (`6,372` stars), `crates.io`, `npm` (`loro-crdt` `~320 kB` WASM), `loro-mirror`, and UniFFI Swift, Kotlin, and Python packages. |
+| **Pricing, Packaging & Monetization** | Core Rust, WASM, and UniFFI libraries ship at `$0` under `MIT` (matching `automerge` and `yrs`); commercial cloud relay or enterprise support revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Team embeds `OpLog` and `DocState`, queries state via RFC 9535 JSONPath or `loro-mirror`, and truncates cold-start history via shallow snapshots. |
+| **Ecosystem, Partnerships & Moats** | Clean `MIT` licensing against `AGPL-3.0` `zed/crates/collab`, rich container breadth (`LoroTree`, `MovableList`, `UndoManager`), and cross-OS UniFFI/WASM support form a durable moat. |
+| **Retention, Expansion & Risks** | Teams risk OOM on unbounded `v1` imports, `~50%` RAM cost on `MovableList`, `v0.x` format breakage, and missing built-in transport/E2EE/auth (`Undisclosed` retention). |
+
+### Sharbh Counter-GTM Playbook
+
+* Wrap `MIT`-licensed `loro` with clear attribution behind Sharbh's `CrdtDoc` trait inside `srx-collab` (`ADR-0005`, `FF-040`) for boards, plans, and review threads, avoiding `AGPL-3.0` taint.
+* Retain `MIT` `automerge` and `yrs` as trait fallbacks, and enforce `schema_version` headers plus `v1` byte-size caps. Compact `.srx/collab/` shallow snapshots, and lazy-load WASM inside `srx-web`.
+* State the architectural boundary plainly: `loro` governs collaborative metadata math while Sharbh supplies `iroh` (`v1.7.0` PQ QUIC) + `MLS` + `Cedar` transport. Solo code buffers stay on `ropey` + `BufferRev` CAS.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Loro Effective Today

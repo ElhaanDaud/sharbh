@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Data engineers, BI leads, and AI platform teams at organizations with active SQL warehouses across 22+ dialects. |
+| **Positioning & Messaging** | Frames `WrenAI` (`wren-v0.19.0`) as an `MDL`-driven semantic layer that translates natural language into accurate warehouse SQL through `mcp-server`. |
+| **Distribution & Acquisition Channels** | Open-source GitHub discovery (`Canner/WrenAI`, `18,595` stars), `wrenai` Python CLI/SDK, `wren-ui` Next.js containers, and MCP bridges for `Claude Code` and `Cursor`. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` (`core/**`, `sdk/**`, `skills/**`, `examples/**`) and `CC-BY-4.0` (`docs/**`) OSS tree; root `LICENSE-AGPL-3.0` reserves copyleft scope; commercial pricing `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve container or CLI install, author Git-tracked `MDL` `YAML`/`JSON`, preview charts in `wren-ui`, then attach `mcp-server` to AI agents. |
+| **Ecosystem, Partnerships & Moats** | Merges Rust `wren-core` (`Apache DataFusion`) with 22+ connectors (`Postgres`, `DuckDB`, `Snowflake`, `BigQuery`, `ClickHouse`, `MySQL`) and `PyO3`/`FastAPI`/`Hamilton`. |
+| **Retention, Expansion & Risks** | Git-versioned `MDL` files create workflow stickiness, while root `LICENSE-AGPL-3.0` (`NOASSERTION` SPDX), heavy multi-runtime containers, and `LanceDB`/`ONNX` sprawl slow adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional `MCP` bridge compatibility:** Position `WrenAI` as an optional out-of-process `Interop` connector (`FF-DB-001`) for warehouse `MDL` repositories. Route all calls through `AgentPolicyGate` and read-only `Cedar` rules.
+* **Zero-lock-in local analytics path:** Land teams on zero-Python `duckdb` execution inside `srx-index` (`ADR-0001`, `ADR-0002`, `ADR-0003`). Solo queries run locally without `FastAPI`, `Hamilton`, `LanceDB`, or `wren-ui`.
+* **License-clean boundary messaging:** Keep `WrenAI` external and quarantine `LICENSE-AGPL-3.0` paths with CI gates (`ADR-0006`, `ADR-0008`). Sharbh's `MIT` core stays lightweight and copyleft-free.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

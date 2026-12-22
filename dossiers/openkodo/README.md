@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo developers and privacy-aware engineers wanting unified worktrees, diffs, and multi-model access (`DeepSeek`, `Claude`, `GLM`) under one subscription key. |
+| **Positioning & Messaging** | Beta `MIT` forked desktop agent IDE (`v0.1.3-openkodo`, `35` stars) paired with commercial `api.openkodo.dev` browser SSO and rolling quotas. |
+| **Distribution & Acquisition Channels** | GitHub (`OpenKodo/openkodo`), `openkodo.ai` SSO portal, `openkodo` npm package, and `OpenKodo-magpie-plugin` quota HUD bridges. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` desktop shell monetized via commercial *Go* and *Pro* gateway subscriptions (`ok_live_` keys); exact tier prices and ARR remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers sign in via browser SSO at `openkodo.ai`, paste one `ok_live_` key, run parallel worktree tabs, and watch `5`-hour/`7`-day/`30`-day HUD limits. |
+| **Ecosystem, Partnerships & Moats** | Turnkey OpenAI/Anthropic gateway compatibility and multi-model bundling reduce initial billing setup friction across external CLIs. |
+| **Retention, Expansion & Risks** | Proprietary `api.openkodo.dev` egress violates `Airgap-Local`, centralized proxy outage/breach risks, forked web-shell bloat (`Unmeasured` RSS), and beta scale slow growth. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target developers blocked from air-gapped or private repositories by mandatory `api.openkodo.dev` cloud proxy egress and proprietary quota servers.
+* **Migration and proof-of-value:** Replace `ok_live_` keys and the forked web shell with `<50 MB` `srxd`, `srx-ui`, `srx-pty`, `srx-vcs` CoW worktrees, `srx-llm` local/BYOK routing (`mistral.rs`, `Candle`, `llama-server`, `mlx-lm`), 5 SQLite breakers, and `srx diag top` (`ADR-0001`–`ADR-0008`, `FF-AGT-001`).
+* **Counter-messaging:** Keep unified worktrees, live diffs, and rolling quota HUDs inside a pure-Rust `MIT` ADE with zero third-party proxy intermediary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

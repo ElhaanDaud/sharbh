@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Linux systems engineers, container/desktop maintainers (`Flatpak`), and security-conscious CLI agent builders needing unprivileged, daemonless namespace isolation at fork/exec speed. |
+| **Positioning & Messaging** | Battle-tested `LGPL-2.1+` daemonless `C` utility (`bwrap`) constructing six isolated Linux namespaces (`mount`, `user`, `PID`, `net`, `IPC`, `UTS`) without root daemons or `Docker` overhead. |
+| **Distribution & Acquisition Channels** | Upstream `containers/bubblewrap` (`9,971` stars, `v0.13.1`), standard Linux distribution package repositories (`apt`, `dnf`, `pacman`), and `Flatpak` core runtime bundling. |
+| **Pricing, Packaging & Monetization** | Completely free `LGPL-2.1+` open-source system package (`$0`; GitHub API reports `NOASSERTION`) with zero commercial SaaS or enterprise licensing tiers. |
+| **Sales Motion & Adoption Loop** | Distro adoption and `Flatpak` standardization drive developers to invoke system `bwrap` directly from CLI sandboxes using `--unshare-net`, `--ro-bind`, and `--die-with-parent`. |
+| **Ecosystem, Partnerships & Moats** | Ubiquitous Linux distro availability, zero-daemon sub-millisecond startup, and clean composability with `PR_SET_NO_NEW_PRIVS`, `Landlock`, and `seccomp` filters. |
+| **Retention, Expansion & Risks** | Ubuntu `24.04+` `AppArmor` `userns` blocks trigger `Permission denied`, and `LGPL-2.1+` forbids `MIT` linking. Linux-only scope misses macOS, and shared-kernel escapes threaten hostile workloads. |
+
+### Sharbh Counter-GTM Playbook
+
+* Invoke system `bwrap` strictly as an out-of-process Tier 2 Linux `Interop` binary via `Command`. Stack native Rust `landlock` and `seccompiler` inside `srx-sandbox-sys` (`ADR-0001`, `ADR-0006`, `FF-SBX-002`).
+* Eliminate silent-fallback and `AppArmor` friction via `srx doctor` `userns` probes and `/etc/apparmor.d/bwrap` guidance. Isolate secrets in the host egress proxy and escalate to `Firecracker` or macOS `Seatbelt` (`ADR-0002`, `ADR-0004`, `ADR-0007`).
+* Enforce clean license and security boundaries via `cargo-deny`: zero `LGPL-2.1+` `C` code enters Sharbh's `MIT` Cargo workspace. Keep `bwrap` optional when policies require hardware isolation (`ADR-0005`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

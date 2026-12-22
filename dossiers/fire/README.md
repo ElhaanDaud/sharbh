@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Language researchers, formal-verification engineers, and agent runtime builders who test `requires` and `ensures` contract loops on small algorithmic kernels. |
+| **Positioning & Messaging** | Frames `Fire` (`justrach/firelang`, `MIT`) as an agent-native compiled language where `Zig` native builds and `WASM` modules hold fixed specs during optimization. |
+| **Distribution & Acquisition Channels** | Distributes open source via GitHub (`114` stars, `v0.0.3.12`), the `firelang.si` browser `WASM` playground, and `fire pkg` / `fire add` (`SHA-256` verified units). |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` open-source software (`fire` CLI plus `.d.ts` and `JS` wrappers); commercial tiers or paid hosting remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses developer self-serve discovery: test kernels in `firelang.si`, install `fire` with external `Zig`, `Z3`, or `Lean 4`, and run generate-check-refine loops. |
+| **Ecosystem, Partnerships & Moats** | Builds on external `Zig` cross-linking, `Z3`/`Lean 4` equivalence checks, and `SHA-256` digests in `fire pkg`; limited library breadth narrows its ecosystem moat. |
+| **Retention, Expansion & Risks** | Pre-`1.0` grammar churn (`v0.0.3.9`–`v0.0.3.12`), sparse debuggers, external `Z3`/`Lean 4` compile latency, and unmetered `WASM` loop risks cap retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional `WASI` guest compatibility:** Position `Fire` strictly as an optional `Interop` guest discovered by `srx doctor`. Execute emitted `WASM` inside `srx-wasm` (`wasmtime 48.0.x` LTS) with `fuel` and memory caps (`FF-FRM-002`).
+* **Zero-lock-in path to mainstream code:** Apply the same propose-verify-bench-promote workflow to existing `Rust`, `C`, `Python`, and `TS` repositories through `srx-oracle`, `srx-verify` Tier 2 prover caching, `bolero`/`proptest`, and `hyperfine` (`ADR-0001`, `ADR-0002`, `ADR-0004`).
+* **External boundary discipline:** Keep pre-`1.0` experimental compilers, `Zig`, `Z3`, and `Lean 4` outside `MIT` `srxd` archives so unstable grammar churn never stalls core ADE users (`ADR-0003`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

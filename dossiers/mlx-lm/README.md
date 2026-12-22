@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS Apple Silicon (`32 GB` to `128 GB` UMA) AI developers and local ML researchers who serve or LoRA-tune open weights offline. |
+| **Positioning & Messaging** | Apple's `MIT` unified-memory LLM inference and `LoRA`/`QLoRA` toolkit (`ml-explore/mlx-lm`, `v0.32.2`) that runs Metal kernels with zero PCIe copies. |
+| **Distribution & Acquisition Channels** | Official Apple `ml-explore/mlx-lm` GitHub (`8,039` stars), PyPI (`mlx_lm.server`, `mlx_lm.lora`, `mlx_lm.convert`), `ml-explore.github.io/mlx/`, and `mlx-community` weights. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source Python/Metal toolkit (`$0`) for local Apple Silicon developer adoption with zero software fee (`Undisclosed` hardware pull-through). |
+| **Sales Motion & Adoption Loop** | Mac users pull `4`-bit `mlx-community` safetensors into `HF_HOME`, launch `mlx_lm.server` with `--kv-bits 4`, and connect IDEs via `/v1/chat/completions`. |
+| **Ecosystem, Partnerships & Moats** | First-party Apple `MLX` unified-memory integration, huge `mlx-community` pre-quantized catalog, and built-in `--kv-bits`/`--max-kv-size` memory caps. |
+| **Retention, Expansion & Risks** | Strict macOS Apple Silicon lock-in (zero Linux/NVIDIA CI), Python dependency, missing `llguidance` grammar decoding, and `UMA` swap contention limit portability. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Auto-discover local `mlx_lm.server` ports on Apple Silicon behind `srx-llm`'s `LlmTransport` facade (`FF-LLM-001`) as an opt-in macOS `Interop` accelerator.
+* **Zero-lock-in land-and-expand:** Coordinate `MLX` `UMA` budgets with `srx-voice`, `srx-index`, `gpui`, and Cargo via the Resource Lease Broker (`ADR-0004`, `ADR-0005`, `ADR-0008`). Enforce safetensors digests, and keep cross-platform defaults on `mistral.rs` (`llguidance`) and `llama-server` (`ADR-0001`–`ADR-0003`, `ADR-0006`, `ADR-0007`).
+* **Boundary messaging:** Never bundle Python or macOS-only `MLX` packages inside `srxd`, so `mlx-lm` stays strictly optional for Mac users who run it locally.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

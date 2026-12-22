@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Remote devbox engineers, keyboard-first power users, and Rust terminal authors embedding `portable-pty`. Suits Linux, macOS, FreeBSD, and Windows operators running decoupled mux servers over SSH or mutual-TLS PKI. |
+| **Positioning & Messaging** | Positions WezTerm as a cross-platform GPU terminal and multiplexer unifying `Local`, `Unix`, `SSH`, and `TLS` domains under Lua 5.4. Highlights Sixel, Kitty graphics, HarfBuzz ligatures, Copy Mode, and `QuickSelect` ergonomics. |
+| **Distribution & Acquisition Channels** | Supported by `29,973` GitHub stars (`wezterm/wezterm`, last stable tag `20240203-110809-5046fc22`), `wezterm.org`, and nightly builds (`pushed 2026-12-21`). Crates.io distribution of `portable-pty` drives broad Rust ecosystem adoption. |
+| **Pricing, Packaging & Monetization** | Entire project ships free under `MIT` (GitHub classifier reports `NOASSERTION` due to bundled assets/subcrates). No commercial tier, hosted relay, or paid support plan is disclosed (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Individual developers install WezTerm for graphics and ligatures, then adopt `wezterm-mux-server` and `wezterm.lua` (`mux-startup` hooks) for remote persistence. Rust authors adopt `portable-pty` independently for Unix PTY and Windows `ConPTY` spawning. |
+| **Ecosystem, Partnerships & Moats** | `portable-pty` became the de facto Rust PTY abstraction (adopted by `opencode-pty` and Sharbh `srx-pty`). Custom Lua 5.4 key tables (`ActivateKeyTable`, `PopKeyTable`) and `wezterm cli` workflows lock in power-user configurations. |
+| **Retention, Expansion & Risks** | Clean rendering CVE history and multi-domain remote mux preserve loyalty. Three-year stable tag lag, Lua 5.4 config RCE risk, manual `rcgen` certs, and missing `Cedar` policies hinder adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Adopt `portable-pty` (`MIT`) as a trusted `Foundation` crate strictly inside `srx-pty` (`<15 MB` base RSS target, `ADR-0002`, `FF-004`) with clear upstream attribution. Exclude WezTerm's Lua 5.4 runtime, font stack, and GUI monolith from `srxd`.
+* **Fork/fallback hedge & supply-chain governance:** Wrap `portable-pty` behind Sharbh's internal PTY trait so fixes, `prepareHandover`, and `CMD_FENCED_WRITE` stay cleanly isolated from upstream lag. Track `NOASSERTION` subcrate boundaries strictly via `cargo-deny` allowlists.
+* **Boundary messaging:** Sharbh wraps `portable-pty` rather than forking prematurely to stay aligned with cross-platform Unix PTY and Windows `ConPTY` fixes. Above that layer, Sharbh replaces executable `wezterm.lua` and manual `rcgen` TLS PKI with typed TOML `ConfigLayer` and zero-config `iroh` P2P domains under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes WezTerm Effective Today

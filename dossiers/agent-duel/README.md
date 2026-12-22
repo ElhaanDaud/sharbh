@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Model evaluators, prompt engineers, and individual developers who compare coding models side by side without vendor brand bias. |
+| **Positioning & Messaging** | Blind A/B Git-worktree coding arena (`v0.4.0-beta.33`) with vote-before-reveal diff UX and instant winning-worktree continuation. |
+| **Distribution & Acquisition Channels** | GitHub (`bottomless/agent-duel`, `112` stars, pushed `2026-12-21`) paired with the public `agentduel.com` crowdsourced leaderboard. |
+| **Pricing, Packaging & Monetization** | `$0` `AGPL-3.0-or-later` TypeScript desktop binary (`NOASSERTION` SPDX); users supply API keys or use bundled free/hosted inference via `OpenCode`. |
+| **Sales Motion & Adoption Loop** | Download beta app, launch two masked `OpenCode` worktrees per prompt, cast a blind preference vote to unlock identities, and upload anonymized votes. |
+| **Ecosystem, Partnerships & Moats** | Crowdsourced `agentduel.com` vote flywheel and `OpenCode` runner integration create community signal, yet lack enterprise `MIT` embeddability. |
+| **Retention, Expansion & Risks** | Winning-worktree continuation drives repeat duels; `AGPL-3.0-or-later` copyleft, external leaderboard uploads, 2x token cost, and absent objective test checks block enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target privacy-bound teams and ADE maintainers blocked by `AGPL-3.0-or-later` obligations, `agentduel.com` telemetry uploads, or plausible patches that fail unit tests.
+* **Migration & proof-of-value motion:** Move blind A/B workflows to `MIT` `srx duel` (`v0.2.0`) on `srx-vcs` CoW worktrees and `srx-ui` diff views (`ADR-0006`). Pair vote-before-reveal cards with `VerifyLane::Lane0`, `srx-oracle`, `srx-llm` budget caps, and local `srx-kernel.db` ratings.
+* **Crisp counter-messaging:** Market `srx duel` as clean-room `MIT` blind evaluation—zero `AGPL-3.0` contamination, zero external uploads, and objective test verification before model reveal.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Agent Duel Effective Today

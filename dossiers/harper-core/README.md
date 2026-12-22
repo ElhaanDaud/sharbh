@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused developers, technical writers, and CI maintainers who replace multi-GB JVM LanguageTool setups or cloud grammar APIs with offline millisecond checks. |
+| **Positioning & Messaging** | Automattic positions `Harper` (`v3.4.0`) as a private, pure-Rust offline grammar checker that uses roughly `1/50th` the RAM of LanguageTool with zero cloud uploads. |
+| **Distribution & Acquisition Channels** | GitHub (`Automattic/harper`, `18,545` stars), `crates.io` (`harper-core`), `harper-ls` editor packages (VS Code, Neovim, Helix, Zed, Emacs), `harper.js` extensions, macOS app, and Obsidian plugin. |
+| **Pricing, Packaging & Monetization** | Pure open-source `Apache-2.0` (`$0`) across CLI, LSP, WASM, and macOS app. Commercial monetization or support revenue is `Undisclosed` (`None` reported). |
+| **Sales Motion & Adoption Loop** | Individual developers install `harper.js` or `harper-ls` for instant zero-egress feedback, then pull `harper-cli` or `harper-core` into CI doc gates and Rust products. |
+| **Ecosystem, Partnerships & Moats** | Automattic backing, `FstDictionary`, declarative `Weir` rules, `harper-tree-sitter` comment extraction, and five English dialects (`US`, `UK`, `CA`, `AU`, `IN`) create a strong permissive moat. |
+| **Retention, Expansion & Risks** | Custom workspace dictionaries and `harper-ignore` tags lock in daily authors. False positives on jargon, English-only scope, and LSP packaging drift risk churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Credit `Automattic/harper` (`Apache-2.0`) directly and wrap `harper-core` (`concurrent` feature) behind Sharbh's `ProseLintEngine` trait inside `MIT` `srx-lint` (`ADR-0002`).
+* **Permissive fallback & supply-chain hedge:** Pin `harper-core` inside `Cargo.lock` with offline-only execution and zero network sockets. Keep a clean permissive fork path if upstream shifts direction.
+* **Wrap-vs-fork boundary messaging:** Reuse `harper-core` for base spelling and `FstDictionary` lookups. Build clean-room ASD-STE100 Issue 9 rules, `.srx/ste-glossary.toml`, and `cargo xtask docs check` in `srx-lint` without copyrighted ASD dictionaries.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Harper Effective Today

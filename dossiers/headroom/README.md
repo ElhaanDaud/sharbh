@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Heavy coding-agent users (`claude`, `codex`, `cursor`, `copilot`, `aider`, `opencode`) and SRE teams who cut token bills on large search, log, and issue payloads. |
+| **Positioning & Messaging** | Promotes `Headroom` (`v0.46.0`) as a drop-in local HTTP proxy (`headroom wrap`) that cuts net prompt tokens `~26–40%+` (`~92%` on code search/SRE logs) with lossless `CCR` recovery. |
+| **Distribution & Acquisition Channels** | High-momentum GitHub repo (`headroomlabs-ai/headroom`, `82,411` stars), `headroom wrap` CLI shims, Python/TS SDKs, MCP server (`headroom_retrieve`), and `Kompress-v2-base` weights. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` (`$0`) local proxy and compression pipeline. Enterprise licenses, managed cloud plans, and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-code `headroom wrap <agent>` install shows immediate `--budget <USD>` savings on live agent sessions and encourages team-wide proxy adoption. |
+| **Ecosystem, Partnerships & Moats** | Broad wrapper compatibility across six rival CLIs, Rust-accelerated `SmartCrusher` (`<50 ms`), `CacheAligner` KV-cache protection, and `~500 MB` `Kompress` model form a strong wedge. |
+| **Retention, Expansion & Risks** | `--log-file` billing scripts create stickiness. Unmanaged `Kompress` VRAM pressure, `--host 0.0.0.0` exposure, and `CodeAwareCompressor` `SAFETY:` comment loss threaten safety. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams on `headroom wrap` who hit extra proxy-hop friction, `~500 MB` unmanaged `Kompress` RAM contention, or broken builds from stripped `SAFETY:` comments.
+* **Migration & proof-of-value motion:** Move `--budget` tracking and `CCR` span retrieval into in-process `MIT` `srx-agent` (`CAS` + `read_cas_span`). Pair with `srx-kernel` SQLite circuit breakers, `ResourceLeaseBroker` (`srx-llm`), and `TrustRank` (`AgentPolicyGate`, `AirgapLocal`).
+* **Counter-messaging:** Deliver lossless hash-keyed compaction and prompt prefix alignment natively inside one Rust daemon with zero Python/TS sidecar hops, zero MCP schema bloat, and intact `SAFETY:` invariants.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

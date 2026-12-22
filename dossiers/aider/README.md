@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Git-native terminal developers, cost-conscious solo builders, and external-IDE tinkerers who want model-agnostic diffs and automatic lint/test loops inside Python workflows. |
+| **Positioning & Messaging** | Pioneer of `tree-sitter` Personalized PageRank `1,000`-token repo-maps, `Architect`/`Editor` dual-model splits, and Git-native auto-commits with `/undo`. Backed by the public Polyglot leaderboard. |
+| **Distribution & Acquisition Channels** | GitHub repo (`Aider-AI/aider`, `50,561` stars, `v0.86.0`), `aider.chat` documentation, Polyglot benchmark leaderboards, and Python/PyPI package installs with `litellm`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` CLI. Users pay external LLM API providers directly through `litellm` BYOK keys (`Undisclosed` revenue, sponsorship, or commercial tiers). |
+| **Sales Motion & Adoption Loop** | Zero-contract CLI launch in any Git repo with `.aider.conf.yml`. Teams keep habits through `/add`, `/architect`, `# AI` watch mode, and public leaderboard comparisons. |
+| **Ecosystem, Partnerships & Moats** | Cited Polyglot editing benchmark, broad model access via `litellm`, and simple open YAML configs (`read:` docs and `lint-cmd`). |
+| **Retention, Expansion & Risks** | Low lock-in beyond YAML habits. Critical risks include zero pushes since `2026-05-22`, Python/`litellm` supply-chain churn, missing MCP/ACP/LSP support, and active-branch auto-commit clutter. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Aider users frustrated by stalled `v0.86.0` updates (`2026-05-22`), `whole`-file fallbacks, `litellm` PyPI risk, or dirty WIP branches from auto-commits.
+* **Migration and proof-of-value motion:** Preserve existing `read:` conventions docs while moving repo-maps to pure-Rust `srx-index` (`srx-index.db`, FTS5, `SCIP`, Merkle SHA-256) under `ADR-0002` and `FF-014`. Run Architect/Editor tiers in `srx-llm` with hash-anchored `srx-editor` edits.
+* **Counter-messaging:** Ship one static `MIT` Rust binary with `srx-vcs` `ChangeId` stacks, `srx-sandbox`, `srx-oracle`, `MCP`, and `ACP v2`. Replace Python dependency churn and `SEARCH/REPLACE` fragility.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Aider Effective Today

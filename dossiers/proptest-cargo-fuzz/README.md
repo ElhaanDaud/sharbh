@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems programmers, parser engineers (`srx-pty`), kernel/DAG developers (`srx-kernel`), and CI platform teams who harden untrusted wire decoders. |
+| **Positioning & Messaging** | Complementary permissive Rust verification stack pairing stable Hypothesis-style shrinking (`proptest`) with nightly LLVM `libFuzzer` + `ASan`/`TSan` edge coverage (`cargo-fuzz`). |
+| **Distribution & Acquisition Channels** | `crates.io` (`1.x` releases), `proptest-rs/proptest` (`2,335` stars, GitHub release `0.9.6`), `rust-fuzz/cargo-fuzz`, and standard `cargo test` / `cargo nextest` guides. |
+| **Pricing, Packaging & Monetization** | `$0` community-maintained open-source Rust tooling under `MIT OR Apache-2.0` (GitHub API reports `Apache-2.0` on `proptest`) with zero commercial tier or monetization. |
+| **Sales Motion & Adoption Loop** | Zero-config `[dev-dependencies]` drop-in inside existing `#[test]` suites; committed `proptest-regressions/` seeds and minimized crash corpora lock in long-term CI usage. |
+| **Ecosystem, Partnerships & Moats** | `rust-fuzz` ecosystem integration with `arbitrary`, `cargo-nextest`, and `rust-analyzer` test gutters forms the de facto Rust parser-hardening standard. |
+| **Retention, Expansion & Risks** | Nightly/LLVM friction on macOS for `cargo-fuzz`, unbounded recursive shrink stalls, and missing async schedules push teams to pair `turmoil` and `loom`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Adopt `proptest` and `cargo-fuzz` as audited `Foundation` `[dev-dependencies]` and `fuzz/` targets under `MIT OR Apache-2.0` within Sharbh's Cargo license allowlist (`ADR-0006`).
+* **Fork/fallback hedge:** Pin exact crate versions in `Cargo.lock`, isolate all harnesses from production `srxd` release binaries, and graduate `cargo-fuzz` corpora into stable `proptest-regressions/` unit tests.
+* **Boundary messaging:** Wrap property and fuzz lanes behind `srx-verify` rather than forking prematurely, while pairing `turmoil` and `loom` for async fault schedules and concurrency invariants.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual `ChatGPT` `Plus`/`Pro` developers and `Enterprise` engineering orgs offloading asynchronous bug-fix and refactor PRs to managed cloud sandboxes. |
+| **Positioning & Messaging** | Markets zero-battery-drain parallel cloud execution inside default-off-network containers with vault-managed secrets and clean `GitHub`/`GitLab` PR handoffs. |
+| **Distribution & Acquisition Channels** | Embeds directly inside `openai.com/codex`, `ChatGPT` Web and Mobile apps, `Codex` desktop app, VS Code extension, and companion `openai/codex` CLI. |
+| **Pricing, Packaging & Monetization** | Bundled as proprietary SaaS inside commercial `Plus`/`Pro`/`Enterprise` plans (`Undisclosed` standalone compute unit rates in dossier) with rolling task quotas. |
+| **Sales Motion & Adoption Loop** | Existing `ChatGPT` subscribers dispatch parallel background tasks from mobile or web, review PR diffs, and expand org seats into `Enterprise`. |
+| **Ecosystem, Partnerships & Moats** | Extends partner compute through `Agents SDK` adapters (`Modal`, `E2B`, `Cloudflare`, `Daytona`) and pre-warmed dependency snapshots. |
+| **Retention, Expansion & Risks** | Retains users via multi-surface convenience, yet faces `0%` offline operation, third-party source custody objections, and vendor quota caps. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `Codex Cloud` strictly as an optional async PR `Interop` target (`FF-CLU-002`) for BYO-subscribed teams pulling diffs into `Refinery`.
+* **Zero-lock-in land-and-expand:** Re-verify every returned cloud PR locally inside `srx-verify` and blind `srx-oracle` holdouts (`ADR-0001`, `ADR-0006`), while running interactive and offline tasks `Local-Full` inside `srx-kernel` and `srx-sandbox` (`ADR-0007`).
+* **Boundary messaging:** Never bind local ADE orchestration or air-gapped workflows to one vendor's proprietary cloud plan when self-hosted `srx-cluster` and local CoW worktrees mirror default-off egress natively.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

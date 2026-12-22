@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Claude Pro, Max, Ultra, and Enterprise users who run GUI chat, artifact panes, and scheduled Cowork tasks on laptops. |
+| **Positioning & Messaging** | Desktop workspace pairs folder-scoped `VirtioFS` Linux VMs, guest `bubblewrap` and `seccomp`, artifacts, and cloud Cowork mobile sync. |
+| **Distribution & Acquisition Channels** | Direct `claude.ai/download` installer, Anthropic web workspace, and companion mobile apps across macOS, Windows, and Linux. |
+| **Pricing, Packaging & Monetization** | Proprietary Electron shell bundled inside paid Claude Pro, Max, Ultra, and Enterprise plans (`Undisclosed` standalone desktop share). |
+| **Sales Motion & Adoption Loop** | Solo users adopt chat and artifacts locally, attach MCP connectors, and expand into team Projects and scheduled Cowork sessions. |
+| **Ecosystem, Partnerships & Moats** | Embedded Claude Code CLI, macOS `@ant/claude-swift` VMs, and cross-device cloud Cowork sync lock workflows to Anthropic. |
+| **Retention, Expansion & Risks** | Multi-surface Projects retain teams; December 2026 Dispatch retirement, `4–8 GB` VM memory strain, and HIPAA zip limits erode trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target `16 GB` laptop developers starved by Electron plus `4–8 GB` VMs and users displaced by Anthropic's December 2026 Dispatch shutdown.
+* Migrate `.zip` exports and `MCP` configs into `MIT` `srx-ui` (`<50 MB` `srxd`, `FF-UI-002`), `srx-sandbox` (`ADR-0004`), and `srx-collab` (`iroh` + `MLS`, `ADR-0005`, `ADR-0006`).
+* Guarantee local-first `AirgapLocal` artifacts, offline `srx-llm` inference (`ADR-0003`), and `TrustRank x ActionRisk` rules (`ADR-0007`) immune to SaaS shutdowns.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

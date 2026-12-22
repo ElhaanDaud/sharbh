@@ -158,6 +158,28 @@ flowchart LR
 | Unapproved cluster mutation | User enables alpha Kubernetes write toolset on production cluster. | Modifies or deletes live deployments during triage. | High | `Cedar` blocks write-mode toolsets without explicit human sign-off. |
 | Runaway observability load | Unbounded ReAct loop queries multi-day Loki logs repeatedly. | Degrades cluster monitoring and spikes inference bills. | Medium | Enforce query timeouts and step budgets in `srx-mcp` wrapper. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | On-call SREs and Kubernetes platform operators who triage cluster incidents across `kubectl`, `Prometheus`, `Loki`, `Tempo`, and `Argo CD` with Markdown runbooks. |
+| **Positioning & Messaging** | Positions `HolmesGPT` (`0.50.0`, formerly `robusta-dev/holmesgpt`) as a CNCF Sandbox `Apache-2.0` read-only-by-default AI triage agent to cut incident MTTR. |
+| **Distribution & Acquisition Channels** | CNCF Sandbox ecosystem, GitHub (`HolmesGPT/holmesgpt`, `4,180` stars), `holmes` CLI (`holmesgpt.dev`), Helm Operator CRDs (`HealthCheck`), and `Alertmanager`/`Slack`/`PagerDuty` webhooks. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` (`$0`) CLI and Kubernetes Operator alongside commercial Robusta SaaS (`Undisclosed` subscription tiers) and user-paid `LiteLLM` or local `Ollama` tokens. |
+| **Sales Motion & Adoption Loop** | Engineers install `holmes ask` locally for read-only diagnostics, deploy `HealthCheck` CRDs via Helm for 24/7 Slack alert threads, and upsell into Robusta SaaS dashboards. |
+| **Ecosystem, Partnerships & Moats** | CNCF Sandbox neutrality, deep observability adapters (`Mimir`, `Loki`, `Tempo`, `Argo CD`, `KubeVela`, `OpsGenie`), and scoped Markdown runbooks create strong SRE distribution. |
+| **Retention, Expansion & Risks** | Team runbooks and Operator CRDs anchor retention. `LiteLLM` supply-chain risk (2026 incident in Section 18.2), heavy FastAPI/Uvicorn RSS, and unredacted cloud log egress trigger blocks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional read-only SRE bridge:** Position `HolmesGPT` strictly as an out-of-process `Interop` diagnostic tool discovered by `srx doctor` and called via `srx-mcp` with `--anonymize`, `--json`, and `--no-interactive` (`specs/verify.md`, `specs/kernel.md`).
+* **Zero-lock-in worktree expansion:** Feed structured `holmes` RCA payloads into `MIT` Sharbh task worktrees for human-reviewed patch creation, while `Cedar` blocks opt-in alpha Kubernetes write actions (`ADR-0006`, `ADR-0007`).
+* **Boundary counter-messaging:** Keep Python, FastAPI, and `LiteLLM` completely outside `srxd` release binaries to avoid PyPI supply-chain exposure, while `Airgap-Local` preserves cluster privacy on-premise.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

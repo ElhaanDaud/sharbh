@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | LLM efficiency researchers, compiler authors, and agent teams seeking lower token spend per generated program. |
+| **Positioning & Messaging** | Frames syntax as a token-budget discipline backed by measured BPE costs and agent-session failure logs inside a pure Rust compiler. |
+| **Distribution & Acquisition Channels** | Distributed as open-source Rust CLI at `ilo-lang/ilo` (`16` stars, `v2.0.0`, pushed `2026-12-20`), `ilo-lang.ai`, and `agentlanguages.dev`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source package (`$0`). Commercial tiers, support contracts, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve developer and researcher adoption via Rust binary install and reproducible token-cost comparisons. |
+| **Ecosystem, Partnerships & Moats** | Pure Rust host binary and failure-as-bug telemetry loop alongside `X07` and `Edict`; moat remains early at `16` stars. |
+| **Retention, Expansion & Risks** | Out-of-distribution alias syntax hurts first-shot LLM accuracy without grammars, and terse aliases slow human security review. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Use `ilo` as an external `Interop` benchmark reference inside `Shulni` `G2` 3-arm evaluations (`raw_rust`, `constrained_rust`, `shulini_minimal`).
+* **Zero-lock-in land-and-expand path:** Teams tracking token budgets adopt `Shulni` (`srx-sn`) `<= 2,000`-token stdlib summaries (`G15`) paired with `llguidance` EBNF constraints and `MIT` Track A repo-maps (`srx-index`).
+* **Boundary messaging:** Keep `ilo` outside Track A dependencies, and never compress away human-auditable names on `Secret<T>` or capability effects (`ADR-0009`, `ADR-0010`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

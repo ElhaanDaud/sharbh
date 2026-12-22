@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Evaluation engineers, multi-model builders, and teams wanting one OpenAI-compatible endpoint across proprietary and open-weight LLMs without juggling accounts. |
+| **Positioning & Messaging** | Proprietary SaaS LLM router (`openrouter.ai/api/v1`) offering two-layer model/provider failover, default `ZDR` privacy filters, BYOK, and scoped credit caps. |
+| **Distribution & Acquisition Channels** | Self-serve cloud portal (`openrouter.ai`), OpenAI-compat base URL integrations across CLIs/IDEs/`LM Studio`, and `:free` smoke-test model tags. |
+| **Pricing, Packaging & Monetization** | Commercial SaaS charging `~5.5-8%` credit-purchase fee plus token spend (BYOK lowers markup); total ARR and customer counts remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Product-led signup lets developers test `:free` models immediately, fund credits or attach BYOK keys, and issue scoped sub-keys for CI. |
+| **Ecosystem, Partnerships & Moats** | Broad catalog aggregation across `/chat/completions`, `/completions`, and `/responses` plus public model rankings create strong marketplace liquidity. |
+| **Retention, Expansion & Risks** | `~5.5-8%` credit fee, closed routing heuristics, unpinned `KV`-cache misses (`Unmeasured`), `0%` offline `AirgapLocal` support, and repo `base_url` hijack risks push high-volume teams direct. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Allow `OpenRouter` strictly inside the user-global trust root as an optional `Interop` gateway (`FF-LLM-001`), blocking untrusted repo `base_url` overrides.
+* **Zero-lock-in expansion path:** Inject scoped keys solely inside the `srx-sandbox` egress proxy while routing production traffic natively via `srx-llm` sticky `KV`-cache pinning, `models.dev` cost breakers, and `mistral.rs` local spillback (`ADR-0001`–`ADR-0008`).
+* **Boundary messaging:** Teams use `:free` or BYOK `OpenRouter` catalogs for quick cloud evaluations without paying `~5.5-8%` intermediary fees or losing offline `AirgapLocal` builds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

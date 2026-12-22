@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Game developers, technical 3D designers, and AI-agent prototype builders who co-author lightweight `.glb` scenes in a browser without installing Blender or Unity. |
+| **Positioning & Messaging** | Markets `Fiend` (`anomalyco/fiend`) as a zero-install collaborative 3D asset workshop on `Cloudflare Workers` and `Three.js` with constrained geometry, `PBR`, lighting, and `MCP` export tools. |
+| **Distribution & Acquisition Channels** | Organic GitHub discovery (`20` stars, pushed `2026-11-14`) and browser capability links (`256`-bit fragment edit URLs) paired with a public `MCP` endpoint. |
+| **Pricing, Packaging & Monetization** | Open-source repo carries `NOASSERTION` SPDX metadata (pending direct root `LICENSE` audit); operators pay `Cloudflare` `Workers`, `Durable Objects`, and `Browser Run` usage fees (`Unmeasured`). |
+| **Sales Motion & Adoption Loop** | Zero-friction web loop: open a browser scene, share read-only or fragment edit URLs, co-edit via `MCP`, and export `.glb` (`glTF 2.0`) files for `Bevy`, `Godot`, or `Unity`. |
+| **Ecosystem, Partnerships & Moats** | Combines `Three.js`, `Durable Objects` `SQLite` atomic undo chunks, headless `Cloudflare Browser Run` `.glb` compilation, and standard `glTF 2.0` outputs. |
+| **Retention, Expansion & Risks** | Unaudited `NOASSERTION` license status, `20`-star experimental API churn, `0%` offline mode, and cloud prototype uploads limit commercial team adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect `Fiend` strictly as an optional external `MCP` `Interop` endpoint (`FF-DSN-003`) for `.glb` authoring. Never assume permissive licensing while root `SPDX` stays `NOASSERTION` (`ADR-0006`, `ADR-0008`).
+* **Zero-lock-in expansion path:** Gate remote `Cloudflare Worker` and `Browser Run` calls via Sharbh's egress proxy and `Cedar` (`ADR-0004`, `ADR-0005`, `ADR-0007`). Land `.glb` exports in `srx-vcs` worktrees with `VerificationEnvelope` checks for `Bevy`, `Godot`, and `Unity` (`ADR-0002`, `ADR-0003`).
+* **Boundary messaging:** Keep `TypeScript`, `Three.js`, and `Cloudflare` dependencies outside `<50 MB` `MIT` `srxd` (`ADR-0001`) so offline ADE workflows never depend on cloud asset editors.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

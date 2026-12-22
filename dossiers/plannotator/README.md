@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and staff architects who review `Claude Code`, `OpenCode`, `Codex`, `Copilot CLI`, and `Pi` plans before code edits. |
+| **Positioning & Messaging** | Local-first `Apache-2.0` plan-interception and `tree-sitter` diff workspace (`v0.29.49`) with zero cloud database lock-in. |
+| **Distribution & Acquisition Channels** | Viral GitHub organic reach (`17,657` stars on `backnotprop/plannotator`), agent CLI slash-command plugins, and `plannotator.ai` site. |
+| **Pricing, Packaging & Monetization** | `$0` open-source `Apache-2.0` local TypeScript server and browser UI; commercial monetization or paid tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up self-serve install of `ExitPlanMode` hooks and `/plannotator-review`; Base64 URL fragments drive peer sharing. |
+| **Ecosystem, Partnerships & Moats** | Integrates across `5` terminal coding CLIs plus `Git`, `Jujutsu` (`jj`), GitHub PR, and GitLab MR diff workflows. |
+| **Retention, Expansion & Risks** | Multi-agent Decision Inbox drives daily habit; volatile third-party hook schemas, ephemeral server churn, and Base64 URL leaks threaten retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams that hit broken `ExitPlanMode` hooks after agent CLI updates or leak sensitive plans via unauthenticated Base64 URL fragments.
+* **Migration & proof-of-value:** Replace ephemeral local TypeScript servers with persistent `srxd` IPC in `srx-inbox`, `srx-review`, `srx-vcs` `ChangeId` diffs, and encrypted `iroh` `srx-share` (`ADR-0001`, `ADR-0006`).
+* **Counter-messaging:** Keep human plan sign-off inside one `MIT` six-surface daemon bound to `Cedar` approval tokens, not fragile browser tabs or third-party CLI hooks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Plannotator Effective Today

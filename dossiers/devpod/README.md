@@ -165,6 +165,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets platform engineers, remote-dev teams, and cloud or SSH developers who want `devcontainer.json` environments without a central control-plane database. |
+| **Positioning & Messaging** | Positions DevPod as a client-only, server-free `MPL-2.0` alternative to Coder across Docker, Kubernetes, SSH, and cloud VMs. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`loft-sh/devpod`, `v0.6.15`, `15,380` stars), Go CLI binaries, a desktop wrapper, and community `provider.yaml` manifests. |
+| **Pricing, Packaging & Monetization** | Ships `MPL-2.0` OSS at `$0` (`Undisclosed` direct revenue); originally served as a developer funnel for Loft Labs before its vCluster Labs rebrand. |
+| **Sales Motion & Adoption Loop** | Drives bottom-up adoption via `devpod provider add` and `devpod up --ide`, launching VS Code or JetBrains over SSH and `/tmp/devpod/agent`. |
+| **Ecosystem, Partnerships & Moats** | Anchors on `.devcontainer/devcontainer.json`, built-in providers (`aws`, `gcloud`, `azure`, `digitalocean`, `docker`, `kubernetes`), and `USE_BUILTIN_SSH=true`. |
+| **Retention, Expansion & Risks** | Faces high risk from stalled maintenance since `2025-11-14`, macOS Docker Desktop fees, `MPL-2.0` copyleft limits, and unsigned `/tmp/devpod/agent` pushes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Apple Silicon macOS and security teams tired of Docker Desktop taxes, stalled `2025-11-14` Go dependencies, and unsigned `/tmp/devpod/agent` SSH pushes.
+* **Migration and proof-of-value motion:** Import existing `.devcontainer/devcontainer.json` specs directly into `srx-sandbox` behind `SandboxProvider` (`ADR-0007`, `ADR-0008`) on native `apple/containerization`, `Firecracker`, or `nvx` with `srx doctor` checks.
+* **Counter-messaging:** Keep zero central databases and replace `MPL-2.0` maintenance lag with an active `MIT` pure-Rust daemon, `sigstore`-verified workers, `Cedar` gates, and `AirgapLocal` egress proxies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

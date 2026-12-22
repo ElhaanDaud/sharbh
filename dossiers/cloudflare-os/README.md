@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-native engineering teams and Cloudflare Workers organizations that build browser AI workspaces and internal micro-app Gadgets. |
+| **Positioning & Messaging** | Serverless Sandstorm-inspired OS unites Durable Objects, zero-egress Dynamic Workers, Gatekeeper OAuth drivers, and `@cloudflare/sandbox` microVMs. |
+| **Distribution & Acquisition Channels** | Official `cloudflare/cloudflare-os` `Apache-2.0` repository (`12,144` stars), `wrangler` CLI templates, and Cloudflare developer docs. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` template repo (`$0`) tied directly to metered Workers, Durable Objects, Containers, and AI Gateway billing (`Undisclosed` enterprise rates). |
+| **Sales Motion & Adoption Loop** | Teams deploy with `wrangler`, generate conversational SQLite Gadgets, and standardize shareable Blueprints across company accounts. |
+| **Ecosystem, Partnerships & Moats** | Vertical coupling across Workers, V8 isolates, `@cloudflare/sandbox`, and AI Gateway creates strong single-cloud platform lock-in. |
+| **Retention, Expansion & Risks** | Org-wide Blueprints and Gatekeeper API drivers deepen retention; edge lock-in, cloud data residency, and `0%` offline support limit local devs. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position Cloudflare Workers strictly as an optional `srx-remote` `Interop` target when teams explicitly opt out of `AirgapLocal`.
+* Deliver zero-egress `WASI 0.3` (`srx-wasm`), `srx-sandbox`, and Gatekeeper-style `Cedar` OAuth proxies completely offline inside `MIT` `srxd` (`ADR-0007`).
+* Keep `Cloudflare OS` external and optional, and enforce `EgressTier` and `Cedar` taint approval before any repository context leaves the workstation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cloudflare OS Effective Today

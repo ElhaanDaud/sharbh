@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Embedded, mobile, desktop, and ADE builders needing 100% offline streaming STT, TTS, VAD, diarization, and keyword spotting (`16,752` stars). |
+| **Positioning & Messaging** | Next-gen Kaldi (`k2-fsa`) unified `ONNX Runtime` speech toolkit (`v2.0.4`) eliminating Python server dependencies across desktop, phone, and NPU targets. |
+| **Distribution & Acquisition Channels** | GitHub releases (`k2-fsa/sherpa-onnx`), official docs (`k2-fsa.github.io/sherpa/onnx/`), `rust-api-examples/`, `sherpa-rs`, and prebuilt model zoos. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` C/C++ core and Rust wrappers (`$0` runtime cost; exclude `GPL-3.0` `espeak-ng` TTS bundles); commercial revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led adoption swaps fragmented `whisper-rs` or cloud speech SDKs for one C ABI supporting `Zipformer`, `Moonshine`, `Parakeet-TDT`, and `Kokoro`. |
+| **Ecosystem, Partnerships & Moats** | Six hardware execution providers (`cpu`, `coreml`, `cuda`, `tensorrt`, `openvino`, `nnapi`) plus integrated `Silero VAD` build a broad hardware moat. |
+| **Retention, Expansion & Risks** | Non-Cargo C++ ONNX Runtime requires separate SBOM tracking, prebuilt TTS `espeak-ng` risks `GPL-3.0` taint, and external weights need SHA-256 checks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Standardize on `k2-fsa/sherpa-onnx` (`Apache-2.0`, `v2.0.4`) as Sharbh's primary offline `Foundation` voice backend behind `VoiceEngine` inside lazy `srx-voice` (`ADR-0002`, `FF-028`).
+* **Permissive fallback and supply-chain governance:** Strip `GPL-3.0` `espeak-ng` phonemizer archives via CI non-Cargo SBOM checks, pin model SHA-256 digests, and isolate ONNX Runtime inside `Tier2OsSandbox` under `ResourceLeaseBroker`.
+* **Boundary messaging:** Wrap `sherpa-onnx` out-of-process rather than forking or linking C++ libs into `MIT` `srxd` (`<50 MB`), preserving zero idle RSS and air-gapped audio privacy.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `sherpa-onnx` Effective Today

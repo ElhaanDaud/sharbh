@@ -157,6 +157,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cross-platform terminal power users and Neovim/agent developers who want fast pure-Rust `wgpu` rendering across macOS, Linux, and Windows. |
+| **Positioning & Messaging** | Hardware-accelerated `MIT` Rust terminal powered by `sugarloaf` (`wgpu`), modular `rio-vt`/`librio` crates, live TOML config reload, and Kitty protocol support. |
+| **Distribution & Acquisition Channels** | `raphamorim/rio` GitHub (`7,837` stars, `v0.5.32`), `rioterm.com` docs, OS package managers, and reusable `sugarloaf` crate interest. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source desktop terminal and `wgpu` rendering crates with zero commercial tiers or telemetry monetization. |
+| **Sales Motion & Adoption Loop** | Grassroots OSS adoption driven by instant `~/.config/rio/config.toml` themes, native splits, and WebGPU `sugarloaf` demos spreads via community themes and shaders. |
+| **Ecosystem, Partnerships & Moats** | Clean `sugarloaf` (`wgpu`) cross-OS portability (Metal/Vulkan/DX12/WebGPU) and `rio-vt` crate split, though standalone terminal emulators face commoditization. |
+| **Retention, Expansion & Risks** | Window-bound PTYs die on GUI close/crash (requiring `tmux`), `xterm-rio` breaks unconfigured SSH hosts, `slang-shaders` is WebGPU-only, and ADE tools sit outside. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Persistence and SSH wedge:** Target terminal-first agent developers who lose active shells on window crashes or fight missing `xterm-rio` terminfo on remote SSH servers.
+* **Migration and PoV path:** Move from `~/.config/rio/config.toml` plus nested `tmux` to `.srx/config.toml`. Attach every pane to crash-isolated `srx-pty` (`<15 MB` base RSS, `ADR-0005`), standard `xterm-256color` + `OSC 133`/`7501`/`7577`, and unified `srx-ui` (`ADR-0001`).
+* **Counter-messaging:** Deliver pure-Rust GPU text rendering alongside built-in `ropey` + Tree-sitter code editing, `srx-vcs` diffs, CoW worktrees, and `Cedar`/`srx-sandbox` governance inside one `MIT` ADE.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

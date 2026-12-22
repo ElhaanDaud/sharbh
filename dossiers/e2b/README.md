@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets AI agent framework engineers and cloud platform teams who run untrusted LLM-generated code, Jupyter notebooks, or GUI bots inside isolated Linux microVMs. |
+| **Positioning & Messaging** | Positions E2B (`2026.30`, `e2b.dev`) as an `Apache-2.0` AWS `Firecracker` sandbox runtime with `~150 ms` `userfaultfd` snapshot restore, live VM forks, and `SOC 2 Type II` / `HIPAA` cloud tiers. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`e2b-dev/runtime`, `1,966` stars, pushed `2026-12-20`), `e2b` CLI, Python/JS SDKs (Core, Code Interpreter, Desktop), and `E2B Cloud` / `BYOC`. |
+| **Pricing, Packaging & Monetization** | Offers free `Apache-2.0` self-hosted `E2B Embed` (`Docker Compose`/Kubernetes) alongside usage-metered `E2B Cloud` and `BYOC` plans (`Undisclosed` exact rates and ARR). |
+| **Sales Motion & Adoption Loop** | Converts developers who test `E2B_API_KEY` in Python/JS agent loops into managed `E2B Cloud` or `BYOC` enterprise VPC deployments. |
+| **Ecosystem, Partnerships & Moats** | Builds technical differentiation around `userfaultfd` CoW rootfs paging (`~150 ms`), pause/resume/fork APIs, custom `Dockerfile` templates, and `nftables` SNI/`Host` egress checks. |
+| **Retention, Expansion & Risks** | Faces adoption limits on solo laptops due to Linux `/dev/kvm` plus object-storage servers, no native macOS host support, missing Rust SDKs, and cloud offload cost. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Wrap `E2B` optionally behind Sharbh's `SandboxProvider` trait for teams that burst onto Linux `/dev/kvm` fleets or `E2B Embed`. Keep `E2B_API_KEY` strictly on the host control client.
+* **Zero-lock-in land-and-expand path:** Default solo laptops to local `srx-sandbox` Tier 1 (`Firecracker` / `apple/containerization`) and Tier 2 (`Landlock` + `bwrap`) backends. Pair APFS/Linux CoW worktrees (`srx-vcs`), `HolisticCheckpoint`, and `srx-proxy` + `Cedar` egress allowlists.
+* **Boundary messaging:** Keep E2B's Go control plane and object-storage servers optional and unbundled so local developers run air-gapped with zero cloud fees. Track bursts with `ResourceLeaseBroker` and `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

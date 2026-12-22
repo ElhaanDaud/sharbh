@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Android and Kotlin mobile developers inside `Android Studio` plus enterprise mobile organizations that standardize on Google `Code Assist`. |
+| **Positioning & Messaging** | Markets native `Jetpack Compose` fluency and closed `Gradle`-emulator-`Logcat` `Agent Mode` loops, paired with optional on-device `Gemma 4` privacy. |
+| **Distribution & Acquisition Channels** | Ships directly inside the official `Android Studio` IDE channel (`developer.android.com`) with zero separate install friction for millions of Android devs. |
+| **Pricing, Packaging & Monetization** | Mixed model: `Apache-2.0` IDE base plus proprietary Gemini plugin; free tier trains on prompts/context, while paid `Code Assist` Standard/Enterprise disables training (`Undisclosed` prices). |
+| **Sales Motion & Adoption Loop** | Built-in IDE onboarding: enable Gemini side panel, run `Agent Mode` on XML-to-Compose migrations, and upgrade orgs to `Code Assist` to remove training. |
+| **Ecosystem, Partnerships & Moats** | Deep ownership of `Android Studio`, `IntelliJ` `PSI` indexes, `Compose` previews, `adb`, `Logcat`, and `.gemini/mcp.json` / `AGENTS.md` integration. |
+| **Retention, Expansion & Risks** | Free-tier prompt training alienates privacy teams, stacked JVM + `Gradle` + emulator + LLM RAM strains `16–32 GB` laptops, and Android-only scope excludes backend/iOS repos. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `Android Studio Gemini` when mobile or polyglot teams reject free-tier prompt training, `16–32 GB` laptop OOM pressure, or Android-only silo lock-in.
+* Keep `Android Studio` for `Compose` previews, and move multi-file `Gradle`, `adb`, `xcodebuild`, and `Logcat` loops into `<50 MB` `srxd` + `srx-verify` (`FF-MOB-001`, `ADR-0001`, `ADR-0002`).
+* Counter Google's paid-privacy paywall with default `Airgap-Local` (`srx-llm` / `mistral.rs`), CoW worktrees (`HolisticCheckpoint`), and fail-closed `.gemini/mcp.json` `srx-sandbox` gates (`ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

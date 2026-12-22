@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI application and agent engineers using Rust, Python, or TypeScript who need statically-typed prompt contracts and reliable structured extraction from remote LLMs. |
+| **Positioning & Messaging** | Markets `.baml` as an `Apache-2.0` LLM-native DSL with compile-time prompt checks and deterministic Schema-Aligned Parsing (`SAP`) that cuts retry loops. |
+| **Distribution & Acquisition Channels** | Spreads via `BoundaryML/baml` (`9,710` stars, `baml-language-0.28.1-nightly.20261220.a`), `baml-cli`, official VS Code extension, and `Prompt Fiddle` web playground. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source compiler, Rust bridge crates (`baml-bridge`, `baml-macros`), and `bex_engine`; commercial BoundaryML offerings remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption: engineers test `.baml` schemas in `Prompt Fiddle` or VS Code, generate typed bindings, and let `baml-bridge` download native bridges on first run. |
+| **Ecosystem, Partnerships & Moats** | Cross-language `bex_engine` parity (Rust, Python, TypeScript), live IDE AST preview, and `SAP` recovery on remote APIs that lack native grammar-constrained decoding. |
+| **Retention, Expansion & Risks** | Silent first-run downloads into `$BAML_HOME/bridges` break air-gapped CI; prebuilt `.dylib`/`.so` libs evade `cargo-deny`; built-in HTTP stack risks bypassing egress proxies; nightly churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Credit `BoundaryML/baml` (`Apache-2.0`) as a `Foundation` parser inside `srx-agent` for `.baml` templates and remote `SAP` recovery. Pair it with `llguidance` (`~50 µs` local masking).
+* **Permissive fork hedge & supply-chain governance:** Export `BAML_BRIDGE_DISABLE_DOWNLOAD=1` everywhere, pre-warm `$BAML_HOME/bridges` in audited CI with SHA-256 non-Cargo SBOM checks, pin nightly `0.28.x` versions behind a parser trait, and enforce `AgentPolicyGate`.
+* **Boundary messaging:** Wrap BAML's parser without its HTTP client. Route traffic through `srx-llm`'s single `LlmTransport` (`ADR-0002`), log to `srx-audit.db`, and exclude `baml-bridge` from `<50 MB` `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

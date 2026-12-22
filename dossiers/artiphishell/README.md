@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security researchers, DARPA AIxCC teams, and AppSec engineers who run autonomous vulnerability discovery on C, C++, and Java repositories. |
+| **Positioning & Messaging** | Markets as an open `MIT` Cyber Reasoning System (`CRS`) that proves automated `PoV`-to-patch pipelines work at competition cluster scale. |
+| **Distribution & Acquisition Channels** | Distributes via `shellphish/artiphishell` (`143` stars, `Semi-Finals` tag), academic arXiv papers, DARPA AIxCC showcases, and `OSS-CRS` wrappers. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source repository; cloud runtime costs on `32`-core Azure Kubernetes nodes remain `Undisclosed` without commercial SaaS tiers. |
+| **Sales Motion & Adoption Loop** | Research-led community adoption: teams study `AIxCC` `cp_root` layouts, pull `OSS-CRS` Docker Compose wrappers, and adapt selected phases. |
+| **Ecosystem, Partnerships & Moats** | Academic backing across UCSB, ASU, and Purdue; `GrammarGuy` LLM grammar synthesis and ~`55` modular Kubernetes microservices anchor its research moat. |
+| **Retention, Expansion & Risks** | No commits since `2025-08-27` (`Semi-Finals`); heavy Kubernetes tax and `AIxCC` harness coupling stall solo-laptop retention outside research labs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target AppSec teams blocked by `~55` Kubernetes containers, stale `2025-08-27` dependencies, and `AIxCC`-only `cp_root` harnesses on everyday developer laptops.
+* **Migration & proof-of-value motion:** Run local `cargo-fuzz`, `bolero`, and `proptest` inside `srx-verify` and `srx-oracle` (`FF-VER-001`, `ADR-0001`, `ADR-0004`) with optional `srx-cluster` burst (`ADR-0006`, `ADR-0008`).
+* **Counter-messaging:** Keep `PoV`-gated patching and grammar-guided fuzzing in an `MIT` local ADE under `<50 MB` idle `srxd` with zero mandatory Kubernetes ops.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

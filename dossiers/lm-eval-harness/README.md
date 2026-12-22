@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Model evaluation engineers, open-weight fine-tuning teams, and local router tuners who compare quantized checkpoints against reproducible public baselines. |
+| **Positioning & Messaging** | EleutherAI positions LM Evaluation Harness (`v0.4.13`) as the vendor-neutral YAML benchmark standard powering the Open LLM Leaderboard across `hf`, `vLLM`, `SGLang`, and OpenAI endpoints. |
+| **Distribution & Acquisition Channels** | Distributes through `EleutherAI/lm-evaluation-harness` (`14,721` stars, `3,972` forks), PyPI (`lm_eval` with decoupled `torch`-free base), Hugging Face leaderboards, and Zenodo DOI citations. |
+| **Pricing, Packaging & Monetization** | Ships at `$0` open-source (`MIT`); commercial managed evaluation services or revenue figures remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Engineer installs `lm_eval` or `lm_eval[vllm]`, runs `lm_eval ls` and `lm_eval validate --config`, and benchmarks `local-completions` endpoints with `think_end_token` CoT stripping. |
+| **Ecosystem, Partnerships & Moats** | Entry-point plugin architecture (`lm_eval.*`, `--plugins`), Open LLM Leaderboard ubiquity, and multimodal sister suite `lmms-eval` form a strong academic and industry moat. |
+| **Retention, Expansion & Risks** | Heavy PR backlog (`1,588` open issues), Python-only runtime, `lm_eval.*`/Jinja2 code-execution risks, and static-NLP benchmark contamination limit agentic coding relevance (`Undisclosed` retention). |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `lm_eval` (`v0.4.13`) strictly as an optional out-of-process `Interop` benchmark target that `srx-eval` queries against `srx-llm`'s `local-completions` HTTP endpoint.
+* Pair public EleutherAI scores with native `srx-eval` suites covering multi-file code, latency, security, and idle RSS. Log pinned YAML hashes and `think_end_token` settings in `srx-audit.db` (`ADR-0008`).
+* Keep Python, `torch`, and unvetted `--plugins` out of `srx` release binaries by confining optional `lm_eval` runs inside `srx-sandbox` with host secrets stripped.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LM Evaluation Harness Effective Today

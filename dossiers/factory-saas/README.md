@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering managers, platform leaders, and cloud-first product teams that want Slack, Jira, Linear, and GitHub tickets turned into pull requests asynchronously on managed VMs. |
+| **Positioning & Messaging** | Rebranded from `factory.ai` to `factory.com` alongside `Droid 1.0`, pitching model-independent autonomous Droids and persistent cloud `Droid Computers` that work while laptops sleep. |
+| **Distribution & Acquisition Channels** | Direct enterprise and mid-market SaaS acquisition via `factory.com`, `macOS`/`Windows` desktop apps, `droid` CLI funnel, and `TypeScript` SDK integrations. |
+| **Pricing, Packaging & Monetization** | Tiers list `Pro $20`/mo, `Plus $100`/mo (with `Droid Computers`), `Max $200`/mo, and custom Enterprise above token spend. Credit tables and ARR remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Land via `droid` CLI or `Pro` seats, expand to `Plus`/`Max` for `Droid Computers`, and convert organizations to Teams/Enterprise `RBAC` and webhooks. |
+| **Ecosystem, Partnerships & Moats** | Webhook triggers (`Jira`, `Linear`, `Slack`, `GitHub`), closed `Droid 1.0` mission state, and enterprise `RBAC` portals create high switching costs. |
+| **Retention, Expansion & Risks** | `$100–$200`/mo per-seat spend, vendor custody of private repos and CI tokens, opaque mission IR, and zero `Airgap-Local` support block regulated teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target engineering organizations facing `$100–$200`/mo seat sprawl on `Plus`/`Max` tiers, vendor repo custody objections, or `Airgap-Local` compliance blocks on `Droid Computers`.
+* **Migration & proof-of-value:** Keep `Jira`, `Linear`, `Slack`, and `GitHub` triggers via `srx-flow` (`ADR-0001`, `ADR-0002`, `FF-ORC-001`) and run `srx-kernel` `Task DAG IR` offline. Burst optionally to `srx-cluster` (`kagent`, `Argo`, `Tekton`, `SSH`, `E2B`, `ADR-0005`, `ADR-0006`) and gate slices with `Refinery` and `srx-oracle`.
+* **Counter-messaging:** Keep private code and OS-keyring credentials strictly under local custody (`ADR-0003`, `ADR-0004`, `ADR-0007`, `ADR-0008`) with `$0` `MIT` scheduling instead of closed SaaS seat rent.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python, TypeScript, and Java AI engineers plus platform teams who need stateful retry loops, `interrupt()` pauses, and crash-safe LLM workflows. |
+| **Positioning & Messaging** | Frames cyclic graph orchestration (`langgraph 1.3.5`) and PostgreSQL step transactions (`DBOS`) as durable alternatives to linear prompt chains and Temporal clusters. |
+| **Distribution & Acquisition Channels** | Driven by `46,592` GitHub stars on `langchain-ai/langgraph`, PyPI and npm package installs, LangGraph Studio visual traces, and `langgraph dev` / `dbos` CLIs. |
+| **Pricing, Packaging & Monetization** | Open-core split: core libraries ship under `MIT` and `Apache-2.0`, while LangGraph Platform / Cloud and DBOS Conductor remain proprietary with `Undisclosed` pricing. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via free OSS graphs and local Postgres setups expands into paid managed scaling, multi-tenant queues, and enterprise web dashboards. |
+| **Ecosystem, Partnerships & Moats** | Deep LangChain and DeepAgents connector ecosystem plus LangSmith Studio trace lock-in across Python and JS/TS teams; zero official Rust SDK exists. |
+| **Retention, Expansion & Risks** | High graph-rewrite cost retains teams, while open-core cloud lock-in, PostgreSQL ops burden, and absent `Cedar`/OS sandboxes push privacy-first builders away. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target solo IDE builders and security teams blocked by Python/Node sidecars. Win teams hit by PostgreSQL ops for `DBOS` or `LangGraph Platform` cloud gates.
+* **Migration and proof-of-value motion:** Port cyclic `interrupt()` graphs into pure-Rust `srx-kernel` (`FF-ORC-001`, `ADR-0001`, `ADR-0003`) over `srx-kernel.db` SQLite WAL. Bind states to `HolisticCheckpoint` (`ADR-0004`) CoW worktrees with zero external DB ops.
+* **Counter-messaging:** Ship multi-surface orchestration, `Cedar` `AgentPolicyGate` (`ADR-0005`), and `WASI 0.3` sandboxes (`ADR-0007`). Keep append-only `srx-audit.db` ledgers under `MIT` (`ADR-0002`, `ADR-0008`) without open-core paywalls.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

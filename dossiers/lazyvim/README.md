@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Keyboard-first terminal developers and SSH operators who want full Neovim IDE ergonomics without authoring hundreds of lines of custom Lua. |
+| **Positioning & Messaging** | Markets instant Neovim productivity via `lazy.nvim` startup deferral, mnemonic `<leader>` `which-key.nvim` menus, 2-key `flash.nvim` jumps, and toggleable `:LazyExtras`. |
+| **Distribution & Acquisition Channels** | Driven by `28,042` GitHub stars on `LazyVim/LazyVim` (`v16.0.3`), dotfiles templates, `nvim --headless "+Lazy! sync" +qa` automation, and Neovim community word of mouth. |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` configuration distribution; commercial monetization or support plans are `Undisclosed` (none documented). |
+| **Sales Motion & Adoption Loop** | Zero-friction starter repo clone boots LSP, Treesitter, DAP, and `:Mason` tool pulls in minutes, then grows through `:LazyExtras` language packs. |
+| **Ecosystem, Partnerships & Moats** | Deep Neovim plugin ecosystem (`lazy.nvim`, `which-key.nvim`, `flash.nvim`, `mason.nvim`) across 40-60 Git repos, tempered by single-threaded LuaJIT limits. |
+| **Retention, Expansion & Risks** | Lua spec renames across major releases (`v16.x`), `lazy-lock.json` skew, and unverified `:Mason` binary downloads trigger dotfiles churn and security review pushback. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Neovim users fatigued by 40-60 repo `lazy-lock.json` conflicts and `v16.x` Lua spec breakage. Win security teams who reject unverified `:Mason` binary downloads.
+* **Migration and proof-of-value motion:** Preserve `<leader>` overlays and 2-key Treesitter jumps natively in `srx-ui` and `srx-tui` (`ADR-0001`). Replace Lua graphs with 8 locked Rust workers, `.srx/` modules, and `srx sync` / `srx doctor` checks.
+* **Counter-messaging:** Keep keyboard-first speed under clean-room `MIT` with zero Lua config drift. Add `Cedar` policies, `WASI 0.3` sandboxes, Task DAGs, and `srx-oracle` holdouts natively.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

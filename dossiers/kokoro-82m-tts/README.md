@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Edge, mobile, and desktop developers who need natural offline English and multi-language TTS inside `<2 GB` VRAM without cloud per-character fees. |
+| **Positioning & Messaging** | Markets `82M`-parameter decoder-only `StyleTTS 2` + `ISTFTNet` speech synthesis (`36x–96x` real-time GPU) with `Apache-2.0` code and weights. |
+| **Distribution & Acquisition Channels** | Hugging Face (`hexgrad/Kokoro-82M`), GitHub (`hexgrad/kokoro`, `10,945` stars), `sherpa-onnx` (`v2.0.4`) packs, and Artificial Analysis TTS Arena rankings. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open weights (`~300 MB` FP32, `~164 MB` FP16/INT8) trained on open datasets; no hosted API or commercial licensing tier exists (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Self-serve model download: pull ONNX graph, pick from `54+` preset voices across `8` languages, and run offline via `sherpa-onnx` or `ort`. |
+| **Ecosystem, Partnerships & Moats** | Deep compatibility with `sherpa-onnx`, `ort`, and WebGPU/WASM runtimes; intentional omission of zero-shot voice cloning lowers deepfake compliance friction. |
+| **Retention, Expansion & Risks** | Paused upstream pushes since `2025-08-06`, static voice presets, and accidental bundling of `GPL-3.0` `espeak-ng` G2P fallbacks threaten permissive distribution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Credit `hexgrad/kokoro` (`Apache-2.0`) openly and load opt-in `Kokoro-82M` ONNX weights (`FF-028`, `ADR-0002`) inside lazy `srx-voice` through `sherpa-onnx` under `ResourceLeaseBroker`.
+* **Permissive fallback hedge and supply-chain governance:** Keep `~164–300 MB` weights outside base `MIT` installers and verify pinned SHA-256 cache digests. Block bundled `GPL-3.0` `espeak-ng` via CI SBOM checks, and retain `Matcha`/`VITS` swaps inside `sherpa-onnx`.
+* **Boundary against premature forks:** Wrap stable `Kokoro-82M` ONNX artifacts behind `srx-voice` traits instead of custom training forks. `sherpa-onnx` absorbs community G2P updates while weights stay an optional voice asset.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Kokoro-82M Effective Today

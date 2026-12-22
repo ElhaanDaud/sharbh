@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, design-system leads, and product teams who version UI layouts beside `React`, `Next.js`, `Tailwind`, `Vue`, or `Svelte` code. Security buyers hesitate because the desktop binary is closed-source. |
+| **Positioning & Messaging** | Positions as a local-first, Git-native visual canvas that replaces cloud `Figma` handoffs with `.pen` JSON specs editable by humans and `MCP` agents. Messages zero mandatory cloud AI subscriptions via `BYOK`. |
+| **Distribution & Acquisition Channels** | Acquires developers through `pencil.dev`, `docs.pencil.dev`, and word-of-mouth inside `Claude Code`, `Cursor`, and `Codex` `MCP` communities. Readable `.pen` JSON files inside Git repos act as organic artifacts. |
+| **Pricing, Packaging & Monetization** | Ships free desktop, IDE, and CLI tooling with `BYOK` model access, while exact EULA terms remain `Undisclosed`. Commercial team tiers, monetization plans, and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download: enable **Settings > MCP**, verify via `/mcp` or `claude mcp list`, and iterate on `.pen` files. Teams adopt per repo as engineers review `.pen` diffs in pull requests. |
+| **Ecosystem, Partnerships & Moats** | Integrates into `Claude Code`, `Cursor`, and `Codex` over standard local `MCP` instead of walled-off cloud files. Open `.pen` readability lowers entry friction, while `OpenPencil` (`MIT`) challenges closed binaries. |
+| **Retention, Expansion & Risks** | Open `.pen` JSON keeps switch friction low, so retention relies on canvas UX alone. Risks include raw JSON Git merge conflicts, clobbered manual edits, and unverified closed-binary EULA terms. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams that hit raw `.pen` JSON merge conflicts, un-checkpointed MCP overwrites, separate-window DOM previews, or proprietary EULA audit blocks.
+* **Migration & proof-of-value motion:** Import readable `.pen` JSON specs into pure-Rust `MIT` `srx-ui` Design Mode (`FF-UI-003`, `ADR-0001`) with `loro` CRDT merges (`ADR-0002`, `ADR-0003`). Enforce `HolisticCheckpoint`, `ChangeId`, `SO_PEERCRED` MCP auth in `srxd`, `Cedar`, and `srx-verify` checks against `brand/tokens.toml` (`ADR-0004`–`ADR-0008`).
+* **Counter-messaging:** Keep Git-native visual-to-code iteration without cloud blobs. Run everything in one auditable `MIT` Rust GPU window with CRDT merges, live DOM previews, and atomic rollbacks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

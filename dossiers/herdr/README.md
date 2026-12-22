@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-agent terminal engineers and SSH multiplexer operators who coordinate parallel coding agents across local and remote hosts. |
+| **Positioning & Messaging** | Positions `Herdr` (`v0.9.5`) as an agent-native persistent Rust daemon (`herdr-core` / `hc`) that tracks `working`, `blocked`, and `idle` panes across `Ratatui` TUI and GPUI (`Sheprd`). |
+| **Distribution & Acquisition Channels** | Massive GitHub cluster (`herdrdev/herdr` at `56,076` stars across `5` companion repos: `herdr`, `herdr-core`, `herdr-app`, `sheprd-labs/sheprd`, `persiyanov/herdr-reviewr`) and `herdr-plugin` topics. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` (`$0`) daemon, TUI, and companion apps. Commercial hosts, enterprise tiers, and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | tmux users adopt persistent `herdr-core` and `hc` socket commands for resilient SSH agent sessions, then layer companion `Sheprd` GPUI and `herdr-reviewr` diff plugins. |
+| **Ecosystem, Partnerships & Moats** | Agent-native socket API (`working`/`blocked`/`idle`), multi-host SSH views, and companion GPUI/diff plugins (`Sheprd`, `herdr-reviewr`) fuel rapid developer adoption. |
+| **Retention, Expansion & Risks** | Multi-host scripts bind workflows. Fragmented `5`-repo release drift, weak socket `Cedar`/sandbox rules, and absent editor, CoW VCS, and mobile/web surfaces create churn risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams hit by version skew across `herdr`, `herdr-app`, `Sheprd`, and `herdr-reviewr`, or security teams who flag unrestricted pane-to-pane socket spawns.
+* **Migration & proof-of-value motion:** Consolidate daemon, `srx-tui` (`Ratatui`), `srx-ui` (`gpui`), `srx-editor`, `srx-vcs` CoW worktrees, and `srx-oracle` onto `<15 MB` `srx-pty` and `srxd`. Enforce `OSC 7501` states, `Cedar` UDS gates, and `srx-audit.db` (`ADR-0001`, `ADR-0005`, `ADR-0007`).
+* **Counter-messaging:** Replace `5` split repos and un-sandboxed sockets with one `MIT` Rust workspace across all six surfaces, typed `srx-kernel` DAGs, and built-in `ChangeId` stacked diffs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Herdr Effective Today

@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and small local teams who run concurrent `Cursor`, `Claude Code`, or `Codex` worktrees on one workstation and hit merge conflicts. |
+| **Positioning & Messaging** | Markets `Foremerge` (`naw103/foremerge`, `Apache-2.0`, `v1.0.0`, `412` stars) as deterministic pre-write semantic collision detection (`replace` vs `extend`) over `MCP`. |
+| **Distribution & Acquisition Channels** | Acquires developers via GitHub releases (`v1.0.0`), `foremerge.com`, and a single static Rust binary installed with one-command `foremerge setup all`. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `Apache-2.0` open-source software; commercial support, enterprise dashboard, or cloud sync pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction bottom-up CLI loop: install single Rust binary, run `foremerge setup all` to register `~17–18` `stdio` `MCP` tools, and gate merges with `cargo test`. |
+| **Ecosystem, Partnerships & Moats** | Integrates with `Cursor`, `Claude Code`, and `Codex` via `MCP` `stdio` and stores shared state in `.git/common-dir` `rusqlite` without an external daemon. |
+| **Retention, Expansion & Risks** | Honor-system symbol strings allow silent bypass, single-host SQLite blocks distributed teams and hits burst contention, and zero visual graph UI limits operator scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Ground-truth and distributed scale wedge:** Target teams outgrowing honor-system intent strings, `.git/common-dir` SQLite single-host limits, `SQLITE_BUSY` contention, and text-only diagnostics.
+* **AST-verified and P2P migration:** Replace `stdio` SQLite intent tracking with `srx-orchestrator` in-memory DAG claims and `srx-index` (`SCIP`/`tree-sitter`) AST verification. Sync claims via `iroh` and `loro` CRDTs and verify patches in blind `srx-oracle` inside `srx-sandbox` (`ADR-0001`, `ADR-0006`).
+* **Full-ADE counter-messaging:** Turn pre-write collision rules into live visual overlap graphs across CLI, TUI, Desktop, Web, Mobile, and TV under `MIT` with signed `DSSE` receipts in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Foremerge Effective Today

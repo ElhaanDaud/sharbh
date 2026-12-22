@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-agent supervisors and cross-session power users organize `10` to `30+` agent PTYs in hierarchical trees. Buyers are technical individual developers who prefer local-first OSS without mandatory SaaS relays. |
+| **Positioning & Messaging** | VelaTerm positions as an open-source `MIT` agentic terminal workspace built on Tauri 2 and async Rust. Messaging emphasizes official-hook state tracking across `9+` coding agents, `vkb` transcript wikis, and zero-SaaS HTTPS remote access. |
+| **Distribution & Acquisition Channels** | Distribution centers on GitHub (`vlinx-io/VelaTerm`, `381` stars, `v0.3.11`, initial OSS release `v0.1.91` on `2026-07-09`). Helper CLI wrappers (`vopen`, `vrefer`, `vsearch`, `vtell`, `vkb`, `vflow`, `vcron`) embed directly into agent workflows. |
+| **Pricing, Packaging & Monetization** | License cost is \$0 under `MIT` with zero mandatory SaaS relay or paid cloud tier (`Undisclosed` commercial plans). Users fund their own external agent CLI subscriptions and local AI routers. |
+| **Sales Motion & Adoption Loop** | Self-serve OSS adoption starts by grouping repos into nested SQLite collections and launching `Claude Code`, `Codex`, `OpenCode`, `Antigravity`, or `Pi` inside managed PTYs. Users adopt `vkb` memory and inline diff review once transcripts accumulate. |
+| **Ecosystem, Partnerships & Moats** | Official lifecycle hooks cover `9+` agents (Antigravity, Claude Code, Codex, OpenCode, Cline, Cursor, Copilot CLI, Pi). A strict English i18n check enforces translation parity. |
+| **Retention, Expansion & Risks** | Accumulated SQLite transcripts and `vkb` code graphs create modest local stickiness. Risks include `xterm.js` WebView strain at `30+` live PTYs, small `381`-star community reach, unranked `vkb` taint exposure, and missing SSH TUI support. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Engage users facing WebView strain at `30+` live `xterm.js` PTYs or missing SSH TUI support. Address security concerns over unranked `vkb` transcript indexing.
+* **Migration and proof-of-value:** Move SQLite transcripts and Git worktrees into `srxd` with `srx-pty` (`<15 MB` base RSS) and `srx-ui` (`gpui`). Add `TrustRank` `srx-dream`, `srx-index`, and `iroh` sync (`ADR-0001`, `ADR-0002`, `ADR-0003`, `FF-004`).
+* **Counter-messaging:** Keep VelaTerm's zero-SaaS `MIT` ownership and hierarchical project tree while removing `xterm.js` ceilings, adding `Cedar` egress proxies, and blocking cross-session prompt injection.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes VelaTerm Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers and CI automation builders who want one `~15 MB` single-binary Rust harness with `JSONL` streaming and `MCP`. |
+| **Positioning & Messaging** | Markets a zero-dependency Rust CLI/TUI/server agent that unifies `12+` cloud LLM providers, offline `llama.cpp`, and `ante mcp` management. |
+| **Distribution & Acquisition Channels** | Acquires through GitHub (`AntigmaLabs/ante`, `v0.4.11`, `2,435` stars, pushed `2026-12-21`), prebuilt GitHub Releases, and Rust CLI communities. |
+| **Pricing, Packaging & Monetization** | Uses split licensing: `Apache-2.0` source code paired with restricted `BINARY-TERMS.md` preview terms on official prebuilt binaries (`Undisclosed` future pricing). |
+| **Sales Motion & Adoption Loop** | Self-serve terminal funnel: download binary or compile Rust crate, run `ante mcp add`, connect cloud keys or `llama.cpp`, and pipe `JSONL` in CI. |
+| **Ecosystem, Partnerships & Moats** | Bridges `12+` commercial LLM providers (`Anthropic`, `OpenAI`, `Gemini`), offline `llama.cpp` weights, and external editors via `ante serve`. |
+| **Retention, Expansion & Risks** | Restricted `BINARY-TERMS.md` prebuilts block OSS redistribution, missing `Cedar`/`Landlock` sandboxing exposes hosts, and terminal-only UX lacks an editor or worktrees. |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement when enterprise compliance or security teams audit `BINARY-TERMS.md` preview binaries or miss OS sandboxing on `ante mcp` tools.
+* Migrate CI `JSONL` loops and `MCP` configs onto `srx`, `srxd` (`<50 MB`), `srx-model` (`mistral.rs`/`llama-server`), and `srx-audit.db` (`AdeSpanEvent`) under `ADR-0001` and `ADR-0006`.
+* Counter split source-versus-binary licensing: ship both source and SSH-signed, SLSA-attested binaries under one unified `MIT` license with `Cedar` `AgentPolicyGate` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Ante Effective Today

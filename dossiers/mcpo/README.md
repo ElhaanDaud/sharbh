@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Open WebUI operators, self-hosted AI platform engineers, and REST client developers bridging local stdio MCP servers into HTTP OpenAPI tools. |
+| **Positioning & Messaging** | Markets a lean MCP-to-OpenAPI HTTP proxy with auto-generated `/docs`, Claude Desktop `--config` multiplexing, and `127.0.0.1` safe defaults. |
+| **Distribution & Acquisition Channels** | Distributed via `open-webui/mcpo` (`4,449` stars, `520` forks, `v0.0.23`), `uvx mcpo`, `pip install mcpo`, and Docker `ghcr.io/open-webui/mcpo:main`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source utility (`$0`). Commercial hosting, enterprise support, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve PLG install directly alongside Open WebUI deployments using existing Claude Desktop JSON server configs. |
+| **Ecosystem, Partnerships & Moats** | Anchored tightly to the Open WebUI community and standard MCP/OpenAPI specs; thin moat as native Streamable HTTP spreads. |
+| **Retention, Expansion & Risks** | CLI-arg secret leaks (`--api-key`, `--header`), Python `3.11+` sidecar weight, and native Streamable HTTP client support threaten retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target platform and security teams exposing host stdio MCP tools over `--host 0.0.0.0` or passing `--api-key` and `--header` secrets on the command line.
+* **Migration & proof-of-value motion:** Migrate Claude Desktop `--config` entries into native pure-Rust `srx-mcp` inside `srxd` with `ByoProxyInjected` keyring auth, `srx-sandbox`, and per-tool `Cedar` policies under `MIT` core (`ADR-0007`).
+* **Counter-messaging:** Replace Python `3.11+` proxy shims and single global API keys with zero-sidecar Streamable HTTP routing and cryptographic `srx-audit.db` tool receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes mcpo Effective Today

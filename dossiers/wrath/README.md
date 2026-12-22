@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local-first smart-home tinkerers and Rust daemon architects studying compact `daemon + CLI + MCP` separation patterns. |
+| **Positioning & Messaging** | Positions `Wrath` (`177` stars, no semver tag) as an experimental `Apache-2.0` pure-Rust smart-home hub (`wrathd` + `wrath` + `wrath-mcp`) with zero cloud relay and human-approval holds. |
+| **Distribution & Acquisition Channels** | Distributes directly from source via `anomalyco/wrath` on GitHub, connecting Apple HomeKit bridges and local `127.0.0.1:8787` web/HTTP endpoints. |
+| **Pricing, Packaging & Monetization** | Ships free open-source Rust code under `Apache-2.0` (`$0` license cost) with zero cloud SaaS backend or commercial tier (`Undisclosed` commercialization plan). |
+| **Sales Motion & Adoption Loop** | Attracts local-first builders via three-binary Rust clarity (`wrathd`, `wrath`, `wrath-mcp`), `WRATH_AGENT_TOKEN` scoping, and manual holds on locks, alarms, and garage doors. |
+| **Ecosystem, Partnerships & Moats** | Integrates smart-home ecosystems (`Hue`, `Lutron Caseta`, `Insteon`, `Home Assistant`, Apple Home) and standard `MCP` clients with zero Python or Node sidecars. |
+| **Retention, Expansion & Risks** | Risks include experimental IoT-only domain scope, single `127.0.0.1:8787` HTTP port mixing UI/human/agent traffic, unsandboxed native plugins inside `wrathd`, and static hold lists without `Cedar`. |
+
+### Sharbh Counter-GTM Playbook
+
+* Win Rust systems builders drawn to Wrath's `wrathd`/`wrath`/`wrath-mcp` triad and `WRATH_AGENT_TOKEN` pause gates who need an engineering ADE rather than smart-home device drivers.
+* Adopt the three-binary layout inside Sharbh's `MIT` Immutable Trusted Kernel (`<50 MB` `srxd`, `srx` CLI, lazy `srx-mcp` with `rmcp` `50`–`100` token stubs, `FF-DAEMON-001`, `ADR-0001`, `ADR-0002`). Sandbox plugins in `srx-wasm` (`wasmtime` + `srx-wit` + offline `sigstore`, `ADR-0004`, `ADR-0006`).
+* Replace ambient `127.0.0.1:8787` trust and static hold lists with partitioned `client`/`worker`/`admin` `SO_PEERCRED` Unix sockets, Z3-analyzable `Cedar` `AgentPolicyGate`, and `srx-sandbox` (`ADR-0005`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

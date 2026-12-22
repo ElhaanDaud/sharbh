@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers who want a single AI editor installer without manual chat or agent wiring. Enterprise security and legal buyers reject it over license governance history and stale `Chromium` patches. |
+| **Positioning & Messaging** | Positions as a zero-config `VS Code` bundle that packs chat, inline edits, memory helpers, and `Roo Code` into one desktop download. Messaging emphasizes instant setup over original editor or compiler tech. |
+| **Distribution & Acquisition Channels** | Relies on GitHub (`trypear/pearai-master`, `771` stars at `v1.8.9`), word-of-mouth referrals, and web downloads. Backlash from the September 2024 license incident hurt organic open-source developer trust. |
+| **Pricing, Packaging & Monetization** | Pairs free `BYOK` local installation with a commercial subscription and credit-billed proxy (`PearAI Server`) for frontier models. Exact credit tiers, subscriber counts, and revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download: install the `Code - OSS` bundle, then configure `BYOK` keys or buy `PearAI Server` credits. Expansion stalls behind slow upstream rebase velocity (`2026-06-19` last push). |
+| **Ecosystem, Partnerships & Moats** | Bundles third-party tools (`Continue` fork in `pearai-submodule`, `Roo Code`) instead of native AST or agent engines. It lacks a durable technical moat against upstream `VS Code` or active forks. |
+| **Retention, Expansion & Risks** | Standard files and `BYOK` keys keep switch friction very low. Top risks include license compliance disputes, stale `Electron` CVEs, multi-submodule drift, and `PearAI Server` proxy outages. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Remove legal, attribution, and stale-`Chromium` CVE exposure from the multi-repo PearAI fork (`2026-06-19` push, September 2024 license incident). Exclude all PearAI code and `PearAI Server` (`ADR-0001`, `ADR-0006`).
+* **Migration path to `MIT` pure-Rust crates:** Move users onto one clean-room `MIT` `srx` binary with `ropey` buffers (`FF-EDT-001`), `tree-sitter` syntax, and `alacritty_terminal`. Pair `srx-agent` with direct `BYOK` or local `srx-llm` routing (`ADR-0002`, `ADR-0004`).
+* **Auditability & governance counter-messaging:** Every Sharbh crate passes automated `cargo-deny` license checks and signed SBOM verification (`ADR-0005`, `ADR-0007`, `ADR-0008`). This eliminates README-versus-`LICENSE` drift and credit-billed SaaS proxies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Linux security engineers, CI/CD operators, and regulated enterprise teams that ban privileged root container daemons. |
+| **Positioning & Messaging** | Daemonless, rootless `Apache-2.0` OCI engine (`v6.2.1`) with Docker CLI parity, `Netavark` networking, `CRIU` checkpointing, and PGP-signed quarterly releases. |
+| **Distribution & Acquisition Channels** | Linux distro packages, `podman-container-tools/podman` (`33,554` stars, `3,518` forks), `podman.io`, OpenSSF Best Practices badge, and Podman Desktop. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source CLI and `libpod` runtime; commercial enterprise support revenue via Linux vendors remains `Undisclosed` in upstream repo docs. |
+| **Sales Motion & Adoption Loop** | Drop-in `Containerfile` and `Dockerfile` compatibility eases Docker migration; macOS and Windows developers adopt via managed Linux VMs. |
+| **Ecosystem, Partnerships & Moats** | Deep OCI standards alignment, `THREAT_MODEL.md` and `LLM_POLICY.md` governance, and `containers/release-keys` cryptographic provenance. |
+| **Retention, Expansion & Risks** | Narrow single-release upstream support window, `1,000` open issues, and macOS/Windows VM startup lag favor native OS sandboxes for per-command agent isolation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Expose an operator's existing rootless `podman` runtime as an optional out-of-process `SandboxProvider` for `Containerfile` integration tests (`ADR-0008`).
+* **Zero-lock-in path:** Default everyday coding tasks to sub-millisecond pure-Rust `srx-sandbox` confinement (`Landlock`, `Seatbelt`, `AppContainer`) and `Tier1MicroVm` providers without Go or VM overhead.
+* **Boundary messaging:** Enforce fail-closed flag guards in `srx-policy` against `--privileged` and host-root mounts while keeping `podman` external to Sharbh's `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Podman Effective Today

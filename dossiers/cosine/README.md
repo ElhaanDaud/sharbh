@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Regulated defense, finance, and government engineering teams maintain legacy `COBOL`, `ABAP`, `Fortran`, and `Verilog` codebases alongside modern stacks. Enterprise buyers pay for vendor-managed air-gapped deployments and autonomous `Swarm` workflows. |
+| **Positioning & Messaging** | Cosine positions `Lumen` (`Scout`, `Outpost`, `Sovereign`) as specialized engineering models paired with `Plan`, `Auto`, and `Swarm` CLI execution. Messaging stresses legacy-language accuracy, auto `git` commit checkpoints, and sovereign on-premises isolation. |
+| **Distribution & Acquisition Channels** | Acquisition routes through `cosine.sh`, Homebrew (`CosineAI/tap/cos`), Windows `winget`, and a shell bootstrapper (`cosine.sh/install`). The public `CosineAI/cli` mirror (`0` stars, `latest` tag) distributes binaries without source visibility. |
+| **Pricing, Packaging & Monetization** | Published SaaS tiers list Starter at `$19/mo`, Team at `$199/mo`, and Enterprise at `$999/mo` under credit-based plans. Air-gapped on-premises installations require custom enterprise contracts (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Individual developers test `cos` via Homebrew or `winget` with `AGENTS.md` and `MCP` servers through credit pools or `BYOK` keys. Regulated accounts convert to custom sales contracts for `Lumen Sovereign` air-gap nodes. |
+| **Ecosystem, Partnerships & Moats** | Custom weights tuned for legacy `COBOL`/`ABAP`/`Fortran`/`Verilog` repos plus `Plan`/`Auto`/`Swarm` orchestration form the product moat. `AGENTS.md` and `MCP` compatibility lower initial setup friction. |
+| **Retention, Expansion & Risks** | Retention relies on legacy-code LoRA quality and enterprise tenant contracts. Risks include closed binaries, unpredictable credit-multiplier batch bills, paywalled offline mode, and zero public CVE transparency (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Exclude closed `cos` binaries, curl-to-shell installers, opaque credit multipliers, and paywalled air-gap contracts completely (`ADR-0001`, `ADR-0006`).
+* **Migration path to `MIT` pure-Rust crates:** Carry forward `AGENTS.md` files into Sharbh's `.agents/` rules (`FF-LLM-001`) with `$0` `AirgapLocal` execution, `srx-llm` local weights (`llama-server`, `mlx-lm`), CoW worktrees, and sanitized JSONL traces for custom legacy-language LoRA adapters (`ADR-0002`–`ADR-0008`).
+* **Auditability & governance counter-messaging:** Replace black-box binaries and vendor billing portals with inspectable `MIT` Rust source, `Cedar` tool confinement, `5` SQLite spend circuit breakers, and exact `srx-audit.db` cost ledgers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, growth/ops builders, and AI agent developers automating open-ended multi-step web workflows across Python and vision-language models. |
+| **Positioning & Messaging** | Leading open-source (`MIT`) Python browser-agent framework pairing numeric DOM overlay badges with screenshots over Playwright/CDP to cut coordinate errors on live sites. |
+| **Distribution & Acquisition Channels** | Massive viral GitHub repo (`browser-use/browser-use`, `124,022` stars, `1.0.12`), PyPI Python installs, `docs.browser-use.com`, and `Browser Use Cloud` hosted onboarding (`browser-use login`). |
+| **Pricing, Packaging & Monetization** | Open-core model: `MIT` local Python framework (`$0`) paired with commercial `Browser Use Cloud` SaaS (`BROWSER_USE_API_KEY`, `bu-4.0` gateway; exact pricing `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | Developers prototype local Playwright/CDP loops in Python (`--headless` or `cdp_url :9222`) and upgrade to `Browser Use Cloud` for hosted parallel profiles and replay logs. |
+| **Ecosystem, Partnerships & Moats** | Dominant `124,022`-star community mindshare, multi-provider vision hooks (`OpenAI`, `Anthropic`, `Google`, local endpoints), and downstream `playwright-mcp` / `chrome-devtools-mcp` compatibility. |
+| **Retention, Expansion & Risks** | Heavy Python + Chromium RAM footprint, non-deterministic agent loops vs. Playwright CI specs, indirect DOM prompt injection, and personal `cdp_url` cookie exposure risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position user-installed `browser-use` as an optional out-of-process `Interop` runner for exploratory QA. Steer repeatable CI merge gates to deterministic Playwright/CDP and `chrome-devtools-mcp` (`ADR-0002`, `ADR-0007`, `FF-QA-001`).
+* Run safely inside `srx-sandbox` with disposable `--headless` `user_data_dir` profiles and `UntrustedExternal` DOM tainting. Apply `AgentPolicyGate` + `Cedar` checks and human pauses on logins or CAPTCHAs (`ADR-0001`, `ADR-0006`, `ADR-0008`).
+* Keep core boundaries firm: zero Python or Chromium ships inside `<50 MB` `MIT` `srxd`. `Browser Use Cloud` stays disabled under `AirgapLocal` (`ADR-0003`, `ADR-0004`, `ADR-0005`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

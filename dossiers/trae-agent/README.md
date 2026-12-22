@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets `SWE-bench` researchers, ablation experimenters, and multi-provider CLI tinkerers wanting a readable, YAML-driven `Python` agent harness. |
+| **Positioning & Messaging** | Positions as a modular, research-friendly `MIT` CLI agent (`12,257` stars, `arXiv:2507.23370`) unifying `Anthropic`, `OpenAI`, `Gemini`, `OpenRouter`, `Doubao`, and `Ollama` under `trae_config.yaml`. |
+| **Distribution & Acquisition Channels** | Distributes via `bytedance/trae-agent` `main` branch clones on `GitHub` (`uv`/`pip` setup, zero tagged releases) and academic benchmark citations. |
+| **Pricing, Packaging & Monetization** | Ships `$0` under `MIT` (`Undisclosed` commercial plans; separate from ByteDance's proprietary `trae.ai` desktop IDE, using user-supplied API keys). |
+| **Sales Motion & Adoption Loop** | Researchers clone `main`, set up `.venv`, copy `trae_config.yaml.example`, inspect precedence with `trae-cli show-config`, and run `evaluation/` scripts. |
+| **Ecosystem, Partnerships & Moats** | Built on transparent `trae_config.yaml` provider `base_url` overrides, minimal `str_replace` plus bash tools, and optional `mcp_servers` (`@playwright/mcp`). |
+| **Retention, Expansion & Risks** | Expands via reproducible evaluation scripts; risks include `0` tagged releases, slowing maintenance (`2026-02-05`, `281` open issues), plaintext `.env`/YAML keys, and un-sandboxed host bash execution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target teams frustrated by `bytedance/trae-agent` shipping zero tagged SemVer releases and stalling commits (`2026-02-05`, `281` open issues). Flag plaintext YAML keys and un-sandboxed host bash tools.
+* **Migration & proof-of-value:** Map `trae_config.yaml` to `.srx/config.toml` with `srx config show --explain`, `ByoProxyInjected` OS keyrings, and repo-vs-user `base_url` trust gates (`ADR-0006`). Isolate runs inside `Landlock`/`Seatbelt`/`Cedar` CoW worktrees (`ADR-0005`, `ADR-0007`).
+* **Counter-messaging:** Ship one static `MIT` pure-Rust binary with SSH-signed `VERSION` releases, tamper-evident `srx-audit.db` receipts, and zero `Python` `.venv` drift.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Trae Agent Effective Today

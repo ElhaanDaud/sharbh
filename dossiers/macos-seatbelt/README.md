@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS/iOS developers, security engineers, and CLI coding-agent builders (`Claude Code`, `Codex`) needing sub-millisecond subprocess confinement for native `xcodebuild`, `codesign`, and `Metal` runs. |
+| **Positioning & Messaging** | Apple officially deprecates `/usr/bin/sandbox-exec` and `sandbox_init` in favor of entitled App Sandbox for GUI apps, leaving `Seatbelt` `SBPL` as an undocumented-future host CLI mechanism. |
+| **Distribution & Acquisition Channels** | Ships pre-installed inside `macOS` (`XNU` TrustedBSD `MAC` framework) with zero external installer; usage telemetry and deprecation timelines remain `Undisclosed` by Apple. |
+| **Pricing, Packaging & Monetization** | Included at `$0` as a `Proprietary` `macOS` OS facility tied to Apple hardware; standalone licensing does not exist (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Agent daemon generates a `(deny default)` `SBPL` profile (`file-write*`, `network-outbound`) and wraps native `cargo` or `xcodebuild` commands in `<1 ms`. |
+| **Ecosystem, Partnerships & Moats** | Remains the sole native host-binary sandbox on `Intel` Macs and for `Xcode`/`Metal` toolchains that cannot execute inside `apple/containerization` `Linux` VMs. |
+| **Retention, Expansion & Risks** | Indirect `Mach`/`XPC` egress (`nsurlsessiond`, `LaunchServices`) breaks standalone `Airgap-Local` claims, inherited env vars leak keys, and Apple can remove `sandbox-exec` on any OS bump (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `macOS Seatbelt` explicitly as a `Tier 2` `Interop` adapter inside `srx-sandbox` (`FF-SEC-001`) scoped solely to native `xcodebuild`/`codesign`/`Metal` tools and `Intel` Macs.
+* Pair `SBPL` runs with pre-spawn secret scrubbing, blocked `UDS` inheritance, and host egress proxy logs in `srx-audit.db` (`ADR-0005`, `ADR-0007`). Escalate strict `Linux`-compatible `Airgap-Local` jobs to `Tier 1` `apple/containerization` microVMs (`ADR-0001`, `ADR-0006`).
+* Keep external dependency risk honest and optional: never market deprecated `sandbox-exec` as full air-gap isolation, and run `srx doctor` probes on every `macOS` upgrade so removal fails closed loudly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

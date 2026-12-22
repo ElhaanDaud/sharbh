@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power users of `oh-my-openagent` (`OmO` v5.x) running autonomous `ultrawork` (`ulw`) and `mass ulw` agent loops in terminals (`544` stars). |
+| **Positioning & Messaging** | Extension-first `TypeScript` and `Bun` fork of `badlogic/pi-mono` serving as the fast native execution host for `OmO` v5.x workflows. |
+| **Distribution & Acquisition Channels** | GitHub releases (`code-yeongyu/senpi`, `v2026.12.21-7`), npm/Bun package `@code-yeongyu/omo-senpi` (`bun add -g`), and `ohmyopenagent.com`. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` license (`$0` software cost plus user API spend across Claude, GPT, Gemini, Kimi, and GLM); commercial revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Community-led CLI/TUI installation via `bun add -g` pulls in `ulw` verify loops, `Kibitzer` sidecars, and intent-based model fallback profiles. |
+| **Ecosystem, Partnerships & Moats** | Tight coupling to the `OmO` v5.x ecosystem after splitting from `OpenCode` plugins, backed by rapid date-versioned releases. |
+| **Retention, Expansion & Risks** | Fork divergence from `pi-mono`, `Bun` GC overhead, zero built-in OS sandboxing, unconfined `TS` extension env access, and no `srx-oracle` holdouts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Attach external `senpi` and `omo` installs over `stdio` `ACP` inside `srx-sandbox` and `AgentPolicyGate` (`FF-AGT-002`) with zero runtime lock-in.
+* **Zero-lock-in land-and-expand path:** Guard API keys in the host egress proxy and validate `ulw` edits with `srx-oracle` blind holdouts (`ADR-0004`, `ADR-0007`). Migrate teams to `<40 MB` pure-Rust `srx-agent` (`ADR-0001`, `ADR-0002`).
+* **Boundary messaging:** Keep `Bun` and `TypeScript` runtimes out of `MIT` `srxd` so in-process extensions never read host secrets or bypass `Cedar` policies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

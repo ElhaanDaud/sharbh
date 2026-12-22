@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | ML demo engineers, air-gapped evaluation teams, and edge operators who distribute merged `GGUF` checkpoints across mixed desktop OSes without Python setup. |
+| **Positioning & Messaging** | Mozilla.ai positions Llamafile (`0.10.7`) as a single-file `APE` executable via `Cosmopolitan Libc` that collapses `llama.cpp` or `whisper.cpp` with quantized weights. |
+| **Distribution & Acquisition Channels** | Distributes organically through GitHub (`mozilla-ai/llamafile`, `26,943` stars), Mozilla.ai project channels, and pre-built `whisperfile` or `GGUF` demo bundles. |
+| **Pricing, Packaging & Monetization** | Ships at `$0` open-source (`Apache-2.0` wrapper, `MIT` upstream deltas, `NOASSERTION` GitHub SPDX); commercial services or enterprise support pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer runs `chmod +x` or `--server`, launches the `localhost:8080` chat UI and OpenAI API, and shares the portable binary across teams. |
+| **Ecosystem, Partnerships & Moats** | Aligns `v0.10.x` builds closely with `llama.cpp` (`Metal`, `CUDA`, `ROCm`, `Vulkan`) and pairs `llamafile` with `whisperfile` across six operating systems. |
+| **Retention, Expansion & Risks** | Retention drops for daily coding because of duplicate per-model engines, Windows `4 GB` PE caps, Xcode `Metal` DSO compilation, and stale CVE drift; metrics `Undisclosed`. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `llamafile` strictly as an optional `Interop` export format for air-gapped demos after `Unsloth`, `Axolotl`, or `TRL` training produces `GGUF` artifacts.
+* Migrate daily users onto `srx-llm` (`ADR-0011`), which loads standalone `-m model.gguf` checkpoints into one shared engine under `srx-kernel` VRAM leases.
+* Keep external `APE` binaries optional and confined in `srx-sandbox` (`ADR-0007`), while Sharbh export manifests separate software licenses from model-weight terms and `SHA-256` hashes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

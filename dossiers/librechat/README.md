@@ -153,6 +153,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and self-hosted enterprise IT teams who want a multi-user, multi-provider AI workspace with strict `MIT` licensing. |
+| **Positioning & Messaging** | Positions `LibreChat` (`v0.8.9`) as the clean `MIT` alternative to `open-webui` and `dify`, uniting passkeys, `MCP Apps`, deferred Tool Search, Background Responses, and Slack Agent Channels. |
+| **Distribution & Acquisition Channels** | Captures users via `48,436` GitHub stars (`9,991` forks), `Dockerfile.multi`, Docker Compose (`deploy-compose.langfuse-fanout.yml`), and one-click Railway or Sealos templates. |
+| **Pricing, Packaging & Monetization** | Fully open-source `MIT` self-hosted platform; commercial enterprise support or hosted pricing details are `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve Docker Compose rollout connects OpenAI, Claude, Gemini, DeepSeek, or Ollama keys, then expands through Chat Projects, Langfuse prompts, and experimental BYOM workspaces. |
+| **Ecosystem, Partnerships & Moats** | Broad model/auth parity, `MCP Apps`, Langfuse prompt catalog integration, and an active `9,991`-fork community under pure `MIT` terms. |
+| **Retention, Expansion & Risks** | Heavy TypeScript/Node/Bun/Docker footprint, `1,033` open issues, and un-sandboxed experimental BYOM machine enrollment limit adoption as a primary coding ADE. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Convert teams who outgrow browser chat and experimental BYOM workspaces. Target operators burdened by Node/Bun/Docker compose maintenance and `1,033` open issues.
+* **Migration and proof-of-value motion:** Import `MCP` configs, Markdown Skills, and OpenAI-compatible providers into `.srx/`. Graduate Background Responses and resumable Subagents into `srxd` SQLite checkpoints, CoW worktrees, `SCIP`/`LSP` indexing, and `Refinery` (`ADR-0005`).
+* **Counter-messaging:** Keep clean-room `MIT` purity without Docker monoliths. Pair `ByoProxyInjected` keyring custody with `Landlock`/`Seatbelt`/`Cedar` (`CMD_MCP_CALL`) enforcement (`ADR-0007`) across six native Rust surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LibreChat Effective Today

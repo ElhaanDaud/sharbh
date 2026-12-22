@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec triage leads, polyglot CI/CD owners, and Rust/Go/npm maintainers standardizing SBOM and advisory scanning across lockfiles and containers. |
+| **Positioning & Messaging** | Positions as Google and OpenSSF's `Apache-2.0` polyglot vulnerability scanner backed by `OSV-Scalibr`, exact OpenSSF OSV schemas, and call-graph reachability. |
+| **Distribution & Acquisition Channels** | Distributes `v2.8.0` (`11,842` stars) via `google/osv-scanner`, `osv.dev` REST portal, Homebrew/GitHub Actions, and `SARIF` / CycloneDX CI integrations. |
+| **Pricing, Packaging & Monetization** | Free `$0` `Apache-2.0` Go binary and public `osv.dev` / `deps.dev` databases with zero commercial paywall (`Undisclosed` commercial offerings). |
+| **Sales Motion & Adoption Loop** | Zero-friction CI-first funnel: run `osv-scanner scan` on `Cargo.lock` or containers, export CycloneDX `purl` SBOMs, and apply `osv-scanner fix` on npm/Maven. |
+| **Ecosystem, Partnerships & Moats** | OpenSSF governance, `RustSec`/`GHSA`/`PyPA` feed aggregation, `cargo-auditable` Rust binary inspection, and `deps.dev` resolution form a broad ecosystem moat. |
+| **Retention, Expansion & Risks** | Exact ecosystem versioning retains CI teams, while default online package-name egress, missing Cargo/Python auto-fix, and `Unmeasured` scan times on Go binaries pose friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt the OpenSSF OSV schema as `srx-advisory.db` (`Foundation`, `ADR-0006`) and wrap optional `osv-scanner` CLI invocations strictly out-of-process inside `Tier2OsSandbox` alongside `rustsec` and `cargo-deny`.
+* Prevent upstream metadata leaks and stale mirrors via `AirgapLocal` offline DB defaults, SHA-256 mirror checks, `Cedar` gates over `osv-scanner.toml`, and `SARIF 2.1.0` + `srx-audit` tracking.
+* Keep Sharbh's core `MIT` and Go-free by never linking Go binaries into `srxd`, invoking `osv-scanner` only for polyglot lockfiles or containers while Rust stays native.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OSV-Scanner Effective Today

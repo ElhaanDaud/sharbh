@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-native platform engineers and distributed edge architects who run multi-region Kubernetes or NATS clusters for WebAssembly workloads. |
+| **Positioning & Messaging** | Positions `wasmCloud` (`v2.14.0`, `2,520` stars, CNCF Incubating) as a location-transparent `WASI 0.2/0.3` orchestrator unifying `wasmtime`, `wadm`, and `NATS` `wRPC` lattices. |
+| **Distribution & Acquisition Channels** | Distributes via `wasmCloud/wasmCloud`, the `wash` developer CLI, signed OCI/Wasm registries, `wadm` manifests, and CNCF community channels. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` project (`$0` license cost); operators fund their own `NATS` superclusters, host nodes, and platform tooling (`Undisclosed` infra cost). |
+| **Sales Motion & Adoption Loop** | Lands via `wash` local prototypes and `proxy_handler_reuse` HTTP services, then expands across multi-region `NATS` leaf nodes with `NKey`/`JWT` and `sigstore` verification. |
+| **Ecosystem, Partnerships & Moats** | Backed by CNCF Incubating governance, Bytecode Alliance `wRPC`/`WIT` alignment, and decoupled capability providers (`wasi:http`, `wasi:keyvalue`, `wasi:blobstore`). |
+| **Retention, Expansion & Risks** | Risks include `nats-server` overhead on laptops, remote `wasmtime` CVE-floor skew below `48.0.x` LTS, distributed RPC failure semantics, and broad provider links. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `wasmCloud` strictly as an optional remote burst `Interop` target behind `srx-cluster` (`FF-CLU-001`) only for components tagged `async-distributable`.
+* Author plugins once against `srx-wit` so solo developers execute locally in zero-broker `srx-wasm` (`wasmtime 48.0.x` LTS) and expand to `wasmCloud` without lock-in (`ADR-0001`, `ADR-0006`).
+* Keep synchronous local plugin calls free of `NATS` RPC hops while enforcing `sigstore`/`SLSA` checks, `48.0.x` LTS attestation, and `Cedar` capability parity (`ADR-0004`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

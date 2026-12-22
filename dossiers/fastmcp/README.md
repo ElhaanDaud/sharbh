@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python and TypeScript AI tooling engineers, enterprise platform teams, and `MCP` server authors who wrap internal APIs with `@mcp.tool` decorators and `MCP Apps`. |
+| **Positioning & Messaging** | Markets `FastMCP` (`PrefectHQ/fastmcp`, `gofastmcp.com`, `v4.2.10`) as the de facto `Apache-2.0` three-pillar `MCP` framework unifying **Servers**, **Apps**, and **Clients**. |
+| **Distribution & Acquisition Channels** | Distributes via PyPI (`fastmcp`), npm (`@prefecthq/fastmcp-ts`), `gofastmcp.com` docs, Prefect community reach, and GitHub (`29,073` stars, `2,779` forks, `200` open issues). |
+| **Pricing, Packaging & Monetization** | Core Python and TypeScript SDKs ship free under `Apache-2.0` (`$0`); commercial Prefect orchestration or hosted enterprise pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-first OSS funnel: annotate Python functions with `@mcp.tool` for automatic JSON Schema generation, add `MCP Apps` UIs or `fastmcp_tasks`, and validate via `conformance/`. |
+| **Ecosystem, Partnerships & Moats** | Originates from FastMCP 1.0 (incorporated into the official `MCP` Python SDK in 2024) and expands across `fastmcp_events`, `fastmcp_remote`, `fastmcp_slim`, and `fastmcp_tasks`. |
+| **Retention, Expansion & Risks** | Python virtualenv and Node runtime footprint, un-sandboxed local `stdio` servers reading host env vars, and untrusted third-party `MCP Apps` scripts pose host security risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Mount team-maintained FastMCP servers strictly as out-of-process `MCP` `Interop` targets inside `srx-mcp` (`rmcp`) so Sharbh captures Python tools with zero Python inside `srxd`.
+* **Zero-lock-in expansion path:** Isolate external FastMCP servers behind `Landlock`/`Seatbelt` (`ADR-0007`), `ByoProxyInjected` auth, per-session `Cedar` `CMD_MCP_CALL` grants in `srx-audit.db`, and sandboxed `MCP Apps` CSP. Offer native `WASI 0.3` and `rmcp` servers for first-party tools.
+* **Boundary messaging:** Keep external Python and TypeScript servers optional over standard `MCP` wire contracts. Never embed Python or Node.js inside the `MIT` Rust ADE core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes FastMCP Effective Today

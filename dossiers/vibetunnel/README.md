@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo developers and Apple Silicon Mac users who monitor local shells and agent runs from desktop or mobile browsers via `vt`. |
+| **Positioning & Messaging** | Zero-config `MIT` terminal-to-browser proxy that turns active local shells into browser sessions with `vt title` labels and Git follow mode. |
+| **Distribution & Acquisition Channels** | GitHub (`amantus-ai/vibetunnel`, `4,709` stars, `v1.0.0-beta.18`), `vibetunnel.sh`, `brew install --cask vibetunnel`, and `npm install -g vibetunnel`. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open-source distribution (`$0` software license; relies on user-supplied `Tailscale` or `ngrok` accounts for off-LAN tunnels). |
+| **Sales Motion & Adoption Loop** | Viral `brew`/`npm` install and one-word `vt` shell wrap spread bottom-up among macOS developers who check agent progress on phones. |
+| **Ecosystem, Partnerships & Moats** | Preserves existing shell aliases and processes, adds dynamic `vt title` labels and Git branch follow mode, and pairs with `Tailscale`/`ngrok`. |
+| **Retention, Expansion & Risks** | Beta activity stalled since `2026-08-05`. Node.js 22–24 churn, Apple Silicon skew, public tunnel exposure, and raw PTYs that lack diffs or `Cedar` hurt retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win developers tired of Node.js 22–24 native-addon breakage, macOS-only tray apps, and external `Tailscale`/`ngrok` tunnel setup. Also capture users tired of raw phone shell input with zero diff or `Cedar` controls.
+* **Concrete migration & proof-of-value motion:** Replace `vt`, the Node.js proxy, and third-party tunnels with one `<15 MB` pure-Rust `srxd` binary (`ADR-0001`) and cross-OS `srx-pty`. Add built-in E2E `iroh` QUIC P2P (`srx-net`, `ADR-0006`), `OSC 7501` titles, `srx-redact`, passkey + `Cedar` gates, `srx-audit.db`, and `ChangeId` diff approvals across Mobile, Tablet, Web, and TV.
+* **Crisp counter-messaging:** Move from an unrestricted Node.js browser PTY relay to a static `MIT` Rust binary with built-in E2E `iroh` pairing, diffs, Task DAGs, and fail-closed `Cedar` capability security.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes VibeTunnel Effective Today

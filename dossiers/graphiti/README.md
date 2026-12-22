@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform and AI engineers who build shared multi-tenant agent memory across teams; solo developers hit heavy `Neo4j` or `FalkorDB` setup friction. |
+| **Positioning & Messaging** | Zep positions `Graphiti` (`v1.0.1`) as the active `Apache-2.0` successor to deprecated `getzep/zep` CE for real-time bi-temporal knowledge graphs. |
+| **Distribution & Acquisition Channels** | Open-source GitHub funnel (`33,724` stars), Python `graphiti-core` package, Docker Compose recipes, and built-in `MCP` server integrations for `Claude Desktop` and `Cursor`. |
+| **Pricing, Packaging & Monetization** | Core framework is free `Apache-2.0` (`$0`) plus user-paid `Neo4j`/`FalkorDB`/`Neptune` and LLM extraction tokens. Commercial Zep Cloud / Konig SaaS pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via `MCP` and Docker Compose pulls teams toward managed Zep Cloud / Konig SaaS once self-hosted graph ops grow complex. |
+| **Ecosystem, Partnerships & Moats** | Three graph backends (`FalkorDB`, `Neo4j`, `Amazon Neptune`), multi-provider LLM clients, and the cited Zep paper (`arXiv:2501.13956`) build temporal memory mindshare. |
+| **Retention, Expansion & Risks** | Multi-tenant namespaces increase team stickiness. Per-episode LLM extraction bills, async ingest lag, and untrusted PR edge poison threaten retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional `MCP` bridge compatibility:** Position `Graphiti` strictly as an opt-in external team memory `Interop` server behind `rmcp` and `srx-mcp`, with `TrustRank` labels on retrieved edges (`FF-MEM-001`).
+* **Zero-lock-in local-first expansion:** Let solo developers start with embedded `MIT` `SQLite` `srx-index.db` (`valid_from`, `invalid_at`, `ChangeId`) and deterministic `tree-sitter`/`SCIP` updates at zero LLM cost (`ADR-0001`–`ADR-0008`).
+* **Strict boundary messaging:** Keep `Neo4j`, `FalkorDB`, `Amazon Neptune`, and Python memory daemons outside `srxd`. Single-user Sharbh stays under `<50 MB` idle RSS and `AirgapLocal` ready.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

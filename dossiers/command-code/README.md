@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack solo developers and small engineering teams seeking persistent cross-model style memory (`taste.md`) and point-and-click UI editing. |
+| **Positioning & Messaging** | Markets `Command Code` (`cmd` CLI plus Desktop Studio) and `taste-1` as a *"meta neuro-symbolic AI model with continuous RL"*, though audits show prompt extraction. |
+| **Distribution & Acquisition Channels** | Distributes via global `npm i -g` (`~40 MB` `cmd` binary), `npx taste push`/`pull` profile wrappers, `commandcode.ai`, and macOS/Windows/Linux Desktop Studio downloads. |
+| **Pricing, Packaging & Monetization** | Closed-source proprietary commercial CLI, Desktop Studio, and cloud sandboxes; exact tier pricing and self-serve rates remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers install `cmd`, generate `.commandcode/taste/taste.md`, use `/plan` and `/design` DOM picking, and share team profiles via `npx taste`. |
+| **Ecosystem, Partnerships & Moats** | Creates workflow lock-in around model-agnostic `taste.md` portability, `~/.commandcode/plans/` reviews, and closed team profile syncing. |
+| **Retention, Expansion & Risks** | Risks developer backlash over overstated `taste-1` RL claims, opaque Node.js telemetry, unauthenticated `npx taste` poisoning, and soft `--yolo` permissions. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams distrusting opaque Node.js `npm i -g` binaries, overstated `taste-1` model branding, or unauthenticated `npx taste pull` preference poisoning.
+* **Migration & proof-of-value:** Import `.commandcode/taste/taste.md` rules into pure-Rust `srx-memory` under user-verified `TrustRank` (`FF-MEM-001`, `ADR-0005`), pairing `srx-ui` DOM-to-AST picking with kernel `srx-sandbox` (`ADR-0007`).
+* **Counter-messaging:** Why trust closed Node.js prompt extraction and soft `--yolo` flags when `MIT` pure-Rust Sharbh ships transparent `srx-memory`, `ChangeId` plan proofs, and `Airgap-Local` safety?
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

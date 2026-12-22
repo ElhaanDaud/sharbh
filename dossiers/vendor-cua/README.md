@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | QA automation engineers, AI platform teams, and enterprise operators who automate legacy desktop GUIs or browser flows without native APIs. |
+| **Positioning & Messaging** | Frontier cloud vision-action APIs (`Anthropic Messages API`, `OpenAI Responses API`) paired with `MIT` Python `Docker`/`Xvfb`/`noVNC` and `Playwright` demos. |
+| **Distribution & Acquisition Channels** | Vendor API docs (`docs.anthropic.com`, `openai.com`), GitHub samples (`openai/openai-cua-sample-app`, `1,953` stars; `anthropics/claude-quickstarts`), and built-in browser tasks. |
+| **Pricing, Packaging & Monetization** | `MIT` Python demos that drive proprietary per-token and per-image cloud API bills (`Undisclosed` task costs; standalone `Project Mariner` retired). |
+| **Sales Motion & Adoption Loop** | Developers clone `MIT` sample containers to test pixel-based GUI tasks and convert directly into metered cloud vision-action API spend. |
+| **Ecosystem, Partnerships & Moats** | RL-trained frontier vision models, region zoom/cropping, and vendor consolidation that folds Operator into `Responses API` and Mariner into Chrome/Gemini. |
+| **Retention, Expansion & Risks** | High token cost, slow per-click latency, DPI coordinate fragility, unredacted screen egress, pixel prompt injection, and wrapper retirement hurt retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Win teams who burn cloud vision tokens on slow pixel loops. Also target teams exposed to unredacted screen egress, DPI click drift, and retired vendor wrappers.
+* **Concrete migration & proof-of-value motion:** Migrate GUI QA to `srx-verify` and `srx-browser` (`FF-QA-001`, `ADR-0001`, `ADR-0002`) with fast `CLI`, `MCP`, `CDP`, and `AccessKit` trees first. Escalate to local (`srx-llm`) or BYOK vision fallback (`ADR-0003`, `ADR-0008`) inside Tier 1 microVMs (`ADR-0004`, `ADR-0006`) with `TrustRank`, `Cedar` + `HITL` (`ADR-0005`, `ADR-0007`), and `srx-audit.db`.
+* **Crisp counter-messaging:** Automate legacy GUIs and browsers with sub-second semantic trees first, microVM isolation, redacted captures, and zero single-vendor API lock-in inside a pure-Rust `MIT` runtime.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

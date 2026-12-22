@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Historically targeted monorepo platform teams (`LSIF`) and compiler-free code navigation maintainers (`stack-graphs` `.tsg` grammar authors) before `SCIP` standardized offline symbol graphs. |
+| **Positioning & Messaging** | GitHub positioned `stack-graphs` (`876` stars) as incremental `tree-sitter` cross-file navigation without CI builds, while Microsoft positioned `LSIF` as precomputed compiler NDJSON symbol dumps. |
+| **Distribution & Acquisition Channels** | Previously distributed via `github/stack-graphs` (`tree-sitter-stack-graphs-v0.10.0`), crates, and `LSIF.dev`; both ecosystems are now archived (`stack-graphs` read-only since `2025-09-09`). |
+| **Pricing, Packaging & Monetization** | Released at `$0` (`Apache-2.0 OR MIT` for `stack-graphs`; `MIT`/`CC-BY` for `LSIF`), with zero active commercial offering post-archival; historical adoption metrics remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Historical loop required CI `LSIF` dump generation (`~8x` larger than `SCIP`) or hand-writing brittle `.tsg` scoping rules per language revision. |
+| **Ecosystem, Partnerships & Moats** | Any former moat evaporated when Sourcegraph replaced `LSIF` with compact `SCIP` Protobuf and GitHub archived `github/stack-graphs` on `2025-09-09`. |
+| **Retention, Expansion & Risks** | Zero ongoing maintenance, silent breakage on Rust Edition 2024 proc-macros and generics, `~8x` disk bloat, and unpatched archive CVEs drive forced migration away (`Undisclosed` legacy tail). |
+
+### Sharbh Counter-GTM Playbook
+
+* Remove archived risk cleanly by disqualifying `github/stack-graphs` (`2025-09-09` read-only) and legacy `LSIF` crates from `Cargo.lock` and CI symbol pipelines.
+* Migrate code-intelligence workflows to `MIT` pure-Rust `srx-index`, pairing active `tree-sitter` AST chunking, compact `SCIP` Protobuf graphs (`rust-analyzer scip`, `scip-typescript`), and live `LSP` diagnostics.
+* Counter brittle `.tsg` rule rot and `~8x` NDJSON cache bloat with compiler-native `SCIP` emitters tagged by `ChangeId`, running inside `srx-sandbox` under `AirgapLocal` defaults.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

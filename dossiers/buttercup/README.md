@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec engineers, DARPA `AIxCC` researchers, and security platform teams who fuzz `C/C++` and `Java` targets via `CMake`, `Make`, or `Bazel`. |
+| **Positioning & Messaging** | Trail of Bits markets `Buttercup` as the `$3M` `AIxCC` 2nd-place `CRS` that proves and patches `28` vulnerabilities across `20` CWE categories. |
+| **Distribution & Acquisition Channels** | GitHub distribution (`trailofbits/buttercup`, `v1.0`, `1,785` stars), Trail of Bits blog posts, DEF CON 33 talks, and [arXiv:2509.10459](https://arxiv.org/abs/2509.10459). |
+| **Pricing, Packaging & Monetization** | Free `AGPL-3.0` open-source code with bounded laptop API profiles. Commercial Trail of Bits services or support terms remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Teams clone the `AGPL-3.0` repo, deploy `ClusterFuzz`, `libFuzzer`, `Jazzer`, and `SigNoz` containers on `Kubernetes`, and triage `PoV` patches. |
+| **Ecosystem, Partnerships & Moats** | Built on `OSS-Fuzz`, `ClusterFuzz`, `tree-sitter`, and `SigNoz` `OTLP` telemetry. Trail of Bits security brand forms its core trust moat. |
+| **Retention, Expansion & Risks** | Strong `AGPL-3.0` network copyleft blocks permissive `MIT` adoption. `Kubernetes` weight and missing Rust or IDE surfaces slow everyday developer adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room license and weight wedge:** Trigger replacement when `AGPL-3.0` compliance audits block `Buttercup` or when teams reject `Kubernetes`, `ClusterFuzz`, and `SigNoz` server overhead.
+* **Migration path to pure-Rust `MIT` crates:** Move `PoV`-gated checks to local `srx-verify` and blind `srx-oracle` (`FF-VRF-003`, `ADR-0002`, `ADR-0004`). Run `cargo-fuzz`, `bolero`, `proptest`, and `ast-grep-core` on CoW worktrees.
+* **Auditability and governance counter-messaging:** Exclude all `AGPL-3.0` code, prompts, and configs (`ADR-0001`, `ADR-0006`). Emit sanitized `AdeSpanEvent` spans over `OTLP` and cap spend with `srx-sandbox` and SQLite circuit breakers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

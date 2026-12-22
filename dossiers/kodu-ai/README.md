@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual VS Code developers from the 2024–early 2025 wave who wanted an in-editor Claude coding agent with visual diff approvals. |
+| **Positioning & Messaging** | Pitched zero-setup autonomous Claude file edits and command runs directly inside a VS Code sidebar webview via BYO keys or managed credits. |
+| **Distribution & Acquisition Channels** | VS Code Marketplace, Open VSX, and GitHub (`kodu-ai/claude-coder`, `5,184` stars), stalled with zero repository pushes since `2025-04-30`. |
+| **Pricing, Packaging & Monetization** | Claimed `MIT` extension (`NOASSERTION` GitHub SPDX) paired with optional Kodu-managed credit billing (`Undisclosed` exact rates) or BYO Anthropic keys. |
+| **Sales Motion & Adoption Loop** | Marketplace install inside Electron VS Code, grant `Workspaces: Manage Workspace Trust`, paste Anthropic key or buy credits, and approve sidebar edits. |
+| **Ecosystem, Partnerships & Moats** | Early Anthropic Claude sidebar UX built an initial star base (`5,184`), but lacked CoW worktrees, `MCP` updates, or headless daemon portability. |
+| **Retention, Expansion & Risks** | Over 19 months dormant (`2025-04-30`), HTTP `429` stalls, unpatched npm packages, and direct checkout edits drove heavy churn toward `Claude Code` and `Cline`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Remove abandoned-extension supply-chain risk (`2025-04-30` stall), ambiguous `NOASSERTION` SPDX licensing, and Electron VS Code lock-in in one pure-Rust binary.
+* **Migration path to `MIT` pure-Rust crates:** Move stalled sidebar tasks onto `srx-agent`, `<50 MB` headless `srxd`, and `srx-llm` with `5` persistent SQLite circuit breakers. Run `srx-pty` and CoW worktrees across all surfaces (`ADR-0001` to `ADR-0008`, `FF-ORC-001`).
+* **Auditability and governance counter-messaging:** Protect primary checkouts via atomic CoW worktree isolation, fail-closed `Cedar` + `srx-sandbox` confinement, `srx-redact` egress scrubbing, and signed `srx-audit.db` timelines under verified `MIT` licensing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

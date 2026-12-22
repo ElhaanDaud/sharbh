@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power agent operators and Windows or macOS desktop developers dropping Electron bloat for a native GPU agent workspace. |
+| **Positioning & Messaging** | `MIT` 76-crate Rust `Rune` desktop and `wasm32`/WebGPU shell (`v2.6.6`, `234,930` stars) replacing Electron/SolidJS with zero startup Chromium. |
+| **Distribution & Acquisition Channels** | `anomalyco/opencode` (`packages/desktop/`), desktop installers (`update-delta` `ocpatch-v1`), `apps/web` WebGPU builds, and lazy CEF/BetterOffice sidecars. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source client paired with user-funded model API spend; standalone desktop commercial pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Existing `OpenCode` CLI/TUI users adopt the native desktop binary, connect to their local TS/Bun server, and load Psychoscript plugins. |
+| **Ecosystem, Partnerships & Moats** | Disciplined 3-lane architecture (`39` `#![forbid(unsafe_code)]` features, `<=94` `App` fields), `.runecap` v1 diagnostics, and Defender-friendly DLL splits build momentum. |
+| **Retention, Expansion & Risks** | Policy banning `#[test]` and fuzzers across 76 crates, TS/Bun backend coupling, and `25–60 min` / `~10 GB RAM` fat-LTO builds risk regressions. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target engineering teams alarmed by zero automated test coverage across 76 UI crates or blocked by TypeScript/Bun backend lag and missing LSP/DAP.
+* **Migration and proof-of-value:** Replace the TS/Bun server with `<50 MB` idle `srxd` and isolated workers (`srx-pty`, `srx-index`, `srx-agent`, `srx-llm`, `srx-verify`, `srx-sandbox`, `srx-oracle`), enforcing `proptest`, `tear`/`turmoil` DST, and headless UI gates while selectively evaluating leaf `MIT` crates (`tar-zst`, `update-delta`, `leveldb-ro`, `browser-extensions`).
+* **Counter-messaging:** Deliver the same GPU speed and modular isolation backed by full automated testing, native Git 3.0 `ChangeId` editing, and zero TypeScript daemon tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCode Desktop Effective Today

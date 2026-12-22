@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agile engineering teams, solo builders escaping unstructured prompting, and AI-enabled product leads working inside `Claude Code`, `Cursor`, `GitHub Copilot CLI`, `Codex`, and `Qwen Code`. |
+| **Positioning & Messaging** | Structured, scale-adaptive agile delivery framework (*Clarify -> Plan -> Build & Verify -> Learn*) packaged as open `Agent Skills` (`v7.2.1`) with layered `TOML` overrides. |
+| **Distribution & Acquisition Channels** | Viral GitHub repository (`bmad-code-org/BMAD-METHOD`, `57,108` stars, `v7.2.1`), `Node.js` `npx` installer CLI, `bmad-method.org` docs, and cross-agent `Agent Skills` adoption. |
+| **Pricing, Packaging & Monetization** | Free open-source `MIT` templates (`GitHub API` reports `NOASSERTION` due to "BMad" trademark rules restricting commercial preset branding; `Undisclosed` paid training or services). |
+| **Sales Motion & Adoption Loop** | Developers run the `npx` installer to scaffold `_bmad/custom/` and the `bmad` coordinator, then expand into optional `Toolsmith`, `Test Architect`, `Founder`, and `Creative` modules. |
+| **Ecosystem, Partnerships & Moats** | Massive `57,108`-star community brand, native compatibility across `5` major coding CLIs/IDEs, and modular epic-sharding workflows. |
+| **Retention, Expansion & Risks** | Multi-persona role-play chains inflate token costs on small fixes, advisory Markdown checklists drift from live code symbols, and `npx` scaffolding lacks execution sandboxes. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace persona-theater token burn and drifting Markdown checklists. Target teams running heavy agile ceremonies on routine bugfixes and single-file edits.
+* Offer an opt-in pure-Rust importer reading Markdown/`TOML` presets into `.srx/config.toml` and `.agents/skills/` 6-runtime sync without `npx`. Compile workflows into `srx-flow` Task DAGs with `srx-index`, `egm-drift-report`, `srx-oracle`, `Cedar`, and `srx-audit.db` (`ADR-0006`, `ADR-0007`).
+* Counter with deterministic verification and trademark cleanliness. Sharbh replaces advisory role-play prose with enforceable DAG gates and `MIT` presets free of "BMad" mark constraints.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

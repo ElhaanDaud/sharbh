@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS platform engineers, container-tooling maintainers, and security operators who need local Linux VMs for `containerd`/`nerdctl`, Docker, or Kubernetes without proprietary desktop licenses. |
+| **Positioning & Messaging** | Frames `lima` (`v2.3.1`) as lightweight WSL2-style Linux VMs with zero-friction host file sharing, port forwarding, built-in `templates/`, and CycloneDX `app`/`mod` SBOMs. |
+| **Distribution & Acquisition Channels** | Spreads via `22,695` GitHub stars on `lima-vm/lima`, Homebrew (`brew install lima`), Windows `winget install Lima.Lima`, and embedded OEM adoption inside Rancher Desktop, Colima, and Finch. |
+| **Pricing, Packaging & Monetization** | Free open-source `Apache-2.0` CNCF-ecosystem Go CLI; commercial monetization sits indirectly within downstream desktop vendors (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Engineers install `limactl`, boot `template:docker` or `template:k8s`, export `DOCKER_HOST` or `KUBECONFIG`, and standardize team dev environments via YAML templates. |
+| **Ecosystem, Partnerships & Moats** | Proven upstream infrastructure base for Rancher Desktop, Colima, and Finch, reinforced by OpenSSF Scorecard hygiene, DCO sign-offs, and dual CycloneDX SBOM releases. |
+| **Retention, Expansion & Risks** | Multi-GB guest VM RAM overhead, seconds-scale cold boot, automatic writable host-home mount risk, and `556` open issues push per-step agent sandboxing toward lighter primitives. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Integrate `limactl` and `lima` as an optional external `SandboxProvider` target. Support operators who run Lima VMs for Linux-only build or `containerd`/`k8s` test suites.
+* **Zero-lock-in land-and-expand path:** Default command confinement in `srx-sandbox` to `Landlock`, `Seatbelt`, `AppContainer`, and fast `Tier1MicroVm` providers (`nvx`, `microsandbox`) (`ADR-0008`). Restrict optional Lima mounts to CoW worktrees, deny SSH-agent forwarding, and log runs in `srx-audit.db`.
+* **Boundary messaging:** Never bundle Go or QEMU inside Sharbh release archives. Keep multi-GB Linux VM overhead off solo laptop coding loops.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Lima Effective Today

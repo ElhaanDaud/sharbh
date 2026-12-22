@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise ML platform teams, MLOps/LLMOps engineers, and Databricks organizations that standardize experiment tracking, evals, prompt registries, and AI Gateways. |
+| **Positioning & Messaging** | End-to-end `Apache-2.0` ML and GenAI platform (`mlflow/mlflow`, `v3.19.0`) that unites agent tracing, LLM judges, prompt optimization, and gateway governance. |
+| **Distribution & Acquisition Channels** | GitHub (`29,320` stars, `6,777` forks), `mlflow.org`, PyPI (`mlflow`, `mlflow-skinny`, `mlflow-tracing`), Docker/K8s Helm, `curl \| sh` wizard, and 60M+ monthly downloads. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` self-hosted Python platform (`$0`, Databricks heritage) paired with managed Databricks enterprise workspaces (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Teams instrument coding agents (`Claude Code`, `Codex`, `OpenCode`) via `mlflow-tracing` or setup wizard, then centralize evals on K8s or Databricks. |
+| **Ecosystem, Partnerships & Moats** | Deep MLOps incumbency, multi-framework agent integrations (`.agents`, `.claude-plugin`), and unified classic-ML plus GenAI artifact governance. |
+| **Retention, Expansion & Risks** | Heavy Python server/DB/UI overhead, `1,291` open issues, `curl \| sh` supply-chain risk, and historical `2.x` path-traversal/deserialization CVEs raise ops burden. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support `MLflow 3.x` strictly as an optional outbound `OTLP` `Interop` sink from `srx-trace` for enterprises with existing tracking servers.
+* **Zero-lock-in land-and-expand:** Scrub secrets before `OTLP` emit over TLS, and keep authoritative tool receipts offline in `srx-audit.db`. Verify hooks through `cargo xtask flow agents check`.
+* **Boundary messaging:** Never bundle Python, `mlflow-tracing`, React tracking servers, or `curl \| sh` scripts inside `srxd`, so local observability stays zero-server (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes MLflow Effective Today

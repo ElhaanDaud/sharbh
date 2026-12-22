@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Historical OSS maintainers and engineering leads who tested `"jules"` issue-label async PRs before the November 11, 2026 read-only cutover. |
+| **Positioning & Messaging** | Former Google Labs asynchronous cloud VM agent (`jules.google`, `Jules Tools`, Alpha REST API) sunsetting permanently on December 31, 2026 into `Google Antigravity`. |
+| **Distribution & Acquisition Channels** | Cloud web portal (`jules.google`), `Jules Tools` CLI, Alpha REST API, and GitHub `"jules"` issue-label triggers; all new task intake halted `2026-11-11`. |
+| **Pricing, Packaging & Monetization** | Proprietary Google Labs cloud service in read-only EOL shutdown; historical commercial unit economics and seat counts remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Previously relied on zero-config `"jules"` GitHub label triggers and editable step plans before Google consolidated teams onto `Google Antigravity` and Gemini surfaces. |
+| **Ecosystem, Partnerships & Moats** | Tightly coupled to Google Cloud Linux VMs, `Gemini 2.5 Pro` / `Gemini 3 Pro`, and GitHub PR workflows with zero self-hosted runner or `ACP` escape hatch. |
+| **Retention, Expansion & Risks** | Confirmed permanent shutdown on `2026-12-31` breaks `"jules"` webhooks and Alpha API pipelines, while cloud VMs fail `AirgapLocal` and data residency rules. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Rescue teams stranded by Jules's `2026-11-11` read-only freeze and `2026-12-31` shutdown from proprietary cloud lock-in (`ADR-0001`, `ADR-0006`).
+* **Migration to `MIT` Rust crates:** Move `"jules"` async backlog triggers to `MIT` `srx-kernel` Task DAG IR worktree waves, `Refinery` queues, `srx-sandbox`, and optional `srx-cluster` K8s burst (`FF-ORC-001`, `ADR-0002`, `ADR-0004`).
+* **Auditability & governance messaging:** Preserve editable step-plan checkpoints locally with `srx-llm` model neutrality, `AirgapLocal` offline custody, signed `ChangeId` trails, and `srx-audit.db` receipts (`ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

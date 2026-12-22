@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Mobile-first builders and distributed developers who steer `Claude Code`, `Codex`, `Grok`, `OpenCode`, `Pi`, `Cursor`, and `ACP` sessions from iOS, Android, and Web. |
+| **Positioning & Messaging** | Positions `Happy / Happier` (`cli-1.2.5`) as a zero-markup, E2E-encrypted remote control room with native mobile push approvals and multiplayer co-control. |
+| **Distribution & Acquisition Channels** | Viral GitHub presence (`slopus/happy` with `25,156` stars plus sibling `happier-dev/happier`), `happy.engineering`, CLI wrapper installs, and mobile app stores. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` (`$0`) BYO-subscription model with zero separate token markup. Optional self-hosted relay ops cost and commercial cloud plans are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Solo developers link local agent CLIs to their phone for push-alert approvals, then invite teammates into shared E2E-encrypted multiplayer rooms. |
+| **Ecosystem, Partnerships & Moats** | Broadest BYO compatibility (`7` agent ecosystems with `ACP`), native iOS/Android push UX, and `happier-dev/happier` sibling momentum create strong mobile mindshare. |
+| **Retention, Expansion & Risks** | Cross-device habit loops drive daily retention. Central relay metadata/uptime dependency, split JS stacks, and binary yes/no shell approvals create security and UX risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target privacy-conscious builders tired of central relay metadata or outages, separate editors and diff tools on phone approvals, and risky binary yes/no shell prompts.
+* **Migration & proof-of-value motion:** Keep BYO `ACP` workflows while switching transport to direct `iroh` QUIC P2P (`srx-net`), `loro` CRDT rooms (`srx-store`, `srx-collab`), mobile `ChangeId` diffs (`srx-vcs`), and biometric `Cedar` grants (`ADR-0001`, `ADR-0006`).
+* **Counter-messaging:** Replace relay-bound JS wrappers and blind phone taps with one `MIT` pure-Rust kernel that delivers direct P2P sync, inline `srx-editor` diffs, `srx-sandbox`, and `srx-oracle` checks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Happy and Happier Effective Today

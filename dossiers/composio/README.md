@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agentic SaaS builders, AI integration engineers, and platform teams connecting coding or workflow bots to hundreds of external OAuth apps. |
+| **Positioning & Messaging** | Markets `2000+` pre-authenticated SaaS toolkits (`1000+` in repo summary) with lazy tool search and per-user session scoping (`composio.create`). |
+| **Distribution & Acquisition Channels** | Spreads via `ComposioHQ/composio` (`31,699` stars, `5,054` forks), npm (`@composio/core`, `@composio/slim`, `@composio/cli@0.6.9`), PyPI (`composio`), and remote `MCP`. |
+| **Pricing, Packaging & Monetization** | Splits an `MIT` TypeScript/Python SDK monorepo from the hosted `composio.dev` OAuth control plane (`COMPOSIO_API_KEY`); commercial SaaS pricing tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developers generate `COMPOSIO_API_KEY` on `dashboard.composio.dev`, test `@composio/core` adapters, and expand multi-tenant user sessions in production. |
+| **Ecosystem, Partnerships & Moats** | Maintains strong network effects through `OpenAI Agents`, `Claude Agent SDK`, `Vercel AI SDK`, `LangChain` adapters, and agent-readable SDK packaging. |
+| **Retention, Expansion & Risks** | Retains users via broad OAuth connector coverage, yet risks cloud OAuth concentration, TS/Python runtime bloat, and local-first `MCP` disintermediation. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Connect `Composio` strictly as an optional external `MCP` target (`srx`) so operators reach `2000+` SaaS apps without rebuilding vendor OAuth wrappers.
+* **Zero-lock-in land-and-expand:** Keep `COMPOSIO_API_KEY` sealed inside host-side `ByoProxyInjected` (`ADR-0007`), gate each `CMD_MCP_CALL` with `Cedar` grants, and log invocations in `srx-audit.db` while local `MCP` and `WASI 0.3` tools mature.
+* **Boundary messaging:** Use `Composio` for external SaaS connectors only when needed, while Sharbh keeps core credentials in the local OS keyring with zero mandatory cloud custody.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Composio Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Product-minded developers and parallel agent operators who want visual Session Kanban boards, WYSIWYG spec editors, and mobile diff checks. |
+| **Positioning & Messaging** | Positions Nimbalyst (`v0.86.4`, `2,213` stars) as the `MIT` visual successor to deprecated `stravu/crystal`, uniting Kanban worktrees, `Monaco`, diagrams, and block diffs. |
+| **Distribution & Acquisition Channels** | Acquires users via `nimbalyst/nimbalyst` on GitHub, `nimbalyst.com`, macOS/Windows/Linux desktop installers, and iOS/Android companion app stores. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source desktop software at zero license cost; optional cloud sync or enterprise pricing terms stay `Undisclosed` and unverified. |
+| **Sales Motion & Adoption Loop** | Uses PLG desktop adoption: author local Markdown/Mermaid/Excalidraw plans, launch one-click `Claude`/`Codex`/`OpenCode`/`Copilot` worktrees, and accept block diffs. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via local-first open spec files, multi-modal `Monaco`/WYSIWYG/`Excalidraw` panes, and iOS/Android companion monitoring. |
+| **Retention, Expansion & Risks** | Retains visual planners; wrapped-webview JS RAM footprint, unsandboxed external CLIs, manual diff review burden, and missing SSH TUI limit engineering rigor. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams hitting wrapped-webview/`Monaco`/`Excalidraw` memory bloat, remote SSH TUI gaps, and unverified manual block-diff approvals.
+* **Migration & proof-of-value motion:** Keep local Markdown and Mermaid specs intact inside `CAS` plus `loro` CRDTs (`ADR-0001`, `ADR-0006`) on `<15 MB` `srxd` and `srx-editor` (`ropey`). Pair `srx-vcs` (`ChangeId`), `srx-sandbox`, `srx-proxy --broker`, and blind `srx-oracle` across 6 surfaces (`iroh` mobile).
+* **Counter-messaging:** Visual wrappers over unsandboxed CLIs omit `Cedar` policies, `DSSE` receipts in `srx-audit.db`, and automated verification. Sharbh pairs native Kanban ergonomics with proof-gated merges and `AirgapLocal` privacy.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Nimbalyst Effective Today

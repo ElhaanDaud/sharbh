@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Infrastructure engineers, enterprise AI platform teams, and organizations running billion-scale vector search on Kubernetes or managed clouds. |
+| **Positioning & Messaging** | Markets the highest-starred `Apache-2.0` cloud-native vector database uniting Go orchestration, C++ CPU/GPU ANN kernels (`HNSW`, `DiskANN`, `FAISS`), and `Milvus Lite`. |
+| **Distribution & Acquisition Channels** | Distributed via `milvus-io/milvus` (`46,923` stars, `4,380` forks, `v3.0.8`), Docker `milvusdb/milvus`, Kubernetes manifests, Python `pip` (`Milvus Lite`), and `cloud.zilliz.com`. |
+| **Pricing, Packaging & Monetization** | Open-core model: free `Apache-2.0` self-hosted DB; paid **Zilliz Cloud** (Serverless, Dedicated, BYOC) tiers and ARR are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer start via `Milvus Lite` or Docker Compose, expanding top-down into multi-node K8s clusters and Zilliz Cloud BYOC contracts. |
+| **Ecosystem, Partnerships & Moats** | Deep CNCF/Kubernetes ecosystem alignment, multimodal ingestion pipelines, and high switching costs once billion-vector indices run in production. |
+| **Retention, Expansion & Risks** | Heavy Go/C++/K8s operational overhead, `1,781` open issues, `v2.x` to `v3.x` upgrades, and Rust engines (`Qdrant`, `LanceDB`) pressure mid-scale adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect `srx-memory` optionally as an enterprise `Interop` target to existing Milvus or Zilliz Cloud clusters over TLS using scoped read-only keyring keys.
+* **Zero-lock-in land-and-expand path:** Default solo and team workspaces to zero-server embedded SQLite FTS5 + vectors inside `.srx/`, keeping Milvus cleanly swappable behind one first-party `srx-memory` trait under `MIT` core (`ADR-0007`).
+* **Boundary messaging:** Never require Kubernetes, Docker Compose, or C++ ANN server stacks on developer laptops, and reject unencrypted non-loopback `Interop` URLs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Milvus Effective Today

@@ -165,6 +165,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | High-volume CLI coding-agent operators and teams running `Claude Code`, `Codex`, `Cursor`, and `Gemini CLI` who want lower token and cache-write bills. |
+| **Positioning & Messaging** | `Caveman` pitches `~42.9%` session cost cuts (`16.3%`–`33.2%` input cut, `65%`–`75%` output cut on its `32`-task `Claude Sonnet 5.5` suite) via `Trim-2` and `caveman_retrieve`. |
+| **Distribution & Acquisition Channels** | Viral GitHub growth (`JuliusBrussee/caveman`, `127,965` stars, `v5.1.0`), `npx skills add JuliusBrussee/caveman -g`, curl-to-bash installer, and `caveman.so`. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` from `v3.0.0+` (`$0` software; earlier versions mixed `MIT` and `BSL`). Commercial pricing or cloud tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers install skills or `@caveman-ai/cli` in one command, select `lite`/`full`/`ultra`/`wenyan` modes, and recover folded `400+`-line logs via SQLite `ccr`. |
+| **Ecosystem, Partnerships & Moats** | Cross-agent `SKILL.md` compatibility (`Claude Code`, `Codex`, `Cursor`, `Gemini CLI`) and massive `127,965`-star mindshare anchor its distribution moat. |
+| **Retention, Expansion & Risks** | Telegraphic grammar leaking into PR reviews and specs, Node.js proxy hops, curl-to-bash installs, and pre-`v3.0.0` `BSL` history deter strict enterprise teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Win teams frustrated when telegraphic `Caveman` prose corrupts PR summaries and specs, when security blocks Node.js proxy hops and curl-to-bash installs, or when audits flag pre-`v3.0.0` `BSL` commits.
+* **Migration and proof-of-value motion:** Replace `@caveman-ai/cli`, `Trim-2`, and SQLite `ccr` with in-process pure-Rust `MIT` `srx-agent` `CAS` compaction (`read_cas_span`) and `OSC 133` JSON reducers. Enforce `<= 1,000`-token `Zone 0` caps and `llguidance` schemas.
+* **Counter-messaging:** Deliver lossless internal tool-log compaction with zero Node.js sidecar latency while `srx-lint` strictly protects human PRs, specs, UI labels, and errors under ASD-STE100 Issue 9 prose.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

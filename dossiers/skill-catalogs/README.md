@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Polyglot developers, CLI prompt tinkerers, and agent platform teams loading `SKILL.md` idiom packs across 9 clustered repositories (`210,401` stars on `anthropics/skills`). |
+| **Positioning & Messaging** | Portable progressive-disclosure `SKILL.md` rules, language guides (`beautifulrust`, `go-modern-guidelines`), and `MCP` tool wrappers (`ffmpeg-skill`, `google/agents-cli`). |
+| **Distribution & Acquisition Channels** | GitHub repos, template installers (`claude-code-templates`), `.agents/skills/` or `.claude/skills/` directories, and community topic lists. |
+| **Pricing, Packaging & Monetization** | Mixed `MIT` (`claude-skills`, `beautifulrust`, `superpowers-zh`, `ffmpeg-skill`), `Apache-2.0` (`go-modern-guidelines`, `google/agents-cli`), per-skill, and unverified (`claude-code-templates`, `dipoleml-catalog`) licenses (`$0`); revenue is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-cost copy or CLI template install seeds `Claude Code`, `Codex`, `Cursor`, `Copilot`, `Windsurf`, and `Gemini CLI` in seconds. |
+| **Ecosystem, Partnerships & Moats** | Cross-CLI `SKILL.md` frontmatter convergence and vendor backing from Anthropic, Google, and JetBrains accelerate community pack growth. |
+| **Retention, Expansion & Risks** | Mixed per-file licenses, un-sandboxed Python/shell helper scripts, missing `sigstore` signatures, prompt injection, and stale prose degrade safety and accuracy. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Import vetted external `SKILL.md` packs selectively via `srx-skill` (`FF-SKL-002`) with commit-hash pinning, license checks, and `50–100`-token lazy frontmatter stubs.
+* **Zero-lock-in land-and-expand path:** Tag external instructions at lower `TrustRank` and run helper scripts like `ffmpeg-skill` inside `srx-sandbox` under `Cedar` egress limits (`ADR-0004`, `ADR-0005`). Pair guides with `clippy`, `go vet`, and `LSP` checks (`ADR-0002`, `ADR-0003`).
+* **Boundary messaging:** Block bulk bundling of mixed-license or unverified catalogs (`claude-code-templates`, `dipoleml-catalog`) from `MIT` `srx`, keeping packs optional and `sigstore-rs` verifiable.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

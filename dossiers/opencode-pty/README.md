@@ -184,6 +184,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent-host engineers and terminal harness builders needing crash-isolated persistent PTYs and safe `pipe` execution behind TypeScript hosts. |
+| **Positioning & Messaging** | `MIT` actor-per-PTY Rust process daemon (`packages/process-daemon/`, `v2.6.6`, `234,930` stars) with atomic resize checkpoints and symlink-safe pipes. |
+| **Distribution & Acquisition Channels** | Embedded inside `anomalyco/opencode` and published as `@opencode/pty` on npm, backed by `portable-pty 0.9.0` and `libghostty-vt`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source infrastructure component shipped as part of `OpenCode`; standalone commercial pricing is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developers adopt `@opencode/pty` via the `OpenCode` host to avoid zombie child descriptors, garbled resize reflows, and slow observer stalls. |
+| **Ecosystem, Partnerships & Moats** | Four-thread actor ownership, `8 KiB`/`1 ms` coalescing, `1 MiB` `read_rows` caps, and `3 s` `SIGTERM`-to-`SIGKILL` cleanup set high reliability standards. |
+| **Retention, Expansion & Risks** | Mandatory pinned Zig and C++ (`simdutf`, Highway, Wuffs) build toolchains, no N-1 `proto_minor` skew, and `Unmeasured` RSS vs `alacritty_terminal` slow adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target systems engineers blocked by Zig/C++ cross-compilation failures or live PTY drops during daemon upgrades without `prepareHandover`.
+* **Migration and proof-of-value:** Adopt clean-room actor, replay, and `pipe` invariants inside pure-Rust `srx-pty` (`<15 MB` base RSS, `<50 ms` start, `alacritty_terminal` default) with N-1 `proto_minor` skew, `SO_PEERCRED` + cap-token UDS, `Cedar` gates, and `OSC 133`/`7501`/`7577` (`ADR-0005`, `ADR-0007`).
+* **Counter-messaging:** Keep crash-isolated persistent PTYs and deterministic pipe cleanup without Zig toolchains, bundled C++ dependencies, or TypeScript host coupling.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

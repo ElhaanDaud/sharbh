@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Token-conscious terminal engineers and macOS `15+` `arm64` developers who want a fast Rust agent loop with OS-keyring secrets. |
+| **Positioning & Messaging** | Positions `VT Code` (`0.192.4`, `934` stars) as a lean Rust (`1.100.1+`) harness that trims prompt bloat with `6` default tools and `search_tools`. |
+| **Distribution & Acquisition Channels** | Distributes via `cargo install vtcode`, Homebrew tap `vinhnx/tap/vtcode`, shell/PowerShell installers, `vinhnx/VTCode`, and VS Code tags (`vscode-v0.50.14`). |
+| **Pricing, Packaging & Monetization** | Ships free open-source binaries (`Apache-2.0` root license; README states `MIT OR Apache-2.0`) with `BYOK` provider spend (`$0` software fee). |
+| **Sales Motion & Adoption Loop** | Lands bottom-up via `vtcode init` (`vtcode.toml`, `AGENTS.md`) and `vtcode secret add`, splitting tool-free `vtcode ask` from `vtcode exec`. |
+| **Ecosystem, Partnerships & Moats** | Differentiates through `6`-of-`33` lazy tool-pack discovery across `9` packs, a shared TUI/macOS runloop, and `apply_patch` diff review. |
+| **Retention, Expansion & Risks** | Risks include macOS-only desktop GUI (leaving Linux/Windows on CLI/TUI), no CoW worktree DAG or `Refinery` merge queue, and README vs. root `LICENSE` drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Win cross-platform engineering teams and multi-agent builders blocked by macOS-only desktop GUI coverage, single-loop execution, and `MIT` versus `Apache-2.0` license metadata ambiguity.
+* Map `AGENTS.md` and `vtcode.toml` into `.srx/config.toml` to gain `srx run` vs. `srx ask` and `Cedar`-gated tool packs (`ADR-0006`, `ADR-0007`). Add `ByoProxyInjected` egress and parallel CoW worktrees with `Refinery` (`ADR-0005`).
+* Retain lean prompt token budgets while delivering identical CLI, TUI, Linux/macOS/Windows `srx-gui`, Web, and Mobile parity from one unambiguous `MIT` `srxd` daemon (`ADR-0001`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes VT Code Effective Today

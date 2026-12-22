@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first systems programmers and SSH modal editor users who want zero-config Tree-sitter and multi-LSP ergonomics without Lua or Vimscript plugins. |
+| **Positioning & Messaging** | Presents `Helix` (`25.07.1`) as a batteries-included Rust selection-first modal editor that pairs Kakoune nouns-before-verbs grammar with Tree-house and LSP support. |
+| **Distribution & Acquisition Channels** | High-organic GitHub adoption (`helix-editor/helix`, `47,356` stars), OS package managers, `hx --health` diagnostics, and community Steel Scheme forks (`helix-steel-git`, `steelix`). |
+| **Pricing, Packaging & Monetization** | Pure open-source `MPL-2.0` (`$0`) editor distributed freely. Commercial offerings, sponsorships, and revenue figures are `Undisclosed` (`None`). |
+| **Sales Motion & Adoption Loop** | Zero-plugin installation and clean `~/.config/helix/config.toml` and `.helix/languages.toml` setup turn Neovim and Vim switchers into organic advocates. |
+| **Ecosystem, Partnerships & Moats** | Clean `helix-core`/`helix-view`/`helix-lsp`/`helix-term` architecture and `47,356`-star modal muscle memory build deep community loyalty. |
+| **Retention, Expansion & Risks** | Selection-first keys anchor retention. Yet `MPL-2.0` file copyleft, the long PR `#8675` plugin delay, and TUI-only limits without GPU DAGs or worktrees cause friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target Helix power users blocked by the unmerged Steel Scheme PR `#8675`, absent GPU desktop/browser/mobile canvases, or lack of CoW worktrees and `Cedar` sandboxes.
+* **Migration & proof-of-value motion:** Preserve selection-first keys and TOML maps inside clean-room `MIT` `srx-editor` (`ropey` + `tree-sitter`, `FF-EDT-001`). Embed it identically across `srx-tui` and `srx-ui` (`gpui`) with `WASI 0.3` (`srx-wasm`), `MCP`, `ACP`, `srx-index`, and `srx-sandbox` (`ADR-0001`–`ADR-0008`).
+* **Counter-messaging:** Keep zero-config `srx doctor` speed without `MPL-2.0` copyleft spread or single-language Scheme forks. Add capability-bounded multi-language plugins and `<16 ms` keystroke budgets.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

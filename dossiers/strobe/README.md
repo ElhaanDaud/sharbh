@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Performance engineers, AI coding-agent maintainers, and CI platform leads who stop agents from reporting false single-run speedup claims. |
+| **Positioning & Messaging** | Frames `Strobe` (`v0.44.1`) as a pure-Rust performance referee that enforces `A/A` noise calibration, alternating pairs, core pinning, and defensible confidence-interval refusals. |
+| **Distribution & Acquisition Channels** | `anomalyco/strobe` GitHub repository (`210` stars, `MIT`), pure-Rust `strobe` CLI (`up`, `status`), `strobe.json` configs, and dual `MCP` server tools. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source CLI and `MCP` server with zero commercial SaaS, enterprise license, or paywall. |
+| **Sales Motion & Adoption Loop** | Bottom-up `anomalyco` ecosystem adoption inside `OpenCode` and `Claude Code` loops via `strobe.json` target definitions and machine-readable pass/fail/refuse JSON verdicts. |
+| **Ecosystem, Partnerships & Moats** | Dual `CLI` + `MCP` pattern from `anomalyco`, broad target reach (native, web, `Electron`, `Node.js`/`Bun`), and strict `A/A` calibration discipline. |
+| **Retention, Expansion & Risks** | Small `210`-star community vs `hyperfine`/`criterion`, sensitivity to concurrent builds or GPU loads, macOS vs Linux pinning asymmetry, and lack of correctness checks limit standalone adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Schedule `strobe` as an optional out-of-process `Interop` performance referee inside `srx-verify` and Refinery pre-merge lanes (`FF-VER-004`, `ADR-0001`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Use Sharbh's Resource Lease Broker to pause competing builds or local GPU inference during `A/A` runs. Feed verdict JSON into `VerificationEnvelope` and gate merges with `cargo-nextest`, `srx-oracle`, and `Cedar` (`ADR-0002`, `ADR-0003`, `ADR-0004`, `ADR-0005`, `ADR-0008`).
+* **Boundary messaging:** Keep browser and `Electron` benchmark harnesses out of `<50 MB` `srxd` while keeping `hyperfine` and `criterion` ready as pure-Rust fallbacks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

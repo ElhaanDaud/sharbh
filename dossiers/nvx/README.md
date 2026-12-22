@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Windows and Linux systems engineers, Azure operators, and security leads that need hardware-isolated Linux microVMs (`KVM`, `MSHV`, `WHP`) for untrusted agent execution. |
+| **Positioning & Messaging** | Frames `NVX` as a memory-safe Rust `OpenVMM` microVM wrapper inside Microsoft's `MXC` stack with Nanvix lineage, native `WHP`, and Linux `/dev/kvm` plus `/dev/mshv` parity. |
+| **Distribution & Acquisition Channels** | Distributed via GitHub (`microsoft/nvx`, `920` stars, `v0.1.0-dev.7131135067d5`), Microsoft Research and Azure Research channels, and `MXC` stack adoption. |
+| **Pricing, Packaging & Monetization** | Core Rust VMM wrapper ships under `MIT` at `$0`; commercial monetization is `Undisclosed` and Linux guest kernels stay external `GPL-2.0` host dependencies. |
+| **Sales Motion & Adoption Loop** | Bottom-up CLI adoption (`nvx run --guest alpine`, Ubuntu, and Azure Linux); expansion stays bounded to host CLI scripts because TUI, Desktop, IDE, Web, and Mobile UIs are absent. |
+| **Ecosystem, Partnerships & Moats** | Built atop Microsoft `OpenVMM` and `MXC`; rare first-class Windows `WHP` plus `/dev/mshv` Rust hypervisor coverage forms its core technical moat. |
+| **Retention, Expansion & Risks** | Rapid `OpenVMM` progress sustains interest, while pre-`1.0` `-dev` CLI churn, absent macOS `Hypervisor.framework` support, and manual `GPL-2.0` kernel setup constrain broad team adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional microVM bridge:** Position `nvx` as a tier-two `Interop` backend inside `srx-sandbox` on Windows `WHP` and Linux `KVM`/`MSHV`. Native OS sandboxes (`Landlock`, `Seatbelt`, `AppContainer`) stay default per `ADR-0008`.
+* **Zero-lock-in path to native workflows:** Windows and Azure teams invoke `nvx` behind `srx-policy` `Cedar` rules today. macOS hosts route to `Seatbelt` or `Microsandbox` with unified `srx-audit.db` logs.
+* **Clear boundary messaging:** Keep `nvx` external with user-supplied `GPL-2.0` guest kernels. Sharbh `MIT` bundles never inherit `-dev` flag breakage, macOS gaps, or kernel license exposure.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes NVX Effective Today

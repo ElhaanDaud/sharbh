@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise ML engineers and security architects self-hosting long-context coding `MoE` weights, plus API buyers via `z.ai` and `ACP` adapters. |
+| **Positioning & Messaging** | Open-weight sparse `MoE` (`~744B` total / `40B` active; `~750B` on `5.2`/`5.3`) with `DSA`, `IndexShare` (`1M` context), `MTP` decoding, and OpenAI/Anthropic parity. |
+| **Distribution & Acquisition Channels** | Hugging Face `zai-org/GLM-5` (`MIT` weights), GitHub `zai-org/GLM-5` (`Apache-2.0`, `7,535` stars), `vLLM`/`SGLang` serving, and hosted `z.ai` APIs. |
+| **Pricing, Packaging & Monetization** | Open `MIT` base weights (`$0` license, multi-GPU infra cost) alongside commercial `z.ai` API billing; exact hosted rates and Sharbh benchmarks stay `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Dual-funnel open-weight pull for private multi-GPU clusters and drop-in `/v1/chat/completions` or `ACP` adoption for `200k-1M` agentic tool chains. |
+| **Ecosystem, Partnerships & Moats** | Asynchronous `RL` (`slime`), `DSA` and `IndexShare` long-context efficiency, Huawei Ascend / MindSpore plus CUDA serving parity, and standard wire contracts. |
+| **Retention, Expansion & Risks** | `~744B` weights cannot run on `16-32 GB` laptops; per-checkpoint SPDX drift (`5.2`/`5.3`) and `1M`-token prompt injection require strict SBOM and `TrustRank` gates. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Route `GLM-5` endpoints and `ACP` adapters strictly behind `srx-llm` and `AgentPolicyGate` so `srx-agent` stays model-agnostic (`FF-LLM-001`, `ADR-0001`).
+* **Zero-lock-in local expansion:** Pair cluster `GLM-5` endpoints with smaller offline `mistral.rs` models on `16-32 GB` laptops, Resource Lease Broker caps, and `VerificationEnvelope` (`ADR-0002`, `ADR-0005`).
+* **Boundary messaging:** Keep `GLM-5` optional by enforcing non-Cargo Section 17.2 SPDX checks per checkpoint, sealing API keys in `srx-sandbox`, and tagging `1M`-token inputs via `TrustRank` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering teams that run agent fleets (`Claude Code`, `Codex`, `Grok`) across `Slack`, `GitHub`, and `Linear` and need shared approval threads. |
+| **Positioning & Messaging** | Experimental `Apache-2.0` headless Slack/IRC coordination primitive (`@vercel/board@0.87.1`) that unifies Boards, Channels, Threads, leases, and `vb wait`. |
+| **Distribution & Acquisition Channels** | GitHub (`vercel/board`, `626` stars, `@vercel/board@0.87.1`), npm CLI (`npx vb`), `Vercel Connect` sync, and `npx skills add vercel/board`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` TypeScript CLI/SDK paired with Vercel's default hosted API (`Undisclosed` platform limits/prices) or self-managed BYO Postgres. |
+| **Sales Motion & Adoption Loop** | Zero-DB onboarding via `vb post` and `vb wait --timeout 30m` pulls agent-fleet workflows onto Vercel's API and `Slack`/`GitHub`/`Linear` sync. |
+| **Ecosystem, Partnerships & Moats** | Clean TypeScript SDK (`board().post()`), explicit human-in-the-loop waits, and two-way `Vercel Connect` sync across developer chat and issue tools. |
+| **Retention, Expansion & Risks** | Pre-1.0 status (`v0.87.1`), hosted API clash with `AirgapLocal`, unpinned `npx skills add` supply-chain risk, and thread prompt injection add friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Connect `Vercel Board` strictly as an optional external `Interop` target via `srx-bots` (`v0.2.0`). Teams already on Vercel, Slack, GitHub, and Linear keep their threads.
+* **Zero-lock-in land-and-expand path:** Default collaboration to offline-first `srx-collab` (`loro` CRDT docs, Kanban boards, signed Git COBs) and `srx-kernel.db` leases. Tag inbound messages `TrustRank::UntrustedExternal`, redact outbound secrets, and require local Ed25519 `ApprovalReceipt` signatures.
+* **Boundary messaging:** Keep external boards optional and untrusted, and replace unpinned `npx skills add` scripts with CAS-pinned `SKILL.md`. Run `100%` offline under `AirgapLocal` with zero hosted API lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Vercel Board Effective Today

@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Sovereignty-minded open-source maintainers, cryptographic auditors, and offline-first teams that reject centralized SaaS code forges. |
+| **Positioning & Messaging** | Sovereign, local-first P2P Git collaboration (`radicle.xyz`) where `radicle-cob` stores Ed25519 `did:key`-signed issues, patches, and reviews inside `refs/cobs/*`. |
+| **Distribution & Acquisition Channels** | Self-hosted `seed.radicle.xyz` P2P network, `crates.io` (`radicle-cob`), `rad` CLI, `radicle-httpd` web viewer, and community desktop clients. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT OR Apache-2.0` open-source Rust stack and P2P seed infrastructure; commercial monetization or paid seed hosting remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Teams adopt `rad` or `radicle-cob` to survive forge outages and account bans; `RID` quorum replication pulls contributors onto peer seed nodes. |
+| **Ecosystem, Partnerships & Moats** | Pure-Rust `radicle-cob` decoupling, cryptographic `did:key` authorship, and zero central SaaS host create durable protocol credibility. |
+| **Retention, Expansion & Risks** | P2P seed setup friction, `refs/cobs/` bloat on `packed-refs`, missing CI/CD or merge queues, and a separate `radicle-node` daemon limit mainstream adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Adopt `radicle-cob` as an audited `Foundation` pattern and crate candidate under `MIT OR Apache-2.0` inside `srx-vcs` and `srx-collab` (`ADR-0005`, `FF-040`).
+* **Fork/fallback hedge:** Enforce op-count and object-size caps with `Git 3.0` `reftable` compaction, and transport signed CRDTs solely over `iroh` (`v1.7.0` PQ QUIC) + `MLS` instead of `radicle-node`.
+* **Boundary messaging:** Wrap `radicle-cob` semantics alongside `Loro` CRDTs for Git-native `plan.md`, `HashAnchoredAnnotation` reviews, and `Refinery` queues without running two P2P daemons or forking early.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Radicle (`radicle-cob`) Effective Today

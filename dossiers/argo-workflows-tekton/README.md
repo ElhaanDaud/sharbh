@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform SREs, Kubernetes infrastructure teams, and security architects who orchestrate large-scale container DAGs, `SLSA` builds, and overnight cluster workloads. |
+| **Positioning & Messaging** | Markets CNCF Graduated, Kubernetes-native workflow (`Argo`) and CI/CD (`Tekton`) CRDs with visual DAG debugging and `Tekton Chains` `SLSA` provenance. |
+| **Distribution & Acquisition Channels** | Spreads via CNCF ecosystem credibility, `Helm` charts, `Tekton Hub` task catalogs, `argo`/`tkn` CLIs, and GitHub (`argoproj/argo-workflows`, `17,170` stars, `v4.1.8`). |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source infrastructure projects; adopters fund Kubernetes cluster compute, `S3`/`GCS`/`OCI` storage, and ops engineering. |
+| **Sales Motion & Adoption Loop** | Platform-team rollout: deploy `Helm` controllers on K8s, author `WorkflowTemplate` or `PipelineRun` CRDs, wire `Argo Events`, and standardize CI across squads. |
+| **Ecosystem, Partnerships & Moats** | Deep CNCF integration (`cosign`, `SPIFFE`, `Tekton Chains`, `Buildah`, `Kaniko`, `Trivy`, `Kafka`, `S3`) backed by broad enterprise cloud vendor support. |
+| **Retention, Expansion & Risks** | Multi-second pod scheduling ruins inner-loop coding speed, K8s/YAML ops tax blocks solo devs, shared namespaces risk holdout leaks, and `withItems` bursts spike bills. |
+
+### Sharbh Counter-GTM Playbook
+
+* Integrate `Argo Workflows` and `Tekton` strictly as an optional, lazy `Tier 2` overnight `WorkflowRunner` `Interop` target through `srx-cluster` (`kube-rs`, `FF-CLU-003`).
+* Keep `Tier 0 (<200 ms)` and `Tier 1 (sec)` checks local in `srx-verify`, and route heavy proofs to isolated `srx-oracle` namespaces (`ADR-0001`–`ADR-0008`).
+* Developers never need local Kubernetes to code in Sharbh, and optional cluster fan-outs stay guarded by `idempotency_key` circuit breakers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

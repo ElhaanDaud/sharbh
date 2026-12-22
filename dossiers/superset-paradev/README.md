@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Parallel web-app engineers, agent-framework builders, and distributed team leads run multiple CLI agents across local worktrees. Individual developers adopt the `MIT` desktop app; teams buy commercial Pro/Team cloud sync. |
+| **Positioning & Messaging** | Paradev (formerly Superset) positions as an `MIT` desktop worktree orchestrator with dynamic port-routing previews and built-in `MCP` control. Messaging pairs free local BYO-subscription orchestration with real-time **Paradev Cloud** and mobile companion apps. |
+| **Distribution & Acquisition Channels** | Distribution runs through GitHub (`ParadevAI/Paradev`, `17,598` stars, `desktop-v2.0.21`), the `paradev`/`superset` CLI, and `@superset_sh/sdk`. Relicensing to `MIT` in November 2026 also targets developers leaving proprietary tools like Conductor. |
+| **Pricing, Packaging & Monetization** | Core desktop and CLI are free under `MIT` (users bring `Claude Code`, `Codex`, `OpenCode`, or `Gemini CLI` subscriptions). **Paradev Cloud** and iOS/iPadOS/Android companion apps sit on commercial Pro/Team tiers (`Undisclosed` exact rates in repo). |
+| **Sales Motion & Adoption Loop** | Product-led growth starts with the Electron desktop app and `.superset/config.json` or `.paradev/config.json` hooks (`setup`, `teardown`, `run`). Expansion converts local users into Pro/Team cloud subscribers for mobile diff review and PR merges. |
+| **Ecosystem, Partnerships & Moats** | Moats combine dynamic per-worktree port routing, agent-spawns-agent `MCP` APIs, `@superset_sh/sdk`, and `gh` PR integration. Legacy `superset` aliases and `.superset/setup.local.sh` preserve continuity after the rebrand from `superset-sh/superset`. |
+| **Retention, Expansion & Risks** | Mobile companion sync and cloud workspaces drive team retention. Risks include Electron/Chromium RAM bloat, plain Git worktree disk growth on monorepos, unsandboxed `setup`/`run` hooks, and rebrand lookup churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams hit by Electron RAM bloat or slow plain Git worktree checkouts. Also reach teams avoiding paid **Paradev Cloud** for mobile sync.
+* **Migration and proof-of-value:** Convert `.paradev/config.json` hooks into `srxd` Task DAGs with `ResourceLeaseBroker` port leases and `srx-vcs` CoW snapshots. Pair `srx-webview`, `srx-ui` (`gpui`), `Refinery`, and `srx-oracle` (`ADR-0001`, `ADR-0002`, `FF-001` to `FF-008`).
+* **Counter-messaging:** Ship zero-SaaS `iroh` P2P sync across Web, Mobile, Tablet, and TV under `MIT`. Add `Cedar` sandboxes and `<50 MB` idle `srxd` with no Electron tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Superset / Paradev Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise AppSec directors, DevSecOps platform leads, and engineering managers who govern `AI-BOM` inventories and `MCP` tool policies across large orgs. |
+| **Positioning & Messaging** | Frames `Snyk Evo` and `Snyk Studio` as an enterprise AppSec control plane that catches shadow AI tooling and feeds `Agent Fix` prompts into IDEs. |
+| **Distribution & Acquisition Channels** | `snyk/cli` (`v1.1310.0`, `5,729` stars, `NOASSERTION`), `Snyk Studio` IDE plugins (`VS Code`, `JetBrains`, `Cursor`, `Windsurf`), and `snyk.io` enterprise web portal. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial SaaS priced by active contributor seats and scan credits; exact enterprise contract rates remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Freemium developer CLI and IDE plugin wedge (`snyk test`, `snyk code test`) that converts teams into enterprise `Evo` `AI-BOM` and compliance contracts. |
+| **Ecosystem, Partnerships & Moats** | Proprietary vulnerability and reachability databases, broad IDE plugin distribution, and portable `SARIF 2.1.0` CI pipelines. |
+| **Retention, Expansion & Risks** | Monthly credit caps stall busy CI queues, cloud source uploads break `AirgapLocal` requirements, and closed `NOASSERTION` licensing blocks `MIT` embedding. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Support contracted enterprise teams via read-only `SARIF 2.1.0` `Interop` (`snyk code test --sarif`), and never bundle `NOASSERTION` `snyk/cli` binaries (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Ingest external `Snyk` `SARIF` bundles into `srx-verify` tagged `TrustRank::UntrustedExternal` (`FF-VRF-003`). Shift daily scans to Sharbh's free `<200 ms` local baseline (`rustsec-cargo-audit`, `osv-scanner`, `sigstore`, `ast-grep-core`) and `srxd` `MCP`/`SPDX` governance (`ADR-0002`, `ADR-0003`, `ADR-0007`).
+* **Boundary messaging:** Keep Snyk as an optional CI feed while Sharbh provides zero-egress `AirgapLocal` checks, `VerificationEnvelope` records, and zero seat or credit limits.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

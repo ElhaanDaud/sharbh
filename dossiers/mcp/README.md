@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Tooling and integration engineers, ADE vendors, and enterprise security architects who connect AI agents to databases, CI pipelines, issue trackers, and browsers through one contract. |
+| **Positioning & Messaging** | Universal open JSON-RPC 2.0 specification (`2026-07-28` stateless revision) standardizing Tools, Resources, Prompts, `server/discover`, MRTR, Streamable HTTP, OAuth 2.1 (`RFC 8707`/`9728`), and `MCP Apps`. |
+| **Distribution & Acquisition Channels** | GitHub spec repo (`modelcontextprotocol/modelcontextprotocol`, `9,982` stars), `modelcontextprotocol.io`, multi-language SDKs, and default adoption inside Claude Desktop, Goose, Cursor, Zed, and VS Code. |
+| **Pricing, Packaging & Monetization** | `MIT` / `CC-BY-4.0` docs open specification at zero royalty (`NOASSERTION` GitHub classifier). Adopters bear server hosting, connector engineering, and SDK upkeep costs. |
+| **Sales Motion & Adoption Loop** | Write one `stdio` or Streamable HTTP server and run it across major coding agents immediately. Network effects accelerate adoption as connector catalogs expand. |
+| **Ecosystem, Partnerships & Moats** | De facto industry standard for agent-to-tool wiring, backed by broad IDE adoption, OAuth 2.1 resource binding, and `MCP Apps` interactive widgets with `tui_fallback`. |
+| **Retention, Expansion & Risks** | Massive connector inventory locks in protocol continuity. Risks include `2025`-to-`2026-07-28` migration churn, eager schema token bloat, tool-description poisoning, and SDK CVEs (`CVE-2026-115563`, `CVE-2026-119025`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Implement `MCP` `2026-07-28` Streamable HTTP, `stdio`, and `MCP Apps` (`tui_fallback`) inside `srx-mcp` (`ADR-0004`, `FF-030`) with full attribution.
+* **Permissive fork and supply-chain hedge:** Keep a dual-mode adapter for legacy `2025` HTTP+SSE servers. Build `srx-mcp` in pure Rust to eliminate reference SDK bugs (`CVE-2026-115563`, `CVE-2026-119025`) with strict `RFC 9728` issuer pinning.
+* **Boundary messaging:** Sharbh wraps the open `MCP` wire spec instead of inventing proprietary connectors. Sharbh adds mandatory `srx-sandbox` wrapping, lazy schema indexing (Zone 0 `<1,000` tok), and `Cedar` `TrustRank::ToolOutput` rules inside its `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes MCP Effective Today

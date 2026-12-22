@@ -200,6 +200,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Parallel agent operators running `5-15` concurrent Git worktrees, remote devbox engineers, and mobile-assisted leads. Teams also evaluate connectors inside private `stablyai/orca-cloud`. |
+| **Positioning & Messaging** | Markets Orca as a worktree-first multi-agent orchestrator with CoW cloning (`clonefile`/`FICLONE`), crash-surviving PTY handover, and E2EE v2 QR mobile pairing. Positions `orca.yaml` for local, SSH, remote server, and VM modes. |
+| **Distribution & Acquisition Channels** | Anchored by `200,872` GitHub stars (`stablyai/orca`, `v1.4.316`), Electron desktop installers, and Expo mobile apps. Linux users encounter the `orca-ide` alias due to GNOME Orca collisions. |
+| **Pricing, Packaging & Monetization** | Root client and `cloud/` relay ship free under `MIT` (`Lovecast Inc.`, d/b/a Stably AI). Hosted connector pricing for private `stablyai/orca-cloud` remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download starts with local worktree cards (`todo`, `in-progress`, `in-review`, `completed`). Teams expand via `--on <server>` federation, Slack/Linear/GitHub connectors, and mobile push alerts. |
+| **Ecosystem, Partnerships & Moats** | Dynamic `SKILL.md` stubs (`orca skills get <topic>`), `OSC 7501` status hooks, and Run/Task/Gate orchestration build operator muscle memory. Private connector integrations lock in team workflows. |
+| **Retention, Expansion & Risks** | Mobile QR device keys and `orca.yaml` VM recipes retain users. Electron `45.6.1` overhead (`~124 MiB` macOS helper), `32` npm patches, Linux `--headless` segfaults, fail-open hooks, and missing local `Refinery` create churn risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams hit by Linux Electron `--headless` segfaults, missing local merge queues, `/usr/bin/orca` collisions, or default `Full access` security reviews. Position zero-Electron stability and fail-closed defaults as the upgrade trigger.
+* **Migration & proof-of-value:** Migrate `orca.yaml` workflows onto `srxd` (`<50 MB` target) and `srx-pty` (`<15 MB` target, `ADR-0002`, `FF-004`) with `srx-orchestrator` DAGs. Pair CoW worktrees with sequential `Refinery` queues, `srx-mobile`, and self-hosted `srx-relay` (`iroh`).
+* **Counter-messaging:** Deliver Orca's worktree speed and `prepareHandover` survival without Electron bloat, `32` patched dependencies, or private connector repos. Enforce `Cedar`, `srx-audit.db`, and off-by-default `AdeSpanEvent` under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Orca Effective Today

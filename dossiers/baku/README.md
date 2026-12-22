@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | 3D technical artists, Blender `5.3` pipeline engineers, and AI asset studios that automate headless `.blend` edits and `Cycles`/`EEVEE` renders. |
+| **Positioning & Messaging** | Markets an agent-safe headless Blender daemon (`ba` / `ba mcp`) replacing dangerous unrestricted Python `bpy` with a confined `Psychoscript` JS VM and millisecond rollbacks. |
+| **Distribution & Acquisition Channels** | Distributes via `anomalyco/baku` (`1,308` stars, `v0.7.5`), CLI/MCP installation guides, and `Claude`, `Cursor`, and `Codex` `stdio` `MCP` workflows. |
+| **Pricing, Packaging & Monetization** | `$0` `GPL-3.0-or-later` open-source daemon (enforced by Blender linkage despite GitHub `NOASSERTION`); requires user-supplied Blender `5.3` and local GPUs. |
+| **Sales Motion & Adoption Loop** | Developer-led MCP adoption: 3D operators install Blender `5.3` and `ba`, attach `ba mcp` over `stdio` to coding agents, and run atomic `.blend` edits headless. |
+| **Ecosystem, Partnerships & Moats** | Warm CPU `.blend` state retention, separate GPU crash-isolated render workers, no-ambient-authority `Psychoscript` (`D.objects`), and instant snapshot rollback. |
+| **Retention, Expansion & Risks** | `GPL-3.0-or-later` copyleft blocks embedding in `MIT` software; confined JS blocks legacy `bpy` add-ons; `Cycles`/`EEVEE` jobs risk GPU VRAM OOM against local LLMs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke user-installed `ba` and `ba mcp` strictly across CLI/`stdio` wire boundaries behind `AgentPolicyGate`, `Cedar`, and the Resource Lease Broker (`FF-DSN-001`, `ADR-0001`, `ADR-0004`–`ADR-0007`).
+* **Zero-lock-in land-and-expand path:** Keep multi-GB Blender out of `<50 MB` idle `srxd` (`ADR-0006`). Build analogous safety in `MIT` `srx-agent` with `WASI 0.3` and `Landlock`/microVM workers (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Boundary messaging:** Keep 3D asset tooling optional out-of-process `Interop` so non-3D users stay clean and 3D pipelines get GPU lease arbitration and `VerificationEnvelope` asset hashes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

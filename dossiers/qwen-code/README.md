@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Developers in the Alibaba/Qwen ecosystem and multi-surface teams across CLI, `Ink` TUI, Desktop, Web, VS Code, JetBrains, and Zed. |
+| **Positioning & Messaging** | Open `Apache-2.0` multi-model coding agent (`sdk-typescript-v0.1.59`, forked from `Gemini CLI`) with `qwen serve` session multiplexing and `packages/acp-bridge`. |
+| **Distribution & Acquisition Channels** | `QwenLM/qwen-code` (`31,509` stars), npm TypeScript monorepo packages, desktop installers (`macOS`, `Windows`, `Linux`), IDE extensions, and `qwen.ai`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source client monorepo paired with BYO API keys across `Qwen`, `OpenAI`, `Anthropic`, and `Gemini`; Qwen Cloud API pricing remains `Undisclosed` in repo. |
+| **Sales Motion & Adoption Loop** | Zero-cost `qwen` CLI and IDE extensions onboard developers quickly; `.qwen/agents/` roles and `/compress` workflows deepen ecosystem pull toward Qwen endpoints. |
+| **Ecosystem, Partnerships & Moats** | Broad IDE and `ACP` reach plus layered `Docker`, `Podman`, `gVisor`, `LXC`, `OpenSandbox`, and `Seatbelt` sandboxing drive adoption across enterprise laptops. |
+| **Retention, Expansion & Risks** | Heavy `Node.js` footprint, `Gemini CLI` fork-rebase churn, Qwen-tuned tool sanitizers, and local `qwen serve` HTTP/SSE IPC exposure push power users to unified Rust daemons. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Bridge compatibility:** Attach user-installed `qwen-code` strictly out-of-process over `stdio` `ACP` behind `AgentPolicyGate`, `srx-sandbox`, and host egress rules (`ADR-0001`, `ADR-0004`, `ADR-0006`, `FF-AGT-003`).
+* **Zero-lock-in path:** Run `Qwen` cloud APIs and local quantized `Qwen` weights natively inside `srx-llm` (`mistral.rs`, `llama-server`, `mlx-lm`) and `srx-agent` with zero `Node.js` daemon (`ADR-0002`, `ADR-0005`).
+* **Boundary messaging:** Bypass `qwen serve` HTTP/SSE completely so Sharbh keeps one peer-credentialed UDS `srxd` control plane (`ADR-0003`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

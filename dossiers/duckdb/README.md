@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets telemetry engineers, data practitioners, and Rust or Python developers who run fast local OLAP SQL over Parquet, CSV, JSONL, and SQLite files. |
+| **Positioning & Messaging** | Positions DuckDB (`v2.0.1`) as an `MIT` zero-daemon, in-process analytical SQL engine with zero proprietary enterprise `ee/` split. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`duckdb/duckdb`, `44,205` stars; `duckdb/duckdb-rs`), `crates.io` (`duckdb` / `libduckdb-sys`), CLI binaries, `duckdb-wasm`, and `mcp-server-motherduck`. |
+| **Pricing, Packaging & Monetization** | Core engine and `duckdb-rs` stay free `MIT` under the DuckDB Foundation (`Undisclosed` foundation budget); separate MotherDuck cloud SaaS monetizes hosted analytics. |
+| **Sales Motion & Adoption Loop** | Spreads bottom-up via instant local Parquet and CSV queries, then expands into embedded app analytics (`duckdb-rs`) or optional MotherDuck cloud workspaces. |
+| **Ecosystem, Partnerships & Moats** | Builds deep utility around zero-ETL Parquet/JSONL/SQLite attachment, `duckdb-rs` bindings, and read-only-by-default `mcp-server-motherduck`. |
+| **Retention, Expansion & Risks** | Risks build slowdowns from `1–10 min` `bundled` C++ compiles, `OpenSSL` TLS collisions when `httpfs` turns on, and misuse on concurrent OLTP mutations. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Embed `duckdb-rs` (`MIT`) as a trusted `Foundation` OLAP engine inside disposable `Tier2OsSandbox` `srx-index` workers. Query `srx-telemetry` Parquet, JSONL, and SQLite snapshots offline.
+* **Permissive fallback hedge and governance:** Pin SHA-256 hashes on prebuilt `libduckdb` artifacts under Section 17.2 SBOM gates, feature-gate `bundled`, disable `httpfs` permanently, and route remote fetches through `rustls`.
+* **Boundary messaging:** Wrap `duckdb-rs` read-only in `srx-index` while `srxd` keeps `<50 MB` OLTP state on `SQLite` WAL and avoids premature forks or MotherDuck cloud coupling.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

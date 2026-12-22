@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Production Rust backend teams, async `tokio` service authors, and data engineers who prefer compile-time checked raw SQL over heavy ORM DSLs. |
+| **Positioning & Messaging** | Markets pure-Rust async SQL with compile-time `query!` verification, `SQLX_OFFLINE=true` CI support, and SHA-384 checksummed `sqlx::migrate!()` scripts. |
+| **Distribution & Acquisition Channels** | `crates.io`, `docs.rs/sqlx`, `transact-rs/sqlx` GitHub (`v0.9.1`, `17,887` stars, transferred from `launchbadge/sqlx`), and `sqlx-cli` (`cargo sqlx prepare`). |
+| **Pricing, Packaging & Monetization** | `$0` dual-licensed `Apache-2.0 OR MIT` open-source crate and CLI with zero commercial SaaS or enterprise paywall. |
+| **Sales Motion & Adoption Loop** | Developer Cargo adoption triggered by `rust-analyzer` inline SQL error feedback and `SQLX_OFFLINE=true` `.sqlx/` CI determinism. |
+| **Ecosystem, Partnerships & Moats** | Largest async raw-SQL Rust community (`17,887` stars), native `postgres`/`mysql`/`tls-rustls` wire drivers, and zero-ORM SQL portability. |
+| **Retention, Expansion & Risks** | Heavy feature graph inflates compile times, `.sqlx/` JSON churn causes parallel PR conflicts, and async task channels add friction over sync `rusqlite` on local WALs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Adopt `transact-rs/sqlx` (`Apache-2.0 OR MIT`) as a scoped `Foundation` crate behind first-party Sharbh DB traits. Limit its scope to optional external Postgres, MySQL, Neon, and Dolt connectors (`ADR-0002`, `ADR-0007`), and keep full attribution inside `MIT` Sharbh code.
+* **Fallback hedge and supply-chain governance:** Keep core `srx-store` (`srx-kernel.db` `54` tables, `srx-audit.db` `7`-table RFC 8785 `JCS` hash chain, `srx-index.db`) on synchronous bundled `rusqlite`. Pair that split with `cargo-audit` checks, `SQLX_OFFLINE=true` CI builds, and Tier 0 bans on `format!()` SQL interpolation.
+* **Boundary messaging:** Wrap `sqlx` behind optional connector boundaries rather than fork prematurely or pull `postgres`/`mysql` wire drivers into `<50 MB` `srxd` defaults.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes SQLx Effective Today

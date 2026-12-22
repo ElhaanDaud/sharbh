@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | LLM coding-model researchers, model-router engineers, and AI evaluation operators who benchmark Python code-synthesis accuracy (`pass@1`) and efficiency (`EvalPerf`). |
+| **Positioning & Messaging** | Markets EvalPlus (`evalplus/evalplus`, `evalplus.github.io`) as the `Apache-2.0` gold-standard correctness and efficiency oracle for `HumanEval+` and `MBPP+` (`v0.2.0`, `378` tasks). |
+| **Distribution & Acquisition Channels** | Distributes via PyPI (`pip install evalplus`), Docker Hub (`ganler/evalplus`), Hugging Face datasets, public leaderboards, and GitHub (`1,853` stars, `217` forks, `v0.3.1`). |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` (`$0`); operators pay compute and container costs; commercial ARR or sponsorship figures remain `Undisclosed` (`Unmeasured` RSS/cold start). |
+| **Sales Motion & Adoption Loop** | Frontier labs (Meta `Llama 3.1`/`3.3`, `Qwen2.5-Coder`, `DeepSeek-Coder V2`, `StarCoder2`, `Snowflake Arctic`, Allen AI `TULU 1/2/3`) publish scores on `evalplus.github.io`. |
+| **Ecosystem, Partnerships & Moats** | Supports OpenAI, Anthropic, Google Gemini, vLLM, Hugging Face, and `bigcode-evaluation-harness`, anchored by COLM 2024 `EvalPerf` and NeurIPS 2023 credibility. |
+| **Retention, Expansion & Risks** | Python-only scope, Docker overhead, `115` open issues, and slower commits since late 2025 push ADE teams toward repo-scale suites (`SWE-bench`, `OSWorld`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Invoke `evalplus` `v0.3.1` strictly as an optional out-of-process `Interop` smoke gate from `srx-eval` and `srx-bench` to benchmark `srx-llm` model tiers.
+* **Zero-lock-in expansion path:** Run generated Python tests inside networkless `srx-sandbox` or Docker containers with stripped secrets (`ADR-0008`). Record seeds in `srx-audit.db` and add multi-file Rust, security, and RSS checks.
+* **Boundary messaging:** Keep Python and Docker outside Sharbh's `MIT` binary while teams retain leaderboard comparability (`MBPP+ v0.2.0`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes EvalPlus Effective Today

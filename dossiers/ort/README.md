@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust runtime engineers, air-gapped CI builders, and voice/embedding crate authors needing safe ONNX Runtime bindings without Python. |
+| **Positioning & Messaging** | Positions as the primary permissive Rust wrapper (`MIT` or `Apache-2.0`) over Microsoft's `MIT` ONNX Runtime (`v1.32.0`) with `api-17` through `api-24` gating. |
+| **Distribution & Acquisition Channels** | Distributes `v2.0.0-rc.15` (`2,661` stars) via `pykeio/ort`, `crates.io`, `docs.rs`, and downstream ecosystem crates such as `fastembed-rs`. |
+| **Pricing, Packaging & Monetization** | Free open-source Rust crate (`MIT` or `Apache-2.0`) with no paid commercial tier (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Library-first Cargo adoption: select matching `api-*` features or `load-dynamic` + `ORT_DYLIB_PATH`, disable `download-binaries` for CI, and bind CPU/CoreML/CUDA/TensorRT/DirectML. |
+| **Ecosystem, Partnerships & Moats** | De facto Rust ONNX Runtime ecosystem hub supporting `fastembed-rs`, `Silero VAD`, `Kokoro-82M`, and custom `ThreadManager` dispatch hooks. |
+| **Retention, Expansion & Risks** | Broad hardware provider support retains users, while `2.0.0-rc.*` API churn, `sherpa-onnx` C++ symbol clashes, and `Unmeasured` CoreML vs CPU benchmarks challenge stability. |
+
+### Sharbh Counter-GTM Playbook
+
+* Consume `pykeio/ort` (`v2.0.0-rc.15`) as an attributed `Foundation` dependency isolated inside one workspace crate (`srx-onnx`, `ADR-0002`), serving `srx-index`, `srx-llm`, and `srx-voice`.
+* Hedge upstream `2.0.0-rc.*` churn and `sherpa-onnx` symbol collisions with `load-dynamic` plus SHA-256-verified `ORT_DYLIB_PATH`, disabled `download-binaries` in CI, and `ResourceLeaseBroker` worker eviction.
+* Keep Sharbh's core `MIT` and wrap `Session` plus `Tensor` inside `srx-onnx` instead of forking prematurely, preserving clean swap paths to `candle` or `burn`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

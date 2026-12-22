@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets terminal-native developers and CLI power users who already live in `tmux` and run concurrent A/B coding agents across `git worktree` panes. |
+| **Positioning & Messaging** | Positions `dmux` (`v5.11.1`) as a lightweight `MIT` multi-agent `tmux` launcher (`dmux.ai`) across 11+ CLIs including `Claude Code`, `Codex`, `OpenCode`, and `Gemini CLI`. |
+| **Distribution & Acquisition Channels** | Distributes organically via GitHub (`standardagents/dmux`, `1,835` stars, pushed `2026-08-16`), `npm`, and peer sharing across `tmux` communities. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` OSS at `$0` (`Undisclosed` commercial offerings); relies on user-owned agent subscriptions or API keys for branch-name generation. |
+| **Sales Motion & Adoption Loop** | Lands instantly inside existing `Node.js 18+`, `tmux 3.0+`, and `git 2.20+` setups via multi-select A/B launches and the `m` merge/PR menu. |
+| **Ecosystem, Partnerships & Moats** | Relies on breadth across external coding CLIs, built-in worktree diff previews, macOS alerts, and lifecycle hooks rather than deep lock-in moats. |
+| **Retention, Expansion & Risks** | Faces churn risk from slowed pushes since `2026-08-16`, triple runtime dependencies, zero OS sandboxing of host credentials, and manual merge conflicts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Support `dmux` as an optional out-of-process `Interop` wrapper for `tmux` veterans. Gate external agent calls behind `ACP`, `Cedar` policy, and the host egress proxy (`ADR-0001`, `ADR-0005`, `FF-TRM-002`).
+* **Zero-lock-in land-and-expand path:** Let users shift pane-by-pane to native `srx-pty` (`<15 MB` base RSS), APFS `clonefile` / Linux `FICLONE` CoW worktrees (`srx-vcs`), SQLite single-lease claims, and sequential `Refinery` queues (`ADR-0002`, `ADR-0006`).
+* **Boundary messaging:** Keep `dmux` strictly optional and unbundled so Sharbh requires zero `Node.js 18+` or `tmux 3.0+` prerequisites and enforces `Landlock`/`Seatbelt` isolation by default (`ADR-0003`, `ADR-0004`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

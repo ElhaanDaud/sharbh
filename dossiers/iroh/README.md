@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust application teams, roaming ADE operators, enterprise IT security leads, and embedded builders who need NAT-proof P2P transport without static IPs or VPN servers. |
+| **Positioning & Messaging** | "Dial keys, not IPs" Rust library (`v1.7.0`) built on `noq 1.7.0` QUIC Multipath, post-quantum key exchange defaults, QUIC-bit=`0` hole-punching, and WebSocket-over-TLS relay fallback. |
+| **Distribution & Acquisition Channels** | GitHub repo (`n0-computer/iroh`, `13,397` stars), crates.io, `iroh.computer` docs and blog, modular sibling repos (`iroh-blobs`, `iroh-gossip`), and self-hostable `iroh-relay`. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0 OR MIT` open-source library at zero royalty. Self-hosted `iroh-relay` avoids SaaS fees; hosted relay or commercial plans from `n0-computer` remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Developers embed `iroh` with custom `ALPN` tokens for instant prototype pairing across desktop, mobile, and ESP32 (`4 MiB` flash). Teams deploy private relays when corporate firewalls block UDP. |
+| **Ecosystem, Partnerships & Moats** | Pure-Rust `noq` QUIC Multipath stack, default post-quantum handshake, `>10%` smaller `n0-dns-resolver` builds, and end-to-end encrypted opaque relay forwarding. |
+| **Retention, Expansion & Risks** | Ed25519 `NodeId` identity and `ALPN` muxing anchor transport layers. Risks include transitive `webpki-roots` (`CDLA-Permissive-2.0`), `rustls` compile weight, fast `1.0` to `1.7` churn, and `v1.4.x`-class relay DoS vectors. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution:** Embed `iroh` (`v1.7.0`) as a `Foundation` transport inside `srx-relay` and `srx-collab` (`ADR-0004`, `ADR-0005`). Layer `Loro`, MLS, and `Cedar` `ApprovalReceipt` streams above `ALPN`.
+* **Permissive fork and supply-chain hedge:** Isolate `iroh`, `rustls`, and `webpki-roots` (`CDLA-Permissive-2.0`) strictly out of `srxd --no-default-features` via crate-scoped `deny.toml` rules. Pin minor versions and test `N-1` handshake skew.
+* **Boundary messaging:** Sharbh wraps `iroh` instead of reimplementing QUIC Multipath or post-quantum NAT traversal. Enterprises self-host `Containerfile.relay` (`cargo xtask package --target relay`) while Sharbh core stays `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Iroh Effective Today

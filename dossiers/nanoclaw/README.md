@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security-conscious personal agent operators and macOS/Linux developers who trigger coding agents from chat apps inside auditable containers. |
+| **Positioning & Messaging** | Markets an auditable `~3k LOC` `MIT` orchestrator (`v2026.11.0`, `31,334` stars) that airlocks messaging tokens from container-isolated agent runners. |
+| **Distribution & Acquisition Channels** | Distributes via `nanocoai/nanoclaw` (formerly `qwibitai/nanoclaw`), `nanoclaw.dev`, fork-friendly `.agents/skills/`, and Docker Sandboxes guides. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source code at zero cost alongside BYO API spend and optional OneCLI Agent Vault; commercial monetization stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses developer fork-and-run adoption: clone the `~3k LOC` host, attach WhatsApp/Telegram/Slack/Discord adapters, and mount per-session Docker containers. |
+| **Ecosystem, Partnerships & Moats** | Builds community traction via `.claude/skills/` and `.agents/skills/` extensions, OneCLI Agent Vault, and Docker Sandboxes MicroVM alignment. |
+| **Retention, Expansion & Risks** | Retains users via simple auditability; mandatory Docker daemon overhead, `2×N` `DELETE`-mode SQLite polling, and unofficial chat-adapter breakage slow scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target macOS/Xcode developers blocked by Linux-only Docker containers and operators tired of `2×N` `DELETE`-mode SQLite polling lag.
+* **Migration & proof-of-value motion:** Keep NanoClaw's host credential airlock and `.agents/skills/` packs while moving queues into WAL `srx-kernel.db` (`EventBus`) and `<50 MB` `srxd`. Run `srx-sandbox` (`Landlock`/Seatbelt/`Firecracker`/`apple/containerization`), `srx-audit.db`, and `iroh` relay.
+* **Counter-messaging:** Container-per-turn polling and unofficial messaging libraries break under real engineering workloads; Sharbh enforces NanoClaw's trust airlock natively in Rust with `Cedar` and `TrustRank x ActionRisk`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes NanoClaw Effective Today

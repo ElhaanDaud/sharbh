@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, product designers, and design-ops leads on paid Figma plans who connect `Cursor`, `VS Code`, `Windsurf`, `Claude Code`, or `Codex` to live design systems. |
+| **Positioning & Messaging** | Markets `Figma MCP` (`figma/mcp-server-guide`, `v2.2.174-figquery.1`) as the streamable `/mcp` interface that replaces screenshot guessing with layout trees, variables, and `Code Connect` mappings. |
+| **Distribution & Acquisition Channels** | Built into Figma Desktop on macOS/Windows (`http://127.0.0.1:3845/mcp`), hosted cloud endpoint (`https://mcp.figma.com/mcp`), `figma/mcp-server-guide` (`2,649` stars, pushed `2026-12-17`), and IDE client docs. |
+| **Pricing, Packaging & Monetization** | Governed by **Proprietary** Figma Terms. Local desktop access needs paid `Professional`, `Org`, `Enterprise`, or `Education` `Dev`/`Full` seats, and remote `OAuth` rate ceilings remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Seat-expansion PLG motion: upgrade to paid `Dev`/`Full` seats for loopback `127.0.0.1:3845/mcp`, pair with `Code Connect`, and route Linux/CI agents via `OAuth`. |
+| **Ecosystem, Partnerships & Moats** | Deep ownership of proprietary Figma design files, semantic token variables, and `Code Connect` templates creates strong ecosystem pull across third-party coding agents. |
+| **Retention, Expansion & Risks** | Zero native Linux desktop app, `OAuth` write blast radius on shared canvases, paid seat walls, `0%` offline cloud files, and prompt-injected comments create operational friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect `http://127.0.0.1:3845/mcp` or remote `OAuth` `https://mcp.figma.com/mcp` strictly as optional `Interop` (`FF-UI-003`) behind `Cedar` read-only defaults (`ADR-0004`, `ADR-0006`).
+* **Zero-lock-in expansion path:** Seal `OAuth` tokens inside the host proxy and apply `TrustRank` taint rules to imported text layers (`ADR-0005`, `ADR-0007`). Pair Figma imports with offline `Git`-versioned layout edits in `srx-ui` Design Mode on Linux, macOS, and Windows (`ADR-0001`, `ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Boundary messaging:** Give frontend teams structured Figma context when licensed. Guarantee full Linux parity and offline UI inspection inside `MIT` Sharbh with zero paid Dev seat lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

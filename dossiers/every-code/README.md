@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first power Codex users, frontend builders who want inline `CDP` browser screenshots, and platform leads who require bounded-memory multi-hour agent loops. |
+| **Positioning & Messaging** | Positions Every Code (`just-every/code`, `justevery.com`) as a community `Apache-2.0` Rust fork of `openai/codex` that fixes long-session OOM leaks and foreground UI freezes. |
+| **Distribution & Acquisition Channels** | Distributes via npm (`npm install -g @just-every/code` exposing `code` and `coder`) and GitHub releases (`v0.6.196`, `4,061` stars, `248` forks). |
+| **Pricing, Packaging & Monetization** | Ships free `Apache-2.0` software (`$0`); users authenticate with ChatGPT plans (Plus, Pro, Team) or `OPENAI_API_KEY`; commercial revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Open-source self-serve adoption: install `@just-every/code`, pick `/themes`, invoke `/plan`, `/code`, or `/solve` for Auto Drive, and monitor decoupled Auto Review notes. |
+| **Ecosystem, Partnerships & Moats** | Builds on `openai/codex` Cargo/Bazel internals, `MCP` servers, and Node.js companion wrappers for Claude, Gemini, and Antigravity CLIs. |
+| **Retention, Expansion & Risks** | Upstream `openai/codex` rebase drift, npm packaging friction, `code` binary collisions with VS Code, and missing GUI or `Refinery` merge queues create attrition risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target Codex power users frustrated by downstream `openai/codex` fork drift, Node.js companion wrappers, and `code` CLI collisions on `$PATH`.
+* **Migration & proof-of-value:** Port `AGENTS.md`, `MCP`, and worktree reviews into `srxd` (`ADR-0001`), `srx-tui` (`ADR-0005`), and `srx-agent`. Upgrade advisory Auto Review into `Refinery` build checks and SSH-signed promotion (`ADR-0007`).
+* **Counter-messaging:** Deliver bounded ring buffers, instant `Esc` cancellation, and optional `ACP` interoperability inside a clean-room `MIT` six-surface binary with zero fork tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Every Code Effective Today

@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Claude Code users and third-party tool vendors who distribute, discover, and install `.claude-plugin` and `.mcp.json` packages. |
+| **Positioning & Messaging** | Official curated registry pairs clean plugin anatomy (`plugin.json`, `.mcp.json`, `agents/`) with immutable slugs and safe `renames` upgrades. |
+| **Distribution & Acquisition Channels** | High-gravity GitHub repo (`50,338` stars, `Apache-2.0`), `/plugin > Discover` TUI, and hosted `claude.ai/directory/manage`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` catalog (`$0`) designed to drive ecosystem stickiness across paid Claude plans (`Undisclosed` portal fees). |
+| **Sales Motion & Adoption Loop** | Developers run `/plugin install <name>@claude-plugins-official`, load `.mcp.json` servers instantly, and adopt partner integrations. |
+| **Ecosystem, Partnerships & Moats** | `50K+` star brand authority, centralized portal curation, and `marketplace.json` `renames` map anchor extensions to Claude products. |
+| **Retention, Expansion & Risks** | Auto-migrated renames retain installs; untagged rolling `main` commits, `1,391` open issues, and opaque portal reviews hurt trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support a read-only importer for `.claude-plugin/plugin.json` and `.mcp.json` manifests as optional `Interop` without coupling to `claude.ai/directory/manage`.
+* Compile imported extensions into CAS-pinned `SKILL.md` or `WASI 0.3` packages guarded by `Cedar`, `srx-sandbox`, and `ByoProxyInjected` (`ADR-0007`).
+* Keep Anthropic's portal optional while Sharbh ships SSH-signed SemVer lockfiles, alias ledgers inside `.srx/`, and `srx-audit.db` receipts under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Claude Plugins Official Effective Today

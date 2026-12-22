@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Eval researchers, RL/SFT distillation engineers, and headless CI operators who benchmark frontier models on `SWE-bench Verified`. |
+| **Positioning & Messaging** | Minimalist ~100-line Python bash-only agent (`SWE-agent/mini-swe-agent`, `v3.1.0`) that scores >74%–76% on `SWE-bench Verified` without custom ACI scaffolding. |
+| **Distribution & Acquisition Channels** | GitHub (`10,729` stars), PyPI (`mini`, `mini-extra`), `uv`/`uvx`, `mini-swe-agent.com`, and official `SWE-bench` leaderboard baselines (`swebench.com`). |
+| **Pricing, Packaging & Monetization** | Free `MIT` Python harness (`$0`). Users pay separate LLM API or `Modal` cloud sandbox compute bills (`Undisclosed` aggregate spend). |
+| **Sales Motion & Adoption Loop** | Zero-friction `uvx` install with YAML config templates, single-hook swap to `bwrap`/Docker/Modal, and flat JSONL trajectory export for SFT/RL. |
+| **Ecosystem, Partnerships & Moats** | Official `SWE-bench` lineage after monolithic `SWE-agent` (`SWEEnv`/`SWE-ReX`), clean flat replay logs, and broad research citation gravity. |
+| **Retention, Expansion & Risks** | Default `LiteLLM` 2026 supply-chain risk, stateless `subprocess.run` env resets, brittle regex fence parsing, and unredacted holdout/PII leaks threaten production use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target security-conscious eval teams and CI operators who want to remove `LiteLLM` exposure, floating `uvx` installs, or unredacted JSONL leaks.
+* **Migration and proof-of-value:** Switch YAML eval profiles to `srx-agent` pure-Rust minimal bash mode (`<40 MB` idle RSS) with `llguidance` CFG tool schemas. Pair optional `srx-pty` (`ADR-0005`), `srx-sandbox` (`ADR-0007`, `ADR-0008`), `CAS` span folding, and taint-scrubbed JSONL (`specs/kernel.md`).
+* **Counter-messaging:** Deliver apples-to-apples bash eval speed in `MIT` Rust while you drop Python/`LiteLLM` dependencies and escalate directly into `Task DAG IR` + `srx-oracle`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

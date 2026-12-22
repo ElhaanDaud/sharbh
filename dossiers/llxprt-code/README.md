@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-provider terminal developers and small engineering teams that switch frequently across Anthropic, Gemini, Codex, OpenAI, and local `llama.cpp` or LM Studio models. |
+| **Positioning & Messaging** | Vybestack positions LLxprt Code (`v0.12.0-nightly`) as a privacy-first CLI coding agent with zero default telemetry, load-balancer failover profiles, and per-subagent model overrides. |
+| **Distribution & Acquisition Channels** | Acquires users via `vybestack/llxprt-code` (`703` stars, `99` forks), `vybestack/homebrew-tap`, npm (`@vybestack/llxprt-code`), `npx`, and documented Zed editor integration. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` with BYO API keys, OAuth subscriptions, or local endpoints; paid team tiers or commercial revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer runs `brew install llxprt-code`, configures `/auth gemini|anthropic|codex enable` or `--keyfile`, defines failover profiles, and launches subagents inside the TUI. |
+| **Ecosystem, Partnerships & Moats** | Broad provider catalog (including GLM 5.2, MiniMax M3, Qwen 3 Coder Next, Kimi, Synthetic, Chutes) and Zed compatibility drive multi-vendor appeal. |
+| **Retention, Expansion & Risks** | High open-issue backlog (`467` issues vs `703` stars), nightly churn, Bun/Node `24+` runtime weight, plaintext `--keyfile` habits, and consumer OAuth ToS bans threaten retention (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace LLxprt Code when pooled consumer OAuth accounts suffer provider bans, `--keyfile` plaintext leaks fail security audits, or `v0.12.0-nightly` regressions break developer flows.
+* Import `.llxprt/` provider and subagent profiles straight into `.srx/config.toml` backed by `srx-router`, `ByoProxyInjected` OS-keyring custody, `Landlock`/`Seatbelt`/`Cedar` sandboxing (`ADR-0007`), and `Refinery` CoW worktrees.
+* Lead with ToS-safe, low-RSS `MIT` Rust execution: signed SemVer `srx` and `srxd` binaries preserve zero default telemetry and failover agility with cache-break cost math.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LLxprt Code Effective Today

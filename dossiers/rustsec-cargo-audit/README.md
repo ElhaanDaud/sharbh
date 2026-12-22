@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust maintainers, air-gapped security leads, and release engineers who audit `Cargo.lock` graphs and compiled ELF/Mach-O/PE binaries (`cargo-auditable`). |
+| **Positioning & Messaging** | Canonical community-curated Rust vulnerability database (`RUSTSEC-YYYY-NNNN`) and offline `cargo-audit` CLI (`v0.23.0`) that executes zero `build.rs` code. |
+| **Distribution & Acquisition Channels** | `crates.io`, `rustsec/rustsec` GitHub (`2,019` stars, `platforms/v4.4.1`), `rustsec.org` portal, `cargo-deny` CI actions, and native OSV/GHSA upstream sync. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0 OR MIT` open-source tools and `advisory-db` (GitHub API reports `NOASSERTION` due to monorepo crate layout); zero SaaS billing. |
+| **Sales Motion & Adoption Loop** | Standard Rust CI hygiene drives universal `cargo audit` and `cargo-deny` adoption across open-source and enterprise `Cargo.lock` pipelines. |
+| **Ecosystem, Partnerships & Moats** | Deep RustSec Foundation stewardship, continuous OSV/GHSA sync, `crates.io` malware alerts, and `cargo-auditable` adoption make it the ecosystem standard. |
+| **Retention, Expansion & Risks** | Cargo-only blind spot misses C/C++/Zig deps (`scanner.c`, `simdutf`), `unmaintained` noise breaks strict CI, and build-tool flaws (`CVE-2026-5222`) escape lockfile scans. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait attribution:** Integrate `rustsec`, `cargo-audit` (`--no-fetch`), and `cargo-deny` (`deny.toml`) as `Foundation` inside `srx-verify` (`ADR-0006`) under `MIT OR Apache-2.0` attribution.
+* **Fallback hedge and supply-chain governance:** Mirror `advisory-db` into `srx-advisory.db` with staleness timestamps for `AirgapLocal`, and enforce expiry-dated `ignore` rules. Audit `cargo`/`rustc` versions (`CVE-2026-5222`), and pair with `osv-scanner` plus non-Cargo C/C++/Zig SBOM gates.
+* **Boundary messaging:** Consume the canonical RustSec intelligence plane rather than a duplicate Rust CVE feed. Keep Sharbh's core `MIT` codebase whole.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes RustSec and `cargo-audit` Effective Today

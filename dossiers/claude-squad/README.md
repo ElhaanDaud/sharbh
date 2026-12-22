@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal engineers who supervise parallel CLI agents (`Claude Code`, `Codex`, `Aider`, `OpenCode`) across isolated branches. |
+| **Positioning & Messaging** | Single Go TUI fleet dashboard pairs one persistent `tmux` session and `git worktree` per agent with inline diff review. |
+| **Distribution & Acquisition Channels** | Open-source `AGPL-3.0` GitHub repository (`9,006` stars, `v1.0.20`) spread through terminal developer blogs and Go binary releases. |
+| **Pricing, Packaging & Monetization** | Free `AGPL-3.0` CLI (`$0`); operators supply external `tmux`, `git`, `gh`, and LLM subscriptions (`Undisclosed` commercial plans). |
+| **Sales Motion & Adoption Loop** | Developers install `cs` to eliminate manual tab switching, swap binaries via `-p`, and standardize parallel worktrees across teams. |
+| **Ecosystem, Partnerships & Moats** | Model-neutral `-p` support across six rival CLIs plus `gh` PR hooks build fast community adoption without vendor lock-in. |
+| **Retention, Expansion & Risks** | Persistent `tmux` sessions keep SSH users; `AGPL-3.0` blocks commercial embedding while `-y` yolo runs and merge collisions burn teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `cs` where `AGPL-3.0` legal blocks, `tmux` nesting breaks, worktree merge collisions, and unconfined `-y`/`--autoyes` runs stall team rollout.
+* Migrate parallel fleet workflows to `MIT` `srx-pty` (`<15 MB` base, `ADR-0005`), `srx-vcs` CoW worktrees, and `Refinery` + `srx-oracle` merge queues (`ADR-0007`, `ADR-0008`).
+* Counter heuristic pane scraping and yolo host access with native `OSC 7501` telemetry and Z3-checked `Cedar` autonomy matrices.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

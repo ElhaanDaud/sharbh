@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Early-adopter Rust engineers on macOS and Linux who want a `gpui` desktop multi-agent orchestrator with deterministic `blake3` Tree-sitter AST edits. |
+| **Positioning & Messaging** | Presents `Hadron` (`s0lda/hadron`, `v0.34.16` snapshot / `v0.34.11` notes) as a container-free Rust workspace with `hadron-gluon`, `hadron-forge-mcp`, and fail-closed Merge Gates. |
+| **Distribution & Acquisition Channels** | Direct GitHub distribution (`35` stars, rapid `0.34.x` releases) and `MCP` integration via `hadron-forge-mcp` for Tree-sitter AST block edits. |
+| **Pricing, Packaging & Monetization** | Pure open-source `Apache-2.0` (`$0`) workspace binaries. Commercial tiers, support offerings, and revenue metrics are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led GitHub discovery tests `blake3` AST edit-by-hash and `RedTeamAuditor`/`InvariantLinter` Merge Gates inside single-maintainer desktop workflows. |
+| **Ecosystem, Partnerships & Moats** | Novel `blake3` Tree-sitter edit-by-hash primitive and native `Seatbelt`/`Landlock` isolation stand out technically, though community moat is nascent (`35` stars). |
+| **Retention, Expansion & Risks** | Single-maintainer bus factor, absent TUI/Web/Mobile/Windows surfaces, and untrusted `.hadron/rules.json` relaxation risks limit enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Win teams drawn to `blake3` AST edit-by-hash who reject single-maintainer bus factor, absent SSH TUI/Web/Mobile/Windows support, or `.hadron/rules.json` trust gaps.
+* **Migration & proof-of-value motion:** Adopt `srx-index` content-hashed Tree-sitter edits, `srx-vcs` CoW worktrees with `ChangeId` stacked diffs, committed-`HEAD` `Cedar` rules, `srx-verify`, and blind `srx-oracle` inside `<15 MB` `srxd` (`ADR-0001`, `ADR-0007`).
+* **Counter-messaging:** Keep zero-Docker kernel sandboxes and deterministic AST hashes inside a community-auditable `MIT` six-surface ADE with `DSSE`/`srx-audit.db` receipts and Windows `AppContainer` parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Hadron Effective Today

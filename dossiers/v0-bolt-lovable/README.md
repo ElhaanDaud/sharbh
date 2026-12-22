@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Product designers, founders, and full-stack builders who prompt `React`/`Next.js`/`Tailwind` prototypes in browser studios and export to GitHub. |
+| **Positioning & Messaging** | Prompt-to-preview cloud web builders (`v0`, `Bolt.new`, `Lovable`) that unite live iframes, batched `DOM`-to-`AST` visual clicks, and auto-repair loops. |
+| **Distribution & Acquisition Channels** | Self-serve SaaS portals (`v0.dev`, `bolt.new`, `lovable.dev`), social UI demos, Vercel/StackBlitz funnels, and GitHub repository export flows. |
+| **Pricing, Packaging & Monetization** | Proprietary SaaS plans and usage credits (`Undisclosed` exact live tier prices), plus commercial `WebContainer` and `Supabase Cloud` backend terms. |
+| **Sales Motion & Adoption Loop** | Zero-setup browser prompts convert builders fast into recurring credit subscriptions and hosted `Vercel` or `Supabase` deployments. |
+| **Ecosystem, Partnerships & Moats** | Vertical stacks: `v0` `Firecracker` sandboxes, `Bolt.new` browser WASM `WebContainers`, and `Lovable` automated `Supabase Cloud` Postgres/Auth/RLS/Edge Functions. |
+| **Retention, Expansion & Risks** | Sticky previews face `React`/`Next.js` lock-in, browser heap caps, open `RLS` `anon` table leaks, client-bundle secrets, and `CVE-2025-48757` risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams that export "vibe-coded" prototypes off cloud studios after `WebContainer` license limits, non-React stack needs, open `RLS` policies, or leaked-secret blocks.
+* **Concrete migration & proof-of-value motion:** Move to local `srx-ui` Design Mode (`FF-UI-003`, `ADR-0001`) over `MCP`/`Playwright`/`CDP` + `tree-sitter`/`ast-grep-core` (`ADR-0002`). Batch edits in `srx-editor` (`ADR-0003`), run `VerifyLane 0` security gates (`ADR-0004`, `ADR-0007`), and wire optional `DbBranchProvider` (`ADR-0005`, `ADR-0006`).
+* **Crisp counter-messaging:** Keep batched visual `AST` edits local, offline, `MIT`-licensed, and framework-agnostic across `React`, `Vue`, `Svelte`, `Leptos`, and `Dioxus` with fail-closed `srx-oracle` verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

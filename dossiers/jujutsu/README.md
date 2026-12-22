@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Monorepo staff engineers, parallel agent orchestrators, and Git-team developers who want staging-free workflows, safe history rewrites, and stable `ChangeId` tracking without forge migration. |
+| **Positioning & Messaging** | Git-compatible pure-Rust VCS with live `@` working-copy commits, first-class conflict trees, immutable `op-log` (`jj undo`), revsets, and colocated `.jj/` plus `.git/` sync. |
+| **Distribution & Acquisition Channels** | GitHub repo (`jj-vcs/jj`, `32,976` stars, `v0.48.0`), `jj-vcs.dev` docs, Rust crates (`jj-lib`, `jj-cli`), community TUIs (`lazyjj`, `jjui`), and JJ Con 2026 conference visibility. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` open-source CLI and library at zero license cost. No commercial SaaS tier, paid plugin, or forge migration fee (`Undisclosed` external support spend). |
+| **Sales Motion & Adoption Loop** | Zero-risk local trial through `git.colocate = true` lets individuals keep team GitHub/GitLab CI unchanged. Google internal GA at JJ Con 2026 drives organic enterprise evaluation. |
+| **Ecosystem, Partnerships & Moats** | Reusable `jj-lib` crate backing third-party GUIs and servers, expressive `[revset-aliases]`, `v0.48.0` immutable push guards, and Google-scale production proof. |
+| **Retention, Expansion & Risks** | Developers retain `jj` for conflict-free rebases and `jj op log` safety. Risks include pre-1.0 `jj-lib` API churn, raw `git` mental-model friction, large untracked snapshots, and fragmented PR-stack tools. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Support colocated `jj` repositories as an optional `Interop` target beside `srx-vcs` (`ADR-0002`, `FF-001` through `FF-008`). Developers keep existing `~/.config/jj/config.toml` and revset habits intact.
+* **Zero-lock-in land-and-expand path:** Layer Sharbh `APFS clonefile` / `FICLONE` CoW worktrees, single-active-lease claiming, `Refinery` merge queues, and blind `srx-oracle` gates atop `ChangeId` and `op-log` semantics.
+* **Boundary messaging:** Keep `jj-lib` optional behind a narrow `srx-vcs` trait wall so pre-1.0 upstream API churn cannot destabilize Sharbh's `MIT` core. Enforce automatic snapshot byte caps by default.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Jujutsu Effective Today

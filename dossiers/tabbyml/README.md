@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets self-hosted engineering teams and privacy-conscious developers seeking local `FIM` inline completions and repository Q&A across `VS Code`, `JetBrains`, `Neovim`, and `Eclipse`. |
+| **Positioning & Messaging** | Positioned as a self-hosted `Rust` (`Tokio`, `tree-sitter`, `tantivy`) AI coding assistant (`v0.32.0`, `33,920` stars) offering local `FIM` without external cloud lock-in. |
+| **Distribution & Acquisition Channels** | Distributed via `TabbyML/tabby` on `GitHub`, `Docker`/CUDA/Metal/CPU builds, `tabbyml.com`, and official `VS Code`, `JetBrains`, `Neovim`, and `Eclipse` marketplaces. |
+| **Pricing, Packaging & Monetization** | Used open-core packaging combining an `Apache-2.0` server with a proprietary `ee/` directory gating enterprise SSO, RBAC, and audit logs (`Undisclosed` commercial seat pricing). |
+| **Sales Motion & Adoption Loop** | Teams deployed `tabby serve` and `tabby scheduler` with `~/.tabby`, connected IDE plugins, and upgraded to `ee/` for enterprise RBAC and audit compliance. |
+| **Ecosystem, Partnerships & Moats** | Built on `tree-sitter` plus `tantivy` repository indexing, SQLite metadata, `llama.cpp` local inference, and broad 4-IDE extension reach. |
+| **Retention, Expansion & Risks** | **Repository `ARCHIVED` `2026-06-30`**; `0` upstream security patches, `SPDX NOASSERTION` `ee/` boundary, and `tantivy` `unsafe mmap` `SIGBUS` crashes block continued adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Trigger immediate migration off archived `TabbyML/tabby` (`v0.32.0`, frozen `2026-06-30`) by flagging unpatched dependency CVEs, `SPDX NOASSERTION` `ee/` walls, and `tantivy` `unsafe mmap` `SIGBUS` crashes.
+* **Migration & proof-of-value:** Replace standalone `tabby serve` and `tabby scheduler` daemons with shared `<50 MB` `srxd`. Pair SQLite `FTS5` `srx-index.db` (`ADR-0004`) with lease-brokered `srx-llm` (`mistral.rs`/BYOK, `ADR-0011`).
+* **Counter-messaging:** Deliver full `Cedar` RBAC and `srx-audit.db` compliance natively under clean-room `MIT` with zero proprietary `ee/` tiers and integrated multi-agent CoW worktree orchestration.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

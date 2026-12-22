@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust systems engineers and agent runtime maintainers who need one HTTP client across cloud and local LLM endpoints without forced prompt frameworks. |
+| **Positioning & Messaging** | Positions `genai` (`jeremychone/rust-genai`, `979` stars) as a zero-panic, static-dispatch `Adapter` crate that covers `11+` providers with `AuthResolver` and `ServiceTargetResolver` hooks. |
+| **Distribution & Acquisition Channels** | Distributes as a pure-Rust library crate through `crates.io`, `docs.rs`, and GitHub (`vid-0060-start`, pushed `2026-12-19`) for direct `Cargo.toml` inclusion. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` dual-licensed (`MIT OR Apache-2.0`, GitHub SPDX `Apache-2.0`) open-source library software; paid support or cloud tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Library-first bottom-up adoption: add `genai` via Cargo, call `Client::new()` with model-prefix routing (`exec_chat_stream`), and customize auth or loopback targets. |
+| **Ecosystem, Partnerships & Moats** | Builds on `tokio`, `reqwest`, and `serde` to serve `OpenAI`, `Anthropic`, `Gemini`, `Ollama`, `DeepSeek`, `Groq`, and `OpenRouter`; zero agent loop keeps scope lean. |
+| **Retention, Expansion & Risks** | Trails vendor-specific features (prompt-cache breakpoints, Bedrock streams, WS Realtime), lacks `models.dev` metadata or cassette replay, and risks `openssl-sys` via `reqwest`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Credit `genai` inside `srx-llm` strictly behind Sharbh's `LlmTransport` trait (`ADR-0002`), so `srxd`, `srx-agent`, and `srx-ui` stay free of vendor structs. Layer credential-injecting egress proxies, `AirgapLocal`, and `AdeSpanEvent` telemetry above the trait.
+* **Permissive fork and shootout hedge:** Maintain a fallback path across `opencode-ai` (`packages/ai-rs`) and Goose `oi-kit` via an ADR shootout. Enforce `rustls`-only via CI `cargo tree`, `#![deny(unsafe_code)]`, and cassette replay under Sharbh's `MIT` umbrella.
+* **Boundary against a premature fork:** Wrap `genai` rather than fork early so upstream `11+` provider adapters and `AuthResolver`/`ServiceTargetResolver` fixes land cleanly. Sharbh owns policy, redaction, and `models.dev` snapshots above the boundary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

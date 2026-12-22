@@ -156,6 +156,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Workflow architects and platform engineers who sequence external coding CLIs into repeatable, version-controlled multi-stage pipelines. |
+| **Positioning & Messaging** | Bun/TypeScript orchestrator turns ad-hoc prompts into repeatable parallel stages with centralized `config/`, `prompts/`, and `templates/` context control. |
+| **Distribution & Acquisition Channels** | Open-source `Apache-2.0` GitHub repo (`2,520` stars, `230` forks, `v0.8.0`), `codemachine.co`, and `docker/` container templates. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` CLI (`$0`); operators bring Bun, optional Docker environments, and external agent API subscriptions (`Undisclosed` commercial plans). |
+| **Sales Motion & Adoption Loop** | Architects clone the repo, define scoped `prompts/` and `templates/` stages, and standardize repeatable multi-agent pipelines across teams. |
+| **Ecosystem, Partnerships & Moats** | Clean `config/`/`prompts/`/`templates/` separation and Docker configs ease repeatable handoffs across external coding CLIs. |
+| **Retention, Expansion & Risks** | Versioned pipeline folders retain teams; slowing commits (`2026-02-25`), shared-tree edit collisions, and Bun setup friction push migration. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `CodeMachine CLI` where parallel stages collide on one working tree, upstream cadence stalls (`2026-02-25`), and Bun lacks GUI observability.
+* Migrate `prompts/` and `templates/` pipelines into `MIT` `srx-kernel` DAGs inside `srxd` (`ADR-0001`, `ADR-0005`) with `srx-vcs` CoW worktrees and `Refinery` + `Blind Oracle` (`ADR-0007`, `ADR-0008`).
+* Deliver step-scoped `CAS` context envelopes, `ByoProxyInjected` secrets, `srx-audit.db` wave receipts, and full six-surface state tracking without Bun wrappers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes CodeMachine CLI Effective Today

@@ -182,6 +182,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security architects, Rust runtime engineers, and enterprise policy auditors who need default-deny, loop-free authorization with static SMT/Lean verification instead of ad hoc regex rules. |
+| **Positioning & Messaging** | Pure-Rust CNCF Sandbox policy language (`v4.16.0`, Language `4.7`) with `forbid`-overrides-`permit` semantics, `RFC 71` typed schemas, microsecond evaluation, and `cedar-policy-symcc` formal proofs. |
+| **Distribution & Acquisition Channels** | GitHub repo (`cedar-policy/cedar`, `1,969` stars), crates.io, `cedar` CLI, `wasm32` playgrounds, Go/Java bindings, VS Code/LSP tooling, and AWS Verified Permissions. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` CNCF Sandbox crate at zero license or sidecar fee. Commercial revenue occurs inside managed AWS Verified Permissions (`Undisclosed` revenue and enterprise terms). |
+| **Sales Motion & Adoption Loop** | Developers embed `cedar-policy` in-process with zero daemon setup. Security teams validate `.cedar` files in CI using `cedar` CLI and `Z3`/`cvc5` proofs. |
+| **Ecosystem, Partnerships & Moats** | CNCF neutrality, AWS production backing, `cedar-spec` Lean formal models, zero core Rust memory-corruption CVEs, and cross-target `wasm32`/mobile compilation. |
+| **Retention, Expansion & Risks** | Typed `RFC 71` schemas and formal proof pipelines anchor adoption. Risks include `cedar-java` FFI CVEs (`CVE-2026-55771` through `55773`), experimental TPE gaps, and smaller admission library breadth than OPA/Rego. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Adopt `cedar-policy` (`Apache-2.0`) as Sharbh's core `Foundation` behind `PolicyEngine` in `srx-policy` (`ADR-0003`, `ADR-0006`) with full CNCF attribution.
+* **Permissive fork and supply-chain hedge:** Construct entities solely through typed Rust builders to eliminate `cedar-java` JSON confusion and `toCedarExpr()` flaws. Pin releases, keep TPE off critical paths, and run optional `Z3`/`cvc5` `Interop` checks at `srx doctor` time.
+* **Boundary messaging:** Sharbh wraps `cedar-policy` rather than forking a policy engine prematurely. Sharbh supplies the missing OS jail (`srx-sandbox`) and egress proxy under its `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cedar Effective Today

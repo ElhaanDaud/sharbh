@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | RAG pipeline builders, context-budget engineers, and LLM middleware teams seeking lower frontier API prefill bills on long transcripts and documents. |
+| **Positioning & Messaging** | Microsoft positions `LLMLingua` (`v0.2.2`) and `LLMLingua-2` ([arXiv:2403.12968](https://arxiv.org/abs/2403.12968)) as task-agnostic prompt compression that accelerates pruning by `3x–6x` via distilled encoders. |
+| **Distribution & Acquisition Channels** | Acquires developers through GitHub (`microsoft/LLMLingua`, `7,115` stars), `arXiv` research citations, Hugging Face (`llmlingua-2-xlm-roberta-large-meetingbank`), `LangChain`, and `LlamaIndex`. |
+| **Pricing, Packaging & Monetization** | Releases Python `PromptCompressor` code and checkpoints at `$0` under `MIT`; hosted API or enterprise support monetization remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Engineer installs `PromptCompressor` via Python, sets `use_llmlingua2=True` and `rate=0.6`, wraps RAG inputs, and observes reduced prompt token counts. |
+| **Ecosystem, Partnerships & Moats** | Academic credibility, `LangChain` and `LlamaIndex` middleware adapters, and pretrained `XLM-RoBERTa-large` and `mBERT` weights anchor ecosystem reach. |
+| **Retention, Expansion & Risks** | Developer usage erodes on coding workflows when dropped punctuation breaks diffs or JSON, PyTorch bloats laptop RAM, and short-output latency outweighs savings (`Undisclosed` retention). |
+
+### Sharbh Counter-GTM Playbook
+
+* Target teams whose Python `PromptCompressor` proxies drop negations, version numbers, or code syntax, or breach `<50 MB` idle RSS daemon budgets.
+* Migrate pipelines to pure-Rust `srx-context` (`ADR-0003`, `ADR-0011`), running deterministic shell, JSON, AST, and `FTS5`/`BM25` reducers first. Back raw bytes in `CAS` (`read_cas_span`), and gate ONNX prose passes under `srx-kernel` leases.
+* Counter with lossless syntax safety: Sharbh never deletes tokens inside source code, diffs, JSON, or compiler traces, and carries zero Python or PyTorch runtime dependencies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

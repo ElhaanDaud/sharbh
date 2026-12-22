@@ -277,6 +277,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-agent developers, mobile-supervising builders, and engineering teams running parallel Claude Code, Codex, and OpenCode sessions in linked Git worktrees. |
+| **Positioning & Messaging** | Positions `107` repos (`bb` `6,912` stars, `openharness` `1,602` stars, `arbor` `842` stars archived, `Freefall` `34,555` stars) as worktree cockpits, notch approvers, and chat bridges. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub releases, macOS/Windows/Linux desktop installers, PWA/web apps, iOS/Android companions, and Telegram, Discord, Slack, or Feishu bot relays. |
+| **Pricing, Packaging & Monetization** | Mostly free OSS (`MIT`, `Apache-2.0`, `NOASSERTION`, plus `22` earlier harvest entries omitting SPDX) wrapping paid `BYOK` CLI subscriptions (`Undisclosed` commercial plans on closed-beta tools). |
+| **Sales Motion & Adoption Loop** | Lands via one-click worktree-per-agent visibility, usage-limit handoffs (`Moonfold`, `Friday`, `Yardlet`), and phone QR pairing, then locks into custom desktop layouts and chat bots. |
+| **Ecosystem, Partnerships & Moats** | Differentiates through multi-CLI orchestration (`Claude`, `Codex`, `OpenCode`), `ACP` wrappers (`Octopus` 61 agents), notch alerts (`Perch`), and local service runners (`lpm`). |
+| **Retention, Expansion & Risks** | Risks include Electron/Node RAM bloat across >50% of repos, non-CoW `target/` copies, Telegram/Slack leaks, plaintext OAuth caches, zero OS sandboxes, and `25` license-gap entries. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace fragmented hubs when teams hit SSD bloat from non-CoW `target/` copies or Electron multi-window RAM ceilings. Target compliance blocks on Telegram/Slack diff relays and plaintext OAuth caches.
+* Migrate parallel worktrees onto `srx-vcs` `APFS clonefile`/`FICLONE` CoW snapshots tied to `jj` `ChangeId` (`FF-VCS-001`, `ADR-0003`) and `iroh` E2EE QR pairing (`srx-relay`, `ADR-0001`, `ADR-0006`). Run `<50 MB` `srxd` + `<15 MB` `srx-pty` (`ADR-0005`) with `srx-oracle` + `Refinery` sign-off (`ADR-0002`, `ADR-0008`).
+* Deliver every high-value pattern (notch/mobile holds, limit failover, service launches) in one pure `MIT` Rust daemon backed by `Cedar` + `srx-sandbox` confinement and OS-keyring custody (`ADR-0004`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

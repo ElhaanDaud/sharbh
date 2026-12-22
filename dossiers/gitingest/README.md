@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Research engineers, solo builders, and developers pasting public or private GitHub repositories into LLM chat prompts. |
+| **Positioning & Messaging** | Zero-friction URL-swap tool (`hub` to `ingest` on `gitingest.com`) converting any repo into one text extract with directory tree and token count. |
+| **Distribution & Acquisition Channels** | Hosted `gitingest.com` web app, Chrome and Firefox browser extensions, PyPI `pip install gitingest`, and Docker `compose.yml` (`16,392` stars, `v0.3.1`). |
+| **Pricing, Packaging & Monetization** | Free `MIT` Python package and public `gitingest.com` service (`$0` license); hosted operational budget and user counts remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Instant PLG hook where developers swap `hub` to `ingest` in a browser URL, install the extension, or run `gitingest` locally via Python 3.8+. |
+| **Ecosystem, Partnerships & Moats** | Memorable `hub`-to-`ingest` UX shortcut, low open-issue count (`18`), and OpenSSF Scorecard CI hygiene (`coderamp-labs/gitingest`). |
+| **Retention, Expansion & Risks** | Stale `v0.3.1` tag (`2025-07-31`), flat dumps exhaust context windows on monorepos, and private-repo PATs risk exposure without built-in secret scrubbing. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target security-conscious teams banning private GitHub PAT uploads to web services and monorepo teams hitting token-window blowups from flat text dumps.
+* **Migration & proof-of-value:** Switch directly to local `MIT` `srx` context packing with `Tree-sitter` and `SCIP` structural compression, hard token caps, and `ByoProxyInjected` key safety (`ADR-0007`).
+* **Counter-messaging:** Keep private source strictly off external web URLs, scrub `.env` credentials before prompt emission, and stamp every slice with exact commit SHA provenance.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Gitingest Effective Today

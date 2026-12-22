@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Polyglot terminal developers who switch among `Claude Code`, `Codex`, `Cursor`, `OpenCode`, and `Gemini CLI` and want offline recall without cloud memory SaaS. |
+| **Positioning & Messaging** | Zero-cloud `MIT` `Go` binary (`v0.26.1`) that turns existing local session logs from `43` coding agents into instant `BM25` recall, `handoff`, `restore`, and `blame`. |
+| **Distribution & Acquisition Channels** | GitHub open source (`1,960` stars snapshot on `vshulcz/deja-vu`), single `Go` binary downloads, `npm` wrapper distribution, and `MCP` server setups. |
+| **Pricing, Packaging & Monetization** | Completely free `MIT` binary (`$0`, zero API keys, zero LLM indexing tokens, zero cloud subscription tiers). |
+| **Sales Motion & Adoption Loop** | Zero-config retroactive PLG: install once and let `deja-vu` index `43` local agent logs with `[redacted:<kind>]` scrubbing. Attach `MCP` or run `deja handoff` and `deja sync ssh`. |
+| **Ecosystem, Partnerships & Moats** | Immediate cold-start value across `43` external agent formats plus `deja secrets --scrub`, `deja audit`, `restore`, and `blame` utilities. |
+| **Retention, Expansion & Risks** | Brittle log scrapers break whenever upstream `JSONL`/`SQLite` schemas shift, lexical `BM25` misses `SCIP` symbol links, and `DEJA_NO_REDACT=1` disables scrubbing globally. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target maintainers tired of broken `43`-agent log scrapers, missing symbol links across renamed files, and global `DEJA_NO_REDACT=1` security opt-out hazards.
+* **Concrete migration and PoV:** Import legacy transcripts read-only into `srx-memory` written directly by typed `srxd` events. Back recall with fail-closed `srx-redact` (`Cedar`), `ChangeId` links, `SCIP` + `BM25`, and `iroh` CRDT sync in `srx-store` (`ADR-0001`).
+* **Crisp counter-messaging:** Eliminate third-party log scrapers completely with schema-versioned daemon memory, mandatory entropy-plus-format secret redaction, and code-aware `ChangeId` + `SCIP` attribution across all six surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes deja-vu Effective Today

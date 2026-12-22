@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise AppSec teams and SecOps leads who audit polyglot Python, Java, C#, and JS/TS repositories. |
+| **Positioning & Messaging** | Positions `vvaharness` (`v1.7.0`, `3,311` stars) as an `Apache-2.0` 12-stage scanner inspired by Project Glasswing to cut Mean Time to Adapt. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`visa/visa-vulnerability-agentic-harness`) as a Python `3.11+` CLI emitting Markdown, JSON, and `SARIF 2.1.0` reports. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` (GitHub API reports `NOASSERTION`), while users fund external LLM token spend (`Undisclosed` per-scan cost). |
+| **Sales Motion & Adoption Loop** | Adopts bottom-up in CI pipelines via `--mode report-only` or `--stop-after s9`, then routes `SARIF 2.1.0` alerts into PR review gates. |
+| **Ecosystem, Partnerships & Moats** | Builds on Visa enterprise AppSec credibility, 17+ language symbol extraction, and independent `S6`/`S11` adversarial verification stages. |
+| **Retention, Expansion & Risks** | Retains users via `SARIF 2.1.0` workflows; risks include mutating `S10` defaults, active `S6` HTTP probes, high token burn, and thin Rust `unsafe` coverage. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position Sharbh as a safe host for `vvaharness` via `srx doctor` discovery inside Tier 1/2 `srx-sandbox` (`FF-SEC-003`), keeping Python `3.11+` outside `MIT` release archives.
+* Ingest `vvaharness` `SARIF 2.1.0` outputs into `srx-audit.db` while teams expand daily Rust and `Cedar` verification natively onto `srx-verify`, `srx-index`, and `srx-oracle` (`ADR-0002`, `ADR-0006`).
+* Keep `vvaharness` strictly optional and read-only by forcing `--stop-after s9` and verifying `read_only_verified` hashes. Block `S6` live probes and isolate keys in the host egress proxy (`ADR-0004`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

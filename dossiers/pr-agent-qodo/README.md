@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering managers, repo maintainers, and code reviewers on GitHub, GitLab, Bitbucket, and Azure DevOps who automate PR triage and compliance rules. |
+| **Positioning & Messaging** | Slash-command PR automation (`/describe`, `/review`, `/improve`, `/ask`) in community `MIT` `PR-Agent` (`v0.51.0`) paired with commercial Qodo Merge Pro governance. |
+| **Distribution & Acquisition Channels** | `The-PR-Agent/pr-agent` (`17,170` stars), Git-host CI Actions and webhooks, `Qodo Command` CLI (`--ui`, MCP hooks), and `docs.pr-agent.ai`. |
+| **Pricing, Packaging & Monetization** | Open-core split after April 2026 community donation: `MIT` `PR-Agent` CLI/Actions (`$0`) feed proprietary Qodo Merge Pro and cross-repo rules (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Zero-friction PR comment triggers and token-budgeted diff compression win single-repo teams; org-wide Qodo Rules and multi-repo indexing drive enterprise upgrades. |
+| **Ecosystem, Partnerships & Moats** | Broad four-forge webhook reach (GitHub, GitLab, Bitbucket, Azure DevOps), though retired IDE plugins and three license shifts (`Apache-2.0 -> AGPL-3.0 -> MIT`) eroded trust. |
+| **Retention, Expansion & Risks** | Speculative comments without compiler or test execution, `AGPL-3.0` fork-history risk, and Git-host native review bots threaten long-term retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Win teams frustrated by passive PR comment noise without real test runs, commercial Qodo SaaS gates, or `AGPL-3.0` historical provenance exposure.
+* **Migration & proof-of-value:** Replace TOML `pr_reviewer` webhooks with clean-room `MIT` `srx-verify`, `srx-vcs` `ChangeId` diffs, `srx-index` `Tree-sitter`/`SCIP` subgraphs, `ast-grep-core` + `.srx/taste.md` playbooks, and `srx-oracle` + `Refinery` merge queues.
+* **Counter-messaging:** Ship identical pre-commit, pre-push, and CI verification locally offline with zero Python containers, zero Git-host round-trips, and zero `PR-Agent` code or prompt reuse.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes PR-Agent / Qodo Effective Today

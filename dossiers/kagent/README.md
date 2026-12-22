@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-native platform engineers and enterprise SRE leads who deploy multi-tenant `MCP` and `A2A` agents inside existing `Kubernetes` and `GitOps` (`Argo CD`/`Flux`) estates. |
+| **Positioning & Messaging** | Kubernetes-native CNCF Sandbox agent platform (`v1.1.0`) that standardizes prompts, runtimes, and `Agent Substrate` actors (`~150 ms` cited wakeup) via `AgentTemplate`, `Harness`, and `Agent` CRDs. |
+| **Distribution & Acquisition Channels** | CNCF Sandbox community (created at Solo.io, `kagent-dev/kagent`, `4,785` stars), Helm chart installs, `kagent` CLI, and co-adoption with `kgateway` and `Argo CD`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` CNCF Sandbox software (`$0`). Users fund Kubernetes cluster compute and LLM usage; commercial enterprise control planes remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Platform-led `GitOps` rollout: install Helm chart and web UI, pair with `kgateway` for keys and telemetry, and let app teams bind `AgentTemplate` and `Harness` resources. |
+| **Ecosystem, Partnerships & Moats** | Standards alignment across `Kubernetes` `RBAC`, `MCP`, `A2A`, `Prometheus`, `Argo CD`, and Google ADK patterns builds strong cloud-native platform inertia. |
+| **Retention, Expansion & Risks** | Cluster CRD workflows and `Agent Substrate` pooling lock in SRE automation. Risks include slow CRD edit-test loops, solo-laptop cluster weight, and live-cluster vs. Git drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `kagent` as an optional shared-cluster promotion target (`FF-CLS-002`). `srx-cluster` (`kube-rs`) exports verified `.srx/` definitions, pinned tool hashes, and `Cedar`/`sigstore` metadata one-way into read-only `kagent` CRDs (`ADR-0001`, `ADR-0006`).
+* Let engineers iterate offline at `<50 MB` idle RSS on `SQLite`/`Git` inside `srxd` with zero Kubernetes tax (`ADR-0002`, `ADR-0004`). Promote workloads to `kagent` only when multi-tenant cluster scaling is needed.
+* Enforce one-way source-of-truth messaging: `Git` plus `.srx/` stays canonical (`ADR-0003`, `ADR-0008`). This blocks bidirectional cluster/local split-brain prompt drift and keeps `kagent` optional on laptops.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

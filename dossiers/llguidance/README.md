@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Inference runtime architects, local-LLM tool builders, and browser AI teams that need fast constrained tool-call decoding without Python dependencies. |
+| **Positioning & Messaging** | Guidance-ai positions `llguidance` (`v1.11.0`) as a pure-Rust `toktrie` engine with `~50 µs` per-token CPU masking on `128k` vocabularies and async GPU overlap. |
+| **Distribution & Acquisition Channels** | Acquires adopters via GitHub (`guidance-ai/llguidance`, `936` stars), `crates.io`, `JSONSchemaBench` (`10,000+` schemas), `MaskBench`, and Chromium (`window.ai`) adoption. |
+| **Pricing, Packaging & Monetization** | Distributes as a `$0` `MIT` Rust crate with C, Python, and TypeScript `toktrie` bindings; commercial support or paid tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Runtime teams enable native backends in `vLLM` (`--grammar-backend llguidance`), `SGLang`, `llama.cpp` (`-DLLAMA_LLGUIDANCE=ON`), `mistral.rs`, or `TensorRT-LLM` (`LLGTRT`) and eliminate JSON retry loops. |
+| **Ecosystem, Partnerships & Moats** | Deep embedding across major C++/Rust inference servers, Chromium, and `JSONSchemaBench` creates high technical trust against Python `Outlines` and `XGrammar`. |
+| **Retention, Expansion & Risks** | Expands across JSON Schema, regex, and Lark-like CFGs; risks center on tokenizer byte-table mismatches and developers mistaking valid JSON for safe tool arguments (`Undisclosed` churn). |
+
+### Sharbh Counter-GTM Playbook
+
+* Wrap `MIT`-licensed `llguidance` (`v1.11.0`) with full attribution behind Sharbh's `GrammarConstraint` trait (`ADR-0002`, `ADR-0004`, `FF-025`) inside `srx-llm`.
+* Pin `Cargo.lock` hashes and bound schema size on untrusted MCP inputs. Keep `BAML` SAP parsing as a fallback while preserving `MIT` fork rights.
+* Frame the boundary clearly: `llguidance` enforces syntactic structure at `~50 µs` per token, while `serde` parsing and `AgentPolicyGate` (`Cedar`) govern semantic tool authorization.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `llguidance` Effective Today

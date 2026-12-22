@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and multi-agent harness users on `Claude Code`, `Cursor`, or `VS Code` who fight context rot past `30–50%` context fill. |
+| **Positioning & Messaging** | Popularized `.planning/` disk state (`PROJECT.md`, `REQUIREMENTS.md`, `ROADMAP.md`, `STATE.md`) and thin-orchestrator `<30%` waves (`2–3` tasks per `PLAN.md`) to beat context rot. |
+| **Distribution & Acquisition Channels** | Achieved massive viral pull on GitHub (`64,025` stars at `v1.42.3`) and `npx get-shit-done-cc@latest` before archival (`2026-05-31`) and handoff to `@opengsd/gsd-core`. |
+| **Pricing, Packaging & Monetization** | Distributed as `$0` `MIT` Markdown workflows and `npx` installers (`open-gsd/gsd-core` successor); commercial offerings or paid tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve slash-command onboarding: initialize `.planning/` files, dispatch wave subagents with XML `read_first`/`action`/`verify` blocks, and advance `STATE.md` counters. |
+| **Ecosystem, Partnerships & Moats** | Built strong mindshare across host CLI/IDE agents (`Cursor`, `Claude Code`), though governance transition to `open-gsd/gsd-core` split historical brand momentum. |
+| **Retention, Expansion & Risks** | Original repo went `ARCHIVED` on `2026-05-31` with zero new fixes; concurrent `STATE.md` write races, shared worktree collisions, and fragile LLM-parsed YAML cause friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Archival and race-condition displacement wedge:** Target teams stuck on the archived `gsd-build/get-shit-done` repo (`2026-05-31`). Displace `STATE.md` counter overwrites, shared working-tree collisions, and heavy ceremony on single-hunk fixes.
+* **Transactional DAG and CoW migration:** Import `.planning/` folders into compiled `srx-kernel.db` Task DAG IR (`idempotency_key`, `request_sha256`, `UNIQUE WHERE released_at IS NULL` leases in `specs/kernel.md`). Run isolated APFS `clonefile` or Linux `FICLONE` worktrees fed `read_first` slices from `srx-index` and blinded `srx-oracle` (`AuthorView`/`AuditorView`) checks (`ADR-0006`).
+* **Active `MIT` runtime counter-messaging:** Replace brittle LLM-parsed Markdown state and `npx` scripts with an active pure-Rust `<50 MB` `srxd` daemon that offers adaptive single-hunk vs wave sizing and `srx-audit.db` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

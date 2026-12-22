@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers and small teams who run coding agents across `20+` model providers with `AGENTS.md` instruction trees. |
+| **Positioning & Messaging** | Markets an open `Apache-2.0` Bun/TypeScript CLI alternative to proprietary terminal agents with Codex-compatible `AGENTS.override.md` and `.claude` support. |
+| **Distribution & Acquisition Channels** | GitHub open-source discovery (`shareAI-lab/Kode-CLI`, `5,239` stars, `776` forks, `v2.2.0`), container builds via root `Dockerfile`, and `docs/` examples. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` source distribution with BYO API keys in `.env`; hosted monetization or enterprise tier details remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer self-serve loop: clone or build via Bun, copy `.env.example`, run `# <request>` to generate `AGENTS.md`, and delegate subagents. |
+| **Ecosystem, Partnerships & Moats** | Bridges both `Codex` (`AGENTS.override.md > AGENTS.md`) and `.claude` conventions across `20+` model providers inside one monorepo (`apps/`, `packages/`). |
+| **Retention, Expansion & Risks** | Multi-provider portability sustains usage; untrusted repo `AGENTS.override.md` prompt injection, Bun overhead (`Unmeasured` RSS), and plaintext `.env` secrets threaten trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and target trigger:** Target teams hit by untrusted `AGENTS.override.md` prompt-injection risk, plaintext `.env` secret exposure, or Bun/Node dependency friction across developer laptops.
+* **Migration and proof-of-value motion:** Import current `AGENTS.md` and `.claude` rules into `.srx/` under `ADR-0006` trust gates and `ADR-0007` sandboxes. Prove value via `Landlock`/`Seatbelt`/`Cedar`, `ByoProxyInjected` keyring secrets, `srxd` (`<15 MB` RSS), and `Refinery` CoW worktrees.
+* **Counter-messaging:** Ship signed pure-Rust `MIT` binaries with OS-enforced isolation and multi-surface diff review instead of un-sandboxed Bun terminal loops.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Kode CLI Effective Today

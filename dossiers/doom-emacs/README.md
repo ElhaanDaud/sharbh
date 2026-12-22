@@ -180,6 +180,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets keyboard-first systems engineers, Vim/Emacs veterans, and plain-text knowledge builders who prize mnemonic `SPC` menus, `Magit`, and `Org-mode`. |
+| **Positioning & Messaging** | Positions `doomemacs/core` (`v2.2.4`) as a fast, opinionated `MIT` framework that turns GNU Emacs into a cohesive modal IDE and PKM suite. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`doomemacs/core`, `22,874` stars, renamed from `doomemacs/doomemacs`), `bin/doom` install scripts, `docs.doomemacs.org`, and community configs. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` framework code at `$0` atop `GPL-3.0-or-later` GNU Emacs with zero commercial SaaS tier (`Undisclosed` donation support). |
+| **Sales Motion & Adoption Loop** | Hooks developers via `bin/doom install`, declarative `init.el` flags (`+lsp`, `+roam2`), `bin/doom sync --env`, and `bin/doom doctor` diagnostics. |
+| **Ecosystem, Partnerships & Moats** | Builds high switching friction via `Evil` keymaps, `Magit` hunk staging, `Org-roam` backlinks, `Vertico`/`Consult` narrowing, and `:pin "<sha>"` Lisp curation. |
+| **Retention, Expansion & Risks** | Risks attrition from single-threaded Elisp GC freezes on huge diffs, native-comp upgrade churn, unsandboxed Lisp extensions, and `GPL-3.0` compliance barriers. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target Doom Emacs practitioners hit by single-threaded Elisp GC freezes on large Git diffs, native-compilation upkeep, and enterprise bans on `GPL-3.0-or-later` or unsandboxed extensions.
+* **Migration and proof-of-value motion:** Mirror `SPC` mnemonic prefixes and `Evil` modal keys in `srx-ui`/`srx-tui` (`ADR-0001`), `Magit`-grade staging in `srx-vcs`, and async `ropey` edits (`ADR-0004`). Store `Org`-style Markdown runbooks in `refs/sharbh/docs/*` with `loro`, plus `srx sync`/`srx doctor`.
+* **Counter-messaging:** Deliver Doom's workflow cohesion inside a clean-room `MIT` pure-Rust multi-surface ADE with `WASI 0.3` + `Cedar` sandboxes, `srx-audit.db` runbook receipts, and `srx-oracle` holdouts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

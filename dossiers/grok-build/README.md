@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first engineers, CI automation operators (`grok -p`), and `ACP` editor users who want a responsive Rust TUI with custom OpenAI-compatible endpoints. |
+| **Positioning & Messaging** | Positions `Grok Build` (`xai-org/grok-build`, `v0.96.0`) as a pure-Rust mouse-interactive TUI pager (`xai-grok-pager-bin`), headless script runner, and `ACP` harness. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub repository (`28,344` stars), Cargo workspace (`cargo run -p xai-grok-pager-bin`), weekly `v0.9x` releases, companion desktop app, and `ACP` editor plugins. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` CLI/TUI harness (`$0`) paired with user-configured `[endpoints]` API keys (`env_key`). Commercial `grok.com` plan tiers are `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve terminal install, `~/.grok/config.toml` provider maps, and `grok inspect` pull xAI and BYO-endpoint users into daily terminal loops. |
+| **Ecosystem, Partnerships & Moats** | `ACP` mode integrates `Zed` and JetBrains, while `MCP` auto-restart, liveness watchers, and worktree forks lock in terminal power users. |
+| **Retention, Expansion & Risks** | Custom `[endpoints]` and `[features]` configs anchor teams. Weekly `0.x` churn, modal focus bugs, absent GPU/mobile surfaces, and no `Refinery` queue risk churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Capture `Grok Build` users blocked by modal focus bugs, terminal-only limits without a GPU editor or mobile relay, and unverified worktree merges.
+* **Migration & proof-of-value motion:** Port `~/.grok/config.toml` providers into `.srx/config.toml` via `srx config inspect`. Run `srx-tui` (`Ratatui`) and `srx-ui` (`gpui`) on one `<15 MB` `srxd` daemon with `Refinery` and `srx-oracle` (`ADR-0001`, `ADR-0004`, `ADR-0006`, `ADR-0007`, `specs/kernel.md`).
+* **Counter-messaging:** Keep Rust TUI speed while you gain `MIT` core governance, `Cedar` plus `srx-sandbox` kernel isolation, `ByoProxyInjected` key custody, and six-surface parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Grok Build Effective Today

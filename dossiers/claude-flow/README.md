@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power CLI developers and prompt hobbyists who orchestrate multi-persona `Claude Code` and `Codex` swarms from `Node.js`. |
+| **Positioning & Messaging** | Hive Mind `Queen` coordination, `54+` personas, `AgentDB` memory, and `WASM` `Agent Booster` modules promise `75%`–`80%` token savings. |
+| **Distribution & Acquisition Channels** | Viral `MIT` GitHub repository (`84,856` stars, `v3.88.0`), `npx ruflo@latest init`, and `Claude Code` plugin groups. |
+| **Pricing, Packaging & Monetization** | Free `MIT` npm package (`$0` software price); users pay model API fees and optional `PostgreSQL` ops (`Undisclosed` revenue). |
+| **Sales Motion & Adoption Loop** | Developers bootstrap `CLAUDE.md` hooks with `npx ruflo@latest init`, test swarm topologies, and connect `RuVector` persistence. |
+| **Ecosystem, Partnerships & Moats** | Large `84K+` star community, `54+` prebuilt personas, and hundreds of `MCP` tools drive strong viral curiosity. |
+| **Retention, Expansion & Risks** | Daily `v3.88.0` commits sustain buzz; `claude-flow` to `ruflo` rebrand churn, `MCP` schema bloat, and swarm token burn erode trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Remove redundant `Node.js` meta-orchestration, optional `PostgreSQL` server tax, and unstable `v3.x` rebrand churn from engineering stacks (`ADR-0001`, `ADR-0006`).
+* Migrate `CLAUDE.md` rules into `.agents/` with `Cedar`, `srx-kernel` wave DAGs (`FF-ORC-001`), `srx-vcs` worktrees, and `50`–`100` token `srx-mcp` stubs (`ADR-0002`, `ADR-0004`).
+* Replace unverified `75%`–`80%` savings claims and chat swarms with `srx-oracle` blind verification and `5` SQLite circuit breakers under pure `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

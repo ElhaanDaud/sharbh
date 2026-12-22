@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-device developers, multi-host operators, and rival-ADE switchers (`Claude Code`, `Codex`, `OpenCode`) that want synced Desktop, CLI, Mobile, and Browser sessions in one Rust-backed workspace. |
+| **Positioning & Messaging** | Markets unified multi-computer tab control (`v2.0.0-preview`, `4,838` stars, `341` forks) with `Ultimate` multi-agent mode, one-prompt `MiniApps`, Specialist Agents, Routines, and one-click rival config import. |
+| **Distribution & Acquisition Channels** | Distributed via `openBitFun/OpenBitFun` GitHub (`4,838` stars, renamed from `GCWing/BitFun`), `openbitfun.com`, `market.openbitfun.com/miniapp/`, and `pnpm run desktop:dev` source builds. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` at `$0` with `None` disclosed commercial cloud tiers; user spend flows to configured external LLM providers while `MiniApp` marketplace monetization remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Frictionless onboarding via one-click import of `Claude Code`, `Codex`, and `OpenCode` histories, followed by sticky cross-device browser/mobile steering and prompt-generated `MiniApps`. |
+| **Ecosystem, Partnerships & Moats** | Multi-host tab UX, cross-harness session import, and community `MiniApp/` extensions build fast early adoption despite preview status. |
+| **Retention, Expansion & Risks** | `v2.0.0-preview` churn (`132` open issues), hybrid `pnpm` UI coupling, unverified sync-relay E2EE proofs, self-edit host ADE exposure, and un-sandboxed `MiniApp` supply-chain risk threaten enterprise trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Supply-chain & pure-Rust UI displacement wedge:** Win multi-device developers drawn to `OpenBitFun` continuity yet wary of `v2.0.0-preview` churn, `pnpm` UI coupling, unverified sync relays, self-edit host risks, or un-sandboxed marketplace `MiniApps`.
+* **Read-only import & `iroh` migration path:** Adopt read-only rival session import (`transcript_imports`) into `.srx/`, strip plaintext keys into the OS keyring, and disable untrusted hooks. Deliver Desktop, CLI, TUI, Web, and Mobile parity over `iroh` E2EE (`ADR-0001`), and replace `MiniApps` with `WASI 0.3`, `Cedar`, CoW worktrees, `Refinery`, and `Blind Oracle` (`ADR-0005`, `ADR-0006`, `ADR-0007`).
+* **Crisp counter-messaging:** Frame `OpenBitFun` as a hybrid Rust-plus-`pnpm` preview with ambient extension trust. `MIT` Sharbh ships an immutable pure-Rust runtime, zero-SaaS `iroh` sync, and signed `srx-audit.db` approvals.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenBitFun Effective Today

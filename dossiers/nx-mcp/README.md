@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Polyglot `JS`/`TS` monorepo platform engineers, enterprise frontend teams, and coding-agent users that run `nx affected` build graphs; engineering leaders fund `Nx Cloud`. |
+| **Positioning & Messaging** | Markets `Nx` as a `Rust`-daemon-accelerated monorepo orchestrator paired with token-lean `nx-mcp` queries and portable `npx nx configure-ai-agents` skill files. |
+| **Distribution & Acquisition Channels** | Acquires developers via `npm`/`npx`, `nrwl/nx` GitHub (`29,507` stars, `24.1.1`), VS Code and JetBrains `Nx Console` extensions, `nx.dev`, and `stdio` or `--sse` `nx-mcp` wiring. |
+| **Pricing, Packaging & Monetization** | Core framework, `Rust` daemon, and `nx-mcp` ship as `MIT` at `$0`; monetization targets paid `Nx Cloud` SaaS for distributed caches, `Nx Agents`, and CI repair (exact enterprise pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Self-serve local `nx affected` and `nx graph` views hook teams first, then CI wait times convert accounts into `Nx Cloud` SaaS; `NX_NO_CLOUD=true` preserves offline builds. |
+| **Ecosystem, Partnerships & Moats** | Deep `JS`/`TS` plugin catalogs, `Nx Console` IDE extensions, and the lean `nx-mcp` minimal-mode plus static-skill split anchor monorepo workflow lock-in. |
+| **Retention, Expansion & Risks** | Plugin depth sustains retention. Yet `Node.js` RAM weight, stale `nx reset` daemons, secondary `Cargo` support, and accidental `Nx Cloud` egress push pure-Rust teams elsewhere. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Lean `stdio` bridge for `JS`/`TS` repos:** Position `nx` and `nx-mcp` as optional out-of-process `Interop` targets (`FF-BLD-003`) over `stdio` inside `srxd`. Keep `NX_NO_CLOUD=true` active by default in `AirgapLocal`.
+* **Zero-lock-in path to native workflows:** Gate optional `Nx Cloud` calls via Sharbh's host egress proxy and `Cedar` rules (`ADR-0004`, `ADR-0005`, `ADR-0007`). Pure-Rust crates run directly on `Cargo`, `sccache`, and `cargo-nextest` (`ADR-0001`, `ADR-0002`).
+* **Clear boundary messaging:** Keep `Node.js` plugins and paid `Nx Cloud` outside the `MIT` `srxd` core (`ADR-0006`, `ADR-0008`). Hybrid teams keep `nx-mcp` minimal mode without bloated `--no-minimal` schemas.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Indie Godot developers, `.NET`/Mono game studios, and OSS maintainers automating `.tscn`/`.tres` scene generation and `GDScript` or `C#` debugging. |
+| **Positioning & Messaging** | Permissive community `MCP` bridges filling the gap left by Godot Foundation's June 30, 2026 policy (no official server; game-level `MCP` permitted). |
+| **Distribution & Acquisition Channels** | Open-source GitHub distribution led by `Coding-Solo/godot-mcp` (`MIT`, `7,216` stars, `npx`), `IvanMurzak/Godot-MCP` (`Apache-2.0`, NuGet), and `NPGameDev/godot-mcp-server` (`MIT`). |
+| **Pricing, Packaging & Monetization** | Core bridges (`Coding-Solo`, `IvanMurzak`, `NPGameDev`) are free `MIT`/`Apache-2.0` (`$0`); hybrid `godot-mcp-pro` adds a proprietary backend, and `ai-game.dev` pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up `npx @coding-solo/godot-mcp` or `.NET` editor addon install wired into `Claude`, `Cursor`, `Cline`, `VS Code`, and `ACP` hosts via `GODOT_PATH`. |
+| **Ecosystem, Partnerships & Moats** | Text-native `.tscn`, `.tres`, and `.uid` asset formats suited to Git diffs, ~`14` headless CLI tools (`godot_operations.gd`), and live `.NET` `RQL` plus `Roslyn` queries. |
+| **Retention, Expansion & Risks** | `Coding-Solo` sat `8` months stale (`2026-04-16`); `Node.js`/`.NET` split adds runtime weight, unconfined `Roslyn` `C#` executes host code, and mixed-license clones risk compliance. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Attach only `MIT` (`Coding-Solo/godot-mcp`) or `Apache-2.0` (`IvanMurzak/Godot-MCP`) servers out of process over `stdio` `MCP` (`FF-GAM-002`, `ADR-0001`, `ADR-0006`).
+* **Zero-lock-in local expansion:** Confine dynamic `Roslyn` `C#` and scene mutations under `AgentPolicyGate`, `Cedar`, and `srx-verify` timeouts while recording `.tscn`/`.tres` diffs in `srx-vcs` and `VerificationEnvelope` (`ADR-0004`, `ADR-0007`).
+* **Boundary messaging:** Keep `Node.js`, `.NET`, and `Roslyn` out of Sharbh's `MIT` pure-Rust core, exclude `godot-mcp-pro` proprietary hybrids, and respect Godot's June 2026 core-PR ban (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

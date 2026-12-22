@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Academic prompt researchers and early constrained-decoding adopters writing scripted Python-plus-SQL queries with declarative `where` predicates. |
+| **Positioning & Messaging** | ETH Zurich SRI Lab positioned LMQL (`v0.7.3`) as an LLM-native programming language combining scripted prompting, eager logit masking, and a visual mask playground. |
+| **Distribution & Acquisition Channels** | Built visibility via `eth-sri/lmql` (`4,231` stars), `lmql.ai` documentation, browser playground demos, research papers, and a community VS Code syntax extension. |
+| **Pricing, Packaging & Monetization** | Distributed at `$0` open-source (`Apache-2.0`); commercial licensing, enterprise support, or revenue figures remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer writes `.lmql` files with `argmax`/`sample` and `where` constraints (`INT`, `REGEX`, `STOPS_AT`), attaches local `HuggingFace`/`llama.cpp` logits, and inspects masks in browser. |
+| **Ecosystem, Partnerships & Moats** | Early academic citation authority and visual probability debugging created mindshare before modern Rust CFG libraries. |
+| **Retention, Expansion & Risks** | Repository stalled after `2025-05-22` (`v0.7.3`), custom syntax breaks standard Python linters/LSPs, closed APIs reject logit masking, and `llguidance` beats Python speed (`Undisclosed` retention). |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement when stalled `v0.7.3` tokenizer tables break on 2026 models, PyTorch bloat blocks lean installs, or custom `.lmql` files fail team IDE and CI linting.
+* Replace `.lmql` constraints with `serde`/`schemars` JSON Schemas enforced by `MIT` `llguidance` (`v1.11.0`) in `srx-llm` + `mistral.rs` (`ADR-0001`, `ADR-0005`, `FF-LLM-002`). Isolate scripted loops inside `WASI 0.3` `psychoscript` (`ADR-0007`).
+* Counter bespoke DSL lock-in with standard Rust types, `~50 µs` pure-Rust masking, native remote API JSON Schema fallback, and live token-mask inspection inside `srx-ui`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

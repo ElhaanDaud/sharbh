@@ -161,6 +161,28 @@ flowchart LR
 | Bypassed transparency proof | Script passes `--insecure-ignore-tct` or `--insecure-ignore-sct`. | Silently accepts unlogged or tampered certificates. | Critical | Deny `--insecure-ignore-*` flags in `Cedar` policy rules. |
 | Subprocess latency spike | Host spawns `cosign` for every plugin or skill load. | Degrades ADE startup time and idle resource budget. | Low | Route local checks to in-process `sigstore-rs` behind `ArtifactSigner`. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Release engineers, platform operators, and AppSec teams sign OCI container images, `SLSA` provenance, and `SBOM` (`SPDX`, `CycloneDX`) attestations. Kubernetes platform teams enforce signed admissions through Kyverno or OPA Gatekeeper. |
+| **Positioning & Messaging** | `cosign` positions itself as the OpenSSF keyless signature standard that binds Fulcio short-lived certificates to GitHub, Google, or Microsoft OIDC identities. Version `v3.1.7` highlights unified `.sigstore.json` protobuf bundles and TUF root agility. |
+| **Distribution & Acquisition Channels** | Distribution runs through `sigstore/cosign` (`Apache-2.0`, `6,554` stars, `v3.1.7`), GitHub Actions (`sigstore/cosign-installer`), Tekton Chains, and GoReleaser integrations. Cloud-native CNCF/OpenSSF adoption drives standard CI inclusion. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0` as an OpenSSF Go CLI binary backed by `sigstore-go` and public-good Fulcio/Rekor infrastructure. Enterprise private deployments and KMS hosting costs remain external (`Undisclosed` in repo). |
+| **Sales Motion & Adoption Loop** | Release pipelines add keyless `cosign sign` and `attest` steps with CI OIDC tokens and zero static key rotation. Teams expand into `verify-attestation` CUE/Rego admission policies and OCI 1.1 referrers. |
+| **Ecosystem, Partnerships & Moats** | OpenSSF governance, Kubernetes admission controller hooks, and shared v0.3 protobuf specs across `sigstore-go`, `sigstore-rs`, and Python clients form deep ecosystem lock-in. KMS plugins (Vault, AWS, GCP, Azure) cover enterprise hardware keys. |
+| **Retention, Expansion & Risks** | Retention holds firm because OCI registries and cluster admission controllers standardize on Sigstore bundles. Risks include v2-to-v3 format breaks, unexpected Fulcio/Rekor network fetches without `--offline`, and Go subprocess overhead. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Discover user-installed `cosign` through `srx doctor` strictly as an optional `Interop` CLI for OCI container signature workflows and Kubernetes admission checks, with zero Go binaries inside Sharbh `MIT` archives.
+* **Zero-lock-in land-and-expand path:** Verify `SKILL.md`, WASI plugins, and Factory bundles in-process with pure-Rust `sigstore-rs` behind `ArtifactSigner`, sharing identical v0.3 `.sigstore.json` bundle parity (`ADR-0007`, `ADR-0010`). Record verdicts in `VerificationEnvelope`.
+* **Boundary messaging:** Keep `cosign` optional for external OCI pipelines while enforcing `--offline`, local `--trusted-root`, and `Cedar` denials on `--insecure-ignore-*` flags in `Airgap-Local` mode.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

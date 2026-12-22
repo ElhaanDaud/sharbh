@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | CLI-oriented software engineers and team leads who want deep subagent delegation (`Oracle`, `Librarian`) and shared web thread collaboration. |
+| **Positioning & Messaging** | Markets a lean CLI-first agent (`@ampcode/cli`) spun out of Sourcegraph that drops thick IDE forks for thin `VS Code`/`Neovim` bridges and managed `Orbs`. |
+| **Distribution & Acquisition Channels** | Distributes via `ampcode.com`, `@ampcode/cli` installers, thin `VS Code`/`Neovim` bridges, Sourcegraph code-search MCP ties, and cross-device web `Spaces`. |
+| **Pricing, Packaging & Monetization** | Proprietary commercial model that offers a free Hobby/BYOK tier alongside paid subscription tiers for hosted compute (`Orbs`) and team `Spaces` (`Undisclosed` exact prices). |
+| **Sales Motion & Adoption Loop** | Self-serve CLI adoption: install `@ampcode/cli`, customize `~/.config/amp/settings.json` (`amp.showCosts`), offload `Orbs` runs, and share `Spaces` links with teammates. |
+| **Ecosystem, Partnerships & Moats** | Builds on Sourcegraph search heritage, specialized read-only `Oracle`/`Librarian` context isolation, and cloud `Spaces` persistence across devices. |
+| **Retention, Expansion & Risks** | Proprietary terms block auditing, embedded `Bun` JS adds idle RAM, hosted `Spaces` upload code snippets off-device, and native `ACP` flag parity stays unverified. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `@ampcode/cli` as an optional BYO `Interop` bridge (`FF-AGT-003`) behind `srx-sandbox`, `AgentPolicyGate`, and pinned egress allowlists with zero bundled binaries (`ADR-0001`, `ADR-0006`).
+* Migrate `.amp/settings.json` and `MCP` configs into pure-Rust `srx-agent` (`<40 MB` target) and P2P `srx-collab` (`iroh` + `MLS`) with zero cloud custody (`ADR-0002`, `ADR-0003`).
+* Keep `Amp` optional for users with existing subscriptions, and default Sharbh workspaces to auditable `MIT` compaction and `ChangeId` provenance (`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

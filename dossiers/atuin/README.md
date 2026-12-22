@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal power users, AI-assisted developers, and engineering teams running `bash`, `zsh`, or `fish` across multiple workstations. |
+| **Positioning & Messaging** | Markets unified shell history (`Ctrl+R`) plus coding-agent session recall (**Atuin Threads**, `atuin resume`, built-in MCP server) on offline-first SQLite. |
+| **Distribution & Acquisition Channels** | Distributed via `atuinsh/atuin` (`33,070` stars, `1,105` forks, `v18.29.0`), `crates.io/crates/atuin`, OS package managers, and `setup.atuin.sh`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source CLI and local SQLite ledger; optional encrypted sync server pricing and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up PLG adoption via `atuin setup` shell hooks and `Ctrl+R` delight, expanding via optional cross-machine E2E sync and MCP recall. |
+| **Ecosystem, Partnerships & Moats** | Integrates with Claude Code and Codex via built-in MCP server, shipping `.atuin.lua`, `.nvim.lua`, and multi-shell integration hooks. |
+| **Retention, Expansion & Risks** | High habit stickiness around `Ctrl+R`, offset by shell-hook restart friction, `curl | sh` quickstart risk, and raw SQLite secret-capture exposure. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target developers frustrated with manual shell-hook installs (`bash`/`zsh`/`fish`), restarts, or accidental secrets captured inside unredacted shell history SQLite tables.
+* **Migration & proof-of-value motion:** Import local SQLite history metadata into native `srx-term` + `srxd` + `srx-audit.db` with mandatory pre-insert secret scrubbing, `srx-mcp` recall, and peer-to-peer `iroh` sync under `MIT` core (`ADR-0007`).
+* **Counter-messaging:** Replace sidecar shell hooks and `curl | sh` installers with zero-hook native PTY capture and `Cedar`-gated command replay.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Atuin Effective Today

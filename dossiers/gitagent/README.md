@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and DevOps-minded teams who want agent identities (`SOUL.md`), schedules, and workflows versioned in Git inside one static `MIT` Rust binary. |
+| **Positioning & Messaging** | Markets `gitagent` (`open-gitagent/gitagent`, `MIT`, `v3.0.0`, `767` stars) as Git-repository-as-agent packaging (`agent.yaml`, `memory/`, `tools/`, `workflows/`) with zero Node/Python runtime. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`v3.0.0`, pushed `2026-11-08`, renamed from `gitclaw`), `scripts/install.sh`, `npm install -g @open-gitagent/gitagent`, and `cargo build --release`. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` open-source static binary software paired with user-supplied provider API keys (`ANTHROPIC_API_KEY`); managed cloud tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Repo-first developer loop: commit `agent.yaml` and `SOUL.md`, export provider keys, run `gitagent -p "<task>" --dir`, and inspect state with `git diff memory/`. |
+| **Ecosystem, Partnerships & Moats** | Clean `Cargo.toml` static Rust packaging, PR-reviewable agent specs, and `bench/` / `gitagent_harbor/` eval hooks appeal to GitOps teams without multi-surface breadth. |
+| **Retention, Expansion & Risks** | Live `memory/` commits to Git cause noisy history and merge conflicts under parallel runs, script-backed `tools/` YAML lacks sandbox defaults, and plaintext env keys leak risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Repo-churn and sandbox displacement wedge:** Target GitOps teams who hit noisy Git conflicts inside `memory/`, unsandboxed script execution in `tools/` YAML files, plaintext `ANTHROPIC_API_KEY` env exposure, and single-CLI limits.
+* **Hybrid Git-spec and SQLite-memory migration:** Keep declarative `SOUL.md`, `agent.yaml`, and workflow specs reviewable in Git under `.srx/` (`ADR-0006`) and move mutable memory into `srx-store` SQLite FTS5 + `CAS` (`ADR-0003`). Confine tools with `WASI 0.3` + `Cedar` + `Landlock`/`Seatbelt` (`ADR-0007`) and inject keys via `ByoProxyInjected`.
+* **Multi-agent ADE counter-messaging:** Upgrade single-directory `-p` runs to parallel CoW worktrees, `Refinery` merge queues (`ADR-0005`), `srx-audit.db` wave lineage, and six-surface GUI/Mobile control under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes gitagent Effective Today

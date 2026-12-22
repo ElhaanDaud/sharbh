@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | VS Code developers who want custom `.roomodes` agent roles (`Architect`, `Code`, `Ask`, `Debug`), BYOK/OpenRouter flexibility, and turn-level undo. |
+| **Positioning & Messaging** | Role-scoped `Apache-2.0` VS Code agent forked from Cline with pre-mutation shadow-Git checkpoints and model-agnostic MCP routing. |
+| **Distribution & Acquisition Channels** | VS Code Marketplace installs, `RooCodeInc/Roo-Code` GitHub (`24,221` stars, `v3.54.0`), and community downstream forks (`Kilo Code`, `ZooCode`). |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` extension with BYOK LLM spend; Roo Code, Inc. archived the extension on `2026-05-15` to pivot toward commercial hosted `Roomote`. |
+| **Sales Motion & Adoption Loop** | Marketplace adoption spread via team `.roomodes` files until upstream archival fragmented users into forks and commercial `Roomote` funnels. |
+| **Ecosystem, Partnerships & Moats** | `.roomodes` convention (`cp .roomodes .kilocodemodes`) and broad OpenRouter/MCP compatibility gave strong workflow stickiness across Cline-lineage tools. |
+| **Retention, Expansion & Risks** | `ARCHIVED` `2026-05-15` status leaves unpatched bugs, fork drift, slow shadow-Git monorepo runs, Electron/VS Code lock-in, and bypassable TypeScript regex role checks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Archival and kernel-security wedge:** Target teams stranded on `ARCHIVED` `Roo-Code` (`v3.54.0`) or fragmented forks (`ZooCode`). Eliminate unpatched Electron bugs, shadow-Git monorepo stalls, and JS regex role bypasses.
+* **Migration and PoV path:** Translate `.roomodes` files into Z3-analyzable `Cedar` policies and CAS-pinned `SKILL.md` playbooks in `srx-agent` (`<40 MB` target, `ADR-0006`, `ADR-0007`). Replace shadow-Git copies with APFS `clonefile` / Linux `FICLONE` CoW worktrees (`srx-vcs`), `HolisticCheckpoint`, and `jj op undo`.
+* **Counter-messaging:** Deliver active `MIT` pure-Rust multi-role agents enforced by `Landlock`/microVM OS sandboxes across 6 native surfaces with zero VS Code dependency.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

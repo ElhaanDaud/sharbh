@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cost-conscious CLI coding operators and multi-agent power users who track vendor burn rates, rotate profiles, and route prompts across LLMs. |
+| **Positioning & Messaging** | Cluster of `11` repositories (`Weave Router`, `HarnessRouter`, `Cyclops`, `ccusage`, `Gram`, and more) positioned as lightweight sidecars for routing, burn alerts, and MCP gates. |
+| **Distribution & Acquisition Channels** | Distributes across GitHub and curated awesome lists (`awesome-ade`, `awesome-agent-orchestrators`), led by `weave-os/router` (`6,523` stars) and `harnessrouter` (`4,708` stars). |
+| **Pricing, Packaging & Monetization** | Free OSS proxies and CLI monitors (`Apache-2.0`, `MIT`, and unverified harvest entries); hosted gateway tiers (`Gram` and `Unified AI System`) stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Grassroots sidecar adoption: point CLI base URLs at a localhost proxy, attach `ccusage` over JSONL logs, or wrap `tmux` panes with `Cyclops`. |
+| **Ecosystem, Partnerships & Moats** | Integrates with `Claude Code`, `Codex`, `Hermes`, `OpenAI`, `Anthropic`, and `Gemini`, plus git-cost trailers (`aGiTrack`) and virtual-key budgets. |
+| **Retention, Expansion & Risks** | Immediate quota visibility drives daily use, while proxy hops busting `80-90%` KV-cache hits, brittle JSONL scrapers, plaintext `.env` keys, and unverified licenses create churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target operators fatigued by multi-process Go/Python/TS proxy sprawl, broken JSONL quota scrapers, plaintext `.env` keys, and KV-cache misses across `11` sidecar repos.
+* Consolidate routing (`srx-route`), real-time turn ledgers (`srx-ledger`), `Cedar` MCP policy (`srx-policy`), and typed FIFO mailboxes (`srx-ipc`) inside `<50 MB` `srxd` (`ADR-0001`–`ADR-0008`, `FF-LLM-001`).
+* Counter sidecar proxies with zero extra HTTP hops, sticky prefix pinning that keeps `80-90%` KV-cache discounts, `SO_PEERCRED` sockets, and `MIT` clean-room licensing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today

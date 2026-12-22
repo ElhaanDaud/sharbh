@@ -158,6 +158,28 @@ flowchart LR
 | RAM exhaustion on laptop | Concurrent video recordings and heavy tabs stay open during builds. | Slows desktop UI and crashes local inference workers. | Medium | Track active browser runners inside Resource Lease Broker. |
 | Headless CI mismatch | Pipeline invokes `browse` without a desktop Chromium extension. | Automation stalls waiting for extension relay handshake. | Medium | Default CI verification lanes to ephemeral `Playwright MCP`. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, QA operators, and AI coding-agent users (`OpenCode`, `Claude Code`, `Cursor`, `Codex`, `Zed`) debugging authenticated dashboards inside everyday Chromium browsers. |
+| **Positioning & Messaging** | Lightweight `MIT` Rust CLI, relay, and `MCP` bridge linking agents to Chromium profiles via collapsed tab groups, tab lending, and human auth handoffs. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`anomalyco/browse`, `1,558` stars, `v0.5.1`), multi-package shims (`npm`, `bun`, `pnpm`, `yarn`), `browse install` config patcher, and Chromium extension distribution. |
+| **Pricing, Packaging & Monetization** | Completely free `MIT` open-source binary and extension (`$0`), shipping zero hosted cloud proxy or commercial SaaS tiers (`Undisclosed` commercial plans). |
+| **Sales Motion & Adoption Loop** | Developers run `browse install` to patch existing `MCP` agent configs automatically, lend one authenticated Chromium tab via toolbar icon, and record redacted HAR/video bug proofs. |
+| **Ecosystem, Partnerships & Moats** | First-class `OpenCode` discrete-tool code mode (`navigate`, `snapshot`, `click`), Playwright-style `execute` compatibility for generic `MCP` hosts, and `WebMCP` page tool support. |
+| **Retention, Expansion & Risks** | Real browser profiles expose ambient SSO cookies to indirect DOM prompt injection, Chromium extensions break headless CI, and Firefox/Safari lack extension support. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `anomalyco/browse` as an opt-in human-supervised `Interop` bridge for authenticated dashboard debugging. Keep ephemeral `Playwright MCP` profiles as Sharbh's CI default (`ADR-0006`, `ADR-0007`).
+* Isolate `srxd` sockets from the relay for zero-lock-in adoption. Tag snapshots, HAR captures, and `WebMCP` data low-`TrustRank` behind `srx-mcp` + `Cedar`, tracking browser RAM in Resource Lease Broker (`specs/surfaces.md`, `specs/kernel.md`).
+* Maintain strict runtime boundaries. Sharbh never bundles Chromium or browser extensions in core `MIT` archives and never defaults autonomous agents to primary SSO profiles.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers and distributed-systems architects who build multi-node Rust worker fleets and edge services over lightweight CNCF messaging. |
+| **Positioning & Messaging** | Markets as the official CNCF Graduated `Apache-2.0` pure-Rust NATS client that unites pub/sub, JetStream, CAS KV, and Object Store over one TLS fabric. |
+| **Distribution & Acquisition Channels** | Spreads via `nats-io/nats.rs` (`1,577` stars, `async-nats/v0.53.0`), `crates.io`, CNCF Graduated ecosystem docs, and companion `natscli` tooling. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source client crate; optional managed NATS cloud services sit externally with vendors (`Undisclosed` commercial revenue). |
+| **Sales Motion & Adoption Loop** | Infrastructure-led adoption: Rust teams replace Kafka, Redis, and MinIO sprawl with one `nats-server` fabric and scale via JetStream and leaf nodes. |
+| **Ecosystem, Partnerships & Moats** | CNCF governance, `tokio` plus `rustls` purity (zero OpenSSL C wrappers), Ed25519 NKey/JWT isolation, and air-gapped leaf-node supercluster bridging. |
+| **Retention, Expansion & Risks** | External `nats-server` operations add weight for solo laptops; if `rustls` and `async-nats` leak into local daemons, binary size grows unnecessarily. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Credit CNCF `async-nats` (`Apache-2.0`, `v0.53.0`) as a `Foundation` crate wrapped behind `ClusterEventBus` and `EventBus` inside `srx-cluster` (`v0.4.0`, `ADR-0002`, `ADR-0004`).
+* **Permissive fork hedge & supply-chain governance:** Enforce Ed25519 NKey/JWT subject ACLs, `rustls` TLS 1.3, JetStream message-ID dedup, and `cargo tree` CI gates to block broker deps from `srxd`.
+* **Boundary messaging:** Wrap `async-nats` strictly for multi-node bursts instead of a premature fork. Solo users run `LocalIpcTransport` (`UDS` / Named Pipes + SQLite WAL) inside `<50 MB` `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `async-nats` Effective Today

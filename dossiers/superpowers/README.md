@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Senior software engineers, AI-first team leads, and power users of `Claude Code`, `Cursor`, `Codex CLI`, and `Gemini CLI` who want disciplined agent workflows. |
+| **Positioning & Messaging** | Codifies senior engineering habits (`Brainstorming -> Planning -> TDD -> Subagent-Driven Execution -> Two-Stage Review`) into portable `MIT` `SKILL.md` playbooks (`v7.1.0`). |
+| **Distribution & Acquisition Channels** | Viral open-source `obra/superpowers` (`341,549` stars), slash commands, `Claude Code` plugins, `Cursor` rules, `AGENTS.md` templates, and shell session hooks. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source skill repository with zero cloud daemon or paid SaaS tier; users pay host model token spend (`subagent-driven-development` + two-stage review). |
+| **Sales Motion & Adoption Loop** | Instant bottom-up developer install via Markdown `SKILL.md` files and lightweight startup hooks across coding-agent harnesses. |
+| **Ecosystem, Partnerships & Moats** | Massive `341,549`-star community standard across major CLI/IDE agents, zero runtime lock-in, and clear `RED-GREEN-REFACTOR` + `using-git-worktrees` habits. |
+| **Retention, Expansion & Risks** | Prompt-only rules fail when stressed models skip `Red` tests (`Unmeasured` bypass rate), shell hooks run unsandboxed, token spend multiplies, and concurrent branches lack a merge queue. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Convert `Superpowers` teams when prompt-only `RED-GREEN-REFACTOR` discipline breaks under context pressure, unsandboxed shell hooks diverge across OSes, or concurrent subagents collide on `main`.
+* **Concrete migration and proof-of-value:** Import `MIT` `obra/superpowers` `SKILL.md` presets via Sharbh's CAS-pinned `.agents/skills/` loader in `srx-flow`. Upgrade prose into `srx-kernel.db` CoW worktree leases (`ADR-0006`), `srx-oracle` `Red -> Green` receipts (`ADR-0007`), `srx-sandbox` hooks, `5` SQLite circuit breakers, and sequential `Refinery` + `ast-grep-core` + `srx-verify` merges.
+* **Counter-messaging:** Turn `"please follow TDD"` Markdown advice into kernel-enforced `MIT` Rust invariants inside `<50 MB` `srxd` with zero prompt bypasses.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

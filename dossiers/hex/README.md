@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-conscious developers and coding-agent users on macOS, Windows, and Linux who replace cloud Wispr Flow subscriptions with local push-to-talk dictation. |
+| **Positioning & Messaging** | Frames `Hex` (`v3.9.1`) as an `MIT` offline Rust dictation engine that runs `Whisper`, `Parakeet`, `Qwen3-ASR`, and `SenseVoice` on `Metal`/`Vulkan` with zero accounts or fees. |
+| **Distribution & Acquisition Channels** | GitHub (`anomalyco/hex`, `11,332` stars), native desktop installers, `hex-client` TypeScript SDK embedded inside OpenCode Desktop, and `hex-meeting://` `MCP` server resources. |
+| **Pricing, Packaging & Monetization** | Pure open-source `MIT` (`$0`) replacement for paid cloud dictation subscriptions. Commercial licenses or enterprise support revenue are `Undisclosed` (`None`). |
+| **Sales Motion & Adoption Loop** | Zero-account hotkey install hooks solo users off Wispr Flow, while `hex-client` and `hex-meeting://` `MCP` pull coding agents (`OpenCode`, `Claude Code`, `Codex`) into daily transcripts. |
+| **Ecosystem, Partnerships & Moats** | OpenCode Desktop tie-in via `hex-client`, `4`-family open-weight ASR catalog (`99` `Whisper` languages), and `Metal`/`Vulkan` support via custom `transcribe.cpp` build strong traction. |
+| **Retention, Expansion & Risks** | Global hotkey habit creates high stickiness. VRAM contention beside local `32B` LLMs, `transcribe.cpp` C/C++ CVE drift, and unsafe raw clipboard shell pastes risk breakage. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Capture local-LLM engineers who hit unified-memory/VRAM thrash between `Hex` and `32B` models, symbol transcription errors, or unsafe raw voice pastes into terminal PTYs.
+* **Migration & proof-of-value motion:** Keep optional `hex-meeting://` `Interop` while teams run native `MIT` `srx-voice` inside `srxd`. Pair `SttBackend` (`sherpa-onnx`/`ort`), `Parakeet TDT` INT8 (`~1.5–2 GB`) under `ResourceLeaseBroker`, `SCIP`/`tree-sitter` hotwords, and `srx-audit.db` (`ADR-0001`, `ADR-0003`, `ADR-0007`, `ADR-0011`).
+* **Counter-messaging:** Replace duplicate GPU daemons, bespoke `transcribe.cpp` forks, and blind clipboard pastes with one memory-brokered Rust ADE that offers live symbol boosts and `Cedar` preview buffers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

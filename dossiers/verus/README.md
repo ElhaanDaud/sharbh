@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Systems programmers, kernel engineers, and high-assurance teams who prove functional correctness of safe and `unsafe` Rust leaf modules. |
+| **Positioning & Messaging** | Permissive `MIT` deductive Rust verifier (`verus!` macro contracts, `VIR`, `Z3`) that erases `spec` and `proof` items at compile time for zero runtime cost. |
+| **Distribution & Acquisition Channels** | GitHub rolling releases (`verus-lang/verus`, `4,422` stars, `release/0.2026.12.20.7c69201`), [arXiv:2303.05491](https://arxiv.org/abs/2303.05491), `vstd` docs, and `verus-analyzer` LSP. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open-source toolchain and `MIT` `Z3` SMT backend (`$0` license; logos `CC-BY-4.0`) that avoids `Creusot`'s `LGPL-2.1` `Why3`/OCaml chain. |
+| **Sales Motion & Adoption Loop** | Engineering adoption driven by industrial wins on AWS Nitro Isolation Engine, page tables, concurrent allocators, and crash-safe storage. |
+| **Ecosystem, Partnerships & Moats** | Rust borrow-checker linear ownership model, `vstd` (`Map`, `Set`, `Seq`), `verusfmt`, and native Linux/macOS binaries with zero `.NET` or OCaml runtime. |
+| **Retention, Expansion & Risks** | Deep proof asset lock-in meets pinned forked `rustc` (`rust-toolchain.toml`), `async`/`Pin`/`dyn Trait` gaps, `Z3` matching loops, and high proof effort. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Run `verus` strictly as an optional out-of-process Tier 2 CLI `Interop` verifier inside `srx-verify` (`specs/verify.md`, `ADR-0007`, `ADR-0009`). Scope it to isolated synchronous leaf crates (ring buffers, allocators, framing, lease state machines).
+* **Zero-lock-in land-and-expand path:** Confine Verus's pinned `rust-toolchain.toml` to leaf proof folders so `srxd` stays on stable Rust with fast `rust-analyzer`. Enforce `--rlimit` caps and record `verified`, `timeout`, or `counterexample` in `VerificationEnvelope` (`specs/kernel.md`) beside `turmoil`/`tear`, `Miri`, and `cargo-fuzz`.
+* **Boundary messaging:** Keep Verus's forked `rustc` internals out of `srxd`. Apply deductive proofs selectively where unbounded guarantees pay off, and leave async Tokio orchestration to simulation tests.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -161,6 +161,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering teams and managers who coordinate local coding CLIs across machines through a shared web task board. |
+| **Positioning & Messaging** | Markets a managed agents platform (`v0.17.1`, `61,150` stars) that turns local CLIs into assignable teammates with compounding skills. |
+| **Distribution & Acquisition Channels** | Acquires users via `multica-ai/multica` on GitHub, `multica setup` for cloud or self-host, `--remote` SSH URLs, and `curl | bash` scripts. |
+| **Pricing, Packaging & Monetization** | Pairs a source-available Go stack (`Apache-2.0` + `# Multica License` addendum, SPDX `NOASSERTION`) with Multica Cloud; cloud pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses PLG onboarding: run `multica setup`, start `multica daemon` to discover local CLIs, assign board tasks, and save skills. |
+| **Ecosystem, Partnerships & Moats** | Builds workflow lock-in around workspace boards, auto-discovered local agent CLIs, and compounding skill stores across completed runs. |
+| **Retention, Expansion & Risks** | Retains teams via shared web progress tracking; custom `# Multica License` terms, offline server stalls, and unsandboxed CLI execution risk enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target compliance teams blocked by the `# Multica License` addendum (`NOASSERTION`) and engineers stalled when central task-board servers go offline.
+* **Migration & proof-of-value motion:** Move task boards to `MIT` `srxd` (`<15 MB` RSS) and `srx-kernel.db` with `iroh` and `loro` local-first sync (`ADR-0006`). Gate learned skills via `srx-dream`, `TrustRank`, and `VerifyLane::Lane0` with `Cedar` (`ADR-0007`).
+* **Counter-messaging:** Source-available addenda and `curl | bash` installers create legal and supply-chain friction; Sharbh delivers signed `MIT` binaries, local-first Git/CRDT sync, and all 6 native surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Multica Effective Today

@@ -160,6 +160,28 @@ flowchart LR
 | Unbounded guest loop | Buggy plugin skips termination condition under user input. | Hangs plugin host and drains battery or CPU. | High | Enforce `wasmtime` `fuel` metering and memory caps in `srx-wasm`. |
 | Unaudited dependency risk | `moon.mod.json` pulls unreviewed `mooncakes.io` package. | Bypasses `Cargo.lock` and `cargo-deny` audit gates. | High | Flag external `.wasm` provenance inside `srx-cas` before loading. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud/edge function builders and LLM-assisted developers who want compact `WasmGC` binaries without Rust borrow-lifetime annotations. |
+| **Positioning & Messaging** | Positions MoonBit (`v1.0.0-rc2`) as a fast, AI-native multi-target language that compiles small (~27 KB) WebAssembly handlers with inline tests. |
+| **Distribution & Acquisition Channels** | Acquires developers via `moonbitlang/moonbit-docs` (`2,610` stars), `try.moonbitlang.com` browser playground, `mooncakes.io`, VS Code LSP, and `moonbitlang/skills`. |
+| **Pricing, Packaging & Monetization** | Offers `Apache-2.0` standard libraries and unrestricted `.wasm` outputs with a free beta CLI under non-OSI Relaxed SSPL; paid pricing stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Drives self-serve adoption: install `moon`, run `moon check` and `moon test` with inline snapshots, and publish packages to `mooncakes.io`. |
+| **Ecosystem, Partnerships & Moats** | Locks in workflows via `mooncakes.io` libraries, `moon.mod.json`/`moon.pkg.json` manifests, and portable `SKILL.md` packs for external coding agents. |
+| **Retention, Expansion & Risks** | Retains users through fast incremental checks; non-OSI Relaxed SSPL compiler terms, `WasmGC` host requirements, and `mooncakes.io` audit gaps block enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Treat `moon` (`Interop`) strictly as an external host-installed compiler whose unrestricted `.wasm` artifacts run safely inside `srx-wasm` (`wasmtime 48.0.x` LTS).
+* **Zero-lock-in land-and-expand path:** Hash external `.wasm` guests into `srx-cas` with attribution and `Cedar` capability limits (`ADR-0007`). Move teams over time to offline `MIT` Rust `wasm32-wasip2` and `WASI 0.3` plugins.
+* **Boundary messaging:** Sharbh never bundles Relaxed SSPL compiler bits or gates core workflows on `moon` availability (`ADR-0009`), so `MIT` release compliance stays intact.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

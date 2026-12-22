@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS security engineers, platform developers, and Apple Silicon workstation users who run untrusted OCI Linux builds without third-party VM daemons. |
+| **Positioning & Messaging** | Markets Apple-native hardware microVM-per-container isolation over `Virtualization.framework` (`VZVirtualMachine`) with sub-second static `vminitd` boot. |
+| **Distribution & Acquisition Channels** | Ships openly on GitHub (`apple/containerization`, `9,067` stars, `0.61.0`, pushed `2026-12-20`) with companion `apple/container` CLI and Apple developer docs. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source Swift framework and CLI built atop native macOS OS capabilities, which removes commercial desktop container VM seat fees. |
+| **Sales Motion & Adoption Loop** | Zero-sales Apple ecosystem adoption: install `apple/container` on Apple Silicon macOS `26+`, pull OCI images, and invoke `container run` or `build`. |
+| **Ecosystem, Partnerships & Moats** | Exclusive deep integration with macOS `Virtualization.framework`, static Swift `vminitd` over `vsock`, `virtiofs`, and `virtio-blk` `EXT4` volumes. |
+| **Retention, Expansion & Risks** | Strict `arm64` + macOS `26+` floor (`macOS 15` lacks egress parity), no `Xcode`/`Metal`/`codesign` inside Linux guests, `virtiofs` I/O churn, and Swift IPC boundary. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `apple/containerization` as an opt-in Tier 1 `Airgap-Local` `Interop` backend via `srx-sandbox` CLI IPC on Apple Silicon macOS `26+` (`FF-SBX-001`, `ADR-0001`, `ADR-0006`).
+* Keep workflows portable: place caches on `virtio-blk` `EXT4`, use `APFS clonefile` worktrees, and fall back to `Seatbelt` via `srx doctor` (`ADR-0002`, `ADR-0003`, `ADR-0007`).
+* Keep `apple/container` strictly optional so Intel Macs, `macOS 15` hosts, Linux workstations, and native `Xcode`/`codesign` jobs work without Swift linkage inside `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

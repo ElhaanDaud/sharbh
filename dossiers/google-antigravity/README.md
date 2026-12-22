@@ -181,6 +181,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack AI builders, multi-editor developers (VS Code, JetBrains, Android Studio, Xcode, Zed), and Google-aligned enterprise IT admins. Consumer tiers target individual Google accounts; Enterprise seats serve managed Workspace and Cloud IAM orgs. |
+| **Positioning & Messaging** | Google Antigravity positions as a unified multi-surface agent platform spanning the standalone IDE, `2.0` desktop control center, `agy` CLI, Python SDK, and `agy acp`. Messaging highlights `Gemini 4 Carbon`/`Hydrogen` planning, `/swarm` teams, and autonomous browser testing. |
+| **Distribution & Acquisition Channels** | Distribution runs through `antigravity.google`, IDE marketplace extensions (six major editors), the `agy` CLI, and built-in `MCP Apps` plugin discovery. Open `agy acp` support also distributes the agent inside third-party editors like Zed. |
+| **Pricing, Packaging & Monetization** | Uses Google AI plans: Individual `\$0`, Pro `\$19.99/mo` (dynamic `5`-hour quota pools), Ultra `\$99.99` (`5x`) and `\$199.99/mo` (`20x`), and Enterprise `~\$30+/seat`. Optional personal Gemini API keys supplement plan access; hard token caps are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Freemium adoption begins with personal Google login across IDE or `2.0` desktop app, scaling through `/swarm`, conversation forking, and `/schedule` automations. Enterprise expansion layers admin URL allowlists, remote-control limits, and vault domain blocks. |
+| **Ecosystem, Partnerships & Moats** | Moats combine first-party `Gemini 4` access, optional `Claude 5.5` on paid tiers, broad IDE extension reach, and `MCP Apps` rich UIs. Standardized `.agents/` (`rules`, `skills/*/SKILL.md`, `hooks.json`) and `agy acp` broaden ecosystem pull. |
+| **Retention, Expansion & Risks** | Multi-surface state continuity keeps developers inside Google AI quotas. Risks include opaque `5`-hour throttling walls, custom subagent quota multipliers, personal-vs-Workspace account splits blocking corporate rollout, and closed Electron audit limits. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Approach users hit by `5`-hour quota walls mid-`/swarm` or personal-account Pro/Ultra blocks. Also target teams rejecting closed Electron `Turbo` execution.
+* **Migration and proof-of-value:** Reuse portable `.agents/` rules and `SKILL.md` directories inside `srxd`, `srx-ui`, `srx-tui`, `srx-web`, and `srx-mobile`. Add exact token accounting, `srx-llm`, `srx-webview`, and `srx-oracle` (`ADR-0001`, `ADR-0002`).
+* **Counter-messaging:** Offer open `MIT` multi-surface unity with transparent cost circuit breakers. Keep optional `agy acp` behind `AgentPolicyGate`, free from mandatory Google accounts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Google Antigravity Effective Today

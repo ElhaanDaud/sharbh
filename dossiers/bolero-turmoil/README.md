@@ -178,6 +178,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Distributed-systems Rust engineers, storage/consensus maintainers, and Tokio service authors needing deterministic fault-injection testing and unified fuzz-harness CI pipelines. |
+| **Positioning & Messaging** | Zero-Docker single-threaded Tokio Deterministic Simulation Testing (`turmoil` `v0.7.2`) paired with `bolero`'s write-once `check!`/`fuzz!` harness across `libFuzzer`, `AFL++`, and `honggfuzz`. |
+| **Distribution & Acquisition Channels** | Official `tokio-rs/turmoil` (`1,357` stars, `v0.7.2`) and `camshaft/bolero` repositories, `crates.io` dev-dependencies, `docs.rs`, and `cargo bolero test` CLI workflows. |
+| **Pricing, Packaging & Monetization** | Free permissive `MIT` Rust crates (`$0`). Zero cluster or SaaS infrastructure fees (optional `bolero-kani` invokes external `Kani`/`CBMC` under `BSD-4-Clause` terms). |
+| **Sales Motion & Adoption Loop** | Teams gate `turmoil::net` and `turmoil::fs::shim` behind `#[cfg(feature = "turmoil")]` facades, reproduce flaky async races via single `TURMOIL_SEED` values, and share CI fuzz corpora. |
+| **Ecosystem, Partnerships & Moats** | Official `Tokio` project stewardship, drop-in compatibility with `tonic` (`gRPC`) and `axum` (`HTTP`), and unified `bolero` replay inside plain `cargo test`. |
+| **Retention, Expansion & Risks** | Single-threaded scheduling misses multi-core mutex/atomic bugs, default `turmoil` skips `UDS` simulation, and enabling `bolero-kani` introduces `BSD-4-Clause` `CBMC` compliance risk. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt `turmoil` (`v0.7.2`) and `bolero` as trusted `MIT` `[dev-dependencies]` `Foundation` inside `srx-verify` with full upstream attribution. Test `srx-kernel`, `srx-collab`, `Refinery`, and `LlmTransport` failover under `TURMOIL_SEED` (`ADR-0006`).
+* Hedge single-thread and `UDS` gaps behind trait-abstracted stream, clock, and entropy facades. Pair DST with `loom` stress lanes, and block `bolero-kani` (`BSD-4-Clause`) via `cargo-deny` feature gates.
+* Explain why Sharbh wraps rather than forks prematurely. `turmoil::net` and `turmoil::fs::shim` match Tokio semantics cleanly, keeping upstream velocity while preserving zero-byte production `srxd` footprints.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

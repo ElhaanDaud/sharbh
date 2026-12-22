@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual product engineers and remote-SSH developers who orchestrate multiple coding CLIs (`Claude Code`, `Codex`, `Cursor`, `OpenCode`, `Amp`) across isolated Git worktrees. |
+| **Positioning & Messaging** | Markets Emdash (`generalaction/emdash`, YC W26) as a local-first `Apache-2.0` desktop ADE with zero vendor cloud and direct ticket-to-PR workflows. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub releases (`v1.2.21`, `6,388` stars), YC W26 community visibility, and direct `emdash.com` downloads. |
+| **Pricing, Packaging & Monetization** | Ships free `Apache-2.0` desktop software (`$0`); users bring their own CLI subscriptions and tracker tokens; commercial ARR and funding remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Product-led self-serve adoption: connect `Linear`, `GitHub`, `Jira`, `GitLab`, or `Asana`, spawn worktrees locally or over SSH/SFTP, and review Monaco diffs. |
+| **Ecosystem, Partnerships & Moats** | Integrates five issue trackers and five rival CLI runners atop local SQLite (`Drizzle ORM`). Stored remote host definitions add switching inertia. |
+| **Retention, Expansion & Risks** | Desktop-only reach (no TUI, Web, Mobile, Tablet, or TV), single-device SQLite lock-in, and ambient host token risk drive team churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Target multi-device engineers and security teams who hit Emdash single-device SQLite lock-in, ambient SSH execution, and five-tracker OAuth token sprawl.
+* **Migration & proof-of-value:** Import Git worktrees into `srx-vcs` (`ChangeId` stacks) and sync state via `srx-store` (`loro` CRDT, `ADR-0001`). Move remote runs to `srx-net` (`russh` and `iroh`, `ADR-0006`), and gate merges with `srx-oracle` and `srx-proxy --broker`.
+* **Counter-messaging:** Keep ticket-to-PR speed across all six surfaces with `MIT` pure-Rust `srxd`, OS keychain `Cedar` vaults, and zero TypeScript or Monaco bloat.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Emdash Effective Today

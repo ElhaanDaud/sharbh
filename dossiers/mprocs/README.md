@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack and monorepo engineers who run multiple local dev servers, bundlers, and test watchers inside one terminal window. |
+| **Positioning & Messaging** | Markets a fast `MIT` Rust TUI (`mprocs`/`dekit`) that assigns each process its own interactive PTY pane instead of interleaved log lines. |
+| **Distribution & Acquisition Channels** | Distributes via `pvolok/dekit` (`2,857` stars, `v0.12.0`), `crates.io`, Homebrew (`pvolok/mprocs/mprocs`), `npm` binary wrapper, and Arch AUR. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source binaries at zero cost across Linux, macOS, and Windows; commercial monetization or paid support stays `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses zero-friction CLI adoption: run `mprocs --npm` on an existing `package.json` or write `mprocs.yaml` and wire `--ctl` JSON scripts. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via declarative `mprocs.yaml` files, `--npm` script discovery, and `--server`/`--ctl` TCP automation from external editors. |
+| **Retention, Expansion & Risks** | Retains users through fast Rust ergonomics; TUI-bound process death on exit (`tmux` nesting) and unauthenticated TCP `--server` block durable ADE use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target developers tired of nested `tmux` workarounds when SSH drops or closed windows kill running `mprocs` dev servers.
+* **Migration & proof-of-value motion:** Import `mprocs.yaml` process groups into `.srx/` on `srx-pty` (`<15 MB` base RSS) and `srxd` (`ADR-0005`, `ADR-0006`). Add `UDS` peer auth, `Cedar` gates (`ADR-0007`), and `OSC 133`/`7501` status badges.
+* **Counter-messaging:** Ephemeral TUI supervisors drop active servers on disconnect and expose unauthenticated TCP ports. Sharbh persists every PTY inside `srxd` across TUI, GPU desktop, and web surfaces.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

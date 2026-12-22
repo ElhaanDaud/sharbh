@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Knowledge workers, Emacs/Obsidian power users, and self-hosters who build private RAG search, voice chat, and scheduled digests over personal notes. |
+| **Positioning & Messaging** | Self-hosted open-source AI second brain (`2.0.0`, `AGPL-3.0`) that indexes Markdown, Org-mode, PDF, Word, Notion, and GitHub across Browser, Obsidian, and Emacs. |
+| **Distribution & Acquisition Channels** | High-star GitHub funnel (`khoj-ai/khoj`, `38,514` stars, `2,608` forks), Docker Compose stacks, Obsidian/Emacs plugins, and README redirect to `khoj-ai/pipali`. |
+| **Pricing, Packaging & Monetization** | Self-hosted copyleft `AGPL-3.0` software (`$0` plus user LLM/SMTP keys). Commercial `khoj.dev` hosted billing details remain `Undisclosed` during maintenance transition. |
+| **Sales Motion & Adoption Loop** | Self-hosted Docker launch: run `docker-compose.yml` (`Python` + `PostgreSQL`), set `KHOJ_ADMIN_PASSWORD` or `--anonymous-mode`, connect Obsidian/Emacs, and configure `/server/admin`. |
+| **Ecosystem, Partnerships & Moats** | Rich document parsers, `MCP` support, hybrid `Ollama`/`vLLM`/cloud model routing, and native Obsidian/Emacs clients built large community adoption before `2.0.0`. |
+| **Retention, Expansion & Risks** | Multi-client note habits retain individuals. Fatal risks include `AGPL-3.0` viral license blocks, maintenance-mode status, `--anonymous-mode` exposure, and `PostgreSQL` ops weight. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `Khoj` cleanly by removing both viral `AGPL-3.0` compliance risk and maintenance-mode uncertainty (`2.0.0` points to `pipali`). Keep zero upstream code, prompts, or schemas (`Disqualified`).
+* Migrate knowledge-base users smoothly because notes stay plain Markdown, Org-mode, and PDF files. Index them directly into `MIT` pure-Rust `srx-memory`, `srx-index` (`SQLite FTS5` with zero Docker or `PostgreSQL`), and `srxd` with `ByoProxyInjected` auth.
+* Counter-message on active governance and fail-closed security (`ADR-0007`): Sharbh enforces `cargo-deny` license gates, `srx-sandbox` plus `Cedar` policies, local IPC tokens, and `srx-audit.db` receipts for scheduled tasks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Khoj Effective Today

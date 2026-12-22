@@ -265,6 +265,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and small teams evaluate desktop orchestrators, Kanban worktree boards, and mobile agent relays (`kandev`, `Maestro`, `Termic`, `tlbx`, `Waku`). Commercial platform teams avoid these tools due to copyleft and custom rider terms. |
+| **Positioning & Messaging** | Quarantined entries market multi-agent worktree GUIs, Kanban task boards, and mobile approval loops. Source-available tools (`FSL`, `BUSL`, `BSL`, `Commons Clause`) position open code visibility alongside anti-competitor guardrails. |
+| **Distribution & Acquisition Channels** | Tools spread organically through GitHub topic feeds, `awesome-agent-orchestrators.md` lists, and high-star viral launches (`openfang` `18,303` stars, `coworker` `10,757` stars, `1code` `5,549` stars). Self-hosted containers and desktop binaries bypass enterprise procurement. |
+| **Pricing, Packaging & Monetization** | Copyleft tools ship free under `AGPL-3.0` or `GPL-3.0` with dual commercial exceptions (`ateam`, `herduck`). Source-available and `Commons Clause` entries gate commercial SaaS hosting behind `Undisclosed` vendor licenses. |
+| **Sales Motion & Adoption Loop** | Developers install desktop apps (`Tauri`, `Electron`, `Swift`, `GPUI`) or browser boards and wrap local `Claude Code`, `Codex`, or `OpenCode` CLIs. Teams hit legal walls once they embed or host workflows for external users. |
+| **Ecosystem, Partnerships & Moats** | Community interest clusters around niche UX hooks (`cleannest` orphan reapers, `matou` fork DAGs, `gnap` Git boards, `Agentbox` quiet alerts). Fragmentation across `92` single-author repos prevents durable ecosystem moats. |
+| **Retention, Expansion & Risks** | Retention drops when maintainers archive projects (`openfang`, `1code`, `humanlayer`, `lettabot`) or leave stale Electron/Node CVEs unpatched. Viral `AGPL-3.0` network clauses and custom riders (`MITNC-1.0`) block downstream `MIT` adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Remove legal viral risk, custom riders (`MITNC-1.0`, `Commons Clause`), and archived-repo CVE exposure across all `92` quarantined tools (`ADR-0001`, `ADR-0006`).
+* **Migration path to `MIT` pure-Rust crates:** Rebuild the `15` tracked public UX capabilities cleanly from Sharbh specs (`FF-SUP-003`) inside `srx-pty`, `srx-kernel`, `srx-ui`, `srx-llm`, `srx-verify`, `srx-collab`, and `srx-mobile`, plus `srx gc`.
+* **Auditability & governance counter-messaging:** Enforce automated `srx-supply` and `cargo-deny` SPDX gates in CI with `0%` borrowed code, prompts, or templates, and ship commercial-safe `MIT` binaries.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Notable

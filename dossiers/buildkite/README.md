@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise release engineers, monorepo platform leads, and security-conscious organizations running self-hosted CI runners on private VPCs, bare metal, or Kubernetes. |
+| **Positioning & Messaging** | Hybrid CI/CD platform splitting private source execution (`MIT` Go `buildkite/agent`, `v4.23.0`) from centralized SaaS scheduling, `Test Engine` analytics, and context-bounded agentic MCP tools. |
+| **Distribution & Acquisition Channels** | Commercial `buildkite.com` SaaS tiers paired with open-source `MIT` GitHub packages (`buildkite/agent`, `1,126` stars; `buildkite/buildkite-mcp-server`) and hosted endpoints (`https://mcp.buildkite.com/mcp`, `/readonly`). |
+| **Pricing, Packaging & Monetization** | Hybrid model: free `MIT` Go agent and MCP server (`$0`) paired with proprietary usage-based Free, Pro, and Enterprise SaaS plans (`buildkite.com/pricing`; experimental Preflight CLI terms unverified). |
+| **Sales Motion & Adoption Loop** | Teams deploy self-hosted `buildkite-agent` runners to keep source code and signing keys inside private infrastructure, then expand into `Test Engine` and paid Buildkite user/job volume tiers. |
+| **Ecosystem, Partnerships & Moats** | Clean hybrid control/data-plane trust split, dynamic pipeline `YAML` generation, scoped `$BUILDKITE_AGENT_ACCESS_TOKEN` steps, and `get_build_failure_summary` + `/readonly` MCP tooling. |
+| **Retention, Expansion & Risks** | Proprietary SaaS control plane blocks `AirgapLocal` offline CI, and write-scoped MCP tokens risk prompt-injected retries. Go binaries sit outside pure-Rust stacks, and Preflight CLI licensing remains unverified. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `buildkite-mcp-server` as an optional out-of-process `Interop` connector for Buildkite orgs. Default strictly to `/readonly` scope inside `srx-mcp` (`ADR-0001`, `ADR-0006`, `FF-CI-001`).
+* Mirror `get_build_failure_summary` and regex log tails offline inside `Refinery` over `cargo-nextest` JUnit XML and `rustc` JSON. Seal Buildkite tokens in `srx-sandbox` proxy + `Cedar` + `VerificationEnvelope` (`ADR-0002`–`ADR-0008`).
+* Maintain strict boundaries: keep Go CI binaries out of `<50 MB` `MIT` `srxd`. Exclude unverified Preflight CLI terms, and never require cloud CI SaaS for local commit verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

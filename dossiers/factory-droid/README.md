@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal developers and CI engineers who want `--auto` (`low`, `medium`, `high`) autonomy, `/droids` Missions, and `AGENTS.md` parity across TUI and headless CI. |
+| **Positioning & Messaging** | Markets `droid` (`factory.com`, `docs.factory.com`) as a production terminal coding agent that replaces binary "YOLO" flags with explicit read, edit, build, and deploy autonomy steps. |
+| **Distribution & Acquisition Channels** | Self-serve standalone `Bun SEA` CLI binary distribution backed by Factory AI developer docs, `AGENTS.md` ecosystem adoption, and cross-sell from `factory-saas`. |
+| **Pricing, Packaging & Monetization** | Offers a free BYOK local CLI tier (`$0` platform fee), Pro around `~$20`/mo, and custom Enterprise plans (`Undisclosed` exact Enterprise rates and ARR). |
+| **Sales Motion & Adoption Loop** | CLI-first PLG funnel: adopt `droid` free with BYOK keys, wire `droid mcp add` and `.factory/settings.json`, standardize `droid exec` in CI, and upsell teams to Pro or `factory-saas`. |
+| **Ecosystem, Partnerships & Moats** | Integrates `AGENTS.md`, `/skills`, `/droids`, and external `MCP` servers (`auggie --mcp`). Custom `/droids` and `.factory/settings.local.json` build workflow inertia. |
+| **Retention, Expansion & Risks** | Closed-source binary audits, missing `Landlock`/Seatbelt kernel confinement behind `--auto high`, and `0%` `musl`/Alpine container compatibility create friction in hardened CI pipelines. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Wrap user-installed `droid` and `droid exec` strictly as optional BYO `Interop` (`FF-AGT-003`) inside `srx-sandbox`, `AgentPolicyGate`, and pinned egress allowlists (`ADR-0001`, `ADR-0004`, `ADR-0006`).
+* **Zero-lock-in expansion path:** Reuse `AGENTS.md` files and `MCP` definitions while teams migrate from `glibc`-bound `Bun SEA` binaries to static `<40 MB` `MIT` `srx-agent` on `musl`, `glibc`, macOS, and Windows (`ADR-0003`, `ADR-0005`).
+* **Boundary messaging:** Keep proprietary CLI binaries optional. Replace logical `--auto` flags with kernel-enforced `Cedar` plus `Landlock`, `seccomp`, or microVM sandboxes backed by `srx-audit.db` (`ADR-0002`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

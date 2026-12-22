@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | LLM evaluation engineers, academic research labs, and MLOps teams benchmarking OpenAI, Anthropic, Gemini, Qwen, GLM, and DeepSeek models across `100+` datasets. |
+| **Positioning & Messaging** | Markets an `Apache-2.0` Python evaluation platform (`0.5.5`) with rapid 2026 benchmarks (`CritPt`, `HLE-Diamond`, `AIME2026`), `VLMEvalKit`, and public leaderboards. |
+| **Distribution & Acquisition Channels** | Distributed via `open-compass/opencompass` (`7,711` stars, `968` forks, `0.5.5`), `CompassHub`, `CompassRank`, and `opencompass.org.cn/`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source platform (`$0`). Commercial evaluation services and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Research-led open-source adoption driven by leaderboard visibility (`CompassRank`), rapid new benchmark coverage, and modular `dataset-index.yml` configs. |
+| **Ecosystem, Partnerships & Moats** | Integrates `VLMEvalKit`, `opencompass/lagent`, and `opencompass/openicl`; competes directly with `lm-eval-harness` and `evalplus`. |
+| **Retention, Expansion & Risks** | Heavy Python dependency matrix, offline-breaking `nltk.download` install hooks, `378` open issues, and arbitrary Python config execution complicate enterprise reuse. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke OpenCompass optionally as an isolated external `Interop` evaluation runner inside `srx-sandbox` when comparing model checkpoints against external `100+` Python suites.
+* **Zero-lock-in land-and-expand path:** Keep routine patch verification, static checks, and receipts 100% pure Rust and offline-safe while attaching exported OpenCompass summaries to `srx-audit.db` under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Block unapproved `configpath_llmjudge` external egress and never pull Python config execution or `nltk` download hooks into Sharbh's core ADE verification path.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCompass Effective Today

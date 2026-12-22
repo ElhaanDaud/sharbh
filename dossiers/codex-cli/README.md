@@ -184,6 +184,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and engineering teams that use OpenAI API or ChatGPT subscriptions. Targets terminal-first builders and CI operators who run `codex exec` jobs. |
+| **Positioning & Messaging** | Pure-Rust, zero-Docker coding CLI with native `bwrap`/`Landlock` and `Seatbelt` sandboxing. Pairs monotonic KV-cache history with `codex-app-server` JSON-RPC 2.0 across surfaces. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`openai/codex`, `139,460` stars, `rust-v0.179.0`), static ARM64/x86_64 binaries, VS Code extensions, proprietary Codex Desktop App, and Codex Cloud. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` CLI binary. Monetization flows through proprietary OpenAI API usage and ChatGPT subscription tiers (`Undisclosed` exact tier pricing and ARR). |
+| **Sales Motion & Adoption Loop** | Bottom-up CLI install leads to `AGENTS.md` and `~/.codex/config.toml` adoption. Teams expand into VS Code, Codex Desktop App, and Codex Cloud threads. |
+| **Ecosystem, Partnerships & Moats** | OpenAI model alignment (GPT-6.1 *Sol*, GPT-6 *Astra*), `97%+` prompt KV-cache target, MCP subprocess support, and cross-surface `codex-app-server` reuse. |
+| **Retention, Expansion & Risks** | High stickiness from subscription billing and Codex Cloud threads. Key risks include `CVE-2026-19592`, single-session scope, coarse 3-mode sandboxes, and OpenAI vendor lock-in. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target teams that hit single-session limits, want local quantized weights (`llama-server`, `mlx-lm`, `mistral.rs`), or audit `CVE-2026-19592`-class Git helper gaps.
+* **Migration and proof-of-value motion:** Keep existing `AGENTS.md` files and run side-by-side multi-worktree DAG tasks with `srx-agent`, `srx-sandbox`, `srx-vcs`, `srx-oracle`, and `Refinery` under `ADR-0003` and `ADR-0006`.
+* **Counter-messaging:** Keep Codex CLI's pure-Rust speed and cache-safe history inside Sharbh's `MIT` core. Add `Cedar` policies, vendor-neutral `srx-llm`, and optional `ByoProxyInjected` ACP access for OpenAI subscribers.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Codex CLI Effective Today

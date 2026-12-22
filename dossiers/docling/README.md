@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets Python RAG engineers, enterprise data teams, and document-AI pipelines that convert complex PDFs, Office suites, iWork files, emails, and audio into Markdown. |
+| **Positioning & Messaging** | Positions Docling (`v2.159.1`) as an `MIT`-licensed LF AI & Data parser (`arXiv:2408.09869`) with OpenSSF Best Practices hygiene and a unified `DoclingDocument` AST. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`docling-project/docling`, `72,249` stars, `5,677` forks), PyPI (`pip install docling` / `uv`), Docker images, `docling-project.github.io/docling`, and Apify badges. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` OSS at `$0` (`Undisclosed` foundation sponsorship); ecosystem vendors monetize managed document-conversion APIs and hosted actors around it. |
+| **Sales Motion & Adoption Loop** | Wins adoption through quick `uv` or `pip` installs, accurate PDF table and formula layout extraction, and clean exports to Markdown, HTML, `WebVTT`, and `DocLang`. |
+| **Ecosystem, Partnerships & Moats** | Anchors credibility on IBM `DS4SD` research lineage, LF AI & Data governance, `tach.toml` module checks, and broad format parity across Pydantic v2 pipelines. |
+| **Retention, Expansion & Risks** | Faces operational drag from `1,387` open issues, Python plus ML layout weight downloads, rapid `v2.x` churn, and C-extension parser risks on untrusted uploads. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target ADE and local-first teams slowed down by Python wheel conflicts, heavy ML weight downloads, and unsandboxed PDF/Office C-extension risk during repository ingestion.
+* **Migration and proof-of-value motion:** Route code, Markdown, specs, and structured docs into pure-Rust `srx-index` with typed AST nodes and source-span hashes. Confine untrusted binary parsers inside `srx-sandbox` size and RAM limits (`ADR-0008`) logged in `srx-audit.db`.
+* **Counter-messaging:** Keep `DoclingDocument`'s clean parser-exporter split and deliver zero-weight startup, memory-safe Rust parsing, and taint provenance tags against hidden prompt-injection text.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Docling Effective Today

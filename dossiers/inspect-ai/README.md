@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI safety researchers, benchmark engineers, and enterprise evaluation teams who run reproducible capability, cyber-safety, and multi-turn agent evals in CI. |
+| **Positioning & Messaging** | Built by UK AI Security Institute (`AISI`), `Inspect AI` (`0.3.298`) positions itself as the open `MIT` standard for composable `Dataset`, `Solver`, and `Scorer` evaluations. |
+| **Distribution & Acquisition Channels** | GitHub (`UKGovernmentBEIS/inspect_ai`, `3,596` stars), `inspect.aisi.org.uk`, Python `uv` / PyPI (`inspect eval`), official VS Code extension, and companion `inspect_evals` (`200+` tasks). |
+| **Pricing, Packaging & Monetization** | Pure open-source `MIT` (`$0`) public-sector evaluation framework. Users fund frontier API tokens or local `vLLM`/`Ollama` and `Docker`/`Kubernetes`/`Proxmox` compute (`None` commercial tiers). |
+| **Sales Motion & Adoption Loop** | Safety and QA teams adopt `inspect_evals` (`SWE-bench`, `GPQA`, `GAIA`) for reproducible CI regression gates, then triage `.eval` trajectories via `inspect view` and VS Code. |
+| **Ecosystem, Partnerships & Moats** | UK AISI institutional credibility, `200+` prebuilt `inspect_evals` benchmarks, `MCP` support, and multi-backend `Docker`/`K8s`/`Proxmox` isolation anchor public and enterprise safety adoption. |
+| **Retention, Expansion & Risks** | `.eval` archives and custom solvers embed into CI pipelines. Floating `uvx` supply-chain drift, high full-suite API spend, and holdout trace leakage into author prompts pose risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional external eval bridge:** Position `Inspect AI` strictly as an out-of-process `Interop` CI runner (`FF-EVL-001`) that benchmarks Sharbh releases reproducibly against `200+` `inspect_evals` tasks with pinned `0.3.298` `uv.lock` manifests (`ADR-0006`).
+* **Zero-lock-in daily verification:** Keep routine code checks inside pure-Rust `MIT` `srx-oracle` with `#[serde(deny_unknown_fields)]` `AuthorView` versus `AuditorView` isolation, `EvidenceTier` subordination, and `VerificationEnvelope` summaries (`ADR-0004`, `ADR-0007`).
+* **Boundary counter-messaging:** Keep Python `3.11+`, `uv`, and container eval infrastructure completely outside `srxd` (`ADR-0001`, `ADR-0003`, `ADR-0008`). Isolate optional `inspect eval` jobs behind `Cedar` read-only mounts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

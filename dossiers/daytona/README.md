@@ -164,6 +164,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud-first AI agent teams and platform buyers who offload ephemeral `Firecracker`/gVisor microVM provisioning, patching, and egress control to a managed SaaS. |
+| **Positioning & Messaging** | Pivoted in June 2026 from self-hosted open-source dev environments (`v0.190.0` `ARCHIVED`) to proprietary **Daytona 2.0** cloud sandboxes for untrusted `LLM` code. |
+| **Distribution & Acquisition Channels** | Massive historical GitHub brand (`71,093` stars snapshot on archived `daytonaio/daytona`), `Apache-2.0` Python (`daytona-sdk`), TypeScript, and Go SDK packages, and web console. |
+| **Pricing, Packaging & Monetization** | Client SDKs are free `Apache-2.0`, while Daytona 2.0 server/runtime runs as proprietary commercial SaaS (`daytona.io`; exact seat or compute pricing `Undisclosed` in dossier). |
+| **Sales Motion & Adoption Loop** | SDK-led SaaS funnel: install `Apache-2.0` Python/TS/Go SDK, supply `DAYTONA_API_KEY` and `DAYTONA_API_URL`, spin remote microVMs, and manage usage on the SaaS dashboard. |
+| **Ecosystem, Partnerships & Moats** | Brand awareness from `71k` historical stars, snapshot/restore APIs, and `E2B`/`Modal`/`Northflank` category comparison visibility; zero local self-host moat after archival. |
+| **Retention, Expansion & Risks** | Closed-source pivot alienated self-hosters, broke `0.x` to `2.0` SDK scripts, removed hypervisor auditability, and forces cloud code egress off air-gapped laptops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional remote bridge:** Expose Daytona 2.0 as an opt-in remote `SandboxProvider` target for existing `DAYTONA_API_KEY` accounts. Never bundle archived `v0.190.0` binaries.
+* **Zero-lock-in native workflow:** Default Sharbh sandboxes to open `landlock`, `seccompiler`, `Firecracker`, and `apple/containerization` primitives (`Airgap-Local`). Store task metadata in `srx-kernel.db` and `srx-audit.db`.
+* **Optional-tool boundary:** Keep `SandboxProvider` swappable so teams escape SaaS rug-pulls or cloud-egress bans. Agent Task DAGs need zero rewrites.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Kubernetes platform engineers, SREs, and container security teams on Linux production or CI burst clusters who need runtime syscall and audit visibility. |
+| **Positioning & Messaging** | Markets Falco (`falcosecurity/falco`, `falco.org`) as the CNCF Graduated (`February 2024`) `Apache-2.0` standard for Linux eBPF (`modern_ebpf` CO-RE) and cloud-audit threat detection. |
+| **Distribution & Acquisition Channels** | CNCF ecosystem distribution, Helm charts, `falcoctl` OCI artifact bundles, Linux packages, and GitHub traction (`9,732` stars at `0.45.2`, pushed `2026-12-21`). |
+| **Pricing, Packaging & Monetization** | Core C++ daemon, `falcoctl`, and Go `Falcosidekick` ship free under `Apache-2.0` (`$0`). Commercial enterprise support sells via vendors like Sysdig (`Undisclosed` terms). |
+| **Sales Motion & Adoption Loop** | Open-source infrastructure adoption: deploy `modern_ebpf` DaemonSets, validate YAML via `falco --validate`, route `Falcosidekick` to `50+` sinks, and expand to enterprise SIEM/CNAPP suites. |
+| **Ecosystem, Partnerships & Moats** | CNCF Graduated governance, `modern_ebpf` CO-RE portability, `50+` `Falcosidekick` connectors, and plugins for Kubernetes, Okta, and GitHub audit logs form a durable standard. |
+| **Retention, Expansion & Risks** | Detection-only design (no inline block like `Tetragon`), noisy K8s rules, `io_uring` gaps, and Linux BTF limits block macOS/Windows laptop adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect Falco and `Falcosidekick` as an optional Linux cluster `Interop` source. Feed `HMAC`/`mTLS` `IncidentAlert` (`W-11`) records into `srxd` and `srx-telemetry`.
+* **Zero-lock-in expansion path:** Keep `falco.yaml` DaemonSets and pair them with `Tetragon` in burst clusters. Run `srx-sandbox` (`Landlock`, `seccompiler`, Seatbelt) and `AdeSpanEvent` locally under `AirgapLocal`.
+* **Boundary messaging:** Never mandate Linux eBPF daemons on workstations. Enforce payload caps and `TrustRank::UntrustedExternal` on `proc.cmdline` alerts behind human review.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Falco Effective Today

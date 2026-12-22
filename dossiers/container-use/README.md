@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Early multi-agent adopters running `Claude Code`, `Cursor`, `Zed`, or `Goose` who needed isolated containers and `Git` worktrees per task. |
+| **Positioning & Messaging** | Positioned `container-use` (`v0.4.2`, `4,122` stars) as an instant `MCP` `stdio` sandbox (`cu` CLI) pairing `Dagger Engine` containers with dedicated branches. |
+| **Distribution & Acquisition Channels** | Distributed via `dagger/container-use` (`Apache-2.0`) and setup guides for roughly `20` coding agents until read-only archival on December 3, 2026. |
+| **Pricing, Packaging & Monetization** | Shipped free under `Apache-2.0` (`$0`) as an open-source adoption funnel into the `dagger/dagger` ecosystem (`Undisclosed` downstream cloud revenue). |
+| **Sales Motion & Adoption Loop** | Self-serve `container-use stdio` registration in `.mcp.json` pulled developers into `Dagger`/`BuildKit` workflows before upstream folded features into `dagger/dagger`. |
+| **Ecosystem, Partnerships & Moats** | Built early multi-agent goodwill across ~20 clients, yet lost standalone moat once `dagger/dagger` (`dag.LLM().WithEnv()`) absorbed the pattern. |
+| **Retention, Expansion & Risks** | Frozen at `v0.4.2` (`ARCHIVED`): users face unpatched `Go`/`MCP` vulnerabilities, heavy `Docker`/`BuildKit` laptop overhead, and zero future maintenance. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Lead with eliminating unpatched CVE exposure and `Docker`/`BuildKit` laptop tax from the archived `v0.4.2` repository (`2026-12-03` read-only freeze).
+* **Migration to `MIT` Sharbh crates:** Replace `container-use stdio` and `cu` with zero-Docker APFS `clonefile` / Linux `FICLONE` CoW worktrees in `srx-vcs` (`FF-VCS-002`), `srx-pty`, `Refinery`, and native `srx-sandbox` (`ADR-0001`–`ADR-0008`), routing CI container DAGs to maintained `dagger/dagger` (`Interop`).
+* **Auditability & governance messaging:** Never build agent concurrency on an archived Go `MCP` wrapper when `MIT` pure-Rust `srx-kernel` tracks every task in `srx-audit.db` under `Cedar` and blind `srx-oracle` gates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

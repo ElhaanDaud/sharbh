@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Voice-first developers, accessibility/RSI operators, and busy engineers dictating prompts across macOS, Windows, and mobile keyboards. |
+| **Positioning & Messaging** | Positions `Wispr Flow` as fluent cloud dictation (`Canto-2`), `Talon` as deterministic `.talon` voice/eye control, and `Superwhisper` as local mode-based speech pipelines. |
+| **Distribution & Acquisition Channels** | Distributes as commercial desktop/mobile apps (`wisprflow.ai`, `talonvoice.com`, `superwhisper.com`), backed by `talonhub/community` open-source grammar packs. |
+| **Pricing, Packaging & Monetization** | Uses proprietary Pro subscriptions and enterprise/BAA zero-data-retention tiers (`Undisclosed` exact ARR; `Superwhisper` caps free Linux cloud usage at `10,000` words/30 days). |
+| **Sales Motion & Adoption Loop** | Lands with global hotkey dictation (`Wispr`, `Superwhisper`) or free community `.talon` packs, then expands via custom vocabularies, Tobii 4C/5 hardware, and team seats. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via `talonhub/community` grammars, per-app modes, screenshot dictation, and `Wispr Flow` `Context Awareness` textbox scraping. |
+| **Retention, Expansion & Risks** | Risks include raw audio and textbox source egress (`Wispr Flow`), Linux Wayland exclusion (`Talon` X11-only), unsandboxed CPython `.talon` scripts, and SaaS fees over open weights. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target engineers blocked by `Wispr Flow` cloud source/audio egress, `Talon` Linux Wayland X11-only lock-in and CPython host risks, or recurring `Superwhisper` fees over open speech models.
+* Deliver pure `MIT` `srx-voice` (`FF-VOX-001`) atop `sherpa-onnx`, `Parakeet TDT 0.6B INT8`, and `silero-vad` (`ADR-0011`). Feed local `SCIP` + `tree-sitter` hotwords (`ADR-0002`, `ADR-0003`, `ADR-0006`) across macOS and Linux Wayland via `AccessKit` (`ADR-0001`).
+* Replace cloud textbox scraping and direct keystroke injection with declarative Rust grammars (zero CPython), transcript preview buffers, `Cedar` confirmation gates (`ADR-0007`), and `ResourceLeaseBroker` quotas.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

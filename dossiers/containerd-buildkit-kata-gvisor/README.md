@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Cloud infrastructure architects, `Kubernetes` platform teams, and CI/CD operators running untrusted multi-tenant Linux builds across four `CNCF`/`OCI` projects. |
+| **Positioning & Messaging** | Establishes vendor-neutral `Apache-2.0` standards across `containerd` (`v2.4.3`, `21,610` stars, CNCF Graduated), `BuildKit`, `Kata Containers`, and `gVisor` (`runsc`). |
+| **Distribution & Acquisition Channels** | Embeds natively across managed `Kubernetes` clouds, Linux distributions, `Docker`/`nerdctl` toolchains, and `buildctl` CI runners (`ctr`, `kata-runtime`, `runsc`). |
+| **Pricing, Packaging & Monetization** | Pure `Apache-2.0` open-source infrastructure (`$0` software license); cloud providers monetize managed compute and `/dev/kvm` nodes separately. |
+| **Sales Motion & Adoption Loop** | Top-down platform standardization: clusters adopt `containerd` + `BuildKit`, then add `Kata` or `gVisor` `runtimeClassName` profiles for untrusted workloads. |
+| **Ecosystem, Partnerships & Moats** | Maintains broad `CNCF` and `OCI` spec governance across cloud vendors, preventing proprietary runtime lock-in through pluggable shims. |
+| **Retention, Expansion & Risks** | Deeply entrenched in Linux clusters, yet brings heavy laptop daemon ops, `gVisor` compile overhead, `/dev/kvm` limits, and silent `runc` downgrade risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Expose `Kata Containers` and `gVisor` (`runsc`) cleanly behind `SandboxProvider` capability descriptors (`FF-SEC-002`, `ADR-0001`–`ADR-0008`) for untrusted Linux cluster bursts inside `srx-cluster`.
+* **Zero-lock-in land-and-expand:** Keep solo developer laptops daemonless with native `srx-sandbox-sys` (`Landlock`/`seccomp` on Linux, `Seatbelt` on macOS) and fail closed via `srx doctor` so pods never downgrade silently to `runc`.
+* **Boundary messaging:** Let Linux CI clusters keep standard `CNCF` `containerd`/`BuildKit`/`Kata`/`gVisor` fleets while Sharbh's `MIT` pure-Rust `srxd` stays free of Go/C daemon dependencies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

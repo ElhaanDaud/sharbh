@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineering teams, design-systems leads, and product squads building `React`, `Vue`, `Angular`, or `Svelte` web apps who convert `Figma` frames into GitHub PRs. |
+| **Positioning & Messaging** | Design-system-aware visual IDE (`Fusion` / `Visual Copilot`) reusing real repository components and design tokens instead of generating throwaway static `HTML`/`CSS`. |
+| **Distribution & Acquisition Channels** | Commercial `builder.io` SaaS web IDE, `npm` `@builder.io/dev-tools` (`Vite`/`Webpack` plugins + local MCP bridge for `Cursor`/`Claude Code`/`VS Code`), and `MIT` OSS funnels (`@builder.io/mitosis`, `BuilderIO/agent-native`). |
+| **Pricing, Packaging & Monetization** | Proprietary per-seat commercial SaaS and enterprise plans (`Undisclosed` fixed public tier tables and rate ceilings); peripheral `Mitosis` and `agent-native` repos stay `MIT`. |
+| **Sales Motion & Adoption Loop** | Frontend teams try `@builder.io/dev-tools` MCP or `Mitosis` locally, connect GitHub branches plus `Figma` spaces in `Fusion`, and expand into paid multi-seat cloud workspaces. |
+| **Ecosystem, Partnerships & Moats** | `Figma`-to-component token mapping, `Mitosis` multi-framework JSX `IR` (`React`, `Vue`, `Solid`, `Svelte`, `Angular`, `Qwik`), and automated GitHub branch/PR sync. |
+| **Retention, Expansion & Risks** | Mandatory proprietary cloud SaaS uploads private component metadata and tokens, blocks `Airgap-Local` workflows, pulls heavy Node/npm trees, and limits scope to web frontends. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `Fusion` SaaS rent and cloud token uploads when design-system teams hit `Airgap-Local` privacy policies or remote GitHub PR latency during rapid UI iteration.
+* Deliver visual-to-code editing inside pure-Rust `MIT` `srx-ui` Design Mode (`FF-UI-003`) and `srx-index` (`tree-sitter` + `ast-grep-core`). Index `brand/tokens.toml` locally, patch inside CoW worktrees via `ChangeId`, and gate edits with `srx-verify` + `Refinery` (`ADR-0001`–`ADR-0008`).
+* Counter cloud-locked visual IDEs with offline ownership. Study `MIT` `Mitosis` patterns clean-room while excluding proprietary `Fusion` and Node.js plugins behind `SO_PEERCRED` `srxd` sockets.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused individual developers and teams who want a `BYOK` or local-model Cursor alternative inside a `Code - OSS` desktop shell. |
+| **Positioning & Messaging** | Positioned (`28,678` stars, `v0.2.50`) as the open-source, zero-proxy editor that routes prompts directly to cloud APIs, `Ollama`, or `vLLM`. |
+| **Distribution & Acquisition Channels** | Distributed through `voideditor/void` GitHub releases, signed Electron desktop builds, and post-hiatus community forks tracked in `voideditor/void-forks`. |
+| **Pricing, Packaging & Monetization** | Offered free desktop installers (`$0` license, `BYOK` provider spend) with zero mandatory vendor proxy or paid SaaS seat tier (`Undisclosed` revenue model). |
+| **Sales Motion & Adoption Loop** | Acquired users via VS Code extension parity and `EditCodeService` inline diffs before Glass Devtools halted core work and fragmented maintenance. |
+| **Ecosystem, Partnerships & Moats** | Relied on VS Code marketplace compatibility, `node/` IPC `CORS` workarounds for local models, and strong open-source momentum (`28,678` stars). |
+| **Retention, Expansion & Risks** | Retention suffers from maintainer hiatus, delayed `Chromium`/`Code - OSS` CVE rebases across `void-forks`, heavy Electron RAM, and `MIT`/`Apache-2.0` SPDX drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target `void` and `void-forks` users exposed to unpatched `Chromium`/`Code - OSS` CVEs, maintainer fragmentation, and `MIT` versus `Apache-2.0` SPDX compliance friction (`ADR-0001`, `ADR-0006`).
+* Migrate `BYOK` keys and local `Ollama`/`vLLM` workflows directly onto zero-proxy `srx-llm` routing (`FF-EDT-002`). Render token-streaming diffs natively in `ropey` + `tree-sitter` `srx-editor` and `srx-ui` (`<50 MB` `srxd`, `ADR-0002`, `ADR-0004`).
+* Exclude all `void` and `Code - OSS` code from Sharbh's `MIT` Cargo graph. Enforce fail-closed `Cedar` + `srx-sandbox` isolation and signed `srx-audit.db` logs (`ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

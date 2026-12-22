@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal power users and polyglot engineers who keep Bash/Zsh/Fish dotfiles and want a fast `Apache-2.0` Rust CLI that routes `300+` LLMs. |
+| **Positioning & Messaging** | Positions `ForgeCode` (`tailcallhq/forgecode`, `Apache-2.0`, `v2.14.0`, `7,639` stars) as a high-speed Rust shell-native multi-agent (`Muse`/`Forge`/`Sage`) coding harness. |
+| **Distribution & Acquisition Channels** | Spreads via GitHub (`7,639` stars, pushed `2026-12-21`), native Rust CLI releases, shell `:` hooks, and a companion VS Code `@[file:line]` extension. |
+| **Pricing, Packaging & Monetization** | Distributes as `$0` `Apache-2.0` OSS paired with BYO keys across `300+` models; managed team or enterprise pricing tiers are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Lands via instant shell integration (`:` prefix), repository `.forge/agents/` customization, `forge_snaps` (`fs_undo`) safety, and aggressive compiler `stderr` recovery. |
+| **Ecosystem, Partnerships & Moats** | Clean `~94%` Rust workspace (`forge_domain` through `forge_main`), `gix` Git ops, and `300+` model adapters build velocity, yet absent `ACP` (`Issue #2968`) limits IDE reach. |
+| **Retention, Expansion & Risks** | `--sandbox <NAME>` isolates Git worktrees without OS kernel confinement, `fs_undo` drifts from SQLite/session state, and single-CLI scope lacks `Refinery` or blind holdouts. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Kernel-isolation and `ACP` displacement wedge:** Target terminal devs who assume `--sandbox <NAME>` confines shell tools or who hit `Issue #2968` when attaching external IDEs and orchestrators.
+* **Crash-isolated and `HolisticCheckpoint` migration:** Convert `.forge/agents/` configs into `SKILL.md` and `srx-agent` roles inside `<50 MB` `srxd` sealed by `srx-sandbox` (`Landlock`/`seccompiler`/Seatbelt/microVM) and Z3-analyzable `Cedar` (`ApprovalReceipt`). Upgrade `fs_undo` to two-phase `HolisticCheckpoint` plus non-rewindable `5` circuit breakers in `srx-kernel.db` and `srx-audit.db`.
+* **Multi-surface counter-messaging:** Match `ForgeCode` Rust workspace speed and shell ergonomics, then ship native `ACP`/`MCP`, `Refinery` queues, and six-surface parity under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes ForgeCode Effective Today

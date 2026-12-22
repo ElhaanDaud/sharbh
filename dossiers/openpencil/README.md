@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local-first product designers, design-to-code engineers, and air-gapped teams needing `.fig` binary compatibility and agent MCP edits without Figma SaaS. |
+| **Positioning & Messaging** | `MIT` vector design editor (`v0.18.0`, `10,944` stars) delivering native `Kiwi`/`Zstd` `.fig` read/write, `Taffy` Flexbox/Grid, `Yjs` P2P, and `@open-pencil/mcp`. |
+| **Distribution & Acquisition Channels** | GitHub (`open-pencil/open-pencil`), Tauri v2 desktop builds, browser web app, npm `@open-pencil/mcp` (`stdio`/HTTP), and `Apache-2.0` OpenPencil Cloud. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` editor, CLI, Vue SDK, and MCP server plus free self-hostable `Apache-2.0` Cloud relay; commercial hosting revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Designers open `.fig` files offline, collaborate via account-free `Yjs` WebRTC rooms, and attach Claude Code, Cursor, or Windsurf over `@open-pencil/mcp`. |
+| **Ecosystem, Partnerships & Moats** | Rare open `.fig` binary codec, Figma clipboard interchange, Vue SDK embedding, and bidirectional MCP mutations create high community pull. |
+| **Retention, Expansion & Risks** | Dual `CanvasKit` + `Taffy` WASM heaps inside Tauri v2 (`Unmeasured` latency), separate WebRTC sync, unconfined MCP writes, and unverified Figma parity threaten retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target systems-performance and security teams hitting `CanvasKit` + `Taffy` WASM heap bloat, WebRTC NAT failures, or unconfined `@open-pencil/mcp` layer overwrites.
+* **Migration and proof-of-value:** Bridge existing `@open-pencil/mcp` flows temporarily while moving `.fig` inspection onto `srx-design` (native Rust `taffy` + clean-room `Kiwi`/`Zstd` codec), `srx-ui` GPU rendering, `srx-collab` + `iroh` QUIC, and `Cedar` undo gates (`ADR-0001`, `ADR-0002`, `ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Deliver local-first `.fig` binary fidelity and agent layout editing natively in pure Rust with zero JS-to-WASM layout hops or webview RAM tax.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

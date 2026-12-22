@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Former Project IDX, Firebase web, and Android app developers who previously wanted zero-install Google Cloud Linux VMs inside browser tabs. |
+| **Positioning & Messaging** | Previously marketed `idx.nix` reproducibility, Open VSX extensions, Gemini agent assistance, and streamed emulators; now directs users to export before shutdown. |
+| **Distribution & Acquisition Channels** | Historical distribution ran through `firebase.studio` and Google Cloud onboarding; new workspace creation closed `2026-06-22` after the `2026-03-19` sunset notice. |
+| **Pricing, Packaging & Monetization** | Operated as a proprietary Google Cloud browser IDE service; legacy pricing tiers and transition economics for the deprecated product are `Undisclosed` or EOL. |
+| **Sales Motion & Adoption Loop** | Former free cloud onboarding loop is dead; active motion now consists of mandatory project export into `Google AI Studio`, `Google Antigravity`, or local Git repos. |
+| **Ecosystem, Partnerships & Moats** | Integrated `Code - OSS`, Open VSX, `idx.nix`, and Google-hosted Gemini models; platform consolidation erased any standalone product moat. |
+| **Retention, Expansion & Risks** | Faces `100%` churn risk before permanent shutdown and workspace data deletion on `2027-03-22`, alongside `0%` offline operation and stream lag. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Sunset and data-loss wedge:** Target teams displaced by the `2026-03-19` sunset and `2027-03-22` deletion clock who refuse vendor-controlled browser VM lock-in.
+* **Local-first migration path:** Export `idx.nix` and Git repositories onto `MIT` `srxd` with `devcontainer.json` and optional Nix `Interop`. Pair `SandboxProvider` (`Firecracker`, `apple/containerization`, `Landlock`) with `srx-editor` and local `MCP` emulator bridges (`FF-CLU-003`, `ADR-0001`–`ADR-0005`).
+* **Permanence and auditability messaging:** Prove durability with `AirgapLocal` `srx-llm` defaults, `srx-proxy --broker`, and `Cedar` policies. Store immutable local logs in `srx-audit.db` that no SaaS vendor can delete.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-IDE developers, cautious refactorers, and CI pipeline engineers share one agent workflow across VS Code, JetBrains, Zed, Neovim, and CLI. Buyers are open-source and BYOK-friendly developers avoiding proprietary IDE lock-in. |
+| **Positioning & Messaging** | Cline positions as an `Apache-2.0` multi-surface coding agent powered by the modular `@cline/agents` SDK. Messaging highlights *Plan* versus *Act* safety, isolated shadow-Git checkpoints, and broad provider support including local endpoints. |
+| **Distribution & Acquisition Channels** | Distribution spans GitHub (`cline/cline`, `72,267` stars, `v4.1.30`), `cline.bot`, `npm install -g cline`, JetBrains Early Access, standalone desktop, and VS Code Marketplace (`saoudrizwan.claude-dev`). Fork lineage (*Roo Code*, archived May 2026; *Kilo Code*) widens awareness. |
+| **Pricing, Packaging & Monetization** | Core SDK, extensions, and CLI are free under `Apache-2.0` via BYOK keys (Anthropic, OpenAI, DeepSeek, Gemini, Fireworks, Grok, local servers). Commercial revenue is `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Zero-friction bottom-up adoption starts with the VS Code extension and legacy `saoudrizwan.claude-dev` ID. Teams expand across JetBrains, Cursor, Windsurf, Zed, Neovim, and headless `cline --yolo` CI jobs using `.clinerules` and `cline_mcp_settings.json`. |
+| **Ecosystem, Partnerships & Moats** | Moats are `72,267` GitHub stars, cross-IDE `@cline/agents` distribution, familiar *Plan / Act* UX, and `v4.1.x` prefix-cache optimizations (output truncation, read batching). Standard `AGENTS.md` and `.cursorrules` compatibility eases migration. |
+| **Retention, Expansion & Risks** | Checkpoint rewind muscle memory and cross-IDE rule reuse drive retention. Risks include Node/npm supply-chain CVE churn (`@xmldom/xmldom`, `axios`, `basic-ftp`, `undici`), `CVE-2026-41613`, inverted CLI auto-approve defaults, and monorepo shadow-Git slowdowns. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Engage teams hit by npm CVE fatigue, accidental CLI auto-approve (`--yolo`), or shadow-Git monorepo pauses. Also reach users outgrowing single-session sidebar chat.
+* **Migration and proof-of-value:** Reuse `.clinerules`, `AGENTS.md`, and `MCP` configs inside `srx-agent` (`<40 MB` idle RSS) and `HolisticCheckpoint`. Scale with `srx-vcs` CoW worktrees, `Refinery`, `srx-oracle`, and `srx-sandbox` (`ADR-0002`, `ADR-0007`).
+* **Counter-messaging:** Keep Cline's *Plan / Act* clarity under `MIT` while eliminating Node/npm CVE churn and shipping uniform fail-closed `Cedar` kernel enforcement across both GUI and CLI.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cline Effective Today

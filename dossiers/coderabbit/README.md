@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering managers, tech leads, and PR-heavy software teams seeking automated `GitHub`/`GitLab` PR reviews, `Issue Planner` specs, and IDE pre-push checks. |
+| **Positioning & Messaging** | Markets hybrid deterministic (`ast-grep`, linters, `SAST`) plus LLM PR review ranked top-3 to top-5 on Martian's Code Review Bench. |
+| **Distribution & Acquisition Channels** | Acquires via `GitHub`/`GitLab` marketplace PR bots, `VS Code`/`Cursor`/`Windsurf`/`JetBrains` extensions, `coderabbit` CLI (`--agent`), and `mcp.coderabbit.ai`. |
+| **Pricing, Packaging & Monetization** | Freemium proprietary SaaS charging per PR-authoring developer: Free (`$0`), Essentials/Pro (`~$24-28`/dev/mo annual), Team (`~$48`/dev/mo), Advanced (`~$72`/dev/mo), Enterprise custom (`Undisclosed` self-host). |
+| **Sales Motion & Adoption Loop** | Product-led install on one repo spreads across teams via PR comment visibility, local `--uncommitted` CLI hooks, and `Learnings` memory. |
+| **Ecosystem, Partnerships & Moats** | Connects bi-directional `mcp.coderabbit.ai` (`150+` ops) to Jira, Linear, Confluence, and Datadog alongside five `CodeGraph` tools. |
+| **Retention, Expansion & Risks** | Expands into `CodeRabbit Secure` Advanced seats, yet suffers alert noise fatigue, rolling hourly quota stalls, and mandatory cloud source egress. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams hit by `~$24-72`/dev/mo per-author SaaS bills, rolling hourly CLI caps, noisy `CodeRabbit Secure` alerts, or private-code egress bans.
+* **Migration & proof-of-value:** Convert `.coderabbit.yaml` ignore patterns and `AGENTS.md` rules into `<200 ms` local `VerifyLane 0` checks (`srx-verify`, `FF-VRF-001`, `ADR-0004`) plus offline `srx-index` `scip_edges` (`ADR-0002`) with `ChangeId` evidence.
+* **Counter-messaging:** Stop paying monthly seat tolls to upload private diffs to a closed review cloud when `MIT` pure-Rust `srx-verify` catches defects locally offline before `git push`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

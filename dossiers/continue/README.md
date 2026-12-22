@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Pre-acquisition enterprise and BYOL teams running `VS Code` or `JetBrains` extensions plus headless `cn -p` CI workflows over `Ollama` or cloud APIs. |
+| **Positioning & Messaging** | Built `36,708` stars (`v2.0.0-vscode`) as the standard open `Apache-2.0` BYOL assistant (`config.yaml`), `hub.continue.dev` registry, and `Mission Control` continuous AI. |
+| **Distribution & Acquisition Channels** | Distributed via `VS Code` Marketplace, `JetBrains` plugin repository, `continuedev/continue` GitHub, and `cn` CLI before the June 2026 Cursor (`Anysphere`) acquisition. |
+| **Pricing, Packaging & Monetization** | Core extensions and `cn` CLI shipped free under `Apache-2.0` (`$0`), paired with `hub.continue.dev` and `Mission Control` SaaS before `v2.0.0` stripped auth and telemetry. |
+| **Sales Motion & Adoption Loop** | Bottom-up `VS Code`/`JetBrains` installs converted teams via shareable `config.yaml` and `hub.continue.dev` blocks until acquisition halted independent roadmap growth. |
+| **Ecosystem, Partnerships & Moats** | Held strong model neutrality (`Anthropic`, `OpenAI`, `DeepSeek`, `Ollama`, `LM Studio`, `llama.cpp`) and `MCP` adapters, now frozen read-only post-acquisition. |
+| **Retention, Expansion & Risks** | Discontinued status leaves zero CVE patches, drifting LLM provider adapters, extension-host RAM bloat, and host-permission security gaps. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Lead with eliminating acquisition-freeze risk, unpatched `Node.js`/extension-host CVEs, and broken upstream LLM adapters in read-only `v2.0.0-vscode`.
+* **Migration to `MIT` Sharbh crates:** Port `~/.continue/config.yaml` model lists and MCP servers cleanly into `.srx/config.toml` (`FF-LLM-001`), replacing `cn -p` with `srx run`, `srx-llm` local/BYOK routing, `srx-index`, `srx-redact`, and `<50 MB` `srxd` across five surfaces (`ADR-0001`–`ADR-0008`).
+* **Auditability & governance messaging:** Move off acquisition-frozen IDE extension hosts onto `MIT` pure-Rust Sharbh with `Cedar` egress policies, `srx-sandbox` OS jails, and signed `srx-audit.db` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

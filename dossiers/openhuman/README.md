@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Power users, builders, and privacy-minded individuals wanting a local-first desktop AI assistant with transparent Markdown vault memory. |
+| **Positioning & Messaging** | `GPL-3.0` Rust + Tauri + React 19 personal agent harness (`v0.64.15`, `43,271` stars) combining `Medulla`, `TokenJuice`, SQLite, and `100+` Composio connectors. |
+| **Distribution & Acquisition Channels** | GitHub (`tinyhumansai/openhuman`), Tauri desktop builds, Obsidian-compatible Markdown vault workflows, and Composio connector integrations. |
+| **Pricing, Packaging & Monetization** | `$0` `GPL-3.0` open-source distribution; downstream SaaS connector or enterprise monetization remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Users connect an Obsidian Markdown vault, enable Composio SaaS integrations, and run `Medulla` orchestration with dynamic tool search. |
+| **Ecosystem, Partnerships & Moats** | Large `43,271`-star community, `100+` Composio SaaS connectors, and human-readable Markdown notes build strong personal-assistant adoption. |
+| **Retention, Expansion & Risks** | `GPL-3.0` copyleft blocks permissive `MIT` embedding, `100+` SaaS connectors widen prompt-injection blast radius, and `TokenJuice` savings plus Tauri RSS stay `Unmeasured`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target software engineers outgrowing personal-assistant harnesses who need `MIT` licensing, CoW worktree isolation, and verifiable repository CI gates.
+* **Migration and proof-of-value:** Import local Markdown notes into `srx-collab` (`loro` CRDT) + `srx-memory` BLAKE3 `CAS`, replacing `TokenJuice` and `Medulla` with Zone 0 `<1,000`-token prompts, lazy `MCP` stubs, `srx-vcs`, `srx-sandbox` (`Cedar`), and `srx-oracle` (`ADR-0001`).
+* **Counter-messaging:** Keep local-first Rust speed and transparent Markdown memory while adding hardened worktree proofs and six-surface parity under a clean `MIT` license.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenHuman Effective Today

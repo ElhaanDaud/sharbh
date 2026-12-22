@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets ops engineers, SREs, and cross-platform developers managing local shells, `SSH`, serial consoles, `Telnet`, and `SFTP` transfers in one GUI. |
+| **Positioning & Messaging** | Positions as an `MIT`-licensed, `YAML`-configurable (`config.yaml`) `Electron` and `Angular` terminal and connection manager (`v1.0.238`, `75,939` stars) with an encrypted vault. |
+| **Distribution & Acquisition Channels** | Distributes via `Eugeny/tabby` on `GitHub`, `tabby.sh`, desktop installers, portable Windows archives, and `npm` for community `tabby-*` plugins. |
+| **Pricing, Packaging & Monetization** | Ships `$0` under `MIT` with no paid commercial tiers disclosed in the dossier (`Undisclosed` sponsor or commercial revenue). |
+| **Sales Motion & Adoption Loop** | Users install the desktop app, store `SSH` keys inside the master-password vault, customize `config.yaml`, and add `tabby-*` `npm` plugins. |
+| **Ecosystem, Partnerships & Moats** | Deep `75,939`-star community and broad `tabby-*` `npm` plugin ecosystem covering serial hardware, `SFTP` sidebars, and `tabby-web` `SSH` gateways. |
+| **Retention, Expansion & Risks** | Expands via themes and `npm` plugins; risks include `Electron`/`Chromium` CVEs and RAM bloat, unsandboxed `npm` RCE exposure, and lost local `PTY` sessions on GUI close. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Highlight `Eugeny/tabby` stack disqualification—`Electron`/`Angular`/C++ overhead, `Chromium` CVEs, lost local `PTY` sessions on window exit, and unsandboxed `npm` plugins with full `SSH` key access.
+* **Migration to `MIT` Rust crates:** Replace `config.yaml` and `tabby-*` extensions with `<15 MB` persistent `srx-pty` (`FF-TRM-002`) and a static `SSH` shim. Pair `Ratatui` TUI, `gpui` `srx-ui` (`ADR-0001`), and `WASI 0.3` `srx-wasm` plugins (`ADR-0007`).
+* **Auditability & governance counter-messaging:** Keep zero `Electron` or `Node.js` dependencies inside Sharbh's `MIT` workspace. Record session actions in `srx-audit.db` and support `OSC 133`, `OSC 7501`, and `OSC 7577` agent blocks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

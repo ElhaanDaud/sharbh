@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual `macOS 14` Apple Silicon developers who run parallel `Claude Code`, `Codex`, and `OpenCode` terminals alongside `Raycast` or `Shortcuts`. |
+| **Positioning & Messaging** | `Canario` pitches zero-telemetry Apple Silicon speed with browser-style Spaces, hover live previews, `PiP` panes, punycode guards, and Live Text OCR. |
+| **Distribution & Acquisition Channels** | Direct proprietary binary downloads hosted on SourceForge alongside historical developer discovery via `raphamorim/rio` Git lineage. |
+| **Pricing, Packaging & Monetization** | Distributed as a closed-source binary since August 2026. Exact commercial licensing or paid tier pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Mac users install the AppKit binary, bind `canario://` deep links and `Cmd+K` palettes, organize agent Spaces, and monitor dock alerts. |
+| **Ecosystem, Partnerships & Moats** | Differentiates on `Raycast` and Apple `Shortcuts` deep links, `Sixel`/`Kitty`/`OSC 1337` drag-out OCR, and Rio-derived GPU text rendering. |
+| **Retention, Expansion & Risks** | Closed source blocks audits, window-bound PTYs kill live builds on crash, and zero Linux, Windows, Intel Mac, or SSH support caps expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Win teams and security-conscious developers blocked by August 2026 source closure, Apple Silicon macOS lock-in, or lost agent shells after GUI crashes.
+* **Migration and proof-of-value motion:** Adopt cross-platform `MIT` `srx-ui` plus `<15 MB` detached `srx-pty` (`FF-PTY-002`, `ADR-0003`, `ADR-0005`). Match Spaces, `srx pane float` `PiP`, `Cmd+Shift+U` punycode hints, and confirm-gated `sharbh://` links (`ADR-0004`, `ADR-0006`).
+* **Counter-messaging:** Deliver every terminal ergonomics craft across six surfaces in auditable pure-Rust `MIT` code with crash-isolated PTYs and per-pane `srx-sandbox` plus `Cedar` enforcement (`ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

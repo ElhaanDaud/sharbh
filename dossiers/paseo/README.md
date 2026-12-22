@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual engineers and remote leads who run `30+` agents across CLI, Electron, Web, and Expo mobile. Enterprise buyers hesitate over `AGPL-3.0` relicense history (`NOASSERTION` SPDX) and static `PASEO_PASSWORD` auth. |
+| **Positioning & Messaging** | Positions as a zero-telemetry, self-hosted TypeScript multi-agent cockpit with local `Parakeet` STT and `Kokoro` TTS voice control. Messages account-free operation across `Claude Code`, `Codex`, `OpenCode`, `Pi`, and `Antigravity` via `ACP`. |
+| **Distribution & Acquisition Channels** | Grows bottom-up via GitHub (`28,546` stars at `v0.22.2`), `paseo.sh`, npm (`@getpaseo/cli`), and Docker (`ghcr.io/getpaseo/paseo`). Viral demos highlight remote Expo diff reviews and agent-to-agent task spawns. |
+| **Pricing, Packaging & Monetization** | Distributes free open-source packages (`Apache-2.0` noted upstream) with zero forced accounts and `BYOK` or local voice models. Commercial enterprise tiers, support plans, and revenue remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve developer install: start `@getpaseo/cli` or Docker with `PASEO_PASSWORD`, then attach Desktop, Web, and Expo clients. Teams expand organically through shared mobile approvals and voice workflows. |
+| **Ecosystem, Partnerships & Moats** | Supports `30+` external agents via `ACP`, CLI wrappers, and optional `MCP` hooks without model lock-in. Moat rests on multi-surface Expo and Electron reach rather than sandbox or compiler IP. |
+| **Retention, Expansion & Risks** | Low switch friction keeps retention tied to cross-device convenience. Key risks include `NOASSERTION` SPDX legal blocks, exposed `port 6767` passwords, and unbudgeted recursive spawn loops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target Paseo teams hit by Electron plus Expo RAM overhead (`Unmeasured` RSS), `NOASSERTION` SPDX audit blocks, or `PASEO_PASSWORD` port `6767` security gaps.
+* **Migration & proof-of-value motion:** Replace Node.js, Electron, and Expo with one `<15 MB` `srxd` binary (`ADR-0001`). Preserve `ACP v2` and `srx-voice`, and swap `PASEO_PASSWORD` for `srx-net` `iroh` QUIC relays (`ADR-0006`) plus `srx-kernel` budgets and `Cedar`.
+* **Counter-messaging:** Keep your zero-telemetry, voice-steered multi-agent cockpit without Node.js bloat or static password ports. Move to one clean-room `MIT` Rust daemon with `srx-oracle` proofs and zero `AGPL-3.0` SPDX ambiguity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Paseo Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-Mac local AI builders and Apple Silicon teams that pool `16–128 GB` unified-memory Macs to serve large open-weight models (`DeepSeek`, `Qwen`, `Llama`). |
+| **Positioning & Messaging** | Markets Exo (`exo-explore/exo`, `exolabs.net`) as `Apache-2.0` P2P cluster inference with Thunderbolt `RDMA` (`~99%` latency cut and `1.8x–3.2x` speedup claims, `Unmeasured` locally). |
+| **Distribution & Acquisition Channels** | Acquires developers via GitHub (`48,897` stars at `v1.0.71`), OpenAI/Claude/Ollama API compatibility (`localhost:52415`), and community IDE plugins like DevoxxGenie. |
+| **Pricing, Packaging & Monetization** | Ships `exo-explore/exo` `v1.0+` free under `Apache-2.0` (`$0`; legacy `ex-exo` `GPL-3.0` excluded). Users supply Mac hardware; enterprise revenue remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve lab adoption: install `exo`, auto-discover LAN peers via ring-memory partitioning, open the Svelte dashboard, and point agents at port `52415`. |
+| **Ecosystem, Partnerships & Moats** | Anchors deeply on `Apple MLX`, `mlx-distributed`, and Thunderbolt 4/5 `RDMA` (`rdma_ctl enable`), paired with drop-in OpenAI, Anthropic, and Ollama HTTP endpoints. |
+| **Retention, Expansion & Risks** | More Macs expand memory retention. However, laptop sleep or cable unplug drops sharded generation, and `mlx[cpu]` plus multi-language bloat limit single-laptop use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Connect `exo-explore/exo` `v1.0+` strictly as an out-of-process HTTP `Interop` tier behind `srx-llm` `LlmTransport` (`ADR-0011`), never inside `<50 MB` `srxd`.
+* **Zero-lock-in expansion path:** Keep Exo cluster capacity on LANs while `srx-llm` health checks fail over to single-host `llama.cpp` or `mistral.rs` during travel (`ADR-0006`).
+* **Boundary messaging:** Enforce `Cedar` and `AgentPolicyGate` LAN allowlists (`ADR-0007`), log failovers in `srx-audit.db`, and isolate Sharbh from legacy `GPL-3.0` `ex-exo` code.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

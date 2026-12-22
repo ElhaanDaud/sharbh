@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python `3.11+` ML engineers and eval researchers who compare agent behavior across `LangGraph`, `Google ADK`, `LlamaIndex`, `OpenAI Agents`, `smolagents`, and `Agno`. |
+| **Positioning & Messaging** | Frames a single Python facade for cross-framework `MCP` tools, `A2A` serving, tracing, and evals before users graduate to `mozilla-ai/tinyagent`. |
+| **Distribution & Acquisition Channels** | Distributes via PyPI (`pip install any-agent`), `docs.mozilla.ai/any-agent`, Mozilla AI announcements, and GitHub (`1,269` stars, `108` forks, release `1.18.0`). |
+| **Pricing, Packaging & Monetization** | Ships completely free under `Apache-2.0` (`mozilla-ai/any-agent`) with zero commercial SaaS tier; teams pay downstream model API costs only. |
+| **Sales Motion & Adoption Loop** | Developer evaluation funnel: install `pyproject.toml` framework extras, run shared eval suites, compare traces, and distill into `mozilla-ai-tinyagent`. |
+| **Ecosystem, Partnerships & Moats** | Mozilla AI brand credibility plus uniform adapters spanning seven competing Python agent frameworks, `MCP` servers, and `A2A` endpoints. |
+| **Retention, Expansion & Risks** | Entered soft deprecation (`1.18.0`, pushed `2026-12-01`) with no new features planned, `34` open issues, seven-framework dependency bloat, and zero OS sandboxing. |
+
+### Sharbh Counter-GTM Playbook
+
+* Capture teams that exit `any-agent`'s soft-deprecated evaluation facade and refuse to maintain seven heavy Python SDK trees in production.
+* Replace Python meta-wrappers with Sharbh's lean pure-Rust `srx-agent` loop, `srx-telemetry` (`OTLP` `gen_ai.*` spans), `ByoProxyInjected`, and `Landlock`/`Seatbelt` confinement (`ADR-0007`).
+* Message Sharbh as the production realization of `any-agent`'s own `tinyagent` insight: one minimal `MIT` Rust agent trait with `MCP`, `ACP v2`, and `WASI 0.3`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes any-agent Effective Today

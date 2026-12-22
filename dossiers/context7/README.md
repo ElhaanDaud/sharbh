@@ -166,6 +166,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Framework developers using `Cursor`, `Windsurf`, `Claude Code`, or `VS Code` who want fresh versioned library docs without hallucinated deprecated APIs. |
+| **Positioning & Messaging** | Markets `Context7` (`@upstash/context7-mcp@4.9.15`, `66,767` stars) as instant version-specific doc injection (`resolve-library-id` plus `get-library-docs` within `1000`–`5000` tokens). |
+| **Distribution & Acquisition Channels** | Distributes as a one-line `npx -y @upstash/context7-mcp` `.mcp.json` snippet on GitHub (`upstash/context7`) backed by `context7.com` SaaS. |
+| **Pricing, Packaging & Monetization** | Pairs an `MIT` TypeScript `MCP` wrapper with a proprietary `Upstash` hosted docs index requiring `CONTEXT7_API_KEY` (`Undisclosed` exact paid SaaS tiers in dossier). |
+| **Sales Motion & Adoption Loop** | Zero-friction PLG: developers paste `npx` into `.mcp.json`, verify `HTTPS_PROXY` compatibility in enterprise setups, and authenticate `CONTEXT7_API_KEY` for scale. |
+| **Ecosystem, Partnerships & Moats** | Captures massive `IDE` mindshare via Upstash's curated versioned index, creating a misconception that the `MIT` repo includes a self-hostable backend. |
+| **Retention, Expansion & Risks** | Risks `Airgap-Local` failure (`0%` offline), query/dependency metadata leaks to `Upstash`, unpinned `npx -y` supply-chain churn, and indirect prompt injection. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Offer `Context7` strictly as an opt-in pinned `Internet-Relay` `MCP` target (`srx-agent`), keeping outbound calls routed through Sharbh's host egress proxy with `CONTEXT7_API_KEY` sealed on host.
+* **Zero-lock-in land-and-expand:** Block `Context7` automatically under `Airgap-Local`, tag remote snippets low `TrustRank` behind `AgentPolicyGate`, and serve local `rustdoc`, `CARGO_HOME`, and vendored repo docs offline from `srx-index.db`.
+* **Boundary messaging:** Enjoy `Context7` on open `Internet-Relay` tasks when desired without mistaking an `MIT` client wrapper for a self-hostable offline documentation plane.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

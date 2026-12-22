@@ -153,6 +153,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multimodal foundation-model researchers, computer-use agent teams, and QA benchmark engineers testing real-OS GUI and shell execution. |
+| **Positioning & Messaging** | Positions as the canonical NeurIPS 2024 `Apache-2.0` desktop computer-use benchmark, upgraded with `OSWorld-Verified` and sub-1-hour parallel AWS execution. |
+| **Distribution & Acquisition Channels** | Distributes `desktop-env-v1.0.3` (`3,323` stars, `607` forks) via `xlang-ai/OSWorld`, PyPI (`desktop-env`), and the public leaderboard at `os-world.github.io`. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` Python harness and task definitions; users pay their own VMware, Docker+KVM, Azure, or AWS VM cloud bills (`Undisclosed` commercial funding). |
+| **Sales Motion & Adoption Loop** | Academic-and-leaderboard pull: install `desktop-env` via `uv.lock`, run `mm_agents/` baselines inside VMs, score with `show_result.py`, and publish leaderboard scores. |
+| **Ecosystem, Partnerships & Moats** | Cross-hypervisor support (VMware, VirtualBox, Docker+KVM, AWS, Azure), init-state caches, and [the NeurIPS 2024 OSWorld paper](https://arxiv.org/abs/2404.07972) anchor industry adoption. |
+| **Retention, Expansion & Risks** | Leaderboard prestige drives repeat runs, while `217` open issues, nested virtualization quirks, public task leakage, and `Unmeasured` Sharbh scores limit runtime utility. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `OSWorld-Verified` strictly as an external scheduled `Interop` CI benchmark for `srx-computer`, paired with `SWE-bench` and `CVE-Bench` on release scorecards.
+* Keep Sharbh developers on zero-hypervisor native workflows (`CoW` worktrees, `Landlock`/`Seatbelt`, and deterministic `AccessKit` diff verification via `ADR-0007`) without bundling Python or Conda.
+* Block `169.254.169.254` and host LAN egress inside eval VMs, add private holdout tasks, and log actions in `srx-audit.db` under an `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OSWorld Effective Today

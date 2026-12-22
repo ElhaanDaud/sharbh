@@ -151,6 +151,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python engineers, migration teams, and CI operators seeking `10x - 100x` faster static type checking and incremental LSP over `mypy` and `Pyright`. |
+| **Positioning & Messaging** | Markets a pure-Rust Python type checker and language server (`1.5.0`) built by Astral with PEP 723 script support and native `uv` integration. |
+| **Distribution & Acquisition Channels** | Distributed via `astral-sh/ty` (`20,732` stars, `370` forks, `1.5.0`), PyPI, `uv`, Astral releases, and `docs.astral.sh/ty/`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source binary and LSP (`$0`, Astral Software Inc.). Commercial plans and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Rapid bottom-up PLG adoption paired with Astral's `uv` and `ruff` user base, gradual redeclaration semantics, and `# type: ignore` parity. |
+| **Ecosystem, Partnerships & Moats** | Tight co-development inside `astral-sh/ruff` and `uv 0.13.2+` coupling; `django-stubs` `6.1.3+` compatibility supports major web apps. |
+| **Retention, Expansion & Risks** | Weekly breaking minor releases (`1.3.0` to `1.5.0`), `1,082` open issues, and stub/plugin parity gaps versus `Pyright`/`mypy` require version pinning. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke `ty` alongside `ruff` optionally as an `Interop` Python type-check gate inside `srx-sandbox` on target Python repositories.
+* **Zero-lock-in land-and-expand path:** Let Python teams keep gradual `ty` adoption and PEP 723 workflows while Sharbh adds CoW worktree isolation and `srx-audit.db` receipts under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Flag newly inserted `# ty: ignore` and `# type: ignore` comments during diff review, and keep Python type-checker crates outside Sharbh's core binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes ty Effective Today

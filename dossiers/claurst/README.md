@@ -158,6 +158,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Privacy-focused Rust and terminal engineers plus CI builders who want zero-telemetry coding agents with schema-checked output. |
+| **Positioning & Messaging** | Spec-driven Rust rewrite delivers interactive TUI chat forking, `/connect` multi-provider login, and `-p --json-schema` headless CI flags. |
+| **Distribution & Acquisition Channels** | Viral `GPL-3.0` GitHub repository (`10,378` stars, `7,607` forks, `v0.2.1`), `claurst.kuber.studio`, `npm`/`bun` wrappers, and Cargo builds. |
+| **Pricing, Packaging & Monetization** | Free `GPL-3.0` open-source project (`$0`); users supply `ANTHROPIC_API_KEY` or ChatGPT accounts (`Undisclosed` commercial backing). |
+| **Sales Motion & Adoption Loop** | Developers install via `install.sh` or Cargo, test zero-telemetry TUI loops, and embed `stream-json` checks inside CI scripts. |
+| **Ecosystem, Partnerships & Moats** | Public `spec/` behavior docs, `7,607` community forks, and multi-provider routing generate fast organic developer spread. |
+| **Retention, Expansion & Risks** | `--json-schema` flags anchor CI use; `GPL-3.0` copyleft, default `libasound2-dev` Linux build failures, and fork drift block enterprises. |
+
+### Sharbh Counter-GTM Playbook
+
+* Eliminate `GPL-3.0` license exposure, fragmented `7,607`-fork drift, and default-on Linux `libasound2-dev` headless build failures from toolchains.
+* Migrate `-p --json-schema` workflows into `MIT` `srx run --json` with `llguidance` grammar checks, opt-in `srx-voice`, and `ByoProxyInjected` keyring secrets (`ADR-0007`).
+* Prove clean-room governance through `cargo deny` gates, zero telemetry, `srx-audit.db` wave receipts, and `Refinery` merge queues (`ADR-0005`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Claurst Effective Today

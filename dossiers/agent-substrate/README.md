@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Kubernetes platform teams and enterprise SREs who pack hundreds of dormant PR-review or CI coding agents onto self-hosted clusters. |
+| **Positioning & Messaging** | CNCF Sandbox / Kubernetes SIG Apps substrate (`Sandbox`, `SandboxTemplate`, `SandboxWarmPool` CRDs) that pairs `gVisor` and `Kata` with `<500 ms` suspend-to-storage wake. |
+| **Distribution & Acquisition Channels** | GitHub (`kubernetes-sigs/agent-sandbox`, `4,966` stars, `v1.0.15`, pushed `2026-12-19`), `google/gvisor`, `kata-containers/kata-containers`, and Kubernetes `kubectl` manifests. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source infrastructure stack; users pay only underlying cluster compute and NVMe snapshot storage rather than per-seat SaaS sandbox fees. |
+| **Sales Motion & Adoption Loop** | Platform engineer deploys `SandboxWarmPool` CRDs with `gVisor` or `Kata` `RuntimeClass`, cuts idle RAM bills via disk suspend, and wakes pods from webhooks. |
+| **Ecosystem, Partnerships & Moats** | Neutral CNCF/Kubernetes governance and Google `gVisor`/`Kata` lineage eliminate proprietary cloud-sandbox lock-in for self-hosted enterprise fleets. |
+| **Retention, Expansion & Risks** | Warm-pool density keeps platform teams invested; solo-laptop K8s complexity, snapshot credential capture, storage IOPS latency spikes, and nested-virt gaps restrict desktop reach. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Expose `kubernetes-sigs/agent-sandbox` (`v1.0.15`) + `gVisor`/`Kata` strictly behind `srx-cluster`'s `SandboxProvider` trait (`supports_suspend_resume = true`, `FF-CLU-001`) for remote burst fleets.
+* **Zero-lock-in land-and-expand path:** Keep solo laptops on zero-K8s Tier-1 microVMs (`apple/containerization`, Linux KVM) and Tier-2 `Landlock`/Seatbelt (`ADR-0001`–`ADR-0003`, `ADR-0008`). Burst to clusters with host-proxy zero-secret guests (`ADR-0005`, `ADR-0007`).
+* **Clear boundary messaging:** Keep Go Kubernetes controllers and persistent snapshot storage strictly external and optional—never bundled inside Sharbh's `MIT` desktop binary.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

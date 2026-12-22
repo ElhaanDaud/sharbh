@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual `macOS` `Apple Silicon` terminal power users and `Neovim` developers who run `Claude` or `Codex` alongside `lazygit`, `lazydocker`, and `btop`. |
+| **Positioning & Messaging** | Markets `ZenTerm` (`v2.1.0`) as a zero-telemetry native `macOS` spatial terminal with directional tiling, two per-tab shell drawers, and hotkey tool floats. |
+| **Distribution & Acquisition Channels** | Open-source GitHub release (`praxis-labs-io/zen-term`, `52` stars, pushed `2026-12-19`), `/usr/local/bin/zen` CLI symlink, `zen-navigator.nvim`, and `zen setup claude`/`codex` skill packs. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source repository alongside separate companion binaries (`ZenReview`, `ZenLinear`, `ZenOcto`); commercial monetization `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer installs `ZenTerm`, imports `Ghostty` themes, binds directory-saved layouts and drawers, and runs `zen setup claude` or `zen setup codex` to spawn helper panes. |
+| **Ecosystem, Partnerships & Moats** | Links `Ghostty`'s `libghostty` (`Metal` render pipeline, theme compatibility) into native `Swift`/`AppKit`/`SwiftUI` ergonomics and a `Neovim` navigation bridge. |
+| **Retention, Expansion & Risks** | Saved spatial layouts build local habit, while `0` Linux or SSH TUI support, pinned `Zig` C ABI fragility, fragmented companion windows, and absent PTY persistence limit team adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Cross-platform unification wedge:** Target `ZenTerm` users on `Linux` workstations or SSH servers who lose live shells on GUI crashes. Remove context switches across `ZenReview`, `ZenLinear`, and `ZenOcto`.
+* **Concrete `MIT` migration motion:** Import `Ghostty` themes into `srx-ui` (`taffy` tiling, drawers, floats, `FF-TRM-001`) over crash-isolated `srx-pty` (`alacritty_terminal`, `<15 MB`, `ADR-0001`, `ADR-0002`). Gate panes via `<50 MB` `srxd` UDS (`SO_PEERCRED`), `Cedar` rules (`ADR-0007`), `CoW` worktrees, and `srx-audit.db` (`ADR-0003`–`ADR-0008`).
+* **Crisp counter-messaging:** Keep spatial terminal ergonomics and `Ghostty` themes across `macOS`, `Linux`, and `Windows` in one Zig-free pure-Rust `MIT` ADE. Gain persistent PTYs, unified diffs, and policy-gated agent panes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

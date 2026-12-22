@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | GitHub repository maintainers, DevSecOps teams, and self-hosted forge admins (`GitLab`, `Forgejo`, `Gitea`, `Azure DevOps`) who automate lockfile security bumps. |
+| **Positioning & Messaging** | Default GitHub dependency-update standard (`dependabot-core` `v0.409.0`) that pairs `.github/dependabot.yml` declarative rules with `MIT` container updaters and `dependabot/cli`. |
+| **Distribution & Acquisition Channels** | Built-in GitHub UI and security alerts funnel, `dependabot/dependabot-core` (`5,911` stars), standalone Go `dependabot/cli`, and ecosystem container images. |
+| **Pricing, Packaging & Monetization** | `dependabot-core` and `dependabot/cli` are free `MIT` (relicensed from Prosperity Public License 2.0). Hosted GitHub Dependabot scheduling and triage UI run as proprietary GitHub SaaS (`Undisclosed` enterprise splits in dossier). |
+| **Sales Motion & Adoption Loop** | Platform-embedded adoption: commit `.github/dependabot.yml` for instant hosted PRs. Self-hosters run `dependabot/cli` inside custom CI jobs with `LOCAL_GITHUB_ACCESS_TOKEN` and PR wrapper scripts. |
+| **Ecosystem, Partnerships & Moats** | Deep native GitHub advisory integration, credential-proxy isolation, and broad lockfile coverage (`Cargo`, `npm`, `Bundler`, `pip`, `Maven`, `Gradle`, `Go`, `Docker`, `Terraform`, `GitHub Actions`). |
+| **Retention, Expansion & Risks** | Covers fewer ecosystems (`20+`–`30+`) than `AGPL-3.0` `Renovate` (`90+`), relies on heavy Ruby containers, lacks native PR submission in `dependabot/cli`, and breaks untested builds. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional CI forge bridge:** Consume Dependabot PRs via `srx-vcs` or invoke containerized `dependabot/cli` jobs strictly out-of-process in CI lanes (`FF-BLD-004`, `ADR-0001`, `ADR-0006`).
+* **Zero-lock-in native workflow:** Route bump branches through `srx-verify` and **Refinery** (`sccache`, `cargo-nextest`, `cargo test --doc`, `Cargo` allowlist, `VerificationEnvelope`). Run offline Rust advisory and lockfile checks locally (`ADR-0002`–`ADR-0005`).
+* **Optional-tool boundary:** Keep Ruby interpreters and multi-gigabyte updater containers completely outside `<50 MB` `srxd` so local Rust hygiene needs zero Docker or GitHub SaaS dependency.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

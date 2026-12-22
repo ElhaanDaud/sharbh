@@ -165,6 +165,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Staff engineers, platform leads, and CI operators enforcing Specification-Driven Development (`SDD`) contracts across `copilot`, `claude`, `cursor`, and `gemini`. |
+| **Positioning & Messaging** | Version-controlled 7-stage `SDD` pipeline (`Constitution -> Specify -> Clarify -> Plan -> Analyze -> Tasks -> Implement`) stored inside `.specify/` Markdown contracts. |
+| **Distribution & Acquisition Channels** | Open-source `MIT` repo (`github/spec-kit`, `v1.5.1`, `156,440` stars) installing the Python `specify` CLI and slash commands across agent directories. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source toolkit (`$0` license) backed by GitHub ecosystem distribution; commercial platform attribution remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Rapid adoption via `specify init . --non-interactive` scaffolds `.specify/templates/`, `constitution.md`, and `/speckit-*` slash commands in existing repositories. |
+| **Ecosystem, Partnerships & Moats** | Large `156k`-star community standard for `.specify/` Markdown artifacts spanning four major coding-agent host directories. |
+| **Retention, Expansion & Risks** | Python plus `sh`/`ps`/`py` scripts introduce unsandboxed host risk; prompt-only `Analyze` drifts, and flat `tasks.md` checklists block parallel worktree locking. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams hitting `tasks.md` lock collisions across parallel agents, prompt-only `Analyze` drift, or Windows and POSIX bootstrap script breaks.
+* **Migration & proof-of-value:** Import `.specify/` contracts into `srx-flow` Task DAG IR, enforce `constitution.md` via `ast-grep-core` and `Cedar`, and verify via `srx-index` and `srx-oracle` (`ADR-0006`, `ADR-0007`).
+* **Counter-messaging:** Replace Python CLIs, OS-divergent `.specify/scripts/`, and rigid 7-stage ceremony with zero-script `MIT` pure-Rust `srx-xtask` and adaptive `Direct` / `Spec-Lite` / `SDD` sizing.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

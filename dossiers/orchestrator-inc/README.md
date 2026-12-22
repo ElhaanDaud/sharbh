@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering managers and tech leads supervising multi-agent PR fleets across macOS, Windows, Linux desktops, and mobile phones. |
+| **Positioning & Messaging** | Positions as an `Apache-2.0` coordinator-worker fleet supervisor driving `35+` external CLIs from task breakdown through worktrees, Kanban PR lanes, and CI merge. |
+| **Distribution & Acquisition Channels** | Distributes `v0.16.2` (`16,056` stars, `5` curated lists) via `OrchestratorInc/agent-orchestrator`, `orchestrator.inc`, cross-OS desktop installers, and QR-paired iOS/Android apps. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` desktop workspace and mobile companion apps; cloud relay or enterprise fleet management tiers stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Top-down team-lead viral loop: connect existing `Claude Code`, `Codex`, or `OpenHands` CLIs, watch Kanban PR lanes, and approve steps via mobile QR pairing. |
+| **Ecosystem, Partnerships & Moats** | Broad compatibility across `35+` CLI harnesses and automated CI-to-worker feedback loops lower initial onboarding friction. |
+| **Retention, Expansion & Risks** | Mobile QR approvals create strong daily habit, while unbounded CI retry token burn (`Undisclosed` waste), ambient CLI privileges, and no TUI/IDE/Web (`Unmeasured` RSS) erode trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target Orchestrator.inc fleets hit by runaway flaky-CI retry bills, ambient host privileges across `35+` third-party CLIs, or missing SSH TUI and code-editor surfaces.
+* Move Kanban PR lanes and mobile QR pairing onto `<15 MB` `srxd` (`ADR-0001`, `ADR-0006`) using typed `srx-kernel` Task DAG IR, `srx-llm` retry caps, CoW `srx-vcs` stacks, and `iroh` QUIC.
+* Counter raw CI feedback loops with blind `srx-oracle` holdout tests, `srx-sandbox` plus `Cedar` capability policies (`ADR-0007`), `DSSE` receipts in `srx-audit.db`, and an `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Orchestrator.inc Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Open-source design teams, self-hosted orgs, and `Linux` or `macOS` developers who avoid paid `Figma` seats. Legal teams audit `MPL-2.0` file-level copyleft boundaries before external integration. |
+| **Positioning & Messaging** | Positions as the open-standards, self-hostable `SVG` and `CSS` design bridge that links live `Penpot` canvases to `MCP` coding agents. Messages zero cloud lock-in, semantic token export, and bidirectional shape edits. |
+| **Distribution & Acquisition Channels** | Ships inside the `penpot/penpot` monorepo (`mcp/` directory) after standalone `penpot/penpot-mcp` (`540` stars) archived on `2026-03-19`, alongside `penpot.app` and `Node.js`/`npx`. Growth follows self-hosted `Penpot` adoption with `Claude Desktop`, `Cursor`, or `VS Code`. |
+| **Pricing, Packaging & Monetization** | Distributes free open-source `MPL-2.0` code (`$0` self-hosted `Docker` or local runtime). Any commercial Penpot hosting tiers or revenue figures remain `Undisclosed` in this snapshot. |
+| **Sales Motion & Adoption Loop** | Self-serve setup: run `penpot/penpot/tree/develop/mcp`, open a `Penpot` tab, pair the `MCP Plugin` over loopback `WebSocket`, and attach an `MCP` client. Usage expands as frontend teams automate token export. |
+| **Ecosystem, Partnerships & Moats** | Ties closely to the `Penpot` `SVG`/`CSS Grid`/`Flexbox` model and `Penpot Plugin API` inside one monorepo. Open `MCP` and `SVG` formats prevent lock-in, while `MPL-2.0` blocks direct `MIT` source incorporation. |
+| **Retention, Expansion & Risks** | Retention follows existing self-hosted `Penpot` design systems. Operational risks include stale pins to archived `penpot/penpot-mcp`, dropped `WebSocket` tabs, headless CI blocks, and unreviewed LLM JS plugin execution. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Expose `penpot/penpot/mcp` as an optional out-of-process `MCP` wire bridge via `srx-mcp` (`FF-UI-004`) for self-hosted `Penpot` teams. Keep `MPL-2.0` and `Node.js` outside the `MIT` Cargo graph (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in land-and-expand path:** Attach over `stdio` or `HTTP` with loopback egress pinning, `Cedar`, and `AgentPolicyGate` approvals (`ADR-0004`, `ADR-0005`, `ADR-0007`). Expand teams into native `srx-ui` Rust previews for headless CI (`ADR-0002`, `ADR-0003`, `ADR-0008`).
+* **Boundary messaging:** Keep `Penpot MCP` strictly optional so non-Penpot repos pay zero `Node.js` or browser-tab runtime cost while strict `MIT` compliance holds.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

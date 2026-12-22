@@ -188,6 +188,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets spec authors, tech leads, and AI quality managers on CLI or IDE coding agents (`Claude Code`, `Codex`, `Antigravity`) who fight confirmation bias in long sessions. |
+| **Positioning & Messaging** | Positions `EGM` (`v0.2.0`, inspired by Dave Rensin's framework at Google) as an `Apache-2.0` seven-skill protocol that splits long-horizon Elephant work from zero-memory Goldfish review. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`google/elephant-goldfish-model`, `27,795` stars, pushed `2026-12-20`) as `7` portable Markdown skills and the `/egm` entrypoint. |
+| **Pricing, Packaging & Monetization** | Ships `Apache-2.0` Markdown skills at `$0` (`Undisclosed` internal investment); downstream teams pay host model token bills, which multiply without `srx-index` slicing. |
+| **Sales Motion & Adoption Loop** | Spreads rapidly across `.agents/` ecosystems when teams adopt `/egm`, `egm-review-loop`, and divergence-only `egm-drift-report` checks across design docs and code. |
+| **Ecosystem, Partnerships & Moats** | Builds wide adoption via portable reviewer personas (`egm-design`, `egm-codebase-details`, `egm-synthesizer`, `egm-structural`) and Google engineering credibility. |
+| **Retention, Expansion & Risks** | Risks broken guarantees when plain CLIs leak chat history into Goldfish prompts, trigger macro false positives without `SCIP`/`LSP`, or overspend tokens on unfiltered monorepos. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Adopt `google/elephant-goldfish-model` (`Apache-2.0`) as Sharbh's `Foundation` adversarial review protocol inside `srx-verify` and `srx-agent`, and honor all `7` core skills plus `.agents/` reviewer personas.
+* **Permissive fallback hedge and governance:** Enforce empty-transcript Goldfish workers in `srx-kernel` and read-only `Tier2OsSandbox` mounts via `Cedar`. Run `srx-index` (`Tree-sitter` + `SCIP`/`LSP`) slices on local `srx-llm`, and store `(ChangeId, spec_hash)` dispositions in `srx-audit.db` under `srx-flow` circuit breakers.
+* **Boundary messaging:** Wrap EGM's portable Markdown protocol mechanically in Rust rather than fork prematurely. Eliminate manual session-split failures and macro drift noise while upstream skill compatibility stays intact.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

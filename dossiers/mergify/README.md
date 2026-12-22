@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering release leads and platform teams on high-velocity GitHub monorepos with concurrent human and agent pull-request traffic. |
+| **Positioning & Messaging** | Automated GitHub merge-queue SaaS with speculative parallel checks, dynamic `batch_size`, and `Fail First` bisection to keep `main` green. |
+| **Distribution & Acquisition Channels** | GitHub App marketplace listing, `docs.mergify.com`, enterprise direct sales, and legacy `Mergifyio/mergify` repo (`341` stars, frozen `5.0.0`). |
+| **Pricing, Packaging & Monetization** | Closed proprietary SaaS and `Mergify Enterprise Server` with a free OSS tier and `Apache-2.0` helpers. Paid seat/repo rates remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Product-led GitHub App install with `.mergify.yml` (`queue_rules`, `max_parallel_checks`), then expansion into Enterprise Server and queue analytics. |
+| **Ecosystem, Partnerships & Moats** | Deep GitHub API workflow lock-in, declarative `.mergify.yml` rulesets, prioritized hotfix queues, and monorepo scope partitioning. |
+| **Retention, Expansion & Risks** | Mid-2022 closed-source split blocks compliance audits. GitHub webhook lock-in and wasted CI minutes on head PR failures push teams toward local checks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target multi-agent and monorepo teams hit by wasted remote CI runner minutes, closed-core audit blockers, and slow post-push conflict feedback.
+* **Migration and proof-of-value:** Translate `.mergify.yml` `queue_rules` and `priority_rules` into `MIT` **Refinery** (`srx-vcs` + `srx-kernel`). Run over CoW Git/Jujutsu worktrees with shared `sccache`, `cargo-nextest`, `VerificationEnvelope`, and `srx-audit.db` (`ADR-0001`–`ADR-0008`, `FF-VCS-002`).
+* **Counter-messaging:** Verify speculative batches and run `Fail First` bisection locally in `Airgap-Local` mode before remote push, with zero SaaS fees or webhook lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

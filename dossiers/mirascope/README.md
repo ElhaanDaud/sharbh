@@ -146,6 +146,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python (`>=3.10`) and TypeScript application engineers who prefer explicit LLM tool loops over opaque graph or chain frameworks. |
+| **Positioning & Messaging** | "The LLM Anti-Framework" (`Mirascope/mirascope`, `v2.8.4`) that pairs `@llm.call`/`@llm.tool` decorators with explicit `.resume()` loops and Pydantic `.parse()`. |
+| **Distribution & Acquisition Channels** | GitHub (`1,542` stars, `186` forks), `mirascope.com/docs`, PyPI (`uv add "mirascope[all]"`), Bun TypeScript packages, and unified `docs/content`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` Python and TypeScript monorepo (`v2.8.4`, `$0`). Any hosted cloud or commercial revenue figures remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Developer-led adoption: install via `uv` or Bun, annotate one typed function with `provider/model`, and scale across polyglot backend services. |
+| **Ecosystem, Partnerships & Moats** | Cross-language Python and TypeScript API parity, low issue backlog (`59` open issues), and clean Pydantic `BaseModel` structured outputs. |
+| **Retention, Expansion & Risks** | Native provider SDKs erode thin wrapper demand. Caller-managed sandboxing, ambient env credentials, and missing loop caps block enterprise governance. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Target systems and security teams that outgrow bare `execute_tools()` SDK loops without OS sandboxing, turn caps, `Cedar` gates, or audit logs.
+* **Migration and proof-of-value:** Map `provider/model` configs and JSON Schemas into pure-Rust `srx-llm` and `srx-orch`. Enforce `serde`/`schemars`, `llguidance` decoding, `Cedar` `srx-policy`, `srx-sandbox`, `ByoProxyInjected`, and `srx-audit.db` (`ADR-0007`).
+* **Counter-messaging:** Keep Mirascope's readable explicit-loop anti-framework clarity inside one `MIT` Rust binary with built-in loop ceilings, keyring auth, and zero Python/Bun dependencies.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Mirascope Effective Today

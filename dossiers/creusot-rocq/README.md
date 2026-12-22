@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Formal verification researchers, compiler authors, and high-assurance cryptography teams prove functional invariants in Rust or dependent-type kernels. Academic labs and safety-critical engineering groups drive adoption rather than commercial SaaS buyers. |
+| **Positioning & Messaging** | Creusot markets prophecy-based deductive verification over Rust `&mut` borrows without heavy separation logic. The Rocq Prover (`9.0.0` to `9.3.0`) positions a battle-tested interactive theorem prover for certified compilers and protocols. |
+| **Distribution & Acquisition Channels** | Distribution runs through GitHub (`creusot-rs/creusot`, `2,031` stars, `v0.16.0`), `rocq-prover.org`, `OPAM` / `Dune` OCaml repositories, Nix flakes, and `VsRocq` / Emacs extensions. Academic papers and verified benchmarks drive mindshare. |
+| **Pricing, Packaging & Monetization** | Creusot (`LGPL-2.1-or-later`), `Why3` (`LGPL-2.1`), and Rocq (`LGPL-2.1`) all ship as free copyleft open-source toolchains with `$0` license fees. Commercial consulting or support revenue stays external (`Undisclosed` in repos). |
+| **Sales Motion & Adoption Loop** | Specialists install nightly `rustc`, OCaml, `OPAM`, and SMT solvers (`Z3`, `CVC5`, `Alt-Ergo`), annotate `Pearlite` contracts, and step tactics in `VsRocq` or `RocqIDE`. Teams expand proofs onto core security libraries. |
+| **Ecosystem, Partnerships & Moats** | Multi-solver `Why3` dispatch, `Coma` translation, and decades of Coq/Rocq proof libraries create formidable academic moats. Rebranding Coq to Rocq `9.x` modernizes tooling without changing `LGPL-2.1` terms. |
+| **Retention, Expansion & Risks** | High proof-engineering sunk costs lock teams into legacy proof scripts. Risks include `LGPL-2.1` viral linkage blocking `MIT` bundling, fragile nightly `rustc` plus `OPAM` setups, and SMT trigger brittleness on refactors. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Exclude `LGPL-2.1` Creusot, `Why3`, and Rocq toolchains completely from Sharbh's workspace, Cargo graph, and developer install path (`ADR-0001`, `ADR-0006`), removing OCaml/`OPAM` and nightly `rustc` friction.
+* **Migration path to `MIT` pure-Rust crates:** Run `<200 ms` `VerifyLane 0` checks (`cargo check`, `ast-grep-core`) and `bolero` property tests by default inside `srx-verify` (`FF-VRF-004`). Escalate critical invariants strictly to allowlisted `z3-smt-solver` (`MIT`), `cvc5` (`BSD-3-Clause`), `Kani`, `Verus`, or `Lean 4` (`Apache-2.0`) lanes (`ADR-0004`, `ADR-0007`).
+* **Auditability & governance counter-messaging:** Enforce `cargo-deny` SPDX gates so zero `LGPL-2.1` code enters `MIT` crates, while Sharbh pairs permissive proofs with blind `srx-oracle` verification and `DSSE` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

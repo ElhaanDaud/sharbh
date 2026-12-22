@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets ML fine-tuning engineers and CI evaluation teams needing large executable bug-fix corpora across `128+` real repositories. |
+| **Positioning & Messaging** | Positions as an `MIT` automated task factory (`v0.0.6`, `852` stars) delivering `52,000+` test-filtered synthetic tasks via shared `RepoProfiles` `Docker` images. |
+| **Distribution & Acquisition Channels** | Distributes through `SWE-bench/SWE-smith` on `GitHub`, `Hugging Face` dataset exports, `swesmith.com`, and NeurIPS 2025 (`arXiv:2504.21798`) research citations. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` `MIT` software and dataset artifacts; users fund `Docker` CI runner capacity and optional `LLM`-rewrite API tokens (`Undisclosed` commercial funding). |
+| **Sales Motion & Adoption Loop** | Teams pull `RepoProfiles`, filter `AST` or `LLM` bug mutations for failing tests, fine-tune `LoRA` models, and benchmark via `Harbor` or `Terminal-Bench`. |
+| **Ecosystem, Partnerships & Moats** | Proven with `SWE-agent-LM-32B` (`40.2%` Pass@1 on `SWE-bench Verified`) and tight integration across `SWE-bench`, `Harbor`, and `Terminal-Bench`. |
+| **Retention, Expansion & Risks** | Expands via custom enterprise repo synthesis; risks include `10s-100s GB` `Docker` disk bloat, privileged daemon exposure, and synthetic bug simplicity bias. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional CI and training bridge:** Keep `SWE-smith` strictly as an offline CI evaluation and `LoRA` training `Interop` (`FF-EVL-001`) paired with `Harbor` and `Terminal-Bench`, excluded from desktop `srx` installers (`ADR-0006`, `ADR-0008`).
+* **Zero-lock-in local verification path:** Mirror its fail-to-pass oracle inside pure-Rust `srx-oracle` over lightweight `CoW` worktrees (`ADR-0001`, `ADR-0002`, `ADR-0007`) while feeding taint-scrubbed `JSONL` traces into local fine-tunes.
+* **Clear desktop boundary:** Keep `Python` synthesis scripts and `128+` `Docker` build farms out of `<50 MB` `srxd`, pairing synthetic sweeps with blind real-PR holdouts (`ADR-0005`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

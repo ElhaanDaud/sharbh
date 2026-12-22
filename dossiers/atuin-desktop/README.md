@@ -164,6 +164,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | SREs, on-call operators, and platform teams who seek local-first executable Markdown runbooks that mix shell, `SQL`, `HTTP`, and metrics blocks. |
+| **Positioning & Messaging** | Positioned as a local-first cure for rotting operational wikis to keep runnable `Postgres`/`MySQL`/`SQLite` and `REST` steps inside versioned docs. |
+| **Distribution & Acquisition Channels** | Distributed via `atuinsh/desktop` (`2,442` stars, `v0.2.20`), `atuin.sh`, Atuin CLI cross-promotion, and `Atuin Hub` team sync portals. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-beta desktop app with local `SQLite`; optional `Atuin Hub` team workspace pricing remains `Undisclosed` following `2026` archival. |
+| **Sales Motion & Adoption Loop** | Bottom-up Atuin CLI user crossover: solo operators run local `Tauri` runbooks, chain block variables, and opt into `Atuin Hub` for team sharing. |
+| **Ecosystem, Partnerships & Moats** | Brand affinity from `Atuin` shell history, local-first `SQLite` persistence, and stateful variable chaining across heterogeneous execution blocks. |
+| **Retention, Expansion & Risks** | Upstream archived `atuinsh/desktop` read-only (`pushed 2026-04-29`) with `0` ongoing patches, and leaves `Tauri` webviews and `SQL`/`HTTP` drivers unmaintained. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target SRE and platform teams exposed to unpatched `Tauri` webview CVEs inside archived `v0.2.20` (`2026-04-29`) who need `Cedar` execution policies.
+* **Migration & proof-of-value motion:** Import Markdown runbooks and `SQL`/shell blocks straight into `MIT` native GPU `srx-ui` panes backed by `srx-pty`, `srx-sandbox`, `srx-kernel.db`, `srx-audit.db`, and P2P `iroh` sync.
+* **Counter-messaging:** Replace archived webview runbooks with actively maintained `MIT` pure-Rust executable blocks tied to `TrustRank`, `ChangeId` provenance, and `VerificationEnvelope` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

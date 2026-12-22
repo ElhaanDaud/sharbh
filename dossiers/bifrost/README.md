@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineering, FinOps, and AI infrastructure teams managing `35+` LLM providers, team Virtual Key budgets, and centralized `MCP` tool governance across multi-user orgs. |
+| **Positioning & Messaging** | High-throughput `Apache-2.0` Go LLM and `MCP` gateway delivering sub-millisecond overhead (upstream claims `~11 us` microbenchmark), adaptive `429`/`5xx` failover, and zero Python GIL bottlenecks. |
+| **Distribution & Acquisition Channels** | Open-source GitHub (`maximhq/bifrost`, `10,576` stars, `ent-v2.9.2-base`), Go binary, `npx`, Docker Hub, Kubernetes Helm charts, and drop-in `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` swaps. |
+| **Pricing, Packaging & Monetization** | Open-core model: `Apache-2.0` core gateway (`github.com/maximhq/bifrost/core`) paired with enterprise-tagged plugins (`ent-v2.9.2-base`), SSO, and Maxim observability (`Undisclosed` commercial pricing). |
+| **Sales Motion & Adoption Loop** | Developers swap Python proxies like `LiteLLM` for Bifrost's single Go binary via `OPENAI_BASE_URL`, then expand into team Virtual Keys, Complexity Router, semantic caching, and enterprise SSO. |
+| **Ecosystem, Partnerships & Moats** | Unified LLM + `MCP` (`STDIO`/`HTTP`/`SSE`) control plane, `35+` provider adapters, OpenTelemetry exports (`Prometheus`, `Grafana`, `Maxim`), and embeddable Go SDK. |
+| **Retention, Expansion & Risks** | Solo-laptop daemon overhead, duplicate retry amplification when stacked behind smart clients, stale semantic caches omitting repo hashes, and mixed `ent-*` plugin license ambiguity. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support organizational Bifrost gateways as an optional user-global `Interop` provider URL behind `AgentPolicyGate`. Keep Go gateway binaries outside `<50 MB` `srxd` (`ADR-0006`, `ADR-0011`).
+* Give solo developers a zero-sidecar path directly through pure-Rust `srx-llm` (multi-key pinning, fallback ladders, and 5 SQLite circuit breakers). Disable duplicate client retries when targeting Bifrost (`specs/kernel.md`).
+* Keep Sharbh's boundary clear. Team FinOps gateways remain optional external infrastructure, while local `Cedar` + `TrustRank` policies govern workspace taint and `MCP` safety.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

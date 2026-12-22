@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets cost-sensitive individual builders and macOS/Windows `VS Code` users wanting multi-model completions and autonomous `SOLO Mode` tasks at low entry prices. |
+| **Positioning & Messaging** | Positions as a low-price `Code - OSS` IDE (`trae.ai`) switching between `IDE Mode` and `SOLO Mode` across `GPT`, `Gemini`, `DeepSeek`, and `Seed`. |
+| **Distribution & Acquisition Channels** | Distributes directly via `trae.ai` desktop downloads for `macOS` and `Windows` alongside ByteDance regional developer marketing (`Lite` `$3`/mo tier). |
+| **Pricing, Packaging & Monetization** | Offers Free (`$0`, `5,000` completions, `2` cloud tasks) and Lite (`$3`/mo regional). Paid tiers span Pro (`$20`/mo, `10` tasks), Pro+ (`$60`/mo, `15`), and Ultra (`$200`/mo, `20`). |
+| **Sales Motion & Adoption Loop** | Developers start on Free (`$0`) with `Code - OSS` extensions, hit `2`-task or `5,000`-completion caps in `SOLO Mode`, and upgrade to Pro through Ultra tiers. |
+| **Ecosystem, Partnerships & Moats** | Built on `VS Code` extension/LSP reuse, ByteDance `Seed` plus frontier model pooling, and cloud task queues scaling up to `20` concurrent runs. |
+| **Retention, Expansion & Risks** | Expands via monthly credit tiers; risks include enterprise data-residency blocks on ByteDance cloud egress, `SOLO Mode` credit burn, closed telemetry, and missing `Linux`/CLI/TUI support. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win `Trae` users hit by ByteDance cloud-egress blocks, `SOLO Mode` credit burn, `Electron` RAM bloat, or missing `Linux`, `TUI`, and CLI support.
+* **Migration & proof-of-value:** Port Git repos and `LSP`/`DAP` configs onto `gpui` `srx-ui` + `srx-editor` (`ADR-0001`, `ADR-0002`, `FF-UI-001`). Run `srx-llm` (`ADR-0004`–`ADR-0006`), `ResourceLeaseBroker`, `Refinery`, and `srx-oracle` (`ADR-0007`, `ADR-0008`).
+* **Counter-messaging:** Match `IDE Mode` to `SOLO Mode` morphing inside a `$0` `MIT` pure-Rust ADE (`<50 MB` idle `srxd`). Keep `100%` `AirgapLocal` privacy with zero third-party proxies or monthly credit lock-in.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

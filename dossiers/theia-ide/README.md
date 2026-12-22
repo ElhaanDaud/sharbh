@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets enterprise platform teams and privacy-conscious organizations needing a vendor-neutral desktop or browser cloud IDE with custom tooling (`Arduino IDE 2.0`, `Eclipse GLSP`). |
+| **Positioning & Messaging** | Positions as an independent, Eclipse-governed (`EPL-2.0`, `v1.78.0`, `21,850` stars) `Monaco`/TypeScript IDE platform free of single-vendor VS Code forks and telemetry. |
+| **Distribution & Acquisition Channels** | Distributes via `eclipse-theia/theia` on `GitHub`, `@theia/cli`, official Docker cloud-IDE images, `theia-ide.org`, and `Open VSX` extensions. |
+| **Pricing, Packaging & Monetization** | Ships `$0` OSS under `EPL-2.0`; commercial ecosystem vendors (`EclipseSource` and others) sell custom platform engineering and consulting (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Platform teams package domain-specific `Theia AI` and `GLSP` extensions over `Open VSX`, attach `BYOK`/`Ollama` endpoints, and deploy desktop or browser portals. |
+| **Ecosystem, Partnerships & Moats** | Governed by `EclipseSource`, `Ericsson`, `Red Hat`, `STMicroelectronics`, and `Samsung` with native `MCP`, `AGENTS.md`, `LSP`, `DAP`, and `Theia Coder`. |
+| **Retention, Expansion & Risks** | Expands via enterprise cloud portals; risks include `EPL-2.0` weak copyleft, heavy `Electron`/`Monaco`/`Node.js` RAM overhead, and missing `Landlock`/microVM extension confinement. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Protocol-only bridge positioning:** Interoperate with existing browser-hosted `Theia` portals strictly across `MCP`, `LSP`, `DAP`, `Open VSX`, and `AGENTS.md` contracts with zero `EPL-2.0` source files in Sharbh's `MIT` workspace.
+* **Zero-lock-in migration path:** Expose `srx` tools over `MCP` to `Theia AI` inside existing portals. Let developers adopt pure-Rust `srx-editor` (`ropey`), `srx-ui` (`ADR-0001`, `ADR-0004`), `srx-pty`, and `<50 MB` `srxd` locally.
+* **Clear boundary messaging:** Explain that Sharbh keeps `Theia` external to prevent `EPL-2.0` disclosure duties and `Electron`/`Monaco` GC bloat while gating `MCP` calls through `Cedar`, `srx-sandbox` (`ADR-0007`), and `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

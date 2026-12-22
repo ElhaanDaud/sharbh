@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Document-AI engineers and RAG pipeline builders extracting structured Markdown, equations, tables, and bounding-box JSON from PDFs, images, `DOCX`, `PPTX`, `XLSX`, and `EPUB`. |
+| **Positioning & Messaging** | Datalab (`datalab.to`) markets Marker (`v2.2.1`) for fast CPU/MPS conversion (`Marker fast` `~29 MB` `Indra` ONNX, claiming `78.6` at `23.6 pg/s` on `OmniParseBench`) plus coordinate provenance. |
+| **Distribution & Acquisition Channels** | Captures top-of-funnel demand via `datalab-to/marker` (`41,308` stars, `3,008` forks, `108` open issues), `uv`/`pip` installs, `datalab.to/playground`, and open benchmarks against `Docling` and `MinerU`. |
+| **Pricing, Packaging & Monetization** | Splits `Apache-2.0` Python code (`+ CLA.md`) from modified AI Pubs `OpenRAIL-M` weights (`MODEL_LICENSE`); hosted `Chandra` SaaS offers `~5,000` free pages/month (paid pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developer runs `convert.py` or `marker_server.py` locally, tries optional LLM accuracy boost for complex tables, and upgrades to `Chandra` SaaS for SOC 2 Type 2, zero data retention, or BAAs. |
+| **Ecosystem, Partnerships & Moats** | Massive `41,308`-star mindshare, low open-issue count (`108`), `OmniParseBench`/`olmOCR-bench` visibility, and compact `~29 MB` CPU/MPS `Indra` weights create strong funnel velocity. |
+| **Retention, Expansion & Risks** | Legal teams flag `OpenRAIL-M` `MODEL_LICENSE` terms hidden beneath `Apache-2.0` SPDX, Python/C PDF parsers expose memory risks, and `Chandra` gaps cause friction (`Undisclosed`). |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement when license compliance checks uncover modified AI Pubs `OpenRAIL-M` `MODEL_LICENSE` terms beneath `Apache-2.0` SPDX scans, or Python/`marker_server.py` workers fail sandbox and air-gap reviews.
+* Migrate Markdown, chunk, and coordinate JSON pipelines into `MIT` pure-Rust `srx-index` (`ADR-0008`), storing SHA, page, and byte-span provenance in `srx-audit.db`. Confine binary parsers in `srx-sandbox`, and allow only `MIT`/`Apache-2.0`/`CC-BY-4.0` weights.
+* Counter open-core upsells with zero `OpenRAIL-M` encumberment, zero `CLA.md`, offline-first local indexing inside a static Rust binary, and zero external `Chandra` SaaS leakage.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Marker Effective Today

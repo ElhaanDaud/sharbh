@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers and systems operators who run concurrent `Claude Code`, `Codex CLI`, and `OpenCode` sessions locally. |
+| **Positioning & Messaging** | Zero-key, read-only Rust terminal monitor (`btop` for AI coding agents) built with `ratatui` and `crossterm`. |
+| **Distribution & Acquisition Channels** | GitHub (`graykode/abtop`, `3,921` stars, `v0.5.5`), `crates.io` (`abtop` binary plus library crate), and shell or PowerShell installers. |
+| **Pricing, Packaging & Monetization** | `$0` pure open-source `MIT` CLI/TUI binary and reusable Rust library crate with zero commercial tier (`Undisclosed` sponsorship). |
+| **Sales Motion & Adoption Loop** | Zero-auth `cargo install abtop` launch in a split terminal pane, immediate token/quota/orphan-port visibility, and `--json` export into operator scripts. |
+| **Ecosystem, Partnerships & Moats** | Clean `ratatui` ergonomics inspired community ports such as `jabtop`; zero backend moat because it scrapes undocumented third-party CLI logs. |
+| **Retention, Expansion & Risks** | Lightweight zero-API-key UX drives daily TUI habit; upstream CLI log-schema breaks, read-only passive limits (no kill/reap), and TUI-only scope constrain expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target operators frustrated when `abtop` spots orphan TCP ports yet forces manual shell kills, or when CLI updates break log scrapers.
+* **Migration & proof-of-value motion:** Move TUI and `--json` workflows to `srx-tui`, `srx-ui`, and `srx status --json` over `srxd` IPC (`OSC 7501`). Gain one-key pause/kill/reap controls, `srx-llm` 5-breaker caps, and `srx-trace` to `ChangeId` drilldowns (`ADR-0001`).
+* **Crisp counter-messaging:** Market Sharbh as authoritative `MIT` fleet control across 6 surfaces—active process governance and trace-to-diff forensics rather than passive log scraping.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes abtop Effective Today

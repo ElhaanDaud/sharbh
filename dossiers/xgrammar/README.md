@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | LLM serving infrastructure teams and inference engine maintainers (`vLLM`, `SGLang`, `TensorRT-LLM`, `MLC-LLM`) who serve high-QPS structured JSON outputs. |
+| **Positioning & Messaging** | Presents `xgrammar` (`v0.2.9`) as a fast `C++` pushdown automaton (`PDA`) constrained-decoding library with vocabulary partitioning and CPU/GPU overlap (`arXiv:2411.15100`). |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`mlc-ai/xgrammar`, `2,063` stars, pushed `2026-12-17`), academic paper citations, default `vLLM` backend flags, plus `Python`, `JS`/`WASM`, and `Swift` packages. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` open-source library (`NO` commercial SaaS or enterprise tier disclosed in dossier). |
+| **Sales Motion & Adoption Loop** | Infrastructure engineers enable `--structured-outputs-config.backend xgrammar` inside `vLLM` or `SGLang` and reuse `CompiledGrammar` caches across static API schemas. |
+| **Ecosystem, Partnerships & Moats** | Deep integration across `vLLM`, `SGLang`, `TensorRT-LLM`, `MLC-LLM`, and `WebLLM`, backed by persistent schema caches and async prefill overlap. |
+| **Retention, Expansion & Risks** | Serving-stack defaults sustain adoption, while missing first-party Rust bindings, `20-50 ms` cold compiles on dynamic `MCP` schemas, and `C++` FFI overhead limit embedded Rust ADE use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Transparent remote `Interop` positioning:** Consume `xgrammar` passively when `srx-llm` calls external `vLLM` or `SGLang` endpoints (`FF-LLM-002`). Normalize tool schemas to portable JSON subsets (`additionalProperties: false`).
+* **Zero-lock-in local Rust decoding:** Standardize local tool decoding on pure-Rust `llguidance` (`MIT`, `~50 µs` per-token masking) inside `srx-llm` (`ADR-0001`, `ADR-0002`). Dynamic `Cedar`-filtered schemas avoid `20-50 ms` cold compiles.
+* **Pure-Rust boundary messaging:** Exclude `xgrammar` from Cargo build graphs (`ADR-0006`, `ADR-0008`) to ship zero unofficial `C++` FFI wrappers. Validate all returned tool JSON via host `serde` checks (`ADR-0004`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

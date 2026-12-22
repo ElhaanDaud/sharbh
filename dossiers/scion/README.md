@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent evaluation engineers and cloud platform architects who benchmark parallel containerized coding agents with unified OpenTelemetry (`OTLP`) traces. |
+| **Positioning & Messaging** | Google Cloud `Apache-2.0` Go "hypervisor for agents" that splits a `Hub` control plane, OCI `Runtime Brokers`, and `sciontool` PID-1 `OTLP` (`4317`/`4318`) token redaction. |
+| **Distribution & Acquisition Channels** | `GoogleCloudPlatform/scion` GitHub (`2,241` stars, `v0.4.0`), `googlecloudplatform.github.io/scion/`, and Cloud Run / GKE observability templates. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source Go testbed; cloud scale-out monetizes indirectly via GCP Cloud Run, GKE, and Cloud Trace/Monitoring compute (`Undisclosed` fleet spend). |
+| **Sales Motion & Adoption Loop** | Teams trial `Workstation` OCI containers locally via `scion` CLI and expand to `Single-Node` or `HA` Cloud Run/GKE fleets over standard `OTLP` pipelines. |
+| **Ecosystem, Partnerships & Moats** | Google Cloud credibility, multi-runtime `Broker` support (Docker, Podman, Apple Container), and PID-1 `sciontool` credential isolation anchor eval workflows. |
+| **Retention, Expansion & Risks** | Mandatory OCI daemon tax slows solo local work, repo `.scion/settings.yaml` needs strict hierarchy guards, and missing editor/TUI/`Cedar`/proof chains limit ADE adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position Scion as an optional `srx-remote` `Interop` target for cloud OCI container-fleet benchmarks over standard `OTLP` (`4317`/`4318`).
+* **Zero-lock-in path to native workflows:** Run everyday local worktrees daemonless inside `<50 MB` `srxd`, `srx-sandbox` (`Landlock`/Seatbelt), `srx-cluster`, and `srx-telemetry` with zero Docker daemon required locally.
+* **Boundary messaging:** Adopt Scion's host-side OTLP redaction pattern natively in `srx-telemetry` while Scion stays external. Enforce `UserGlobal` fail-closed policy floors (`ADR-0007`), and bind traces to hash-chained `srx-audit.db` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Scion Effective Today

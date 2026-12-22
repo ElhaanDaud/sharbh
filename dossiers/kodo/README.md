@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo builders and staff engineers who want unattended overnight coding runs across multiple installed agent CLIs and Git worktrees. |
+| **Positioning & Messaging** | Positions Kodo (`ikamensh/kodo`) as an `MIT` Python orchestrator that turns overnight windows into staged `Architect`, `Worker`, and `Tester` cycles. |
+| **Distribution & Acquisition Channels** | Niche GitHub distribution (`ikamensh/kodo`, `140` stars, release `0.5.1`) and developer write-ups on multi-CLI Git worktree automation. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source Python CLI (`kodo`); users pay underlying API or CLI subscription fees directly, with commercial tiers `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve CLI adoption: install Python package, reuse existing `claude`, `codex`, `gemini`, `cursor`, `kimi`, or `kiro` logins, and run `kodo goal`. |
+| **Ecosystem, Partnerships & Moats** | Piggybacks on `6` external agent CLIs inside separate Git worktrees with resumable stage logs on disk and `kodo test` simulation checks. |
+| **Retention, Expansion & Risks** | Fragile stdout parsing breaks when upstream CLIs update, shared filesystems let workers alter tests, and missing spend breakers risk runaway overnight API bills. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and target trigger:** Win engineers burned by broken CLI stdout scrapers, worker-tampered tests, or unbudgeted overnight API bills across unguarded Python loops.
+* **Migration and proof-of-value motion:** Compile staged goals into `srx-kernel` (`srx-kernel.db`, `idempotency_key`, `UNIQUE WHERE released_at IS NULL`, `FF-AGT-003`, `5` spend breakers, `ADR-0001`, `ADR-0002`). Add blind `srx-oracle` checks (`ADR-0004`, `ADR-0007`), `srx-vcs` CoW worktrees, and `Refinery` (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0008`).
+* **Counter-messaging:** Replace brittle Python stdout scraping and shared-host test runs with pure-Rust `MIT` Task DAG orchestration, `ACP v2` bridges, and blind holdout verification.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

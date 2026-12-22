@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Team leads and non-IDE knowledge workers adopting proactive chat-based super-agents with Marketplace discovery, Skills, and `MCP` connectors. |
+| **Positioning & Messaging** | LobeHub (`v2.3.11`) rebranded from `lobe-chat` to position autonomous *"Super-Agents on Your Team"* across Day 1 to Month 3 onboarding and `loop-engineering` stages. |
+| **Distribution & Acquisition Channels** | Captures massive top-of-funnel reach via `lobehub/lobehub` (`86,811` stars, `16,462` forks), `lobehub.com`, Docker Compose templates, and one-click cloud deploy buttons. |
+| **Pricing, Packaging & Monetization** | Uses a custom all-rights-reserved *LobeHub Community License* (`v1.0+`, `NOASSERTION` GitHub SPDX) coupled with `LobeBase` (`lobebase.com`) model routing; tier pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Team deploys via Docker Compose or `.env.desktop`, browses Marketplace agents, adds `MCP` tools and model keys (or `LobeBase`), and invites proactive agents into team channels. |
+| **Ecosystem, Partnerships & Moats** | Polished Web UX, large `86,811`-star community momentum, and `.agents`/`.claude`/`.codex`/`.cursor`/`.gemini` ecosystem hooks anchor marketplace distribution. |
+| **Retention, Expansion & Risks** | Legal exposure from the `v1.0+` custom license trap, heavy TypeScript/Bun/Docker RAM overhead, `1,426` open issues, and un-sandboxed proactive chat writes drive compliance exits (`Undisclosed` churn). |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace LobeHub with compliance and security teams caught by the `v1.0+` *LobeHub Community License* restriction (`NOASSERTION` on GitHub API) and `LobeBase` vendor-routing tie-in.
+* Migrate portable `MCP` servers and Markdown Skills into clean-room `MIT` `srx-collab`, `srx-router`, and `srxd` with `Refinery` worktrees (`ADR-0005`), dropping Docker/Bun overhead.
+* Lead with strict clean-room governance and OS isolation: zero copied LobeHub code or templates, `ByoProxyInjected` keyring custody, `Landlock`/`Seatbelt`/`Cedar` (`CMD_MCP_CALL`) gates, and `srx-audit.db` receipts (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes LobeHub Effective Today

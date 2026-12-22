@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-IDE engineers (VS Code and JetBrains) and CI automation teams who want one `MIT` agent CLI/extension with `500+` hosted models or BYOK routing. |
+| **Positioning & Messaging** | Unified coding agent (`v7.10.0`) that merges Roo Code, Cline, and OpenCode lineage around `kilo serve` session handoff, mid-task model swaps, and `kilo run --auto`. |
+| **Distribution & Acquisition Channels** | Massive GitHub reach (`Kilo-Org/kilocode`, `28,370` stars), VS Code/JetBrains marketplaces, `@kilocode/cli` npm installs, and `kilo.ai` hosted gateway funnel. |
+| **Pricing, Packaging & Monetization** | `MIT` client, `@kilocode/cli`, and `@kilocode/kilo-indexing` (`$0` with BYOK/local). Proprietary commercial monetization via `Kilo Gateway`, `Kilo-Org/cloud`, and team billing (`Undisclosed` exact rates). |
+| **Sales Motion & Adoption Loop** | Open-core land-and-expand: adopt `MIT` IDE extension plus `kilo serve` locally with `kilo.jsonc`, then upsell teams into `Cloudflare`-hosted `Kilo Gateway` and cloud agents. |
+| **Ecosystem, Partnerships & Moats** | Cross-IDE continuity (`VS Code` + `JetBrains` + `CLI`), `.roomodes`/`.kilocodemodes` migration compatibility, local `@kilocode/kilo-indexing`, and `500+` gateway models. |
+| **Retention, Expansion & Risks** | Shared `kilo.jsonc` and gateway billing lock in teams. Risks include proprietary `Cloudflare` Workers control-plane split, `Node.js` RAM bloat, config sprawl, and coarse `--auto` globs. |
+
+### Sharbh Counter-GTM Playbook
+
+* Trigger displacement when teams hit `Node.js` `kilo serve` memory overhead, untangle `.kilocodemodes`/`.kilo/`/`kilo.jsonc` config sprawl, or reject proprietary `Cloudflare`-hosted `Kilo Gateway` billing.
+* Replace `kilo serve` and `@kilocode/kilo-indexing` with `<50 MB` pure-Rust `srxd` (`SO_PEERCRED`/`LOCAL_PEERCRED` UDS sockets, [ADR-0006](../../adr/0006-transport.md)). Consolidate into `srx-index` (`SQLite` FTS5/vec, Tree-sitter, `SCIP`, `fastembed`), `srx-llm` (`mistral.rs`/Candle/Ollama/`mlx-lm`/remote BYOK), `.srx/config.toml` + `AGENTS.md` + `SKILL.md`, and `Cedar` + `Landlock`/`Seatbelt` ([ADR-0007](../../adr/0007-sandbox.md)).
+* Counter-message on full-stack `MIT` openness and safety: zero proprietary cloud gateway needed for multi-model routing, `ByoProxyInjected` host key custody, and deny-wins `Cedar` gates instead of coarse `kilo run --auto` globs.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

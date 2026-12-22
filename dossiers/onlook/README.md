@@ -160,6 +160,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend engineers, UI designers, and React product teams that want direct visual DOM-to-AST edits in JSX/TSX and Tailwind CSS instead of static design handoffs. |
+| **Positioning & Messaging** | Positions as a "code as truth" visual editor (`v2.0.2`, `28,429` stars) with an infinite responsive canvas, Tailwind v4 plus `shadcn/ui` inspector, scoped AI prompts, and clean Git diffs. |
+| **Distribution & Acquisition Channels** | Distributed via `onlook-dev/onlook` GitHub (`28,429` stars), Electron desktop builds, and web-hosted workspace support for local `React`, `Next.js`, and `Vite` projects. |
+| **Pricing, Packaging & Monetization** | Core desktop visual editor is `Apache-2.0` at `$0`; commercial cloud workspace pricing or SaaS tiers remain `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve desktop download attaches directly to `tailwind.config.ts` and local dev servers to produce instant JSX/TSX Git diffs; CLI, TUI, Mobile, Tablet, and TV surfaces are absent. |
+| **Ecosystem, Partnerships & Moats** | Deep `React`, `Next.js`, `Vite`, `shadcn/ui`, and Tailwind CSS v4 AST source-map integration builds strong frontend designer-developer adoption. |
+| **Retention, Expansion & Risks** | Heavy `Electron` plus live Node dev-server RAM consumption, invasive source-location bundler transforms that clash with custom pipelines, and React-only AST lock-in limit multi-stack expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Multi-framework & Electron-RAM displacement wedge:** Win frontend teams hit by Electron plus dev-server memory overhead, broken custom `Vite`/`PostCSS` bundler plugins, or non-React codebases locked out of AST write-back.
+* **Pure-Rust `tree-sitter` migration path:** Keep Git repos and `tailwind.config.ts` tokens intact while visual edits move to `srx-design` pure-Rust `tree-sitter` write-back (`ADR-0004`). Support HTML, Svelte, Vue, CSS, and native layouts inside `srx-ui` plus `srxd` (`ADR-0001`) with CoW worktrees, `ChangeId` diffs, `srx-audit.db`, and `srx-oracle`.
+* **Crisp counter-messaging:** Frame `Onlook` as a React-centric Electron canvas. `MIT` Sharbh unifies visual style control, `<16 ms` `srx-editor`, CoW layout experiments, and `Cedar`-sandboxed agent edits in one native GPU surface.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Onlook Effective Today

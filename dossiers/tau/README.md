@@ -155,6 +155,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets agent-harness builders, minimalist terminal developers, and researchers studying a clean, Pi-inspired `Python` reference coding agent. |
+| **Positioning & Messaging** | Positions as an `MIT`-licensed, educational 3-layer coding agent (`v0.5.0`, `3,119` stars) from `Hugging Face` separating `tau_ai`, `tau_agent`, and `tau_coding`. |
+| **Distribution & Acquisition Channels** | Distributes via `huggingface/tau` on `GitHub`, `PyPI` (`tau`, formerly `tau-ai`) through `uv` or `pipx`, and `twotimespi.dev`. |
+| **Pricing, Packaging & Monetization** | Ships free under `MIT` as an open reference project (`Undisclosed` commercial plans; users bring their own LLM API keys). |
+| **Sales Motion & Adoption Loop** | Engineers install `tau` via `uv`, read `dev-notes/` and `AGENTS.md`, run the Textual/Rich `TUI`, or swap `CodingSession` for custom frontends. |
+| **Ecosystem, Partnerships & Moats** | Backed by `Hugging Face` (`413` forks) and clean `AgentHarness` decoupling that lets builders reuse `tau_agent` without Textual coupling. |
+| **Retention, Expansion & Risks** | Expands among custom agent experimenters; risks include `Python 3.12+` runtime weight, `tau-ai` binary shadowing on upgrade, and missing default OS sandboxes. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge:** Win over `tau` adopters who outgrow `Python 3.12+` startup overhead, `tau-ai` binary collisions, and un-sandboxed teaching-harness tool execution (`158` open issues).
+* **Migration & proof-of-value:** Keep `AGENTS.md` and identical 3-layer separation across `srx-llm`, `srx-agent`, and `srx-tui`/`srx-gui` (`ADR-0001`, `ADR-0006`) while adding `Landlock`/`Seatbelt`/`Cedar` (`ADR-0007`), `ByoProxyInjected`, and `Refinery` CoW worktrees (`ADR-0005`).
+* **Counter-messaging:** Deliver the same architectural clarity in a static `<15 MB` pure-Rust `MIT` daemon with `srx-audit.db` receipts and full Desktop, Web, IDE, and Mobile parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Tau Effective Today

@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend performance engineers, web debugging developers, and AI coding-agent users diagnosing `LCP`/`CLS`/`INP` Core Web Vitals, `CORS` failures, and JS exceptions. |
+| **Positioning & Messaging** | The official Google Chrome DevTools team offers a `BSD-3-Clause` MCP bridge exposing live `CDP` flame graphs, network payloads, and source-mapped console stacks instead of screenshots. |
+| **Distribution & Acquisition Channels** | npm (`npx chrome-devtools-mcp`), `ChromeDevTools/chrome-devtools-mcp` GitHub (`64,031` stars, `v1.17.0`), Chrome Developer docs, and IDE MCP registries. |
+| **Pricing, Packaging & Monetization** | Free open-source `BSD-3-Clause` MCP server (`$0` software cost) maintained by Google Chrome engineers with zero paid tiers. |
+| **Sales Motion & Adoption Loop** | Developers wire `chrome-devtools-mcp` into `Claude Code`, `Cursor`, or `VS Code` over `stdio` MCP, test live pages, and inspect `--autoConnect` or `--headless` traces. |
+| **Ecosystem, Partnerships & Moats** | First-party Chromium DevTools Protocol parity (`Chrome 144+`) and official Google Chrome team stewardship give it unmatched diagnostic depth on Chromium. |
+| **Retention, Expansion & Risks** | `--autoConnect` risks leaking personal Chrome cookies. Chromium-only scope misses Safari/Firefox (`playwright-mcp`), and stacking alongside `playwright-mcp` bloats prompt tool schemas. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Load pinned `chrome-devtools-mcp` strictly on demand (`Interop`) for Chromium `CDP` profiling, `LCP`/`CLS`/`INP` vitals, and network traces without bundling Node.js, Puppeteer, or Chrome inside `MIT` `srxd` (`ADR-0002`, `ADR-0005`).
+* **Zero-lock-in land-and-expand path:** Enforce `--headless --isolated` temp profiles (`FF-QA-002`) and deny `--autoConnect` by default via `Cedar` (`ADR-0001`, `ADR-0006`). Keep `playwright-mcp` unloaded during trace sessions and bind evidence in `VerificationEnvelope` to `ChangeId` (`ADR-0008`).
+* **Boundary messaging:** Keep `chrome-devtools-mcp` a disposable diagnostic plugin rather than a persistent daemon or cross-browser suite, tagging all HTTP and console payloads as `UntrustedExternal` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

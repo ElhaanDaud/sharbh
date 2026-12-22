@@ -159,6 +159,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python AI engineers and terminal developers who want typed `create_deep_agent` ergonomics and speculative branch exploration inside one session. |
+| **Positioning & Messaging** | Dual `MIT` Python SDK and terminal TUI (`0.5.1`) highlighted by **Live Run Forking** (`forking=True`, `fork_run`, `inspect_branches`) across arbitrary `provider:model` endpoints. |
+| **Distribution & Acquisition Channels** | `vstorm-co/pydantic-deepagents` (`1,143` stars, `156` forks), `install.sh` (`uv` bootstrap), `pip install "pydantic-deep[cli]"`, and MkDocs documentation. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source SDK and `[cli]` extra; commercial services or hosted monetization around `vstorm-co` remain `Undisclosed` in the repository. |
+| **Sales Motion & Adoption Loop** | One-call `create_deep_agent(model, forking=True)` and runnable `examples/` hook Python teams; `inspect_branches` test comparisons drive repeat CLI use. |
+| **Ecosystem, Partnerships & Moats** | Rides `Pydantic` ecosystem trust, concise `provider:model` strings, and visible governance docs (`SECURITY.md`, `GOVERNANCE.md`, `SYSTEM_REVIEW.md`). |
+| **Retention, Expansion & Risks** | Python/`uv` runtime weight, linear token-spend multiplication on un-capped forks, self-judged confidence reward-hacking, and missing CoW Git isolation cap enterprise adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams burned by linear API bill spikes on un-capped `fork_run` calls, dirty working-tree collisions, or self-judged confidence bias.
+* **Migration & proof-of-value:** Replace Python `fork_run` loops with `srx-kernel` atomic CoW Git worktree forks (`ADR-0005`), hard per-branch token/depth caps in `srxd`, and sealed `Blind Oracle` + `Refinery` gates (`ADR-0008`).
+* **Counter-messaging:** Deliver speculative branching natively across CLI, TUI, Desktop, IDE, Web, and Mobile under `MIT` with `<15 MB` target Rust RSS and zero `uv` dependency.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Pydantic Deep Agents Effective Today

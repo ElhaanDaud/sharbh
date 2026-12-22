@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Indie ML developers and small AI teams who fine-tune `Llama`, `Qwen`, or `Phi` with `LoRA`, `QLoRA`, and `GRPO` on single GPUs like RTX 4090. |
+| **Positioning & Messaging** | Fused `Triton`/`CUDA` autograd kernel library that claims `2–5x` faster training and `60–80%` less VRAM versus stock Hugging Face Transformers. |
+| **Distribution & Acquisition Channels** | Massive GitHub pull (`unslothai/unsloth`, `84,850` stars, `v0.1.939-beta`), `docs.unsloth.ai`, Colab/Jupyter notebooks, and `mlx-tune` macOS wrappers. |
+| **Pricing, Packaging & Monetization** | Dual-licensed trap: `$0` `Apache-2.0` core (`unsloth/*`, `tests/*`, `scripts/*`) alongside `AGPL-3.0` `studio/*` and `unsloth_cli/*` (`Undisclosed` Studio terms). |
+| **Sales Motion & Adoption Loop** | Developer-led Python notebooks and single-GPU `GGUF` export workflows drive awareness into Unsloth Desktop / Studio UI offerings. |
+| **Ecosystem, Partnerships & Moats** | Hand-derived `Triton`/`CUDA` backward kernels, direct `GGUF`/`safetensors` export to local runtimes, and rapid `v0.1.939-beta` cadence. |
+| **Retention, Expansion & Risks** | Strong single-GPU adoption meets hidden `AGPL-3.0` subdirectories under an `Apache-2.0` badge, beta churn, and unredacted secret memorization risks. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Allow optional user-invoked `unsloth/*` (`Apache-2.0`) Python jobs on isolated `srx-cluster` GPU nodes (`FF-TRN-001`). Exclude `AGPL-3.0` `studio/*` and `unsloth_cli/*` completely.
+* **Zero-lock-in land-and-expand path:** Scrub secrets and PII via `srx-redact` before export, and run `GRPO` rewards inside `srx-sandbox` (`ADR-0004`, `ADR-0007`). Import `safetensors`/`GGUF` weights into `srx-llm` (`mistral.rs`) with SBOM tags (`ADR-0002`, `ADR-0005`).
+* **Boundary messaging:** Keep `Python`, `PyTorch`, `Triton`, and `AGPL-3.0` UI paths outside Sharbh's `<50 MB` `MIT` binary (`ADR-0001`, `ADR-0006`). Teams keep local fine-tuning optional and license-clean.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

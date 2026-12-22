@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise design-system leads, frontend engineering teams, and platform UI groups that standardize `React`, `Vue`, `SwiftUI`, and `Jetpack Compose` component reuse across Figma Dev Mode. |
+| **Positioning & Messaging** | Positions `Figma Code Connect` (`@figma/code-connect`, `v2.2.0`) as the `MIT` template bridge that stops AI agents from emitting generic CSS by injecting canonical `<CodeConnectSnippet>` imports and props. |
+| **Distribution & Acquisition Channels** | Distributes via `npm` (`@figma/code-connect` / `npx figma connect`), GitHub (`figma/code-connect`, `1,628` stars, pushed `2026-12-09`), Figma Developer Docs, and `Figma MCP` integration. |
+| **Pricing, Packaging & Monetization** | CLI tool is free `MIT` (`$0`). Live publishing (`FIGMA_ACCESS_TOKEN`) and Dev Mode require paid Figma Organization or Enterprise seats (`Undisclosed` custom quotes). |
+| **Sales Motion & Adoption Loop** | Enterprise expansion wedge: teams author Git-tracked `.figma.ts` templates (`--dry-run` locally), buy Org/Enterprise seats to publish in CI, and boost `Figma MCP` output. |
+| **Ecosystem, Partnerships & Moats** | Connects Figma Variables, Dev Mode, and `Figma MCP` across major coding agents, so `.figma.ts` mappings become sticky design-system infrastructure. |
+| **Retention, Expansion & Risks** | Paid Org/Enterprise seat gates, `Node.js`/`npm` dependency, silent `.figma.ts` prop drift without CI checks, and `FIGMA_ACCESS_TOKEN` exposure risk limit adoption outside large paid Figma shops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Run version-pinned `@figma/code-connect` as optional out-of-process CI/CLI `Interop` (`FF-UI-003`). Keep `Node.js` and TypeScript outside `<50 MB` `MIT` `srxd` (`ADR-0001`, `ADR-0006`).
+* **Zero-lock-in expansion path:** Permit local `--dry-run` checks in sandboxed `srx-verify` workers, and gate remote `publish` behind `Cedar` approval and host-proxy `FIGMA_ACCESS_TOKEN` injection (`ADR-0003`, `ADR-0004`, `ADR-0008`). Apply the same declarative node-to-code pattern locally for `.fig` and `.pen` assets (`ADR-0002`, `ADR-0005`).
+* **Boundary messaging:** Reuse `.figma.ts` bindings when teams pay for Figma Dev Mode, yet never gate core Sharbh design-to-code workflows behind paid Enterprise seats.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

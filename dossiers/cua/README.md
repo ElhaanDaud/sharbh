@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS Apple Silicon app teams, computer-use researchers, and automation engineers who run GUI agents across `macOS`, `Linux`, and `Windows` desktops. |
+| **Positioning & Messaging** | Markets **Computer-Use 2.0** via `Lume` `Virtualization.framework` VMs, separate multiplayer cursors, `Cua Driver` `MCP`, and `CUA-S1` navigation models. |
+| **Distribution & Acquisition Channels** | High-velocity GitHub open source (`36,639` stars snapshot, `cua-spaces-v0.43.0`), `Lume` CLI installs, `4`-language SDKs, and `MCP` server registries. |
+| **Pricing, Packaging & Monetization** | Core toolkit (`trycua/cua`) is `MIT` (`$0`); hosted `Cua Cloud` VM Spaces price commercially with exact tiers `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Bottom-up OSS adoption: boot local `Lume` VMs or attach `Cua Driver` `MCP` to `Cursor` and `Claude Desktop`, then scale to `Cua Spaces` or `Cua Cloud`. |
+| **Ecosystem, Partnerships & Moats** | Deep Apple Silicon `Virtualization.framework` integration, `Cua Bench` trace evals, `4`-language SDKs (`Swift`, `Python`, `TypeScript`, `Rust`), and huge community reach. |
+| **Retention, Expansion & Risks** | Multi-gigabyte VM RAM costs, Apple Silicon host limits for `macOS` guests, and default session `Teleport` cookie exposure deter routine CLI code loops. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Attach `Lume` and `Cua Driver` `MCP` as a lazy, disposable `srx-cua` `Interop` worker strictly when tasks need native desktop GUI verification (`ADR-0007`).
+* **Zero-lock-in native path:** Keep edit, build, and test loops inside `<50 MB` `srxd` and Tier 2 sandboxes. Record `Cua` screenshots and `INV-GUI-10` approvals in `srx-review` and `srx-audit.db`.
+* **Fail-closed boundary messaging:** Keep `Cua` optional and block automatic `Teleport` of host cookies. Signed-in browser or Slack sessions never enter VMs without per-app sign-off.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Cua Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Language toolchain authors, platform architects, and ADE/edge runtime teams who need polyglot, capability-sandboxed third-party extensions (`Rust`, `JS`, `Python`, `Go`, `C#`). |
+| **Positioning & Messaging** | Positions `WASI 0.3.0` (`v0.3.3`, `5,865` stars) and `wasmtime 46+` as the open capability-based standard replacing `wasi:io` polling with native `async func`, `stream<T>`, and `future<T>`. |
+| **Distribution & Acquisition Channels** | Distributes via Bytecode Alliance specs (`wasi.dev`), `wasmtime` CLI/library releases (`wasmtime run` / `wasmtime serve`), and `wasm32-wasip2`/`wasm32-wasip3` compiler targets. |
+| **Pricing, Packaging & Monetization** | Open standard and reference runtime under `Apache-2.0 WITH LLVM-exception` (`$0` license cost; GitHub classifier reports `NOASSERTION` on the spec repo). |
+| **Sales Motion & Adoption Loop** | Drives adoption through zero-ambient-access WIT contracts and dual-world `wasmtime 46+` detection so legacy `0.2` components run seamlessly during `0.3` upgrades. |
+| **Ecosystem, Partnerships & Moats** | Anchored by Bytecode Alliance governance, composable `wasi:http` service/middleware pipelines, and cross-language Canonical ABI bindings. |
+| **Retention, Expansion & Risks** | Risks include bloating core daemons past `<50 MB` RSS if linked in-process, host-export path traversal (`CVE-2026-138334` class), and iOS JIT bans. |
+
+### Sharbh Counter-GTM Playbook
+
+* Adopt `WASI 0.3` and `wasmtime 46+` as Sharbh's `Foundation` plugin ABI (`ADR-0002`, `ADR-0003`, `FF-022`) behind `srx:plugin` WIT traits with clear `Apache-2.0 WITH LLVM-exception` attribution.
+* Isolate `wasmtime` inside disposable out-of-process `srx-wasm` workers with zero bytes in `srxd`, `srx-pty`, or `srx-editor`. Enforce SHA-256 pins, fuel/epoch preemption, `Cedar` grants, and `openat2` path canonicalization.
+* Wrap `wasmtime` cleanly instead of forking its Cranelift/GC engine prematurely. Confine native CLI binaries inside `Tier1MicroVm` / `Tier2OsSandbox` (`srx-sandbox`) and keep dual `0.2`/`0.3` compatibility.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes WASI 0.3 Effective Today

@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Aerospace, defense, and technical documentation teams (`HyperSTE`/`Acrolinx`), plus OSS maintainers and Rust teams (`Vale` / `ste_checker`) who enforce `Issue 9` rules. |
+| **Positioning & Messaging** | `Vale` pitches fast `MIT` regex prose linting; `ste_checker` offers `POS` checks; `HyperSTE` sells enterprise compliance portals against `Issue 9` (`2025-01-15`). |
+| **Distribution & Acquisition Channels** | `vale-cli/vale` (`v3.32.0`, `6,559` stars) spreads via Homebrew, CI actions, and `vale-ls`; `ste_checker` via Cargo; `HyperSTE` via direct enterprise sales. |
+| **Pricing, Packaging & Monetization** | `Vale` is `$0` `MIT`; `ste_checker` is `BlueOak-1.0.0`; `HyperSTE` and `Acrolinx` charge `Undisclosed` per-seat SaaS fees; ASD requires STEMG dictionary requests. |
+| **Sales Motion & Adoption Loop** | Bottom-up `.vale.ini` adoption in OSS CI (`Vale`) versus top-down compliance procurement (`HyperSTE`) for FrameMaker, Word, and cloud rule dashboards. |
+| **Ecosystem, Partnerships & Moats** | `Vale` holds community YAML style packs (`vale-llm-slop`); `HyperSTE` holds ASD-aligned commercial dictionaries; `ste_checker` builds on `harper-core`. |
+| **Retention, Expansion & Risks** | `Vale` regex false positives annoy writers; `ste_checker` (`BlueOak-1.0.0`) fails permissive Cargo allowlists; bundling copyrighted ASD dictionaries creates legal exposure. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target Rust and OSS teams frustrated by `Vale` Go-binary drift, `ste_checker` `BlueOak-1.0.0` rejections, and commercial `HyperSTE` seat walls.
+* **Migration & proof-of-value motion:** Port `.vale.ini` rules into `.srx/ste-glossary.toml` and run pure-Rust `srx-lint` on `Apache-2.0` `harper-core` inside `<200 ms` `VerifyLane 0` (`FF-VRF-002`, `ADR-0001`, `ADR-0007`).
+* **Counter-messaging:** Unify docs, CLI help, and UI error checks in one `MIT` `cargo xtask` gate with `VerificationEnvelope` `ByteOffset` spans and zero copyrighted dict bundling.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

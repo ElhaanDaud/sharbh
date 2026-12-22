@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Developers who hold Kimi subscriptions and multi-provider terminal coding users who explore `1M+` long-context repo tasks inside `Zed`, `JetBrains`, `VS Code`, or `CLI`. |
+| **Positioning & Messaging** | Long-context (`1M+` tokens) coding CLI ecosystem that transitions from archived `Apache-2.0` Python `kimi-cli` (`1.52.0`) to compiled/`Node.js` `kimi-code` with `kimi acp`. |
+| **Distribution & Acquisition Channels** | Legacy GitHub traction (`MoonshotAI/kimi-cli`, `11,373` stars, archived `2026-09-22`), `@moonshot-ai/kimi-code` npm and standalone installers, `code.kimi.com`, and `IDE` `ACP` extensions. |
+| **Pricing, Packaging & Monetization** | Open-source `Apache-2.0` CLI lineage (`$0` tool install). Model access monetizes via user `Kimi` subscriptions or `OpenAI`/`Anthropic`/`Gemini` API keys (`Undisclosed` exact plan rates). |
+| **Sales Motion & Adoption Loop** | Friction-reducing upgrade path: uninstall legacy `uv tool` `kimi-cli`, install `@moonshot-ai/kimi-code`, run `kimi migrate` for `~/.kimi/` `MCP` configs, and re-auth via `/login`. |
+| **Ecosystem, Partnerships & Moats** | Native `kimi acp` stdio bridge, `MCP` server support, scoped subagents, and multi-provider support (`OpenAI`, `Anthropic`, `Gemini`) retain Kimi subscribers across editors. |
+| **Retention, Expansion & Risks** | Long-context workflows and `MCP` configs drive reuse. Risks include unpatched archived `kimi-cli` installs, `1M+` raw token bill spikes, and absent kernel sandboxing. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support user-installed `kimi-code` strictly as an optional `BYO`-subscription `Interop` bridge over `stdio` `kimi acp` (`FF-AGT-003`). Block archived `MoonshotAI/kimi-cli` (`Python`) from Sharbh dependency graphs (`ADR-0001`, `ADR-0006`).
+* Give users zero-lock-in efficiency from day one: native `srx-agent` + `srx-llm` call Kimi-compatible APIs or local weights directly. `srx-index` (`FTS5`/`BM25`, lossless `CAS`, KV-cache prefix pinning) replaces expensive `1M+` token dumps (`ADR-0002`, `ADR-0003`, `ADR-0005`, `ADR-0008`).
+* Keep external vendor CLIs optional and confined behind `srx-sandbox`, `AgentPolicyGate` (`Cedar`), `srx-redact`, and `5` persistent SQLite cost circuit breakers in `srx-kernel.db` (`ADR-0004`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

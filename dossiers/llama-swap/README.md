@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local-LLM developers and privacy self-hosters on 16 GB-24 GB laptops or single-GPU workstations who juggle multiple inference servers. |
+| **Positioning & Messaging** | Solves single-model VRAM scarcity for `llama-server`, `vLLM`, `whisper.cpp`, `stable-diffusion.cpp`, and `ComfyUI` via on-demand startup, `ttl` eviction, and `groups` swap matrices (`v285`). |
+| **Distribution & Acquisition Channels** | Driven by `6,564` GitHub stars on `mostlygeek/llama-swap`, standalone zero-dependency Go binaries, Homebrew formulas, Docker/Podman images, and `/ui` console screenshots. |
+| **Pricing, Packaging & Monetization** | Free open-source `MIT` Go binary; commercial licensing, hosted tiers, or vendor monetization are `Undisclosed` (none documented). |
+| **Sales Motion & Adoption Loop** | Developers drop one `config.yaml` with `cmd` `${PORT}` templates, logical aliases, and `--watch-config`, then point any OpenAI or Anthropic coding client at `:8080`. |
+| **Ecosystem, Partnerships & Moats** | OpenAI and Anthropic Messages parity, `stripParams`/`setParams` payload rewriting, and zero-dependency Go packaging across macOS, Linux, and containers. |
+| **Retention, Expansion & Risks** | Blindness to non-HTTP GPU/RAM spikes (voice, embeddings, builds), unauthenticated localhost HTTP exposure, absent priority preemption, and duplicate daemon management limit ADE-wide scaling. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and trigger:** Capture `llama-swap` users hit by mid-turn coding model evictions from background indexing, voice ASR/TTS, or builds. Win security teams who reject unauthenticated localhost `:8080` HTTP proxies.
+* **Migration and proof-of-value motion:** Import `config.yaml` aliases into `.srx/` and route calls through `srx-kernel`'s `Resource Lease Broker` (`ADR-0011`, `specs/kernel.md`) over `SO_PEERCRED`/`LOCAL_PEERCRED` `UDS` IPC (`ADR-0006`). Coordinate priority preemption across `srx-llm`, `srx-voice`, `srx-index`, and `srx-verify`.
+* **Counter-messaging:** Remove the second Go supervisor and split YAML config, and stop unified-memory thrash via hysteresis windows. Enforce process-group watchdogs, `AgentPolicyGate` (`ADR-0007`), and `srx-audit.db` lease receipts under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

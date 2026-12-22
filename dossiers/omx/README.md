@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | `OpenAI Codex CLI` power users, parallel-team leads, and workflow designers that want durable `.omx/` plans, `tmux` worker waves, and a live terminal HUD without custom forks. |
+| **Positioning & Messaging** | Markets non-destructive orchestration (`v0.27.4`, `33,974` stars) atop `Codex CLI` via `$deep-interview`, `$ralplan`, `$ultragoal`, `$team`, `$code-review`, `$ultraqa`, `omx doctor`, and `.codex/hooks.json`. |
+| **Distribution & Acquisition Channels** | Distributed via `Yeachan-Heo/oh-my-codex` GitHub (`33,974` stars), `npm` installs, `omx setup` scaffolding, and `oh-my-claudecode` (`OMC`) ecosystem cross-pollination. |
+| **Pricing, Packaging & Monetization** | Pure `MIT` open source at `$0` with `None` disclosed commercial plans; user TCO comes from `OpenAI Codex CLI` API or subscription usage across parallel `omx team` panes. |
+| **Sales Motion & Adoption Loop** | Fast bottom-up install inside `$TMUX` via `omx setup`, `omx doctor`, and `omx team N:executor`; expansion stops at CLI and `tmux` HUD because Desktop, Web, and Mobile UIs are absent. |
+| **Ecosystem, Partnerships & Moats** | Clean `oh-my-claudecode` workflow parity, `omx team status`/`resume`/`shutdown` lifecycle commands, and non-destructive `.codex/hooks.json` setup create sticky `Codex CLI` habits. |
+| **Retention, Expansion & Risks** | Mandatory `$TMUX` requirement, `.omx/` flat-file concurrency races, unfiltered memory-poisoning exposure, full Git checkout IO cost, and single-vendor `Codex CLI` lock-in restrict team scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Concurrency & `$TMUX` displacement wedge:** Capture `OMX` users hit by mandatory `$TMUX` failures, `.omx/` flat-file race corruption, slow full-checkout worktrees, or single-vendor `OpenAI Codex CLI` lock-in.
+* **ACID kernel & one-way `.omx/` migration path:** Import `.omx/` plans one-way into `.srx/` and move flat files into ACID `srx-kernel.db` (`UNIQUE WHERE released_at IS NULL`, `idempotency_key`, `request_sha256`) plus `srx-audit.db` (`specs/kernel.md`). Stream the HUD over `AdeSpanEvent` into `srx-ui` and `srx-pty` with APFS `clonefile` or `FICLONE` CoW clones (`ADR-0001`, `ADR-0006`).
+* **Crisp counter-messaging:** Frame `OMX` as a Node.js plus `tmux` wrapper bound to one CLI hook schema. `MIT` Sharbh delivers ACID lease safety, `TrustRank` memory hygiene, and multi-provider `srx-llm` across CLI, TUI, Desktop, IDE, and Web.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

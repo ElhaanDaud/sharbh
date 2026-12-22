@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Harness engineers and engineering leads who automate repeatable issue-to-PR workflows across `Claude Code`, `Codex CLI`, and `Pi` with versioned YAML DAGs. |
+| **Positioning & Messaging** | Champions the "harness-over-chat" paradigm: deterministic bash test gates, loop-until-pass nodes, human checkpoints, and parallel `git worktree` PRs. |
+| **Distribution & Acquisition Channels** | High-velocity creator-led GitHub and educational distribution (`coleam00/Archon` by Cole Medin, `24,172` stars, `v0.20.2`, pushed `2026-12-19`, `archon.diy`). |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source TypeScript engine; teams fund underlying model APIs or CLI subscriptions (`Claude Code`, `Codex`, `Pi`). |
+| **Sales Motion & Adoption Loop** | Community-led adoption: clone repo, commit YAML DAGs, wire GitHub issue or Slack triggers, and watch `5–10` concurrent worktree PRs finish. |
+| **Ecosystem, Partnerships & Moats** | Strong creator mindshare (`24K+` stars), clean multi-CLI node adapters (`Claude Code`, `Codex`, `Pi`), and GitHub/Slack/CLI trigger hooks. |
+| **Retention, Expansion & Risks** | Node.js/TypeScript daemon overhead, unsandboxed bash nodes without `Cedar` taint rules, agent-editable test scripts that allow reward hacking, and no signed `ApprovalReceipt`. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace TypeScript YAML harnesses when teams hit reward-hacking tests inside agent worktrees, untrusted issue prompt injection, or absent mobile sign-off.
+* Convert Archon YAML DAGs into `srx-kernel` `Task DAG IR` (`STRICT` SQLite), `srx-vcs` CoW clones, blind `srx-oracle` namespaces, and Ed25519 `ApprovalReceipt` gates (`ADR-0006`).
+* Message Sharbh as clean-room `MIT` pure Rust that keeps hybrid AI-plus-deterministic DAG rigor and adds `srx-sandbox`, `srx-audit.db`, and 6-surface `gpui` supervision.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Archon Effective Today

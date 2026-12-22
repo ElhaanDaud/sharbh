@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI application prototypers and full-stack Python or TypeScript teams who build graph-backed agents and HTTP APIs without manual LLM schema glue. |
+| **Positioning & Messaging** | AI-native Object-Spatial Programming (`OSP`) language that unifies `node`/`edge`/`walker` persistence, `by llm()` Meaning-Typed Programming, and web API projection. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repo (`jaseci-labs/jac`, `v0.40.4`, `950` stars), official VS Code `LSP` extension, PyPI library compatibility, and Jaseci Labs documentation. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` compiler and runtime (`$0`). Developers pay external LLM API token bills directly; enterprise cloud pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up language adoption: write `.jac` files with VS Code `LSP`, run built-in server over `.jac/` storage, and reuse existing PyPI modules. |
+| **Ecosystem, Partnerships & Moats** | Python/JS superset reach, automatic `by llm()` output validation, and built-in REST projection reduce boilerplate relative to standalone ORM plus SDK stacks. |
+| **Retention, Expansion & Risks** | Graph state inside `.jac/` creates workflow stickiness. Risks include hidden `by llm()` egress, non-deterministic test replay, Python runtime weight, and small ecosystem size. |
+
+### Sharbh Counter-GTM Playbook
+
+* Support `.jac` projects as an optional external language `Interop` target via standard `LSP` diagnostics and `srx doctor` binary discovery (`ADR-0001`, `ADR-0006`, `FF-LNG-002`).
+* Route `jac` test runs through Sharbh's credential-injecting host egress proxy. Teams gain `Airgap-Local` enforcement, budget caps, and `srx-audit.db` call logs without rewrites (`ADR-0003`, `ADR-0008`).
+* Keep Sharbh's own `MIT` kernel (`srx-kernel.db`, `srx-llm`, `Cedar`) strictly explicit and pure Rust (`ADR-0004`, `ADR-0005`), and keep external Python/JS runtimes optional.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

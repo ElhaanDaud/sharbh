@@ -177,6 +177,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform automation engineers, enterprise AI governance leads, and desktop users who want vendor-neutral coding agents under Linux Foundation AAIF governance (`aaif-goose/goose`). |
+| **Positioning & Messaging** | Pure-Rust `tokio` agent core (`oi-kit`) with `70+` built-in MCP extensions, interactive `MCP Apps`, Git-versioned YAML Recipes, and native `OTLP` telemetry. |
+| **Distribution & Acquisition Channels** | GitHub repo (`aaif-goose/goose`, `57,965` stars, `v1.64.0`), `goose-docs.ai`, Electron desktop app, and ACP hosting inside Zed, JetBrains, and VS Code. |
+| **Pricing, Packaging & Monetization** | `Apache-2.0` open-source core at zero license fee. Users bring LLM API keys or OAuth gateways such as Databricks (third-party gateway pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Developers adopt CLI or Electron desktop quickly with `config.yaml` and `.goosehints`. Teams share YAML Recipes in Git and export `OTLP` traces to dashboards. |
+| **Ecosystem, Partnerships & Moats** | Neutral Linux Foundation AAIF stewardship, `70+` MCP extensions, `MCP Apps` UI widgets, ACP server compatibility, and modular `oi-kit` Rust crates. |
+| **Retention, Expansion & Risks** | Recipes and `OTLP` dashboards create workflow stickiness. Risks include Electron RAM overhead, heuristic injection checks, host-context extensions, and stale `block/goose` migration links. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and trait-wrapper attribution:** Treat `aaif-goose/goose` (`Apache-2.0`) as a `Foundation` candidate. Evaluate `oi-kit`, `OTLP` `AdeSpanEvent` shapes, and `MCP Apps` behind Sharbh's `LlmTransport` trait (`ADR-0002`, `ADR-0004`) with full attribution.
+* **Permissive fork and supply-chain hedge:** Compare `oi-kit` against `opencode-ai` (`MIT`) and `genai` inside `srx-agent`. Pin upstream tags, check SHA-256 digests, and wrap every extension in `Cedar` plus OS sandboxes.
+* **Boundary messaging:** Sharbh wraps neutral `Foundation` primitives instead of a premature fork. Sharbh adds native `gpui` (`srx-ui`) and `Ratatui` (`srx-tui`) surfaces without Electron while keeping core code `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Goose Effective Today

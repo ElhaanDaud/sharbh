@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AppSec penetration testers, DevSecOps engineers, and CI security maintainers who replace noisy static SAST alerts with runtime Proof-of-Concept (`PoC`) validation. |
+| **Positioning & Messaging** | Markets autonomous PoC-gated pentesting inside Kali Docker sandboxes (`nmap`, `sqlmap`, `nuclei`) that drops unconfirmed findings and drafts patch proposals. |
+| **Distribution & Acquisition Channels** | Viral open-source `usestrix/strix` (`81,442` stars, `v1.8.1`, `Apache-2.0`), `pip install strix-agent`, GitHub Actions (`-n`), and `SARIF 2.1.0` CI reports. |
+| **Pricing, Packaging & Monetization** | Open-core model: `Apache-2.0` CLI (`strix-agent`) paired with proprietary `usestrix.com` managed sandboxes and dashboards (`Undisclosed` SaaS pricing). |
+| **Sales Motion & Adoption Loop** | Free local CLI and interactive TUI trials (`--scan-mode quick`) expand into CI pipelines (`-n`) and commercial `usestrix.com` scheduled cloud scans. |
+| **Ecosystem, Partnerships & Moats** | Massive `81,442`-star developer mindshare, multi-target `--target` inputs (repos, URLs, OpenAPI, Postman), and `STRIX_LLM` multi-provider support. |
+| **Retention, Expansion & Risks** | Heavy Python plus Kali Docker footprint, LAN/credential blast radius if misconfigured, `LiteLLM`-style `STRIX_LLM` coupling, and container fidelity gaps restrict core use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Discover user-installed `strix` via `srx doctor` as an optional out-of-process `Interop` inside Tier 1 microVM or Tier 2 `Landlock` `srx-sandbox` lanes with `Airgap-Local` egress.
+* **Zero-lock-in land-and-expand path:** Ingest `SARIF 2.1.0` outputs into `srx-audit.db` and enforce `ResourceLeaseBroker` CPU/RAM caps plus host proxy auth. Shift routine workspace checks onto native Rust `ast-grep-core` (`Tier 0`) and `cargo-fuzz`/`bolero` (`Tier 1`) crash reproducers on `srx-llm`.
+* **Boundary messaging:** Keep `usestrix.com` SaaS, `LiteLLM` coupling, Python, and Kali Docker images optional and completely outside `<50 MB` `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

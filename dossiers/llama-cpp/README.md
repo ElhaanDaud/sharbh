@@ -166,6 +166,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local AI developers, hardware enthusiasts, and privacy engineers who run quantized `GGUF` open-weight models offline across consumer CPUs and GPUs. |
+| **Positioning & Messaging** | Serves as the day-zero `MIT` local inference engine (`v1.2.0`) that unites `ggml` (`Metal`, `CUDA`, `Vulkan`, `ROCm`, `SYCL`, SIMD) with `llama-server` and `GBNF`/`llguidance`. |
+| **Distribution & Acquisition Channels** | Dominant organic reach with `140,053` GitHub stars on `ggml-org/llama.cpp`, `llama-cli`/`llama-server`/`llama-quantize` binaries, Hugging Face `GGUF` models, and wrappers (`Ollama`, `LM Studio`). |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source C/C++ software; commercial monetization or paid licenses are `Undisclosed` (none documented), so users pay hardware and electricity costs only. |
+| **Sales Motion & Adoption Loop** | New open-weight models ship `GGUF` quants on day zero, pulling developers to run `llama-server` locally on `127.0.0.1:8080` or connect IDE clients via `/v1/chat/completions`. |
+| **Ecosystem, Partnerships & Moats** | Unmatched `140,053`-star `GGUF` format gravity, cross-vendor GPU kernel coverage, `--jinja` templates, speculative draft decoding, and downstream wrapper adoption. |
+| **Retention, Expansion & Risks** | C/C++ `ggml` memory-corruption risk on untrusted `GGUF` files, platform-specific GPU binary weight, `--host 0.0.0.0` LAN hazards, and unmanaged VRAM OOMs against builds drive out-of-process supervision. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `llama.cpp` (`llama-server` `v1.2.0`) as an out-of-process `Interop` engine discovered by `srx doctor`. Call it over `127.0.0.1` loopback via `srx-llm`'s `LlmTransport` trait.
+* **Zero-lock-in land-and-expand path:** Default native pure-Rust inference to `mistral.rs` with zero C++ FFI. Supervise user-installed `llama-server` inside `srx-sandbox` under `ResourceLeaseBroker` slot caps, `--jinja` + `GBNF`/`llguidance` checks, and `Airgap-Local` loopback rules.
+* **Boundary messaging:** Never link C/C++ `ggml` into `srxd`, `srx-pty`, or `srx-ui` or ship CUDA/Vulkan/Metal binaries in Sharbh's `MIT` archive. Keep `llama.cpp` crash-isolated and cleanly swappable.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

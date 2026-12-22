@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Python voice-agent engineers and callbot teams who build browser or mobile WebRTC assistants. Workstation IDE developers find Python GIL runtimes and WebRTC SFUs too heavy for local microphone dictation. |
+| **Positioning & Messaging** | Positions as a `BSD-2-Clause` Python async pipeline with `Silero VAD`, `Smart Turn`, and out-of-band `InterruptionFrame` barge-in across `150+` STT, LLM, and TTS APIs. Messages fast prototype velocity for multimodal voice apps. |
+| **Distribution & Acquisition Channels** | Grows through GitHub (`18,009` stars at `v1.19.0`), `docs.pipecat.ai`, Daily developer advocacy, and companion `pipecat-client-web` plus iOS/Android SDKs. Open `Smart Turn` models and Python example runners speed developer trials. |
+| **Pricing, Packaging & Monetization** | Core SDK ships free under `BSD-2-Clause` (`$0`), and steers production WebRTC traffic toward Daily (`DAILY_API_KEY`), LiveKit, and metered cloud STT/LLM/TTS APIs. Daily commercial revenue from Pipecat remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Open-source SDK adoption: wire Python frame processors locally, add cloud keys (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`, `CARTESIA_API_KEY`), and scale onto Daily or LiveKit WebRTC media rooms. |
+| **Ecosystem, Partnerships & Moats** | Broad `150+` provider adapters plus Daily and LiveKit transport ties create callbot ecosystem gravity. Permissive `BSD-2-Clause` terms ease community adoption without hard frame lock-in. |
+| **Retention, Expansion & Risks** | Switch friction stays low for local desktop voice because typed frames map cleanly to Rust channels. Risks include per-minute cloud voice spend, key sprawl, off-device code leaks, and zero destructive-command confirmation gates. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target ADE and workstation builders hit by Python virtualenv bloat, WebRTC SFU overhead on local audio, per-minute cloud voice bills, or missing spoken-command safety gates.
+* **Migration & proof-of-value motion:** Mirror the typed frame and barge-in model in pure-Rust `srx-voice` (`ADR-0006`, `ADR-0011`) with biased `tokio::select!`, `CancellationToken`, and offline `Silero VAD` (`RTF < 0.01`). Add local `Parakeet` / `Kokoro-82M` and `Cedar` voice classes (`Dictation`, `Navigation`, `SafeCommand`, `DestructiveAction`) in `srx-audit.db`.
+* **Counter-messaging:** Keep instant barge-in responsiveness without Python GIL jitter, WebRTC SFUs, or external cloud voice APIs that receive private code dictation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

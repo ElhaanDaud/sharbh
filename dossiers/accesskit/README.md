@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust GPU GUI toolkit authors, desktop editor builders, and assistive-technology engineers who ship cross-OS desktop applications. |
+| **Positioning & Messaging** | Single retained accessibility-tree abstraction (`NodeId`, `TreeUpdate`, `ActionHandler`) that unites Windows `UIA`, macOS `NSAccessibility`, Linux `AT-SPI`, and Android. |
+| **Distribution & Acquisition Channels** | GitHub (`AccessKit/accesskit`, `1,592` stars), `accesskit.dev`, `crates.io` (`accesskit_winit-v0.34.3`), plus `accesskit-c` and `accesskit-python` packages. |
+| **Pricing, Packaging & Monetization** | `$0` permissive open-source crates (`MIT OR Apache-2.0` core Rust crates; `BSD-3-Clause` repo SPDX and C/Python bindings; `Undisclosed` sponsorship). |
+| **Sales Motion & Adoption Loop** | Library-first adoption in custom GPU UIs (`egui`, `Slint`, `Bevy`, `Freya`, `Xilem`, `niri`), zero-cost lazy activation, and immediate VoiceOver/NVDA/Orca compliance. |
+| **Ecosystem, Partnerships & Moats** | De facto Rust GUI accessibility standard; deep OS FFI encapsulation (`accesskit_windows`, `accesskit_macos`, `accesskit_unix`) creates strong ecosystem migration inertia. |
+| **Retention, Expansion & Risks** | Broad toolkit adoption locks in retention; unthrottled PTY token floods saturate AT-SPI/UIA IPC, license metadata splits (`BSD-3-Clause` vs `MIT OR Apache-2.0`), and web ARIA stays out of scope. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Credit `AccessKit` in `NOTICE` and wrap its `Node`/`ActionHandler` crates inside `srx-ui` (`ADR-0001`, `ADR-0002`, `FF-014`) for `120 fps` VoiceOver, NVDA, and Orca parity.
+* **Fork hedge & supply-chain governance:** Gate crate licenses with `cargo-deny`, mark secret nodes `Role::PasswordInput`, and coalesce `TreeUpdate` deltas at `~10–30 Hz`. Keep permissive fork readiness if OS adapter FFI lags.
+* **Boundary messaging:** Wrap `accesskit` for native desktop OS assistive bridges instead of a premature fork, while `srx-web` emits semantic DOM/ARIA trees directly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes AccessKit Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Systems, C/C++, Java, and iOS/Android mobile engineering teams that need compositional CI bug detection without commercial SAST seat licenses. |
+| **Positioning & Messaging** | Permissive `MIT` static analyzer (`meta/infer`, `v1.3.0`) that runs `Pulse`, `RacerD`, Starvation, and `TOPL` over `SIL` with differential PR `reportdiff`. |
+| **Distribution & Acquisition Channels** | GitHub (`15,799` stars), `fbinfer.com`, prebuilt Linux/macOS release tarballs, Homebrew (`brew install infer`), and CI `SARIF` code-scanning feeds. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source CLI (`$0`) with zero commercial-use restrictions, backed by Meta engineering investment (`Undisclosed` internal budget). |
+| **Sales Motion & Adoption Loop** | Teams adopt the zero-cost CLI (`infer run` against `compile_commands.json`), then roll out CI `infer reportdiff --sarif` to block newly introduced PR defects. |
+| **Ecosystem, Partnerships & Moats** | Separation-logic compositional summaries scale to multi-million-line C/C++/Java/Obj-C repos (`folly`, Clang/LLVM 21) without whole-program SMT blowup. |
+| **Retention, Expansion & Risks** | Heavy OCaml/`opam`/LLVM builds, `compile_commands.json` capture sensitivity, and unstable Rust `Charon` (`models.sil` crashes in `v1.3.0`) limit Rust adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Wire prebuilt `infer` as an out-of-process `srx-verify` `Interop` target (`specs/verify.md`) strictly for companion C, C++, Java, Objective-C, and FFI subdirectories.
+* **Zero-lock-in land-and-expand:** Discover Homebrew or tarball `infer` binaries via `srx doctor` inside `srx-sandbox` (`ADR-0007`), and bind `SARIF` diffs to `ChangeId` in `srx-audit.db`. Verify Rust crates natively with `clippy`, `Miri`, `proptest`, `cargo-fuzz`, and optional `Verus`.
+* **Boundary messaging:** Keep OCaml/`opam` and LLVM 21 outside `srxd` release binaries while native Rust gates replace experimental `Charon` workflows.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise platform engineers and Kubernetes architects who govern remote streaming `MCP`, `A2A`, and `LLM` egress across multi-team borders. |
+| **Positioning & Messaging** | Zero-GC Rust data-plane proxy (`v1.8.1`, `Apache-2.0`, Linux Foundation `AAIF`) built on `tokio`, `hyper`, `tonic`, and `cel-rust` for stateful agent traffic. |
+| **Distribution & Acquisition Channels** | GitHub (`agentgateway/agentgateway`, `6,967` stars, pushed `2026-12-21`), `agentgateway.dev`, standalone binary releases (not on `crates.io`), and `kgateway` v2.1+ CRDs. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` proxy binary and `AgentgatewayPolicy`/`AgentgatewayBackend` CRDs; commercial ecosystem ties to `Solo.io` enterprise Kubernetes gateway offerings (`Undisclosed` pricing). |
+| **Sales Motion & Adoption Loop** | Deploy standalone YAML binary or `kgateway` v2.1+ CRDs, bridge `stdio`/`SSE`/Streamable `HTTP`/`OpenAPI`, and enforce `JWT`/`JWKS`, `cel-rust` `RBAC`, `PII` scrubbing, and `OTel`. |
+| **Ecosystem, Partnerships & Moats** | Solo.io donation to `AAIF` and native embedding inside `kgateway` v2.1+ position `agentgateway` as the standard Kubernetes-native `MCP`/`A2A` ingress/egress proxy. |
+| **Retention, Expansion & Risks** | Deep `Gateway API` CRD integration anchors platform teams; absence from `crates.io`, solo-laptop daemon weight, `CEL` vs `Cedar` policy drift, and remote guardrail latency bound client-side fit. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Discover external `agentgateway` (`v1.8.1`) via `srx doctor` or `kgateway` v2.1+ strictly for enterprise remote `HTTP` `MCP` and `A2A` egress (`FF-MCP-002`).
+* **Zero-lock-in land-and-expand path:** Route solo local `stdio` `MCP` directly through `rmcp` + `Cedar` inside `<50 MB` `srxd`. Set `srx.policy_applied=true` on gateway hops so `PII` masking and `OTel` token accounting run once (`ADR-0003`, `ADR-0005`, `ADR-0007`).
+* **Clear boundary messaging:** Keep `agentgateway` strictly an optional external binary—never claim a `crates.io` library exists or bundle external proxies inside `MIT` Sharbh desktop archives (`ADR-0001`, `ADR-0002`, `ADR-0006`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

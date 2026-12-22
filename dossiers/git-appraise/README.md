@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Air-gapped, offline-first, and forge-independent engineering teams who want code-review records stored permanently inside Git repositories without SaaS lock-in. |
+| **Positioning & Messaging** | Positioned `git-appraise` (`google/git-appraise`, `Apache-2.0`, `v0.7`, `5,332` stars) as server-free distributed code review inside `refs/notes/devtools/*` JSON lines. |
+| **Distribution & Acquisition Channels** | Previously distributed via GitHub releases (`v0.7`, `5,332` stars), Go `git appraise` plugin installs, and a legacy `git-appraise-eclipse` IDE companion before archival in 2023. |
+| **Pricing, Packaging & Monetization** | Shipped as `$0` `Apache-2.0` open-source CLI software with zero SaaS fees; commercial hosting or paid enterprise support was never offered (`Undisclosed` / `N/A`). |
+| **Sales Motion & Adoption Loop** | Historical CLI workflow: run `git appraise request`, sync notes with `push`/`pull` via `cat_sort_uniq`, inspect `show --diff`, post `comment -f -l`, `accept`, and `submit`. |
+| **Ecosystem, Partnerships & Moats** | Google Open Source pedigree and formal JSON schemas (`schema/`) drove early adoption, yet `2023-08-12` archival terminated ecosystem growth completely. |
+| **Retention, Expansion & Risks** | Archived Go code receives zero CVE or Git 3.0 `SHA-256` updates, raw commit SHA-1 anchors break across rebases, and unsigned JSON `accept` notes lack `SSHSIG` proof. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Archival and cryptographic-integrity wedge:** Displace `google/git-appraise` among offline and regulated teams stranded by `2023-08-12` archival, rebase-fragile SHA-1 note detachment, and unsigned plain JSON `accept` approvals.
+* **`ChangeId` and `SSHSIG` migration path:** Import legacy `refs/notes/devtools/*` blobs cleanly onto pure-Rust `MIT` `refs/sharbh/reviews/*` anchored to rebase-stable `ChangeId` values and signed with `SSHSIG` (`ADR-0010`). Replicate records via `iroh` CRDTs (`ADR-0002`) and gate `Refinery` merges with `srx-oracle` `VerificationEnvelope` proofs (`specs/kernel.md`).
+* **Six-surface review counter-messaging:** Preserve server-free Git storage and replace CLI-only `show --diff` output with AST-aware split diffs. Show cold-context EGM findings plus mobile, desktop, `gpui`, and `wasm32` sign-offs inside `srxd`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

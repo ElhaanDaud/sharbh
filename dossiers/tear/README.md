@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Targets systems, streaming-protocol, and cross-platform SDK engineers needing deterministic simulation testing (`DST`) and model-based `PBT` over real apps. |
+| **Positioning & Messaging** | Positions as an `MIT` Rust-rooted simulation engine (`v0.4.0`, `2,172` stars) catching real concurrency, mobile sync, and LLM `SSE` streaming races without mocks. |
+| **Distribution & Acquisition Channels** | Distributes via `anomalyco/tear` on `GitHub`, Rust `Cargo` crates (`tear-cli`, `tear-pbt-core`), C ABI/`WASM` artifacts, and `TS`/`Swift`/`Kotlin` host bindings. |
+| **Pricing, Packaging & Monetization** | Ships `$0` open-source under `MIT` (`Undisclosed` commercial support from `anomalyco`). |
+| **Sales Motion & Adoption Loop** | Teams write `Rust` or `*.tear.ts` behavioral models, hit a failing schedule, copy the `tpbt1_`/`tpbt2_` token, and replay it locally with `tear view`. |
+| **Ecosystem, Partnerships & Moats** | Built on `Wire Protocol v4` (`WireConformanceTest`) driving real `Rust`, `TypeScript`, `Swift`, and `Kotlin` hosts over `FDS`/`ADDR`/`SOCKET`/`stdio` and `--listen`. |
+| **Retention, Expansion & Risks** | Expands via cross-language companion sync suites; risks include pre-1.0 `TestInfo` protocol churn, silent clock/entropy leaks, and overlap with `proptest`/`turmoil`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & attribution:** Adopt `anomalyco/tear` (`MIT`) strictly inside `[dev-dependencies]` for `srx-verify` (`ADR-0006`) with full upstream attribution, keeping `0` bytes inside production `srxd` binaries.
+* **Permissive fallback & supply-chain governance:** Pin `tear-protocol` `v4` revisions in `Cargo.lock` and verify cross-language bindings via `WireConformanceTest`. Keep the `MIT` codebase ready to fork if upstream breaks `TestInfo`.
+* **Clear wrapper boundary:** Scope `tear` to `srx-llm` `SSE` streaming, `JSON-RPC` reconnects, and mobile sync while `proptest` and `turmoil` cover data and Tokio faults. Embed `tpbt1_`/`tpbt2_` tokens in `VerificationEnvelope` without premature forks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

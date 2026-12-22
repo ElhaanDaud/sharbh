@@ -287,6 +287,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo founders, platform leads, and engineering teams who run parallel coding CLIs (`Claude Code`, `Codex`, `Gemini CLI`, `OpenCode`) across backlogs and Git worktrees. |
+| **Positioning & Messaging** | Cluster tools (`114` repos) pitch autonomous ticket-to-PR velocity, multi-agent org charts, and fresh-context verification loops (`Delegatus`, `no_human`, `YYLO`). |
+| **Distribution & Acquisition Channels** | Spreads through GitHub (`nanobot` `50,878` stars, `QwenPaw` `38,554`, `OpenMausBot` `32,902`, `picoclaw` `30,219`, `Orkas` `6,458`), npm/PyPI CLIs, and Kanban GUIs. |
+| **Pricing, Packaging & Monetization** | Ships mostly as `$0` OSS under `MIT`, `Apache-2.0`, `NOASSERTION`, or unstated licenses (`25/46` initial entries lacked SPDX); paid SaaS tiers across entries remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Adopts bottom-up via `tmux` scripts, desktop Kanban wrappers (`Orkas`, `Aperant`, `automaker`), and tracker hooks (`Linear`, `GitHub Issues`, `Jira`) with low initial setup. |
+| **Ecosystem, Partnerships & Moats** | Connects to external `MCP`, `ACP`, Slack, Telegram, and Nostr relays; divergent task schemas across `114` repos fragment moats and prevent standard governance. |
+| **Retention, Expansion & Risks** | Overnight retry token burn, `STATE`/JSON board race conditions, unsandboxed `tmux` host access, `16 GB` laptop OOM spikes, and `O(N^2)` merge collisions drive churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Governance and safety displacement wedge:** Target teams burned by runaway overnight API bills, unsandboxed `tmux` panes, duplicate ticket claims, and broken merges across concurrent branches.
+* **Transactional DAG and proof migration:** Move swarm backlogs onto pure-Rust `MIT` `srx-orchestrate` Task DAG IR (`FF-AGT-003`), `srx-kernel.db` single-lease SQLite WAL (`UNIQUE WHERE released_at IS NULL`), and `5` persistent circuit breakers. Enforce Resource Lease Broker, CoW worktrees, blind `srx-oracle` anti-tamper gates, and the sequential `Refinery` merge queue (`ADR-0001`–`ADR-0008`).
+* **Unified daemon counter-messaging:** Replace fragmented Electron/Node/Python wrappers and unverified SPDX repos with `<50 MB` `srxd`. Deliver `Airgap-Local` `iroh` E2EE, `Cedar` containment, `ACP v2` failover, and six-surface parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

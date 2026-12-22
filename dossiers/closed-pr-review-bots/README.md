@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Engineering leaders and PR reviewers across six SaaS buyers (`Greptile`, `Cursor Bugbot`, `Sourcery`, `Cubic`, `Ellipsis`, `Bito`). |
+| **Positioning & Messaging** | Whole-codebase call graphs (`Greptile`), multi-pass filters (`Cubic`), and cloud VM autofixes (`Cursor Bugbot`) automate PR review at scale. |
+| **Distribution & Acquisition Channels** | GitHub and GitLab App marketplaces, editor extensions (`Bito`, `Sourcery`, `Cursor`), and public `Code Review Bench` scoreboards. |
+| **Pricing, Packaging & Monetization** | Proprietary per-seat and metered SaaS tiers (`Undisclosed` unified rates across all six vendors; limited free tiers on Bito and Sourcery). |
+| **Sales Motion & Adoption Loop** | Teams grant forge App permissions on one repository, review automated PR threads, tune plain-English rules, and expand org seats. |
+| **Ecosystem, Partnerships & Moats** | Hosted call-graph indexes, learned team suppression memory, and tight GitHub/GitLab/Cursor workflows lock teams into SaaS dashboards. |
+| **Retention, Expansion & Risks** | Accumulated team rule memory drives renewal; private-code cloud egress, comment storms, and late post-push webhooks repel regulated orgs. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace closed PR bots where CISO cloud-egress bans, per-seat SaaS rent, comment fatigue, and late post-push webhook latency block velocity.
+* Move plain-English PR rules into `MIT` `srx-verify` (`<200 ms` `VerifyLane 0`, `ast-grep-core`), offline `srx-index` `CodeGraph` (`FF-VRF-001`), and `Refinery` (`ADR-0003`, `ADR-0005`).
+* Deliver pre-push `Airgap-Local` semantic review, `srx-sandbox` CoW autofix loops, and signed `VerificationEnvelope` receipts (`ADR-0007`) at zero SaaS seat cost.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

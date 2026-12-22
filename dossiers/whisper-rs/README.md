@@ -168,6 +168,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust desktop, voice-tool, and embedded developers seeking offline Whisper speech-to-text across Metal, CUDA, Vulkan, and CoreML without Python. |
+| **Positioning & Messaging** | Positioned (`941` stars on archived GitHub mirror) as a safe Rust `WhisperContext`/`WhisperState` wrapper over `ggml-org/whisper.cpp` quantized models. |
+| **Distribution & Acquisition Channels** | Distributed via `crates.io` and `tazz4843/whisper-rs` (archived on GitHub `2025-07-30`, migrated to Codeberg) with `metal`, `cuda`, `vulkan`, and `coreml` Cargo features. |
+| **Pricing, Packaging & Monetization** | Ships free under `Unlicense` (`whisper-rs`) and `MIT` (`whisper.cpp`) with `$0` license or per-minute cloud API cost. |
+| **Sales Motion & Adoption Loop** | Adopts bottom-up via `cargo add` for offline dictation prototypes before teams hit CMake/`libclang` build friction and 30-second non-streaming latency ceilings. |
+| **Ecosystem, Partnerships & Moats** | Built atop `ggml-org/whisper.cpp` hardware acceleration (`q5_0`, `q8_0`, `f16`) and shared immutable `WhisperContext` memory layouts. |
+| **Retention, Expansion & Risks** | Risks include GitHub archival staleness (`2025-07-30`), C/C++ `ggml` memory-safety CVEs outside `cargo-deny`, silence hallucinations without VAD, and faster `Parakeet-TDT 0.6B` successors. |
+
+### Sharbh Counter-GTM Playbook
+
+* Attribute `whisper.cpp` (`MIT`) and `whisper-rs` (`Unlicense`) behind Sharbh's `SttEngine` trait inside `srx-voice` (`ADR-0002`, `FF-028`) as an optional compatibility backend.
+* Hedge GitHub archival and `ggml` CVE risks by defaulting `srx-voice` to active `sherpa-onnx` (`v2.0.4`, `Apache-2.0`), `Parakeet-TDT 0.6B`, `Moonshine`, and `transcribe-rs`. Isolate speech inference in lazy workers gated by `Silero VAD` and non-Cargo SBOM checks.
+* Wrap `SttEngine` rather than forking `whisper-rs` or linking `cmake`/`bindgen`/`ggml` into `<50 MB` `srxd`, keeping core Sharbh releases pure `MIT` Rust.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `whisper-rs` / `whisper.cpp` Effective Today

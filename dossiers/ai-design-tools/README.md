@@ -201,6 +201,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Frontend developers, design-system engineers, indie builders, and AI agent users who seek canvases, W3C `DTCG` tokens, diagrams, and motion templates. |
+| **Positioning & Messaging** | Competes through specialized workflows: prompt-to-UI canvases (`op-studio`), 52 diagram templates (`diagram-design`), browser checks (`hallmark`), and `52` build gates. |
+| **Distribution & Acquisition Channels** | Driven by viral GitHub topic lists (`diagram-design` `83,070` stars, `hallmark` `71,541`, `huashu-design` `32,565`, `video-shotcraft` `28,010`), MCP registries, and Chrome extensions. |
+| **Pricing, Packaging & Monetization** | Most of the 27 entries use `MIT` or `Apache-2.0`; `uizze` adds a freemium MCP catalog (`Undisclosed` prices), and `design-os-studio` uses `PolyForm Shield`. |
+| **Sales Motion & Adoption Loop** | Zero-touch install: drop Markdown skill packs into `Claude Code` or `Cursor`, run `design-extract` or `dembrandt` CLI/MCP, and export `DESIGN.md` or SVG. |
+| **Ecosystem, Partnerships & Moats** | Anchors on portable `W3C DTCG` JSON, `DESIGN.md`, Tailwind/shadcn registries (`creativetimofficial/ui`), Remotion video pipelines, and Apple HIG or WCAG 2.2 rule packs. |
+| **Retention, Expansion & Risks** | Extreme fragmentation across `27` silos, mismatched Node/Python/Chromium/Remotion stacks, unsandboxed skill scripts, freemium MCP lock-in, and `PolyForm`/`NOASSERTION` license drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target builders tired of broken local environments across `27` mismatched Node, Python, Chromium, and Remotion skill repositories.
+* Consolidate vector authoring, W3C `DTCG` / WCAG 2.2 / SVG checks, SVG/media emission, and simulator panes into `MIT` `srx-design`, `srx-verify`, `srx-media`, and `srx-ui` (`ADR-0001`).
+* Position Sharbh against freemium MCP lock-in and `PolyForm Shield` drift, and ship `AirgapLocal` bundled assets inside `srx-sandbox` and `Cedar` confinement (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes These Tools Effective Today

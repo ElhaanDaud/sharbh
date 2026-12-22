@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Historically targeted CI/CD engineers who wanted identical local and pipeline runs via `Earthfile` containers. Now targets compliance buyers via **Earthly Lunar**. |
+| **Positioning & Messaging** | Positioned `earthly` (`v0.8.16`, `MPL-2.0`) as Makefile-meets-Dockerfile reproducible CI before it retired Earthly Cloud and shifted `earthly.dev` toward **Earthly Lunar** SDLC guardrails. |
+| **Distribution & Acquisition Channels** | Distributed via GitHub (`earthly/earthly`, `12,056` stars, pushed `2026-10-26`), the `earthly` Go CLI, and community fork `EarthBuild/earthbuild` (`MPL-2.0`). |
+| **Pricing, Packaging & Monetization** | Free `MPL-2.0` CLI (`v0.8.16`); managed **Earthly Cloud / Satellites** shut down on `2025-07-16` (`0%` uptime), while commercial **Earthly Lunar** fees stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Previously pulled teams from local `earthly +target` runs into paid remote Satellite caches until the `2025-07-16` shutdown broke that funnel. |
+| **Ecosystem, Partnerships & Moats** | Relied on `Earthfile` cross-repo imports and BuildKit LLB caching, now split across maintenance-era `earthly`, `EarthBuild` (`MPL-2.0`), and `Earthly Lunar` (`lunar-lib`, `MPL-2.0`). |
+| **Retention, Expansion & Risks** | Suffered severe trust loss from the `2025-07-16` Satellite shutdown, plus `MPL-2.0` copyleft exclusion, privileged BuildKit daemon weight, and custom `Earthfile` lock-in. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Displace `MPL-2.0` build runners (`earthly`, `EarthBuild`, `lunar-lib`) and eliminate vendor-pivot risk exposed by the July 16, 2025 Earthly Cloud shutdown.
+* **Migration to `MIT` Rust crates:** Replace custom `Earthfile` targets and privileged BuildKit daemons with pure-Rust `cargo xtask` (`crates/srx-xtask`) and local `Refinery` gates (`FF-CI-002`). Burst heavy runs optionally to `Apache-2.0` CNCF `srx-cluster` runners (`Argo`, `Tekton`, `k3s`).
+* **Auditability and governance counter-messaging:** Guarantee identical local-to-CI binary behavior under `MIT` licensing, `sigstore` + `DSSE` signed receipts in `srx-audit.db`, and `srx-proxy --broker` secret isolation (`ADR-0001`–`ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

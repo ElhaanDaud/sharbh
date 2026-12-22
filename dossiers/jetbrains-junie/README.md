@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Commercial JetBrains IDE organizations (`IntelliJ IDEA`, `RustRover`, `PyCharm`, `GoLand`, `Rider`) and teams that adopt open `Mellum` weights for fast code tasks. |
+| **Positioning & Messaging** | Semantic `IntelliJ PSI`-grounded coding agent across IDE, `BYOK` `Junie CLI` (`junie --acp true`), headless `Junie Lite` CI, and `Apache-2.0` `Mellum 2 / 2.1` (`12B` `MoE`). |
+| **Distribution & Acquisition Channels** | JetBrains Marketplace plugins, standalone `Junie CLI` distribution, `JetBrains Air` desktop cockpit, and open-weight `Mellum` downloads for `Ollama`/`vLLM`. |
+| **Pricing, Packaging & Monetization** | Proprietary paid seats for `Junie` and `AI Assistant` (`Undisclosed` exact seat rates). `BYOK` CLI uses external keys; `Mellum` weights ship free under `Apache-2.0`. |
+| **Sales Motion & Adoption Loop** | Hybrid top-down and developer-led motion: convert paid JetBrains seat holders into `Junie` users, and draw open-ecosystem hosts via `junie --acp true` and `Mellum`. |
+| **Ecosystem, Partnerships & Moats** | Deep `IntelliJ PSI` AST refactoring bridge, `ACP` standard stewardship, and permissive `12B` `MoE` weights tuned for `FIM`, completion, and routing. |
+| **Retention, Expansion & Risks** | Semantic refactors and enterprise billing lock in IntelliJ shops. Risks include heavy `JVM` RAM pressure (`16–32 GB` laptops), closed binaries, and GUI-tied `PSI` loss in CI. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `junie --acp true` as an optional, user-installed `BYO` `Interop` target so paying JetBrains subscribers keep their existing licenses inside Sharbh without friction (`FF-AGT-003`).
+* Convert teams gradually with `Apache-2.0` `Mellum` `12B` `MoE` weights inside `srx-llm` (tracked in Section 17.2 non-Cargo SBOM checks, `ADR-0005`). Pair that with `<50 MB` `srxd` and `tree-sitter` + `SCIP` + `LSP` (`srx-index`) to drop the `JVM` RAM tax (`ADR-0001`, `ADR-0002`, `ADR-0003`).
+* Keep `Junie` strictly out-of-process behind `srx-sandbox`, `AgentPolicyGate`, `srx-redact`, and `srx-audit.db` (`ADR-0004`, `ADR-0006`, `ADR-0007`, `ADR-0008`). Closed `JVM` IDE plugins remain optional rather than required for Sharbh core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -173,6 +173,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Penetration testers, bug-bounty operators, and security engineers who ran offensive and defensive LLM loops on `Ollama` or cloud APIs. |
+| **Positioning & Messaging** | Alias Robotics positioned `CAI` as a cybersecurity agent harness routing across `300+` `LiteLLM` models and proprietary `alias1`–`alias3` endpoints. |
+| **Distribution & Acquisition Channels** | Open-source discovery on `aliasrobotics/cai` (`9,904` stars before `2026-08-22` archive), Alias docs, Athena OS packages, and funneling toward commercial `CSI`. |
+| **Pricing, Packaging & Monetization** | Split legacy `CAI FREE` (`v0.5.10`, research framing) and proprietary `CAI PRO` (`v1.1.5+` via `ALIAS_API_KEY`). Exact `CAI PRO` and `CSI` pricing remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Operators tested `CAI_LICENSE_OFF=1` or `BYOK` keys in Python CLI/TUI sessions (`CAI_WORKSPACE`), then hit license gates toward `CSI` (`CSI_BACKEND`). |
+| **Ecosystem, Partnerships & Moats** | Paired `LiteLLM` model breadth with red-team/blue-team profiles and Athena OS integration before Alias moved active work into closed `CSI`. |
+| **Retention, Expansion & Risks** | Read-only archival leaves `Python` and `LiteLLM` dependencies unpatched. Split `NOASSERTION` terms and unsandboxed shells block enterprise compliance adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Archive and supply-chain removal wedge:** Target stranded `CAI` operators facing unpatched read-only code (`2026-08-22`), `NOASSERTION` split licensing, and `LiteLLM` exposure from bare Python shells.
+* **Migration path to pure-Rust `MIT` crates:** Replace `CAI_WORKSPACE` and `LiteLLM` loops with defensive `srx-verify` AST gates (`FF-VRF-002`, `ADR-0002`, `ADR-0004`). Route models via `srx-llm` and store logs in `srx-audit.db`.
+* **Auditability and governance counter-messaging:** Exclude all `aliasrobotics/cai` code and research-restricted prompts (`ADR-0001`, `ADR-0006`). Isolate every tool inside fail-closed `srx-sandbox` (`Landlock`, `seccompiler`, `Seatbelt`, microVM) and `Cedar` gates.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

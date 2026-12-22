@@ -147,6 +147,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Full-stack web engineers, monorepo teams, and open-source IDE users replacing Prettier and ESLint on JS, TS, JSX, JSON, and CSS codebases. |
+| **Positioning & Messaging** | Markets one mature `2.x` pure-Rust formatter and linter with a built-in LSP server and vendor-neutral **Open VSX** extensions. |
+| **Distribution & Acquisition Channels** | Distributed via `biomejs/biome` (`26,444` stars, `1,422` forks, `@biomejs/biome@2.6.11`), npm packages, VS Code Marketplace, Open VSX, and `biomejs.dev`. |
+| **Pricing, Packaging & Monetization** | Free dual-licensed `Apache-2.0 OR MIT` open-source toolchain; commercial support tiers and revenue are `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up PLG adoption via single `.biome.json` migration and fast CI runs, expanding across teams through editor LSP parity and `plugins/`. |
+| **Ecosystem, Partnerships & Moats** | Built on Rome Tools lineage with formal `GOVERNANCE.md`, Open VSX neutrality, and `insta.yaml` snapshot-tested rule stability. |
+| **Retention, Expansion & Risks** | Web-only scope, `593` open issues, repository `plugins/` sandbox caution, and competitive pressure from VoidZero-backed `Oxc` shape retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Invoke a target repo's pinned `biome` CLI or LSP optionally as an `Interop` web gate inside `srx-sandbox` whenever `.biome.json` is present.
+* **Zero-lock-in land-and-expand path:** Let web teams keep their existing `.biome.json` rules while adopting Sharbh's native `srx-editor`, CoW worktrees, and unified `srx-audit.db` receipts under `MIT` core (`ADR-0008`).
+* **Boundary messaging:** Keep web-linter crates out of Sharbh's core binary, confine Biome LSP strictly to the active worktree, and never run untrusted `plugins/` outside OS sandboxes.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Biome Effective Today

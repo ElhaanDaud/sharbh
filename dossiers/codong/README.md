@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Go developers, reviewing tech leads, and language researchers who audit AI-authored diffs and want uniform syntax. |
+| **Positioning & Messaging** | Markets one canonical form per construct so coding agents write predictable Go-compiled source that humans review quickly. |
+| **Distribution & Acquisition Channels** | Distributed as open-source Go CLI at `brettinhere/Codong` (`75` stars, `v0.1.3`) and listed on `agentlanguages.dev`. |
+| **Pricing, Packaging & Monetization** | Free `MIT` open-source package (`$0`). Commercial tiers, enterprise support, and revenue are `Undisclosed` (none verified). |
+| **Sales Motion & Adoption Loop** | Self-serve bottom-up developer trial via Go toolchain install. No enterprise sales motion, SSO, or compliance gate exists. |
+| **Ecosystem, Partnerships & Moats** | Relies on Go standard tooling and readable Git diffs. Weak moat due to small community and zero pushes since `2026-04-12`. |
+| **Retention, Expansion & Risks** | Quiet commit history since April 2026, missing effect rows, lack of `RP2350` targets, and zero PQC opacity limit adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility positioning:** Position `Codong` strictly as an optional external CLI `Interop` reference discovered by `srx doctor` and isolated inside `srx-sandbox`.
+* **Zero-lock-in land-and-expand path:** Let teams study single-form canonical syntax with `Codong`, then expand into `Shulni` (`srx-sn`) for `fmt --check`, `! {Effects}` rows, `edit-CAS` leases, and `RP2350` ISO C11 output under `MIT` core.
+* **Boundary messaging:** Keep Go garbage-collected runtimes outside Track A and Track B binaries (`ADR-0009`), and never treat canonical syntax alone as a substitute for effect or `SN-INV-01` PQC guarantees (`ADR-0010`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

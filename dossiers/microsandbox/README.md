@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent platform engineers and macOS/Linux/Windows developers who run untrusted OCI containers inside hardware-isolated microVMs without Docker Desktop. |
+| **Positioning & Messaging** | `Apache-2.0` Rust microVM runtime (`superradcompany/microsandbox`, `v0.8.7`) that delivers reported `<100 ms` boot and `msb snap create`/`restore` over `libkrun`. |
+| **Distribution & Acquisition Channels** | GitHub (`9,521` stars), `msb` CLI, `MCP` server integration, five polyglot SDKs (Rust, Python, TypeScript, Go, Ruby), and OCI registries. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` OSS runtime and SDKs (`$0`) with external host-supplied `GPL-2.0` `libkrunfw` guest kernel. Commercial cloud tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | A developer installs `msb`, `libkrun`, and host `libkrunfw`, runs `msb run` on an OCI image, then embeds the SDK or `MCP` server. |
+| **Ecosystem, Partnerships & Moats** | Cross-OS hypervisor reach (`KVM`, `Hypervisor.framework`, `WHP`) from one Rust codebase plus fast VM snapshot branching via `msb snap`. |
+| **Retention, Expansion & Risks** | Risks arise from C ABI friction across three host OSes, `GPL-2.0` `libkrunfw` boundaries, mutable OCI tags, and runtime-only scope. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Integrate `Microsandbox` (`msb` / `libkrun`) strictly as an opt-in tier-two `srx-sandbox` `Interop` backend (`ADR-0008`) when tasks demand OCI microVM isolation.
+* **Zero-lock-in land-and-expand:** Keep zero-dependency `Landlock`, `Seatbelt`, and `WASI 0.3` as default tiers. Enforce digest-pinned OCI images and `Cedar` mount rules in `srx-policy`, bound leases in `srxd`, and log hashes in `srx-audit.db`.
+* **Boundary messaging:** Never bundle `GPL-2.0` `libkrunfw` blobs inside Sharbh `MIT` artifacts, so `Microsandbox` stays host-provisioned and optional outside the core ADE.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Microsandbox Effective Today

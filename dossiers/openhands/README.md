@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Remote container operators, Python agent builders, and enterprise platform leads running headless coding tasks in Docker or Kubernetes pods. |
+| **Positioning & Messaging** | Composable `MIT` V1 Python SDK (`v1.57.0`, `95,989` stars) pairing `Agent Canvas` Web UI, `openhands acp`, and opt-in container sandboxes. |
+| **Distribution & Acquisition Channels** | GitHub (`OpenHands/OpenHands`), `docs.openhands.dev`, `ghcr.io/openhands/agent-server` images, Python V1 packages, and IDE ACP bridges. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` core SDK and `Agent Canvas`; `enterprise` RBAC, SSO/SAML, billing, and Slack/Jira/GitHub apps require PolyForm Free Trial or commercial fees (`Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Bottom-up `openhands` CLI and `Agent Canvas` adoption expands into containerized K8s clusters and paid PolyForm enterprise governance. |
+| **Ecosystem, Partnerships & Moats** | Broad Python SDK ecosystem (`sdk`, `tools`, `workspace`, `agent_server`), `ACP` support for VS Code/JetBrains/Zed, and `sbx` CLI tooling create strong stickiness. |
+| **Retention, Expansion & Risks** | Unsandboxed V1 host defaults, heavy Python/Postgres/Redis/Docker stack (`Unmeasured` RSS), `LiteLLM` transitive risk, and PolyForm gates push teams toward local Rust ADEs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge positioning:** Attach strictly to the `MIT` `openhands.agent_server` over REST/WS or `MCP` behind `AgentPolicyGate` for optional remote container tasks, excluding PolyForm enterprise code.
+* **Zero-lock-in expansion path:** Run solo and local worktree workflows natively on `<50 MB` `srxd`, `srx-vcs` CoW worktrees, `Tier2OsSandbox` (`Landlock`/`Seatbelt`), pure-Rust `srx-llm`, and `MIT` `Cedar` + `srx-audit` WAL, bursting out via `srx-cluster`.
+* **Boundary messaging:** Teams keep existing `OpenHands` container pipelines as an optional `Interop` target while avoiding PolyForm governance lock-in, `LiteLLM` supply-chain exposure, and Python laptop bloat.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

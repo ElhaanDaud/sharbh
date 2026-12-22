@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise `.NET`, `Python`, and `Node.js` backend engineering teams building hosted multi-agent web services and workflow APIs. |
+| **Positioning & Messaging** | Covers 3 repos (`microsoft/agent-framework` `445` stars, `crewAIInc/crewAI`, `mastra-ai/mastra`) pitched as production orchestration SDKs with Flows, DI, and Studio UIs. |
+| **Distribution & Acquisition Channels** | Acquires developers through `NuGet`, `PyPI`, `npm`, GitHub open-core repositories, `Mastra Studio` web UI, and cloud enterprise onboarding portals. |
+| **Pricing, Packaging & Monetization** | Uses an open-core split: `MIT`/`Apache-2.0` base packages vs proprietary `Mastra` `ee/` modules and `CrewAI Enterprise` cloud tiers (`Undisclosed` rates). |
+| **Sales Motion & Adoption Loop** | Lands developers with `crewai run` or `mastra dev`, then monetizes when teams require RBAC, trace governance, and fleet controls. |
+| **Ecosystem, Partnerships & Moats** | Anchors teams inside `Microsoft` `CLR`/`Semantic Kernel`, `PyPI` agent tools, and `TypeScript` `RAG`/eval bundles outside pure-Rust graphs. |
+| **Retention, Expansion & Risks** | Expands via enterprise SaaS lock-in; proprietary `ee/` license splits, `CLR`/`Python`/`Node.js` memory weight, and persona-loop token burn drive ADE churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Eliminate `Mastra` `ee/` proprietary license risk, `CrewAI` SaaS paywalls, and heavy `NuGet`/`PyPI`/`npm` supply-chain exposure (`ADR-0001`, `ADR-0006`).
+* **Migration path to `MIT` Rust crates:** Replace persona-crew chatter and non-Rust runners with deterministic Task DAG IR in `srx-kernel` and `srx-agent` (`ADR-0002`, `FF-AGT-002`). Run `<50 MB` `srxd`, `rmcp`, `Cedar` RBAC, `srx-sandbox`, and `srx-audit.db` (`ADR-0001`–`ADR-0008`).
+* **Auditability & governance counter-messaging:** Unlike open-core stacks that gate RBAC and audit logs behind paid `ee/` tiers, Sharbh ships complete `Cedar` policies and hash-chained `srx-audit.db` receipts inside `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

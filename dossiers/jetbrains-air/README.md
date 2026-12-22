@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Existing JetBrains IntelliJ Platform enterprise and pro developers who orchestrate multiple coding CLIs (`Claude Code`, `Codex`, `OpenCode`) inside their IDE. |
+| **Positioning & Messaging** | Unified multi-agent hub in JetBrains `2026.3` IDEs that offers 1-click `ACP` detection, parallel Git worktrees, line-anchored diffs, and mobile remote steering. |
+| **Distribution & Acquisition Channels** | Built-in distribution inside JetBrains `2026.3` desktop IDEs (`IntelliJ IDEA`, `RustRover`, `PyCharm`, `GoLand`, `Rider`), `iOS`/`Android` app stores, and `Junie Lite`. |
+| **Pricing, Packaging & Monetization** | Proprietary bundle inside JetBrains `2026.3` IDEs. Supports free `Junie Lite` fallback, BYO API keys, external subscriptions, or JetBrains AI credits (`Undisclosed` exact tiers). |
+| **Sales Motion & Adoption Loop** | Land via existing IDE install: Air auto-scans `PATH` for local CLIs, links 1-click `ACP` connectors, and pulls users into `Eco Modes` and mobile `Cloud` hand-off. |
+| **Ecosystem, Partnerships & Moats** | Deep IntelliJ `MCP` tools (semantic search, debugger, DB), native `iOS`/`Android` companion (`Queue`/`Send now` plus `Agent Hosts` kill switch), and vendor-neutral `ACP` framing. |
+| **Retention, Expansion & Risks** | Worktree orchestration and mobile approvals reinforce IDE retention. Risks include `>1 GiB` JVM RAM footprint, closed source, cloud-account ties, and uneven per-CLI sandboxes. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace JetBrains Air when JVM IntelliJ overhead (`>1 GiB` typical footprint) collides with local builds and LLMs, or when air-gapped teams reject JetBrains cloud accounts.
+* Match Air's best UX inside `<50 MB` `MIT` `srxd`, `srx-ui` (`gpui`), `srx-tui`, `srx-mobile`, and self-hosted `QUIC`/`MLS` `srx-relay` (`ADR-0001`, `ADR-0002`, `ADR-0004`, `FF-014`). Include parallel CoW worktrees, line-anchored diff notes, `Queue` vs. `Send now` steering, and an `Agent Hosts` kill switch.
+* Counter-message on uniform confinement and open auditability: Sharbh enforces one fail-closed `Cedar` + `Tier2OsSandbox` boundary (`ADR-0006`, `ADR-0007`) across every `ACP` CLI and `MCP` tool instead of trusting per-CLI sandboxes inside a closed JVM host.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes JetBrains Air Effective Today

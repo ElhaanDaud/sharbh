@@ -215,6 +215,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Open-source developers, polyglot teams, and enterprises that want BYOK access across `38` providers. Enterprise admins also buy org-level policy governance over `repo -> user -> org` rules. |
+| **Positioning & Messaging** | Frames OpenCode as an open, model-agnostic coding agent across CLI, TUI, desktop, web, and mobile. Highlights single-encode SSE fan-out (`12.4 ms` median at `50` clients) and durable inbox steering. |
+| **Distribution & Acquisition Channels** | Driven by `234,930` GitHub stars (`anomalyco/opencode`, `v2.6.6`), `opencode.ai`, and `opencode acp` editor integration. Ecosystem clients (`OpenChamber`, `CodeNomad`, `OpenTunnel`, `OmO`) expand reach. |
+| **Pricing, Packaging & Monetization** | Core TS/Bun server and four Rust workspaces ship free under `MIT`. Commercial revenue and Console-managed policy pricing remain `Undisclosed` in the audited checkout. |
+| **Sales Motion & Adoption Loop** | Bottom-up developer adoption via `opencode` TUI and JSON/JSONC configs (`~/.config/opencode/opencode.json`). Teams later add Console-managed rules and `OpenCode Desktop` (`Rune`) or mobile companions. |
+| **Ecosystem, Partnerships & Moats** | Deep `38`-provider catalog (`opencode-ai`), `22` Psychoscript plugins, `MCP`, and `ACP` stdio protocol create high plugin inertia. Community wrappers reinforce mindshare around `opencode.json` schemas. |
+| **Retention, Expansion & Risks** | Durable SQLite history and custom `.opencode/agents/*.md` files anchor retention. Split Bun/`Effect 4` plus four Rust workspaces, missing LSP in `v2.6.4`, and zero desktop tests (`arch-check.sh` Rule 7) threaten expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams stalled by dual Bun/Rust lockfiles, `25-60 min` `rune` fat-LTO builds, missing `v2.6.4` LSP runtime, or offline Console-policy outages. Offer a single pure-Rust stack with full desktop tests and zero npm patches.
+* **Migration & proof-of-value:** Keep `opencode acp` as optional BYO-subscription `Interop` while teams move configs into `srxd` (`<50 MB` idle RSS target, `ADR-0002`, `FF-014`). Benchmark `LlmTransport` (`opencode-ai` candidate), native LSP/DAP, and byte-bounded `Arc<str>` fan-out in `srx-llm`.
+* **Counter-messaging:** Keep OpenCode's event-sourced inbox and `MIT` ethics, but eliminate runtime sprawl and unsandboxed plugins. Ship Z3-checked `Cedar` policies, offline policy caching, and blind `srx-oracle` verification under `MIT`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes OpenCode Effective Today

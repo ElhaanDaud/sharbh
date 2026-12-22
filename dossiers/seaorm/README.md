@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Async Rust web and service engineers building portable applications across SQLite, PostgreSQL, MySQL, and MariaDB (`10,045` stars). |
+| **Positioning & Messaging** | Runtime-database-agnostic Rust `Edition 2024` ORM (`2.0.4`) featuring dense entities, `.with()` relation loading, `InsertMany`, and `MockDatabase`. |
+| **Distribution & Acquisition Channels** | `crates.io` (`sea-orm`, `sea-orm-cli`), GitHub (`SeaQL/sea-orm`), SeaQL official documentation (`sea-ql.org`), and Rust web frameworks. |
+| **Pricing, Packaging & Monetization** | Dual permissive `MIT OR Apache-2.0` (`$0` open-source crates); SeaQL commercial sponsorships or enterprise support metrics remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Bottom-up `cargo add` adoption aided by `sea-orm-cli generate entity --entity-format dense` scaffolding from existing SQL schemas. |
+| **Ecosystem, Partnerships & Moats** | Deep integration across `sea-query` `1.0`, `sqlx` `0.9`, `tokio`, Axum, Actix, and Poem builds a strong async Rust ecosystem moat. |
+| **Retention, Expansion & Risks** | Rust-authored DDL hides raw SQL diffs, proc-macros inflate compile times, and `1.x` to `2.0` `ExprTrait` shifts create upgrade friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust and attribution story:** Recognize `SeaQL/sea-orm` (`MIT OR Apache-2.0`) as a `Foundation` workspace target (`ADR-0002`, `ADR-0007`) and place any optional adapter behind a first-party Sharbh trait.
+* **Permissive fallback and supply-chain governance:** Enforce `runtime-tokio-rustls` to block `openssl-sys`, preview `sea-orm-migration` SQL on `DbBranchProvider` ephemeral DBs, and gate `srxd` via `cargo tree` CI checks.
+* **Boundary messaging:** Keep Sharbh's own `MIT` `srxd` metadata on plain parameterized `sqlx`/`rusqlite` SQL for fast builds and clear DDL diffs while serving SeaORM user repositories seamlessly.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

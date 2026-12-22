@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual engineers and Python/Rust builders who pack repository trees, diffs, and symbols into LLM prompts via CLI or MCP. |
+| **Positioning & Messaging** | High-speed `MIT` Rust CLI, `PyO3` SDK, and MCP server convert Git repos into `tiktoken`-counted `Handlebars` prompts with `tree-sitter`. |
+| **Distribution & Acquisition Channels** | Open-source `MIT` GitHub repository (`7,799` stars, `v4.2.0`), `crates.io`, PyPI bindings, and `code2prompt.dev` documentation. |
+| **Pricing, Packaging & Monetization** | Free `MIT` CLI, Rust library crate, and `PyO3` SDK (`$0`; `Undisclosed` commercial service or support tiers). |
+| **Sales Motion & Adoption Loop** | Developers install via Cargo for clipboard packing, tailor `.hbs` templates, and connect the built-in MCP server to desktop clients. |
+| **Ecosystem, Partnerships & Moats** | Rust/`PyO3`/MCP surface reach, `.gitignore` traversal speed, and `{{input:variable_name}}` templates anchor lightweight prompt workflows. |
+| **Retention, Expansion & Risks** | Saved `.hbs` templates retain one-shot users; stale exports, KV-cache prefix busts, and missing default secret redaction limit multi-turn teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `code2prompt` where multi-turn teams hit stale exports, KV-cache prefix busts from top-loaded diffs, and `.env` leaks from manual exclude globs.
+* Replace static `.hbs` packs with live `MIT` `srx-agent` context assembly via `srx-index` (`ADR-0003`), `gix` tail diffs, and lossless `read_cas_span` byte recovery.
+* Deliver progressive `tree-sitter` signature degradation, prefix-cache-safe prompt zones, and default-on secret redaction (`ADR-0007`) without full re-traversal.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

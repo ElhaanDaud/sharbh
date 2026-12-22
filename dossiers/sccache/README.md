@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust/C++/CUDA build engineers, parallel worktree developers, and CI owners who want shorter cold compile times across `rustc`, `gcc`, `clang`, and `nvcc`. |
+| **Positioning & Messaging** | Mozilla-backed `Apache-2.0` pure-Rust `RUSTC_WRAPPER` and background cache daemon with offline local disk plus `S3`, `GCS`, `Azure Blob`, `WebDAV`, and `Redis` backends. |
+| **Distribution & Acquisition Channels** | `mozilla/sccache` GitHub (`8,139` stars, `v0.22.0`), `crates.io`, OS package managers, GitHub Actions CI recipes, and `rust-analyzer` IDE configs. |
+| **Pricing, Packaging & Monetization** | Free `Apache-2.0` open-source binary with zero commercial SaaS control plane; users pay only for optional remote object-store or Redis infrastructure. |
+| **Sales Motion & Adoption Loop** | Zero-touch OSS adoption: `RUSTC_WRAPPER=sccache`, `CARGO_INCREMENTAL=0`, and `SCCACHE_BASEDIRS` unlock immediate cross-worktree hits via `--show-stats`. |
+| **Ecosystem, Partnerships & Moats** | Mozilla Rust heritage, multi-compiler coverage (`rustc` plus `cc-rs`/`bindgen`), and broad cloud storage backends make `sccache` the de facto Rust cache wrapper. |
+| **Retention, Expansion & Risks** | Default `CARGO_INCREMENTAL=1` silently breaks hits, shared `S3`/`GCS` write keys in worker envs risk cache poisoning, and uncapped local caches fill workstation SSDs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `sccache` (`v0.22.0`) as Sharbh's default external `RUSTC_WRAPPER` `Interop` (`FF-BLD-001`). Invoke it out-of-process from `srx-verify` and `Refinery` with zero cache code in `srxd`.
+* **Zero-lock-in expansion path:** Auto-inject `CARGO_INCREMENTAL=0`, root-normalized `SCCACHE_BASEDIRS`, and bounded `SCCACHE_CACHE_SIZE` across parallel CoW worktrees. Fall back straight to standard `cargo` when `sccache` is absent or offline.
+* **Boundary messaging:** Keep `sccache` external and keep remote `S3`/`GCS`/`Azure`/`Redis` write tokens strictly on the host boundary outside disposable sandboxes (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

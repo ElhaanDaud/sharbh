@@ -163,6 +163,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise engineering teams and SDK developers embed paid GitHub Copilot seats across Python, TypeScript, Go, .NET, Java, and Rust services. Buyers already hold commercial Copilot subscriptions. |
+| **Positioning & Messaging** | Microsoft positions the SDK as a zero-CLI-dependency library that embeds Copilot agent workflows directly into apps. Messaging highlights portable `type: "object"` elicitation schemas and pinned `sdk-protocol-version.json` contracts. |
+| **Distribution & Acquisition Channels** | Distribution runs through the `microsoft/copilot-sdk` Bazel monorepo (`10,803` stars, `1,565` forks, `v2.0.16`) and six language package directories. Redirects from `github/copilot-sdk` funnel GitHub developers straight to the SDK. |
+| **Pricing, Packaging & Monetization** | The SDK bindings ship open-source under `MIT`, while backend execution requires paid Microsoft or GitHub Copilot subscriptions. Exact per-seat or API pricing remains `Undisclosed` inside the repository. |
+| **Sales Motion & Adoption Loop** | Developers pick a native binding (`python/`, `nodejs/`, `go/`, `dotnet/`, `java/`, or `rust/`) with no separate CLI install. Teams expand usage through Agent Finder Skill APIs and `samples/` templates. |
+| **Ecosystem, Partnerships & Moats** | Six-language parity over one shared in-memory C ABI JSON-RPC core locks application integrations into Copilot workflows. Standardized elicitation schemas and GitHub enterprise trust deepen adoption. |
+| **Retention, Expansion & Risks** | Retention relies on active organizational Copilot licenses and multi-language SDK uniformity. Risks include `unsafe` C ABI memory boundaries, proprietary cloud lock-in, `187` open issues, and zero `AirgapLocal` support. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Upstream trust & trait-wrapper attribution:** Sharbh treats `microsoft/copilot-sdk` (`MIT`, `v2.0.16`) as an optional out-of-process `Interop` adapter behind a first-party trait (`ADR-0006`). Attribute upstream portable elicitation and `sdk-protocol-version.json` patterns clearly.
+* **Permissive fallback hedge & supply-chain governance:** Keep `unsafe` C ABI bindings isolated outside `#![deny(unsafe_code)]` `srxd` core crates (`ADR-0007`). Route skill APIs through `Cedar` gates and fall back to `srx-agent` plus local weights on Copilot outages.
+* **Boundary messaging:** Frame Copilot SDK strictly as a BYO-subscription escape hatch rather than Sharbh's primary runtime. Preserve `AirgapLocal` sovereignty, CoW worktrees, and `Refinery` merge queues (`ADR-0005`) natively inside `MIT` Rust.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Microsoft Copilot SDK Effective Today

@@ -185,6 +185,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual agent developers, CI automation engineers, and enterprise security leads standardize terminal coding around Anthropic models. Individual buyers hold Anthropic subscriptions; enterprises deploy `managed-settings.json` policies and SSO seats. |
+| **Positioning & Messaging** | Claude Code positions as a direct, cache-tuned `tool_use` coding agent spanning CLI, TUI, Desktop `Code`, `claude.ai/code`, and IDE extensions. Messaging highlights `bwrap`/`Seatbelt` shell sandboxing, `CLAUDE.md`, and 5-layer enterprise policy locks. |
+| **Distribution & Acquisition Channels** | Distribution runs through Anthropic docs (`docs.anthropic.com/en/docs/claude-code`), the bundled Bun native binary, VS Code/JetBrains extensions, `claude.ai/code`, and `--remote-control` mobile steering. Open `@agentclientprotocol/claude-agent-acp` (`Apache-2.0`, `v0.118.1`, `2,876` stars) extends reach into ACP hosts. |
+| **Pricing, Packaging & Monetization** | Core binary ships under proprietary Anthropic Commercial Terms billed via API or subscription; fixed plan pricing is `Undisclosed` in this dossier. Companion specs (`CLAUDE.md`, `MCP`) and `claude-agent-acp` remain open (`Apache-2.0`). |
+| **Sales Motion & Adoption Loop** | Bottom-up adoption starts with the interactive REPL, `CLAUDE.md`, and persistent `.claude/settings.local.json` rules. Teams expand to headless `claude -p --output-format json` CI pipelines, `/teleport` cloud VMs, and `managed-settings.json` locks (`allowManagedHooksOnly`, `settingSources: []`). |
+| **Ecosystem, Partnerships & Moats** | Moats are tight Anthropic prompt-cache tuning, microcompaction, `CLAUDE.md`/`SKILL.md` ecosystem gravity, and `@anthropic-ai/claude-agent-sdk` (TS/Python). Stripping `hooks`/`mcpServers` from plugin subagents strengthens enterprise trust. |
+| **Retention, Expansion & Risks** | Prompt-cache economics and hook libraries anchor users to Anthropic billing. Risks include lock-in, unconfined native tools, MCP, and hooks, plus four 2025 to 2026 CVEs (`CVE-2025-59536`, `CVE-2026-25725`, `CVE-2026-21852`, `CVE-2026-46406`). |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Host `claude-agent-acp` (`Apache-2.0`) strictly as an out-of-process `Interop` hatch inside `srx-sandbox` and `AgentPolicyGate` (`ADR-0006`). Use `ByoOAuthEscrow` or `ByoProxyInjected` for BYO-subscription users.
+* **Zero-lock-in land-and-expand path:** Reuse `CLAUDE.md` and `SKILL.md` while adopting `MIT` `srx-agent`, `srx-llm`, and `srx-vcs` CoW worktrees. Add `Refinery`, `srx-oracle`, `srx-dream`, `srx-voice`, and `srx-audit.db`.
+* **Boundary messaging:** Keep Claude Code strictly optional, never Sharbh's primary engine. Avoid single-vendor lock-in and confine tools, MCP servers, and hooks uniformly with `Cedar`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Claude Code Effective Today

@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual developers and engineering organizations on ChatGPT Plus, Pro, Business, or Enterprise tiers that supervise parallel worktree agents via Desktop GUI, IDE, and cloud offload. |
+| **Positioning & Messaging** | Markets an integrated multi-agent command center combining linked Git worktrees, visual diff review, `Handoff`, `F8` `GPT-Live` voice steering, and `Codex Cloud` laptop-sleep continuity. |
+| **Distribution & Acquisition Channels** | Distributed through `openai.com/codex`, ChatGPT desktop and mobile channels, VS Code extension, and `openai/codex` (`codex-rs` / `codex-app-server`, `Apache-2.0`) ecosystem touchpoints. |
+| **Pricing, Packaging & Monetization** | Proprietary Electron shell and `Codex Cloud` bundle into commercial ChatGPT Plus, Pro, Business, and Enterprise tiers (exact dollar figures `Undisclosed`). Underlying `codex-rs` stays `Apache-2.0`. |
+| **Sales Motion & Adoption Loop** | Land through existing ChatGPT subscriptions and shared `~/.codex/config.toml` across CLI, TUI, and VS Code, then lock teams into `GPT-Live` voice and `Codex Cloud` offload. |
+| **Ecosystem, Partnerships & Moats** | ChatGPT subscription bundle distribution, shared `ws://127.0.0.1:4500` `codex-app-server` architecture, and `.worktreeinclude` plus `Handoff` ergonomics create high ecosystem convenience. |
+| **Retention, Expansion & Risks** | Closed Electron telemetry, `16 GB` laptop RAM stalls, cloud-routed `GPT-Live` voice privacy, and Linux preview lag create friction. ChatGPT quota walls also push teams toward open ADEs. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Open-shell & local-privacy displacement wedge:** Target ChatGPT-tier teams frustrated by closed Electron telemetry, `16 GB` laptop RAM stalls during parallel builds, cloud-routed `GPT-Live` audio, Linux preview-tier parity gaps, or quota walls.
+* **Zero-Electron migration path:** Reuse `~/.codex/config.toml` and Git worktrees, and attach `codex-acp` optionally as an `Interop` worker (`ADR-0006`, `ADR-0008`). Adopt `srx-ui` plus `<50 MB` `srxd` (`<16 ms` `ropey` + `Tree-sitter` editor, `FF-UI-001`), local `srx-voice` (`silero-vad`, `sherpa-onnx`, `kokoro-82m-tts`, `ADR-0005`), `Resource Lease Broker`, `Refinery`, `srx-oracle`, and `kagent`/`Argo`/`Tekton` bursts (`ADR-0001`..`ADR-0007`).
+* **Crisp counter-messaging:** Frame `OpenAI Codex App` as a proprietary Electron shell over an open Rust kernel. `MIT` Sharbh keeps the whole stack open, air-gap capable, `0600` `UDS`-secured, and badged via `srx doctor`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

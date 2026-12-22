@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | On-call engineers, platform leads, and mobile-first developers that supervise remote coding agents through Web feeds, Slack/PR triggers, and iOS or Android push approvals. |
+| **Positioning & Messaging** | Positions as a self-hostable, crash-resilient managed agent platform (`cluster-v0.2.42`, `3,506` stars) featuring zero-inbound-port `omnarad` daemons, `agent.yaml` plus `SKILL.md` PR reviews, and `OpenTelemetry` budgets. |
+| **Distribution & Acquisition Channels** | Distributed through `omnara-ai/omnara` (`3,506` stars), `omnara.com`, `Docker Compose` stacks, `omnarad` CLI, Next.js Web UI, and React Native mobile apps. |
+| **Pricing, Packaging & Monetization** | Self-hosted platform ships under `Apache-2.0` at `$0` alongside optional hosted `Omnara Cloud` SaaS (tier pricing `Undisclosed`); self-hosters pay `PostgreSQL`, `Redis`, `FastAPI`, and `Next.js` infrastructure overhead. |
+| **Sales Motion & Adoption Loop** | Teams adopt via `Omnara Cloud` or `Docker Compose` for instant mobile `awaiting_permission` push prompts, then standardize prompts and budgets in Git via `agent.yaml` and `SKILL.md`. |
+| **Ecosystem, Partnerships & Moats** | Outbound `omnarad` NAT traversal, full React Native iOS/Android push workflows, and `OpenTelemetry` plus Slack/GitHub triggers differentiate it from CLI-only orchestrators. |
+| **Retention, Expansion & Risks** | Heavy five-runtime ops (`Python`, `Go`, `PostgreSQL`, `Redis`, `Next.js`/`React Native`), coarse three-mode (`always_allow`/`always_ask`/`always_deny`) gates, and absent TUI, Desktop GUI, or `ropey` editor limit solo retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Zero-infra & policy-depth displacement wedge:** Win engineers tired of `PostgreSQL`, `Redis`, `FastAPI`, and `Docker Compose` overhead for phone approvals or constrained by coarse three-state tool flags.
+* **Single-binary P2P migration path:** Port `agent.yaml` and `SKILL.md` into `.srx/config.toml` and `SKILL.md`, and swap `omnarad`, `Redis`, and `PostgreSQL` for `<15 MB` `srxd` WAL plus `iroh` QUIC (`srx-net`). Enforce path-, arg-, and domain-scoped `Cedar` ABAC in `srx-sandbox` alongside `srx-editor` across all six `srx-ui` surfaces (`ADR-0001`, `ADR-0006`).
+* **Crisp counter-messaging:** Frame `Omnara` as a multi-container relay with coarse flags. `MIT` Sharbh delivers zero-SaaS `iroh` mobile approvals, biometric-signed `Cedar` grants in `srx-audit.db`, and a full local ADE.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Omnara Effective Today

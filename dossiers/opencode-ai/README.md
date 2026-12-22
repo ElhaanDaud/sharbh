@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Rust agent runtime engineers, security architects, and CI maintainers building pure-Rust multi-provider coding loops without `openssl-sys`. |
+| **Positioning & Messaging** | Coding-agent-native Rust Edition 2024 SDK (`MIT`, `0.1.1` inside `v2.6.6`) with prompt caching, reasoning deltas, `38` providers, and replay cassettes. |
+| **Distribution & Acquisition Channels** | `anomalyco/opencode` monorepo (`234,930` stars, `packages/ai-rs/`), Cargo git dependencies, and bundled offline `models.dev` catalog metadata. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` open-source SDK funded by upstream `OpenCode` ecosystem development; standalone crate monetization remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-cost Cargo adoption via lean default features (`rustls-ring`, `openai`, `anthropic`, `google`, `catalog`) expands to `all-providers` and `opencode-ai-replay` CI. |
+| **Ecosystem, Partnerships & Moats** | `#![deny(unsafe_code)]`, `tear-pbt` property tests, `fuzz/` targets, AWS Bedrock framing, and `models.dev` data build high engineering trust. |
+| **Retention, Expansion & Risks** | Pre-1.0 `0.1.1` API churn, `.from_env()` secret exposure, `websocket` root-cert mismatch, and `Unmeasured` RSS vs `genai` and `oi-kit` challenge adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Attribution and wrapper story:** Adopt `opencode-ai` as a top `Foundation` candidate behind `srx-llm`'s single `LlmTransport` trait, preserving full `MIT` attribution and `#![deny(unsafe_code)]` hygiene.
+* **Fallback hedge and governance:** Pin exact Cargo revisions in `Cargo.lock`, forbid `.from_env()` in workers, force `.no_auth()` through the host egress proxy, and track `ring` under `cargo-deny` alongside `opencode-ai-replay` cassettes.
+* **Boundary messaging:** Sharbh wraps one selected transport (`opencode-ai`, `genai`, or `oi-kit`) behind `LlmTransport` rather than forking prematurely or linking duplicate TLS stacks.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes `opencode-ai` Effective Today

@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Agent-memory engineers and RAG maintainers who benchmark `Mem0`, `Cognee`, `Supermemory`, `Hindsight`, `gbrain`, and `ADE Brain` against stale-fact regressions. |
+| **Positioning & Messaging** | Zero-dependency, deterministic `Python 3.11+` memory benchmark (`55`-point rubric) with exact token matching and zero LLM-judge drift or API spend. |
+| **Distribution & Acquisition Channels** | GitHub (`adecubed/adebench`, `11` stars, pushed `2026-12-15`) and the public leaderboard hosted at `adebench.dev`. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` stdlib harness (`Unmeasured` `srx-index` score) that avoids judge API bills; `Undisclosed` commercial offerings behind `adebench.dev`. |
+| **Sales Motion & Adoption Loop** | Author writes a thin write/read adapter, replays synthetic history through native APIs, and catches `Door`, `Updates`, `Time`, or `Abstention` regressions in minutes. |
+| **Ecosystem, Partnerships & Moats** | Complements heavier conversational suites (`LoCoMo`, `LongMemEval`) via minute-scale offline CI speed; minimal moat due to `11`-star early adoption and name collision with `dbt-labs/ade-bench`. |
+| **Retention, Expansion & Risks** | Zero-cost deterministic CI feedback keeps maintainers active; rigid string matching that penalizes valid paraphrases, absent prompt-injection grading, and external `Python` runtime cap expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Run `adecubed/adebench` out-of-process in CI via a thin adapter against `srx-index` (`SQLite FTS5` + `sqlite-vec`, `FF-EVL-003`) for stale-fact checks.
+* **Zero-lock-in land-and-expand path:** Pair `adebench` recall rubrics with native `TrustRank` non-amplification and `ChangeId` temporal provenance tests inside `srx-kernel.db` (`ADR-0004`, `ADR-0005`, `ADR-0007`).
+* **Clear boundary messaging:** Keep the `Python 3.11+` harness strictly in external CI runners—never bundled inside Sharbh's `MIT` pure-Rust `srxd` release binaries (`ADR-0001`, `ADR-0002`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

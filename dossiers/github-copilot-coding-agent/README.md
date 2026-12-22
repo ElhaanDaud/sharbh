@@ -171,6 +171,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | GitHub repository maintainers and Enterprise SecOps teams delegating asynchronous Issue fixes inside existing `CODEOWNERS` and `CodeQL` rules. |
+| **Positioning & Messaging** | Asynchronous cloud coding agent running in ephemeral `GitHub Actions` VMs and `copilotd` Linux hosts with `copilot/*` draft PR gates. |
+| **Distribution & Acquisition Channels** | Embedded natively inside GitHub.com Issues, `gh` CLI, VS Code, JetBrains, and GitHub Mobile with `.github/copilot-setup-steps.yml` onboarding. |
+| **Pricing, Packaging & Monetization** | Proprietary SaaS metered via Copilot Pro, Pro+, and Enterprise tiers plus `GitHub Actions` minutes and AI Credits; per-PR cost remains `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Zero-install Issue assignment provisions `ubuntu-latest` or custom runners, pushes `copilot/*` draft PRs, and waits for human CI approval clicks. |
+| **Ecosystem, Partnerships & Moats** | Native reuse of GitHub branch protections, firewall allowlists, co-authored commit trailers, `AGENTS.md`, and `.github/copilot-instructions.md`. |
+| **Retention, Expansion & Risks** | Zero offline parity, VM cold-start latency, and Actions quota burn push heavy loops to local worktrees; public Issues risk indirect prompt injection. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Bridge `copilot/*` draft PR branches into Sharbh over standard Git refs with zero proprietary coupling to `Actions` runners (`ADR-0001`, `FF-ORC-002`).
+* **Zero-lock-in local expansion:** Pull `copilot/*` branches into warm `srx-vcs` CoW worktrees for `<200 ms` `VerifyLane 0` checks, `TrustRank` tagging, and `Refinery` gating (`ADR-0003`, `ADR-0007`, `ADR-0008`).
+* **Boundary messaging:** Keep cloud Actions agents optional so teams avoid metered VM cold starts and retain forge-neutral offline parity (`ADR-0005`, `ADR-0006`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

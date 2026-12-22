@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS developers who supervise parallel CLI agents (`Claude Code`, `Codex`, `Aider`, `OpenCode`) and suffer "wall-of-panes" blindness. |
+| **Positioning & Messaging** | Native `Swift`/`AppKit` terminal on `libghostty` pairs a branch/PR/port sidebar, notification rings, `Cmd+Shift+U` jumps, and `WebKit` splits. |
+| **Distribution & Acquisition Channels** | Viral GitHub repository (`29,262` stars, `v0.65.2.2`), `cmux.com`, macOS releases, and TestFlight companion iOS builds. |
+| **Pricing, Packaging & Monetization** | Open-source `GPL-3.0-or-later` (`NOASSERTION`) Mac app (`$0` core) paired with a Pro/TestFlight iOS mirroring ecosystem (`Undisclosed` Pro tier). |
+| **Sales Motion & Adoption Loop** | Ghostty users reuse `~/.config/ghostty/config`, adopt `Cmd+Shift+U` unread triage and `cmux ssh`, and add iOS LAN/`Tailscale` mirroring. |
+| **Ecosystem, Partnerships & Moats** | Embedded `libghostty` speed, `cmux claude-teams`, and cookie imports across 20+ browsers build strong personal Mac habit loops. |
+| **Retention, Expansion & Risks** | Sidebar telemetry keeps daily users; `GPL-3.0-or-later` (`NOASSERTION`), macOS-only `AppKit`, app-restart `SIGHUP` drops, and cookie exposure block teams. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace `cmux` across mixed Linux/macOS orgs blocked by `Swift`/`AppKit` lock-in, `GPL-3.0-or-later` (`NOASSERTION`) rules, update `SIGHUP` drops, and cookie exposure.
+* Replicate branch/`ChangeId`/port sidebars, `OSC 7501` status rings, and `Cmd+Shift+U` jumps inside cross-platform `MIT` `srx-ui` + daemon `srx-pty` (`<15 MB`, `ADR-0001`, `ADR-0005`).
+* Replace `/tmp/cmux.sock` and shared `WebKit` cookie panes with partitioned `SO_PEERCRED` sockets, `Cedar` rules, and out-of-process `MCP`/`CDP` airlocks (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

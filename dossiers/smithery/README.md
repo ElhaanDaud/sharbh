@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Early `MCP` developers, `Claude Desktop` or IDE tool builders, and teams that seek quick hosted server discovery. |
+| **Positioning & Messaging** | Positioned first as an `MCP` registry and managed proxy (`server.smithery.ai`), then pivoted after Arcade.dev acquisition to a direct-link metadata directory. |
+| **Distribution & Acquisition Channels** | Web catalog at `smithery.ai`, `smithery.yaml` repo manifests, and the legacy `arcadeai-labs/smithery-cli` (`AGPL-3.0`, removed HTTP 404). |
+| **Pricing, Packaging & Monetization** | Hosted proxy shut down in late 2026; catalog access stays free online while commercial SaaS terms under Arcade.dev remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve developer browse loop on `smithery.ai` that now routes users straight to vendor `MCP` URLs and Arcade tools. |
+| **Ecosystem, Partnerships & Moats** | Acquired by Arcade.dev in August 2026; early `MCP` discovery brand competes against the open `modelcontextprotocol/registry` standard. |
+| **Retention, Expansion & Risks** | Proxy shutdown, `AGPL-3.0` CLI risk, proprietary backend opacity, and unverified community listings (`Unmeasured` link rot) drive developer churn. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room risk-removal wedge:** Target teams stranded by the `server.smithery.ai` proxy shutdown and `AGPL-3.0` CLI exposure with zero-proxy local discovery.
+* **Migration to `MIT` pure-Rust crates:** Replace `smithery.yaml` and `smithery-cli` flows with Sharbh's `MIT` Official `MCP` Registry client (`FF-MCP-001`) and local SQLite cache inside `srxd` (`<50 MB`). Add `sigstore` verification and `Cedar` `AgentPolicyGate` checks (`ADR-0001`, `ADR-0004`, `ADR-0007`).
+* **Auditability and governance messaging:** Prove that Sharbh keeps tool credentials in OS keychains, logs signed install receipts in `srx-audit.db`, and isolates `AGPL-3.0` code out of the Cargo graph (`ADR-0006`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -215,6 +215,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Performance-focused engineers and AI-native tech leads abandoning Electron/Chromium RAM bloat for native GPU agent cockpits (`44` tracked repos). |
+| **Positioning & Messaging** | Zero-Electron native Rust, `GPUI`, `Tauri`, GNOME, Dart/Flutter+`Ghostty`, and Zig shells (`MonoCode` `4,495` stars, `sheprd` `2,475` stars, `Krad ADE`, `Pi GPUI`) offering low-RSS tabs. |
+| **Distribution & Acquisition Channels** | Open-source GitHub repositories (`MIT`, `Apache-2.0`, `NOASSERTION`, and unstated) discovered across awesome-orchestrator lists and `topic-ade` feeds. |
+| **Pricing, Packaging & Monetization** | Mostly free `MIT` or `Apache-2.0` repos (`$0` license) wrapping paid external agent CLIs (`Claude Code`, `Codex`, `OpenCode`, `pi`); cross-repo revenue and RSS matrix stay `Undisclosed` or `Unmeasured`. |
+| **Sales Motion & Adoption Loop** | Developer installs a native macOS or Linux cockpit binary, attaches external CLI binaries per worktree tab, and supervises diffs, line locks (`Zaivern Code`), or voice loops (`FastAF`). |
+| **Ecosystem, Partnerships & Moats** | Direct GPU rendering (`GPUI`, `wgpu`, `Ghostty`, `alacritty_terminal`), fast native startup, and multi-agent UX patterns (`the-pair`, `oat-agents`, `Rovai AI`). |
+| **Retention, Expansion & Risks** | Thin CLI wrappers lack an owned kernel. Upstream `gpui` churn breaks builds, GPU crashes drop PTYs, macOS bias drops Windows/Mobile, and `Cedar` sandboxes are absent. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target teams frustrated by macOS-only GPU shells, `gpui` API breakages, GPU crashes killing live PTYs, or unsandboxed external CLI wrappers.
+* **Migration & proof-of-value:** Move multi-CLI worktrees onto `MIT` `srx-ui` (`FF-UI-001`), crash-isolated `srx-pty` (`srxd` `<50 MB` RSS), `srx-agent`, and `Refinery`. Reach six surfaces via `iroh` (`ADR-0001` to `ADR-0006`).
+* **Counter-messaging:** Wrap UI rendering behind a narrow trait (`ADR-0008`), compile allowlisted crates only, and enforce `Cedar` sandboxes plus blind `srx-oracle` checks (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

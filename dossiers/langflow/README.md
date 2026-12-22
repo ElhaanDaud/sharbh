@@ -148,6 +148,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | AI solutions engineers, Python prototypers, and enterprise teams who build multi-agent RAG workflows on a visual node canvas. |
+| **Positioning & Messaging** | Markets an open-source `MIT` visual AI flow builder (`React Flow` + `Python 3.11–3.14`) with a step-by-step playground and instant REST/MCP server export. |
+| **Distribution & Acquisition Channels** | Massive GitHub pull (`langflow-ai/langflow`, `157,412` stars, `10,530` forks, `v1.14.1`), `uv pip install langflow -U`, and **Langflow Desktop** for macOS and Windows. |
+| **Pricing, Packaging & Monetization** | `$0` `MIT` core software and desktop wrapper with LangSmith/Langfuse trace hooks; hosted cloud or commercial licensing terms remain `Undisclosed` in dossier. |
+| **Sales Motion & Adoption Loop** | Self-serve download of Langflow Desktop or `uv` install, set `LANGFLOW_SUPERUSER_PASSWORD`, wire visual nodes, test in playground, and expose as MCP or JSON API. |
+| **Ecosystem, Partnerships & Moats** | Huge `157,412`-star Python component community, built-in `MCP` server export for every flow, and editable Python nodes inside the visual builder. |
+| **Retention, Expansion & Risks** | Heavy desktop Python bundle (`Unmeasured` RSS), noisy JSON Git diffs, `1,573` open issues, and severe server-side RCE exposure from editable Python nodes weaken enterprise trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge and target trigger:** Target teams stalled by noisy JSON graph merge conflicts, heavy Python virtual-environment bundles, or server-side Python RCE audits on shared workflow hosts.
+* **Migration and proof-of-value motion:** Convert visual flow topologies and `MCP` contracts into Git-diffable declarative manifests inside `srx-orch` and pure-Rust `srx-mcp`. Pair native `srx-ui` with `srx-sandbox` (`Cedar` + `ADR-0007`), `ByoProxyInjected`, and `srxd` spend caps.
+* **Counter-messaging:** Deliver Git-native declarative DAGs with inspectable visual views, zero Python runtime weight, and sandboxed tool execution under clean `MIT` Rust.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Langflow Effective Today

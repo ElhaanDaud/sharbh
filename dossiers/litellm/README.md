@@ -179,6 +179,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Multi-provider AI engineering teams and platform operators who want one OpenAI-compatible HTTP proxy URL, virtual keys, and spend tracking. |
+| **Positioning & Messaging** | Markets unified LLM translation and fallback routing across commercial and open-weight APIs, paired with virtual-key budgets and post-incident `cosign` / CI/CD v2 hardening. |
+| **Distribution & Acquisition Channels** | Built massive adoption (`65,434` GitHub stars at `v1.114.2`) via PyPI wheels, Docker Hub tags (`latest`, `main-latest`, `main-stable`), and OpenAI-compatible SDK drop-ins. |
+| **Pricing, Packaging & Monetization** | Open-core split: `MIT` core SDK/proxy drives adoption while `litellm/enterprise/` gates SSO/SAML, RBAC, guardrails, and audit logs behind `LITELLM_LICENSE` (`Undisclosed` fee). |
+| **Sales Motion & Adoption Loop** | Developers install the Python FastAPI proxy locally for quick multi-model routing, then hit enterprise compliance needs that funnel buyers toward `LITELLM_LICENSE` agreements. |
+| **Ecosystem, Partnerships & Moats** | Broad provider translation catalog and virtual-key Postgres schema, severely undermined by two 2026 PyPI/Docker release breaches (`v1.82.7-8` and `v1.107.0`). |
+| **Retention, Expansion & Risks** | `CVE-2026-42208` SQLi, `CVE-2026-42271` CISA KEV MCP RCE, compromised CI credentials, and Python/Postgres operational weight drive security-sensitive teams to migrate off `BerriAI/litellm`. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Disqualify `BerriAI/litellm` to remove exposure to 2026 supply-chain compromises (`litellm_init.pth` in `v1.82.7-8`, `Berri-AI/litellm` in `v1.107.0`). Eliminate `CVE-2026-42208`, `CVE-2026-42271`, and `litellm/enterprise/` paywalls.
+* **Migration path to `MIT` pure-Rust crates:** Replace Python FastAPI proxies with disposable pure-Rust `srx-llm` (`LlmTransport` via `genai` or `opencode-ai` `packages/ai-rs/` over `reqwest` + `rustls`). Pair `models.dev`, OS keyring secrets, parameterized `sqlx`/`rusqlite`, `5` SQLite breakers (`FF-LLM-003`), and `MIT` `srx-policy` (`ADR-0001`, `ADR-0002`, `ADR-0004`).
+* **Auditability and governance counter-messaging:** Enforce pinned Cargo deps, `sigstore` OIDC `(OIDC issuer, subject, repo)`, CAS FD execution, and zero floating tags. Separate MCP stdio runs from credential proxies (`ADR-0003`, `ADR-0005`, `ADR-0006`, `ADR-0007`, `ADR-0008`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Enterprise Cloud SecOps VPs, CISOs, and platform security teams governing multi-cloud infrastructure across `AWS`, `Azure`, `GCP`, and `OCI`. |
+| **Positioning & Messaging** | Positions `Wiz` (Google Cloud acquisition `2026-03-11`) as a unified `CNAPP` linking `Wiz Code`, `AI-SPM`, `Wiz Defend` (`eBPF`), and `Wiz MCP Server` in one Security Graph. |
+| **Distribution & Acquisition Channels** | Sells direct enterprise SaaS paired with `wizcli` CI binaries, VS Code/JetBrains `Wiz Code` plugins, `Wiz Sensor` (`eBPF`) agents, and authenticated `MCP` endpoints. |
+| **Pricing, Packaging & Monetization** | Proprietary annual cloud-workload enterprise contracts (`Undisclosed` public rate card) with zero free local or solo tier. |
+| **Sales Motion & Adoption Loop** | Lands fast via agentless cross-account `IAM` read connectors that surface toxic combinations, then expands into `Wiz Code` PR gates, `AI-SPM`, and `Wiz Sensor` runtime protection. |
+| **Ecosystem, Partnerships & Moats** | Anchored by multi-cloud `AWS`/`Azure`/`GCP`/`OCI` parity post-Google Cloud acquisition, `SARIF 2.1.0` outputs, and toxic-combination graph ranking. |
+| **Retention, Expansion & Risks** | Risks include broad cloud read `IAM` permissions, custom enterprise price barriers for small teams, zero `Airgap-Local` mode, and `MCP` bearer token or webhook injection hazards. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position Sharbh as a clean `Interop` consumer (`FF-SEC-005`, `ADR-0001`, `ADR-0003`) that ingests `wizcli` `SARIF 2.1.0`, signed `IncidentAlert` (`W-11`) webhooks, and proxy-gated `Wiz MCP Server` lookups.
+* Let solo and air-gapped teams start locally with `<200 ms` `VerifyLane 0` secret, `IaC`, and SAST checks in pure-Rust `srx-verify` (`ADR-0004`, `ADR-0008`). Connect `Wiz` only when enterprise cloud tenants exist.
+* Keep `CNAPP` snapshot infra and `eBPF` sensors outside `<50 MB` `srxd` (`ADR-0002`, `ADR-0006`). Tag all Wiz inputs `TrustRank::UntrustedExternal` and keep tokens strictly inside `AgentPolicyGate` -> `Credential Injector`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

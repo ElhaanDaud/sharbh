@@ -184,6 +184,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first developers seeking block-structured output and inline AI prompts, plus engineering leaders automating CI triage via `Oz` and `WARP_API_KEY`. Enterprises evaluate execution profiles and team denylists. |
+| **Positioning & Messaging** | Markets Warp as a fast single-binary Rust GPU agentic terminal with `O(log n)` `SumTree` blocks (`BlockHeightItem`) and integrated Agent Mode. April 2026 split pairs open client trust with hosted `Oz` Warp Factories. |
+| **Distribution & Acquisition Channels** | Driven by `66,379` GitHub stars (`warpdotdev/warp`, `v0.2026.06.03.09.49.stable_00`), `warp.dev`, and cross-platform macOS/Linux/Windows installers. Standalone `warp` agent CLI also installs inside Ghostty, iTerm2, and VS Code. |
+| **Pricing, Packaging & Monetization** | Split license: `warpui`/`warpui_core` are `MIT`, client is `AGPL-3.0`, and `Oz`, Warp AI, and Warp Drive are proprietary. Exact commercial tier pricing remains `Undisclosed` in this dossier. |
+| **Sales Motion & Adoption Loop** | Product-led growth begins with free desktop block editing (`Cmd + E`, `Cmd + R`) and `WARP.md`/`AGENTS.md` context. Expansion converts teams into vendor-account sync, team denylists, and `oz` headless CI runs. |
+| **Ecosystem, Partnerships & Moats** | Proprietary `Oz` workflows, Warp Drive sharing, and `MCP` plus external CLI panes (`Claude Code`, `Gemini CLI`) deepen stickiness. Custom `warpui`/`wgpu`/`Pathfinder` graphics differentiate native UX. |
+| **Retention, Expansion & Risks** | Block history and `/conversations` recall hold individuals. `AGPL-3.0` compliance blocks, five 2026 shell-string CVEs (`CVE-2026-48703` through `CVE-2026-54699`), `WGPU_BACKEND` quirks, and window-bound PTYs threaten enterprise retention. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target security-conscious or commercial-embedding teams blocked by `AGPL-3.0` client copyleft, account-gated `Oz`/Drive lock-in, or the five 2026 shell-string command injection CVEs. Trigger migration during annual security or license audits.
+* **Migration & proof-of-value:** Replace block workflows with `srx-ui` `HeightIndex` (`OSC 133`/`7501`/`7577`), `srx-pty` (`<15 MB` base target), and `srxd` (`<50 MB` target, `ADR-0001`, `ADR-0002`, `FF-004`). Run headless CI tasks through `srx-kernel` DAGs and `Refinery`.
+* **Counter-messaging:** Deliver Warp-class GPU blocks and inline agent prompts under strict `MIT` licensing with zero mandatory cloud accounts. Pass every subprocess argument via typed `argv` arrays inside `srx-sandbox` and Z3-checked `srx-policy` (`Cedar`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Warp Effective Today

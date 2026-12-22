@@ -182,6 +182,28 @@ flowchart LR
 | Offline workflow outage | Cloud-first sandbox fails on air-gapped laptop or flight. | Halts all local coding tasks without network access. | High | Keep local OS `srx-sandbox` as default zero-cloud path. |
 | License compliance gap | Pipeline adopts one of nine older entries missing SPDX. | Blocks external compliance review during packaging. | Low | Restrict direct reference to verified `MIT`/`Apache-2.0` repos. |
 
+---
+
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, DevSecOps teams, and background-agent builders across 30 external microVM CLIs, Docker wrappers, and Kubernetes pod runtimes. |
+| **Positioning & Messaging** | Cluster spans local Docker wrappers (`agentbox`, `devbox`), microVMs (`brood-box`), and `NetworkPolicy` Kubernetes pods (`AX`, `agenttier`). |
+| **Distribution & Acquisition Channels** | Open-source GitHub repositories (`17` verified `MIT`/`Apache-2.0` tail entries such as `rakazo` at `12,167` stars), TypeScript/Python SDKs, and cloud APIs. |
+| **Pricing, Packaging & Monetization** | Self-hosted repos ship free (`$0`); managed cloud targets (`E2B`, `Daytona`, `Modal`, `Vercel`) charge metered compute (`Undisclosed` across 30 entries). |
+| **Sales Motion & Adoption Loop** | Developers start with local container scripts (`agent-sandbox`, `pi-less-yolo`), hit multi-agent scale, and adopt Kubernetes CRDs or cloud backends. |
+| **Ecosystem, Partnerships & Moats** | Secret-free proxy designs (`agent-plane`, `devbox`) and multi-cloud SDKs (`background-agents`, `rivet-dev/agents`) broaden runtime reach. |
+| **Retention, Expansion & Risks** | Cluster CRDs retain platform ops; Docker daemon RAM bloat, `/var/run/docker.sock` risks, and nine older entries missing SPDX slow adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `srx-compute` as an optional `Interop` trait for verified `MIT`/`Apache-2.0` Kubernetes, microVM, and cloud targets on hostile or GPU workloads.
+* Keep everyday solo execution inside local `MIT` `srx-sandbox` (`Landlock`, `Seatbelt`, `seccomp`, `WASI 0.3`, `ADR-0007`) with zero Docker daemon RAM tax.
+* Enforce one zero-secret proxy model across local and optional `Interop` targets (`ADR-0008`), block `/var/run/docker.sock` mounts, and attach `ChangeId` receipts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes This Cluster Effective Today

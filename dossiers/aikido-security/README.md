@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Startup CTOs, AppSec leads, and engineering managers who consolidate 5–8 fragmented scanners (`SAST`, `SCA`, secrets, `IaC`, `DAST`, containers) for dev teams. |
+| **Positioning & Messaging** | Sells developer-friendly "no-noise" AppSec consolidation with reachability filters, `AutoFix` PRs, and `SafeChain` malware blocks before install. |
+| **Distribution & Acquisition Channels** | Acquires via `aikido.dev` SaaS self-serve onboarding, `VS Code`/`Cursor`/`JetBrains` marketplaces, `Aikido` MCP server, and open-source `SafeChain` (`AikidoSec/safe-chain`). |
+| **Pricing, Packaging & Monetization** | Commercial per-developer tiered SaaS plans published at `aikido.dev/pricing` (exact seat rates `Undisclosed` in dossier); `SafeChain` ships dual-licensed (`AGPL-3.0-or-later` / commercial). |
+| **Sales Motion & Adoption Loop** | Product-led land-and-expand: link Git repos and cloud accounts to web triage, install IDE plugins and `SafeChain`, then upgrade for compliance SLAs and `AutoFix`. |
+| **Ecosystem, Partnerships & Moats** | Tight loop across `npm`/`yarn`/`pnpm`/`pip`/`poetry` install wrappers, IDE inline fixes, mobile repo scans, and AI assistant MCP checks. |
+| **Retention, Expansion & Risks** | Proprietary SaaS code/secret ingestion blocks air-gapped use, `AGPL-3.0-or-later` `SafeChain` creates compliance friction, and split IDE/CLI/MCP hooks risk drift. |
+
+### Sharbh Counter-GTM Playbook
+
+* Displace commercial per-seat AppSec fees and `AGPL-3.0-or-later` `SafeChain` legal blockers on teams that require air-gapped, zero-upload local verification.
+* Consolidate `SAST`, `SCA`, secrets, and `IaC` into `<200 ms` `srx-verify` (`FF-VER-002` New-Code gate) behind `AgentPolicyGate` (`Cedar`) and `srx-sandbox` (`ADR-0001`–`ADR-0008`).
+* Counter closed cloud triage with pure-Rust `MIT` auditability, zero seat fees, one shared secret matcher, and replay checks recorded in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

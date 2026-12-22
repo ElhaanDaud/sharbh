@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Kubernetes platform engineers, DevSecOps architects, and enterprise compliance leads that standardize admission control (`Gatekeeper`), Envoy auth, and CI gates around `Rego v1`. |
+| **Positioning & Messaging** | Leads as the CNCF Graduated (`Apache-2.0`, `v1.23.3`, `12,609` stars) general-purpose policy-as-code standard with `Rego v1`, `opa build -t wasm`, and `.signatures.json` signed bundles. |
+| **Distribution & Acquisition Channels** | Distributed via `open-policy-agent/opa` GitHub (`12,609` stars), CNCF ecosystem channels, Kubernetes `Gatekeeper` and `Ratify` integrations, `opa` CLI, and VS Code `Rego` extensions. |
+| **Pricing, Packaging & Monetization** | Core engine, CLI, and `policy.wasm` toolchain ship under `Apache-2.0` at `$0`; external commercial control planes exist outside core OSS (third-party SaaS pricing `Undisclosed`). |
+| **Sales Motion & Adoption Loop** | Platform teams adopt `opa test`, `opa check`, and `Gatekeeper` CRDs in CI/CD and clusters, then distribute signed `bundle.tar.gz` policies across services and developer workstations. |
+| **Ecosystem, Partnerships & Moats** | CNCF Graduated status, massive audited `Gatekeeper` policy libraries, and `policy.wasm` portability form an entrenched enterprise compliance moat. |
+| **Retention, Expansion & Risks** | Go sidecar overhead on solo laptops, weaker `Z3`/SMT formal analyzability than `Cedar`, `v0`-to-`v1` syntax migration churn, and stale-bundle fail-open risks create local ADE friction. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Signed `Wasm` enterprise bridge:** Position `OPA` as an optional monotonic deny-wins `Interop` overlay (`FF-POL-002`) inside `srx-wasm`. Evaluate signed `policy.wasm` bundles via `cedar_allow AND (!cedar_forbid) AND opa_allow` with zero Go sidecar (`ADR-0006`, `ADR-0007`).
+* **Zero-lock-in path to native policies:** Regulated Kubernetes teams reuse audited `Gatekeeper` and `Rego v1` rules immediately. Local workstation policy stays in `Z3`-analyzable `cedar-policy` inside `srx-sandbox` (`ADR-0001`, `ADR-0002`, `ADR-0004`, `ADR-0005`).
+* **Clear boundary messaging:** Keep external `Rego` strictly additive with fail-closed `.signatures.json` or `sigstore` verification (`srx doctor` surfaces drift). External bundles never cancel a local `Cedar` `forbid` or force a Go daemon solo.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

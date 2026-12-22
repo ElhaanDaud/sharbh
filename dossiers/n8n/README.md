@@ -154,6 +154,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Automation engineers, RevOps teams, and enterprises connecting SaaS webhooks, `MCP` servers, and AI agents across business workflows. |
+| **Positioning & Messaging** | Markets a fair-code visual plus code automation platform (`n8n@3.6.8`, `214,854` stars) offering `1500+` integrations and `9,000+` workflow templates. |
+| **Distribution & Acquisition Channels** | Acquires users via `n8n-io/n8n` (`61,923` forks), `n8n.io` template library, `app.n8n.cloud`, and `docker.n8n.io/n8nio/n8n` self-host images. |
+| **Pricing, Packaging & Monetization** | Uses fair-code *Sustainable Use License* (`SUL`, restricting resale) plus proprietary `LICENSE_EE.md` for RBAC/audit; SaaS/EE price tiers stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Lands builders with free self-hosted Docker workflows and `9,000+` templates, then converts organizations to `app.n8n.cloud` or `LICENSE_EE.md`. |
+| **Ecosystem, Partnerships & Moats** | Builds massive network effects around `1500+` SaaS connectors, `9,000+` community templates, and inline JS/Python/npm escape hatches. |
+| **Retention, Expansion & Risks** | Retains users through workflow lock-in; `SUL` legal restrictions, unlicensed non-`master` branches, `1,123` open issues, and opaque JSON diffs block clean ADE use. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Clean-room replacement wedge:** Remove fair-code *Sustainable Use License* (`SUL`) commercial-resale traps, unlicensed branch hazards, and `LICENSE_EE.md` paywalls (`Disqualified`).
+* **Migration path to `MIT` Rust crates:** Replace Docker, Node, and Postgres iPaaS servers with `srx` and `srxd` (`ADR-0007`). Confine extensions in `WASI 0.3` (`Landlock`/`Seatbelt`) with `Cedar` policies, `ByoProxyInjected`, and `srx-audit.db`.
+* **Auditability & governance counter-messaging:** Unlike opaque JSON blobs and enterprise-gated logs, Sharbh keeps RBAC and `srx-audit.db` receipts in `MIT` Rust. Git-diffable `.srx/` specs pair with CoW worktrees and `Refinery`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes n8n Effective Today

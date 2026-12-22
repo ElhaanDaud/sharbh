@@ -174,6 +174,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Individual laptop AI developers and local workstation operators who want turnkey `GGUF` and `Apple MLX` model discovery without CLI compilation. |
+| **Positioning & Messaging** | LM Studio markets a polished `Electron` desktop GUI and headless `llmster`/`lms` service (`127.0.0.1:1234/v1`) with hardware-fit checks across `llama.cpp` and `MLX`. |
+| **Distribution & Acquisition Channels** | Acquires users via `lmstudio.ai` direct desktop downloads and `lmstudio.ai/install.sh` or `.ps1` headless installers; download counts and stars remain `Undisclosed`. |
+| **Pricing, Packaging & Monetization** | Offers `Proprietary` closed-source binaries free for personal and workplace use while restricting commercial redistribution; enterprise licensing pricing remains `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | User downloads quantized weights via the hardware-fit estimator, toggles the `127.0.0.1:1234/v1` server (or runs `lms daemon up` and `lms load`), and connects local IDEs. |
+| **Ecosystem, Partnerships & Moats** | Dual `llama.cpp` plus `Apple MLX` support, JIT model unloading in `llmster`, and the `openai-compat-endpoint` bridge (`OpenRouter`) drive sticky desktop convenience. |
+| **Retention, Expansion & Risks** | Closed binaries block security audits, redistribution bans prevent third-party bundling, `--bind 0.0.0.0` exposes LAN compute, and unmanaged `VRAM` causes `OOM` build crashes (`Undisclosed` churn). |
+
+### Sharbh Counter-GTM Playbook
+
+* Position `LM Studio` as an optional auto-discovered `Interop` endpoint (`http://127.0.0.1:1234/v1`) behind `srx-llm`'s `LlmTransport` facade (`FF-LLM-001`) so users reuse local `GGUF` caches immediately.
+* Expand users onto Sharbh's native `mistral.rs` path (`ADR-0001`, `ADR-0002`, `ADR-0005`), adding `ISQ`, `PagedAttention`, hardware-fit checks, and `Resource Lease Broker` arbitrage.
+* Enforce clean licensing and network boundaries: never bundle proprietary `LM Studio` binaries inside `MIT` Sharbh packages and block unauthenticated `--bind 0.0.0.0` exposure in `srx-sandbox` (`ADR-0007`).
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

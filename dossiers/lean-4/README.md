@@ -176,6 +176,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Formal methods engineers, math researchers, and protocol-verification teams who require sound machine-checked proofs rather than heuristic test suites. |
+| **Positioning & Messaging** | Combines a small audited `C++` `TCB` soundness kernel (`v4.37.1`) with native `LSP` goal views, `lake` builds, and `Pantograph` RPC for AI proof search. |
+| **Distribution & Acquisition Channels** | Spreads via `11,124` GitHub stars on `leanprover/lean4`, `elan` toolchain installs, `lake exe cache get` `mathlib4` archives, VS Code / Neovim Infoview extensions, and `LeanDojo-v2`. |
+| **Pricing, Packaging & Monetization** | Free open-source permissive stack (`Apache-2.0` for `Lean 4` and `Pantograph`; `MIT` for `LeanDojo-v2`), avoiding `LGPL-2.1` terms on `Rocq`; commercial support is `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Teams pin `lean-toolchain` per repo, fetch prebuilt `.olean` caches to cut compile times, and wire `Pantograph` RPC into automated proof-search loops. |
+| **Ecosystem, Partnerships & Moats** | Rich `mathlib4` mathematical corpus, `Apache-2.0` license clarity, and immutable goal branching in `Pantograph` create a strong formal-AI research moat. |
+| **Retention, Expansion & Risks** | Multi-GB `mathlib4` RAM spikes, steep dependent-type learning curve, `LeanDojo-v2` Python/`PyTorch` baggage, and `sorryAx` proof-wrapper cheats limit broad everyday ADE adoption. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Position `Lean 4` (`v4.37.1`) and `Pantograph` as an optional `Tier 2` `Interop` verifier inside `srx-verify` (`FF-FRM-001`). Activate it only when repos declare `lean-toolchain` specs.
+* **Zero-lock-in land-and-expand path:** Talk to `lean` and `Pantograph` over `stdio`/IPC under `SandboxProvider` caps (`ADR-0001` through `ADR-0008`). Enforce `#print axioms` zero-`sorryAx` `VerificationEnvelope` gates, and keep `LeanDojo-v2` Python external.
+* **Boundary messaging:** Keep the `C++` `TCB`, `lake`, and `mathlib4` weight outside Sharbh's `<50 MB` `MIT` core. Teams without formal specs pay zero runtime overhead.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

@@ -162,6 +162,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Security-minded solo operators and self-hosted AI builders who run persistent personal agent daemons with local API keys. |
+| **Positioning & Messaging** | Markets a single-binary `MIT` Rust daemon (`270K` LoC, `59` crates) that keeps provider keys local and isolates commands inside containers. |
+| **Distribution & Acquisition Channels** | Distributes open-source builds on GitHub (`moltis-org/moltis`, `3,029` stars, `376` forks), `moltis.org`, Homebrew `Formula`, `Dockerfile`, and Cargo. |
+| **Pricing, Packaging & Monetization** | Ships `MIT` open-source software at zero license cost with BYO provider keys; commercial tiers or revenue stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Uses developer self-serve adoption: install the binary, validate keys in `moltis-config`, attach `MCP` bridges, and index repos in SQLite. |
+| **Ecosystem, Partnerships & Moats** | Builds stickiness via precompiled `WASM` helper tools (`moltis-wasm-precompile`), `stdio`/`HTTP`/`SSE` `MCP` adapters, and SQLite FTS plus vector memory. |
+| **Retention, Expansion & Risks** | Retains users through persistent `moltis-memory` state; `59`-crate compile sprawl and mandatory container runtime friction slow team expansion. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & target trigger:** Target teams frustrated by mandatory Docker container overhead for local commands and `59`-crate (`270K` LoC) workspace compile friction.
+* **Migration & proof-of-value motion:** Migrate `stdio`/`HTTP`/`SSE` `MCP` endpoints and SQLite context into `srxd`, `srx-mcp`, `srx-memory`, and `srx-sandbox` (`ADR-0001`, `ADR-0007`). Add native `Landlock`/`Seatbelt` confinement and CoW `Refinery` queues (`ADR-0005`).
+* **Counter-messaging:** Personal agent daemons expand scope into voice and browsers without an ADE core. Sharbh delivers a focused `MIT` Rust control plane with zero daemon sprawl.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Moltis Effective Today

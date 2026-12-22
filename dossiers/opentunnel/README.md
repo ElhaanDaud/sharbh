@@ -169,6 +169,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local AI tool builders and `OpenCode` mobile users who need remote NAT traversal over `TCP/443` without router port forwarding. |
+| **Positioning & Messaging** | Positions as a blind-TLS `SNI` relay (`<route>.<id>.opentunnel.xyz`) that terminates `TLS` locally so relays never read plaintext HTTP. |
+| **Distribution & Acquisition Channels** | Distributes `MIT` Rust crates (`v0.7.0`, 702 stars) via `anomalyco/opentunnel`, npm (`@opentunnel/client`, `@opentunnel/protocol`), and `OpenCode` remote pairing. |
+| **Pricing, Packaging & Monetization** | Open-source `MIT` client/server code with self-hosted `Fly.io` + `MySQL` (`sqlx`) relay ops; hosted relay cost and commercial plans stay `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Embedded companion adoption: users run `opencode pair --remote`, wait up to 5 minutes for ACME issuance, and reach `Tunnel::ready()`. |
+| **Ecosystem, Partnerships & Moats** | Shared `docs/protocol.md` and `spec/vectors` keep Rust (`tokio`, `hyper`, `rustls`/`ring`) and TypeScript (`Effect`) clients aligned for `OpenCode`. |
+| **Retention, Expansion & Risks** | Default `OpenCode` integration sustains usage, while plaintext XDG PEM keys, CT-log leaks, `socks5://` crashes, and `MySQL` coupling (`Unmeasured` RSS) weaken trust. |
+
+### Sharbh Counter-GTM Playbook
+
+* Target `OpenCode` and remote-IDE operators hit by `5`-minute ACME waits, `socks5://` corporate proxy failures, plaintext XDG PEMs, or `Fly.io`/`MySQL` relay ops.
+* Pair devices instantly in `srx-collab` and `libsrx_mobile` via `iroh` QUIC P2P with a stateless pure-Rust `srx-relay` `TCP/443` fallback (`ADR-0001`, `ADR-0002`, `FF-MOB-002`).
+* Counter relay-bound tunnels with OS-keyring Ed25519 NodeIDs, zero public CT-log leaks, attenuated `Cedar` device scopes (`ADR-0003`–`ADR-0008`), and an `MIT` core.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

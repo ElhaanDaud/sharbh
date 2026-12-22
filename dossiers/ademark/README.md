@@ -170,6 +170,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Desktop ADE builders, engineering leads, and cost-conscious developers who compare wrapper RSS, typing lag, "hello tax" tokens, and disconnect recovery. |
+| **Positioning & Messaging** | Transparent macOS Apple Silicon benchmark that compares wrappers (`super.engineering`, `Paseo`, `Emdash`, `Orca`, `MonoCode`, `Cloudroom`) against a `Bare CLI` (`Claude Code` in `Ghostty`) control. |
+| **Distribution & Acquisition Channels** | GitHub (`zqkra/ademark`, `67` stars, `v1.0.1`, pushed `2026-12-06`) and public v1/v2 data results hosted at `ademark.dev`. |
+| **Pricing, Packaging & Monetization** | `$0` `Apache-2.0` runner scripts (`LICENSE`) plus `CC-BY-4.0` raw datasets (`LICENSE-DATA`); excludes the "ADEMark" name and logo from both open licenses. |
+| **Sales Motion & Adoption Loop** | Public leaderboard exposes `700 MB–2.4 GB` Electron RAM and `19.5K–120K+` hello-tax token waste, so ADE authors and buyers audit wrapper weight on matched hardware. |
+| **Ecosystem, Partnerships & Moats** | Fault-recovery probes (30-second network cut, forced kill) and `Bare CLI` baseline give sharp diagnostic authority; trademark exclusion guards brand integrity. |
+| **Retention, Expansion & Risks** | Reproducible v1/v2 datasets sustain citations; macOS-only baseline, `67`-star niche footprint, absent security/correctness grading, and fast release staleness limit scope. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Use `ADEMark` (`Apache-2.0` runner, `CC-BY-4.0` attribution) as an external client-overhead reference (`FF-EVL-003`) and keep its trademark off Sharbh badges.
+* **Zero-lock-in land-and-expand path:** Mirror cold-start, typing-lag, hello-tax (`<1k`-token prompt), and 30-second disconnect probes inside cross-OS macOS and Linux CI gates. Track `<50 MB` `srxd`, `<15 MB` `srx-pty`, `<250 MB` `srx-ui`, and `session_inbox` (`ADR-0002`, `ADR-0003`, `ADR-0005`).
+* **Clear boundary messaging:** Pair client-efficiency budgets with `Cedar` sandboxing and `srx-oracle` verification so fast startups never come from weakening isolation.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

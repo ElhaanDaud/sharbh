@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | macOS 13+ engineers and security-minded leads who coordinate parallel `Claude Code`, `Cursor`, and `Codex` sessions on monorepos and want OS isolation. |
+| **Positioning & Messaging** | Positions `Fletch` (`fwdai/fletch`, `AGPL-3.0`, `v0.8.35`) as a native macOS agentic IDE pairing Seatbelt or Linux microVMs with a live `codegraph` `MCP` server. |
+| **Distribution & Acquisition Channels** | Distributes directly through GitHub releases (`40` stars, pushed `2026-12-16`) as a public beta Tauri desktop application for Apple silicon and macOS 13+. |
+| **Pricing, Packaging & Monetization** | Ships as `$0` public beta `AGPL-3.0` software with zero API markup; future commercial licensing or paid team plans remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Self-serve beta download: open a repo on macOS, spawn shared-object clones, build the mirror `codegraph`, and step CLIs through `plan`, `build`, `review`, and `test`. |
+| **Ecosystem, Partnerships & Moats** | Ties into external `Claude Code`, `Cursor`, and `Codex` CLIs plus vendored `codegraph` `MCP`; macOS-only packaging limits cross-OS team adoption. |
+| **Retention, Expansion & Risks** | `AGPL-3.0` blocks commercial or `MIT` embedding, macOS-only exclusivity locks out Linux/Windows/SSH devs, and mirror-clone IO churn plus WebView RSS degrade scale. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Cross-platform and license displacement wedge:** Displace `Fletch` among teams blocked by `AGPL-3.0` copyleft compliance, macOS 13+ lock-in, absent SSH TUI/Linux/Windows builds, and duplicate mirror-clone metadata churn.
+* **Zero-mirror CoW and `SCIP` migration:** Replace shared-object plus mirror clones with APFS/Btrfs/ZFS CoW worktrees (`srx-vcs`) and incremental `SCIP` + Tree-sitter `srx-index` queries. Run native `srx-agent` and blind `srx-oracle` inside `Seatbelt`/`Landlock`/`seccompiler`/`WASI 0.3` plus `Cedar` (`ADR-0001`, `ADR-0008`).
+* **Pure-Rust six-surface counter-messaging:** Deliver WebView-free `gpui` / `Ratatui` UIs across CLI, TUI, Desktop, IDE, Web, Mobile, Tablet, and TV under `MIT`. Record `DSSE` proofs in `srx-audit.db`.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Fletch Effective Today

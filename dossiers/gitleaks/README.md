@@ -175,6 +175,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Local developers running pre-commit secret scans, AppSec engineers auditing Git history, and compliance teams separating `MIT` CLI from commercial CI tools. |
+| **Positioning & Messaging** | Static `MIT` Go binary (`v8.30.1`, `31,980` stars) using linear-time `RE2` regex and entropy rules to emit `SARIF 2.1.0` reports offline. |
+| **Distribution & Acquisition Channels** | Open-source `gitleaks/gitleaks` releases, Homebrew and Docker packages, `pre-commit` hooks, and commercial `gitleaks/gitleaks-action` v2+ on GitHub Marketplace. |
+| **Pricing, Packaging & Monetization** | Core CLI and native TOML rules stay `MIT` (`$0`); `gitleaks-action` v2+ uses a proprietary EULA (free personal; org pricing `Undisclosed`), while Semgrep `p/gitleaks` is excluded. |
+| **Sales Motion & Adoption Loop** | Bottom-up CLI adoption (`gitleaks dir`, `git`, `stdin`) plus `.gitleaks.toml` customization feeds commercial multi-repo GitHub Actions license upsells. |
+| **Ecosystem, Partnerships & Moats** | De facto standard `.gitleaks.toml` rule format, `SARIF 2.1.0` compatibility, linear-time `RE2` safety, and zero outbound network calls. |
+| **Retention, Expansion & Risks** | Commercial EULA confusion around `gitleaks-action` v2+ creates compliance friction, while `SHA-1` `.gitleaksignore` fingerprints break on Git 3.0 `SHA-256` repositories. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Optional bridge compatibility:** Detect host-installed `MIT` `gitleaks` via `srx doctor` and invoke `gitleaks dir --redact --report-format sarif` out of process inside `srx-sandbox` (`AirgapLocal`).
+* **Zero-lock-in local expansion:** Normalize `SARIF 2.1.0` into `VerificationEnvelope`, import `.gitleaks.toml` rules read-only (`TrustRank::RepoUnverified`), and anchor suppressions to hash-agnostic digests alongside `srx-verify` and `srx-telemetry`.
+* **Boundary messaging:** Keep `gitleaks` strictly optional while blocking proprietary `gitleaks-action` v2+ and Semgrep `p/gitleaks` from Sharbh's `MIT` core and preserving Git 3.0 `SHA-256` parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today

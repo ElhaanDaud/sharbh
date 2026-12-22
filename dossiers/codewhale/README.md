@@ -172,6 +172,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal-first Rust developers, multi-provider CLI agent operators, and macOS/Linux engineers who demand auditable session receipts and undo. |
+| **Positioning & Messaging** | Positions `Codewhale` (`v0.10.5`, `41,300` stars) as an open `MIT` multi-provider agent (`OpenAI`, `Anthropic`, `DeepSeek`, `Ollama`) with native OS sandboxes. |
+| **Distribution & Acquisition Channels** | Distributes via GitHub (`codewhale-hq/Codewhale`), `crates.io` (`codewhale-cli`), `npm` (`codewhale`), and signed macOS (`arm64`/`x64`) plus Linux (`AppImage`/`apt`) installers. |
+| **Pricing, Packaging & Monetization** | Ships completely free under `MIT` (`$0` software cost, BYO provider API keys or local `Ollama`); commercial revenue or paid tiers remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-friction CLI/desktop install lets users inspect costs, commands, and `MCP` receipts immediately and rewind bad turns cleanly. |
+| **Ecosystem, Partnerships & Moats** | Builds community trust through rebrand reach (formerly `deepseek-tui`), `Ratatui` TUI ergonomics, `crates/sandbox` credential guards, and `MCP` plugins. |
+| **Retention, Expansion & Risks** | Retains users via transparent receipts and sub-agent fleets, but exposes Windows operators to prompt fatigue and lacks a unified editor or blind oracle. |
+
+### Sharbh Counter-GTM Playbook
+
+* **Displacement wedge & trigger:** Target `Codewhale` teams blocked on Windows by missing OS sandboxing, coarse Full-Access toggles, or standalone CLI scope outside an editor and VCS stack.
+* **Migration & proof-of-value:** Migrate `MCP` tools and provider keys into `<15 MB` `srxd` (`ADR-0001`), adding Windows `AppContainer` parity (`ADR-0007`), `blake3` Merkle + `DSSE` receipts in `srx-audit.db`, and blind `srx-oracle` merge gates.
+* **Counter-messaging:** Keep `Codewhale`'s crisp receipt auditability while upgrading to signed Merkle evidence, fine-grained `Cedar` ABAC, CoW worktrees, and six-surface `srx-ui` parity.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes Codewhale Effective Today

@@ -167,6 +167,26 @@ flowchart LR
 
 ---
 
+## Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Platform engineers, ML Ops teams, and enterprise privacy groups who operate shared multi-GPU Linux inference clusters (`CUDA` and `ROCm`). |
+| **Positioning & Messaging** | Positions `vLLM` (`v0.35.0`, `99,253` stars) as the `Apache-2.0` high-throughput serving engine for parallel agent fleets via V1 scheduling and `PagedAttention`. |
+| **Distribution & Acquisition Channels** | Distributes via `vllm-project/vllm`, container images, and PyPI behind an OpenAI-compatible `vllm serve` HTTP API and `/metrics` Prometheus endpoint. |
+| **Pricing, Packaging & Monetization** | Ships free under `Apache-2.0`; total cost stems from dedicated Hopper, Blackwell, or `MI355X` GPU server infrastructure (`Undisclosed` cluster bill). |
+| **Sales Motion & Adoption Loop** | Lands via drop-in `/v1/chat/completions` compatibility, then expands across team fleets via `--enable-prefix-caching` and `xgrammar`/`llguidance` schemas. |
+| **Ecosystem, Partnerships & Moats** | Anchors an open ecosystem across NVIDIA `CUDA`, AMD `ROCm` (`MI355X`), `NCCL` multi-GPU sharding, and default structured-output grammar backends. |
+| **Retention, Expansion & Risks** | Retains fleets via KV prefix-cache density; risks include heavy containers, cold-boot delays, breaking flag churn (`lm-format-enforcer` removal), and open LAN ports. |
+
+### Sharbh Counter-GTM Playbook
+
+* Expose `vllm serve` strictly as an optional `LAN/VPN-Mesh` `Interop` burst target behind `srx-llm` and `LlmTransport` rather than bundling Python or CUDA stacks into Sharbh.
+* Let solo laptops run zero-bloat local inference on `mistral.rs`, `llama-server`, or `mlx-lm`, while teams route burst workloads to `vllm` with pinned prompt prefixes for cache hits.
+* Require `--api-key`, reverse-proxy mTLS, and host egress secret injection on every `vLLM` endpoint while keeping unvetted Python model loaders outside `MIT` Sharbh hosts.
+
+---
+
 ## How Sharbh Surpasses or Uses This
 
 ### What Makes It Effective Today
