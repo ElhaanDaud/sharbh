@@ -3740,6 +3740,7 @@ fn run_worker_json(
 #[cfg(test)]
 mod worker_sanitize_tests {
     use super::sanitize_worker_line;
+    #[cfg(unix)]
     use super::sup::is_safe_executable;
 
     #[test]
