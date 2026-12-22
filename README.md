@@ -31,8 +31,9 @@
 </p>
 
 <p align="center">
-  <img src="./brand/assets/social-preview.png" alt="Sharbh — Local-first pure-Rust runtime for isolated code agents across CLI, TUI, Desktop, Web, Mobile, and TV" width="100%" />
+  <img src="./brand/assets/demo.gif" alt="Animated Sharbh demo showing live workspace validation (VERSION 0.0.1) and planned v0.1.0 srx doctor, Cedar firewall, srx-oracle holdout checks, and /context rollback workflow" width="100%" />
 </p>
+<p align="center"><sub>Live workspace verification (<code>VERSION 0.0.1</code>) and planned <code>v0.1.0</code> runtime workflow · <a href="https://app.sharbh.dev/">Open live web preview</a></sub></p>
 
 > **In one line:** One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
 

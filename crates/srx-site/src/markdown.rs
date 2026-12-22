@@ -582,6 +582,7 @@ pub fn brand_asset_dimensions(file: &str) -> (u32, u32) {
         "trinity-banner.jpg" | "social-banner.jpg" | "hero.jpg" | "prangri-hero.jpg"
         | "shulni-hero.jpg" => (1344, 756),
         "social-preview.png" => (1280, 640),
+        "demo.gif" => (1280, 720),
         "emblem.jpg" | "icon.jpg" | "prangri-emblem.jpg" | "prangri-icon.jpg"
         | "shulni-emblem.jpg" | "shulni-icon.jpg" => (1024, 1024),
         "topology-dark.svg" | "topology-light.svg" => (880, 410),
@@ -620,7 +621,7 @@ fn rewrite_brand_asset(
     {
         return None;
     }
-    let ext_ok = [".svg", ".png", ".jpg", ".jpeg", ".webp"]
+    let ext_ok = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"]
         .iter()
         .any(|ext| file.to_ascii_lowercase().ends_with(ext));
     if !ext_ok {
