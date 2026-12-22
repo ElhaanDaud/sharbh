@@ -1,8 +1,52 @@
 use crate::guard::escape_json_str;
 use crate::json::parse_json;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Write as _;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+pub fn reject_symlink_or_nonfile(path: &Path) -> Result<(), String> {
+    crate::lock::reject_if_symlink_or_nonfile(path)
+}
+
+fn write_regular_atomic(path: &Path, content: &str) -> Result<(), String> {
+    static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+    reject_symlink_or_nonfile(path)?;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if let Ok(pm) = fs::symlink_metadata(parent)
+        && (pm.file_type().is_symlink() || !pm.file_type().is_dir())
+    {
+        return Err(format!(
+            "parent directory {} must be a regular non-symlink directory",
+            parent.display()
+        ));
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("door");
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{name}.{}.{seq}.tmp", std::process::id()));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp)
+        .map_err(|e| format!("failed to create temp file {}: {e}", tmp.display()))?;
+    if let Err(e) = file
+        .write_all(content.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("failed to write temp file {}: {e}", tmp.display()));
+    }
+    drop(file);
+    fs::rename(&tmp, path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("failed to replace {}: {e}", path.display())
+    })
+}
 
 pub const DOOR_SOURCES_DIR: &str = ".agents/doors";
 pub const CANONICAL_RULE_PATH: &str = ".agents/rules/sharbh.md";
@@ -707,6 +751,7 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
 
     for (rel, content) in &expected {
         let abs = repo.join(rel);
+        reject_symlink_or_nonfile(&abs)?;
         let unchanged = fs::read_to_string(&abs).ok().as_deref() == Some(content.as_str());
         if unchanged {
             continue;
@@ -716,8 +761,7 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
                 fs::create_dir_all(parent)
                     .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
             }
-            fs::write(&abs, content)
-                .map_err(|e| format!("failed to write {}: {e}", abs.display()))?;
+            write_regular_atomic(&abs, content)?;
         }
         touched.push(rel.clone());
     }
@@ -725,7 +769,11 @@ pub fn render_doors(repo: &Path, dry_run: bool) -> Result<Vec<String>, String> {
     for rel in find_orphans(repo, &expected) {
         if !dry_run {
             let abs = repo.join(&rel);
-            let _ = fs::remove_file(&abs);
+            if fs::symlink_metadata(&abs)
+                .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+            {
+                let _ = fs::remove_file(&abs);
+            }
             for skills_root_rel in [".agents/skills", ".claude/skills"] {
                 let skills_root = repo.join(skills_root_rel);
                 if let Some(parent) = abs.parent()

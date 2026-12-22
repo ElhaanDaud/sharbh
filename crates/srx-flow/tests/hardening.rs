@@ -232,3 +232,84 @@ fn cli_report_validate_rejects_symlink_and_oversized_input() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn json_issue_worktree_and_doors_hardening_guards() {
+    use srx_flow::doors::reject_symlink_or_nonfile;
+    use srx_flow::issue::{
+        parse_github_remote, resolve_target_repo, validate_gh_assignee, validate_gh_label,
+        validate_repo_slug,
+    };
+    use srx_flow::json::{MAX_JSON_INPUT_BYTES, parse_json};
+    use srx_flow::worktree::{validate_git_ref, validate_meta_value, validate_worktree_root};
+    use std::path::Path;
+
+    assert!(parse_json("1e9999").is_err());
+    let oversized = format!("\"{}\"", "a".repeat(MAX_JSON_INPUT_BYTES + 1));
+    assert!(parse_json(&oversized).is_err());
+    let obj = parse_json(r#"{"neg":-5,"big":1e40}"#)
+        .unwrap_or_else(|e| panic!("valid json parse failed: {e}"));
+    assert_eq!(obj.get_u64("neg"), None);
+    assert_eq!(obj.get_u64("big"), None);
+    assert_eq!(obj.get_i64("big"), None);
+
+    assert!(validate_repo_slug("SharbhDev/sharbh").is_ok());
+    assert!(parse_github_remote("https://github.com/SharbhDev/sharbh.git").is_ok());
+    assert!(resolve_target_repo(Path::new("."), Some("SharbhDev/sharbh")).is_ok());
+    for bad in [
+        "-evil/repo",
+        "owner/-repo",
+        "owner/../x",
+        "a/b\u{202E}c",
+        "",
+    ] {
+        assert!(validate_repo_slug(bad).is_err(), "slug reject: {bad:?}");
+        assert!(
+            resolve_target_repo(Path::new("."), Some(bad)).is_err(),
+            "target repo reject: {bad:?}"
+        );
+    }
+    assert!(validate_gh_label("bug").is_ok());
+    assert!(validate_gh_label("--flag").is_err());
+    assert!(validate_gh_label("bad\u{202E}label").is_err());
+    assert!(validate_gh_assignee("@me").is_ok());
+    assert!(validate_gh_assignee("--flag").is_err());
+    assert!(validate_gh_assignee("bad user").is_err());
+
+    assert!(validate_git_ref("origin/main").is_ok());
+    for bad in ["", "--detach", "main:x", "a..b", "a\\b", "HEAD\u{202E}"] {
+        assert!(validate_git_ref(bad).is_err(), "git ref reject: {bad:?}");
+    }
+    assert!(validate_meta_value("session-1", "owner").is_ok());
+    assert!(validate_meta_value("owner\nbase_ref=evil", "owner").is_err());
+    assert!(validate_meta_value("owner\u{202E}", "owner").is_err());
+    assert!(validate_worktree_root(Path::new("/tmp/wt")).is_err());
+    assert!(validate_worktree_root(Path::new("/Users/x/\u{202E}wt")).is_err());
+
+    #[cfg(unix)]
+    {
+        let dir = unique_dir("doors-wt");
+        let real_dir = dir.join("real-root");
+        let sym_dir = dir.join("sym-root");
+        if let Err(e) = fs::create_dir_all(&real_dir) {
+            panic!("mkdir real_dir: {e}");
+        }
+        if let Err(e) = std::os::unix::fs::symlink(&real_dir, &sym_dir) {
+            panic!("symlink real_dir: {e}");
+        }
+        assert!(validate_worktree_root(&sym_dir).is_err());
+
+        let real_file = dir.join("real.md");
+        let sym_file = dir.join("sym.md");
+        if let Err(e) = fs::write(&real_file, b"ok") {
+            panic!("write real_file: {e}");
+        }
+        if let Err(e) = std::os::unix::fs::symlink(&real_file, &sym_file) {
+            panic!("symlink real_file: {e}");
+        }
+        assert!(reject_symlink_or_nonfile(&real_file).is_ok());
+        assert!(reject_symlink_or_nonfile(&dir.join("missing.md")).is_ok());
+        assert!(reject_symlink_or_nonfile(&sym_file).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

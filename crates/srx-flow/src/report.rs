@@ -924,11 +924,34 @@ pub fn file_report(
         }
     }
 
+    static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let ts = now_epoch_secs();
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let pid = std::process::id();
-    let body_file = env::temp_dir().join(format!("srx-report-{pid}-{ts}.md"));
-    fs::write(&body_file, &report.rendered_body)
-        .map_err(|e| format!("failed to write temporary body file: {e}"))?;
+    let body_file = env::temp_dir().join(format!("srx-report-{pid}-{ts}-{nanos}-{seq}.md"));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    let mut f = opts
+        .open(&body_file)
+        .map_err(|e| format!("failed to create temporary body file: {e}"))?;
+    if let Err(e) = f
+        .write_all(report.rendered_body.as_bytes())
+        .and_then(|()| f.sync_all())
+    {
+        drop(f);
+        let _ = fs::remove_file(&body_file);
+        return Err(format!("failed to write temporary body file: {e}"));
+    }
+    drop(f);
 
     let mut args = vec![
         "issue".to_owned(),
@@ -941,6 +964,10 @@ pub fn file_report(
         body_file.to_string_lossy().into_owned(),
     ];
     for label in &report.labels {
+        if let Err(e) = crate::issue::validate_gh_label(label) {
+            let _ = fs::remove_file(&body_file);
+            return Err(e);
+        }
         args.push("--label".to_owned());
         args.push(label.clone());
     }
