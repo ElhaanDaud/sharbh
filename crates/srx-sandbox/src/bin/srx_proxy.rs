@@ -6,12 +6,70 @@
 use srx_sandbox::MIN_KDF_MEMORY_KIB;
 use srx_sandbox::kdf::{MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync};
 use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_loopback_proxy};
-use std::fs::{self, File};
+use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::process::ExitCode;
 use zeroize::Zeroizing;
 
 const MAX_PROXY_CONFIG_BYTES: usize = 256 * 1024;
+
+fn is_bidi_or_invisible_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'
+            | '\u{0080}'..='\u{009F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
 
 fn print_help() {
     println!("srx-proxy - Isolated loopback reverse proxy and Argon2id KDF helper");
@@ -109,7 +167,7 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
 }
 
 fn read_bounded_regular_config(path: &str) -> Result<String, String> {
-    if path.is_empty() || path.contains('\0') {
+    if path.is_empty() || path.chars().any(is_bidi_or_invisible_control) {
         return Err("invalid --config-json path".to_owned());
     }
     let meta = fs::symlink_metadata(path)
@@ -124,8 +182,16 @@ fn read_bounded_regular_config(path: &str) -> Result<String, String> {
             "--config-json '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
         ));
     }
-    let file =
-        File::open(path).map_err(|e| format!("failed to open --config-json '{path}': {e}"))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(unix_o_nofollow());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("failed to open --config-json '{path}': {e}"))?;
     let open_meta = file
         .metadata()
         .map_err(|e| format!("failed to inspect --config-json '{path}': {e}"))?;
@@ -178,7 +244,11 @@ fn main() -> ExitCode {
         } => (pubkey_hex, config_path),
     };
     let pubkey = match decode_hex_32(&pubkey_hex) {
-        Ok(k) => k,
+        Ok(k) if k != [0u8; 32] => k,
+        Ok(_) => {
+            eprintln!("ERROR: --receipt-pubkey-hex must not be all-zero");
+            return ExitCode::FAILURE;
+        }
         Err(err) => {
             eprintln!("ERROR: invalid --receipt-pubkey-hex: {err}");
             return ExitCode::FAILURE;

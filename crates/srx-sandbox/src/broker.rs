@@ -7,12 +7,32 @@ use crate::SandboxError;
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use std::collections::BTreeMap;
+use zeroize::Zeroizing;
 
 /// Maximum byte length allowed for any raw broker reference URI.
 pub const MAX_BROKER_REF_BYTES: usize = 512;
 
+/// Maximum byte length allowed for one resolved broker secret value.
+pub const MAX_BROKER_SECRET_BYTES: usize = 64 * 1024;
+
+/// Returns `true` for ASCII C0/DEL, C1 controls, BiDi override/isolate markers, and zero-width chars.
+pub(crate) fn is_bidi_or_invisible_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'
+            | '\u{0080}'..='\u{009F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 /// Parsed opaque credential reference resolved strictly inside `srx-proxy --broker`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum BrokerSecretRef {
     /// AWS Secrets Manager reference (`aws://<region>/<secret-id>[#<json-key>]`).
     AwsSecretsManager {
@@ -52,16 +72,55 @@ fn validate_segment(label: &str, seg: &str) -> Result<(), SandboxError> {
     if seg.is_empty()
         || seg == "."
         || seg == ".."
+        || seg.starts_with('-')
         || seg.contains("..")
         || seg.chars().any(|c| {
             c.is_whitespace()
-                || c.is_control()
-                || matches!(c, ';' | '|' | '&' | '$' | '`' | '<' | '>' | '\\')
+                || is_bidi_or_invisible_control(c)
+                || matches!(
+                    c,
+                    ';' | '|'
+                        | '&'
+                        | '$'
+                        | '`'
+                        | '<'
+                        | '>'
+                        | '\\'
+                        | '\''
+                        | '"'
+                        | '?'
+                        | '#'
+                        | '%'
+                        | '*'
+                        | '!'
+                        | '('
+                        | ')'
+                        | '{'
+                        | '}'
+                )
         })
     {
         return Err(SandboxError::PolicyDenied(format!(
             "invalid broker reference {label} segment"
         )));
+    }
+    Ok(())
+}
+
+fn validate_aws_region(region: &str) -> Result<(), SandboxError> {
+    let bytes = region.as_bytes();
+    if !(2..=32).contains(&bytes.len())
+        || !bytes[0].is_ascii_alphanumeric()
+        || !bytes[bytes.len() - 1].is_ascii_alphanumeric()
+        || !region.contains('-')
+        || region.contains("--")
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || *b == b'-')
+    {
+        return Err(SandboxError::PolicyDenied(
+            "invalid aws:// broker region identifier".to_owned(),
+        ));
     }
     Ok(())
 }
@@ -75,7 +134,10 @@ pub fn parse_broker_secret_ref(raw: &str) -> Result<BrokerSecretRef, SandboxErro
             "broker reference length out of bounds".to_owned(),
         ));
     }
-    if raw.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if raw
+        .chars()
+        .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
         return Err(SandboxError::PolicyDenied(
             "broker reference must not contain whitespace or control characters".to_owned(),
         ));
@@ -104,6 +166,7 @@ pub fn parse_broker_secret_ref(raw: &str) -> Result<BrokerSecretRef, SandboxErro
             )
         })?;
         validate_segment("region", region)?;
+        validate_aws_region(region)?;
         if secret_id.is_empty() {
             return Err(SandboxError::PolicyDenied(
                 "aws:// broker reference requires non-empty secret-id".to_owned(),
@@ -161,7 +224,7 @@ pub trait BrokerSecretResolver: Send + Sync {
 /// In-memory [`BrokerSecretResolver`] for tests and explicit broker fixture injection.
 #[derive(Default)]
 pub struct InMemoryBrokerResolver {
-    secrets: BTreeMap<String, String>,
+    secrets: BTreeMap<String, Zeroizing<String>>,
 }
 
 impl InMemoryBrokerResolver {
@@ -173,10 +236,11 @@ impl InMemoryBrokerResolver {
     /// Registers a secret under a validated opaque reference without echoing the value in errors.
     pub fn insert(&mut self, raw_ref: &str, value: impl Into<String>) -> Result<(), SandboxError> {
         let parsed = parse_broker_secret_ref(raw_ref)?;
-        let secret = value.into();
-        if secret.is_empty() {
+        let secret = Zeroizing::new(value.into());
+        if secret.is_empty() || secret.len() > MAX_BROKER_SECRET_BYTES || secret.contains('\0') {
             return Err(SandboxError::PolicyDenied(
-                "broker secret value must be non-empty".to_owned(),
+                "broker secret value must be non-empty, NUL-free, and within size limits"
+                    .to_owned(),
             ));
         }
         self.secrets.insert(parsed.redacted_label(), secret);
@@ -187,8 +251,11 @@ impl InMemoryBrokerResolver {
 impl BrokerSecretResolver for InMemoryBrokerResolver {
     fn resolve(&self, reference: &BrokerSecretRef) -> Result<String, SandboxError> {
         let label = reference.redacted_label();
-        self.secrets.get(&label).cloned().ok_or_else(|| {
-            SandboxError::PolicyDenied(format!("broker reference not found: {label}"))
-        })
+        self.secrets
+            .get(&label)
+            .map(|v| v.as_str().to_owned())
+            .ok_or_else(|| {
+                SandboxError::PolicyDenied(format!("broker reference not found: {label}"))
+            })
     }
 }

@@ -14,6 +14,22 @@ use std::process::ExitCode;
 #[cfg(not(all(target_os = "linux", feature = "jail")))]
 use std::time::Duration;
 
+const MAX_RO_MOUNTS: usize = 64;
+
+fn is_bidi_or_invisible_control(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{0000}'..='\u{001F}'
+            | '\u{007F}'
+            | '\u{0080}'..='\u{009F}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{2069}'
+            | '\u{FEFF}'
+    )
+}
+
 fn print_help() {
     println!("srx-jail - Isolated OS confinement wrapper");
     println!();
@@ -57,6 +73,11 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
                 i += 2;
             }
             "--read-only-mount" => {
+                if read_only_mounts.len() >= MAX_RO_MOUNTS {
+                    return Err(format!(
+                        "too many --read-only-mount flags (max {MAX_RO_MOUNTS})"
+                    ));
+                }
                 let Some(val) = flags.get(i + 1) else {
                     return Err("missing value for --read-only-mount".to_owned());
                 };
@@ -102,7 +123,7 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
 }
 
 fn validate_non_symlink_dir(path: &str, label: &str) -> Result<(), String> {
-    if path.is_empty() || path.contains('\0') {
+    if path.is_empty() || path.chars().any(is_bidi_or_invisible_control) {
         return Err(format!("invalid {label} path"));
     }
     let meta = fs::symlink_metadata(path)
@@ -116,7 +137,7 @@ fn validate_non_symlink_dir(path: &str, label: &str) -> Result<(), String> {
 }
 
 fn validate_ro_mount(path: &str) -> Result<(), String> {
-    if path.is_empty() || path.contains('\0') {
+    if path.is_empty() || path.chars().any(is_bidi_or_invisible_control) {
         return Err("invalid --read-only-mount path".to_owned());
     }
     let meta = fs::symlink_metadata(path)

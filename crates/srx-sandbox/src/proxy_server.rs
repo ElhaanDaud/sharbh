@@ -1,6 +1,7 @@
 //! `current_thread` Tokio `ScopedReverseProxy` and opt-in ECDSA P-256 local-CA helper.
 
-use crate::ssrf::{match_pinned_allowlist_by_host_path, strip_port};
+use crate::broker::is_bidi_or_invisible_control;
+use crate::ssrf::{match_pinned_allowlist_by_host_path, split_authority_host_port};
 use crate::{
     DEFAULT_MAX_BODY_BYTES, EgressProxy, ProxyConfig, ProxyMode, ProxySession, SandboxError,
     StreamingSecretScrubber, match_pinned_allowlist, parse_and_check_host_ip,
@@ -10,7 +11,7 @@ use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
-use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST, TRANSFER_ENCODING};
+use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
@@ -25,9 +26,65 @@ use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const RECEIPT_HEADER: &str = "x-srx-declassification-receipt";
+
+/// Maximum accepted length of a base64url-encoded `X-Srx-Declassification-Receipt` header.
+pub const MAX_RECEIPT_B64_BYTES: usize = 16 * 1024;
+
+/// Maximum active entries retained in the proxy receipt replay cache.
+pub const MAX_CONSUMED_RECEIPTS: usize = 65_536;
+
+/// Maximum concurrent sessions retained by [`ScopedProxySupervisor`].
+pub const MAX_PROXY_SESSIONS: usize = 256;
+
+const MAX_CONCURRENT_PROXY_CONNS: usize = 256;
+const UPSTREAM_IO_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const fn unix_o_nofollow() -> i32 {
+    0x0100
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    any(target_arch = "aarch64", target_arch = "arm")
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o100000
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    )),
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const fn unix_o_nofollow() -> i32 {
+    0o400000
+}
 
 /// Startup JSON configuration for Phase 1 `srx-proxy` loopback forwarding.
 #[derive(Debug, Clone, Deserialize)]
@@ -164,6 +221,16 @@ pub fn verify_proxy_receipt(
             "missing X-Srx-Declassification-Receipt header".into(),
         ));
     };
+    if *pubkey == [0u8; 32] {
+        return Err(SandboxError::PolicyDenied(
+            "all-zero receipt verification public key rejected".into(),
+        ));
+    }
+    if b64.len() > MAX_RECEIPT_B64_BYTES {
+        return Err(SandboxError::PolicyDenied(
+            "declassification receipt header exceeds size limit".into(),
+        ));
+    }
     let json_bytes = decode_base64url_strict(b64)?;
     let receipt: DeclassificationReceipt = serde_json::from_slice(&json_bytes).map_err(|e| {
         SandboxError::PolicyDenied(format!("invalid declassification receipt JSON: {e}"))
@@ -179,6 +246,11 @@ pub fn verify_proxy_receipt(
     if guard.contains_key(&receipt.receipt_id) {
         return Err(SandboxError::PolicyDenied(
             "replayed declassification receipt_id".into(),
+        ));
+    }
+    if guard.len() >= MAX_CONSUMED_RECEIPTS {
+        return Err(SandboxError::PolicyDenied(
+            "receipt replay cache capacity exceeded".into(),
         ));
     }
     guard.insert(receipt.receipt_id, receipt.expires_ns);
@@ -229,7 +301,38 @@ async fn handle_proxy_request(
         ));
     }
     let raw_host = host_headers[0];
-    let host = strip_port(raw_host).to_ascii_lowercase();
+    let (host_part, _port) = match split_authority_host_port(raw_host) {
+        Ok(hp) => hp,
+        Err(err) => {
+            return Ok(full_status_response(
+                StatusCode::FORBIDDEN,
+                &err.to_string(),
+            ));
+        }
+    };
+    let host = host_part.to_ascii_lowercase();
+
+    for (name, val) in req.headers() {
+        let lower = name.as_str().to_ascii_lowercase();
+        let is_sensitive = matches!(
+            lower.as_str(),
+            "host"
+                | "content-length"
+                | "transfer-encoding"
+                | "connection"
+                | "proxy-authorization"
+                | "proxy-connection"
+                | "upgrade"
+                | "srx.policy_applied"
+                | "srx.telemetry_role"
+        ) || lower.starts_with("x-srx-");
+        if is_sensitive && val.to_str().is_err() {
+            return Ok(full_status_response(
+                StatusCode::FORBIDDEN,
+                "non-UTF-8 sensitive header rejected",
+            ));
+        }
+    }
 
     let receipt_count = req.headers().get_all(RECEIPT_HEADER).iter().count();
     if receipt_count > 1 {
@@ -325,22 +428,44 @@ async fn handle_proxy_request(
         ));
     }
 
-    let stream = match tokio::net::TcpStream::connect(state.upstream).await {
-        Ok(s) => s,
-        Err(e) => {
+    let stream = match tokio::time::timeout(
+        UPSTREAM_IO_TIMEOUT,
+        tokio::net::TcpStream::connect(state.upstream),
+    )
+    .await
+    {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => {
             return Ok(full_status_response(
                 StatusCode::BAD_GATEWAY,
                 &format!("upstream connect failed: {e}"),
             ));
         }
+        Err(_) => {
+            return Ok(full_status_response(
+                StatusCode::GATEWAY_TIMEOUT,
+                "upstream connect timed out",
+            ));
+        }
     };
     let io = TokioIo::new(stream);
-    let (mut sender, conn) = match hyper::client::conn::http1::handshake(io).await {
-        Ok(pair) => pair,
-        Err(e) => {
+    let (mut sender, conn) = match tokio::time::timeout(
+        UPSTREAM_IO_TIMEOUT,
+        hyper::client::conn::http1::handshake(io),
+    )
+    .await
+    {
+        Ok(Ok(pair)) => pair,
+        Ok(Err(e)) => {
             return Ok(full_status_response(
                 StatusCode::BAD_GATEWAY,
                 &format!("upstream handshake failed: {e}"),
+            ));
+        }
+        Err(_) => {
+            return Ok(full_status_response(
+                StatusCode::GATEWAY_TIMEOUT,
+                "upstream handshake timed out",
             ));
         }
     };
@@ -348,12 +473,35 @@ async fn handle_proxy_request(
         let _ = conn.await;
     });
 
+    let mut connection_nominated: Vec<String> = Vec::new();
+    for (name, val) in &header_vec {
+        if name.eq_ignore_ascii_case(CONNECTION.as_str()) {
+            for tok in val.split(',') {
+                let norm = tok.trim().to_ascii_lowercase();
+                if !norm.is_empty() && !connection_nominated.contains(&norm) {
+                    connection_nominated.push(norm);
+                }
+            }
+        }
+    }
+
     let mut out_builder = Request::builder().method(parts.method).uri(raw_path);
     for (name, val) in header_vec {
         let lower = name.to_ascii_lowercase();
-        if lower == TRANSFER_ENCODING.as_str()
-            || lower == CONNECTION.as_str()
-            || lower == CONTENT_LENGTH.as_str()
+        if matches!(
+            lower.as_str(),
+            "connection"
+                | "keep-alive"
+                | "proxy-authenticate"
+                | "proxy-authorization"
+                | "te"
+                | "trailer"
+                | "trailers"
+                | "transfer-encoding"
+                | "upgrade"
+                | "proxy-connection"
+                | "content-length"
+        ) || connection_nominated.iter().any(|h| h == &lower)
         {
             continue;
         }
@@ -374,11 +522,15 @@ async fn handle_proxy_request(
         }
     };
 
-    match sender.send_request(out_req).await {
-        Ok(resp) => Ok(resp.map(|b| b.boxed())),
-        Err(e) => Ok(full_status_response(
+    match tokio::time::timeout(UPSTREAM_IO_TIMEOUT, sender.send_request(out_req)).await {
+        Ok(Ok(resp)) => Ok(resp.map(|b| b.boxed())),
+        Ok(Err(e)) => Ok(full_status_response(
             StatusCode::BAD_GATEWAY,
             &format!("upstream request failed: {e}"),
+        )),
+        Err(_) => Ok(full_status_response(
+            StatusCode::GATEWAY_TIMEOUT,
+            "upstream request timed out",
         )),
     }
 }
@@ -389,6 +541,11 @@ pub async fn run_loopback_proxy(
     pubkey: [u8; 32],
     on_bound: impl FnOnce(SocketAddr),
 ) -> Result<(), SandboxError> {
+    if pubkey == [0u8; 32] {
+        return Err(SandboxError::PolicyDenied(
+            "all-zero receipt verification public key rejected".into(),
+        ));
+    }
     let upstream = parse_upstream_loopback_addr(&run_cfg.upstream_base_url)?;
     let listener =
         ScopedProxySupervisor::bind_loopback(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
@@ -403,15 +560,20 @@ pub async fn run_loopback_proxy(
         pubkey,
         consumed: Mutex::new(BTreeMap::new()),
     });
+    let conn_limit = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_PROXY_CONNS));
 
     loop {
         let (stream, _) = listener
             .accept()
             .await
             .map_err(|e| SandboxError::HelperSpawnFailed(format!("proxy accept failed: {e}")))?;
+        let Ok(permit) = Arc::clone(&conn_limit).acquire_owned().await else {
+            return Ok(());
+        };
         let io = TokioIo::new(stream);
         let st = Arc::clone(&state);
         tokio::spawn(async move {
+            let _permit = permit;
             let svc = service_fn(move |req| {
                 let st_inner = Arc::clone(&st);
                 handle_proxy_request(req, st_inner)
@@ -434,6 +596,14 @@ pub struct EphemeralSessionCa {
 impl EphemeralSessionCa {
     /// Generates a fresh ECDSA P-256 CA certificate in memory using `ring`.
     pub fn generate(common_name: &str) -> Result<Self, SandboxError> {
+        if common_name.is_empty()
+            || common_name.len() > 128
+            || common_name.chars().any(is_bidi_or_invisible_control)
+        {
+            return Err(SandboxError::PolicyDenied(
+                "invalid ephemeral CA common name".to_owned(),
+            ));
+        }
         let mut params = CertificateParams::new(Vec::<String>::new())
             .map_err(|e| SandboxError::HelperSpawnFailed(format!("CA params failed: {e}")))?;
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
@@ -581,6 +751,22 @@ impl ScopedProxySupervisor {
 
 impl EgressProxy for ScopedProxySupervisor {
     fn start_session(&self, cfg: &ProxyConfig) -> Result<ProxySession, SandboxError> {
+        if cfg.session_id.0 == [0u8; 16] {
+            return Err(SandboxError::PolicyDenied(
+                "all-zero proxy session_id rejected".into(),
+            ));
+        }
+        {
+            let guard = self
+                .sessions
+                .lock()
+                .map_err(|_| SandboxError::HelperSpawnFailed("proxy map lock poisoned".into()))?;
+            if !guard.contains_key(&cfg.session_id.0) && guard.len() >= MAX_PROXY_SESSIONS {
+                return Err(SandboxError::PolicyDenied(format!(
+                    "proxy session table cap ({MAX_PROXY_SESSIONS}) reached"
+                )));
+            }
+        }
         let ca_cert_path = match cfg.mode {
             ProxyMode::ScopedReverseProxy => None,
             ProxyMode::OptInLocalCaMitm => {
@@ -596,14 +782,18 @@ impl EgressProxy for ScopedProxySupervisor {
                 #[cfg(unix)]
                 {
                     use std::os::unix::fs::OpenOptionsExt;
-                    opts.mode(0o600);
+                    opts.custom_flags(unix_o_nofollow()).mode(0o600);
                 }
                 let mut file = opts.open(&path).map_err(|e| {
                     SandboxError::HelperSpawnFailed(format!("CA create failed: {e}"))
                 })?;
-                file.write_all(ca.cert_pem.as_bytes()).map_err(|e| {
-                    SandboxError::HelperSpawnFailed(format!("CA write failed: {e}"))
-                })?;
+                if let Err(e) = file.write_all(ca.cert_pem.as_bytes()) {
+                    drop(file);
+                    let _ = std::fs::remove_file(&path);
+                    return Err(SandboxError::HelperSpawnFailed(format!(
+                        "CA write failed: {e}"
+                    )));
+                }
                 Some(path.to_string_lossy().into_owned())
             }
         };

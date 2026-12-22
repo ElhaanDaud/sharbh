@@ -1,5 +1,6 @@
 //! Global-unicast IPv4/IPv6 SSRF guard, pinned allowlist, redirect check, and anti-spoof headers.
 
+use crate::broker::is_bidi_or_invisible_control;
 use crate::{PinnedAllowRule, SandboxError};
 use srx_proto::EgressTier;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -142,12 +143,42 @@ fn check_ipv6_allowed(
     Ok(())
 }
 
-/// Checks a host string and rejects IPv6 zone IDs (`%eth0`) before parsing.
+fn is_nonstandard_ipv4_encoding(host: &str) -> bool {
+    if host.is_empty() {
+        return false;
+    }
+    let parts: Vec<&str> = host.split('.').collect();
+    if parts.is_empty() || parts.len() > 4 {
+        return false;
+    }
+    parts.iter().all(|part| {
+        if part.is_empty() {
+            return false;
+        }
+        if let Some(hex) = part.strip_prefix("0x").or_else(|| part.strip_prefix("0X")) {
+            !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        } else {
+            part.bytes().all(|b| b.is_ascii_digit())
+        }
+    })
+}
+
+/// Checks a host string and rejects IPv6 zone IDs (`%eth0`), reserved local hostnames,
+/// and non-standard IPv4 encodings before parsing.
 pub fn parse_and_check_host_ip(
     host: &str,
     egress_tier: EgressTier,
     allow_lan_rfc1918: bool,
 ) -> Result<Option<IpAddr>, SandboxError> {
+    if host
+        .chars()
+        .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "host_control_char_denied".to_owned(),
+        });
+    }
     let trimmed = host.trim().trim_start_matches('[').trim_end_matches(']');
     if trimmed.contains('%') {
         return Err(SandboxError::SsrfBlocked {
@@ -155,23 +186,50 @@ pub fn parse_and_check_host_ip(
             rule: "ipv6_zone_id_denied".to_owned(),
         });
     }
+    let norm = trimmed.trim_end_matches('.').to_ascii_lowercase();
+    if norm == "localhost"
+        || norm.ends_with(".localhost")
+        || norm.ends_with(".local")
+        || norm == "metadata.google.internal"
+    {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "reserved_local_hostname_denied".to_owned(),
+        });
+    }
     if let Ok(ip) = trimmed.parse::<IpAddr>() {
         check_ip_allowed(ip, egress_tier, allow_lan_rfc1918)?;
         return Ok(Some(ip));
+    }
+    if is_nonstandard_ipv4_encoding(&norm) {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "ipv4_nonstandard_encoding_denied".to_owned(),
+        });
     }
     Ok(None)
 }
 
 fn has_unsafe_path(path: &str) -> bool {
-    if !path.starts_with('/') || path.contains(['\0', '\\']) || path.chars().any(char::is_control) {
+    if !path.starts_with('/')
+        || path.contains('\\')
+        || path
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
         return true;
     }
     let clean = path.split(['?', '#']).next().unwrap_or(path);
     let lower = clean.to_ascii_lowercase();
-    if lower.contains("%2e") || lower.contains("%2f") || lower.contains("%5c") {
+    if lower.contains("%00")
+        || lower.contains("%25")
+        || lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+    {
         return true;
     }
-    clean.split('/').any(|seg| seg == "..")
+    clean.split('/').any(|seg| seg == ".." || seg == ".")
 }
 
 fn matches_prefix_boundary(clean_path: &str, prefix: &str) -> bool {
@@ -257,7 +315,7 @@ pub fn check_redirect(
         || location.contains('\\')
         || location
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace())
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
     {
         return Err(SandboxError::RedirectBlocked {
             location: location.to_owned(),
@@ -268,6 +326,11 @@ pub fn check_redirect(
             location: location.to_owned(),
         });
     };
+    if orig_scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(SandboxError::RedirectBlocked {
+            location: location.to_owned(),
+        });
+    }
     let split_idx = rest.find(['/', '?', '#']);
     let (authority, path_part) = match split_idx {
         Some(idx) => {
@@ -280,12 +343,10 @@ pub fn check_redirect(
         }
         None => (rest, "/".to_owned()),
     };
-    if authority.is_empty() || authority.contains('@') {
-        return Err(SandboxError::RedirectBlocked {
+    let (host, _port) =
+        split_authority_host_port(authority).map_err(|_| SandboxError::RedirectBlocked {
             location: location.to_owned(),
-        });
-    }
-    let host = strip_port(authority);
+        })?;
     if host.is_empty() {
         return Err(SandboxError::RedirectBlocked {
             location: location.to_owned(),
@@ -311,16 +372,68 @@ pub fn check_redirect(
     })
 }
 
-pub(crate) fn strip_port(authority: &str) -> &str {
-    if authority.starts_with('[')
-        && let Some((bracketed, _)) = authority.split_once(']')
+pub(crate) fn split_authority_host_port(
+    authority: &str,
+) -> Result<(&str, Option<u16>), SandboxError> {
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
     {
-        return bracketed.trim_start_matches('[');
+        return Err(SandboxError::PolicyDenied(
+            "invalid authority header".to_owned(),
+        ));
     }
-    match authority.rsplit_once(':') {
-        Some((h, port)) if port.chars().all(|c| c.is_ascii_digit()) => h,
-        _ => authority,
+    if let Some(rest) = authority.strip_prefix('[') {
+        let Some((host, after)) = rest.split_once(']') else {
+            return Err(SandboxError::PolicyDenied(
+                "unclosed IPv6 bracket in authority".to_owned(),
+            ));
+        };
+        if host.is_empty() {
+            return Err(SandboxError::PolicyDenied(
+                "empty IPv6 host in authority".to_owned(),
+            ));
+        }
+        if after.is_empty() {
+            return Ok((host, None));
+        }
+        let Some(port_str) = after.strip_prefix(':') else {
+            return Err(SandboxError::PolicyDenied(
+                "unexpected suffix after IPv6 literal in authority".to_owned(),
+            ));
+        };
+        let port = parse_nonzero_port(port_str)?;
+        return Ok((host, Some(port)));
     }
+    if let Some((host, port_str)) = authority.split_once(':') {
+        if host.is_empty() || port_str.contains(':') {
+            return Err(SandboxError::PolicyDenied(
+                "malformed host:port authority".to_owned(),
+            ));
+        }
+        let port = parse_nonzero_port(port_str)?;
+        return Ok((host, Some(port)));
+    }
+    Ok((authority, None))
+}
+
+fn parse_nonzero_port(port_str: &str) -> Result<u16, SandboxError> {
+    if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(SandboxError::PolicyDenied(
+            "invalid port in authority".to_owned(),
+        ));
+    }
+    let port: u16 = port_str
+        .parse()
+        .map_err(|_| SandboxError::PolicyDenied("port out of range in authority".to_owned()))?;
+    if port == 0 {
+        return Err(SandboxError::PolicyDenied(
+            "port zero rejected in authority".to_owned(),
+        ));
+    }
+    Ok(port)
 }
 
 /// Removes spoofable internal proxy headers before forwarding a request.

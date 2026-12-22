@@ -1,5 +1,6 @@
 //! Ephemeral loopback-only `PreviewProxy` isolating worktree cookies and origins.
 
+use crate::broker::is_bidi_or_invisible_control;
 use crate::{PreviewProxy, PreviewRoute, SandboxError};
 use std::collections::BTreeMap;
 use std::collections::hash_map::RandomState;
@@ -23,7 +24,7 @@ pub struct LoopbackPreviewProxy {
 
 struct RegisteredRoute {
     route: PreviewRoute,
-    cookie_token: String,
+    cookie_token: Zeroizing<String>,
 }
 
 impl Default for LoopbackPreviewProxy {
@@ -87,6 +88,7 @@ impl LoopbackPreviewProxy {
             return false;
         };
         !label.is_empty()
+            && label.len() <= 63
             && !label.contains('.')
             && !label.starts_with('-')
             && !label.ends_with('-')
@@ -98,7 +100,9 @@ impl LoopbackPreviewProxy {
     /// Issues a deterministic 128-bit hex token for a registered preview route.
     pub fn cookie_token_for(&self, branch_slug: &str) -> Option<String> {
         let guard = self.routes.lock().ok()?;
-        guard.get(branch_slug).map(|r| r.cookie_token.clone())
+        guard
+            .get(branch_slug)
+            .map(|r| r.cookie_token.as_str().to_owned())
     }
 
     /// Removes all preview routes whose lease has expired at `now_ns` and returns how many were purged.
@@ -163,6 +167,17 @@ impl LoopbackPreviewProxy {
 
 impl PreviewProxy for LoopbackPreviewProxy {
     fn register_route(&self, route: &PreviewRoute, now_ns: i64) -> Result<(), SandboxError> {
+        if route.branch_slug.is_empty()
+            || route.branch_slug.len() > 128
+            || route.branch_slug.chars().any(is_bidi_or_invisible_control)
+            || route.worktree_id.is_empty()
+            || route.worktree_id.len() > 128
+            || route.worktree_id.chars().any(is_bidi_or_invisible_control)
+        {
+            return Err(SandboxError::PolicyDenied(
+                "invalid preview route branch_slug or worktree_id".to_owned(),
+            ));
+        }
         if route.leased_port == 0 {
             return Err(SandboxError::SsrfBlocked {
                 target_ip: route.loopback_host.clone(),
@@ -189,7 +204,7 @@ impl PreviewProxy for LoopbackPreviewProxy {
             )
             .as_bytes(),
         );
-        let cookie_token = token_hash.to_hex()[..32].to_owned();
+        let cookie_token = Zeroizing::new(token_hash.to_hex()[..32].to_owned());
         let mut guard = self
             .routes
             .lock()

@@ -17,11 +17,13 @@ pub mod updater;
 
 pub use broker::{
     BrokerSecretRef, BrokerSecretResolver, InMemoryBrokerResolver, MAX_BROKER_REF_BYTES,
-    parse_broker_secret_ref,
+    MAX_BROKER_SECRET_BYTES, parse_broker_secret_ref,
 };
 
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};
-pub use provider::{LocalSandboxProvider, MIN_KDF_MEMORY_KIB, run_doctor_probes};
+pub use provider::{
+    LocalSandboxProvider, MAX_SANDBOX_HANDLES, MIN_KDF_MEMORY_KIB, run_doctor_probes,
+};
 pub use scrub::StreamingSecretScrubber;
 pub use srx_sandbox_sys::{
     ChildProcessHandle, HostSandboxProbe, JailPlan, MappedWeightFile, available_memory_bytes,

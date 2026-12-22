@@ -1,5 +1,6 @@
 //! Local `SandboxProvider` facade and `srx doctor` probe runner.
 
+use crate::broker::is_bidi_or_invisible_control;
 use crate::{
     BlockExplainCard, DoctorReport, EgressEnforcement, FsMode, LatencyClass, SandboxCapabilities,
     SandboxError, SandboxHandle, SandboxProvider, SandboxSpec,
@@ -16,6 +17,9 @@ use std::time::Duration;
 
 /// Minimum `Argon2id` memory cost in KiB (`64 MiB`).
 pub const MIN_KDF_MEMORY_KIB: u32 = 65_536;
+
+/// Maximum concurrent active sandbox child handles tracked by [`LocalSandboxProvider`].
+pub const MAX_SANDBOX_HANDLES: usize = 256;
 
 /// Local OS confinement provider backed by `srx-sandbox-sys`.
 pub struct LocalSandboxProvider {
@@ -179,6 +183,55 @@ impl SandboxProvider for LocalSandboxProvider {
     }
 
     fn spawn(&self, spec: &SandboxSpec) -> Result<SandboxHandle, SandboxError> {
+        if spec.command.is_empty() || spec.command[0].is_empty() {
+            return Err(SandboxError::PolicyDenied(
+                "sandbox command must be non-empty".to_owned(),
+            ));
+        }
+        if spec.worktree_root.is_empty()
+            || spec.worktree_root.chars().any(is_bidi_or_invisible_control)
+        {
+            return Err(SandboxError::PolicyDenied(
+                "invalid sandbox worktree_root path".to_owned(),
+            ));
+        }
+        for mount in &spec.read_only_mounts {
+            if mount.is_empty() || mount.chars().any(is_bidi_or_invisible_control) {
+                return Err(SandboxError::PolicyDenied(
+                    "invalid sandbox read_only_mount path".to_owned(),
+                ));
+            }
+        }
+        let allow_loopback_port = match spec.proxy_listen_addr.as_deref() {
+            Some(raw) => {
+                let addr =
+                    raw.parse::<std::net::SocketAddr>()
+                        .map_err(|_| SandboxError::SsrfBlocked {
+                            target_ip: raw.to_owned(),
+                            rule: "proxy_listen_must_be_loopback".to_owned(),
+                        })?;
+                if !addr.ip().is_loopback() || addr.port() == 0 {
+                    return Err(SandboxError::SsrfBlocked {
+                        target_ip: raw.to_owned(),
+                        rule: "proxy_listen_must_be_loopback".to_owned(),
+                    });
+                }
+                Some(addr.port())
+            }
+            None => None,
+        };
+        {
+            let guard = self
+                .handles
+                .lock()
+                .map_err(|_| SandboxError::HelperSpawnFailed("handle map lock poisoned".into()))?;
+            if guard.len() >= MAX_SANDBOX_HANDLES {
+                return Err(SandboxError::PolicyDenied(format!(
+                    "sandbox handle cap ({MAX_SANDBOX_HANDLES}) reached"
+                )));
+            }
+        }
+
         let caps = self.probe_capabilities();
         if spec.egress_tier == EgressTier::AirgapLocal
             && self.strict_airgap_required
@@ -205,13 +258,6 @@ impl SandboxProvider for LocalSandboxProvider {
         if !ro_mounts.contains(&plan_dir) {
             ro_mounts.push(plan_dir);
         }
-
-        let allow_loopback_port = spec
-            .proxy_listen_addr
-            .as_deref()
-            .and_then(|s| s.parse::<std::net::SocketAddr>().ok())
-            .filter(|addr| addr.ip().is_loopback())
-            .map(|addr| addr.port());
 
         let plan = JailPlan {
             worktree_root: spec.worktree_root.clone(),

@@ -1,13 +1,14 @@
 //! Streaming sliding-window secret scrubber wrapping `srx_policy::LinearSecretMatcher`.
 
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use zeroize::Zeroizing;
 
 const OVERLAP_BYTES: usize = 256;
 
 /// Scans and redacts plaintext, URL, hex, base64, and JSON-unicode secrets across chunk splits.
 pub struct StreamingSecretScrubber {
     matcher: LinearSecretMatcher,
-    tail: Vec<u8>,
+    tail: Zeroizing<Vec<u8>>,
 }
 
 impl Default for StreamingSecretScrubber {
@@ -21,13 +22,13 @@ impl StreamingSecretScrubber {
     pub fn new() -> Self {
         Self {
             matcher: LinearSecretMatcher::new(),
-            tail: Vec::new(),
+            tail: Zeroizing::new(Vec::new()),
         }
     }
 
     /// Scans one byte chunk combined with the trailing window from the previous chunk.
     pub fn push_chunk(&mut self, chunk: &[u8]) -> ScrubStatus {
-        let mut combined = Vec::with_capacity(self.tail.len() + chunk.len());
+        let mut combined = Zeroizing::new(Vec::with_capacity(self.tail.len() + chunk.len()));
         combined.extend_from_slice(&self.tail);
         combined.extend_from_slice(chunk);
 
@@ -159,6 +160,9 @@ fn try_decode_base64_tokens(input: &str) -> Vec<String> {
 
 fn decode_base64(input: &str) -> Option<Vec<u8>> {
     let clean = input.trim_end_matches('=');
+    if clean.len() % 4 == 1 {
+        return None;
+    }
     let mut buf = 0u32;
     let mut bits = 0u8;
     let mut out = Vec::with_capacity(clean.len() * 3 / 4);

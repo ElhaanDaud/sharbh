@@ -219,3 +219,313 @@ fn srx_proxy_cli_help_and_config_confinement_guards() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn broker_secret_refs_and_resolver_reject_flags_controls_regions_and_bad_secrets() {
+    use srx_sandbox::{
+        BrokerSecretRef, InMemoryBrokerResolver, MAX_BROKER_SECRET_BYTES, parse_broker_secret_ref,
+    };
+
+    for bad in [
+        "aws://us-east-1/--endpoint-url=evil",
+        "op://-v/i/f",
+        "keychain://-s/a",
+        "aws://us-east-1/id\u{202E}name",
+        "aws://US-EAST-1/secret",
+        "aws://useast1/secret",
+        "aws://us--east-1/secret",
+        "op://vault/item/field'quote",
+        "keychain://svc/acct?query",
+    ] {
+        assert!(
+            parse_broker_secret_ref(bad).is_err(),
+            "expected broker ref rejection for {bad:?}"
+        );
+    }
+
+    // Strict serde denies unknown fields.
+    let unknown_field = r#"{"OsKeychain":{"service":"s","account":"a","extra":1}}"#;
+    assert!(serde_json::from_str::<BrokerSecretRef>(unknown_field).is_err());
+
+    let mut resolver = InMemoryBrokerResolver::new();
+    assert!(resolver.insert("keychain://svc/acct", "").is_err());
+    assert!(resolver.insert("keychain://svc/acct", "has\0nul").is_err());
+    let oversize = "a".repeat(MAX_BROKER_SECRET_BYTES + 1);
+    assert!(resolver.insert("keychain://svc/acct", oversize).is_err());
+}
+
+#[test]
+fn ssrf_and_redirect_block_nonstandard_ipv4_local_hosts_dot_segments_and_downgrades() {
+    use srx_proto::EgressTier;
+    use srx_sandbox::{
+        PinnedAllowRule, check_redirect, match_pinned_allowlist, parse_and_check_host_ip,
+    };
+
+    for bad_host in [
+        "2130706433",
+        "0x7f000001",
+        "0177.0.0.1",
+        "127.1",
+        "localhost",
+        "localhost.",
+        "foo.localhost",
+        "printer.local",
+        "metadata.google.internal",
+        "api.example.com\u{202E}",
+    ] {
+        assert!(
+            parse_and_check_host_ip(bad_host, EgressTier::InternetRelay, false).is_err(),
+            "expected host SSRF block for {bad_host:?}"
+        );
+    }
+
+    let rules = vec![
+        PinnedAllowRule {
+            scheme: "https".to_owned(),
+            host: "api.example.com".to_owned(),
+            path_prefix: "/v1".to_owned(),
+            credential_slot: "llm".to_owned(),
+            account_handle_header: None,
+            require_cedar_permit: true,
+            max_redirects: 3,
+        },
+        PinnedAllowRule {
+            scheme: "http".to_owned(),
+            host: "api.example.com".to_owned(),
+            path_prefix: "/v1".to_owned(),
+            credential_slot: "llm".to_owned(),
+            account_handle_header: None,
+            require_cedar_permit: true,
+            max_redirects: 3,
+        },
+    ];
+
+    for bad_path in ["/v1/./admin", "/v1/%00evil", "/v1/%252e%252e/admin"] {
+        assert!(
+            match_pinned_allowlist("https", "api.example.com", bad_path, &rules).is_none(),
+            "expected path rejection for {bad_path:?}"
+        );
+    }
+
+    for bad_location in [
+        "http://api.example.com/v1/chat",
+        "https://[::1]evil/v1/chat",
+        "https://api.example.com:/v1/chat",
+        "https://api.example.com:0/v1/chat",
+        "https://api.example.com:99999/v1/chat",
+        "https://api.example.com/v1/chat\u{202E}",
+    ] {
+        assert!(
+            check_redirect(
+                "https",
+                "api.example.com",
+                bad_location,
+                &rules,
+                EgressTier::InternetRelay,
+                0,
+                3,
+            )
+            .is_err(),
+            "expected redirect rejection for {bad_location:?}"
+        );
+    }
+}
+
+#[test]
+fn preview_label_and_provider_spawn_validation_guards() {
+    use srx_proto::{EgressTier, SandboxTier, SessionId};
+    use srx_sandbox::{LocalSandboxProvider, SandboxProvider, SandboxSpec};
+    use std::collections::BTreeMap;
+    use std::time::Duration;
+
+    let too_long_label = format!("{}.localhost", "a".repeat(64));
+    assert!(!LoopbackPreviewProxy::is_valid_flat_localhost(
+        &too_long_label
+    ));
+
+    let proxy = LoopbackPreviewProxy::new();
+    let valid_host = LoopbackPreviewProxy::format_loopback_host("feat", "wt-1");
+    assert!(
+        proxy
+            .register_route(
+                &PreviewRoute {
+                    branch_slug: "".to_owned(),
+                    worktree_id: "wt-1".to_owned(),
+                    leased_port: 4300,
+                    loopback_host: valid_host.clone(),
+                    expires_ns: 1000,
+                },
+                10,
+            )
+            .is_err()
+    );
+    assert!(
+        proxy
+            .register_route(
+                &PreviewRoute {
+                    branch_slug: "feat\u{202E}".to_owned(),
+                    worktree_id: "wt-1".to_owned(),
+                    leased_port: 4300,
+                    loopback_host: valid_host,
+                    expires_ns: 1000,
+                },
+                10,
+            )
+            .is_err()
+    );
+
+    let provider = LocalSandboxProvider::new(false);
+    let empty_cmd = SandboxSpec {
+        session_id: SessionId([1u8; 16]),
+        requested_tier: SandboxTier::Tier3WorktreeOnly,
+        egress_tier: EgressTier::AirgapLocal,
+        worktree_root: "/tmp".to_owned(),
+        read_only_mounts: Vec::new(),
+        command: Vec::new(),
+        clean_env: BTreeMap::new(),
+        wall_timeout: Duration::from_secs(5),
+        memory_limit_bytes: 64 * 1024 * 1024,
+        cpu_quota_percent: 100,
+        max_pids: 16,
+        local_ca_bundle_path: None,
+        proxy_listen_addr: None,
+    };
+    assert!(matches!(
+        provider.spawn(&empty_cmd),
+        Err(SandboxError::PolicyDenied(_))
+    ));
+
+    let bad_proxy_addr = SandboxSpec {
+        command: vec!["/usr/bin/true".to_owned()],
+        proxy_listen_addr: Some("0.0.0.0:8080".to_owned()),
+        ..empty_cmd
+    };
+    assert!(matches!(
+        provider.spawn(&bad_proxy_addr),
+        Err(SandboxError::SsrfBlocked { .. })
+    ));
+}
+
+#[cfg(feature = "proxy")]
+#[test]
+fn proxy_kdf_caps_zero_key_oversized_receipt_and_ca_cn_guards() {
+    use srx_proto::{EgressTier, SessionId};
+    use srx_sandbox::kdf::{
+        BoundedArgon2id, MAX_KDF_ITERATIONS, MAX_KDF_MEMORY_KIB, MAX_KDF_PARALLELISM,
+        MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync,
+    };
+    use srx_sandbox::proxy_server::{
+        EphemeralSessionCa, MAX_RECEIPT_B64_BYTES, ScopedProxySupervisor, verify_proxy_receipt,
+    };
+    use srx_sandbox::{EgressProxy, MIN_KDF_MEMORY_KIB, ProxyConfig, ProxyMode};
+    use std::collections::BTreeMap;
+    use std::sync::Mutex;
+
+    assert!(
+        BoundedArgon2id::validate_params(
+            MAX_KDF_MEMORY_KIB + 1,
+            MIN_KDF_ITERATIONS,
+            MIN_KDF_PARALLELISM
+        )
+        .is_err()
+    );
+    assert!(
+        BoundedArgon2id::validate_params(
+            MIN_KDF_MEMORY_KIB,
+            MAX_KDF_ITERATIONS + 1,
+            MIN_KDF_PARALLELISM
+        )
+        .is_err()
+    );
+    assert!(
+        BoundedArgon2id::validate_params(
+            MIN_KDF_MEMORY_KIB,
+            MIN_KDF_ITERATIONS,
+            MAX_KDF_PARALLELISM + 1
+        )
+        .is_err()
+    );
+    assert!(
+        derive_sync(
+            b"",
+            &[1u8; 32],
+            MIN_KDF_MEMORY_KIB,
+            MIN_KDF_ITERATIONS,
+            MIN_KDF_PARALLELISM
+        )
+        .is_err()
+    );
+    assert!(
+        derive_sync(
+            b"pass",
+            &[0u8; 32],
+            MIN_KDF_MEMORY_KIB,
+            MIN_KDF_ITERATIONS,
+            MIN_KDF_PARALLELISM
+        )
+        .is_err()
+    );
+
+    let consumed = Mutex::new(BTreeMap::new());
+    assert!(
+        verify_proxy_receipt(
+            Some("AAAA"),
+            b"body",
+            &[0u8; 32],
+            "https://api.example.com/v1",
+            &consumed,
+            100,
+        )
+        .is_err()
+    );
+    let huge = "A".repeat(MAX_RECEIPT_B64_BYTES + 1);
+    assert!(
+        verify_proxy_receipt(
+            Some(&huge),
+            b"body",
+            &[1u8; 32],
+            "https://api.example.com/v1",
+            &consumed,
+            100,
+        )
+        .is_err()
+    );
+
+    assert!(EphemeralSessionCa::generate("").is_err());
+    assert!(EphemeralSessionCa::generate("bad\u{202E}cn").is_err());
+
+    let sup = ScopedProxySupervisor::new();
+    let zero_sid_cfg = ProxyConfig {
+        session_id: SessionId([0u8; 16]),
+        mode: ProxyMode::ScopedReverseProxy,
+        egress_tier: EgressTier::AirgapLocal,
+        allowlist: vec![],
+        deny_private_ranges: true,
+        max_body_bytes: 1024,
+    };
+    assert!(sup.start_session(&zero_sid_cfg).is_err());
+}
+
+#[cfg(feature = "jail")]
+#[test]
+fn srx_jail_rejects_excessive_ro_mounts_and_control_worktree() {
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-jail");
+    let mut cmd = Command::new(bin);
+    cmd.args(["--worktree", "/tmp"]);
+    for _ in 0..65 {
+        cmd.args(["--read-only-mount", "/tmp"]);
+    }
+    cmd.args(["--", "/usr/bin/true"]);
+    let out = cmd
+        .output()
+        .unwrap_or_else(|e| panic!("srx-jail ro cap run failed: {e}"));
+    assert!(!out.status.success());
+
+    let ctrl_out = Command::new(bin)
+        .args(["--worktree", "/tmp\u{202E}", "--", "/usr/bin/true"])
+        .output()
+        .unwrap_or_else(|e| panic!("srx-jail ctrl run failed: {e}"));
+    assert!(!ctrl_out.status.success());
+}

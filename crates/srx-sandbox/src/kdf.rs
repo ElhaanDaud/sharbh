@@ -10,8 +10,17 @@ use zeroize::Zeroizing;
 /// Minimum `Argon2id` iteration count.
 pub const MIN_KDF_ITERATIONS: u32 = 3;
 
+/// Maximum `Argon2id` memory cost in KiB (`512 MiB`).
+pub const MAX_KDF_MEMORY_KIB: u32 = 512 * 1024;
+
+/// Maximum `Argon2id` iteration count.
+pub const MAX_KDF_ITERATIONS: u32 = 16;
+
 /// Minimum `Argon2id` parallelism lane count.
 pub const MIN_KDF_PARALLELISM: u32 = 1;
+
+/// Maximum `Argon2id` parallelism lane count.
+pub const MAX_KDF_PARALLELISM: u32 = 8;
 
 /// Maximum concurrent in-flight KDF derivations (`<= 128 MiB` peak at `64 MiB` each).
 pub const MAX_CONCURRENT_KDF: usize = 2;
@@ -48,7 +57,7 @@ impl BoundedArgon2id {
         }
     }
 
-    /// Validates KDF cost floors without running the derivation.
+    /// Validates KDF cost floors and upper caps without running the derivation.
     pub fn validate_params(
         memory_kib: u32,
         iterations: u32,
@@ -60,10 +69,20 @@ impl BoundedArgon2id {
                 min_kib: MIN_KDF_MEMORY_KIB,
             });
         }
-        if iterations < MIN_KDF_ITERATIONS || parallelism < MIN_KDF_PARALLELISM {
-            return Err(SandboxError::HelperSpawnFailed(
-                "Argon2id iterations or parallelism below minimum floor".to_owned(),
-            ));
+        if memory_kib > MAX_KDF_MEMORY_KIB {
+            return Err(SandboxError::HelperSpawnFailed(format!(
+                "Argon2id memory_kib ({memory_kib}) exceeds maximum cap ({MAX_KDF_MEMORY_KIB})"
+            )));
+        }
+        if !(MIN_KDF_ITERATIONS..=MAX_KDF_ITERATIONS).contains(&iterations) {
+            return Err(SandboxError::HelperSpawnFailed(format!(
+                "Argon2id iterations ({iterations}) outside allowed range {MIN_KDF_ITERATIONS}..={MAX_KDF_ITERATIONS}"
+            )));
+        }
+        if !(MIN_KDF_PARALLELISM..=MAX_KDF_PARALLELISM).contains(&parallelism) {
+            return Err(SandboxError::HelperSpawnFailed(format!(
+                "Argon2id parallelism ({parallelism}) outside allowed range {MIN_KDF_PARALLELISM}..={MAX_KDF_PARALLELISM}"
+            )));
         }
         Ok(())
     }
@@ -78,6 +97,11 @@ impl BoundedArgon2id {
         parallelism: u32,
     ) -> Result<Zeroizing<[u8; 32]>, SandboxError> {
         Self::validate_params(memory_kib, iterations, parallelism)?;
+        if passphrase.is_empty() || salt == [0u8; 32] {
+            return Err(SandboxError::HelperSpawnFailed(
+                "Argon2id passphrase must be non-empty and salt must be non-zero".to_owned(),
+            ));
+        }
 
         let queued = self.waiting.fetch_add(1, Ordering::AcqRel);
         let wait_guard = WaitGuard(&self.waiting);
@@ -107,6 +131,11 @@ pub fn derive_sync(
     parallelism: u32,
 ) -> Result<Zeroizing<[u8; 32]>, SandboxError> {
     BoundedArgon2id::validate_params(memory_kib, iterations, parallelism)?;
+    if passphrase.is_empty() || *salt == [0u8; 32] {
+        return Err(SandboxError::HelperSpawnFailed(
+            "Argon2id passphrase must be non-empty and salt must be non-zero".to_owned(),
+        ));
+    }
     let params = Params::new(memory_kib, iterations, parallelism, Some(32))
         .map_err(|e| SandboxError::HelperSpawnFailed(format!("invalid Argon2 params: {e}")))?;
     let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
