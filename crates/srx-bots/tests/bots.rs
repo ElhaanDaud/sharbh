@@ -557,7 +557,6 @@ fn hardening_bots_symlink_write_rank_spoof_rel_path_and_webhook_bounds()
 -> Result<(), Box<dyn std::error::Error>> {
     let dir = make_temp_dir("hardening")?;
     let src = dir.join("src");
-    let dest = dir.join("dest");
     fs::create_dir_all(&src)?;
     fs::write(src.join("SOUL.md"), "hello bot\n")?;
     let matcher = LinearSecretMatcher::new();
@@ -567,6 +566,7 @@ fn hardening_bots_symlink_write_rank_spoof_rel_path_and_webhook_bounds()
 
     #[cfg(unix)]
     {
+        let dest = dir.join("dest");
         fs::create_dir_all(&dest)?;
         let victim = dir.join("victim.txt");
         fs::write(&victim, "original")?;
