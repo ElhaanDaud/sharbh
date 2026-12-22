@@ -385,6 +385,16 @@ swept:
     admitted: 3
     rejected: 0
     notes: Closed peer-reviewed (>=5) floors in decoding and orchestration and recent 2025+ (>=4) floor in transport across all 12 domains.
+  - from: 2024-05-06
+    to: 2026-12-23
+    run: 2026-12-22
+    battery: targeted
+    domains:
+      - agents
+    hits_evaluated: 15
+    admitted: 3
+    rejected: 0
+    notes: "Closed agents adopt-relation floor (>=3) with peer-reviewed ACI, CodeAct programmatic tool calling, and OpenHands event-stream runtime papers."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -9598,6 +9608,162 @@ papers:
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-22
+  - canonical_id: arxiv:2405.15793
+    pinned_id: 2405.15793v3
+    channel: arxiv
+    title: "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering"
+    authors:
+      - John Yang
+      - Carlos E. Jimenez
+      - Alexander Wettig
+      - Kilian Lieret
+      - Shunyu Yao
+      - Karthik Narasimhan
+      - Ofir Press
+    published: 2024-05-06
+    venue: NeurIPS 2024
+    peer_reviewed: true
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2405.15793v3
+    pdf_url: https://arxiv.org/pdf/2405.15793v3
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: agent-computer-interface
+    sharbh_components:
+      - srx-agent
+      - srx-pty
+    target_artifacts:
+      - specs/agent.md
+      - specs/pty.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+      - replicated
+    summary: "SWE-agent introduces custom agent-computer interfaces tailored to repository navigation, code editing, and test execution for coding agents."
+    claims:
+      - id: C1
+        claim: Purpose-built agent-computer interfaces raise real-world issue repair rates far above raw shell prompts.
+        evidence: SWE-agent reaches 12.5 percent pass@1 on SWE-bench and 87.7 percent on HumanEvalFix with custom editor and search views.
+        sharbh_implication: "Ship compact, structured file-view, AST-skeleton, and edit-feedback tools inside `srx-agent` and `srx-pty`."
+        target_artifact: specs/agent.md
+    limitations: Evaluates Python-heavy SWE-bench tasks without measuring multi-worktree parallel merge contention.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2402.01030
+    pinned_id: 2402.01030v4
+    channel: arxiv
+    title: Executable Code Actions Elicit Better LLM Agents
+    authors:
+      - Xingyao Wang
+      - Yangyi Chen
+      - Lifan Yuan
+      - Yizhe Zhang
+      - Yunzhu Li
+      - Hao Peng
+      - Heng Ji
+    published: 2024-07-08
+    venue: ICML 2024
+    peer_reviewed: true
+    primary_category: cs.CL
+    abs_url: https://arxiv.org/abs/2402.01030v4
+    pdf_url: https://arxiv.org/pdf/2402.01030v4
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: programmatic-tool-calling
+    sharbh_components:
+      - srx-agent
+      - srx-wasm
+    target_artifacts:
+      - specs/agent.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: CodeAct consolidates LLM tool invocations into executable code actions that compose multi-step operations and recover from errors.
+    claims:
+      - id: C1
+        claim: Executable code actions outperform rigid JSON tool calls by composing tools and revising actions on feedback.
+        evidence: ICML 2024 analysis across 17 LLMs reports up to 20 percent higher task success rates than text or JSON baselines.
+        sharbh_implication: Run programmatic tool calling inside capability-gated `srx-wasm` sandboxes instead of host Python interpreters.
+        target_artifact: specs/sandbox.md
+    limitations: Unsandboxed Python execution widens attack surface without strict OS or WASI capability attenuation.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2407.16741
+    pinned_id: 2407.16741v3
+    channel: arxiv
+    title: "OpenHands: An Open Platform for AI Software Developers as Generalist Agents"
+    authors:
+      - Xingyao Wang
+      - Boxuan Li
+      - Yufan Song
+      - Frank F. Xu
+      - Xiangru Tang
+      - Mingchen Zhuge
+      - Jiayi Pan
+      - Yueqi Song
+      - Bowen Li
+      - Jaskirat Singh
+      - Hoang H. Tran
+      - Fuqiang Li
+      - Ren Ma
+      - Mingzhang Zheng
+      - Bill Qian
+      - Yanjun Shao
+      - Niklas Muennighoff
+      - Yizhe Zhang
+      - Binyuan Hui
+      - Junyang Lin
+      - Robert Brennan
+      - Hao Peng
+      - Heng Ji
+      - Graham Neubig
+    published: 2025-05-01
+    venue: ICLR 2025
+    peer_reviewed: true
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2407.16741v3
+    pdf_url: https://arxiv.org/pdf/2407.16741v3
+    doi: null
+    code_url: null
+    domain: agents
+    subdomain: agent-runtime
+    sharbh_components:
+      - srx-agent
+      - srx-sandbox
+    target_artifacts:
+      - specs/agent.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "OpenHands defines an open MIT-licensed platform unifying sandboxed code execution, shell access, browsing, and multi-agent evaluation across 15 benchmarks."
+    claims:
+      - id: C1
+        claim: Separating agent logic from sandboxed execution runtimes standardizes multi-agent tool dispatch and benchmark reproducibility.
+        evidence: ICLR 2025 paper evaluates generalist coding and browsing agents across 15 software engineering and web tasks.
+        sharbh_implication: Keep `srx-agent` decoupled from `srx-sandbox` execution lanes via typed action and observation envelopes.
+        target_artifact: specs/sandbox.md
+    limitations: Container-based runtime defaults consume substantially more memory than native OS-jailed Rust workers.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
 rejected:
   - canonical_id: arxiv:2612.26821
     title: "Triptych: Benchmarking LLM Agents on RTL Bugs with Linked Root Causes, Assertions, and Stimuli"

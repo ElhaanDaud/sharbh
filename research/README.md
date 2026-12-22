@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 203 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 206 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -37,7 +37,7 @@ flowchart LR
 
 | Brief | Domain | Sharbh Specs and ADRs | Papers |
 | :--- | :--- | :--- | ---: |
-| [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | [`specs/agent.md`](../specs/agent.md), [`specs/pty.md`](../specs/pty.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 21 |
+| [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | [`specs/agent.md`](../specs/agent.md), [`specs/pty.md`](../specs/pty.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 24 |
 | [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | [`specs/kernel.md`](../specs/kernel.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 16 |
 | [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | [`specs/sandbox.md`](../specs/sandbox.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md), [`adr/0008-microvm.md`](../adr/0008-microvm.md) | 27 |
 | [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (203 admitted, 227 claims, 21 cached PDFs, 26 rejected, 14 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (206 admitted, 230 claims, 21 cached PDFs, 26 rejected, 15 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (203 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (203 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (206 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (206 entries) |
 
 ## Window Coverage Ledger
 
@@ -78,8 +78,9 @@ flowchart LR
 | `2024-04-08..2026-12-22` | `2026-12-21` | `targeted` | agents, security | 4 | 4 | 0 | Closed four uncataloged citations in design/landscape.md (AutoCodeRover, Agentless, CVE-Bench, and Trae Agent) before expanding audit-citations across all design documents. |
 | `2006-01-01..2026-12-22` | `2026-12-22` | `targeted` | editor, terminal, voice, crdt | 50 | 8 | 0 | Deepened editor, terminal, voice, and crdt to >=15 papers each, closing AST diffing, incremental computation, shell semantics, parse-gap authorization, turn-taking VAD, voice programming, and delta-state CRDT blind spots. |
 | `2024-01-01..2026-12-22` | `2026-12-22` | `targeted` | decoding, orchestration, transport | 28 | 3 | 0 | Closed peer-reviewed (>=5) floors in decoding and orchestration and recent 2025+ (>=4) floor in transport across all 12 domains. |
+| `2024-05-06..2026-12-23` | `2026-12-22` | `targeted` | agents | 15 | 3 | 0 | Closed agents adopt-relation floor (>=3) with peer-reviewed ACI, CodeAct programmatic tool calling, and OpenHands event-stream runtime papers. |
 
-## Master Paper Catalog (203 Verified Papers)
+## Master Paper Catalog (206 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -96,11 +97,14 @@ flowchart LR
 | [`2507.00014v1`](https://arxiv.org/abs/2507.00014v1) | 2025-06-13 | [agents](./agents.md) | `T1` / `moderate` | `baseline` | arXiv | SWE-Bench-CL: Continual Learning for Coding Agents |
 | [`2506.09289v1`](https://arxiv.org/abs/2506.09289v1) | 2025-06-10 | [agents](./agents.md) | `T1` / `moderate` | `validate` | arXiv | UTBoost: Rigorous Evaluation of Coding Agents on SWE-Bench |
 | [`2505.23419v2`](https://arxiv.org/abs/2505.23419v2) | 2025-05-29 | [agents](./agents.md) | `T1` / `moderate` | `validate` | arXiv | SWE-bench Goes Live! |
+| [`2407.16741v3`](https://arxiv.org/abs/2407.16741v3) | 2025-05-01 | [agents](./agents.md) | `T1` / `high` | `adopt` | ICLR 2025 | OpenHands: An Open Platform for AI Software Developers as Generalist Agents |
 | [`2503.18455v1`](https://arxiv.org/abs/2503.18455v1) | 2025-03-24 | [agents](./agents.md) | `T1` / `moderate` | `baseline` | arXiv | SEAlign: Alignment Training for Software Engineering Agent |
 | [`2410.06992v2`](https://arxiv.org/abs/2410.06992v2) | 2024-10-09 | [agents](./agents.md) | `T1` / `moderate` | `validate` | arXiv | SWE-Bench+: Enhanced Coding Benchmark for LLMs |
+| [`2402.01030v4`](https://arxiv.org/abs/2402.01030v4) | 2024-07-08 | [agents](./agents.md) | `T1` / `high` | `adopt` | ICML 2024 | Executable Code Actions Elicit Better LLM Agents |
 | [`2407.01489v2`](https://arxiv.org/abs/2407.01489v2) | 2024-07-01 | [agents](./agents.md) | `T1` / `high` | `counterpoint` | FSE 2025 | Agentless: Demystifying LLM-based Software Engineering Agents |
 | [`2407.01502v1`](https://arxiv.org/abs/2407.01502v1) | 2024-07-01 | [agents](./agents.md) | `T1` / `moderate` | `validate` | arXiv | AI Agents That Matter |
 | [`2310.06770`](https://arxiv.org/abs/2310.06770) | 2024-05-31 | [agents](./agents.md) | `T1` / `high` | `baseline` | ICLR 2024 | SWE-bench: Can Language Models Resolve Real-World GitHub Issues? |
+| [`2405.15793v3`](https://arxiv.org/abs/2405.15793v3) | 2024-05-06 | [agents](./agents.md) | `T1` / `high` | `adopt` | NeurIPS 2024 | SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering |
 | [`2404.05427v3`](https://arxiv.org/abs/2404.05427v3) | 2024-04-08 | [agents](./agents.md) | `T1` / `high` | `adopt` | ISSTA 2024 | AutoCodeRover: Autonomous Program Improvement |
 | [`10.1109/TSE.2023.3267446`](https://doi.org/10.1109/tse.2023.3267446) | 2023-07-01 | [agents](./agents.md) | `T1` / `high` | `counterpoint` | IEEE Transactions on Software Engineering | MultiPL-E: A Scalable and Polyglot Approach to Benchmarking Neural Code Generation |
 | [`10.1518/001872097778543886`](https://doi.org/10.1518/001872097778543886) | 1997-06-01 | [agents](./agents.md) | `T1` / `high` | `threat` | Human Factors: The Journal of the Human Factors and Ergonomics Society | Humans and Automation: Use, Misuse, Disuse, Abuse |

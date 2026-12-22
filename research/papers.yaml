@@ -372,6 +372,49 @@
   relation: validate
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-bench Goes Live continuously harvests fresh post-cutoff GitHub issues to reduce benchmark contamination.
+- id: 2407.16741v3
+  canonical_id: arxiv:2407.16741
+  channel: arxiv
+  title: "OpenHands: An Open Platform for AI Software Developers as Generalist Agents"
+  authors:
+    - Xingyao Wang
+    - Boxuan Li
+    - Yufan Song
+    - Frank F. Xu
+    - Xiangru Tang
+    - Mingchen Zhuge
+    - Jiayi Pan
+    - Yueqi Song
+    - Bowen Li
+    - Jaskirat Singh
+    - Hoang H. Tran
+    - Fuqiang Li
+    - Ren Ma
+    - Mingzhang Zheng
+    - Bill Qian
+    - Yanjun Shao
+    - Niklas Muennighoff
+    - Yizhe Zhang
+    - Binyuan Hui
+    - Junyang Lin
+    - Robert Brennan
+    - Hao Peng
+    - Heng Ji
+    - Graham Neubig
+  published: 2025-05-01
+  venue: ICLR 2025
+  peer_reviewed: true
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2407.16741v3
+  pdf_url: https://arxiv.org/pdf/2407.16741v3
+  doi: null
+  domain: agents
+  subdomain: agent-runtime
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-agent, srx-sandbox"
+  summary: "OpenHands defines an open MIT-licensed platform unifying sandboxed code execution, shell access, browsing, and multi-agent evaluation across 15 benchmarks."
 - id: 2503.18455v1
   canonical_id: arxiv:2503.18455
   channel: arxiv
@@ -423,6 +466,32 @@
   relation: validate
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-Bench+ identifies weak test coverage and solution leakage defects in the original SWE-bench evaluation set.
+- id: 2402.01030v4
+  canonical_id: arxiv:2402.01030
+  channel: arxiv
+  title: Executable Code Actions Elicit Better LLM Agents
+  authors:
+    - Xingyao Wang
+    - Yangyi Chen
+    - Lifan Yuan
+    - Yizhe Zhang
+    - Yunzhu Li
+    - Hao Peng
+    - Heng Ji
+  published: 2024-07-08
+  venue: ICML 2024
+  peer_reviewed: true
+  primary_category: cs.CL
+  abs_url: https://arxiv.org/abs/2402.01030v4
+  pdf_url: https://arxiv.org/pdf/2402.01030v4
+  doi: null
+  domain: agents
+  subdomain: programmatic-tool-calling
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-agent, srx-wasm"
+  summary: CodeAct consolidates LLM tool invocations into executable code actions that compose multi-step operations and recover from errors.
 - id: 2407.01489v2
   canonical_id: arxiv:2407.01489
   channel: arxiv
@@ -496,6 +565,32 @@
   relation: baseline
   sharbh_components: "srx-oracle, ADEMark"
   summary: SWE-bench defines repository-level issue resolution grounded in real GitHub issues and executable unit tests.
+- id: 2405.15793v3
+  canonical_id: arxiv:2405.15793
+  channel: arxiv
+  title: "SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering"
+  authors:
+    - John Yang
+    - Carlos E. Jimenez
+    - Alexander Wettig
+    - Kilian Lieret
+    - Shunyu Yao
+    - Karthik Narasimhan
+    - Ofir Press
+  published: 2024-05-06
+  venue: NeurIPS 2024
+  peer_reviewed: true
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2405.15793v3
+  pdf_url: https://arxiv.org/pdf/2405.15793v3
+  doi: null
+  domain: agents
+  subdomain: agent-computer-interface
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-agent, srx-pty"
+  summary: "SWE-agent introduces custom agent-computer interfaces tailored to repository navigation, code editing, and test execution for coding agents."
 - id: 2404.05427v3
   canonical_id: arxiv:2404.05427
   channel: arxiv
