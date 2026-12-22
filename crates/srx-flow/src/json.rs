@@ -1,6 +1,9 @@
 use std::collections::HashSet;
 use std::fmt::Write as _;
 
+/// Maximum UTF-8 byte length accepted by [`parse_json`].
+pub const MAX_JSON_INPUT_BYTES: usize = 16 * 1024 * 1024;
+
 /// Minimal RFC-8259 JSON value preserving object key insertion order.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
@@ -57,7 +60,11 @@ impl JsonValue {
     pub fn get_i64(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Self::Int(n)) => Some(*n),
-            Some(Self::Number(f)) => Some(*f as i64),
+            Some(Self::Number(f))
+                if f.is_finite() && *f >= (i64::MIN as f64) && *f <= (i64::MAX as f64) =>
+            {
+                Some(*f as i64)
+            }
             _ => None,
         }
     }
@@ -65,7 +72,9 @@ impl JsonValue {
     pub fn get_u64(&self, key: &str) -> Option<u64> {
         match self.get(key) {
             Some(Self::Int(n)) if *n >= 0 => Some(*n as u64),
-            Some(Self::Number(f)) if *f >= 0.0 => Some(*f as u64),
+            Some(Self::Number(f)) if f.is_finite() && *f >= 0.0 && *f <= (u64::MAX as f64) => {
+                Some(*f as u64)
+            }
             _ => None,
         }
     }
@@ -129,6 +138,12 @@ impl JsonValue {
 
     /// Parse an RFC-8259 JSON document, rejecting duplicate object keys.
     pub fn parse(input: &str) -> Result<Self, String> {
+        if input.len() > MAX_JSON_INPUT_BYTES {
+            return Err(format!(
+                "JSON input length {} exceeds cap {MAX_JSON_INPUT_BYTES}",
+                input.len()
+            ));
+        }
         let mut parser = Parser::new(input);
         parser.skip_ws();
         let value = parser.parse_value(0)?;
@@ -555,6 +570,9 @@ impl<'a> Parser<'a> {
         let f = raw
             .parse::<f64>()
             .map_err(|_| format!("failed to parse number '{raw}' at offset {start}"))?;
+        if !f.is_finite() {
+            return Err(format!("non-finite number '{raw}' at offset {start}"));
+        }
         Ok(JsonValue::Number(f))
     }
 }

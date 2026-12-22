@@ -41,6 +41,65 @@ pub struct CiStatusReport {
     pub runs_checked: usize,
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_repo_slug(slug: &str) -> Result<(), String> {
+    if slug.is_empty() || slug.len() > 128 {
+        return Err(format!("invalid GitHub repository slug '{slug}'"));
+    }
+    let Some((owner, name)) = slug.split_once('/') else {
+        return Err(format!("invalid GitHub repository slug '{slug}'"));
+    };
+    if owner.is_empty()
+        || name.is_empty()
+        || name.contains('/')
+        || owner.starts_with('-')
+        || name.starts_with('-')
+        || slug.contains("..")
+        || slug.contains(['\\', '?', '#'])
+        || slug
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid GitHub repository slug '{slug}'"));
+    }
+    Ok(())
+}
+
+pub fn validate_gh_label(label: &str) -> Result<(), String> {
+    if label.is_empty()
+        || label.len() > 64
+        || label.starts_with('-')
+        || label
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(format!("invalid GitHub label '{label}'"));
+    }
+    Ok(())
+}
+
+pub fn validate_gh_assignee(assignee: &str) -> Result<(), String> {
+    if assignee == "@me" {
+        return Ok(());
+    }
+    if assignee.is_empty()
+        || assignee.len() > 64
+        || assignee.starts_with('-')
+        || assignee
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid GitHub assignee '{assignee}'"));
+    }
+    Ok(())
+}
+
 /// Parse a GitHub SSH or HTTPS remote URL into `owner/name`.
 pub fn parse_github_remote(url: &str) -> Result<String, String> {
     let trimmed = url.trim();
@@ -56,28 +115,17 @@ pub fn parse_github_remote(url: &str) -> Result<String, String> {
         ));
     };
     let clean = rest.strip_suffix(".git").unwrap_or(rest).trim_matches('/');
-    let mut parts = clean.split('/');
-    let owner = parts.next().unwrap_or("");
-    let repo = parts.next().unwrap_or("");
-    if owner.is_empty() || repo.is_empty() || parts.next().is_some() {
-        return Err(format!(
-            "invalid GitHub repository path '{clean}'. Pass --target-repo <owner/name>."
-        ));
-    }
-    Ok(format!("{owner}/{repo}"))
+    validate_repo_slug(clean).map_err(|_| {
+        format!("invalid GitHub repository path '{clean}'. Pass --target-repo <owner/name>.")
+    })?;
+    Ok(clean.to_owned())
 }
 
 pub fn resolve_target_repo(repo: &Path, explicit: Option<&str>) -> Result<String, String> {
     if let Some(val) = explicit {
         let trimmed = val.trim();
-        let mut parts = trimmed.split('/');
-        let owner = parts.next().unwrap_or("");
-        let name = parts.next().unwrap_or("");
-        if owner.is_empty() || name.is_empty() || parts.next().is_some() {
-            return Err(format!(
-                "invalid --target-repo '{trimmed}'. Expected '<owner/name>'."
-            ));
-        }
+        validate_repo_slug(trimmed)
+            .map_err(|_| format!("invalid --target-repo '{trimmed}'. Expected '<owner/name>'."))?;
         return Ok(trimmed.to_owned());
     }
     let url = git_output(repo, &["remote", "get-url", "origin"])?;
@@ -176,6 +224,7 @@ pub fn fetch_issues(
             "number,title,state,labels,assignees,updatedAt,url".to_owned(),
         ];
         for label in labels {
+            validate_gh_label(label)?;
             args.push("--label".to_owned());
             args.push(label.clone());
         }
@@ -244,6 +293,7 @@ pub fn claim_issue(
     let current_assignees = extract_assignees(&view);
 
     let chosen_assignee = assignee.unwrap_or("@me");
+    validate_gh_assignee(chosen_assignee)?;
     let foreign_claim = current_labels.iter().any(|l| l == "claimed")
         && !current_assignees.is_empty()
         && !current_assignees.iter().any(|a| a == chosen_assignee);

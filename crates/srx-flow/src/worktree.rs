@@ -56,7 +56,56 @@ pub fn resolve_worktree_root(repo: &Path) -> Result<PathBuf, String> {
     Ok(candidate)
 }
 
+fn is_bidi_override(c: char) -> bool {
+    matches!(
+        c,
+        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+    )
+}
+
+pub fn validate_git_ref(git_ref: &str) -> Result<(), String> {
+    if git_ref.is_empty()
+        || git_ref.len() > 256
+        || git_ref.starts_with('-')
+        || git_ref.contains("..")
+        || git_ref.contains(':')
+        || git_ref.contains('\\')
+        || git_ref
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || c.is_whitespace() || is_bidi_override(c))
+    {
+        return Err(format!("invalid git ref '{git_ref}'"));
+    }
+    Ok(())
+}
+
+pub fn validate_meta_value(val: &str, label: &str) -> Result<(), String> {
+    if val
+        .chars()
+        .any(|c| c == '\r' || c == '\n' || c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(format!(
+            "invalid {label}: must not contain newlines, control, or BiDi characters"
+        ));
+    }
+    Ok(())
+}
+
 pub fn validate_worktree_root(root: &Path) -> Result<(), String> {
+    if root.as_os_str().is_empty()
+        || root
+            .to_string_lossy()
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+        || root
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+    {
+        return Err(
+            "worktree root is empty, contains control/BiDi characters, or traverses '..'"
+                .to_owned(),
+        );
+    }
     let s = root.to_string_lossy();
     if s == "/tmp"
         || s.starts_with("/tmp/")
@@ -68,7 +117,18 @@ pub fn validate_worktree_root(root: &Path) -> Result<(), String> {
                 .to_owned(),
         );
     }
-    Ok(())
+    match fs::symlink_metadata(root) {
+        Ok(m) if m.file_type().is_symlink() || !m.file_type().is_dir() => Err(format!(
+            "worktree root '{}' must be a regular non-symlink directory",
+            root.display()
+        )),
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(format!(
+            "failed to stat worktree root '{}': {e}",
+            root.display()
+        )),
+    }
 }
 
 pub fn worktree_path_for(root: &Path, slug: &str) -> PathBuf {
@@ -103,6 +163,12 @@ pub fn start_worktree(
     owner: Option<&str>,
 ) -> Result<PathBuf, String> {
     validate_slug(slug)?;
+    validate_git_ref(base_ref)?;
+    let owner_val = owner
+        .map(str::to_owned)
+        .or_else(|| env::var("SRX_SESSION_ID").ok())
+        .unwrap_or_else(|| "unassigned".to_owned());
+    validate_meta_value(&owner_val, "owner")?;
     let root = resolve_worktree_root(repo)?;
     fs::create_dir_all(&root).map_err(|e| format!("failed to create {}: {e}", root.display()))?;
     let dst = worktree_path_for(&root, slug);
@@ -121,16 +187,24 @@ pub fn start_worktree(
         git_run(repo, &["worktree", "add", "--detach", &dst_str, base_ref])?;
     }
 
-    let owner_val = owner
-        .map(str::to_owned)
-        .or_else(|| env::var("SRX_SESSION_ID").ok())
-        .unwrap_or_else(|| "unassigned".to_owned());
     let ts = now_epoch_secs();
     let pid = std::process::id();
     let meta = format!(
         "slug={slug}\nowner={owner_val}\npid={pid}\ncreated_epoch={ts}\nbase_ref={base_ref}\n"
     );
-    fs::write(dst.join(META_FILE_NAME), meta)
+    let meta_path = dst.join(META_FILE_NAME);
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    use std::io::Write as _;
+    let mut file = opts
+        .open(&meta_path)
+        .map_err(|e| format!("failed to create {}: {e}", META_FILE_NAME))?;
+    file.write_all(meta.as_bytes())
         .map_err(|e| format!("failed to write {}: {e}", META_FILE_NAME))?;
     Ok(dst)
 }
@@ -194,6 +268,12 @@ pub fn cleanup_worktree(
     if !dst.exists() {
         return Err(format!("worktree not found: {}", dst.display()));
     }
+    if fs::symlink_metadata(&dst).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(format!(
+            "refusing to remove symlink worktree '{}'",
+            dst.display()
+        ));
+    }
 
     let dirty = is_worktree_dirty(&dst);
     let mut ghost_ref = None;
@@ -215,7 +295,9 @@ pub fn cleanup_worktree(
     } else {
         // Remove the ignored metadata marker so Git accepts non-forced removal of a clean worktree.
         let meta_path = dst.join(META_FILE_NAME);
-        if meta_path.is_file() {
+        if fs::symlink_metadata(&meta_path)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        {
             let _ = fs::remove_file(&meta_path);
         }
         git_run(repo, &["worktree", "remove", &dst_str])?;
@@ -230,6 +312,7 @@ pub fn sweep_worktrees(
     max_age_hours: u64,
     base_ref: &str,
 ) -> Result<Vec<String>, String> {
+    validate_git_ref(base_ref)?;
     let cutoff = now_epoch_secs().saturating_sub(max_age_hours.saturating_mul(3600));
     let mut removed = Vec::new();
     let list = list_worktrees(repo)?;
