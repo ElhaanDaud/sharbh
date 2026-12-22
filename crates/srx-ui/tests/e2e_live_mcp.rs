@@ -10,7 +10,11 @@ mod unix_ui_live_mcp_tests {
     use srx_icons::theme::ThemeId;
     use srx_kit::SurfaceError;
     use srx_proto::{
-        ActionRisk, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq,
+        ActionRisk, GateCreateReq, GateListReq, GateResolveReq, GateStatus, McpCallReq,
+        McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq,
+        RunCreateReq, RunUpdateReq, SessionKillReq, SessionReadReq, SessionSpawnReq,
+        SessionWriteReq, TaskCreateReq, TaskListReq, WorktreeCardState, WorktreeCardUpdateReq,
+        WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
     };
     use srx_ui::{DesktopLiveAction, DesktopLiveResult, DesktopShell, HeadlessDesktopBackend};
     use std::fs;
@@ -321,6 +325,277 @@ done\n",
                 .is_err(),
             "expected post-revoke call deny"
         );
+
+        drop(_srxd);
+        let _ = fs::remove_dir_all(&state_dir);
+        let _ = fs::remove_dir_all(&work_dir);
+    }
+
+    #[test]
+    fn live_srxd_desktop_shell_worktree_run_gate_pty_and_pair_e2e() {
+        let Some(srxd_bin) = find_srxd() else {
+            eprintln!("skipping live UI control test: srxd binary not built");
+            return;
+        };
+
+        let state_dir = temp_dir("ud-s");
+        let work_dir = temp_dir("ud-w");
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let run_git = |args: &[&str]| {
+            let status = Command::new("git")
+                .arg("-C")
+                .arg(&work_dir)
+                .args(args)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .unwrap_or_else(|e| panic!("git {args:?}: {e}"));
+            assert!(status.success(), "git {args:?} failed");
+        };
+        run_git(&["init"]);
+        run_git(&["config", "user.name", "Sharbh Test"]);
+        run_git(&["config", "user.email", "test@sharbh.dev"]);
+        run_git(&["config", "commit.gpgsign", "false"]);
+        fs::write(work_dir.join("README.md"), "ui-e2e-base\n")
+            .unwrap_or_else(|e| panic!("write README: {e}"));
+        run_git(&["add", "README.md"]);
+        run_git(&["commit", "-m", "init"]);
+
+        let child = Command::new(&srxd_bin)
+            .args(["--state-dir", &state_str, "--workspace", &work_str])
+            .spawn()
+            .unwrap_or_else(|e| panic!("spawn srxd: {e}"));
+        let _srxd = ChildGuard(child);
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline && !sock.exists() {
+            thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd did not bind {}", sock.display());
+
+        let mut shell = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            false,
+            ThemeId::SharbhDark,
+        );
+        shell.attach_daemon(state_dir.clone());
+
+        let mut kiosk = DesktopShell::new(
+            Box::new(HeadlessDesktopBackend::default()),
+            true,
+            ThemeId::SharbhDark,
+        );
+        kiosk.attach_daemon(state_dir.clone());
+
+        // 1. Worktree lifecycle + kiosk read-only diff.
+        let wt = match shell
+            .dispatch_live_action(DesktopLiveAction::CreateWorktree(WorktreeCreateReq {
+                slug: "ui-e2e".to_owned(),
+                branch: None,
+                base_ref: None,
+                cow_seed: false,
+            }))
+            .unwrap_or_else(|e| panic!("create worktree: {e}"))
+        {
+            DesktopLiveResult::Worktree(w) => w,
+            other => panic!("unexpected worktree result: {other:?}"),
+        };
+        let wt_moved = shell
+            .dispatch_live_action(DesktopLiveAction::UpdateWorktreeCard(
+                WorktreeCardUpdateReq {
+                    id: wt.id.clone(),
+                    card_state: WorktreeCardState::InProgress,
+                },
+            ))
+            .unwrap_or_else(|e| panic!("update worktree card: {e}"));
+        assert!(matches!(
+            wt_moved,
+            DesktopLiveResult::Worktree(w) if w.card_state == WorktreeCardState::InProgress
+        ));
+        let wt_diff = kiosk
+            .dispatch_live_action(DesktopLiveAction::WorktreeDiff(WorktreeDiffReq {
+                id: wt.id.clone(),
+                cached: false,
+            }))
+            .unwrap_or_else(|e| panic!("kiosk worktree diff: {e}"));
+        assert!(matches!(
+            wt_diff,
+            DesktopLiveResult::WorktreeDiff(d) if d.worktree_id == wt.id
+        ));
+        let _ = shell
+            .dispatch_live_action(DesktopLiveAction::RemoveWorktree(WorktreeRemoveReq {
+                id: wt.id,
+                force: true,
+            }))
+            .unwrap_or_else(|e| panic!("remove worktree: {e}"));
+
+        // 2. Run + Task + Decision Gate lifecycle + kiosk guards.
+        let run = match shell
+            .dispatch_live_action(DesktopLiveAction::CreateRun(RunCreateReq {
+                name: "ui-live-run".to_owned(),
+                worktree_id: None,
+                max_depth: Some(3),
+            }))
+            .unwrap_or_else(|e| panic!("create run: {e}"))
+        {
+            DesktopLiveResult::Run(r) => r,
+            other => panic!("unexpected run result: {other:?}"),
+        };
+        let _ = shell
+            .dispatch_live_action(DesktopLiveAction::CreateTask(TaskCreateReq {
+                run_id: run.id.clone(),
+                title: "Verify gates".to_owned(),
+                spec: "Check desktop gate parity".to_owned(),
+                depends_on: Vec::new(),
+            }))
+            .unwrap_or_else(|e| panic!("create task: {e}"));
+        let kiosk_tasks = kiosk
+            .dispatch_live_action(DesktopLiveAction::ListTasks(TaskListReq {
+                run_id: run.id.clone(),
+            }))
+            .unwrap_or_else(|e| panic!("kiosk list tasks: {e}"));
+        assert!(matches!(
+            kiosk_tasks,
+            DesktopLiveResult::Tasks(ts) if ts.len() == 1
+        ));
+
+        let gate_req = GateCreateReq {
+            run_id: run.id.clone(),
+            task_id: None,
+            question: "Ship desktop build?".to_owned(),
+            options: vec!["approve".to_owned(), "reject".to_owned()],
+        };
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::CreateGate(gate_req.clone())),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+        let gate = match shell
+            .dispatch_live_action(DesktopLiveAction::CreateGate(gate_req))
+            .unwrap_or_else(|e| panic!("create gate: {e}"))
+        {
+            DesktopLiveResult::GateCreated(g) => g,
+            other => panic!("unexpected gate result: {other:?}"),
+        };
+        assert_eq!(gate.status, GateStatus::Open);
+
+        let synced = shell
+            .sync_daemon()
+            .unwrap_or_else(|e| panic!("sync daemon: {e}"));
+        assert!(synced.gates.iter().any(|g| g.id == gate.id));
+        assert_eq!(synced.open_gate_count, 1);
+
+        let kiosk_gates = kiosk
+            .dispatch_live_action(DesktopLiveAction::ListGates(GateListReq {
+                run_id: run.id.clone(),
+            }))
+            .unwrap_or_else(|e| panic!("kiosk list gates: {e}"));
+        assert!(matches!(
+            kiosk_gates,
+            DesktopLiveResult::Gates(gs) if gs.iter().any(|g| g.id == gate.id)
+        ));
+
+        let resolve_req = GateResolveReq {
+            gate_id: gate.id.clone(),
+            actor: "desktop-user".to_owned(),
+            decision: "approve".to_owned(),
+            note: None,
+        };
+        assert!(matches!(
+            kiosk.dispatch_live_action(DesktopLiveAction::ResolveGate(resolve_req.clone())),
+            Err(SurfaceError::TvKioskReadOnly)
+        ));
+        let resolved = shell
+            .dispatch_live_action(DesktopLiveAction::ResolveGate(resolve_req))
+            .unwrap_or_else(|e| panic!("resolve gate: {e}"));
+        assert!(matches!(
+            resolved,
+            DesktopLiveResult::Gate(r) if r.gate.status == GateStatus::Resolved && !r.conflict
+        ));
+        let synced_after = shell
+            .sync_daemon()
+            .unwrap_or_else(|e| panic!("sync daemon after resolve: {e}"));
+        assert_eq!(synced_after.open_gate_count, 0);
+
+        let stopped = shell
+            .dispatch_live_action(DesktopLiveAction::UpdateRun(RunUpdateReq {
+                run_id: run.id,
+                status: "stopped".to_owned(),
+            }))
+            .unwrap_or_else(|e| panic!("stop run: {e}"));
+        assert!(matches!(
+            stopped,
+            DesktopLiveResult::Run(r) if r.status == "stopped"
+        ));
+
+        // 3. PTY session lifecycle.
+        let ses = match shell
+            .dispatch_live_action(DesktopLiveAction::SpawnSession(SessionSpawnReq {
+                worktree_id: None,
+                cwd: None,
+                program: Some("/bin/sh".to_owned()),
+                args: Vec::new(),
+                cols: Some(80),
+                rows: Some(24),
+            }))
+            .unwrap_or_else(|e| panic!("spawn session: {e}"))
+        {
+            DesktopLiveResult::Session(s) => s,
+            other => panic!("unexpected session result: {other:?}"),
+        };
+        let _ = shell
+            .dispatch_live_action(DesktopLiveAction::WriteSession(SessionWriteReq {
+                session_id: ses.session_id.clone(),
+                data_utf8: "echo ui-pty-ok\n".to_owned(),
+            }))
+            .unwrap_or_else(|e| panic!("write session: {e}"));
+        let mut pty_out = String::new();
+        let mut after_seq = 0u64;
+        let read_deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < read_deadline && !pty_out.contains("ui-pty-ok") {
+            if let DesktopLiveResult::SessionOutput(resp) = shell
+                .dispatch_live_action(DesktopLiveAction::ReadSession(SessionReadReq {
+                    session_id: ses.session_id.clone(),
+                    after_seq,
+                    max_bytes: Some(8192),
+                }))
+                .unwrap_or_else(|e| panic!("read session: {e}"))
+            {
+                after_seq = resp.next_seq;
+                pty_out.push_str(&resp.data_utf8);
+            }
+            if !pty_out.contains("ui-pty-ok") {
+                thread::sleep(Duration::from_millis(50));
+            }
+        }
+        assert!(pty_out.contains("ui-pty-ok"), "pty_out={pty_out:?}");
+        let _ = shell
+            .dispatch_live_action(DesktopLiveAction::KillSession(SessionKillReq {
+                session_id: ses.session_id,
+            }))
+            .unwrap_or_else(|e| panic!("kill session: {e}"));
+
+        // 4. Pair lifecycle.
+        let pair = match shell
+            .dispatch_live_action(DesktopLiveAction::CreatePair(PairCreateReq {
+                surface: "tv".to_owned(),
+                ttl_secs: Some(120),
+            }))
+            .unwrap_or_else(|e| panic!("create pair: {e}"))
+        {
+            DesktopLiveResult::Pair(p) => p,
+            other => panic!("unexpected pair result: {other:?}"),
+        };
+        let synced_pair = shell
+            .sync_daemon()
+            .unwrap_or_else(|e| panic!("sync daemon pair: {e}"));
+        assert!(synced_pair.paired_devices.iter().any(|d| d.id == pair.id));
+        let _ = shell
+            .dispatch_live_action(DesktopLiveAction::RevokePair(PairRevokeReq {
+                device_id: pair.id,
+            }))
+            .unwrap_or_else(|e| panic!("revoke pair: {e}"));
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

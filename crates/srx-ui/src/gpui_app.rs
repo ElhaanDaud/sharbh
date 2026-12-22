@@ -22,17 +22,18 @@ use srx_kit::{
     parse_swarm_slash_command,
 };
 use srx_proto::{
-    ActionRisk, ApprovalDecideReq, ChangeId, IndexStatusResp, LoopConfigDto, LoopStartRequest,
-    LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto,
-    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PlanGetRequest, PlanGetResponse,
-    PlanListItem, PlanMutationOp, PlanProposalApplyResponse, PlanProposeRequest, ProtoVersion,
-    RelayProbeResp, RelayStatusResp, ReportDraft, ReportKind, ReportSymptomKind,
-    ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
-    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, SwarmPushEvent,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchManifest, WorkDispatchRequest,
-    WorkDispatchResponse, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeRemoveReq,
+    ActionRisk, ApprovalDecideReq, ChangeId, GateResolveReq, GateStatus, IndexStatusResp,
+    LoopConfigDto, LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq,
+    McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq,
+    McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq,
+    PlanGetRequest, PlanGetResponse, PlanListItem, PlanMutationOp, PlanProposalApplyResponse,
+    PlanProposeRequest, ProtoVersion, RelayProbeResp, RelayStatusResp, ReportDraft, ReportKind,
+    ReportSymptomKind, ReportValidationResult, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionSpawnReq, SessionWriteReq, SurfaceKind,
+    SwarmEventSubscribeRequest, SwarmPushEvent, VerifySelfTestResp, VerifyStatusResp,
+    WorkDispatchManifest, WorkDispatchRequest, WorkDispatchResponse, WorkTaskSpec,
+    WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -529,10 +530,11 @@ impl SharbhDesktopView {
                     self.selected_session = state.sessions.first().map(|s| s.session_id.clone());
                 }
                 self.status_message = format!(
-                    "Synced: {} worktrees, {} sessions, {} approvals.",
+                    "Synced: {} worktrees, {} sessions, {} approvals, {} open gates.",
                     state.worktrees.len(),
                     state.sessions.len(),
-                    state.pending_approval_count
+                    state.pending_approval_count,
+                    state.open_gate_count
                 );
             }
             Err(err) => {
@@ -1188,6 +1190,21 @@ impl SharbhDesktopView {
             }))?;
         let verb = if allow { "Approved" } else { "Denied" };
         self.status_message = format!("{verb} {approval_id}.");
+        self.refresh_daemon();
+        Ok(())
+    }
+
+    /// Resolves one open decision gate (blocked in TV kiosk mode).
+    pub fn resolve_gate(&mut self, gate_id: String, decision: String) -> Result<(), SurfaceError> {
+        let _ = self
+            .shell
+            .dispatch_live_action(DesktopLiveAction::ResolveGate(GateResolveReq {
+                gate_id: gate_id.clone(),
+                actor: "desktop-user".to_owned(),
+                decision: decision.clone(),
+                note: None,
+            }))?;
+        self.status_message = format!("Resolved gate {gate_id}: {decision}.");
         self.refresh_daemon();
         Ok(())
     }
@@ -5263,6 +5280,95 @@ impl SharbhDesktopView {
                 );
             }
         }
+        let gates = &self.shell.live_state().gates;
+        list = list.child(
+            div()
+                .mt_3()
+                .text_xs()
+                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                .child(format!("Decision Gates ({})", gates.len())),
+        );
+        if gates.is_empty() {
+            list = list.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child("No decision gates queued."),
+            );
+        } else {
+            for gate in gates {
+                let is_open = gate.status == GateStatus::Open;
+                let status_text = match (is_open, gate.decision.as_deref()) {
+                    (true, _) => "open".to_owned(),
+                    (false, Some(dec)) => format!("resolved ({dec})"),
+                    (false, None) => "resolved".to_owned(),
+                };
+                let mut row = div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .p_3()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(gate.question.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .child(format!("{} | {status_text}", gate.run_id)),
+                            ),
+                    );
+                if !kiosk && is_open {
+                    let options: Vec<String> = if gate.options.is_empty() {
+                        vec!["approve".to_owned(), "reject".to_owned()]
+                    } else {
+                        gate.options.iter().take(6).cloned().collect()
+                    };
+                    let mut btn_row = div().flex().flex_row().gap_2();
+                    for (idx, opt) in options.into_iter().enumerate() {
+                        let gate_id = gate.id.clone();
+                        let decision = opt.clone();
+                        let bg = if idx == 0 {
+                            chrome.status_pass
+                        } else {
+                            chrome.status_fail
+                        };
+                        btn_row = btn_row.child(
+                            div()
+                                .id(SharedString::from(format!("gate-{}-{idx}", gate.id)))
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(bg))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    let res = this.resolve_gate(gate_id.clone(), decision.clone());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child(opt),
+                        );
+                    }
+                    row = row.child(btn_row);
+                }
+                list = list.child(row);
+            }
+        }
         list
     }
 
@@ -5303,7 +5409,15 @@ impl SharbhDesktopView {
                                     div()
                                         .text_xs()
                                         .text_color(rgba8_to_gpui(chrome.fg_primary))
-                                        .child(format!("{} | {}", dev.surface, dev.ticket_code)),
+                                        .child(format!(
+                                            "{} | {}",
+                                            dev.surface,
+                                            if kiosk {
+                                                "[redacted]"
+                                            } else {
+                                                dev.ticket_code.as_str()
+                                            }
+                                        )),
                                 )
                                 .child(
                                     div()
@@ -6495,6 +6609,10 @@ mod tests {
         );
         assert_eq!(
             view.decide_approval("appr-1".to_owned(), true),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        assert_eq!(
+            view.resolve_gate("g-1".to_owned(), "approve".to_owned()),
             Err(SurfaceError::TvKioskReadOnly)
         );
         assert_eq!(

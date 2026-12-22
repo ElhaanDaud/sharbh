@@ -4,31 +4,38 @@ use crate::shell::DesktopShell;
 use serde::{Deserialize, Serialize};
 use srx_kit::SurfaceError;
 use srx_proto::{
-    ApprovalDecideReq, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
-    LoopStartRequest, LoopStartResponse, MapRpcRequest, MapRpcResponse, McpCallReq, McpCallResp,
-    McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
-    McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-    PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
-    PlanMutationResponse, PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest,
-    PlanProposeResponse, ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
-    RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq,
-    TaskListReq, TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    ApprovalDecideReq, GateCreateReq, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
+    IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse, MapRpcRequest,
+    MapRpcResponse, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+    McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+    PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest,
+    PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    PlanProposalApplyRequest, PlanProposalApplyResponse, PlanProposeRequest, PlanProposeResponse,
+    ProtoVersion, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionResizeReq, SessionSpawnReq,
+    SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, TaskCreateReq, TaskListReq,
+    TaskRecord, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 #[cfg(unix)]
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_MCP_CALL,
-    CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
-    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE,
-    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-    LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+    CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
+    CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
+    CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+    CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
+    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_VERIFY_SELF_TEST,
+    CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane,
+    rpc_kind,
 };
 use std::path::{Path, PathBuf};
+
+#[cfg(unix)]
+const MAX_GATE_RUNS_PER_REFRESH: usize = 16;
+#[cfg(unix)]
+const MAX_GATES_PER_REFRESH: usize = 64;
 
 /// Read-only snapshot of live `srxd` state projected into [`DesktopShell`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -108,8 +115,10 @@ pub struct DesktopLiveState {
     pub runs: Vec<RunRecord>,
     pub sessions: Vec<LiveSessionInfo>,
     pub approvals: Vec<PendingApprovalRecord>,
+    pub gates: Vec<GateRecord>,
     pub paired_devices: Vec<PairedDeviceRecord>,
     pub pending_approval_count: usize,
+    pub open_gate_count: usize,
 }
 
 impl Default for DesktopLiveState {
@@ -121,8 +130,10 @@ impl Default for DesktopLiveState {
             runs: Vec::new(),
             sessions: Vec::new(),
             approvals: Vec::new(),
+            gates: Vec::new(),
             paired_devices: Vec::new(),
             pending_approval_count: 0,
+            open_gate_count: 0,
         }
     }
 }
@@ -151,6 +162,8 @@ pub enum DesktopLiveAction {
     UpdateRun(RunUpdateReq),
     CreateTask(TaskCreateReq),
     ListTasks(TaskListReq),
+    ListGates(GateListReq),
+    CreateGate(GateCreateReq),
     ResolveGate(GateResolveReq),
     SpawnSession(SessionSpawnReq),
     WriteSession(SessionWriteReq),
@@ -189,6 +202,7 @@ impl DesktopLiveAction {
         match self {
             Self::Refresh
             | Self::ListTasks(_)
+            | Self::ListGates(_)
             | Self::ReadSession(_)
             | Self::QueryMap(_)
             | Self::PlanGraph
@@ -212,6 +226,7 @@ impl DesktopLiveAction {
             | Self::CreateRun(_)
             | Self::UpdateRun(_)
             | Self::CreateTask(_)
+            | Self::CreateGate(_)
             | Self::ResolveGate(_)
             | Self::SpawnSession(_)
             | Self::WriteSession(_)
@@ -239,6 +254,8 @@ pub enum DesktopLiveResult {
     Run(RunRecord),
     Task(TaskRecord),
     Tasks(Vec<TaskRecord>),
+    Gates(Vec<GateRecord>),
+    GateCreated(GateRecord),
     Gate(GateResolveResp),
     Session(LiveSessionInfo),
     SessionOutput(SessionReadResp),
@@ -298,7 +315,27 @@ impl DesktopDaemonClient {
         let sessions: Vec<LiveSessionInfo> = call_empty(&mut client, CMD_SESSION_LIST)?;
         let approvals: Vec<PendingApprovalRecord> = call_empty(&mut client, CMD_APPROVAL_LIST)?;
         let paired_devices: Vec<PairedDeviceRecord> = call_empty(&mut client, CMD_PAIR_LIST)?;
+        let mut gates: Vec<GateRecord> = Vec::new();
+        for run in runs.iter().take(MAX_GATE_RUNS_PER_REFRESH) {
+            if gates.len() >= MAX_GATES_PER_REFRESH {
+                break;
+            }
+            let req = GateListReq {
+                run_id: run.id.clone(),
+            };
+            match call_json::<_, Vec<GateRecord>>(&mut client, CMD_GATE_LIST, &req) {
+                Ok(run_gates) => {
+                    let remaining = MAX_GATES_PER_REFRESH.saturating_sub(gates.len());
+                    gates.extend(run_gates.into_iter().take(remaining));
+                }
+                Err(_) => break,
+            }
+        }
         let pending_approval_count = approvals.iter().filter(|a| a.status == "pending").count();
+        let open_gate_count = gates
+            .iter()
+            .filter(|g| g.status == GateStatus::Open)
+            .count();
         Ok(DesktopLiveState {
             connected: true,
             daemon_proto,
@@ -306,8 +343,10 @@ impl DesktopDaemonClient {
             runs,
             sessions,
             approvals,
+            gates,
             paired_devices,
             pending_approval_count,
+            open_gate_count,
         })
     }
 
@@ -362,6 +401,16 @@ impl DesktopDaemonClient {
             DesktopLiveAction::ListTasks(req) => Ok(DesktopLiveResult::Tasks(call_json(
                 &mut client,
                 CMD_TASK_LIST,
+                &req,
+            )?)),
+            DesktopLiveAction::ListGates(req) => Ok(DesktopLiveResult::Gates(call_json(
+                &mut client,
+                CMD_GATE_LIST,
+                &req,
+            )?)),
+            DesktopLiveAction::CreateGate(req) => Ok(DesktopLiveResult::GateCreated(call_json(
+                &mut client,
+                CMD_GATE_CREATE,
                 &req,
             )?)),
             DesktopLiveAction::ResolveGate(req) => Ok(DesktopLiveResult::Gate(call_json(
