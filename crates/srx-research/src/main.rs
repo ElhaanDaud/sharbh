@@ -1,4 +1,6 @@
+use srx_research::check::{RECENT_CUTOFF_YEAR, published_year};
 use srx_research::json::JsonValue;
+use srx_research::model::SharbhRelation;
 use srx_research::{
     BatchObservation, CATALOG_REL_PATH, Catalog, PaperRecord, RejectedRecord, ResearchCheckOptions,
     StoppingRuleConfig, SweptWindow, audit_repo_citations, check_ledger_due, check_repo,
@@ -35,7 +37,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!("  srx-research sync [--repo <path>]");
@@ -552,6 +554,20 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-domain-papers: {raw}"))?,
                 );
             }
+            "--min-peer-reviewed" => {
+                let raw = next_val(args, &mut i, "--min-peer-reviewed")?;
+                opts.min_peer_reviewed_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-peer-reviewed: {raw}"))?,
+                );
+            }
+            "--min-recent" => {
+                let raw = next_val(args, &mut i, "--min-recent")?;
+                opts.min_recent_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-recent: {raw}"))?,
+                );
+            }
             "--require-threat-axis" => opts.require_threat_per_domain = true,
             "--require-counterpoint-axis" => opts.require_counterpoint_per_domain = true,
             "--strict" => opts = ResearchCheckOptions::strict(),
@@ -565,6 +581,14 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             .min_domain_papers
             .map(|n| format!(" min_domain_papers={n}"))
             .unwrap_or_default();
+        let pr_label = opts
+            .min_peer_reviewed_per_domain
+            .map(|n| format!(" min_peer_reviewed={n}"))
+            .unwrap_or_default();
+        let recent_label = opts
+            .min_recent_per_domain
+            .map(|n| format!(" min_recent={n}"))
+            .unwrap_or_default();
         let threat_label = if opts.require_threat_per_domain {
             " require_threat=true"
         } else {
@@ -576,7 +600,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             ""
         };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{threat_label}{counterpoint_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),
@@ -650,6 +674,17 @@ fn cmd_sync(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Default)]
+struct DomainMetrics {
+    total: usize,
+    peer_reviewed: usize,
+    recent_2025: usize,
+    adopt: usize,
+    threat: usize,
+    counterpoint: usize,
+    cached_pdfs: usize,
+}
+
 fn cmd_stats(args: &[String]) -> Result<(), String> {
     let mut repo = default_repo()?;
     let mut as_json = false;
@@ -664,8 +699,10 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
     }
     let catalog = Catalog::load(&repo.join(CATALOG_REL_PATH))?;
     let mut by_domain: BTreeMap<String, usize> = BTreeMap::new();
+    let mut domain_metrics: BTreeMap<String, DomainMetrics> = BTreeMap::new();
     for d in &catalog.domains {
         by_domain.insert(d.slug.clone(), 0);
+        domain_metrics.insert(d.slug.clone(), DomainMetrics::default());
     }
     let mut by_tier: BTreeMap<String, usize> = BTreeMap::new();
     let mut by_relation: BTreeMap<String, usize> = BTreeMap::new();
@@ -675,19 +712,32 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
     let mut peer_reviewed = 0usize;
     for p in &catalog.papers {
         *by_domain.entry(p.domain.clone()).or_insert(0) += 1;
+        let m = domain_metrics.entry(p.domain.clone()).or_default();
+        m.total += 1;
         *by_tier.entry(p.trust_tier.as_str().to_owned()).or_insert(0) += 1;
         *by_relation
             .entry(p.relation.as_str().to_owned())
             .or_insert(0) += 1;
+        match p.relation {
+            SharbhRelation::Adopt => m.adopt += 1,
+            SharbhRelation::Threat => m.threat += 1,
+            SharbhRelation::Counterpoint => m.counterpoint += 1,
+            _ => {}
+        }
         total_claims += p.claims.len();
         if p.claims.len() >= 2 {
             multi_claim_papers += 1;
         }
         if p.cache_pdf_sha256.is_some() {
             cached_pdfs += 1;
+            m.cached_pdfs += 1;
         }
         if p.peer_reviewed {
             peer_reviewed += 1;
+            m.peer_reviewed += 1;
+        }
+        if published_year(&p.published).is_some_and(|y| y >= RECENT_CUTOFF_YEAR) {
+            m.recent_2025 += 1;
         }
     }
     let full_swept_windows = catalog.swept.iter().filter(|w| w.battery == "full").count();
@@ -713,6 +763,19 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             dom_obj.set(k, JsonValue::Int(*v as i64));
         }
         root.set("by_domain", dom_obj);
+        let mut metrics_obj = JsonValue::empty_object();
+        for (k, m) in &domain_metrics {
+            let mut row = JsonValue::empty_object();
+            row.set("total", JsonValue::Int(m.total as i64));
+            row.set("peer_reviewed", JsonValue::Int(m.peer_reviewed as i64));
+            row.set("recent_2025", JsonValue::Int(m.recent_2025 as i64));
+            row.set("adopt", JsonValue::Int(m.adopt as i64));
+            row.set("threat", JsonValue::Int(m.threat as i64));
+            row.set("counterpoint", JsonValue::Int(m.counterpoint as i64));
+            row.set("cached_pdfs", JsonValue::Int(m.cached_pdfs as i64));
+            metrics_obj.set(k, row);
+        }
+        root.set("domain_metrics", metrics_obj);
         let mut tier_obj = JsonValue::empty_object();
         for (k, v) in &by_tier {
             tier_obj.set(k, JsonValue::Int(*v as i64));
@@ -737,8 +800,17 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             catalog.swept.len(),
             full_swept_windows,
         );
-        for (k, v) in &by_domain {
-            println!("  {k}: {v}");
+        for (k, m) in &domain_metrics {
+            println!(
+                "  {k}: {} (pr={} 2025+={} adopt={} threat={} counterpoint={} pdf={})",
+                m.total,
+                m.peer_reviewed,
+                m.recent_2025,
+                m.adopt,
+                m.threat,
+                m.counterpoint,
+                m.cached_pdfs
+            );
         }
         if !by_relation.is_empty() {
             println!("relations:");

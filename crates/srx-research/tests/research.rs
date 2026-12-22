@@ -524,6 +524,8 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
         true,
         ResearchCheckOptions {
             min_domain_papers: Some(2),
+            min_peer_reviewed_per_domain: None,
+            min_recent_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -568,6 +570,8 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
         true,
         ResearchCheckOptions {
             min_domain_papers: Some(2),
+            min_peer_reviewed_per_domain: None,
+            min_recent_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -584,8 +588,69 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
         ResearchCheckOptions::strict(),
         ResearchCheckOptions {
             min_domain_papers: Some(15),
+            min_peer_reviewed_per_domain: Some(5),
+            min_recent_per_domain: Some(4),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
     );
+}
+
+#[test]
+fn strict_check_enforces_peer_reviewed_and_recent_floors() {
+    let dir = temp_repo("strict-quality-floors");
+    seed_minimal_repo(&dir, valid_catalog_json());
+    let mut catalog = srx_research::Catalog::load(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("load failed: {e}"));
+    catalog.papers[0].peer_reviewed = false;
+    catalog.papers[0].published = "2023-05-01".to_owned();
+    catalog
+        .save(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("save failed: {e}"));
+    write_rendered_views(&dir, &catalog, "0.0.1").unwrap_or_else(|e| panic!("render failed: {e}"));
+
+    let (_, violations) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_domain_papers: None,
+            min_peer_reviewed_per_domain: Some(1),
+            min_recent_per_domain: Some(1),
+            require_threat_per_domain: false,
+            require_counterpoint_per_domain: false,
+        },
+    )
+    .unwrap_or_else(|e| panic!("check failed: {e}"));
+    let codes: Vec<&str> = violations.iter().map(|v| v.code).collect();
+    assert!(
+        codes.contains(&"DOMAIN_BELOW_MIN_PEER_REVIEWED"),
+        "codes={codes:?}"
+    );
+    assert!(
+        codes.contains(&"DOMAIN_BELOW_MIN_RECENT"),
+        "codes={codes:?}"
+    );
+
+    catalog.papers[0].peer_reviewed = true;
+    catalog.papers[0].published = "2025-02-01".to_owned();
+    catalog
+        .save(&dir.join(CATALOG_REL_PATH))
+        .unwrap_or_else(|e| panic!("save2 failed: {e}"));
+    write_rendered_views(&dir, &catalog, "0.0.1").unwrap_or_else(|e| panic!("render2 failed: {e}"));
+
+    let (_, violations_ok) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_domain_papers: None,
+            min_peer_reviewed_per_domain: Some(1),
+            min_recent_per_domain: Some(1),
+            require_threat_per_domain: false,
+            require_counterpoint_per_domain: false,
+        },
+    )
+    .unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
+
+    let _ = fs::remove_dir_all(&dir);
 }

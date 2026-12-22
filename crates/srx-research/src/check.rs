@@ -42,9 +42,13 @@ const REQUIRED_RECEIPT_FIELDS: &[&str] = &[
     "exhaustion",
 ];
 
+pub const RECENT_CUTOFF_YEAR: u16 = 2025;
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ResearchCheckOptions {
     pub min_domain_papers: Option<usize>,
+    pub min_peer_reviewed_per_domain: Option<usize>,
+    pub min_recent_per_domain: Option<usize>,
     pub require_threat_per_domain: bool,
     pub require_counterpoint_per_domain: bool,
 }
@@ -53,9 +57,20 @@ impl ResearchCheckOptions {
     pub fn strict() -> Self {
         Self {
             min_domain_papers: Some(15),
+            min_peer_reviewed_per_domain: Some(5),
+            min_recent_per_domain: Some(4),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
+    }
+}
+
+pub fn published_year(published: &str) -> Option<u16> {
+    let prefix = published.get(..4)?;
+    if prefix.bytes().all(|b| b.is_ascii_digit()) {
+        prefix.parse::<u16>().ok()
+    } else {
+        None
     }
 }
 
@@ -303,16 +318,26 @@ pub fn check_repo_with_options(
     // Check bare arXiv IDs in research/ Markdown files.
     check_bare_arxiv_in_research(root, &mut violations)?;
 
-    // Optional per-domain paper count, threat-axis, and counterpoint-axis regression gates.
+    // Optional per-domain paper count, peer-reviewed, recency, threat-axis, and counterpoint-axis regression gates.
     if opts.min_domain_papers.is_some()
+        || opts.min_peer_reviewed_per_domain.is_some()
+        || opts.min_recent_per_domain.is_some()
         || opts.require_threat_per_domain
         || opts.require_counterpoint_per_domain
     {
         let mut counts: HashMap<&str, usize> = HashMap::new();
+        let mut peer_reviewed_counts: HashMap<&str, usize> = HashMap::new();
+        let mut recent_counts: HashMap<&str, usize> = HashMap::new();
         let mut threat_counts: HashMap<&str, usize> = HashMap::new();
         let mut counterpoint_counts: HashMap<&str, usize> = HashMap::new();
         for p in &catalog.papers {
             *counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            if p.peer_reviewed {
+                *peer_reviewed_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if published_year(&p.published).is_some_and(|y| y >= RECENT_CUTOFF_YEAR) {
+                *recent_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
             if p.relation == SharbhRelation::Threat {
                 *threat_counts.entry(p.domain.as_str()).or_insert(0) += 1;
             }
@@ -333,6 +358,35 @@ pub fn check_repo_with_options(
                         d.slug
                     ),
                 });
+            }
+            if let Some(min_pr) = opts.min_peer_reviewed_per_domain {
+                let pr_count = peer_reviewed_counts
+                    .get(d.slug.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                if pr_count < min_pr {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_PEER_REVIEWED",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {pr_count} peer-reviewed paper(s), below required minimum {min_pr}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_recent) = opts.min_recent_per_domain {
+                let recent_count = recent_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if recent_count < min_recent {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_RECENT",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {recent_count} paper(s) from {RECENT_CUTOFF_YEAR}+, below required minimum {min_recent}.",
+                            d.slug
+                        ),
+                    });
+                }
             }
             if opts.require_threat_per_domain && d.axes.iter().any(|a| a == "threat") {
                 let threats = threat_counts.get(d.slug.as_str()).copied().unwrap_or(0);
