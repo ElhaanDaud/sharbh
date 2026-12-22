@@ -4,9 +4,11 @@
 //! and `srx` share one fail-closed verifier with `0 B` embedded font binaries.
 
 pub use srx_kit::fonts::{
-    DesktopFontProfile, FontFallbackReason, ResolvedFontProfile, SHARBH_GO_EXPECTED_FILES,
-    SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom, default_sidecar_font_dirs,
-    parse_manifest_hashes, resolve_desktop_font_profile, sha256_hex, user_font_install_dir,
+    DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, ResolvedFontProfile,
+    SHARBH_GO_EXPECTED_FILES, SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom,
+    default_sidecar_font_dirs, load_verified_sidecar_font_bytes, parse_manifest_hashes,
+    read_user_global_font_profile, read_user_global_font_profile_from_text,
+    resolve_desktop_font_profile, sha256_hex, user_font_install_dir,
 };
 
 #[cfg(test)]

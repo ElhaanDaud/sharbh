@@ -6,6 +6,10 @@
 
 use crate::backend::HeadlessDesktopBackend;
 use crate::daemon::{DesktopDaemonClient, DesktopLiveAction, DesktopLiveResult};
+use crate::fonts::{
+    DesktopFontProfile, ResolvedFontProfile, default_sidecar_font_dirs,
+    load_verified_sidecar_font_bytes, resolve_desktop_font_profile,
+};
 use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
 use crate::state::SrxCapWriteReport;
@@ -35,6 +39,7 @@ use srx_proto::{
     WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
     WorktreeRemoveReq,
 };
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -459,6 +464,54 @@ impl SharbhDesktopView {
     /// Attaches a GPUI [`FocusHandle`] created inside a live window context.
     pub fn set_focus_handle(&mut self, handle: FocusHandle) {
         self.focus_handle = Some(handle);
+    }
+
+    /// Creates a desktop view with an optional workspace root and verified sidecar font profile.
+    pub fn with_workspace_and_fonts(
+        state_dir: Option<PathBuf>,
+        workspace_root: Option<PathBuf>,
+        kiosk_tv: bool,
+        theme_id: ThemeId,
+        cvd_safe: bool,
+        font_profile: Option<&str>,
+        font_dirs: &[PathBuf],
+    ) -> Self {
+        let mut view =
+            Self::with_workspace(state_dir, workspace_root, kiosk_tv, theme_id, cvd_safe);
+        if let Some(slug) = font_profile {
+            let fp = view.shell.apply_font_profile(slug, font_dirs);
+            view.status_message = match fp.fallback_reason {
+                Some(reason) => format!(
+                    "Font: {} (fallback: {})",
+                    fp.effective.as_str(),
+                    reason.as_str()
+                ),
+                None => format!(
+                    "Font: {} ({} sidecars)",
+                    fp.effective.as_str(),
+                    fp.sidecar_fonts.len()
+                ),
+            };
+        }
+        view
+    }
+
+    /// Cycles through built-in desktop font profiles using only privacy-safe enum slugs.
+    pub fn cycle_font_profile(&mut self, search_dirs: &[PathBuf]) -> DesktopFontProfile {
+        let fp = self.shell.cycle_font_profile(search_dirs);
+        self.status_message = match fp.fallback_reason {
+            Some(reason) => format!(
+                "Font: {} (fallback: {})",
+                fp.effective.as_str(),
+                reason.as_str()
+            ),
+            None => format!(
+                "Font: {} ({} sidecars)",
+                fp.effective.as_str(),
+                fp.sidecar_fonts.len()
+            ),
+        };
+        fp.effective
     }
 
     /// Selects the active center workspace tab.
@@ -2337,6 +2390,40 @@ impl SharbhDesktopView {
                             }))
                             .child(theme_label),
                     )
+                    .child(
+                        div()
+                            .id("btn-font")
+                            .px_3()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let dirs = default_sidecar_font_dirs(
+                                    std::env::current_exe().ok().as_deref(),
+                                );
+                                this.cycle_font_profile(&dirs);
+                                if !this.shell.font_profile().sidecar_fonts.is_empty()
+                                    && let Err(err) = register_verified_sidecar_fonts(
+                                        cx,
+                                        this.shell.font_profile(),
+                                    )
+                                {
+                                    this.shell.apply_font_profile("system-native", &[]);
+                                    this.status_message =
+                                        format!("Font: system-native (register failed: {err})");
+                                }
+                                cx.notify();
+                            }))
+                            .child(format!(
+                                "Font: {}",
+                                self.shell.font_profile().effective.as_str()
+                            )),
+                    )
                     .child({
                         let cvd_on = self.shell.is_cvd_safe();
                         let bg = if cvd_on {
@@ -2848,7 +2935,15 @@ impl SharbhDesktopView {
                     .rounded_sm()
                     .bg(rgba8_to_gpui(chrome.bg_recessed))
                     .border_1()
-                    .border_color(rgba8_to_gpui(chrome.border_subtle));
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .when(
+                        self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
+                        |el| {
+                            el.font_family(SharedString::from(
+                                self.shell.font_profile().mono_family,
+                            ))
+                        },
+                    );
                 for (line_no, text) in lines {
                     let line_idx = line_no.saturating_sub(1);
                     let is_cursor = line_idx == cursor_line;
@@ -3958,6 +4053,14 @@ impl SharbhDesktopView {
                     .border_color(rgba8_to_gpui(chrome.border_subtle))
                     .text_xs()
                     .text_color(rgba8_to_gpui(chrome.fg_primary))
+                    .when(
+                        self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
+                        |el| {
+                            el.font_family(SharedString::from(
+                                self.shell.font_profile().mono_family,
+                            ))
+                        },
+                    )
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| {
                         let _ = this.focus_input(InputTarget::SessionCommand);
@@ -4934,7 +5037,11 @@ impl SharbhDesktopView {
             .rounded_sm()
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_1()
-            .border_color(rgba8_to_gpui(chrome.border_subtle));
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
+            .when(
+                self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
+                |el| el.font_family(SharedString::from(self.shell.font_profile().mono_family)),
+            );
         if let Some(hunk) = hunks.get(selected_idx) {
             for line in hunk.text.lines() {
                 let (bg, fg) = if line.starts_with("@@") {
@@ -6335,11 +6442,12 @@ impl SharbhDesktopView {
             .text_xs()
             .text_color(rgba8_to_gpui(chrome.fg_muted))
             .child(format!(
-                "{} | wt={} sess={} appr={} | 0 WebViews",
+                "{} | wt={} sess={} appr={} | font={} | 0 WebViews",
                 native_backend_label(),
                 live.worktrees.len(),
                 live.sessions.len(),
-                live.pending_approval_count
+                live.pending_approval_count,
+                self.shell.font_profile().effective.as_str()
             ))
             .child(self.status_message.clone())
     }
@@ -6414,6 +6522,10 @@ impl Render for SharbhDesktopView {
             .size_full()
             .bg(rgba8_to_gpui(chrome.bg_canvas))
             .text_color(rgba8_to_gpui(chrome.fg_primary))
+            .when(
+                self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
+                |el| el.font_family(SharedString::from(self.shell.font_profile().ui_family)),
+            )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let ks = &event.keystroke;
                 if this.handle_key_input_with_modifiers(
@@ -6452,6 +6564,23 @@ impl Render for SharbhDesktopView {
     }
 }
 
+/// Loads TOCTOU-reverified sidecar font bytes and registers them with GPUI's `text_system`.
+fn register_verified_sidecar_fonts(
+    cx: &App,
+    profile: &ResolvedFontProfile,
+) -> Result<usize, String> {
+    if profile.sidecar_fonts.is_empty() {
+        return Ok(0);
+    }
+    let raw_fonts = load_verified_sidecar_font_bytes(profile)?;
+    let count = raw_fonts.len();
+    let cows: Vec<Cow<'static, [u8]>> = raw_fonts.into_iter().map(Cow::Owned).collect();
+    cx.text_system()
+        .add_fonts(cows)
+        .map_err(|e| format!("GPUI text_system add_fonts failed: {e}"))?;
+    Ok(count)
+}
+
 /// Launches the native GPUI desktop window connected to optional `state_dir` and `workspace_root`.
 pub fn run_native_window(
     state_dir: Option<PathBuf>,
@@ -6460,9 +6589,41 @@ pub fn run_native_window(
     theme_id: ThemeId,
     cvd_safe: bool,
 ) -> Result<(), String> {
+    run_native_window_with_fonts(
+        state_dir,
+        workspace_root,
+        kiosk_tv,
+        theme_id,
+        cvd_safe,
+        None,
+    )
+}
+
+/// Launches the native GPUI desktop window and registers verified sidecar fonts when requested.
+pub fn run_native_window_with_fonts(
+    state_dir: Option<PathBuf>,
+    workspace_root: Option<PathBuf>,
+    kiosk_tv: bool,
+    theme_id: ThemeId,
+    cvd_safe: bool,
+    font_profile: Option<String>,
+) -> Result<(), String> {
     gpui_platform::application()
         .with_quit_mode(gpui::QuitMode::LastWindowClosed)
         .run(move |cx: &mut App| {
+            let font_dirs = default_sidecar_font_dirs(std::env::current_exe().ok().as_deref());
+            let mut active_profile = font_profile.clone();
+            if let Some(ref slug) = font_profile {
+                let resolved = resolve_desktop_font_profile(slug, &font_dirs);
+                if !resolved.sidecar_fonts.is_empty()
+                    && let Err(err) = register_verified_sidecar_fonts(cx, &resolved)
+                {
+                    eprintln!(
+                        "warning: sidecar font registration failed (falling back to system-native): {err}"
+                    );
+                    active_profile = Some("system-native".to_owned());
+                }
+            }
             let bounds = Bounds::centered(None, size(px(1280.0), px(820.0)), cx);
             let dir = state_dir.clone();
             let ws = workspace_root.clone();
@@ -6474,8 +6635,14 @@ pub fn run_native_window(
                 move |window, cx| {
                     cx.new(|cx| {
                         let handle = cx.focus_handle();
-                        let mut view = SharbhDesktopView::with_workspace(
-                            dir, ws, kiosk_tv, theme_id, cvd_safe,
+                        let mut view = SharbhDesktopView::with_workspace_and_fonts(
+                            dir,
+                            ws,
+                            kiosk_tv,
+                            theme_id,
+                            cvd_safe,
+                            active_profile.as_deref(),
+                            &font_dirs,
                         );
                         view.set_focus_handle(handle.clone());
                         window.focus(&handle, cx);
@@ -7047,5 +7214,53 @@ diff --git a/src/main.rs b/src/main.rs
         assert_eq!(kiosk.active_input, InputTarget::None);
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn desktop_view_cycles_font_profiles_with_safe_fallback() {
+        let mut view = SharbhDesktopView::with_workspace_and_fonts(
+            None,
+            None,
+            false,
+            ThemeId::SharbhDark,
+            false,
+            Some("sharbh-nf"),
+            &[],
+        );
+        assert_eq!(
+            view.shell.font_profile().requested,
+            DesktopFontProfile::SharbhNf
+        );
+        assert_eq!(
+            view.shell.font_profile().effective,
+            DesktopFontProfile::SystemNative
+        );
+        assert!(view.status_message.contains("fallback:"));
+
+        assert_eq!(
+            view.cycle_font_profile(&[]),
+            DesktopFontProfile::SystemNative
+        );
+        assert_eq!(
+            view.shell.font_profile().requested,
+            DesktopFontProfile::SharbhNfMono
+        );
+        assert_eq!(
+            view.cycle_font_profile(&[]),
+            DesktopFontProfile::SystemNative
+        );
+        assert_eq!(
+            view.shell.font_profile().requested,
+            DesktopFontProfile::SharbhGo
+        );
+        assert_eq!(
+            view.cycle_font_profile(&[]),
+            DesktopFontProfile::SystemNative
+        );
+        assert_eq!(
+            view.shell.font_profile().requested,
+            DesktopFontProfile::SystemNative
+        );
+        assert!(view.status_message.contains("Font: system-native"));
     }
 }

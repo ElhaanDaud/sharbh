@@ -385,6 +385,113 @@ pub fn resolve_desktop_font_profile(
     ResolvedFontProfile::system_native(requested, Some(last_reason))
 }
 
+/// Maximum size accepted for a single on-disk sidecar font binary (`16 MiB`).
+pub const MAX_SIDECAR_FONT_BYTES: u64 = 16 * 1024 * 1024;
+
+/// Re-reads, verifies SHA-256 parity (TOCTOU guard), and re-audits clean-room license metadata
+/// for every resolved sidecar font before passing raw bytes to a GPU text system (`VER-SURF-64`).
+///
+/// # Errors
+/// Returns an error if any sidecar is missing, oversized, non-regular, altered since resolution,
+/// or fails clean-room SFNT auditing.
+pub fn load_verified_sidecar_font_bytes(
+    profile: &ResolvedFontProfile,
+) -> Result<Vec<Vec<u8>>, String> {
+    let mut out = Vec::with_capacity(profile.sidecar_fonts.len());
+    for font in &profile.sidecar_fonts {
+        let meta = fs::symlink_metadata(&font.path)
+            .map_err(|e| format!("Cannot stat sidecar font {}: {e}", font.path.display()))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(format!(
+                "Refusing symlink or non-regular sidecar font {}",
+                font.path.display()
+            ));
+        }
+        if meta.len() > MAX_SIDECAR_FONT_BYTES {
+            return Err(format!(
+                "Sidecar font {} exceeds {MAX_SIDECAR_FONT_BYTES} byte limit.",
+                font.path.display()
+            ));
+        }
+        let bytes = fs::read(&font.path)
+            .map_err(|e| format!("Cannot read sidecar font {}: {e}", font.path.display()))?;
+        let digest = sha256_hex(&bytes);
+        if digest != font.sha256 {
+            return Err(format!(
+                "Sidecar font TOCTOU digest mismatch for {} (expected {}, got {digest}).",
+                font.file, font.sha256
+            ));
+        }
+        let _ = audit_ttf_cleanroom(&bytes)
+            .map_err(|e| format!("Sidecar font license audit failed for {}: {e}", font.file))?;
+        out.push(bytes);
+    }
+    Ok(out)
+}
+
+/// Parses `[fonts] font_profile = "..."` from user-global TOML text without external crates.
+#[must_use]
+pub fn read_user_global_font_profile_from_text(toml_text: &str) -> Option<String> {
+    let mut in_fonts = false;
+    for raw in toml_text.lines() {
+        let line = raw.split('#').next().unwrap_or("").trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.starts_with('[') && line.ends_with(']') {
+            in_fonts = line[1..line.len() - 1].trim() == "fonts";
+            continue;
+        }
+        if in_fonts
+            && let Some((k, v)) = line.split_once('=')
+            && k.trim() == "font_profile"
+        {
+            let val = v.trim().trim_matches('"').trim_matches('\'').trim();
+            if !val.is_empty() {
+                return Some(val.to_owned());
+            }
+        }
+    }
+    None
+}
+
+/// Reads the user's configured font profile slug from `SRX_FONT_PROFILE` or user-global
+/// `config.toml` only — never from untrusted repository `.srx/config.toml` (`INV-SURF-02`).
+#[must_use]
+pub fn read_user_global_font_profile() -> Option<String> {
+    if let Some(env_slug) = std::env::var("SRX_FONT_PROFILE")
+        .ok()
+        .map(|s| s.trim().to_owned())
+        .filter(|s| !s.is_empty())
+    {
+        return Some(env_slug);
+    }
+    let config_path = user_global_config_path()?;
+    let text = fs::read_to_string(config_path).ok()?;
+    read_user_global_font_profile_from_text(&text)
+}
+
+fn user_global_config_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("APPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|d| PathBuf::from(d).join("srx").join("config.toml"))
+    }
+    #[cfg(not(windows))]
+    {
+        if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME").filter(|v| !v.is_empty()) {
+            return Some(PathBuf::from(xdg).join("srx").join("config.toml"));
+        }
+        std::env::var_os("HOME").filter(|v| !v.is_empty()).map(|h| {
+            PathBuf::from(h)
+                .join(".config")
+                .join("srx")
+                .join("config.toml")
+        })
+    }
+}
+
 /// Parses `file = "..."` and `sha256 = "..."` pairs from `[[fonts]]` entries in `MANIFEST.toml`.
 #[must_use]
 pub fn parse_manifest_hashes(text: &str) -> BTreeMap<String, String> {
@@ -592,5 +699,65 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_verified_sidecar_font_bytes_checks_toctou_and_ofl() {
+        let mit = synthetic_ttf("MIT License");
+        let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
+        let dir = std::env::temp_dir().join(format!("srx-kit-toctou-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).ok();
+        for file in SHARBH_NF_EXPECTED_FILES {
+            fs::write(dir.join(file), &mit).ok();
+        }
+        let resolved = resolve_desktop_font_profile("sharbh-nf", std::slice::from_ref(&dir));
+        assert_eq!(resolved.sidecar_fonts.len(), 14);
+        let loaded = load_verified_sidecar_font_bytes(&resolved)
+            .unwrap_or_else(|e| panic!("load verified sidecars: {e}"));
+        assert_eq!(loaded.len(), 14);
+        assert_eq!(loaded[0], mit);
+
+        // Altering a file after resolution must fail closed with TOCTOU digest mismatch.
+        fs::write(dir.join("SharbhNerdFont-Regular.ttf"), b"tampered").ok();
+        let err = match load_verified_sidecar_font_bytes(&resolved) {
+            Ok(_) => panic!("expected TOCTOU mismatch error"),
+            Err(msg) => msg,
+        };
+        assert!(err.contains("TOCTOU"));
+
+        // Replacing with OFL must also fail closed.
+        fs::write(dir.join("SharbhNerdFont-Regular.ttf"), &ofl).ok();
+        assert!(load_verified_sidecar_font_bytes(&resolved).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_user_global_font_profile_parses_fonts_section_only() {
+        let text = "\
+[theme]
+theme = \"dark\"
+font_profile = \"wrong-section\"
+
+[fonts]
+# inline comment
+font_profile = \"sharbh-nf-mono\" # active profile
+
+[icons]
+mode = \"nerd-font\"
+";
+        assert_eq!(
+            read_user_global_font_profile_from_text(text).as_deref(),
+            Some("sharbh-nf-mono")
+        );
+        assert_eq!(
+            read_user_global_font_profile_from_text("[theme]\nfont_profile = \"sharbh-nf\"\n"),
+            None
+        );
+        assert_eq!(
+            read_user_global_font_profile_from_text("[fonts]\nfont_profile = \"\"\n"),
+            None
+        );
     }
 }

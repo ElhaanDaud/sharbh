@@ -161,6 +161,20 @@ impl DesktopShell {
         &self.font_profile
     }
 
+    /// Cycles through built-in desktop font profiles (`VER-SURF-64`).
+    pub fn cycle_font_profile(&mut self, search_dirs: &[PathBuf]) -> &ResolvedFontProfile {
+        use crate::fonts::DesktopFontProfile;
+        let next = match self.font_profile.requested {
+            DesktopFontProfile::SystemNative => DesktopFontProfile::SharbhNf,
+            DesktopFontProfile::SharbhNf => DesktopFontProfile::SharbhNfMono,
+            DesktopFontProfile::SharbhNfMono => DesktopFontProfile::SharbhGo,
+            DesktopFontProfile::SharbhGo | DesktopFontProfile::Custom => {
+                DesktopFontProfile::SystemNative
+            }
+        };
+        self.apply_font_profile(next.as_str(), search_dirs)
+    }
+
     /// Returns the currently resolved desktop font profile metadata.
     #[must_use]
     pub const fn font_profile(&self) -> &ResolvedFontProfile {

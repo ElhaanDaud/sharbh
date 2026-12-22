@@ -14,7 +14,7 @@ fn print_help() {
     println!("srx-ui - Sharbh desktop and TV kiosk shell");
     println!("Usage:");
     println!(
-        "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--cvd-safe] [--kiosk-tv]"
+        "  srx-ui [--window] [--workspace <path>] [--state-dir <path>] [--theme <slug>] [--font-profile <slug>] [--cvd-safe] [--kiosk-tv]"
     );
     println!(
         "  srx-ui --smoke-render [--kiosk-tv] [--theme <slug>] [--cvd-safe] [--font-profile <slug>] [--state-dir <path>] [--ui-state <path>] [--srxcap-dir <path>]"
@@ -137,16 +137,19 @@ fn run() -> Result<(), String> {
     let theme_id = resolved.selection.id;
     let resolved_cvd_safe = resolved.selection.cvd_safe;
 
+    let requested_font_profile = cli_font_profile.or_else(srx_ui::read_user_global_font_profile);
+
     let explicit_headless = smoke_render || headless_bench || live_status;
     #[cfg(feature = "gpui-native")]
     if open_window || !explicit_headless {
         let ws = workspace_root.or_else(|| std::env::current_dir().ok());
-        return srx_ui::gpui_app::run_native_window(
+        return srx_ui::gpui_app::run_native_window_with_fonts(
             state_dir,
             ws,
             kiosk_tv,
             theme_id,
             resolved_cvd_safe,
+            requested_font_profile,
         );
     }
     #[cfg(not(feature = "gpui-native"))]
@@ -157,6 +160,7 @@ fn run() -> Result<(), String> {
             kiosk_tv,
             theme_id,
             resolved_cvd_safe,
+            requested_font_profile,
             explicit_headless,
         );
         return Err(
@@ -168,7 +172,7 @@ fn run() -> Result<(), String> {
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
     shell.set_theme(theme_id, resolved_cvd_safe);
-    if let Some(ref slug) = cli_font_profile {
+    if let Some(ref slug) = requested_font_profile {
         let exe = std::env::current_exe().ok();
         let dirs = default_sidecar_font_dirs(exe.as_deref());
         let fp = shell.apply_font_profile(slug, &dirs);

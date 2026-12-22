@@ -1426,3 +1426,122 @@ fn srx_media_hardening_redacts_debug_rejects_zero_key_bad_mime_and_len_mismatch(
         Err(MediaStreamError::ScopeMismatch)
     ));
 }
+
+#[test]
+fn desktop_shell_cycles_font_profiles_and_loads_verified_sidecar_bytes() {
+    use srx_ui::{
+        DesktopFontProfile, SHARBH_GO_EXPECTED_FILES, SHARBH_NF_EXPECTED_FILES,
+        load_verified_sidecar_font_bytes,
+    };
+    use std::fs;
+
+    fn sfnt_checksum(data: &[u8]) -> u32 {
+        let mut sum = 0u32;
+        let mut i = 0usize;
+        while i < data.len() {
+            let b0 = data.get(i).copied().unwrap_or(0);
+            let b1 = data.get(i + 1).copied().unwrap_or(0);
+            let b2 = data.get(i + 2).copied().unwrap_or(0);
+            let b3 = data.get(i + 3).copied().unwrap_or(0);
+            sum = sum.wrapping_add(u32::from_be_bytes([b0, b1, b2, b3]));
+            i += 4;
+        }
+        sum
+    }
+
+    fn synthetic_ttf(license: &str) -> Vec<u8> {
+        let mut name = Vec::new();
+        let lic_bytes: Vec<u8> = license.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        name.extend_from_slice(&0u16.to_be_bytes());
+        name.extend_from_slice(&1u16.to_be_bytes());
+        name.extend_from_slice(&18u16.to_be_bytes());
+        name.extend_from_slice(&3u16.to_be_bytes());
+        name.extend_from_slice(&1u16.to_be_bytes());
+        name.extend_from_slice(&0x0409u16.to_be_bytes());
+        name.extend_from_slice(&13u16.to_be_bytes());
+        name.extend_from_slice(&(lic_bytes.len() as u16).to_be_bytes());
+        name.extend_from_slice(&0u16.to_be_bytes());
+        name.extend_from_slice(&lic_bytes);
+        while !name.len().is_multiple_of(4) {
+            name.push(0);
+        }
+        let mut head = vec![0u8; 54];
+        head[12..16].copy_from_slice(&0x5F0F_3CF5u32.to_be_bytes());
+        let head_off = 12 + 32;
+        let name_off = head_off + 56;
+        let mut out = vec![0u8; name_off + name.len()];
+        out[0..4].copy_from_slice(&0x0001_0000u32.to_be_bytes());
+        out[4..6].copy_from_slice(&2u16.to_be_bytes());
+        out[12..16].copy_from_slice(b"head");
+        out[16..20].copy_from_slice(&sfnt_checksum(&head).to_be_bytes());
+        out[20..24].copy_from_slice(&(head_off as u32).to_be_bytes());
+        out[24..28].copy_from_slice(&54u32.to_be_bytes());
+        out[28..32].copy_from_slice(b"name");
+        out[32..36].copy_from_slice(&sfnt_checksum(&name).to_be_bytes());
+        out[36..40].copy_from_slice(&(name_off as u32).to_be_bytes());
+        out[40..44].copy_from_slice(&(name.len() as u32).to_be_bytes());
+        out[head_off..head_off + 54].copy_from_slice(&head);
+        out[name_off..name_off + name.len()].copy_from_slice(&name);
+        let adj = 0xB1B0_AFBAu32.wrapping_sub(sfnt_checksum(&out));
+        out[head_off + 8..head_off + 12].copy_from_slice(&adj.to_be_bytes());
+        out
+    }
+
+    let dir = std::env::temp_dir().join(format!("srx-ui-cycle-fonts-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+    let mit = synthetic_ttf("MIT License");
+    let bsd = synthetic_ttf("BSD-3-Clause");
+    for file in SHARBH_NF_EXPECTED_FILES {
+        fs::write(dir.join(file), &mit).unwrap_or_else(|e| panic!("write {file}: {e}"));
+    }
+    for file in SHARBH_GO_EXPECTED_FILES {
+        fs::write(dir.join(file), &bsd).unwrap_or_else(|e| panic!("write {file}: {e}"));
+    }
+
+    let mut shell = DesktopShell::new(
+        Box::new(HeadlessDesktopBackend::default()),
+        false,
+        ThemeId::SharbhDark,
+    );
+    let search = [dir.clone()];
+
+    // system-native -> sharbh-nf -> sharbh-nf-mono -> sharbh-go -> system-native
+    let p1 = shell.cycle_font_profile(&search);
+    assert_eq!(p1.effective, DesktopFontProfile::SharbhNf);
+    assert_eq!(p1.sidecar_fonts.len(), 14);
+    assert_eq!(
+        load_verified_sidecar_font_bytes(p1)
+            .unwrap_or_else(|e| panic!("load sharbh-nf: {e}"))
+            .len(),
+        14
+    );
+
+    let p2 = shell.cycle_font_profile(&search);
+    assert_eq!(p2.effective, DesktopFontProfile::SharbhNfMono);
+    assert_eq!(p2.sidecar_fonts.len(), 14);
+
+    let p3 = shell.cycle_font_profile(&search);
+    assert_eq!(p3.effective, DesktopFontProfile::SharbhGo);
+    assert_eq!(p3.sidecar_fonts.len(), 4);
+    assert_eq!(
+        load_verified_sidecar_font_bytes(p3)
+            .unwrap_or_else(|e| panic!("load sharbh-go: {e}"))
+            .len(),
+        4
+    );
+
+    let p4 = shell.cycle_font_profile(&search);
+    assert_eq!(p4.effective, DesktopFontProfile::SystemNative);
+    assert!(p4.sidecar_fonts.is_empty());
+
+    let joined = shell
+        .telemetry
+        .export_lines()
+        .unwrap_or_else(|e| panic!("export telemetry: {e}"))
+        .join("\n");
+    // SrxCapRing rate-limits non-pinned events to 1 Hz (timestamp_sec: 0), so the first
+    // profile switch is recorded with enum-only slugs and zero raw OS font names.
+    assert!(joined.contains("requested=sharbh-nf effective=sharbh-nf sidecars=14"));
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -25,9 +25,10 @@ pub use daemon::{
     UiDaemonBridge,
 };
 pub use fonts::{
-    DesktopFontProfile, FontFallbackReason, ResolvedFontProfile, SHARBH_GO_EXPECTED_FILES,
-    SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom, default_sidecar_font_dirs,
-    resolve_desktop_font_profile,
+    DesktopFontProfile, FontFallbackReason, MAX_SIDECAR_FONT_BYTES, ResolvedFontProfile,
+    SHARBH_GO_EXPECTED_FILES, SHARBH_NF_EXPECTED_FILES, VerifiedSidecarFont, audit_ttf_cleanroom,
+    default_sidecar_font_dirs, load_verified_sidecar_font_bytes, read_user_global_font_profile,
+    read_user_global_font_profile_from_text, resolve_desktop_font_profile,
 };
 pub use media::{
     MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,
