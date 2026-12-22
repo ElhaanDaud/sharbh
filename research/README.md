@@ -1,13 +1,13 @@
 # Sharbh Research Index
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-21
+* **Date:** 2026-12-22
 * **Version:** `0.0.1`
 * **Status:** Verified Literature Catalog
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 192 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 200 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -43,22 +43,22 @@ flowchart LR
 | [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
 | [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 15 |
 | [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
-| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 14 |
+| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 15 |
 | [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 15 |
-| [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 12 |
-| [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 13 |
+| [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 15 |
+| [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 15 |
 | [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 17 |
-| [voice.md](./voice.md) | Streaming ASR, TTS, VAD, and Full-Duplex Voice Agents | [`specs/collab.md`](../specs/collab.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 13 |
+| [voice.md](./voice.md) | Streaming ASR, TTS, VAD, and Full-Duplex Voice Agents | [`specs/collab.md`](../specs/collab.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 15 |
 
 ## Mechanism and Data Files
 
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (192 admitted, 214 claims, 21 cached PDFs, 26 rejected, 12 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (200 admitted, 224 claims, 21 cached PDFs, 26 rejected, 13 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (192 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (192 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (200 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (200 entries) |
 
 ## Window Coverage Ledger
 
@@ -76,8 +76,9 @@ flowchart LR
 | `2026-12-20..2026-12-22` | `2026-12-21` | `targeted` | transport | 25 | 2 | 0 | Closed transport counterpoint axis with peer-reviewed 10G QUIC-vs-TCP evaluation and middlebox fallback study so all 12 domains satisfy full epistemic balance. |
 | `2024-10-17..2026-12-22` | `2026-12-21` | `targeted` | decoding | 1 | 1 | 0 | Admitted Cerberus adaptive parallel decoding paper for srx-llm entropy-gated speculative inference. |
 | `2024-04-08..2026-12-22` | `2026-12-21` | `targeted` | agents, security | 4 | 4 | 0 | Closed four uncataloged citations in design/landscape.md (AutoCodeRover, Agentless, CVE-Bench, and Trae Agent) before expanding audit-citations across all design documents. |
+| `2006-01-01..2026-12-22` | `2026-12-22` | `targeted` | editor, terminal, voice, crdt | 50 | 8 | 0 | Deepened editor, terminal, voice, and crdt to >=15 papers each, closing AST diffing, incremental computation, shell semantics, parse-gap authorization, turn-taking VAD, voice programming, and delta-state CRDT blind spots. |
 
-## Master Paper Catalog (192 Verified Papers)
+## Master Paper Catalog (200 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -200,6 +201,7 @@ flowchart LR
 | [`2006.10494v1`](https://arxiv.org/abs/2006.10494v1) | 2020-06-18 | [crdt](./crdt.md) | `T1` / `moderate` | `threat` | arXiv | The Only Undoable CRDTs are Counters |
 | [`10.1145/3359591.3359737`](https://doi.org/10.1145/3359591.3359737) | 2019-10-23 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | ACM Onward! 2019 | Local-first software: you own your data, in spite of the cloud |
 | [`1810.02137v1`](https://arxiv.org/abs/1810.02137v1) | 2018-10-04 | [crdt](./crdt.md) | `T1` / `moderate` | `baseline` | arXiv | Real Differences between OT and CRDT for Co-Editors |
+| [`10.1016/j.jpdc.2017.08.003`](https://doi.org/10.1016/j.jpdc.2017.08.003) | 2018-01-01 | [crdt](./crdt.md) | `T1` / `high` | `adopt` | Journal of Parallel and Distributed Computing | Delta state replicated data types |
 | [`1708.04754v4`](https://arxiv.org/abs/1708.04754v4) | 2017-08-16 | [crdt](./crdt.md) | `T1` / `moderate` | `counterpoint` | arXiv | Specification and Implementation of Replicated List: The Jupiter Protocol Revisited |
 | [`1207.5990v1`](https://arxiv.org/abs/1207.5990v1) | 2012-07-25 | [crdt](./crdt.md) | `T1` / `moderate` | `baseline` | arXiv | File system on CRDT |
 | [`0907.0929v1`](https://arxiv.org/abs/0907.0929v1) | 2009-07-06 | [crdt](./crdt.md) | `T1` / `high` | `baseline` | arXiv | CRDTs: Consistency without concurrency control |
@@ -220,10 +222,13 @@ flowchart LR
 | [`10.1145/351240.351266`](https://doi.org/10.1145/351240.351266) | 2000-09-01 | [fuzzing](./fuzzing.md) | `T1` / `high` | `adopt` | ACM ICFP 2000 | QuickCheck |
 | [`2612.22547v1`](https://arxiv.org/abs/2612.22547v1) | 2026-12-14 | [editor](./editor.md) | `T1` / `moderate` | `threat` | arXiv | VSGuard: Catching Malicious IDE Extensions via Causal Provenance and Virtual-Time Detonation |
 | [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) | 2026-11-24 | [editor](./editor.md) | `T1` / `moderate` | `validate` | arXiv | Building a Unified Inline Code Editing Model for GitHub Copilot |
+| [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) | 2026-07-27 | [editor](./editor.md) | `T1` / `moderate` | `validate` | arXiv | How Do Developers Edit AI-Generated Code, and How Well Do LLMs Infer Their Edits? Insights from 53.6K Developer Edits |
 | [`2508.10074v2`](https://arxiv.org/abs/2508.10074v2) | 2025-08-13 | [editor](./editor.md) | `T1` / `moderate` | `adopt` | arXiv | Next Edit Prediction: Learning to Predict Code Edits from Context and Interaction History |
 | [`2111.00169v2`](https://arxiv.org/abs/2111.00169v2) | 2021-10-30 | [editor](./editor.md) | `T1` / `high` | `threat` | arXiv | Trojan Source: Invisible Vulnerabilities |
 | [`10.1145/3380787.3393680`](https://doi.org/10.1145/3380787.3393680) | 2020-04-27 | [editor](./editor.md) | `T1` / `high` | `baseline` | ACM PaPoC 2020 | Chronofold |
+| [`10.1017/s0956796820000088`](https://doi.org/10.1017/s0956796820000088) | 2020-01-01 | [editor](./editor.md) | `T1` / `high` | `adopt` | Journal of Functional Programming | Build systems à la carte: Theory and practice |
 | [`10.1145/3359061.3361085`](https://doi.org/10.1145/3359061.3361085) | 2019-10-20 | [editor](./editor.md) | `T1` / `high` | `adopt` | ACM SPLASH 2019 | Incremental scannerless generalized LR parsing |
+| [`10.1145/2642937.2642982`](https://doi.org/10.1145/2642937.2642982) | 2014-09-15 | [editor](./editor.md) | `T1` / `high` | `adopt` | ASE 2014 | Fine-grained and accurate source code differencing |
 | [`10.1109/TVCG.2009.113`](https://doi.org/10.1109/tvcg.2009.113) | 2009-11-01 | [editor](./editor.md) | `T1` / `high` | `adopt` | IEEE Transactions on Visualization and Computer Graphics | A Physiologically-based Model for Simulation of Color Vision Deficiency |
 | [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | 2005-07-01 | [editor](./editor.md) | `T1` / `high` | `baseline` | ACM Transactions on Graphics | Resolution independent curve rendering using programmable graphics hardware |
 | [`10.1145/344949.344959`](https://doi.org/10.1145/344949.344959) | 2000-03-01 | [editor](./editor.md) | `T1` / `high` | `counterpoint` | ACM Transactions on Computer-Human Interaction | Past, present, and future of user interface software tools |
@@ -234,6 +239,7 @@ flowchart LR
 | [`2612.04874v1`](https://arxiv.org/abs/2612.04874v1) | 2026-12-03 | [terminal](./terminal.md) | `T1` / `moderate` | `threat` | arXiv | TMin: Efficiently Post-Training Terminal Agents Enables Studying Reward Hacking with Academic Compute |
 | [`2612.00693v1`](https://arxiv.org/abs/2612.00693v1) | 2026-12-01 | [terminal](./terminal.md) | `T1` / `moderate` | `counterpoint` | arXiv | Can Coding-Agent Leaderboards Tell Whether a Harness Advantage Is Model-Specific? An Audit of Terminal-Bench and SWE-bench |
 | [`2612.00173v1`](https://arxiv.org/abs/2612.00173v1) | 2026-11-30 | [terminal](./terminal.md) | `T1` / `moderate` | `validate` | arXiv | TerminalWorld Multimodal: Agentic Terminal Use Is Visual |
+| [`2611.29546v1`](https://arxiv.org/abs/2611.29546v1) | 2026-11-22 | [terminal](./terminal.md) | `T1` / `moderate` | `threat` | arXiv | ParseGap: Testing What Coding Agents Authorize and What Shells Execute |
 | [`2608.03743v1`](https://arxiv.org/abs/2608.03743v1) | 2026-08-04 | [terminal](./terminal.md) | `T1` / `moderate` | `adopt` | arXiv | Can LLMs Test Terminal User Interfaces? |
 | [`2606.28480`](https://arxiv.org/abs/2606.28480) | 2026-06-26 | [terminal](./terminal.md) | `T1` / `moderate` | `validate` | arXiv | TUA-Bench: A Benchmark for General-Purpose Terminal-Use Agents |
 | [`2601.11868`](https://arxiv.org/abs/2601.11868) | 2026-04-20 | [terminal](./terminal.md) | `T1` / `high` | `baseline` | ICLR 2026 | Terminal-Bench: Benchmarking Agents on Hard, Realistic Tasks in Command Line Interfaces |
@@ -241,6 +247,7 @@ flowchart LR
 | [`2507.05445v1`](https://arxiv.org/abs/2507.05445v1) | 2025-07-07 | [terminal](./terminal.md) | `T1` / `moderate` | `threat` | arXiv | A Systematization of Security Vulnerabilities in Computer Use Agents |
 | [`2412.06090v1`](https://arxiv.org/abs/2412.06090v1) | 2024-12-08 | [terminal](./terminal.md) | `T1` / `high` | `threat` | arXiv | Trust No AI: Prompt Injection Along The CIA Security Triad |
 | [`10.52202/075280-1035`](https://doi.org/10.52202/075280-1035) | 2023-01-01 | [terminal](./terminal.md) | `T1` / `high` | `baseline` | NeurIPS 2023 | InterCode: Standardizing and Benchmarking Interactive Coding with Execution Feedback |
+| [`10.1145/3371111`](https://doi.org/10.1145/3371111) | 2020-01-01 | [terminal](./terminal.md) | `T1` / `high` | `adopt` | PACMPL (POPL 2020) | Executable formal semantics for the POSIX shell |
 | [`10.63317/42er6x4bacdf`](https://doi.org/10.63317/42er6x4bacdf) | 2018-05-01 | [terminal](./terminal.md) | `T1` / `high` | `baseline` | LREC 2018 | NL2Bash: A Corpus and Semantic Parser for Natural Language Interface to the Linux Operating System |
 | [`W1709547319`](https://openalex.org/W1709547319) | 2012-06-13 | [terminal](./terminal.md) | `T1` / `high` | `adopt` | USENIX ATC 2012 | Mosh: an interactive remote shell for mobile clients |
 | [`2612.15937v1`](https://arxiv.org/abs/2612.15937v1) | 2026-12-10 | [transport](./transport.md) | `T1` / `moderate` | `validate` | arXiv | SpecDrill: Conformance Testing for QUIC Migration and Path Validation |
@@ -266,6 +273,7 @@ flowchart LR
 | [`2608.10405v1`](https://arxiv.org/abs/2608.10405v1) | 2026-08-11 | [voice](./voice.md) | `T1` / `moderate` | `threat` | arXiv | Never Stop Speaking: a Denial-of-Service Attack on End-to-End Speech Language Models |
 | [`10.1162/tacl.a.628`](https://doi.org/10.1162/tacl.a.628) | 2026-04-01 | [voice](./voice.md) | `T1` / `high` | `validate` | TACL 2026 | VoiceBench: Benchmarking LLM-Based Voice Assistants |
 | [`10.1109/asru65441.2025.11433838`](https://doi.org/10.1109/asru65441.2025.11433838) | 2025-12-06 | [voice](./voice.md) | `T1` / `high` | `validate` | IEEE ASRU 2025 | Full-Duplex-Bench: A Benchmark to Evaluate Full-Duplex Spoken Dialogue Models on Turn-taking Capabilities |
+| [`10.21437/interspeech.2025-2660`](https://doi.org/10.21437/interspeech.2025-2660) | 2025-08-17 | [voice](./voice.md) | `T1` / `high` | `validate` | Interspeech 2025 | Triadic Multi-party Voice Activity Projection for Turn-taking in Spoken Dialogue Systems |
 | [`2410.00037v2`](https://arxiv.org/abs/2410.00037v2) | 2024-09-17 | [voice](./voice.md) | `T1` / `high` | `adopt` | arXiv | Moshi: a speech-text foundation model for real-time dialogue |
 | [`10.1109/asru57964.2023.10389701`](https://doi.org/10.1109/asru57964.2023.10389701) | 2023-12-16 | [voice](./voice.md) | `T1` / `high` | `adopt` | IEEE ASRU 2023 | Fast Conformer With Linearly Scalable Attention For Efficient Speech Recognition |
 | [`2210.13438`](https://arxiv.org/abs/2210.13438) | 2023-09-01 | [voice](./voice.md) | `T1` / `high` | `baseline` | TMLR 2023 | High Fidelity Neural Audio Compression |
@@ -273,6 +281,7 @@ flowchart LR
 | [`2306.07691`](https://arxiv.org/abs/2306.07691) | 2023-06-13 | [voice](./voice.md) | `T1` / `high` | `adopt` | NeurIPS 2023 | StyleTTS 2: Towards Human-Level Text-to-Speech through Style Diffusion and Adversarial Training with Large Speech Language Models |
 | [`2212.04356v1`](https://arxiv.org/abs/2212.04356v1) | 2022-12-06 | [voice](./voice.md) | `T1` / `high` | `baseline` | arXiv | Robust Speech Recognition via Large-Scale Weak Supervision |
 | [`2005.08100v1`](https://arxiv.org/abs/2005.08100v1) | 2020-05-16 | [voice](./voice.md) | `T1` / `high` | `adopt` | arXiv | Conformer: Convolution-augmented Transformer for Speech Recognition |
+| [`10.1109/vlhcc.2006.9`](https://doi.org/10.1109/vlhcc.2006.9) | 2006-01-01 | [voice](./voice.md) | `T1` / `high` | `counterpoint` | IEEE VL/HCC 2006 | An Assessment of a Speech-Based Programming Environment |
 
 ## Rejected and Negative-Dedup Ledger
 

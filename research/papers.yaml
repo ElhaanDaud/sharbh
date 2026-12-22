@@ -2953,6 +2953,28 @@
   relation: baseline
   sharbh_components: "srx-collab, loro"
   summary: This study compares engineering trade-offs between Operational Transformation and CRDTs in collaborative editors.
+- id: 10.1016/j.jpdc.2017.08.003
+  canonical_id: doi:10.1016/j.jpdc.2017.08.003
+  channel: doi
+  title: Delta state replicated data types
+  authors:
+    - Paulo Sérgio Almeida
+    - Ali Shoker
+    - Carlos Baquero
+  published: 2018-01-01
+  venue: Journal of Parallel and Distributed Computing
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1016/j.jpdc.2017.08.003
+  pdf_url: null
+  doi: 10.1016/j.jpdc.2017.08.003
+  domain: crdt
+  subdomain: delta-crdt
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-collab, DeltaDB, loro"
+  summary: This JPDC 2018 article introduces delta-state CRDTs that ship compact incremental mutations while keeping state-based convergence guarantees.
 - id: 1708.04754v4
   canonical_id: arxiv:1708.04754
   channel: arxiv
@@ -3460,6 +3482,31 @@
   relation: validate
   sharbh_components: "srx-editor, srx-llm"
   summary: "Describes a unified inline code editing model replacing separate completion, nearby-edit, and long-distance-edit models with one session-aware predictor."
+- id: 2607.25130v3
+  canonical_id: arxiv:2607.25130
+  channel: arxiv
+  title: "How Do Developers Edit AI-Generated Code, and How Well Do LLMs Infer Their Edits? Insights from 53.6K Developer Edits"
+  authors:
+    - Jenny T. Liang
+    - Mihika Bairathi
+    - Wayne Chi
+    - Ameet Talwalkar
+    - Nishant Subramani
+    - Valerie Chen
+  published: 2026-07-27
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.SE
+  abs_url: https://arxiv.org/abs/2607.25130v3
+  pdf_url: https://arxiv.org/pdf/2607.25130v3
+  doi: null
+  domain: editor
+  subdomain: edit-prediction
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: validate
+  sharbh_components: "srx-editor, srx-agent"
+  summary: "This study introduces DECODE with 53.6K real IDE edits of AI-generated code from over 1,000 developers and tests edit inference."
 - id: 2508.10074v2
   canonical_id: arxiv:2508.10074
   channel: arxiv
@@ -3526,6 +3573,28 @@
   relation: baseline
   sharbh_components: "srx-editor, srx-collab"
   summary: Chronofold presents a compact contiguous array data structure for versioned collaborative text histories.
+- id: 10.1017/s0956796820000088
+  canonical_id: doi:10.1017/s0956796820000088
+  channel: doi
+  title: "Build systems à la carte: Theory and practice"
+  authors:
+    - Andrey Mokhov
+    - Neil Mitchell
+    - Simon Peyton Jones
+  published: 2020-01-01
+  venue: Journal of Functional Programming
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1017/s0956796820000088
+  pdf_url: null
+  doi: 10.1017/s0956796820000088
+  domain: editor
+  subdomain: incremental-computation
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-editor, srx-index"
+  summary: This JFP 2020 framework classifies incremental build and query engines by scheduler policy and rebuilder strategy.
 - id: 10.1145/3359061.3361085
   canonical_id: doi:10.1145/3359061.3361085
   channel: doi
@@ -3546,6 +3615,30 @@
   relation: adopt
   sharbh_components: "srx-editor, tree-sitter"
   summary: This SPLASH 2019 work explores incremental scannerless generalized LR parsing for responsive syntax updates.
+- id: 10.1145/2642937.2642982
+  canonical_id: doi:10.1145/2642937.2642982
+  channel: doi
+  title: Fine-grained and accurate source code differencing
+  authors:
+    - Jean-Rémy Falleri
+    - Floréal Morandat
+    - Xavier Blanc
+    - Matias Martinez
+    - Martin Monperrus
+  published: 2014-09-15
+  venue: ASE 2014
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/2642937.2642982
+  pdf_url: null
+  doi: 10.1145/2642937.2642982
+  domain: editor
+  subdomain: ast-diff
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-editor, tree-sitter"
+  summary: "This ASE 2014 paper introduces GumTree, an AST differencing algorithm that computes fine-grained edit scripts with move operations."
 - id: 10.1109/TVCG.2009.113
   canonical_id: doi:10.1109/TVCG.2009.113
   channel: doi
@@ -3778,6 +3871,26 @@
   relation: validate
   sharbh_components: "srx-pty, srx-ui"
   summary: "Introduces TerminalWorld Multimodal, arguing that modern terminal user interfaces require visual two-dimensional state reasoning beyond raw character streams."
+- id: 2611.29546v1
+  canonical_id: arxiv:2611.29546
+  channel: arxiv
+  title: "ParseGap: Testing What Coding Agents Authorize and What Shells Execute"
+  authors:
+    - Jieyu Li
+  published: 2026-11-22
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2611.29546v1
+  pdf_url: https://arxiv.org/pdf/2611.29546v1
+  doi: null
+  domain: terminal
+  subdomain: shell-authorization
+  trust_tier: T1
+  grade_confidence: moderate
+  relation: threat
+  sharbh_components: "srx-pty, srx-policy, AgentPolicyGate"
+  summary: ParseGap differentially tests agent shell checkers against GNU Bash 5.2 and introduces ShellPlan for single-interpretation `execve` dispatch.
 - id: 2608.03743v1
   canonical_id: arxiv:2608.03743
   channel: arxiv
@@ -4028,6 +4141,27 @@
   relation: baseline
   sharbh_components: "srx-pty, srx-oracle"
   summary: "InterCode standardizes interactive Bash, SQL, and Python coding evaluations inside isolated execution loops with real feedback."
+- id: 10.1145/3371111
+  canonical_id: doi:10.1145/3371111
+  channel: doi
+  title: Executable formal semantics for the POSIX shell
+  authors:
+    - Michael Greenberg
+    - Austin J. Blatt
+  published: 2020-01-01
+  venue: PACMPL (POPL 2020)
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1145/3371111
+  pdf_url: null
+  doi: 10.1145/3371111
+  domain: terminal
+  subdomain: shell-semantics
+  trust_tier: T1
+  grade_confidence: high
+  relation: adopt
+  sharbh_components: "srx-pty, srx-policy"
+  summary: "This POPL 2020 paper defines Smoosh, an executable small-step formal semantics for the POSIX shell specification."
 - id: 10.63317/42er6x4bacdf
   canonical_id: doi:10.63317/42er6x4bacdf
   channel: doi
@@ -4623,6 +4757,29 @@
   relation: validate
   sharbh_components: "srx-voice, srx-vad"
   summary: "Full-Duplex-Bench measures turn-taking, interruption, and backchannel handling in spoken dialogue systems."
+- id: 10.21437/interspeech.2025-2660
+  canonical_id: doi:10.21437/interspeech.2025-2660
+  channel: doi
+  title: Triadic Multi-party Voice Activity Projection for Turn-taking in Spoken Dialogue Systems
+  authors:
+    - Mikey Elmers
+    - Koji Inoue
+    - Divesh Lala
+    - Tatsuya Kawahara
+  published: 2025-08-17
+  venue: Interspeech 2025
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.21437/interspeech.2025-2660
+  pdf_url: null
+  doi: 10.21437/interspeech.2025-2660
+  domain: voice
+  subdomain: turn-taking
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-voice, srx-vad"
+  summary: This Interspeech 2025 paper extends Voice Activity Projection models to predict turn-taking across triadic multi-party spoken dialogues.
 - id: 2410.00037v2
   canonical_id: arxiv:2410.00037
   channel: arxiv
@@ -4807,3 +4964,24 @@
   relation: adopt
   sharbh_components: "srx-speech, srx-voice"
   summary: "Introduces Conformer, combining convolution layers for local acoustic features with self-attention for global context in speech recognition."
+- id: 10.1109/vlhcc.2006.9
+  canonical_id: doi:10.1109/vlhcc.2006.9
+  channel: doi
+  title: An Assessment of a Speech-Based Programming Environment
+  authors:
+    - A. Begel
+    - S.L. Graham
+  published: 2006-01-01
+  venue: IEEE VL/HCC 2006
+  peer_reviewed: true
+  primary_category: crossref
+  abs_url: https://doi.org/10.1109/vlhcc.2006.9
+  pdf_url: null
+  doi: 10.1109/vlhcc.2006.9
+  domain: voice
+  subdomain: voice-programming
+  trust_tier: T1
+  grade_confidence: high
+  relation: counterpoint
+  sharbh_components: "srx-voice, srx-editor"
+  summary: This IEEE VL/HCC 2006 study evaluates a speech-based programming environment and measures friction during spoken code authoring.

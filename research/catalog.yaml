@@ -1,5 +1,5 @@
 schema: sharbh.research-catalog/v1
-updated: 2026-12-21
+updated: 2026-12-22
 domains:
   - slug: agents
     title: Coding Agents and ADE Benchmarks
@@ -360,6 +360,19 @@ swept:
     admitted: 4
     rejected: 0
     notes: "Closed four uncataloged citations in design/landscape.md (AutoCodeRover, Agentless, CVE-Bench, and Trae Agent) before expanding audit-citations across all design documents."
+  - from: 2006-01-01
+    to: 2026-12-22
+    run: 2026-12-22
+    battery: targeted
+    domains:
+      - editor
+      - terminal
+      - voice
+      - crdt
+    hits_evaluated: 50
+    admitted: 8
+    rejected: 0
+    notes: "Deepened editor, terminal, voice, and crdt to >=15 papers each, closing AST diffing, incremental computation, shell semantics, parse-gap authorization, turn-taking VAD, voice programming, and delta-state CRDT blind spots."
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -9082,6 +9095,356 @@ papers:
         sharbh_implication: Track test-time scaling compute budgets explicitly when comparing `srx-agent` candidates in `ADEMark`.
         target_artifact: specs/agent.md
     limitations: Preprint results rely on high multi-sample token budgets and lack peer-reviewed venue verification.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1145/2642937.2642982
+    pinned_id: 10.1145/2642937.2642982
+    channel: doi
+    title: Fine-grained and accurate source code differencing
+    authors:
+      - Jean-Rémy Falleri
+      - Floréal Morandat
+      - Xavier Blanc
+      - Matias Martinez
+      - Martin Monperrus
+    published: 2014-09-15
+    venue: ASE 2014
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/2642937.2642982
+    pdf_url: null
+    doi: 10.1145/2642937.2642982
+    code_url: null
+    domain: editor
+    subdomain: ast-diff
+    sharbh_components:
+      - srx-editor
+      - tree-sitter
+    target_artifacts:
+      - specs/surfaces.md
+      - features/editor.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "This ASE 2014 paper introduces GumTree, an AST differencing algorithm that computes fine-grained edit scripts with move operations."
+    claims:
+      - id: C1
+        claim: Line-based text diffs misreport refactored code moves as unrelated delete and insert blocks.
+        evidence: Peer-reviewed ASE 2014 study evaluates AST edit scripts against line diffs across open-source commit histories.
+        sharbh_implication: Pair line diffs in `srx-editor` with optional `tree-sitter` structural diff views for move-aware review.
+        target_artifact: specs/surfaces.md
+    limitations: Tree-matching cost grows on large generated files and benefits from incremental syntax-subtree reuse.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1017/s0956796820000088
+    pinned_id: 10.1017/s0956796820000088
+    channel: doi
+    title: "Build systems à la carte: Theory and practice"
+    authors:
+      - Andrey Mokhov
+      - Neil Mitchell
+      - Simon Peyton Jones
+    published: 2020-01-01
+    venue: Journal of Functional Programming
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1017/s0956796820000088
+    pdf_url: null
+    doi: 10.1017/s0956796820000088
+    code_url: null
+    domain: editor
+    subdomain: incremental-computation
+    sharbh_components:
+      - srx-editor
+      - srx-index
+    target_artifacts:
+      - specs/surfaces.md
+      - adr/0004-buffer.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This JFP 2020 framework classifies incremental build and query engines by scheduler policy and rebuilder strategy.
+    claims:
+      - id: C1
+        claim: Separating scheduler policy from rebuilder strategy clarifies soundness and minimal-rework trade-offs in incremental engines.
+        evidence: "Peer-reviewed Journal of Functional Programming article formalizes build systems and compares Excel, Make, Shake, and Bazel."
+        sharbh_implication: Model `srx-editor` derived diagnostics and `srx-index` query caches with explicit dependency invalidation rules.
+        target_artifact: specs/surfaces.md
+    limitations: Abstract functional taxonomy omits low-level memory arena layout and editor frame-budget constraints.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2607.25130
+    pinned_id: 2607.25130v3
+    channel: arxiv
+    title: "How Do Developers Edit AI-Generated Code, and How Well Do LLMs Infer Their Edits? Insights from 53.6K Developer Edits"
+    authors:
+      - Jenny T. Liang
+      - Mihika Bairathi
+      - Wayne Chi
+      - Ameet Talwalkar
+      - Nishant Subramani
+      - Valerie Chen
+    published: 2026-07-27
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.SE
+    abs_url: https://arxiv.org/abs/2607.25130v3
+    pdf_url: https://arxiv.org/pdf/2607.25130v3
+    doi: null
+    code_url: null
+    domain: editor
+    subdomain: edit-prediction
+    sharbh_components:
+      - srx-editor
+      - srx-agent
+    target_artifacts:
+      - specs/surfaces.md
+      - features/editor.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: "This study introduces DECODE with 53.6K real IDE edits of AI-generated code from over 1,000 developers and tests edit inference."
+    claims:
+      - id: C1
+        claim: Developers spend little effort editing flawed suggestions and discard AI-generated code quickly.
+        evidence: "Empirical analysis of 53.6K real in-IDE edits of AI-generated code across more than 1,000 developers in DECODE."
+        sharbh_implication: Keep `srx-editor` inline diff previews fast to reject and avoid intrusive multi-hunk rewrites.
+        target_artifact: features/editor.md
+      - id: C2
+        claim: Frontier models often over-edit code and revert intentional manual developer edits during edit prediction.
+        evidence: DECODE benchmark compares frontier and fine-tuned models on developer-intent edit inference.
+        sharbh_implication: Constrain `srx-editor` edit proposals to protect recent user-authored spans from silent reversion.
+        target_artifact: specs/surfaces.md
+    limitations: Preprint omits independent third-party replication across diverse non-IDE terminal workflows.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1145/3371111
+    pinned_id: 10.1145/3371111
+    channel: doi
+    title: Executable formal semantics for the POSIX shell
+    authors:
+      - Michael Greenberg
+      - Austin J. Blatt
+    published: 2020-01-01
+    venue: PACMPL (POPL 2020)
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1145/3371111
+    pdf_url: null
+    doi: 10.1145/3371111
+    code_url: null
+    domain: terminal
+    subdomain: shell-semantics
+    sharbh_components:
+      - srx-pty
+      - srx-policy
+    target_artifacts:
+      - specs/pty.md
+      - specs/sandbox.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "This POPL 2020 paper defines Smoosh, an executable small-step formal semantics for the POSIX shell specification."
+    claims:
+      - id: C1
+        claim: "Real POSIX shells diverge subtly across expansion, quoting, and word-splitting edge cases."
+        evidence: Peer-reviewed POPL 2020 paper tests Smoosh against the POSIX specification and production shell implementations.
+        sharbh_implication: Avoid ad-hoc regex checks on shell strings in `srx-pty`; validate typed execution plans and enforce OS sandboxes.
+        target_artifact: specs/pty.md
+    limitations: "Targets POSIX shell semantics rather than vendor-specific Bash, Zsh, or PowerShell extensions."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: arxiv:2611.29546
+    pinned_id: 2611.29546v1
+    channel: arxiv
+    title: "ParseGap: Testing What Coding Agents Authorize and What Shells Execute"
+    authors:
+      - Jieyu Li
+    published: 2026-11-22
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2611.29546v1
+    pdf_url: https://arxiv.org/pdf/2611.29546v1
+    doi: null
+    code_url: null
+    domain: terminal
+    subdomain: shell-authorization
+    sharbh_components:
+      - srx-pty
+      - srx-policy
+      - AgentPolicyGate
+    target_artifacts:
+      - specs/pty.md
+      - specs/sandbox.md
+    relation: threat
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: moderate
+    confidence_domains:
+      - imprecision
+    summary: ParseGap differentially tests agent shell checkers against GNU Bash 5.2 and introduces ShellPlan for single-interpretation `execve` dispatch.
+    claims:
+      - id: C1
+        claim: "Parser, utility-flag, and confinement mismatches let authorized commands execute policy-violating effects across eight production agents."
+        evidence: Differential testing against GNU Bash 5.2 identifies 17 root causes across eight coding agents and all 16 live agent-model pairs.
+        sharbh_implication: Eliminate double-parsing inside `AgentPolicyGate` and `srx-pty`; never trust `tree-sitter-bash` allowlists without OS confinement.
+        target_artifact: specs/sandbox.md
+      - id: C2
+        claim: Single-interpretation typed plans dispatched via `execve` block active shell bypass attacks at 1.28 ms median latency.
+        evidence: "ShellPlan reports 0 of 4,174 static attacks and 0 of 90 agent hits at 1.28 ms median gate latency."
+        sharbh_implication: Compile approved `srx-pty` commands into typed argv vectors for direct `execve` dispatch behind OS sandboxes.
+        target_artifact: specs/pty.md
+    limitations: Single-author preprint evaluates GNU Bash 5.2 and a strict command subset rather than every shell feature.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.21437/interspeech.2025-2660
+    pinned_id: 10.21437/interspeech.2025-2660
+    channel: doi
+    title: Triadic Multi-party Voice Activity Projection for Turn-taking in Spoken Dialogue Systems
+    authors:
+      - Mikey Elmers
+      - Koji Inoue
+      - Divesh Lala
+      - Tatsuya Kawahara
+    published: 2025-08-17
+    venue: Interspeech 2025
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.21437/interspeech.2025-2660
+    pdf_url: null
+    doi: 10.21437/interspeech.2025-2660
+    code_url: null
+    domain: voice
+    subdomain: turn-taking
+    sharbh_components:
+      - srx-voice
+      - srx-vad
+    target_artifacts:
+      - specs/collab.md
+      - features/voice.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This Interspeech 2025 paper extends Voice Activity Projection models to predict turn-taking across triadic multi-party spoken dialogues.
+    claims:
+      - id: C1
+        claim: Dyadic turn-taking models miss multi-speaker floor transfers that Voice Activity Projection handles across three participants.
+        evidence: Peer-reviewed Interspeech 2025 evaluation of triadic multi-party Voice Activity Projection on spoken dialogue data.
+        sharbh_implication: Evaluate `srx-vad` turn-taking on multi-speaker room sessions instead of solo push-to-talk audio alone.
+        target_artifact: features/voice.md
+    limitations: Focuses on three-party spoken conversation rather than paired IDE voice-and-keyboard workflows.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1109/vlhcc.2006.9
+    pinned_id: 10.1109/vlhcc.2006.9
+    channel: doi
+    title: An Assessment of a Speech-Based Programming Environment
+    authors:
+      - A. Begel
+      - S.L. Graham
+    published: 2006-01-01
+    venue: IEEE VL/HCC 2006
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1109/vlhcc.2006.9
+    pdf_url: null
+    doi: 10.1109/vlhcc.2006.9
+    code_url: null
+    domain: voice
+    subdomain: voice-programming
+    sharbh_components:
+      - srx-voice
+      - srx-editor
+    target_artifacts:
+      - specs/collab.md
+      - features/voice.md
+    relation: counterpoint
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This IEEE VL/HCC 2006 study evaluates a speech-based programming environment and measures friction during spoken code authoring.
+    claims:
+      - id: C1
+        claim: Direct spoken code dictation creates cognitive and error-correction overhead compared with structured keyboard edits.
+        evidence: Peer-reviewed IEEE VL/HCC 2006 empirical assessment of developers who use a speech-based programming environment.
+        sharbh_implication: Keep `srx-voice` focused on high-level commands and intent review rather than mandatory character-level code dictation.
+        target_artifact: features/voice.md
+    limitations: Evaluates a 2006 speech recognizer before modern neural ASR and LLM code-edit models existed.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-22
+  - canonical_id: doi:10.1016/j.jpdc.2017.08.003
+    pinned_id: 10.1016/j.jpdc.2017.08.003
+    channel: doi
+    title: Delta state replicated data types
+    authors:
+      - Paulo Sérgio Almeida
+      - Ali Shoker
+      - Carlos Baquero
+    published: 2018-01-01
+    venue: Journal of Parallel and Distributed Computing
+    peer_reviewed: true
+    primary_category: crossref
+    abs_url: https://doi.org/10.1016/j.jpdc.2017.08.003
+    pdf_url: null
+    doi: 10.1016/j.jpdc.2017.08.003
+    code_url: null
+    domain: crdt
+    subdomain: delta-crdt
+    sharbh_components:
+      - srx-collab
+      - DeltaDB
+      - loro
+    target_artifacts:
+      - specs/collab.md
+      - adr/0002-crdt.md
+    relation: adopt
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This JPDC 2018 article introduces delta-state CRDTs that ship compact incremental mutations while keeping state-based convergence guarantees.
+    claims:
+      - id: C1
+        claim: "Delta-state mutators cut synchronization bandwidth while preserving idempotent, commutative, and associative merge properties."
+        evidence: Peer-reviewed JPDC 2018 formalization of delta-mutators and anti-entropy synchronization protocols.
+        sharbh_implication: Ship compact incremental delta updates across `DeltaDB` and `srx-collab` links instead of full replica snapshots.
+        target_artifact: adr/0002-crdt.md
+    limitations: Delta-interval anti-entropy requires careful causal-context tracking to handle dropped or reordered peer messages.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-22
