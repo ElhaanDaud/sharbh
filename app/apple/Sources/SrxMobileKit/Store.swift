@@ -60,7 +60,7 @@ public final class SharbhStore: ObservableObject {
         startSse()
     }
 
-    public static func nextWorktreeCardState(_ current: String) -> String {
+    public nonisolated static func nextWorktreeCardState(_ current: String) -> String {
         switch current {
         case "todo":
             return "in-progress"
