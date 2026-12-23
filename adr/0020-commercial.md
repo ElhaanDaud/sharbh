@@ -12,13 +12,13 @@
 
 Under [ADR-0019](./0019-licensing.md), all public `SharbhDev` repositories ship under sole `Apache-2.0` with `DCO` 1.1 sign-off and zero relicensing CLA. Forks retain perpetual rights to the open-source code.
 
-Sharbh targets a bootstrapped software company (`$1M–$20M` ARR, `1–18` staff) described in [design/business.md](../design/business.md). Commercial buyers require signed notarized releases, triaged vulnerability feeds, compliance crosswalks, SLA turnaround, indemnity, and source escrow. At the same time, regulated teams reject vendor accounts, license telemetry, token markups on `BYOK` keys, and runtime lockouts inside air-gapped networks.
+Sharbh targets a bootstrapped software company (`Regime 1`: `$1M–$20M` ARR, `1–18` staff) described in [design/business.md](../design/business.md). Optional `Regime 2` (`H3–H5`, `$20M–$200M` ARR) scale-up architecture lives in [design/enterprise.md](../design/enterprise.md) behind explicit revenue, margin, and capital gates. Commercial buyers require signed notarized releases, triaged vulnerability feeds, compliance crosswalks, SLA turnaround, indemnity, and source escrow. At the same time, regulated teams reject vendor accounts, license telemetry, token markups on `BYOK` keys, and runtime lockouts inside air-gapped networks.
 
 This record locks the architectural boundary between the open-source Trinity repositories and the private commercial offering. It is engineering policy, not formal legal advice.
 
 ## Decision
 
-1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate` and sibling `gates check`):** Keep all `44` workspace crates, `11` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`, `SharbhDev/shulni` (`crates/sn-xtask/src/gates.rs`), and `SharbhDev/prangri` (`crates/pn-xtask/src/gates.rs`).
+1. **Zero-entitlement `Apache-2.0` boundary (`cargo xtask validate` and sibling `gates check`):** Keep all `44` workspace crates, `12` excluded first-party crates, `SharbhDev/shulni`, `SharbhDev/prangri`, and `SharbhDev/hub` free of commercial entitlement checks, expiry timers, account gates, and marketplace metering calls. Enforce this rule continuously with `check_zero_entitlement_boundary` in `crates/srx-xtask/src/validate.rs`, `SharbhDev/shulni` (`crates/sn-xtask/src/gates.rs`), and `SharbhDev/prangri` (`crates/pn-xtask/src/gates.rs`).
    * Prohibit `sharbh-enterprise` references in root and crate `Cargo.toml` manifests.
    * Prohibit `sharbh-enterprise`, `check_entitlement`, `license_expiry`, `license_key_expired`, `LicenseEnforcer`, `MeterUsage`, and `RegisterUsage` inside `crates/*/src/**/*.rs` (excluding the validator itself).
    * Keep optional prepaid quota logic strictly inside `SharbhDev/gateway` ([ADR-0014](./0014-platforms.md)).

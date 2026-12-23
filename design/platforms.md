@@ -51,6 +51,8 @@ Each web or API origin serves one isolated role. Origins share zero cookies, zer
 
 Fresh Sharbh installations stay in `AirgapLocal` with zero outbound requests to any of these six origins.
 
+Any future `H4` `DEP-CLOUD` control-plane origin ([enterprise.md](./enterprise.md)) sits on a disjoint registrable domain outside `sharbh.dev` with `__Host-` cookies and per-tenant WebAuthn `rpId` pinning.
+
 ---
 
 ## 3. Architecture Topology
@@ -194,7 +196,7 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | Dimension | Hugging Face (`Interop`) | OpenCode Zen / Go (`Interop`) | `Sharbh Hub` + `Gateway` (`Apache-2.0`) |
 | :--- | :--- | :--- | :--- |
 | **Primary Artifact** | Raw weights + Inference Providers router | Curated PAYG (`Zen`) + open-weight plan (`Go`) | Signed manifests + blind-streaming router |
-| **Platform Markup** | `0%` on Inference Providers; Pro credits | Usage pricing (`Zen`); ~$10–$40/mo (`Go`) | Self-hostable `Apache-2.0`; hosted pricing in [gtm.md](./gtm.md) |
+| **Platform Markup** | `0%` on Inference Providers; Pro credits | Usage pricing (`Zen`); ~$10–$40/mo (`Go`) | Self-hostable `Apache-2.0`; hosted pricing in [business.md](./business.md) |
 | **Self-Hostable** | No (managed SaaS) | No (managed SaaS) | Yes (static index + pure-Rust sibling binary) |
 | **Offline / Airgap** | Manual cache download only | Blocked (cloud-only) | Local snapshot + `WeightCasStore` offline mode |
 | **Provenance** | Repository commit hashes | No signed per-turn route receipt | `TUF` + `DSSE` Ed25519 + `X-Srx-Route-Attestation` |

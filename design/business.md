@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Enterprise FAQ](./faq.md) | [Pilot Kit](./pilot.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Enterprise Architecture](./enterprise.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Enterprise FAQ](./faq.md) | [Pilot Kit](./pilot.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 688 (7 manual source-level audits + 681 track dossiers)
@@ -27,7 +27,7 @@
 > One local-first pure-Rust runtime to run, isolate, and verify code agents across six native surfaces with zero Docker and zero leaked secrets.
 <!-- srx:sync:end:narrative_positioning -->
 
-Sharbh targets a bootstrapped software company (`$1M–$20M` annual recurring revenue (`ARR`), `1–18` staff). It accepts zero venture capital growth mandates. All planned runtime crates listed in [Release Roadmap](./roadmap.md) stay pure `Apache-2.0`, local-first (`AirgapLocal` default), zero-account, and zero-default-telemetry under [P-01](../principles/cleanroom.md), [P-08](../principles/offline.md), and [P-10](../principles/tokens.md).
+Sharbh targets a bootstrapped software company in **Regime 1** (`$1M–$20M` annual recurring revenue (`ARR`), `1–18` staff). It accepts zero venture capital growth mandates. Optional **Regime 2** (`$20M–$200M` ARR, `H3–H5`) scale-up economics live separately in [Enterprise Architecture](./enterprise.md) behind an explicit capital review gate. All planned runtime crates listed in [Release Roadmap](./roadmap.md) stay pure `Apache-2.0`, local-first (`AirgapLocal` default), zero-account, and zero-default-telemetry under [P-01](../principles/cleanroom.md), [P-08](../principles/offline.md), and [P-10](../principles/tokens.md).
 
 Primary commercial revenue comes from a separate, self-hosted offering (`SharbhDev/sharbh-enterprise`) sold to regulated enterprises and air-gapped networks. Buyers are Chief Information Security Officers (`CISOs`) and Vice Presidents of Engineering. Zero customer source code, bearer keys, or telemetry leave customer infrastructure.
 
@@ -42,7 +42,8 @@ This document owns commercial strategy and keeps architecture, product-led growt
 | [Concept Brief](./sharbh.md) | Product concept, `16`-track architecture, idle-RAM targets, dossier verdicts, and local workstation threat model. |
 | [GTM Strategy](./gtm.md) | Acquisition channels, PLG flywheel, `16`-track displacement matrix, and `0.0.1` pre-launch posture. |
 | [Dedicated Platforms](./platforms.md) | Wire contracts, `The Update Framework (TUF)` and `Dead Simple Signing Envelope (DSSE)` manifest trust, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
-| `business.md` (this doc) | Commercial model, `Apache-2.0` vs. paid boundary, packaging, pricing hypothesis, unit economics, and commercial risk frameworks. |
+| `business.md` (this doc) | **Regime 1** (`$0–$20M` bootstrapped) commercial model, `Apache-2.0` vs. paid boundary, `H1` pilot terms, unit economics, and risk frameworks. |
+| [Enterprise Architecture](./enterprise.md) | **Regime 2** (`$20M–$200M` optional scale-up) economics, `H1–H5` horizons, 3-axis SKU taxonomy, custody matrix, and `SEAM-01`. |
 | [Venture Readiness](./venture.md) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel-readiness economics, and bus-factor controls. |
 | [Narrative Playbook](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [Pitch Deck](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
@@ -83,7 +84,8 @@ Five economic and procurement contradictions shape this business model:
 
 ## Goals
 
-* **Bootstrapped revenue goal:** Reach `$1M–$20M` ARR across `50–400` paying organizations (`$15k–$250k+` annual contract value (`ACV`)) with self-hosted delivery.
+* **Bootstrapped revenue goal (`Regime 1`):** Reach `$1M–$20M` ARR across `50–400` paying organizations (`$15k–$250k+` annual contract value (`ACV`)) with self-hosted delivery. Optional `Regime 2` (`$20M–$200M` ARR) sits in [Enterprise Architecture](./enterprise.md).
+* **Design Partner grandfathering:** Lock Year-1 conversion pricing for `H1` Design Partners (`$15k–$50k` `90`-day pilot, `100%` creditable to Year-1 licensing) to their signed pilot contract terms.
 * **Preserve `Apache-2.0` runtime boundary:** Keep all planned runtime crates pure `Apache-2.0` with zero license checks, zero account gates, and zero telemetry defaults. Use Developer Certificate of Origin (`DCO`) sign-off on open-source pull requests.
 * **Phase 0 (Pre-Pilot Readiness):**
   * Keep the `v0.1.0` GA partition in [Release Roadmap](./roadmap.md) intact. Run Phase-1 Design Partner pilots on a **dedicated headless CLI pilot track** based on Checkpoint `0C` (CLI/TUI, sandbox, `Cedar`, guest-agent wrapper) plus the lightweight `TUF` and `DSSE` checks placed in `srx-policy` and `srx-proto` by [ADR-0014](../adr/0014-platforms.md). Leave heavy `srx-verify` and `srx-oracle` crates in Checkpoint `0F`.
@@ -400,7 +402,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 
 * **Pros:** Larger budget for sales, compliance staff, and hosted cloud ops.
 * **Cons:** Forces dilution and pressure to monetize telemetry, tokens, or open-core locks.
-* **Reason for Rejection:** Conflicts with a lean bootstrapped, high-margin software company.
+* **Reason for Rejection:** Conflicts with a lean bootstrapped, high-margin software company during `Regime 1` (`$0–$20M`). Optional `Regime 2` (`$20M–$200M` ARR) scale-up is gated separately in [Enterprise Architecture](./enterprise.md).
 
 ### Alternative B: Open-Core Runtime Split
 
@@ -418,7 +420,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 
 * **Pros:** Lower setup friction for non-air-gapped teams.
 * **Cons:** Adds 24/7 SRE on-call, `SOC 2` cloud-ops cost, subprocessor DPA liability, and cryptomining abuse risk.
-* **Reason for Rejection:** Erodes bootstrapped margins and fails zero-custody buyer rules. (Optional post-GA `Sharbh Gateway` stays separate under [ADR-0014](../adr/0014-platforms.md).)
+* **Reason for Rejection:** Erodes bootstrapped margins and fails zero-custody buyer rules during `H1–H3`. (Optional post-GA `Sharbh Gateway` stays separate under [ADR-0014](../adr/0014-platforms.md); optional `H4` metadata-only `DEP-CLOUD` is gated in [Enterprise Architecture](./enterprise.md).)
 
 ### Alternative E: Mandatory Token Markup and Forced Inference Proxy
 
@@ -461,7 +463,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 ## Non-Functional Requirements
 
 * **Zero Custody (Enterprise):** Zero customer source code, bearer keys, prompts, or telemetry leave customer VPC or air-gap infrastructure.
-* **Zero Entitlement Code in `Apache-2.0`:** CI audits check all `44` workspace crates and `11` excluded first-party crates for zero license, telemetry, or expiry code. (`SharbhDev/gateway` quota logic stays in its sibling repo.)
+* **Zero Entitlement Code in `Apache-2.0`:** CI audits check all `44` workspace crates and `12` excluded first-party crates for zero license, telemetry, or expiry code. (`SharbhDev/gateway` quota logic stays in its sibling repo.)
 * **Supply-Chain Integrity:** Separate offline HSM/KMS release keys from personal SSH commit keys. Verify offline archives with [ADR-0014](../adr/0014-platforms.md) `TUF` and `DSSE v1 PAE Ed25519` chains plus anti-rollback epoch counters.
 * **Phase-1 CI Runtime:** Stateless `cvc5` policy validation finishes in under `15` minutes inside existing customer CI.
 * **Local Runtime Impact:** Local `srxd` stays `<50 MB` idle RSS with zero entitlement overhead.
