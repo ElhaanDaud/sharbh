@@ -31,32 +31,32 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 | Metric | Count |
 | :--- | ---: |
 | Total `dossiers/` entries | 602 |
-| Sources with GitHub `owner/repo` | 547 |
+| Sources with GitHub `owner/repo` | 548 |
 | Verdict `Supersede` | 250 |
 | Verdict `Foundation` | 63 |
 | Verdict `Interop` | 220 |
 | Verdict `Disqualified` | 69 |
 | Poll tier `tier1-submodule` | 3 |
-| Poll tier `tier2-supersede` | 214 |
+| Poll tier `tier2-supersede` | 215 |
 | Poll tier `tier3-foundation` | 57 |
 | Poll tier `tier4-interop` | 205 |
-| Poll tier `none` | 123 |
+| Poll tier `none` | 122 |
 
 ### 1.2 Tracked Items by Kind and Status
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 3893 | 3587 | 0 | 0 | 1875 | 158 | 9513 |
-| `pain-point` | 1415 | 4821 | 0 | 0 | 1 | 39 | 6276 |
+| `feature` | 3900 | 3587 | 0 | 0 | 1875 | 158 | 9520 |
+| `pain-point` | 1418 | 4821 | 0 | 0 | 1 | 39 | 6279 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **5308** | **8568** | **0** | **0** | **1961** | **233** | **16070** |
+| **Total** | **5318** | **8568** | **0** | **0** | **1961** | **233** | **16080** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-5308 items wait for maintainer approval before implementation.
+5318 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -114,6 +114,17 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-AGENTAPI-018` | `feature` | [agentapi](../dossiers/agentapi/README.md) | Demonstrated clear demand for a single OpenAPI contract in front of 7 interactive CLI c... | `dossier` | `cargo xtask track approve FEAT-AGENTAPI-018` |
 | `FEAT-AGENTAPI-019` | `feature` | [agentapi](../dossiers/agentapi/README.md) | Bundled a zero-setup web chat UI (/chat) inside one compiled MIT binary. | `dossier` | `cargo xtask track approve FEAT-AGENTAPI-019` |
 | `FEAT-AGENTAPI-020` | `feature` | [agentapi](../dossiers/agentapi/README.md) | Simplified early MCP delegation and pull-request automation before ACP v2 existed. | `dossier` | `cargo xtask track approve FEAT-AGENTAPI-020` |
+| `FEAT-AGENTASTIC-009` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Built-in agent catalog | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-009` |
+| `FEAT-AGENTASTIC-010` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Container runtime options | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-010` |
+| `FEAT-AGENTASTIC-011` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Companion mobile steering | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-011` |
+| `FEAT-AGENTASTIC-012` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Cross-OS Sharbh upgrade | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-012` |
+| `FEAT-AGENTASTIC-013` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Core task loop | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-013` |
+| `FEAT-AGENTASTIC-014` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Three isolation modes | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-014` |
+| `FEAT-AGENTASTIC-015` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Side-by-side semantic diff viewer | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-015` |
+| `FEAT-AGENTASTIC-016` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Multi-backend terminal host | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-016` |
+| `FEAT-AGENTASTIC-017` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Hosted & BYO cloud sandboxes | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-017` |
+| `FEAT-AGENTASTIC-018` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Why Sharbh supersedes Agentastic.dev | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-018` |
+| `FEAT-AGENTASTIC-019` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Combines a polished native Swift/SwiftUI macOS IDE (0.24.0, 356.2 MB, 15 languages), Gh... | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-019` |
 | `FEAT-AGENTLESS-001` | `feature` | [agentless](../dossiers/agentless/README.md) | Non-agentic three-phase pipeline | `dossier` | `cargo xtask track approve FEAT-AGENTLESS-001` |
 | `FEAT-AGENTLESS-002` | `feature` | [agentless](../dossiers/agentless/README.md) | Hierarchical fault localization | `dossier` | `cargo xtask track approve FEAT-AGENTLESS-002` |
 | `FEAT-AGENTLESS-003` | `feature` | [agentless](../dossiers/agentless/README.md) | Multi-sample focused repair | `dossier` | `cargo xtask track approve FEAT-AGENTLESS-003` |
@@ -1395,6 +1406,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-AGENTAPI-009` | `pain-point` | [agentapi](../dossiers/agentapi/README.md) | Screen-scraped keystroke bridges as a primary agent transport protocol. | `dossier` | `cargo xtask track approve PAIN-AGENTAPI-009` |
 | `PAIN-AGENTAPI-010` | `pain-point` | [agentapi](../dossiers/agentapi/README.md) | Archived, unmaintained wrappers discarding structured tool-call and token telemetry. | `dossier` | `cargo xtask track approve PAIN-AGENTAPI-010` |
 | `PAIN-AGENTAPI-011` | `pain-point` | [agentapi](../dossiers/agentapi/README.md) | Unauthenticated HTTP endpoints exposing local agent terminals to arbitrary callers. | `dossier` | `cargo xtask track approve PAIN-AGENTAPI-011` |
+| `PAIN-AGENTASTIC-007` | `pain-point` | [agentastic](../dossiers/agentastic/README.md) | Locking the primary desktop IDE to macOS-only proprietary Swift code. | `dossier` | `cargo xtask track approve PAIN-AGENTASTIC-007` |
+| `PAIN-AGENTASTIC-008` | `pain-point` | [agentastic](../dossiers/agentastic/README.md) | Distributing prebuilt agent binaries (//core/agent) without linking verifiable public s... | `dossier` | `cargo xtask track approve PAIN-AGENTASTIC-008` |
+| `PAIN-AGENTASTIC-009` | `pain-point` | [agentastic](../dossiers/agentastic/README.md) | Shipping anonymous third-party crash telemetry or ambiguous fire-and-forget task launch... | `dossier` | `cargo xtask track approve PAIN-AGENTASTIC-009` |
 | `PAIN-AGENTLESS-001` | `pain-point` | [agentless](../dossiers/agentless/README.md) | No iterative feedback on wrong localization | `dossier` | `cargo xtask track approve PAIN-AGENTLESS-001` |
 | `PAIN-AGENTLESS-002` | `pain-point` | [agentless](../dossiers/agentless/README.md) | Benchmark-specific scripts | `dossier` | `cargo xtask track approve PAIN-AGENTLESS-002` |
 | `PAIN-AGENTLESS-003` | `pain-point` | [agentless](../dossiers/agentless/README.md) | Zero interactive UX | `dossier` | `cargo xtask track approve PAIN-AGENTLESS-003` |
@@ -4617,10 +4631,6 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ACTIVEPIECES-005` | `feature` | [activepieces](../dossiers/activepieces/README.md) | Enterprise-feature monorepo carve-out | `dossier` | `cargo xtask track approve FEAT-ACTIVEPIECES-005` |
 | `FEAT-ACTIVEPIECES-006` | `feature` | [activepieces](../dossiers/activepieces/README.md) | Why Sharbh disqualifies it | `dossier` | `cargo xtask track approve FEAT-ACTIVEPIECES-006` |
 | `FEAT-ACTIVEPIECES-007` | `feature` | [activepieces](../dossiers/activepieces/README.md) | Proved the power of turning one typed plugin framework (26,233 stars, 0.95.0) into 280–... | `dossier` | `cargo xtask track approve FEAT-ACTIVEPIECES-007` |
-| `FEAT-AGENTASTIC-009` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Built-in agent catalog | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-009` |
-| `FEAT-AGENTASTIC-010` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Container runtime options | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-010` |
-| `FEAT-AGENTASTIC-011` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Companion mobile steering | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-011` |
-| `FEAT-AGENTASTIC-012` | `feature` | [agentastic](../dossiers/agentastic/README.md) | Cross-OS Sharbh upgrade | `dossier` | `cargo xtask track approve FEAT-AGENTASTIC-012` |
 | `FEAT-AGENTS-MD-013` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Single-source runtime rendering | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-013` |
 | `FEAT-AGENTS-MD-014` | `feature` | [agents-md](../dossiers/agents-md/README.md) | Drift verification in CI | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-014` |
 | `FEAT-AGENTS-MD-015` | `feature` | [agents-md](../dossiers/agents-md/README.md) | No executable frontmatter | `dossier` | `cargo xtask track approve FEAT-AGENTS-MD-015` |
@@ -7207,7 +7217,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZENTERM-009` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Add a Linux machine over SSH, and work in its workspaces, panes and agents fro... | `Supersede` | `approved` | `srx-ui` |
 | `FEAT-ZENTERM-010` | [zenterm](../dossiers/zenterm/README.md) | [v2.1.0] Open a site, a local dev server or a file as a page in a pane, tab, drawer or ... | `Supersede` | `approved` | `srx-ui` |
 
-### 3.3 Multi-Agent Orchestration (732 features)
+### 3.3 Multi-Agent Orchestration (735 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -7233,6 +7243,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENTASTIC-006` | [agentastic](../dossiers/agentastic/README.md) | SSH and cloud offload | `Supersede` | `deferred` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-008` | [agentastic](../dossiers/agentastic/README.md) | Native UI feel (Ghostty + CodeEdit) plus free Hobby BYO local mode and line-comment dif... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-009` | [agentastic](../dossiers/agentastic/README.md) | Built-in agent catalog | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGENTASTIC-015` | [agentastic](../dossiers/agentastic/README.md) | Side-by-side semantic diff viewer | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-AGENTASTIC-016` | [agentastic](../dossiers/agentastic/README.md) | Multi-backend terminal host | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-AGENTASTIC-019` | [agentastic](../dossiers/agentastic/README.md) | Combines a polished native Swift/SwiftUI macOS IDE (0.24.0, 356.2 MB, 15 languages), Gh... | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-AGTX-001` | [agtx](../dossiers/agtx/README.md) | Coordinates tasks through a centralized SQLite blackboard cycling across five explicit ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-002` | [agtx](../dossiers/agtx/README.md) | Assigns configurable per-phase agent handovers so distinct models or CLI harnesses can ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-003` | [agtx](../dossiers/agtx/README.md) | Exposes the board and task transitions over stdio MCP (agtx mcp-serve), allowing an orc... | `Foundation` | `approved` | `srx-sandbox` |
@@ -8371,7 +8384,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-023` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Concurrent OAuth refresh race | `Supersede` | `pending-approval` | `srx-sandbox` |
 
-### 3.6 Security and Sandboxing (1411 features)
+### 3.6 Security and Sandboxing (1412 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -8401,6 +8414,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENT-SUBSTRATE-013` | [agent-substrate](../dossiers/agent-substrate/README.md) | SandboxTemplate reuse | `Interop` | `pending-approval` | `srx-cluster` |
 | `FEAT-AGENT-SUBSTRATE-017` | [agent-substrate](../dossiers/agent-substrate/README.md) | Capability-bit contract | `Interop` | `pending-approval` | `srx-cluster` |
 | `FEAT-AGENTASTIC-012` | [agentastic](../dossiers/agentastic/README.md) | Cross-OS Sharbh upgrade | `Supersede` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGENTASTIC-017` | [agentastic](../dossiers/agentastic/README.md) | Hosted & BYO cloud sandboxes | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-AGENTS-MD-002` | [agents-md](../dossiers/agents-md/README.md) | Subdirectory AGENTS.md | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGENTS-MD-016` | [agents-md](../dossiers/agents-md/README.md) | Strict trust downgrade (TrustRank::RepoUnverified) | `Foundation` | `pending-approval` | `srx-agent` |
 | `FEAT-AICHAT-011` | [aichat](../dossiers/aichat/README.md) | Sharbh parity boundary | `Supersede` | `pending-approval` | `srx-pty` |
@@ -10971,7 +10985,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZEP-CE-014` | [zep-ce](../dossiers/zep-ce/README.md) | Demonstrated the value of separating short-term session windows from long-term structur... | `Disqualified` | `approved` | `srx-kernel` |
 | `FEAT-ZEP-CE-015` | [zep-ce](../dossiers/zep-ce/README.md) | Showed the value of separating short-term session windows from long-term structured ent... | `Disqualified` | `pending-approval` | `srx-kernel` |
 
-### 3.8 VCS and Worktrees (383 features)
+### 3.8 VCS and Worktrees (386 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -10988,6 +11002,9 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-AGENTASTIC-007` | [agentastic](../dossiers/agentastic/README.md) | Crisp "one task = one worktree = one terminal" mental model with Apple container support. | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-010` | [agentastic](../dossiers/agentastic/README.md) | Container runtime options | `Supersede` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AGENTASTIC-011` | [agentastic](../dossiers/agentastic/README.md) | Companion mobile steering | `Supersede` | `pending-approval` | `srx-mobile` |
+| `FEAT-AGENTASTIC-013` | [agentastic](../dossiers/agentastic/README.md) | Core task loop | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-AGENTASTIC-014` | [agentastic](../dossiers/agentastic/README.md) | Three isolation modes | `Supersede` | `pending-approval` | `srx-kernel` |
+| `FEAT-AGENTASTIC-018` | [agentastic](../dossiers/agentastic/README.md) | Why Sharbh supersedes Agentastic.dev | `Supersede` | `pending-approval` | `srx-kernel` |
 | `FEAT-AGTX-004` | [agtx](../dossiers/agtx/README.md) | Provisions an isolated Git worktree under .agtx/worktrees/ and a dedicated tmux window ... | `Foundation` | `approved` | `srx-sandbox` |
 | `FEAT-AGTX-009` | [agtx](../dossiers/agtx/README.md) | [v1.0.7] chore(deps): bump rmcp from 1.7.0 to 2.0.0 by @dependabot[bot] in https://gith... | `Foundation` | `rejected` | `unassigned` |
 | `FEAT-AGTX-010` | [agtx](../dossiers/agtx/README.md) | [v1.0.7] chore(deps): bump rmcp from 2.0.0 to 2.1.0 by @dependabot[bot] in https://gith... | `Foundation` | `rejected` | `unassigned` |
@@ -14968,7 +14985,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 6276 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 6279 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -15142,6 +15159,9 @@ This register lists 6276 pain points across analyzed ADEs, community reports, an
 | `PAIN-AGENTASTIC-004` | [agentastic](../dossiers/agentastic/README.md) | macOS-only native GUI architecture excluding Linux and Windows engineers. | `approved` | `srx-sandbox` |
 | `PAIN-AGENTASTIC-005` | [agentastic](../dossiers/agentastic/README.md) | Embedded Chromium browser memory tax inside core editor chrome. | `approved` | `srx-sandbox` |
 | `PAIN-AGENTASTIC-006` | [agentastic](../dossiers/agentastic/README.md) | Proprietary cloud tier for continuous 24/7 background tasks. | `approved` | `srx-sandbox` |
+| `PAIN-AGENTASTIC-007` | [agentastic](../dossiers/agentastic/README.md) | Locking the primary desktop IDE to macOS-only proprietary Swift code. | `pending-approval` | `srx-kernel` |
+| `PAIN-AGENTASTIC-008` | [agentastic](../dossiers/agentastic/README.md) | Distributing prebuilt agent binaries (//core/agent) without linking verifiable public s... | `pending-approval` | `srx-kernel` |
+| `PAIN-AGENTASTIC-009` | [agentastic](../dossiers/agentastic/README.md) | Shipping anonymous third-party crash telemetry or ambiguous fire-and-forget task launch... | `pending-approval` | `srx-kernel` |
 | `PAIN-AGENTGATEWAY-001` | [agentgateway](../dossiers/agentgateway/README.md) | Stack & runtime profile | `approved` | `srx-sandbox` |
 | `PAIN-AGENTGATEWAY-002` | [agentgateway](../dossiers/agentgateway/README.md) | Licensing & supply-chain posture | `approved` | `srx-sandbox` |
 | `PAIN-AGENTGATEWAY-003` | [agentgateway](../dossiers/agentgateway/README.md) | Double-proxy & double-masking hazard | `approved` | `srx-sandbox` |
@@ -21572,7 +21592,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [agent-skills](../dossiers/agent-skills/README.md) | `Foundation` | [anthropics/skills](https://github.com/anthropics/skills) | `tier3-foundation` | 18 | 10 | 0 | 18 | 10 |
 | [agent-substrate](../dossiers/agent-substrate/README.md) | `Interop` | [kubernetes-sigs/agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) | `tier4-interop` | 18 | 14 | 0 | 7 | 14 |
 | [agentapi](../dossiers/agentapi/README.md) | `Supersede` | [coder/agentapi](https://github.com/coder/agentapi) | `tier2-supersede` | 20 | 11 | 0 | 15 | 16 |
-| [agentastic](../dossiers/agentastic/README.md) | `Supersede` | — | `none` | 12 | 6 | 0 | 4 | 12 |
+| [agentastic](../dossiers/agentastic/README.md) | `Supersede` | [agentasticai/homebrew-tap](https://github.com/agentasticai/homebrew-tap) | `tier2-supersede` | 19 | 9 | 0 | 14 | 12 |
 | [agentgateway](../dossiers/agentgateway/README.md) | `Interop` | [agentgateway/agentgateway](https://github.com/agentgateway/agentgateway) | `tier4-interop` | 18 | 15 | 0 | 19 | 8 |
 | [agentless](../dossiers/agentless/README.md) | `Supersede` | [OpenAutoCoder/Agentless](https://github.com/OpenAutoCoder/Agentless) | `tier2-supersede` | 7 | 6 | 0 | 13 | 0 |
 | [agents-md](../dossiers/agents-md/README.md) | `Foundation` | — | `none` | 17 | 14 | 0 | 5 | 26 |

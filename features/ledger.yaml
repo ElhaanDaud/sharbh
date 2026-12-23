@@ -193,14 +193,14 @@ sources:
     last_release_tag: null
     last_polled_at: null
   - slug: agentastic
-    name: Agentastic
+    name: Agentastic.dev
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
     verdict: Supersede
-    license: "Proprietary / Commercial (free Hobby desktop tier with BYO subscriptions/keys; paid Pro, Teams, and Agentastic Cloud ..."
+    license: "Split / Proprietary Desktop & Cloud *(macOS Agentastic.dev 0.24.0, dt.app Web, iOS/Android Companion, and Agentastic ..."
     dossier_path: dossiers/agentastic/README.md
     local_checkout: null
-    upstream_repo: null
-    poll_tier: none
+    upstream_repo: agentasticai/homebrew-tap
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -12845,6 +12845,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b064bc599a755ad4
+  - id: FEAT-AGENTASTIC-013
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Core task loop
+    summary: "Models work around Repository -> Worktree -> Agent -> Terminal -> Diff -> Review -> Pull Request, running real provider CLIs (Claude Code, Codex, Gemini, Cursor, Agentastic, and..."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L40
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 38e7e750286413da
+  - id: FEAT-AGENTASTIC-014
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Three isolation modes
+    summary: "Supports Worktree (adjacent <repo>-worktrees/ directories, optionally spanning multiple repos in one task), Local, and Container (Docker or Apple containers)."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L41
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 78e73b0b2854d730
+  - id: FEAT-AGENTASTIC-015
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Side-by-side semantic diff viewer
+    summary: "Aligns unchanged context across left/right panes continuously across all changed files with independent wrapping, line comments, and hand-off to Claude/Codex/CodeRabbit/Greptile..."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L42
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 69319c5b3c3e38d6
+  - id: FEAT-AGENTASTIC-016
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Multi-backend terminal host
+    summary: "Embeds Ghostty, SwiftTerm, WezTerm, or xterm.js while exposing agent-aware terminals, chat-mode switching, and tmux tabs."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L43
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 17f1883ba49ffc33
+  - id: FEAT-AGENTASTIC-017
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Hosted & BYO cloud sandboxes
+    summary: "Agentastic Cloud (Pro/Teams) runs tasks from GitHub remotes with SSO, presence, private tasks, and scoped SSH; users can also wire Modal, Fly.io, Vercel Sandbox, Cloudflare, and..."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L44
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 752f55224692115b
+  - id: FEAT-AGENTASTIC-018
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: VCS and Worktrees
+    title: Why Sharbh supersedes Agentastic.dev
+    summary: "Sharbh delivers the same zero-Electron multi-agent worktree IDE vision as a cross-platform, fully open MIT pure-Rust stack (macOS, Linux, Windows, Web, CLI, TUI) without proprie..."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L45
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1305b951f7c197bf
+  - id: FEAT-AGENTASTIC-019
+    kind: feature
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: "Combines a polished native Swift/SwiftUI macOS IDE (0.24.0, 356.2 MB, 15 languages), Gh..."
+    summary: "Combines a polished native Swift/SwiftUI macOS IDE (0.24.0, 356.2 MB, 15 languages), Ghostty + 3 fallback terminals, free Particle-1 (1M context, 128k output), continuous side-b..."
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L181
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0048756cfa979cd4
   - id: FEAT-AGENTGATEWAY-001
     kind: feature
     source_slug: agentgateway
@@ -200885,6 +201025,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: ef5360931f36c894
+  - id: PAIN-AGENTASTIC-007
+    kind: pain-point
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Locking the primary desktop IDE to macOS-only proprietary Swift code.
+    summary: Locking the primary desktop IDE to macOS-only proprietary Swift code.
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L191
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ff72e2d40e1739e6
+  - id: PAIN-AGENTASTIC-008
+    kind: pain-point
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Distributing prebuilt agent binaries (//core/agent) without linking verifiable public s...
+    summary: Distributing prebuilt agent binaries (//core/agent) without linking verifiable public source code.
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L192
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9bcbd2b0278fbd2d
+  - id: PAIN-AGENTASTIC-009
+    kind: pain-point
+    source_slug: agentastic
+    source_name: Agentastic.dev
+    verdict: Supersede
+    domain: Multi-Agent Orchestration
+    title: Shipping anonymous third-party crash telemetry or ambiguous fire-and-forget task launch...
+    summary: Shipping anonymous third-party crash telemetry or ambiguous fire-and-forget task launch states.
+    origin: dossier
+    origin_ref: dossiers/agentastic/README.md#L193
+    sharbh_owner: srx-kernel
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c116dedbdafdb14
   - id: PAIN-AGENTGATEWAY-001
     kind: pain-point
     source_slug: agentgateway

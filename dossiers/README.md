@@ -177,6 +177,7 @@
 | Worktree ADE Cluster (107 repos) | [worktree-ades](./worktree-ades/README.md) | Mixed *(grouped cluster)* | **Supersede** |
 | Fleet Swarms & Loops Cluster (114 repos) | [fleet-swarms](./fleet-swarms/README.md) | Mixed *(grouped cluster)* | **Supersede** |
 | MyAgents | [myagents](./myagents/README.md) | Open-source, **Apache-2.0** *(since v0.6.0)* | **Supersede** |
+| Agentastic.dev | [agentastic](./agentastic/README.md) | **Split / Proprietary** desktop/cloud (`0.24.0`); `agentastic` CLI (`0.28.0`) formula declares `Apache-2.0` (no public source repo) | **Supersede** |
 | OpenChamber | [openchamber](./openchamber/README.md) | Open-source, **MIT** | **Supersede** |
 | Nimbalyst | [nimbalyst](./nimbalyst/README.md) | Open-source, **MIT** | **Supersede** |
 | Emdash | [emdash](./emdash/README.md) | Open-source, **Apache-2.0** | **Supersede** |

@@ -1,12 +1,13 @@
-# Agentastic
+# Agentastic.dev
 
 * **Category:** Section 2. Multi-Agent Orchestrators & Worktree Control Planes
-* **Source / Distribution:** [agentastic.dev](https://agentastic.dev)
-* **Access & License:** **Proprietary / Commercial** (free Hobby desktop tier with BYO subscriptions/keys; paid Pro, Teams, and Agentastic Cloud tiers)
-* **Language / Stack:** Native macOS (`SwiftUI`, `AppKit`, `CodeEdit`, embedded `Ghostty` terminal, embedded `Chromium` browser), Apple/Docker containers
+* **Source / Distribution:** [agentastic.dev](https://www.agentastic.dev) | [agentasticai/homebrew-tap](https://github.com/agentasticai/homebrew-tap)
+* **Access & License:** **Split / Proprietary Desktop & Cloud** *(macOS `Agentastic.dev` `0.24.0`, `dt.app` Web, iOS/Android Companion, and Agentastic Cloud are **Proprietary**; prebuilt `agentastic` `0.28.0` Rust CLI formula declares `Apache-2.0` in `agentasticai/homebrew-tap` without a public source repo; companion forks `SwiftTerm`, `CodeEditSourceEditor`, and `AboutWindow` under `agentasticai` are `MIT`)*
+* **Language / Stack:** **Swift/SwiftUI** native macOS IDE (`Agentastic.dev` `0.24.0`, macOS `14.0+`) + prebuilt **Rust** CLI (`//core/agent` `0.28.0` + `agentastic-code-mode-host`)
 * **Sharbh Verdict:** **Supersede**
+* **Source Entry:** **Agentastic.dev** (`agentastic.dev`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `undisclosed (proprietary)` | license `Proprietary` | status `Active` | verified `2026-12-20` (`web-search`)
+* **Verified Snapshot:** repo `undisclosed (proprietary desktop; homebrew tap agentasticai/homebrew-tap)` | license `Proprietary / Apache-2.0 CLI` | release `app 0.24.0 / cli 0.28.0` | status `ACTIVE` | verified `2026-12-23` (`manual`)
 <!-- srx:research:end -->
 
 ---
@@ -15,150 +16,141 @@
 
 | Surface | Support | Notes |
 | :--- | :--- | :--- |
-| **CLI** | Partial | Wraps `30+` external agent CLIs inside integrated terminal panes. |
-| **TUI** | Partial | Embeds terminal sessions using `Ghostty` rendering. |
-| **Desktop GUI** | Native | macOS `14.0` (Sonoma)+ native `SwiftUI`/`AppKit` app (Apple Silicon and Intel). |
-| **IDE** | Full | Built-in `CodeEdit` editor, unified/side-by-side diff viewer, `Cmd+P` fuzzy search. |
-| **Web** | Companion | Agentastic Cloud hosts background 24/7 tasks when the Mac sleeps. |
-| **Mobile** | Companion | iPhone (TestFlight) and Android companion apps monitor progress. |
-| **Tablet** | Companion | Mobile companion scales to tablet viewports. |
+| **CLI** | Full | `agentastic` (`0.28.0`, macOS/Linux/WSL `glibc 2.36+`, `~/.agentastic`) plus local IPC `dev task` CLI. |
+| **TUI** | Partial | Interactive terminal coding agent (`agentastic`) and four integrated terminal backends inside the Mac app. |
+| **Desktop GUI** | Full | Native Swift/SwiftUI macOS app (`Agentastic.dev` `0.24.0`, `356.2 MB`, macOS `14.0+` Sonoma, Apple Silicon + Intel, `15` languages). |
+| **IDE** | Full | Built-in editor (`CodeEditSourceEditor` fork), LSP, Markdown preview, browser preview, unified/side-by-side diffs, and Kanban. |
+| **Web** | Full | `dt.app` browser surface for Agentastic Cloud tasks, team views, PR tracking, and port sharing. |
+| **Mobile** | Partial | Companion beta for iOS and Android connecting to the Mac or Cloud tasks. |
+| **Tablet** | Partial | Accessible via `dt.app` web UI and mobile companion beta. |
 | **TV** | None | No 10-foot wallboard display. |
 
 ### Hidden Flags, Environment Variables, and Wrappers
 
-* **Container backends:** Supports macOS Apple containers and Docker containers alongside Git worktrees.
-* **Built-in agent catalog:** Ships definitions for `30+` coding agents runnable either in terminal mode or structured chat mode.
+* **Four terminal backends:** Settings let users switch between `Ghostty` (Metal default), `SwiftTerm` (pure Swift), `WezTerm` (OpenGL + HarfBuzz ligatures), and `xterm.js` (WebGL WebView), plus `tmux` as native tabs.
+* **Local IPC task CLI (`dev task`):** Supports `list`, `history`, `run`, `pause`, `resume`, `delete`, `create`, `update`, `memory.read` (`MEMORIES.md`), `memory.append`, and `trigger.event` with `external_event_id`.
+* **Free `Particle-1` model chip:** Accessible as `agentastic:particle` or `agentastic:code-free` (`1M` context window, vision, `128k` output, `None`/`Low`/`High`/`Max` thinking levels, no daily cap including guests).
+* **Conductor migration path:** Ships a dedicated `/docs/guides/migrate-from-conductor` guide importing local Conductor repos, workspaces, and lifecycle scripts.
+* **Homebrew tap (`agentasticai/homebrew-tap`):** Distributes `Casks/dev.rb` (`0.24.0`, sha256 verified), `Formula/agentastic.rb` (`0.28.0`), and `Formula/agentastic-beta.rb` (`0.28.0`), explicitly noting `agentastic-code-mode-host` helper for Code Mode.
 
 ---
 
 ## Core Concepts and Technical Mechanisms
 
-* **One task = one worktree = one terminal:** Strict isolation model assigning every agent task its own Git worktree, Apple container, or Docker container.
-* **Native macOS shell + `Ghostty` panes:** Pairs `SwiftUI`/`AppKit` chrome with `CodeEdit` buffers and GPU-accelerated `Ghostty` terminal sessions.
-* **Dual execution modes:** Lets users run agents inside raw terminal panes or structured chat UIs.
-* **Diff commenting back to agents:** Unified and side-by-side diff views let developers attach line comments and send feedback directly back to the active agent.
-* **Embedded Chromium Design Mode:** Bundles a browser pane with Design Mode for inspecting and guiding frontend UI changes.
-* **SSH and cloud offload:** Dispatches agent sessions locally, over SSH, or to Agentastic Cloud for continuous execution when the laptop sleeps.
-* **Built-in agent catalog:** Ships preconfigured definitions for `30+` external CLI agents across `terminal` and `chat` modes.
-* **Container runtime options:** Selects among `Git` worktrees, macOS `Apple containers`, and `Docker` containers per task.
-* **Companion mobile steering:** Monitors active tasks from `iOS` (`TestFlight`) and `Android` companion layouts across tablet viewports.
-* **Cross-OS Sharbh upgrade:** Replaces `SwiftUI`/`AppKit` and embedded `Chromium` with 3-OS pure-Rust `srx-ui`, `srx-pty`, `srx-sandbox`, and `srx-relay` (`MIT`).
+* **Core task loop:** Models work around `Repository -> Worktree -> Agent -> Terminal -> Diff -> Review -> Pull Request`, running real provider CLIs (`Claude Code`, `Codex`, `Gemini`, `Cursor`, `Agentastic`, and `50+` others).
+* **Three isolation modes:** Supports `Worktree` (adjacent `<repo>-worktrees/` directories, optionally spanning multiple repos in one task), `Local`, and `Container` (Docker or Apple containers).
+* **Side-by-side semantic diff viewer:** Aligns unchanged context across left/right panes continuously across all changed files with independent wrapping, line comments, and hand-off to Claude/Codex/CodeRabbit/Greptile review.
+* **Multi-backend terminal host:** Embeds `Ghostty`, `SwiftTerm`, `WezTerm`, or `xterm.js` while exposing agent-aware terminals, chat-mode switching, and `tmux` tabs.
+* **Hosted & BYO cloud sandboxes:** `Agentastic Cloud` (`Pro`/`Teams`) runs tasks from GitHub remotes with SSO, presence, private tasks, and scoped SSH; users can also wire Modal, Fly.io, Vercel Sandbox, Cloudflare, and CoreWeave with BYO API keys.
+* **Why Sharbh supersedes Agentastic.dev:** Sharbh delivers the same zero-Electron multi-agent worktree IDE vision as a **cross-platform, fully open `MIT` pure-Rust** stack (`macOS`, `Linux`, `Windows`, `Web`, `CLI`, `TUI`) without proprietary desktop lock-in, macOS-only Swift constraints, or opaque prebuilt CLI binaries.
 
 ```mermaid
 flowchart LR
-    App["Agentastic macOS (SwiftUI + CodeEdit)"] --> Wt["Task = Worktree / Container"]
-    Wt --> Term["Embedded Ghostty Terminal"]
-    Wt --> Chat["Structured Chat Mode"]
-    App --> Diff["Line-Comment Diff Viewer"]
-    App --> Browser["Embedded Chromium Design Mode"]
-    App --> Cloud["SSH / Agentastic Cloud 24x7"]
-    Mobile["iOS / Android Companion"] --> Cloud
+    Repo["Git Repository"] --> Mode["Isolation (Worktree / Local / Container)"]
+    Mode --> Term["4 Terminal Backends (Ghostty / SwiftTerm / WezTerm / xterm.js)"]
+    Term --> Diff["Continuous Side-by-Side Diff + Line Comments"]
+    Diff --> Ship["PR / Agentastic Cloud / dt.app / Companion"]
 ```
 
 ---
 
 ## Release Notes and Feature Evolution
 
-* **2025–2026 Desktop Releases:** Expanded built-in definitions to `30+` CLI agents, added Apple container isolation alongside Docker and Git worktrees, embedded `Ghostty` terminal rendering and `CodeEdit`, shipped Chromium Design Mode, added iOS TestFlight and Android companions, and launched `Agentastic Cloud` for 24/7 offline execution.
+* **`Agentastic.dev` `0.24.0` (`Casks/dev.rb`, `2026-12-22`, macOS `14.0+`):** `356.2 MB` DMG (`sha256` pinned in `agentasticai/homebrew-tap`), bundle ID `dev.agentastic.Agentastic`, `15`-language localization, Slack `@Agentastic`, `dev task` IPC CLI, and Conductor migration guide.
+* **`agentastic` CLI `0.28.0` (`Formula/agentastic.rb` & `Formula/agentastic-beta.rb`):** Prebuilt Rust binary from `//core/agent` alongside `agentastic-code-mode-host`, declaring `Apache-2.0` on macOS, Linux, and WSL (`glibc 2.36+`).
+* **`Particle-1` launch (`agentastic.dev` homepage):** Ships free unlimited `Particle-1` (`agentastic:particle` / `agentastic:code-free`) with `1M` context, vision, `128k` output, and four thinking tiers.
 
 ---
 
 ## Application Settings, Keybindings, and Configuration Schema
 
-* **Keybindings:** `Cmd+P` opens fuzzy file search across active worktrees.
-* **Isolation Backend:** Selects per-task runtime among Git worktree, Apple container, or Docker container.
-* **Agent Definitions:** Configures BYO subscriptions and API keys for `30+` external CLIs without mandatory paid desktop sign-in on Hobby tier.
-* **Remote Targets:** Registers SSH hosts and cloud sandbox providers plus Agentastic Cloud account tiers (`Hobby`, `A+`, `Pro`, `Teams`).
+* **Desktop storage & reset:** Stores macOS app settings under `~/Library/Application Support/Agentastic.dev/` (`Cmd+,` Settings sidebar: `General`, `Accounts`, `Sidebar`, `Agents`, `Tasks`, `Skills`, `Plugins`, `Code Review`, `Workspaces`, `Containers`, `Cloud`, `Terminal`, `Browser`, `Computer Use`, `Mobile App`, `Repomix`, `Text Editing`, `Fonts`, `Themes`, `Search`, `Source Control`, `Language Servers`, `Locations`).
+* **Default worktree path:** Creates adjacent `<project>-worktrees/` directories (configurable in `Settings > Workspaces`).
+* **CLI install path:** `curl -fsSL https://releases.agentastic.ai/agent/install.sh | sh` or Homebrew installs to `~/.agentastic` and verifies release checksums.
+* **Key shortcuts:** `Cmd+N` (New Task), `Cmd+J` (toggle Terminal Utility Area), `Cmd+Shift+P` (Command Palette).
 
 ---
 
 ## Developer Workflow Analysis
 
-1. **Zero-signup local start:** Developer installs the macOS app and runs existing BYO agent subscriptions immediately on the free Hobby tier.
-2. **Parallel factory launch:** Developer spawns multiple tasks, each pinned to one Git worktree or container and one `Ghostty` terminal session.
-3. **Interactive inspection:** Developer navigates code with `Cmd+P`, inspects UI changes inside embedded Chromium Design Mode, and reviews unified diffs.
-4. **Feedback loop:** Developer leaves line comments on diffs and routes them back into the owning agent session.
-5. **Overnight continuation:** Developer pushes long tasks to SSH hosts or Agentastic Cloud and checks progress from iPhone or Android.
+1. **Choose smallest isolation boundary:** Select `Worktree` for parallel branches, `Container` (Docker/Apple containers) for untrusted dependencies, or `Cloud` for remote GitHub runs.
+2. **Launch real agent CLIs or `agentastic`:** Run `Claude Code`, `Codex`, `Gemini`, or the built-in `agentastic` CLI (`Particle-1` or BYO provider keys).
+3. **Review continuously across files:** Inspect unified or semantically paired side-by-side diffs, add line comments, and hand off to AI reviewers before PR creation.
+4. **Automate via `dev task`:** Schedule recurring/event-triggered tasks with persistent `MEMORIES.md` files through the local IPC socket.
 
 ---
 
 ## Empirical Metrics and Benchmarks
 
-* **Idle RSS and cold start:** `Unmeasured` inside Sharbh's harness (native `SwiftUI` shell plus embedded `Chromium` browser raises RAM when Design Mode loads).
-* **OS requirement:** Requires macOS `14.0` (Sonoma) or later; zero Linux or Windows native desktop build.
+* **Desktop bundle size (`0.24.0`):** `356.2 MB` DMG (`macOS 14.0+`, verified from `agentastic.dev/download`).
+* **Supported agents claim:** `54+` agents advertised on `agentastic.dev` homepage (`Unmeasured` independently).
+* **Idle RSS / latency / token benchmarks:** `Unmeasured` inside Sharbh's harness.
 
 ---
 
 ## Security Posture, CVEs, and User Pain Points
 
-* **Sandbox boundary:** Strong optional isolation when Apple containers or Docker are selected; weaker when running plain host worktrees wrapping external CLIs.
-* **CVEs and advisories:** No Agentastic-specific CVEs disclosed as of `2026-12-20`.
-* **User pain points:** macOS-only native desktop excludes Linux and Windows teams; embedding Chromium adds RAM overhead compared to pure native rendering.
-
----
-
-## Architectural Trade-offs and Limitations
-
-* **Single-OS lock-in:** `SwiftUI` and `AppKit` prevent sharing the desktop core across Linux and Windows.
-* **Wrapper-heavy runtime:** Orchestrates `30+` external agents rather than shipping one audited pure-Rust agent kernel.
-* **Proprietary core:** Closed-source orchestration and cloud tiers block `MIT` reuse or air-gapped self-hosting.
+* **Closed desktop + opaque prebuilt CLI:** Desktop app (`Agentastic.dev`) is proprietary, and the `agentastic` `0.28.0` formula distributes prebuilt binaries declaring `Apache-2.0` without linking a public source repository for reproducible review.
+* **Privacy & telemetry posture:** FAQ states Agentastic does not collect source code, prompts, or PII for training, though anonymous crash/hang diagnostics go to Sentry.
+* **Local IPC task socket (`dev task`):** Automated task creation, event triggers, and `MEMORIES.md` mutation require strict socket permissions and approval policies so untrusted repos cannot inject scheduled tasks.
+* **User pain points:** Desktop IDE is **macOS-only** (`14.0+`, no Linux or Windows desktop app); four terminal backends increase integration complexity and binary weight (`356.2 MB`); commercial cloud pricing requires JS-rendered pages / account sign-in to verify fully; `agentasticai/licenses-and-agreements` exposes no readable root `LICENSE`.
 
 ---
 
 ## SWOT Analysis
 
-| Dimension | Grounded Assessment |
-| :--- | :--- |
-| **Strengths** | Native macOS `SwiftUI`/`AppKit` + `Ghostty` + `CodeEdit`, "one task = one worktree = one terminal" UX, Apple/Docker containers, `30+` CLI agents, line-comment diffs, and iOS/Android companions. |
-| **Weaknesses** | Proprietary closed-source core, macOS `14.0+` single-OS lock-in, embedded `Chromium` Design Mode RAM cost, and wrapper-heavy orchestration instead of one audited kernel. |
-| **Opportunities** | Deliver the same crisp isolation UX and line-comment diff loop cross-platform on macOS, Linux, and Windows via pure-Rust `srx-ui`, `srx-pty`, and Tier-1 microVMs (`ADR-0008`). |
-| **Threats** | Closed `Agentastic Cloud` creates vendor lock-in for 24/7 tasks; plain host worktrees lack OS confinement when wrapping `30+` external CLIs. |
+* **Strengths:** Polished native Swift/SwiftUI Mac IDE (`356.2 MB`, `15` languages), `Ghostty` Metal default + 3 fallback terminals, free `Particle-1` (`1M` context, `128k` output), `Worktree`/`Container`/`Cloud` isolation, `dev task` IPC memory/triggers, and timely Conductor migration guide.
+* **Weaknesses:** **macOS-only** desktop IDE (no Linux/Windows GUI); proprietary app + closed `//core/agent` source repo despite `Apache-2.0` formula label; Sentry diagnostics enabled; complex 4-backend terminal matrix.
+* **Opportunities:** Demonstrates strong market pull for native non-Electron multi-agent worktree IDEs — Sharbh matches every core workflow while shipping open `MIT` pure-Rust parity on macOS, Linux, Windows, Web, CLI, and TUI.
+* **Threats:** Rapid iteration across `Agentastic.dev`, `dt.app`, Slack, Mobile Companion, and free `Particle-1` creates fierce UX competition in the macOS multi-agent IDE segment.
 
 ---
 
 ## Competitive Positioning and TCO
 
-| Option | License / Cost | Primary Fit | Operational Trade-off |
-| :--- | :--- | :--- | :--- |
-| **`Agentastic`** | Proprietary (`Hobby` `$0` BYO; `A+`, `Pro`, `Teams`, Cloud `Undisclosed` exact prices in dossier) | macOS-only native orchestrator with `Ghostty`, `CodeEdit`, and `Chromium` Design Mode. | Excludes Linux/Windows teams; closed-source cloud tier. |
-| **`Sharbh srx-ui` + `srx-relay`** | `MIT` (`$0` core software) | 3-OS native GPU desktop (`ADR-0001`, `ADR-0005`), Tier-1 microVMs (`ADR-0008`), and self-hosted 24/7 relay. | Replaces `30+` CLI wrappers with one pure-Rust `srx-agent`. |
-| **`Conductor` / `Superset`** | Separate orchestrator ecosystems (`Undisclosed` parity in dossier) | Alternative desktop worktree orchestrators. | Lack unified 3-OS pure-Rust `MIT` ADE core + `srx-oracle`. |
+| Dimension | Agentastic.dev (`0.24.0` / CLI `0.28.0`) | Sharbh ADE (`MIT` Core) |
+| --- | --- | --- |
+| Primary license | Proprietary app; `Apache-2.0` prebuilt CLI | Clean-room `MIT` core (source-open) |
+| Desktop OS support | macOS `14.0+` only (Swift/SwiftUI) | macOS, Linux, Windows (pure Rust) |
+| Terminal architecture | 4 backends (`Ghostty`, `SwiftTerm`, `WezTerm`, `xterm.js`) | Single native pure-Rust `srx-term` |
+| Worktree isolation | Adjacent `<repo>-worktrees/` + Docker/Apple | CoW worktrees + `srx-sandbox` (`ADR-0008`) |
+| Free model wedge | `Particle-1` (`1M` ctx, `128k` out, free) | Local inference + BYO provider routing |
+| Binary transparency | Prebuilt CLI without public source repo | Reproducible source-built Cargo workspace |
 
-* **Pricing and resource TCO:** `Hobby` desktop tier is free with BYO keys/subscriptions; paid `A+`, `Pro`, `Teams`, and `Agentastic Cloud` prices remain `Undisclosed` in the dossier. Exact `SwiftUI` + `Chromium` idle RSS remains `Unmeasured`.
+* **Operational TCO:** Eliminates platform lock-in to macOS-only Swift tooling, opaque prebuilt agent binaries, and proprietary Cloud seat lock-in.
 
 ---
 
 ## Jobs-to-be-Done, Personas, and Switching Costs
 
-* **macOS Parallel Agent Operator Persona:** Runs multiple BYO CLI subscriptions in isolated worktrees or Apple containers with `Cmd+P` navigation and line-comment diffs.
-* **Frontend Design Reviewer:** Inspects UI updates in embedded Chromium Design Mode and sends visual feedback to the owning agent.
-* **Cross-OS Engineering Team:** Migrates off macOS-only `SwiftUI` and proprietary cloud tiers to 3-OS `MIT` Sharbh with self-hosted `srx-relay`.
-* **Switching costs:** Low for BYO API keys, SSH hosts, and Git worktrees; moderate for moving 24/7 background tasks off `Agentastic Cloud` to `srxd` + `srx-relay`.
+* **macOS engineer:** Wants a fast, non-Electron IDE coordinating dozens of real agent CLIs in isolated worktrees with continuous side-by-side diffs.
+* **Platform operator:** Wants scheduled tasks (`dev task`), persistent task memory, event triggers, and BYO cloud sandbox providers (Cloudflare, Fly.io, Modal).
+* **Security team:** Wants reproducible open-source builds, zero proprietary telemetry, explicit license provenance, and strict worktree/sandbox boundaries.
+* **Switching costs:** Low for local Git worktrees (standard branches and `<repo>-worktrees/`); higher for teams adopting `Agentastic Cloud`, `dt.app`, Slack workflows, and `MEMORIES.md` task state.
 
 ---
 
 ## STRIDE Threat Model
 
-| Threat | Mechanism in `Agentastic` | Sharbh Mitigation |
-| :--- | :--- | :--- |
-| **Spoofing** | Remote companion or SSH connection attaches to an unverified session host. | Enforce E2E encrypted pairing and peer auth on self-hosted `srx-relay`. |
-| **Tampering** | Plain host worktree mode lets wrapped external CLIs mutate sibling configs. | Default to Tier-1 hardware microVMs (`ADR-0008`) inside `srx-sandbox`. |
-| **Repudiation** | Closed orchestration across `30+` external CLIs fragments audit trails. | Run one audited pure-Rust `srx-agent` recording immutable `ChangeId` logs. |
-| **Information Disclosure** | `Agentastic Cloud` executes private repositories on proprietary remote hosts. | Keep 24/7 execution on user-owned machines via self-hosted `srxd` + `srx-relay`. |
-| **Denial of Service** | Embedded `Chromium` Design Mode spikes RAM alongside parallel containers. | Avoid embedded Chromium inside core editor chrome; share native GPU `srx-ui`. |
-| **Elevation of Privilege** | Vulnerable external CLI runs unconfined when Apple/Docker containers are off. | Enforce fail-closed `srx-sandbox` isolation across macOS, Linux, and Windows. |
+| Category | Risk in Agentastic.dev (`0.24.0`) | Mitigation in Sharbh (`srx` / `ADR-0008`) |
+| --- | --- | --- |
+| **Spoofing** | Prebuilt binary downloaded without source audit | Source-open reproducible `MIT` Cargo builds |
+| **Tampering** | Untrusted repo alters lifecycle/setup scripts | Fail-closed script trust gate before exec |
+| **Repudiation** | `Launched` task status lacks final outcome | Track exit codes + receipts in `srx-audit.db` |
+| **Information Disclosure** | Sentry crash telemetry or Cloud remote push | Local-first offline default; zero telemetry |
+| **Denial of Service** | 4 terminal backends + `356.2 MB` bundle bloat | Single pure-Rust renderer with RSS budgets |
+| **Elevation of Privilege** | Abuse of `dev task` IPC or `Computer Use` | Signed capability-scoped daemon IPC |
 
 ---
 
 ## Failure-Mode and Effects Analysis (FMEA)
 
-| Failure Mode | Severity | Likelihood | Detection | Mitigation |
-| :--- | :--- | :--- | :--- | :--- |
-| **Linux / Windows engineers blocked by macOS lock-in** | High | High | Team onboarding check | Ship unified 3-OS pure-Rust `srx-ui` (`ADR-0001`, `ADR-0005`). |
-| **RAM spike when `Chromium` Design Mode opens** | Medium | High | OS memory pressure alert | Use native lightweight preview rendering outside core editor chrome. |
-| **Unconfined CLI escapes plain host worktree** | High | Medium | Sandbox audit failure | Default every agent task to Tier-1 microVM isolation (`ADR-0008`). |
-| **Cloud outage halts 24/7 background tasks** | Medium | Low | Remote health-check timeout | Self-host overnight runs via `srxd` + `srx-relay`. |
-| **Behavior drift across `30+` wrapped CLI versions** | Medium | Medium | Task schema mismatch | Standardize on one first-party `MIT` `srx-agent` kernel. |
+| Failure Mode | Effect | Severity | Detection | Mitigation |
+| --- | --- | --- | --- | --- |
+| Linux/Windows engineer joins team | Cannot run Desktop IDE | High | OS matrix | Ship pure-Rust Sharbh on all 3 OSes |
+| Prebuilt `agentastic` lacks auditable source | Compliance blocker | High | License/SBOM gate | Require full source-open `MIT` core |
+| `dev task` reports `Waiting` or ambiguous start | Duplicate agent run | Medium | Task receipt | Atomic idempotency keys + `srx-audit.db` |
+| Unreviewed Cloud push leaks local branch | Unintended repo push | High | Push gate | Explicit confirmation before remote push |
 
 ---
 
@@ -166,57 +158,61 @@ flowchart LR
 
 | GTM Dimension | Strategy Analysis |
 | :--- | :--- |
-| **Target ICP & Buyer** | macOS `14.0+` solo developers and AI-native teams who run parallel coding agents with native `Ghostty` panes, `CodeEdit`, and mobile check-ins. |
-| **Positioning & Messaging** | Polished native macOS orchestrator ("one task = one worktree = one terminal") that wraps `30+` external CLIs with line-comment diffs and Chromium Design Mode. |
-| **Distribution & Acquisition Channels** | Direct website distribution (`agentastic.dev`, `agentastic.com`) plus iOS TestFlight and Android companion apps (`Undisclosed` source repo). |
-| **Pricing, Packaging & Monetization** | Freemium commercial tiers: free `Hobby` desktop tier with BYO keys/subscriptions, plus paid `A+`, `Pro`, `Teams`, and `Agentastic Cloud` (`Undisclosed` exact prices). |
-| **Sales Motion & Adoption Loop** | Zero-signup `Hobby` install with BYO keys, parallel worktree/Apple-container workflow with `Cmd+P` and Design Mode, and paid conversion for 24/7 `Agentastic Cloud` offload. |
-| **Ecosystem, Partnerships & Moats** | Polished `SwiftUI`/`AppKit` + `Ghostty` + `CodeEdit` ergonomics and `30+` preconfigured CLI profiles create macOS-user attachment without open-source lock-in protection. |
-| **Retention, Expansion & Risks** | Line-comment diff loops and iOS/Android companions boost stickiness; macOS-only single-OS lock-in, embedded Chromium RAM cost, closed cloud custody, and wrapper drift limit cross-OS enterprise expansion. |
+| **Target ICP & Buyer** | macOS developers and engineering teams orchestrating multiple AI coding agents in parallel across local worktrees, containers, and cloud sandboxes. |
+| **Positioning & Messaging** | Markets "The Native Mac IDE for Your AI Software Factory" (`agentastic.dev`) unifying `54+` agents, `Ghostty` terminals, and free `Particle-1` coding. |
+| **Distribution & Acquisition Channels** | Distributed via `agentastic.dev/download`, Homebrew (`agentasticai/tap/dev` & `agentastic`), `install.sh`, Conductor migration SEO guides, and `284`-URL sitemap comparisons. |
+| **Pricing, Packaging & Monetization** | Free macOS desktop app and free unlimited `Particle-1` (`$0`); paid `Pro` and `Teams` tiers unlock `Agentastic Cloud` and additional models. Exact paid pricing and ARR are `Undisclosed` on fetched static docs. |
+| **Sales Motion & Adoption Loop** | Aggressive PLG funnel: free native Mac IDE + free unlimited `Particle-1` + `/compare/*` and `/alternatives/*` SEO pages converting teams into `Agentastic Cloud` (`dt.app`, SSO, Slack). |
+| **Ecosystem, Partnerships & Moats** | Multi-agent breadth (`54+` CLIs), Conductor sunset capture guide, BYO sandbox integrations (Modal, Fly.io, Cloudflare, Vercel), and `15`-language localization. |
+| **Retention, Expansion & Risks** | Team expansion rides on `dt.app`, Slack `@Agentastic`, and shared cloud tasks; macOS-only desktop, closed source, and free-model unit economics pose long-term risks. |
 
 ### Sharbh Counter-GTM Playbook
 
-* **Displacement wedge & trigger:** Target mixed-OS teams locked out of Linux and Windows by `SwiftUI`, or security teams that block private repo execution on proprietary `Agentastic Cloud`.
-* **Migration & proof-of-value motion:** Migrate "one task = one worktree = one terminal" and line-comment diff flows onto `MIT` 3-OS pure-Rust `srx-ui`, `srx-pty`, and `srx-agent`. Pair `ADR-0008` Tier-1 microVMs with self-hosted `srxd` + `srx-relay` (`ADR-0001`, `ADR-0005`).
-* **Crisp counter-messaging:** Market Sharbh as open `MIT` cross-OS native speed—matching macOS smoothness on Linux and Windows with zero Chromium bloat and zero cloud lock-in.
+* **Clean-room replacement wedge:** Match Agentastic's native non-Electron speed, worktree isolation, continuous side-by-side diffs, and scheduled task memory inside one **cross-platform `MIT` pure-Rust** ADE.
+* **Migration path to pure-Rust MIT Sharbh:** Win Linux/Windows teammates and open-source teams who cannot standardize on a macOS-only proprietary desktop app.
+* **Auditability & governance counter-messaging:** Contrast reproducible `MIT` Cargo source builds, zero Sentry telemetry, and signed `srx-audit.db` receipts against proprietary binaries and opaque `//core/agent` prebuilts (`ADR-0008`).
 
 ---
 
 ## How Sharbh Surpasses or Uses This
 
-### What Makes Agentastic Effective Today
+### What Makes Agentastic.dev Effective Today
 
-* Crisp "one task = one worktree = one terminal" mental model with Apple container support.
-* Native UI feel (`Ghostty` + `CodeEdit`) plus free Hobby BYO local mode and line-comment diff loops.
+* Combines a polished native Swift/SwiftUI macOS IDE (`0.24.0`, `356.2 MB`, `15` languages), `Ghostty` + 3 fallback terminals, free `Particle-1` (`1M` context, `128k` output), continuous side-by-side diffs, `dev task` IPC memory/triggers, and `Agentastic Cloud` (`dt.app`, Slack, Mobile beta).
 
 ### How Sharbh Outperforms or Uses It
 
-* **3-OS pure-Rust desktop (`srx-ui` + `srx-pty`):** Delivers the same GPU-accelerated native speed across macOS, Linux, and Windows from one `Rust` codebase with zero `SwiftUI` lock-in (`ADR-0001`, `ADR-0005`).
-* **Native agent kernel + Tier-1 microVMs (`srx-agent` + `srx-sandbox`):** Replaces external CLI wrapping with a first-party Rust engine and `ADR-0008` hardware microVM isolation across all three OSes.
-* **Self-hosted 24/7 relay (`srxd` + `srx-relay`):** Keeps overnight execution on user-owned machines with E2E encrypted mobile steering. Core Sharbh license stays `MIT`.
+* **True cross-platform parity (`ADR-0001`, `ADR-0005`):** Delivers native pure-Rust GUI, TUI, CLI, and Web surfaces (`srx-ui`, `srx-pty`) across macOS, Linux, and Windows instead of locking desktop users onto macOS `14.0+`.
+* **Fully open `MIT` source:** Ships auditable pure-Rust builds with zero proprietary desktop wrappers or opaque prebuilt CLI helpers.
+* **Lean single-renderer architecture (`ADR-0008`):** Replaces four embedded terminal engines with one hardened `srx-term` backed by CoW worktrees, Tier-1 microVM sandboxes, self-hosted `srxd` + `srx-relay`, and `srx-audit.db`.
 
 ### Structural Weaknesses Sharbh Refuses to Inherit
 
-* macOS-only native GUI architecture excluding Linux and Windows engineers.
-* Embedded Chromium browser memory tax inside core editor chrome.
-* Proprietary cloud tier for continuous 24/7 background tasks.
+* Locking the primary desktop IDE to macOS-only proprietary Swift code.
+* Distributing prebuilt agent binaries (`//core/agent`) without linking verifiable public source code.
+* Shipping anonymous third-party crash telemetry or ambiguous fire-and-forget task launch states.
 
 ---
 
 ## Primary Sources
 
-* [Agentastic Official Site](https://agentastic.dev)
-* [Agentastic Pricing and Cloud Tiers](https://agentastic.com)
-* [MacAIApps Agentastic Review](https://macaiapps.com)
+* [Agentastic.dev Official Website](https://www.agentastic.dev)
+* [agentasticai/homebrew-tap (`Casks/dev.rb`, `Formula/agentastic.rb`)](https://github.com/agentasticai/homebrew-tap)
+* [Agentastic Docs — How Agentastic Works](https://www.agentastic.dev/docs/overview)
+* [Agentastic Docs — Agentastic Agent & Particle-1](https://www.agentastic.dev/docs/features/agentastic-agent)
+* [Agentastic Docs — Agentastic Cloud](https://www.agentastic.dev/docs/features/agentastic-cloud)
+* [Agentastic Docs — Task CLI Reference](https://www.agentastic.dev/docs/reference/dev-task)
 
 ---
 
 ## Cross-References
 
+* [MyAgents Dossier](../myagents/README.md)
 * [Conductor Dossier](../conductor/README.md)
 * [Superset / Paradev Dossier](../superset-paradev/README.md)
 * [Ghostty Dossier](../ghostty/README.md)
 * [GitKraken Kepler Dossier](../gitkraken-kepler/README.md)
+* [cmux Dossier](../cmux/README.md)
 * [ADE Landscape Matrix](../../design/landscape.md) (Section 2)
 * [Sharbh Modular Rust ADE Concept Brief](../../design/sharbh.md)
 * [Design Directory Index](../README.md)
