@@ -401,15 +401,23 @@ fn is_forbidden_repo_platform_key(key: &str) -> bool {
         || key.starts_with("hub.")
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LayerMode {
+    Unrestricted,
+    TrustedRepoTightenOnly,
+    OrgMdmTightenOnly,
+}
+
 fn apply_llm_layer(
     cfg: &mut LlmConfig,
     raw_json: &str,
-    repo_tighten_only: bool,
+    mode: LayerMode,
 ) -> Result<(), KernelError> {
     let raw_obj: serde_json::Map<String, serde_json::Value> = serde_json::from_str(raw_json)
         .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed llm config layer: {e}")))?;
 
-    if repo_tighten_only {
+    let tighten_only = mode != LayerMode::Unrestricted;
+    if mode == LayerMode::TrustedRepoTightenOnly {
         for key in raw_obj.keys() {
             if is_forbidden_repo_platform_key(key) {
                 return Err(KernelError::ConfigWeakenDenied(key.clone()));
@@ -427,7 +435,7 @@ fn apply_llm_layer(
         ));
     }
 
-    if repo_tighten_only {
+    if mode == LayerMode::TrustedRepoTightenOnly {
         if parsed.engine.is_some() {
             return Err(KernelError::ConfigWeakenDenied("llm.engine".into()));
         }
@@ -439,7 +447,7 @@ fn apply_llm_layer(
     }
 
     if let Some(next_profile) = parsed.standard_profile {
-        if repo_tighten_only
+        if tighten_only
             && cfg.standard_profile == StandardProfile::LocalOnly
             && next_profile == StandardProfile::Hybrid
         {
@@ -456,7 +464,7 @@ fn apply_llm_layer(
                 "llm.weight_cache_quota_gib must be >= 1".into(),
             ));
         }
-        if repo_tighten_only && next_quota > cfg.weight_cache_quota_gib {
+        if tighten_only && next_quota > cfg.weight_cache_quota_gib {
             return Err(KernelError::ConfigWeakenDenied(
                 "llm.weight_cache_quota_gib".into(),
             ));
@@ -570,7 +578,7 @@ pub trait ConfigResolver: Send + Sync {
     ) -> Result<SecurityAxes, KernelError>;
     fn explain_defaults(&self) -> Vec<(String, String, ConfigLayer)>;
 
-    /// Resolves `LlmConfig` across fail-closed layer precedence (`repo_tighten_only` on repo layer).
+    /// Resolves `LlmConfig` across fail-closed layer precedence (`TrustedRepo` and `OrgMdm` tighten-only).
     fn resolve_llm(
         &self,
         org_mdm_jcs: Option<&str>,
@@ -581,16 +589,16 @@ pub trait ConfigResolver: Send + Sync {
     ) -> Result<LlmConfig, KernelError> {
         let mut cfg = LlmConfig::default();
         if let Some(raw) = user_global_jcs {
-            apply_llm_layer(&mut cfg, raw, false)?;
+            apply_llm_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
         }
         if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
-            apply_llm_layer(&mut cfg, raw, true)?;
+            apply_llm_layer(&mut cfg, raw, LayerMode::TrustedRepoTightenOnly)?;
         }
         if let Some(raw) = cli_jcs {
-            apply_llm_layer(&mut cfg, raw, false)?;
+            apply_llm_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
         }
         if let Some(raw) = org_mdm_jcs {
-            apply_llm_layer(&mut cfg, raw, false)?;
+            apply_llm_layer(&mut cfg, raw, LayerMode::OrgMdmTightenOnly)?;
         }
         Ok(cfg)
     }
@@ -710,16 +718,16 @@ impl ConfigResolver for DefaultConfigResolver {
         let mut axes = SecurityAxes::default();
 
         if let Some(raw) = user_global_jcs {
-            apply_layer(&mut axes, raw, false)?;
+            apply_layer(&mut axes, raw, LayerMode::Unrestricted)?;
         }
         if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
-            apply_layer(&mut axes, raw, true)?;
+            apply_layer(&mut axes, raw, LayerMode::TrustedRepoTightenOnly)?;
         }
         if let Some(raw) = cli_jcs {
-            apply_layer(&mut axes, raw, false)?;
+            apply_layer(&mut axes, raw, LayerMode::Unrestricted)?;
         }
         if let Some(raw) = org_mdm_jcs {
-            apply_layer(&mut axes, raw, false)?;
+            apply_layer(&mut axes, raw, LayerMode::OrgMdmTightenOnly)?;
         }
         Ok(axes)
     }
@@ -762,8 +770,10 @@ impl ConfigResolver for DefaultConfigResolver {
 fn apply_layer(
     axes: &mut SecurityAxes,
     raw_json: &str,
-    repo_tighten_only: bool,
+    mode: LayerMode,
 ) -> Result<(), KernelError> {
+    let repo_tighten_only = mode == LayerMode::TrustedRepoTightenOnly;
+    let tighten_only = mode != LayerMode::Unrestricted;
     if repo_tighten_only
         && let Ok(serde_json::Value::Object(map)) =
             serde_json::from_str::<serde_json::Value>(raw_json)
@@ -781,15 +791,9 @@ fn apply_layer(
     let parsed: PartialConfig = serde_json::from_str(raw_json)
         .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed config layer: {e}")))?;
 
-    if repo_tighten_only {
+    if tighten_only {
         if parsed.tier3_override.is_some() {
             return Err(KernelError::ConfigWeakenDenied("tier3_override".into()));
-        }
-        if parsed.llm_base_url.is_some() {
-            return Err(KernelError::ConfigWeakenDenied("llm.base_url".into()));
-        }
-        if parsed.mcp_endpoints.is_some() {
-            return Err(KernelError::ConfigWeakenDenied("mcp.endpoints".into()));
         }
         if parsed.telemetry_otlp_enabled == Some(true) {
             return Err(KernelError::ConfigWeakenDenied(
@@ -798,6 +802,15 @@ fn apply_layer(
         }
         if parsed.hooks_fail_closed == Some(false) {
             return Err(KernelError::ConfigWeakenDenied("hooks.fail_closed".into()));
+        }
+    }
+
+    if repo_tighten_only {
+        if parsed.llm_base_url.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("llm.base_url".into()));
+        }
+        if parsed.mcp_endpoints.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("mcp.endpoints".into()));
         }
         if parsed.theme.is_some() {
             return Err(KernelError::ConfigWeakenDenied("theme".into()));
@@ -842,7 +855,7 @@ fn apply_layer(
                 )));
             }
         };
-        if repo_tighten_only && next > axes.autonomy {
+        if tighten_only && next > axes.autonomy {
             return Err(KernelError::ConfigWeakenDenied("autonomy".into()));
         }
         axes.autonomy = next;
@@ -860,7 +873,7 @@ fn apply_layer(
             }
         };
         // Higher discriminant is weaker confinement (Tier1 < Tier2 < Tier3).
-        if repo_tighten_only && next > axes.sandbox {
+        if tighten_only && next > axes.sandbox {
             return Err(KernelError::ConfigWeakenDenied("sandbox".into()));
         }
         axes.sandbox = next;
@@ -877,7 +890,7 @@ fn apply_layer(
                 )));
             }
         };
-        if repo_tighten_only && next > axes.egress {
+        if tighten_only && next > axes.egress {
             return Err(KernelError::ConfigWeakenDenied("egress".into()));
         }
         axes.egress = next;

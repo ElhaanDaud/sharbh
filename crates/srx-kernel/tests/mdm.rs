@@ -451,3 +451,82 @@ fn mdm_rejects_group_writable_parent_zero_key_curdir_and_bidi() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn org_mdm_enforces_tighten_only_security_axes_and_allows_enterprise_keys() {
+    let resolver = DefaultConfigResolver;
+
+    for weakened in [
+        r#"{"autonomy":"DarkFactory"}"#,
+        r#"{"sandbox":"Tier3WorktreeOnly"}"#,
+        r#"{"egress":"InternetRelay"}"#,
+        r#"{"hooks.fail_closed":false}"#,
+        r#"{"tier3_override":true}"#,
+        r#"{"telemetry.otlp.enabled":true}"#,
+    ] {
+        assert!(
+            matches!(
+                resolver.resolve(Some(weakened), None, None, None, false),
+                Err(KernelError::ConfigWeakenDenied(_))
+            ),
+            "expected OrgMdm weaken denial for {weakened}"
+        );
+    }
+
+    // OrgMdm may tighten axes and still configure legitimate enterprise keys.
+    let tightened = r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal","llm.base_url":"https://llm.internal.example","mcp.endpoints":["https://mcp.internal.example"],"theme":"sharbh-dark"}"#;
+    let axes = resolver
+        .resolve(
+            Some(tightened),
+            Some(r#"{"autonomy":"PairXp","egress":"AirgapLocal"}"#),
+            None,
+            Some(r#"{"autonomy":"PairXp","sandbox":"Tier2OsSandbox","egress":"AirgapLocal"}"#),
+            false,
+        )
+        .unwrap_or_else(|e| panic!("expected OrgMdm tighten + enterprise keys to succeed: {e}"));
+    assert_eq!(axes.autonomy, AutonomyMode::Manual);
+    assert_eq!(axes.sandbox, SandboxTier::Tier1MicroVm);
+    assert_eq!(axes.egress, EgressTier::AirgapLocal);
+}
+
+#[test]
+fn org_mdm_resolve_llm_enforces_tighten_only_profile_and_quota() {
+    use srx_proto::StandardProfile;
+
+    let resolver = DefaultConfigResolver;
+
+    // Default profile is LocalOnly; OrgMdm cannot weaken LocalOnly -> Hybrid or raise quota.
+    assert!(matches!(
+        resolver.resolve_llm(
+            Some(r#"{"llm.standard_profile":"hybrid"}"#),
+            None,
+            None,
+            None,
+            false
+        ),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+    assert!(matches!(
+        resolver.resolve_llm(
+            Some(r#"{"llm.weight_cache_quota_gib":64}"#),
+            None,
+            None,
+            Some(r#"{"llm.weight_cache_quota_gib":16}"#),
+            false
+        ),
+        Err(KernelError::ConfigWeakenDenied(_))
+    ));
+
+    // OrgMdm may tighten Hybrid -> LocalOnly and lower quota.
+    let cfg = resolver
+        .resolve_llm(
+            Some(r#"{"llm.standard_profile":"local_only","llm.weight_cache_quota_gib":8}"#),
+            None,
+            None,
+            Some(r#"{"llm.standard_profile":"hybrid","llm.weight_cache_quota_gib":16}"#),
+            false,
+        )
+        .unwrap_or_else(|e| panic!("expected OrgMdm LLM tighten to succeed: {e}"));
+    assert_eq!(cfg.standard_profile, StandardProfile::LocalOnly);
+    assert_eq!(cfg.weight_cache_quota_gib, 8);
+}
