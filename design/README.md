@@ -15,6 +15,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [sharbh.md](./sharbh.md) | Concept brief, SWOT, Porter's Five Forces, TCO, JTBD, STRIDE, FMEA, GTM, and TRIZ resolutions. |
 | [gtm.md](./gtm.md) | Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, launch sequence, and 16-track displacement matrix. |
 | [business.md](./business.md) | Business model, two-pillar revenue architecture, MIT boundary, pricing, control plane, and commercial risk frameworks. |
+| [venture.md](./venture.md) | Organic angel-investor readiness, 90/10 Trinity (`Sharbh`, `Prangri`, `Shulni`) framing, `design/proofs.yaml`, and proof gates. |
 | [architecture.md](./architecture.md) | Master system architecture, CUJs, NFRs, and crate topology. |
 | [roadmap.md](./roadmap.md) | Release roadmap (`v0.1.0` through `v1.0.0`), crate partition, and exit gates. |
 | [landscape.md](./landscape.md) | 16-track verdict matrix, crate audit, STRIDE threat model, category SWOT, and GTM displacement matrix. |
