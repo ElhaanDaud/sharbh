@@ -62,6 +62,7 @@ pub enum EngineKind {
     Ollama,
     MlxLm,
     LmStudio,
+    MistralRs,
     Vllm,
     Sglang,
     Omlx,
@@ -79,6 +80,7 @@ impl EngineKind {
             Self::Ollama => "ollama",
             Self::MlxLm => "mlx-lm",
             Self::LmStudio => "lm-studio",
+            Self::MistralRs => "mistral-rs",
             Self::Vllm => "vllm",
             Self::Sglang => "sglang",
             Self::Omlx => "omlx",
@@ -97,6 +99,7 @@ impl EngineKind {
             "ollama" => Some(Self::Ollama),
             "mlx-lm" | "mlx_lm" => Some(Self::MlxLm),
             "lm-studio" | "lm_studio" => Some(Self::LmStudio),
+            "mistral-rs" | "mistral_rs" | "mistral.rs" | "mistralrs" => Some(Self::MistralRs),
             "vllm" => Some(Self::Vllm),
             "sglang" => Some(Self::Sglang),
             "omlx" => Some(Self::Omlx),
@@ -458,6 +461,7 @@ impl HyperLocalClient {
             }
             EngineKind::MlxLm
             | EngineKind::LmStudio
+            | EngineKind::MistralRs
             | EngineKind::Vllm
             | EngineKind::Sglang
             | EngineKind::Omlx
@@ -848,6 +852,7 @@ impl LlmTransport for HyperLocalClient {
             }
             EngineKind::MlxLm
             | EngineKind::LmStudio
+            | EngineKind::MistralRs
             | EngineKind::Vllm
             | EngineKind::Sglang
             | EngineKind::Omlx

@@ -977,3 +977,83 @@ async fn http_client_routes_2026_engine_slugs_and_docker_model_runner_path() {
     dmr_srv.abort();
     sg_srv.abort();
 }
+
+#[tokio::test]
+async fn probe_and_http_client_support_mistral_rs_without_shadowing_lm_studio() {
+    assert_eq!(EngineKind::MistralRs.as_str(), "mistral-rs");
+    for slug in ["mistral-rs", "mistral_rs", "mistral.rs", "mistralrs"] {
+        assert_eq!(EngineKind::parse_slug(slug), Some(EngineKind::MistralRs));
+    }
+
+    let (mrs_port, t1) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"default","owned_by":"mistral.rs"}]}"#,
+    )
+    .await;
+    let (lms_port, t2) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"qwen","owned_by":"organization_owner"}]}"#,
+    )
+    .await;
+    let (mrs_hint_port, t3) = spawn_mock_http_json(
+        "GET /v1/models ",
+        "200 OK",
+        "application/json",
+        r#"{"data":[{"id":"default","owned_by":"local"}]}"#,
+    )
+    .await;
+
+    let probe = LocalEndpointProbe::with_targets(
+        150,
+        vec![
+            ("lm-studio".to_owned(), mrs_port),
+            ("lm-studio".to_owned(), lms_port),
+            ("mistral-rs".to_owned(), mrs_hint_port),
+        ],
+    );
+    let found = probe.probe_all().await;
+    assert_eq!(found.len(), 3, "unexpected probe results: {found:?}");
+    let by_port: std::collections::BTreeMap<u16, &str> =
+        found.iter().map(|e| (e.port, e.engine.as_str())).collect();
+    assert_eq!(by_port.get(&mrs_port).copied(), Some("mistral-rs"));
+    assert_eq!(by_port.get(&lms_port).copied(), Some("lm-studio"));
+    assert_eq!(by_port.get(&mrs_hint_port).copied(), Some("mistral-rs"));
+    assert!(
+        found
+            .iter()
+            .all(|e| e.runtime_class == RuntimeClass::DiscoveredBestEffort)
+    );
+
+    let (chat_port, chat_srv) = spawn_mock_http_json(
+        "POST /v1/chat/completions ",
+        "200 OK",
+        "application/json",
+        r#"{"choices":[{"message":{"content":"mistralrs-ok"}}],"usage":{"prompt_tokens":4,"completion_tokens":2}}"#,
+    )
+    .await;
+    let mrs = HyperLocalClient::new(
+        format!("http://127.0.0.1:{chat_port}"),
+        EngineKind::MistralRs,
+        None,
+        Some("default".to_owned()),
+        None,
+        0,
+    )
+    .unwrap_or_else(|e| panic!("mistral-rs client: {e}"));
+    let (mrs_text, _) = mrs
+        .complete(
+            &AccountHandle("local".to_owned()),
+            sample_req("default", GrammarConstraint::None),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("mistral-rs complete: {e}"));
+    assert_eq!(mrs_text, "mistralrs-ok");
+
+    for t in [t1, t2, t3, chat_srv] {
+        t.abort();
+    }
+}

@@ -188,16 +188,25 @@ async fn fingerprint_endpoint(ip: IpAddr, port: u16, target_name: &str) -> Optio
         return detect_owned_by_runner(data, &["omlx", "vllm-mlx", "mlx-lm", "ramalama"]);
     }
 
-    if port == 1234 || lower.contains("lm-studio") || lower.contains("lmstudio") {
+    if port == 1234
+        || lower.contains("lm-studio")
+        || lower.contains("lmstudio")
+        || lower.contains("mistral-rs")
+        || lower.contains("mistral.rs")
+        || lower.contains("mistralrs")
+    {
         let (status, body) = http_get_bounded(ip, port, "/v1/models").await?;
         if status != 200 {
             return None;
         }
         let val: serde_json::Value = serde_json::from_slice(&body).ok()?;
-        return val
-            .get("data")
-            .is_some_and(serde_json::Value::is_array)
-            .then(|| "lm-studio".to_owned());
+        let data = val.get("data")?.as_array()?;
+        if detect_owned_by_runner(data, &["mistral.rs", "mistralrs", "mistral-rs"]).is_some()
+            || lower.contains("mistral")
+        {
+            return Some("mistral-rs".to_owned());
+        }
+        return Some("lm-studio".to_owned());
     }
 
     if port == 8000 || lower.contains("vllm") || lower.contains("omlx") {
