@@ -2258,6 +2258,66 @@ fn desktop_wix_manifest_stages_all_v01_desktop_bins() {
         wxs.contains("ComponentGroupRef Id=\"SharbhShortcuts\""),
         "scripts/sharbh.wxs missing SharbhShortcuts feature ref"
     );
+    assert!(
+        !wxs.contains("Guid=\"*\""),
+        "scripts/sharbh.wxs must not use Guid=\"*\""
+    );
+    for dir_id in ["FONTSFOLDER", "INSTALLFOLDER", "ProgramsFolder"] {
+        assert!(
+            wxs.contains(&format!("Directory=\"{dir_id}\" On=\"uninstall\"")),
+            "scripts/sharbh.wxs missing RemoveFolder for {dir_id}"
+        );
+    }
+    assert!(
+        wxs.contains("RemoveFolder Id=\"RemoveAppMenuFolder\" On=\"uninstall\""),
+        "scripts/sharbh.wxs missing RemoveFolder RemoveAppMenuFolder"
+    );
+    let mut guids = std::collections::BTreeSet::new();
+    let mut current_comp: Option<String> = None;
+    let mut current_has_hkcu_keypath = false;
+    let mut comp_count = 0usize;
+    for line in wxs.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with("<File ") {
+            assert!(
+                !trimmed.contains("KeyPath=\"yes\""),
+                "File element must not be KeyPath in perUser MSI: {trimmed}"
+            );
+        }
+        if trimmed.starts_with("<Component ") {
+            let guid = trimmed
+                .split("Guid=\"")
+                .nth(1)
+                .and_then(|s| s.split('"').next())
+                .unwrap_or("");
+            assert!(
+                guid.len() == 36 && guid.chars().all(|c| c.is_ascii_hexdigit() || c == '-'),
+                "scripts/sharbh.wxs component has invalid GUID '{guid}': {trimmed}"
+            );
+            assert!(
+                guids.insert(guid.to_owned()),
+                "scripts/sharbh.wxs has duplicate GUID '{guid}'"
+            );
+            current_comp = Some(trimmed.to_owned());
+            current_has_hkcu_keypath = false;
+            comp_count += 1;
+        } else if trimmed.starts_with("<RegistryValue ")
+            && trimmed.contains("Root=\"HKCU\"")
+            && trimmed.contains("KeyPath=\"yes\"")
+        {
+            current_has_hkcu_keypath = true;
+        } else if trimmed == "</Component>" {
+            let label = current_comp.take().unwrap_or_default();
+            assert!(
+                current_has_hkcu_keypath,
+                "scripts/sharbh.wxs component missing HKCU RegistryValue KeyPath: {label}"
+            );
+        }
+    }
+    assert!(
+        comp_count >= 36,
+        "expected >= 36 components in scripts/sharbh.wxs, got {comp_count}"
+    );
 
     // Synthetic desktop repo missing one desktop binary must fail validate::run.
     let dir = temp_dir("wxs-desktop-missing-bin");

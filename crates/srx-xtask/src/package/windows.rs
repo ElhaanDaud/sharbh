@@ -18,18 +18,51 @@ fn selected_targets(arch: &str) -> Vec<&'static str> {
     }
 }
 
+fn deterministic_component_guid(component_id: &str) -> String {
+    let mut input = Vec::with_capacity("sharbh-wix-component:".len() + component_id.len());
+    input.extend_from_slice(b"sharbh-wix-component:");
+    input.extend_from_slice(component_id.as_bytes());
+    let mut b = crate::sha256::sha256_bytes(&input);
+    // Mark as RFC 4122 version 5 and variant 1 (uppercase hex).
+    b[6] = (b[6] & 0x0f) | 0x50;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    format!(
+        "{:02X}{:02X}{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}-{:02X}{:02X}{:02X}{:02X}{:02X}{:02X}",
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13],
+        b[14], b[15]
+    )
+}
+
 fn render_cli_wxs(bins: &[&str]) -> Result<String, String> {
     let mut components = String::new();
     for bin in bins {
         deb::validate_bin_name(bin)?;
         let id_stem: String = bin.chars().filter(char::is_ascii_alphanumeric).collect();
+        let comp_id = format!("Comp{id_stem}");
+        let guid = deterministic_component_guid(&comp_id);
         components.push_str(&format!(
-            r#"      <Component Id="Comp{id_stem}" Guid="*">
-        <File Id="File{id_stem}" Source="$(var.SourceDir)\{bin}.exe" KeyPath="yes" />
+            r#"      <Component Id="{comp_id}" Guid="{guid}">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="{comp_id}" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="File{id_stem}" Source="$(var.SourceDir)\{bin}.exe" />
       </Component>
 "#
         ));
     }
+    for (comp_id, file_id, file_name) in [
+        ("CompLicense", "FileLicense", "LICENSE"),
+        ("CompNotice", "FileNotice", "NOTICE"),
+        ("CompReadme", "FileReadme", "README.md"),
+    ] {
+        let guid = deterministic_component_guid(comp_id);
+        components.push_str(&format!(
+            r#"      <Component Id="{comp_id}" Guid="{guid}">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="{comp_id}" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="{file_id}" Source="$(var.SourceDir)\{file_name}" />
+      </Component>
+"#
+        ));
+    }
+    let folders_guid = deterministic_component_guid("CompUserFolders");
     Ok(format!(
         r#"<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package
@@ -46,10 +79,10 @@ fn render_cli_wxs(bins: &[&str]) -> Result<String, String> {
       </Directory>
     </StandardDirectory>
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
-{components}      <Component Id="CompDocs" Guid="*">
-        <File Id="FileLicense" Source="$(var.SourceDir)\LICENSE" KeyPath="yes" />
-        <File Id="FileNotice" Source="$(var.SourceDir)\NOTICE" />
-        <File Id="FileReadme" Source="$(var.SourceDir)\README.md" />
+{components}      <Component Id="CompUserFolders" Guid="{folders_guid}">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh" Name="FoldersInstalled" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
       </Component>
     </ComponentGroup>
     <Feature Id="MainFeature" Title="Sharbh Runtime" Level="1">
@@ -144,9 +177,16 @@ pub fn package_triple(
                 .map_err(|e| format!("Cannot write {}: {e}", tmp_wxs.display()))?;
             tmp_wxs
         };
+        let wix_arch = if triple.starts_with("aarch64-") {
+            "arm64"
+        } else {
+            "x64"
+        };
         let mut wix = Command::new("wix");
         wix.args([
             "build",
+            "-arch",
+            wix_arch,
             "-d",
             &format!("Version={msi_version}"),
             "-d",
@@ -280,4 +320,71 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         manifests::assemble_dir(version, &opts.out_dir, false)?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::render_cli_wxs;
+    use std::collections::BTreeSet;
+
+    fn is_upper_uuid(s: &str) -> bool {
+        let bytes = s.as_bytes();
+        if bytes.len() != 36 {
+            return false;
+        }
+        for (i, b) in bytes.iter().enumerate() {
+            let ok = match i {
+                8 | 13 | 18 | 23 => *b == b'-',
+                14 => *b == b'5',
+                19 => matches!(*b, b'8' | b'9' | b'A' | b'B'),
+                _ => b.is_ascii_digit() || matches!(*b, b'A'..=b'F'),
+            };
+            if !ok {
+                return false;
+            }
+        }
+        true
+    }
+
+    #[test]
+    fn cli_wxs_uses_unique_guids_and_peruser_hkcu_keypaths() {
+        let wxs = match render_cli_wxs(&["srx", "srxd"]) {
+            Ok(text) => text,
+            Err(e) => panic!("render_cli_wxs failed: {e}"),
+        };
+        assert!(!wxs.contains("Guid=\"*\""), "must not emit Guid=\"*\"");
+        assert!(wxs.contains("Directory=\"INSTALLFOLDER\" On=\"uninstall\""));
+        assert!(wxs.contains("Directory=\"ProgramsFolder\" On=\"uninstall\""));
+        for line in wxs.lines() {
+            if line.trim_start().starts_with("<File ") {
+                assert!(
+                    !line.contains("KeyPath=\"yes\""),
+                    "File element must not be KeyPath in perUser MSI: {line}"
+                );
+            }
+        }
+        let mut guids = BTreeSet::new();
+        let mut component_count = 0usize;
+        let mut hkcu_keypath_count = 0usize;
+        for line in wxs.lines() {
+            let trimmed = line.trim();
+            if trimmed.starts_with("<Component ") {
+                component_count += 1;
+                let guid = trimmed
+                    .split("Guid=\"")
+                    .nth(1)
+                    .and_then(|s| s.split('"').next())
+                    .unwrap_or("");
+                assert!(is_upper_uuid(guid), "invalid GUID '{guid}' in {trimmed}");
+                assert!(guids.insert(guid.to_owned()), "duplicate GUID '{guid}'");
+            } else if trimmed.starts_with("<RegistryValue ")
+                && trimmed.contains("Root=\"HKCU\"")
+                && trimmed.contains("KeyPath=\"yes\"")
+            {
+                hkcu_keypath_count += 1;
+            }
+        }
+        assert_eq!(component_count, 6);
+        assert_eq!(hkcu_keypath_count, component_count);
+    }
 }

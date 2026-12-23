@@ -22,115 +22,159 @@
 
     <!-- 16 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 17). -->
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
-      <Component Id="CompSrxd" Guid="*">
-        <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
+      <Component Id="CompSrxd" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A01">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxd" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" />
       </Component>
-      <Component Id="CompSrxProxy" Guid="*">
-        <File Id="FileSrxProxy" Source="$(var.SourceDir)\srx-proxy.exe" KeyPath="yes" />
+      <Component Id="CompSrxProxy" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A02">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxProxy" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxProxy" Source="$(var.SourceDir)\srx-proxy.exe" />
       </Component>
-      <Component Id="CompSrxJail" Guid="*">
-        <File Id="FileSrxJail" Source="$(var.SourceDir)\srx-jail.exe" KeyPath="yes" />
+      <Component Id="CompSrxJail" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A03">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxJail" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxJail" Source="$(var.SourceDir)\srx-jail.exe" />
       </Component>
-      <Component Id="CompSrxUi" Guid="*">
-        <File Id="FileSrxUi" Source="$(var.SourceDir)\srx-ui.exe" KeyPath="yes" />
+      <Component Id="CompSrxUi" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A04">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxUi" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxUi" Source="$(var.SourceDir)\srx-ui.exe" />
       </Component>
-      <Component Id="CompSrxPty" Guid="*">
-        <File Id="FileSrxPty" Source="$(var.SourceDir)\srx-pty.exe" KeyPath="yes" />
+      <Component Id="CompSrxPty" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A05">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxPty" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxPty" Source="$(var.SourceDir)\srx-pty.exe" />
       </Component>
-      <Component Id="CompSrx" Guid="*">
-        <File Id="FileSrx" Source="$(var.SourceDir)\srx.exe" KeyPath="yes" />
+      <Component Id="CompSrx" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A06">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrx" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrx" Source="$(var.SourceDir)\srx.exe" />
       </Component>
-      <Component Id="CompSrxAgent" Guid="*">
-        <File Id="FileSrxAgent" Source="$(var.SourceDir)\srx-agent.exe" KeyPath="yes" />
+      <Component Id="CompSrxAgent" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A07">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxAgent" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxAgent" Source="$(var.SourceDir)\srx-agent.exe" />
       </Component>
-      <Component Id="CompSrxLlm" Guid="*">
-        <File Id="FileSrxLlm" Source="$(var.SourceDir)\srx-llm.exe" KeyPath="yes" />
+      <Component Id="CompSrxLlm" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A08">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxLlm" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxLlm" Source="$(var.SourceDir)\srx-llm.exe" />
       </Component>
-      <Component Id="CompSrxIndex" Guid="*">
-        <File Id="FileSrxIndex" Source="$(var.SourceDir)\srx-index.exe" KeyPath="yes" />
+      <Component Id="CompSrxIndex" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A09">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxIndex" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxIndex" Source="$(var.SourceDir)\srx-index.exe" />
       </Component>
-      <Component Id="CompSrxVerify" Guid="*">
-        <File Id="FileSrxVerify" Source="$(var.SourceDir)\srx-verify.exe" KeyPath="yes" />
+      <Component Id="CompSrxVerify" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0A">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxVerify" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxVerify" Source="$(var.SourceDir)\srx-verify.exe" />
       </Component>
-      <Component Id="CompSrxOracle" Guid="*">
-        <File Id="FileSrxOracle" Source="$(var.SourceDir)\srx-oracle.exe" KeyPath="yes" />
+      <Component Id="CompSrxOracle" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0B">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxOracle" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxOracle" Source="$(var.SourceDir)\srx-oracle.exe" />
       </Component>
-      <Component Id="CompSrxLint" Guid="*">
-        <File Id="FileSrxLint" Source="$(var.SourceDir)\srx-lint.exe" KeyPath="yes" />
+      <Component Id="CompSrxLint" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0C">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxLint" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxLint" Source="$(var.SourceDir)\srx-lint.exe" />
       </Component>
-      <Component Id="CompSrxRelay" Guid="*">
-        <File Id="FileSrxRelay" Source="$(var.SourceDir)\srx-relay.exe" KeyPath="yes" />
+      <Component Id="CompSrxRelay" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0D">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxRelay" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxRelay" Source="$(var.SourceDir)\srx-relay.exe" />
       </Component>
-      <Component Id="CompSrxWebview" Guid="*">
-        <File Id="FileSrxWebview" Source="$(var.SourceDir)\srx-webview.exe" KeyPath="yes" />
+      <Component Id="CompSrxWebview" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0E">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxWebview" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxWebview" Source="$(var.SourceDir)\srx-webview.exe" />
       </Component>
-      <Component Id="CompSrxWasm" Guid="*">
-        <File Id="FileSrxWasm" Source="$(var.SourceDir)\srx-wasm.exe" KeyPath="yes" />
+      <Component Id="CompSrxWasm" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A0F">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxWasm" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxWasm" Source="$(var.SourceDir)\srx-wasm.exe" />
       </Component>
-      <Component Id="CompSrxVoice" Guid="*">
-        <File Id="FileSrxVoice" Source="$(var.SourceDir)\srx-voice.exe" KeyPath="yes" />
+      <Component Id="CompSrxVoice" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A10">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompSrxVoice" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileSrxVoice" Source="$(var.SourceDir)\srx-voice.exe" />
       </Component>
-      <Component Id="CompPathEnv" Guid="*">
+      <Component Id="CompPathEnv" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A11">
         <RegistryValue Root="HKCU" Key="Software\Sharbh" Name="PathInstalled" Type="integer" Value="1" KeyPath="yes" />
         <Environment Id="SharbhPathEnv" Name="PATH" Value="[INSTALLFOLDER]" Permanent="no" Part="last" Action="set" System="no" />
       </Component>
-      <Component Id="CompDocs" Guid="*">
-        <File Id="FileLicense" Source="$(var.SourceDir)\LICENSE" KeyPath="yes" />
+      <Component Id="CompLicense" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A12">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompLicense" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileLicense" Source="$(var.SourceDir)\LICENSE" />
+      </Component>
+      <Component Id="CompNotice" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A13">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompNotice" Type="integer" Value="1" KeyPath="yes" />
         <File Id="FileNotice" Source="$(var.SourceDir)\NOTICE" />
+      </Component>
+      <Component Id="CompReadme" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A14">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompReadme" Type="integer" Value="1" KeyPath="yes" />
         <File Id="FileReadme" Source="$(var.SourceDir)\README.md" />
+      </Component>
+      <Component Id="CompUserFolders" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A30">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh" Name="FoldersInstalled" Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFolder Id="RemoveFontsFolder" Directory="FONTSFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveProgramsFolder" Directory="ProgramsFolder" On="uninstall" />
       </Component>
     </ComponentGroup>
 
     <ComponentGroup Id="SharbhFontFiles" Directory="FONTSFOLDER">
-      <Component Id="CompFontManifest" Guid="*">
-        <File Id="FileFontManifest" Source="$(var.SourceDir)\fonts\MANIFEST.toml" KeyPath="yes" />
+      <Component Id="CompFontManifest" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A15">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontManifest" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontManifest" Source="$(var.SourceDir)\fonts\MANIFEST.toml" />
       </Component>
-      <Component Id="CompFontNfRegular" Guid="*">
-        <File Id="FileFontNfRegular" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Regular.ttf" KeyPath="yes" />
+      <Component Id="CompFontNfRegular" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A16">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontNfRegular" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontNfRegular" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Regular.ttf" />
       </Component>
-      <Component Id="CompFontNfBold" Guid="*">
-        <File Id="FileFontNfBold" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Bold.ttf" KeyPath="yes" />
+      <Component Id="CompFontNfBold" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A17">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontNfBold" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontNfBold" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Bold.ttf" />
       </Component>
-      <Component Id="CompFontNfItalic" Guid="*">
-        <File Id="FileFontNfItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Italic.ttf" KeyPath="yes" />
+      <Component Id="CompFontNfItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A18">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontNfItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontNfItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-Italic.ttf" />
       </Component>
-      <Component Id="CompFontNfBoldItalic" Guid="*">
-        <File Id="FileFontNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-BoldItalic.ttf" KeyPath="yes" />
+      <Component Id="CompFontNfBoldItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A19">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontNfBoldItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhNerdFont-BoldItalic.ttf" />
       </Component>
-      <Component Id="CompFontMonoNfRegular" Guid="*">
-        <File Id="FileFontMonoNfRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Regular.ttf" KeyPath="yes" />
+      <Component Id="CompFontMonoNfRegular" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1A">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontMonoNfRegular" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontMonoNfRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Regular.ttf" />
       </Component>
-      <Component Id="CompFontMonoNfBold" Guid="*">
-        <File Id="FileFontMonoNfBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Bold.ttf" KeyPath="yes" />
+      <Component Id="CompFontMonoNfBold" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1B">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontMonoNfBold" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontMonoNfBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Bold.ttf" />
       </Component>
-      <Component Id="CompFontMonoNfItalic" Guid="*">
-        <File Id="FileFontMonoNfItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Italic.ttf" KeyPath="yes" />
+      <Component Id="CompFontMonoNfItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1C">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontMonoNfItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontMonoNfItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-Italic.ttf" />
       </Component>
-      <Component Id="CompFontMonoNfBoldItalic" Guid="*">
-        <File Id="FileFontMonoNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-BoldItalic.ttf" KeyPath="yes" />
+      <Component Id="CompFontMonoNfBoldItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1D">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontMonoNfBoldItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontMonoNfBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFont-BoldItalic.ttf" />
       </Component>
-      <Component Id="CompFontStrictRegular" Guid="*">
-        <File Id="FileFontStrictRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Regular.ttf" KeyPath="yes" />
+      <Component Id="CompFontStrictRegular" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1E">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontStrictRegular" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontStrictRegular" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Regular.ttf" />
       </Component>
-      <Component Id="CompFontStrictBold" Guid="*">
-        <File Id="FileFontStrictBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Bold.ttf" KeyPath="yes" />
+      <Component Id="CompFontStrictBold" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A1F">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontStrictBold" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontStrictBold" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Bold.ttf" />
       </Component>
-      <Component Id="CompFontStrictItalic" Guid="*">
-        <File Id="FileFontStrictItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Italic.ttf" KeyPath="yes" />
+      <Component Id="CompFontStrictItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A20">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontStrictItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontStrictItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-Italic.ttf" />
       </Component>
-      <Component Id="CompFontStrictBoldItalic" Guid="*">
-        <File Id="FileFontStrictBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-BoldItalic.ttf" KeyPath="yes" />
+      <Component Id="CompFontStrictBoldItalic" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A21">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontStrictBoldItalic" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontStrictBoldItalic" Source="$(var.SourceDir)\fonts\SharbhMonoNerdFontMono-BoldItalic.ttf" />
       </Component>
-      <Component Id="CompFontSymRegular" Guid="*">
-        <File Id="FileFontSymRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFont-Regular.ttf" KeyPath="yes" />
+      <Component Id="CompFontSymRegular" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A22">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontSymRegular" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontSymRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFont-Regular.ttf" />
       </Component>
-      <Component Id="CompFontSymMonoRegular" Guid="*">
-        <File Id="FileFontSymMonoRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFontMono-Regular.ttf" KeyPath="yes" />
+      <Component Id="CompFontSymMonoRegular" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A23">
+        <RegistryValue Root="HKCU" Key="Software\Sharbh\Components" Name="CompFontSymMonoRegular" Type="integer" Value="1" KeyPath="yes" />
+        <File Id="FileFontSymMonoRegular" Source="$(var.SourceDir)\fonts\SharbhSymbolsNerdFontMono-Regular.ttf" />
       </Component>
     </ComponentGroup>
 
     <ComponentGroup Id="SharbhShortcuts" Directory="AppMenuFolder">
-      <Component Id="CompStartMenuShortcut" Guid="*">
+      <Component Id="CompStartMenuShortcut" Guid="E10A4B01-7C2D-4E5F-9A8B-1C2D3E4F5A31">
         <Shortcut Id="SharbhStartMenuShortcut" Name="Sharbh" Description="Modular pure-Rust Agentic Development Environment" Target="[INSTALLFOLDER]srx-ui.exe" WorkingDirectory="INSTALLFOLDER" />
         <RemoveFolder Id="RemoveAppMenuFolder" On="uninstall" />
         <RegistryValue Root="HKCU" Key="Software\Sharbh" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
