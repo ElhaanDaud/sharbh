@@ -3,20 +3,21 @@
 use crate::broker::is_bidi_or_invisible_control;
 use crate::ssrf::{match_pinned_allowlist_by_host_path, split_authority_host_port};
 use crate::{
-    DEFAULT_MAX_BODY_BYTES, EgressProxy, ProxyConfig, ProxyMode, ProxySession, SandboxError,
-    StreamingSecretScrubber, match_pinned_allowlist, parse_and_check_host_ip,
-    strip_anti_spoof_headers,
+    BrokerSecretResolver, DEFAULT_MAX_BODY_BYTES, EgressProxy, ProxyConfig, ProxyMode,
+    ProxySession, SandboxError, StreamingSecretScrubber, check_ip_allowed, match_pinned_allowlist,
+    parse_and_check_host_ip, parse_broker_secret_ref, strip_anti_spoof_headers,
 };
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Incoming;
-use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST};
+use hyper::header::{CONNECTION, CONTENT_LENGTH, HOST, USER_AGENT};
 use hyper::service::service_fn;
 use hyper::{Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
 use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256};
-use serde::Deserialize;
+use rustls::pki_types::ServerName;
+use serde::{Deserialize, Serialize};
 use srx_policy::{
     ContentDigest, DeclassificationReceipt, ScrubStatus, verify_declassification_receipt,
 };
@@ -27,6 +28,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use zeroize::Zeroizing;
 
 const RECEIPT_HEADER: &str = "x-srx-declassification-receipt";
 
@@ -86,12 +88,292 @@ const fn unix_o_nofollow() -> i32 {
     0o400000
 }
 
-/// Startup JSON configuration for Phase 1 `srx-proxy` loopback forwarding.
+/// Policy governing JSON-body inspection on external aggregator endpoints (`ADR-0014`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AggregatorGuardPolicy {
+    pub zdr_required: bool,
+    pub allow_dynamic_routing: bool,
+    pub allowed_hf_zdr_providers: Vec<String>,
+}
+
+impl Default for AggregatorGuardPolicy {
+    fn default() -> Self {
+        Self {
+            zdr_required: true,
+            allow_dynamic_routing: false,
+            allowed_hf_zdr_providers: vec![
+                "together".to_owned(),
+                "fireworks".to_owned(),
+                "cerebras".to_owned(),
+                "novita".to_owned(),
+                "sambanova".to_owned(),
+                "hyperbolic".to_owned(),
+            ],
+        }
+    }
+}
+
+/// Returns `true` when `host` targets a known external LLM aggregator endpoint.
+pub fn is_aggregator_host(host: &str) -> bool {
+    let lower = host.trim().to_ascii_lowercase();
+    let norm = lower.strip_suffix('.').unwrap_or(&lower);
+    [
+        "router.huggingface.co",
+        "openrouter.ai",
+        "opencode.ai",
+        "api.sharbh.dev",
+    ]
+    .iter()
+    .any(|target| norm == *target || norm.ends_with(&format!(".{target}")))
+}
+
+fn is_dynamic_suffix(suffix: &str) -> bool {
+    suffix.eq_ignore_ascii_case("fastest")
+        || suffix.eq_ignore_ascii_case("cheapest")
+        || suffix.eq_ignore_ascii_case("auto")
+}
+
+/// Inspects an aggregator JSON request body before forwarding (`ADR-0014`).
+///
+/// Enforces non-empty `model`, rejects dynamic routing suffixes unless opted in,
+/// requires an allowlisted `:provider` suffix on `router.huggingface.co` when `zdr_required`,
+/// and blocks OpenRouter `data_collection: "allow"` or unpinned fallbacks under `zdr_required`.
+pub fn validate_aggregator_request_body(
+    host: &str,
+    body_bytes: &[u8],
+    policy: &AggregatorGuardPolicy,
+) -> Result<String, SandboxError> {
+    let val: serde_json::Value = serde_json::from_slice(body_bytes).map_err(|e| {
+        SandboxError::PolicyDenied(format!("aggregator request body must be valid JSON: {e}"))
+    })?;
+    let obj = val.as_object().ok_or_else(|| {
+        SandboxError::PolicyDenied("aggregator request body must be a JSON object".into())
+    })?;
+    let model = obj
+        .get("model")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| {
+            SandboxError::PolicyDenied("aggregator request missing string model field".into())
+        })?;
+    if model.trim().is_empty()
+        || model.len() > 256
+        || model.chars().any(is_bidi_or_invisible_control)
+    {
+        return Err(SandboxError::PolicyDenied(
+            "aggregator model field is empty or contains invalid characters".into(),
+        ));
+    }
+
+    let suffix_opt = model.rsplit_once(':').map(|(_, s)| s);
+    if let Some(suffix) = suffix_opt
+        && is_dynamic_suffix(suffix)
+        && !policy.allow_dynamic_routing
+    {
+        return Err(SandboxError::PolicyDenied(format!(
+            "dynamic aggregator routing suffix ':{suffix}' blocked by policy"
+        )));
+    }
+
+    let lower_host = host.trim().to_ascii_lowercase();
+    let norm_host = lower_host.strip_suffix('.').unwrap_or(&lower_host);
+
+    if (norm_host == "router.huggingface.co" || norm_host.ends_with(".router.huggingface.co"))
+        && policy.zdr_required
+        && !policy.allow_dynamic_routing
+    {
+        let Some(suffix) = suffix_opt else {
+            return Err(SandboxError::PolicyDenied(
+                "Hugging Face router requires explicit ZDR :provider suffix".into(),
+            ));
+        };
+        let suffix_lower = suffix.to_ascii_lowercase();
+        let allowed = policy
+            .allowed_hf_zdr_providers
+            .iter()
+            .any(|p| p.eq_ignore_ascii_case(&suffix_lower));
+        if !allowed {
+            return Err(SandboxError::PolicyDenied(format!(
+                "Hugging Face provider ':{suffix}' is not in ZDR allowlist"
+            )));
+        }
+    }
+
+    if (norm_host == "openrouter.ai" || norm_host.ends_with(".openrouter.ai"))
+        && policy.zdr_required
+        && let Some(provider_obj) = obj.get("provider").and_then(serde_json::Value::as_object)
+    {
+        if provider_obj
+            .get("data_collection")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|v| v.eq_ignore_ascii_case("allow"))
+        {
+            return Err(SandboxError::PolicyDenied(
+                "OpenRouter data_collection='allow' blocked under zdr_required".into(),
+            ));
+        }
+        let zdr_true = provider_obj
+            .get("zdr")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        let allow_fallbacks = provider_obj
+            .get("allow_fallbacks")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        if allow_fallbacks && !zdr_true {
+            return Err(SandboxError::PolicyDenied(
+                "OpenRouter allow_fallbacks=true requires explicit zdr=true".into(),
+            ));
+        }
+    }
+
+    Ok(model.to_owned())
+}
+
+/// Startup JSON configuration for `srx-proxy` loopback or pinned outbound TLS forwarding.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ProxyRunConfig {
     pub proxy: ProxyConfig,
     pub upstream_base_url: String,
+    #[serde(default)]
+    pub aggregator_policy: AggregatorGuardPolicy,
+    #[serde(default)]
+    pub allow_lan_rfc1918: bool,
+}
+
+/// Parsed upstream target for `srx-proxy`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpstreamTarget {
+    LoopbackHttp(SocketAddr),
+    RemoteHttps { host: String, port: u16 },
+    AllowlistHttps,
+}
+
+/// Parses `upstream_base_url` supporting loopback HTTP, pinned HTTPS, or `https://allowlist`.
+pub fn parse_upstream_target(
+    raw: &str,
+    egress_tier: EgressTier,
+    allow_lan_rfc1918: bool,
+) -> Result<UpstreamTarget, SandboxError> {
+    let trimmed = raw.strip_suffix('/').unwrap_or(raw);
+    if trimmed == "https://allowlist" {
+        if egress_tier == EgressTier::AirgapLocal {
+            return Err(SandboxError::SsrfBlocked {
+                target_ip: "allowlist".to_owned(),
+                rule: "airgap_local_denied".to_owned(),
+            });
+        }
+        return Ok(UpstreamTarget::AllowlistHttps);
+    }
+    if trimmed.starts_with("http://") {
+        let addr = parse_upstream_loopback_addr(trimmed)?;
+        return Ok(UpstreamTarget::LoopbackHttp(addr));
+    }
+    let Some(authority) = trimmed.strip_prefix("https://") else {
+        return Err(SandboxError::PolicyDenied(
+            "upstream_base_url must use http:// loopback, https://<host>, or https://allowlist"
+                .into(),
+        ));
+    };
+    if egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: authority.to_owned(),
+            rule: "airgap_local_denied".to_owned(),
+        });
+    }
+    if authority.is_empty()
+        || authority.contains(['@', '/', '?', '#'])
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::PolicyDenied(
+            "https upstream_base_url authority is invalid".into(),
+        ));
+    }
+    let (host, port_opt) = split_authority_host_port(authority)?;
+    let port = port_opt.unwrap_or(443);
+    parse_and_check_host_ip(host, egress_tier, allow_lan_rfc1918)?;
+    Ok(UpstreamTarget::RemoteHttps {
+        host: host.to_ascii_lowercase(),
+        port,
+    })
+}
+
+/// Resolves `host:port` and validates every returned IP against SSRF rules before dialing.
+pub async fn resolve_and_pin_host_ips(
+    host: &str,
+    port: u16,
+    egress_tier: EgressTier,
+    allow_lan_rfc1918: bool,
+) -> Result<Vec<SocketAddr>, SandboxError> {
+    if egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "airgap_local_denied".to_owned(),
+        });
+    }
+    parse_and_check_host_ip(host, egress_tier, allow_lan_rfc1918)?;
+    let resolved = tokio::time::timeout(UPSTREAM_IO_TIMEOUT, tokio::net::lookup_host((host, port)))
+        .await
+        .map_err(|_| SandboxError::HelperSpawnFailed(format!("DNS lookup timed out for {host}")))?
+        .map_err(|e| {
+            SandboxError::HelperSpawnFailed(format!("DNS lookup failed for {host}: {e}"))
+        })?;
+    let mut addrs = Vec::new();
+    for addr in resolved {
+        check_ip_allowed(addr.ip(), egress_tier, allow_lan_rfc1918)?;
+        addrs.push(addr);
+    }
+    if addrs.is_empty() {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "dns_returned_empty".to_owned(),
+        });
+    }
+    Ok(addrs)
+}
+
+/// Connects directly to a pre-validated `SocketAddr` and performs a `rustls` TLS handshake for `sni_host`.
+pub async fn connect_pinned_tls_to_addr(
+    addr: SocketAddr,
+    sni_host: &str,
+    tls_config: Arc<rustls::ClientConfig>,
+) -> Result<tokio_rustls::client::TlsStream<tokio::net::TcpStream>, SandboxError> {
+    let server_name = ServerName::try_from(sni_host.to_owned())
+        .map_err(|e| SandboxError::PolicyDenied(format!("invalid TLS server name: {e}")))?;
+    let tcp = tokio::time::timeout(UPSTREAM_IO_TIMEOUT, tokio::net::TcpStream::connect(addr))
+        .await
+        .map_err(|_| SandboxError::HelperSpawnFailed("TLS TCP connect timed out".into()))?
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("TLS TCP connect failed: {e}")))?;
+    let connector = tokio_rustls::TlsConnector::from(tls_config);
+    tokio::time::timeout(UPSTREAM_IO_TIMEOUT, connector.connect(server_name, tcp))
+        .await
+        .map_err(|_| SandboxError::HelperSpawnFailed("TLS handshake timed out".into()))?
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("TLS handshake failed: {e}")))
+}
+
+/// Resolves `host:port`, pins validated IPs against SSRF rules, and opens an outbound `rustls` stream.
+pub async fn dial_pinned_outbound_tls(
+    host: &str,
+    port: u16,
+    egress_tier: EgressTier,
+    allow_lan_rfc1918: bool,
+    tls_config: Arc<rustls::ClientConfig>,
+) -> Result<tokio_rustls::client::TlsStream<tokio::net::TcpStream>, SandboxError> {
+    let addrs = resolve_and_pin_host_ips(host, port, egress_tier, allow_lan_rfc1918).await?;
+    let mut last_err = None;
+    for addr in addrs {
+        match connect_pinned_tls_to_addr(addr, host, Arc::clone(&tls_config)).await {
+            Ok(stream) => return Ok(stream),
+            Err(err) => last_err = Some(err),
+        }
+    }
+    Err(last_err.unwrap_or_else(|| SandboxError::SsrfBlocked {
+        target_ip: host.to_owned(),
+        rule: "no_reachable_pinned_ip".to_owned(),
+    }))
 }
 
 /// Strictly decodes an exact 64-character lowercase or uppercase hex string into `[u8; 32]`.
@@ -270,10 +552,37 @@ fn full_status_response(status: StatusCode, msg: &str) -> Response<ProxyBody> {
         .unwrap_or_else(|_| Response::new(Full::new(Bytes::new()).map_err(|n| match n {}).boxed()))
 }
 
+static REQ_ID_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn make_opaque_request_id(session_id: SessionId, now_ns: i64) -> String {
+    let seq = REQ_ID_SEQ.fetch_add(1, Ordering::Relaxed);
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(&session_id.0);
+    hasher.update(&seq.to_le_bytes());
+    hasher.update(&now_ns.to_le_bytes());
+    let digest = hasher.finalize();
+    let hex = digest.to_hex();
+    hex.as_str()[..32].to_owned()
+}
+
+fn is_anthropic_target(host: &str, clean_path: &str) -> bool {
+    let lower = host.trim().to_ascii_lowercase();
+    let norm = lower.strip_suffix('.').unwrap_or(&lower);
+    norm == "api.anthropic.com"
+        || norm == "anthropic.com"
+        || norm.ends_with(".anthropic.com")
+        || clean_path.ends_with("/messages")
+}
+
 struct ProxyState {
     cfg: ProxyConfig,
-    upstream: SocketAddr,
+    upstream: UpstreamTarget,
+    aggregator_policy: AggregatorGuardPolicy,
+    allow_lan_rfc1918: bool,
     pubkey: [u8; 32],
+    resolver: Option<Arc<dyn BrokerSecretResolver>>,
+    tls_config: Option<Arc<rustls::ClientConfig>>,
+    tls_override_addr: Option<SocketAddr>,
     consumed: Mutex<BTreeMap<[u8; 16], i64>>,
 }
 
@@ -414,6 +723,16 @@ async fn handle_proxy_request(
     };
 
     let now_ns = system_now_ns();
+    if is_aggregator_host(&host)
+        && let Err(err) =
+            validate_aggregator_request_body(&host, &body_bytes, &state.aggregator_policy)
+    {
+        return Ok(full_status_response(
+            StatusCode::FORBIDDEN,
+            &err.to_string(),
+        ));
+    }
+
     if let Err(err) = verify_proxy_receipt(
         saved_receipt.as_deref(),
         &body_bytes,
@@ -428,52 +747,233 @@ async fn handle_proxy_request(
         ));
     }
 
-    let stream = match tokio::time::timeout(
-        UPSTREAM_IO_TIMEOUT,
-        tokio::net::TcpStream::connect(state.upstream),
-    )
-    .await
+    let mut injected_auth: Option<(&'static str, Zeroizing<String>)> = None;
+    if let Some(ref resolver) = state.resolver
+        && !matched_rule.credential_slot.is_empty()
     {
-        Ok(Ok(s)) => s,
-        Ok(Err(e)) => {
+        let secret_ref = match parse_broker_secret_ref(&matched_rule.credential_slot) {
+            Ok(r) => r,
+            Err(err) => {
+                return Ok(full_status_response(
+                    StatusCode::FORBIDDEN,
+                    &err.to_string(),
+                ));
+            }
+        };
+        let secret = match resolver.resolve(&secret_ref) {
+            Ok(val) => Zeroizing::new(val),
+            Err(_) => {
+                return Ok(full_status_response(
+                    StatusCode::FORBIDDEN,
+                    "broker credential lookup failed",
+                ));
+            }
+        };
+        if secret.is_empty() || secret.chars().any(is_bidi_or_invisible_control) {
             return Ok(full_status_response(
-                StatusCode::BAD_GATEWAY,
-                &format!("upstream connect failed: {e}"),
+                StatusCode::FORBIDDEN,
+                "broker credential contains invalid characters",
             ));
         }
-        Err(_) => {
-            return Ok(full_status_response(
-                StatusCode::GATEWAY_TIMEOUT,
-                "upstream connect timed out",
+        if is_anthropic_target(&host, clean_path) {
+            injected_auth = Some(("x-api-key", secret));
+        } else {
+            injected_auth = Some((
+                "authorization",
+                Zeroizing::new(format!("Bearer {}", secret.as_str())),
             ));
+        }
+    }
+
+    let mut sender = match &state.upstream {
+        UpstreamTarget::LoopbackHttp(addr) => {
+            let stream = match tokio::time::timeout(
+                UPSTREAM_IO_TIMEOUT,
+                tokio::net::TcpStream::connect(*addr),
+            )
+            .await
+            {
+                Ok(Ok(s)) => s,
+                Ok(Err(e)) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream connect failed: {e}"),
+                    ));
+                }
+                Err(_) => {
+                    return Ok(full_status_response(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "upstream connect timed out",
+                    ));
+                }
+            };
+            let io = TokioIo::new(stream);
+            let (snd, conn) = match tokio::time::timeout(
+                UPSTREAM_IO_TIMEOUT,
+                hyper::client::conn::http1::handshake(io),
+            )
+            .await
+            {
+                Ok(Ok(pair)) => pair,
+                Ok(Err(e)) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream handshake failed: {e}"),
+                    ));
+                }
+                Err(_) => {
+                    return Ok(full_status_response(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "upstream handshake timed out",
+                    ));
+                }
+            };
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            snd
+        }
+        UpstreamTarget::RemoteHttps {
+            host: up_host,
+            port: up_port,
+        } => {
+            let tls_cfg = match state.tls_config.clone() {
+                Some(c) => c,
+                None => match build_rustls_client_config() {
+                    Ok(c) => Arc::new(c),
+                    Err(e) => {
+                        return Ok(full_status_response(
+                            StatusCode::BAD_GATEWAY,
+                            &format!("TLS config init failed: {e}"),
+                        ));
+                    }
+                },
+            };
+            let tls_stream = if let Some(override_addr) = state.tls_override_addr {
+                connect_pinned_tls_to_addr(override_addr, up_host, tls_cfg).await
+            } else {
+                dial_pinned_outbound_tls(
+                    up_host,
+                    *up_port,
+                    state.cfg.egress_tier,
+                    state.allow_lan_rfc1918,
+                    tls_cfg,
+                )
+                .await
+            };
+            let tls_stream = match tls_stream {
+                Ok(s) => s,
+                Err(SandboxError::SsrfBlocked { .. }) => {
+                    return Ok(full_status_response(
+                        StatusCode::FORBIDDEN,
+                        "upstream blocked by SSRF guard",
+                    ));
+                }
+                Err(e) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream TLS connect failed: {e}"),
+                    ));
+                }
+            };
+            let io = TokioIo::new(tls_stream);
+            let (snd, conn) = match tokio::time::timeout(
+                UPSTREAM_IO_TIMEOUT,
+                hyper::client::conn::http1::handshake(io),
+            )
+            .await
+            {
+                Ok(Ok(pair)) => pair,
+                Ok(Err(e)) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream TLS handshake failed: {e}"),
+                    ));
+                }
+                Err(_) => {
+                    return Ok(full_status_response(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "upstream TLS handshake timed out",
+                    ));
+                }
+            };
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            snd
+        }
+        UpstreamTarget::AllowlistHttps => {
+            let tls_cfg = match state.tls_config.clone() {
+                Some(c) => c,
+                None => match build_rustls_client_config() {
+                    Ok(c) => Arc::new(c),
+                    Err(e) => {
+                        return Ok(full_status_response(
+                            StatusCode::BAD_GATEWAY,
+                            &format!("TLS config init failed: {e}"),
+                        ));
+                    }
+                },
+            };
+            let target_port = _port.unwrap_or(443);
+            let tls_stream = if let Some(override_addr) = state.tls_override_addr {
+                connect_pinned_tls_to_addr(override_addr, &host, tls_cfg).await
+            } else {
+                dial_pinned_outbound_tls(
+                    &host,
+                    target_port,
+                    state.cfg.egress_tier,
+                    state.allow_lan_rfc1918,
+                    tls_cfg,
+                )
+                .await
+            };
+            let tls_stream = match tls_stream {
+                Ok(s) => s,
+                Err(SandboxError::SsrfBlocked { .. }) => {
+                    return Ok(full_status_response(
+                        StatusCode::FORBIDDEN,
+                        "upstream blocked by SSRF guard",
+                    ));
+                }
+                Err(e) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream TLS connect failed: {e}"),
+                    ));
+                }
+            };
+            let io = TokioIo::new(tls_stream);
+            let (snd, conn) = match tokio::time::timeout(
+                UPSTREAM_IO_TIMEOUT,
+                hyper::client::conn::http1::handshake(io),
+            )
+            .await
+            {
+                Ok(Ok(pair)) => pair,
+                Ok(Err(e)) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream TLS handshake failed: {e}"),
+                    ));
+                }
+                Err(_) => {
+                    return Ok(full_status_response(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "upstream TLS handshake timed out",
+                    ));
+                }
+            };
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+            snd
         }
     };
-    let io = TokioIo::new(stream);
-    let (mut sender, conn) = match tokio::time::timeout(
-        UPSTREAM_IO_TIMEOUT,
-        hyper::client::conn::http1::handshake(io),
-    )
-    .await
-    {
-        Ok(Ok(pair)) => pair,
-        Ok(Err(e)) => {
-            return Ok(full_status_response(
-                StatusCode::BAD_GATEWAY,
-                &format!("upstream handshake failed: {e}"),
-            ));
-        }
-        Err(_) => {
-            return Ok(full_status_response(
-                StatusCode::GATEWAY_TIMEOUT,
-                "upstream handshake timed out",
-            ));
-        }
-    };
-    tokio::spawn(async move {
-        let _ = conn.await;
-    });
 
     let mut connection_nominated: Vec<String> = Vec::new();
+    let mut has_user_agent = false;
+    let mut has_request_id = false;
     for (name, val) in &header_vec {
         if name.eq_ignore_ascii_case(CONNECTION.as_str()) {
             for tok in val.split(',') {
@@ -483,8 +983,15 @@ async fn handle_proxy_request(
                 }
             }
         }
+        if name.eq_ignore_ascii_case(USER_AGENT.as_str()) && !val.trim().is_empty() {
+            has_user_agent = true;
+        }
+        if name.eq_ignore_ascii_case("x-request-id") && !val.trim().is_empty() {
+            has_request_id = true;
+        }
     }
 
+    let strip_client_auth = injected_auth.is_some();
     let mut out_builder = Request::builder().method(parts.method).uri(raw_path);
     for (name, val) in header_vec {
         let lower = name.to_ascii_lowercase();
@@ -501,11 +1008,25 @@ async fn handle_proxy_request(
                 | "upgrade"
                 | "proxy-connection"
                 | "content-length"
-        ) || connection_nominated.iter().any(|h| h == &lower)
+        ) || (strip_client_auth && matches!(lower.as_str(), "authorization" | "x-api-key"))
+            || connection_nominated.iter().any(|h| h == &lower)
         {
             continue;
         }
         out_builder = out_builder.header(name, val);
+    }
+    if let Some((hdr_name, hdr_val)) = injected_auth {
+        out_builder = out_builder.header(hdr_name, hdr_val.as_str());
+    }
+    if !has_user_agent {
+        out_builder = out_builder.header(
+            USER_AGENT,
+            format!("sharbh-srx/{}", env!("CARGO_PKG_VERSION")),
+        );
+    }
+    if !has_request_id {
+        let req_id = make_opaque_request_id(state.cfg.session_id, now_ns);
+        out_builder = out_builder.header("x-request-id", req_id);
     }
     out_builder = out_builder.header(CONTENT_LENGTH, body_bytes.len());
     let out_req = match out_builder.body(
@@ -535,10 +1056,13 @@ async fn handle_proxy_request(
     }
 }
 
-/// Runs the Phase 1 loopback `hyper 1.x` HTTP/1.1 reverse proxy on `127.0.0.1:0`.
-pub async fn run_loopback_proxy(
+/// Runs `srx-proxy` with optional broker credential injection, custom TLS config, and test override address.
+pub async fn run_proxy_with_options(
     run_cfg: ProxyRunConfig,
     pubkey: [u8; 32],
+    resolver: Option<Arc<dyn BrokerSecretResolver>>,
+    tls_config: Option<Arc<rustls::ClientConfig>>,
+    tls_override_addr: Option<SocketAddr>,
     on_bound: impl FnOnce(SocketAddr),
 ) -> Result<(), SandboxError> {
     if pubkey == [0u8; 32] {
@@ -546,7 +1070,11 @@ pub async fn run_loopback_proxy(
             "all-zero receipt verification public key rejected".into(),
         ));
     }
-    let upstream = parse_upstream_loopback_addr(&run_cfg.upstream_base_url)?;
+    let upstream = parse_upstream_target(
+        &run_cfg.upstream_base_url,
+        run_cfg.proxy.egress_tier,
+        run_cfg.allow_lan_rfc1918,
+    )?;
     let listener =
         ScopedProxySupervisor::bind_loopback(SocketAddr::from(([127, 0, 0, 1], 0))).await?;
     let local_addr = listener
@@ -557,7 +1085,12 @@ pub async fn run_loopback_proxy(
     let state = Arc::new(ProxyState {
         cfg: run_cfg.proxy,
         upstream,
+        aggregator_policy: run_cfg.aggregator_policy,
+        allow_lan_rfc1918: run_cfg.allow_lan_rfc1918,
         pubkey,
+        resolver,
+        tls_config,
+        tls_override_addr,
         consumed: Mutex::new(BTreeMap::new()),
     });
     let conn_limit = Arc::new(tokio::sync::Semaphore::new(MAX_CONCURRENT_PROXY_CONNS));
@@ -583,6 +1116,15 @@ pub async fn run_loopback_proxy(
                 .await;
         });
     }
+}
+
+/// Runs the Phase 1 loopback `hyper 1.x` HTTP/1.1 reverse proxy on `127.0.0.1:0`.
+pub async fn run_loopback_proxy(
+    run_cfg: ProxyRunConfig,
+    pubkey: [u8; 32],
+    on_bound: impl FnOnce(SocketAddr),
+) -> Result<(), SandboxError> {
+    run_proxy_with_options(run_cfg, pubkey, None, None, None, on_bound).await
 }
 
 static CA_FILE_SEQ: AtomicU64 = AtomicU64::new(0);

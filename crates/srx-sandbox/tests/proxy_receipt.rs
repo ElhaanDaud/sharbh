@@ -204,3 +204,380 @@ fn proxy_verifies_digest_and_blocks_replay() {
     let _ = child.wait();
     let _ = std::fs::remove_file(&cfg_path);
 }
+
+#[tokio::test]
+async fn proxy_outbound_tls_broker_injection_and_aggregator_guard() {
+    use rcgen::{
+        BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256,
+    };
+    use rustls::pki_types::PrivateKeyDer;
+    use srx_sandbox::InMemoryBrokerResolver;
+    use srx_sandbox::proxy_server::{
+        AggregatorGuardPolicy, ProxyRunConfig, is_aggregator_host, parse_upstream_target,
+        resolve_and_pin_host_ips, run_proxy_with_options, validate_aggregator_request_body,
+    };
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::sync::oneshot;
+
+    // 1. Dial-time SSRF pinning blocks private, loopback, metadata, and AirgapLocal targets.
+    assert!(
+        parse_upstream_target("https://127.0.0.1:8443", EgressTier::InternetRelay, false).is_err()
+    );
+    assert!(
+        parse_upstream_target("https://169.254.169.254", EgressTier::InternetRelay, false).is_err()
+    );
+    assert!(parse_upstream_target("https://10.0.0.1", EgressTier::InternetRelay, false).is_err());
+    assert!(parse_upstream_target("https://[::1]:443", EgressTier::InternetRelay, false).is_err());
+    assert!(
+        parse_upstream_target("https://[fc00::1]:443", EgressTier::InternetRelay, false).is_err()
+    );
+    assert!(
+        parse_upstream_target(
+            "https://router.huggingface.co",
+            EgressTier::AirgapLocal,
+            false
+        )
+        .is_err()
+    );
+    assert!(parse_upstream_target("https://allowlist", EgressTier::AirgapLocal, false).is_err());
+    assert!(
+        resolve_and_pin_host_ips("127.0.0.1", 443, EgressTier::InternetRelay, false)
+            .await
+            .is_err()
+    );
+    assert!(
+        resolve_and_pin_host_ips("router.huggingface.co", 443, EgressTier::AirgapLocal, false)
+            .await
+            .is_err()
+    );
+    assert!(parse_upstream_target("https://allowlist", EgressTier::InternetRelay, false).is_ok());
+
+    // 2. Aggregator JSON-body guard unit assertions.
+    let policy = AggregatorGuardPolicy::default();
+    assert!(is_aggregator_host("router.huggingface.co"));
+    assert!(is_aggregator_host("openrouter.ai"));
+    assert!(is_aggregator_host("opencode.ai"));
+    assert!(!is_aggregator_host("api.anthropic.com"));
+
+    assert!(
+        validate_aggregator_request_body(
+            "router.huggingface.co",
+            br#"{"model":"deepseek-ai/DeepSeek-V3"}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert!(
+        validate_aggregator_request_body(
+            "router.huggingface.co",
+            br#"{"model":"deepseek-ai/DeepSeek-V3:fastest"}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert!(
+        validate_aggregator_request_body(
+            "router.huggingface.co",
+            br#"{"model":"deepseek-ai/DeepSeek-V3:cheapest"}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert!(
+        validate_aggregator_request_body(
+            "router.huggingface.co",
+            br#"{"model":"deepseek-ai/DeepSeek-V3:auto"}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert_eq!(
+        validate_aggregator_request_body(
+            "router.huggingface.co",
+            br#"{"model":"deepseek-ai/DeepSeek-V3:together"}"#,
+            &policy
+        )
+        .unwrap_or_else(|e| panic!("expected pinned HF model ok: {e}")),
+        "deepseek-ai/DeepSeek-V3:together"
+    );
+    assert!(
+        validate_aggregator_request_body(
+            "openrouter.ai",
+            br#"{"model":"anthropic/claude-sonnet-4","provider":{"data_collection":"allow"}}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert!(
+        validate_aggregator_request_body(
+            "openrouter.ai",
+            br#"{"model":"anthropic/claude-sonnet-4","provider":{"allow_fallbacks":true}}"#,
+            &policy
+        )
+        .is_err()
+    );
+    assert!(validate_aggregator_request_body(
+        "openrouter.ai",
+        br#"{"model":"anthropic/claude-sonnet-4","provider":{"allow_fallbacks":true,"zdr":true}}"#,
+        &policy
+    )
+    .is_ok());
+
+    // 3. End-to-end outbound tokio-rustls + broker keyring injection (HF Bearer + Anthropic x-api-key).
+    let mut ca_params =
+        CertificateParams::new(Vec::<String>::new()).unwrap_or_else(|e| panic!("ca params: {e}"));
+    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    ca_params
+        .distinguished_name
+        .push(DnType::CommonName, "srx-test-ca");
+    let ca_key =
+        KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap_or_else(|e| panic!("ca key: {e}"));
+    let ca_cert = ca_params
+        .self_signed(&ca_key)
+        .unwrap_or_else(|e| panic!("ca self_signed: {e}"));
+
+    let srv_params = CertificateParams::new(vec![
+        "router.huggingface.co".to_owned(),
+        "api.anthropic.com".to_owned(),
+    ])
+    .unwrap_or_else(|e| panic!("srv params: {e}"));
+    let srv_key =
+        KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap_or_else(|e| panic!("srv key: {e}"));
+    let srv_cert = srv_params
+        .signed_by(&srv_key, &ca_cert, &ca_key)
+        .unwrap_or_else(|e| panic!("srv sign: {e}"));
+
+    #[allow(deprecated)]
+    let crypto_provider = Arc::new(rustls::crypto::ring::default_provider());
+    let server_tls_cfg = rustls::ServerConfig::builder_with_provider(Arc::clone(&crypto_provider))
+        .with_safe_default_protocol_versions()
+        .unwrap_or_else(|e| panic!("srv tls versions: {e}"))
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![srv_cert.der().clone()],
+            PrivateKeyDer::try_from(srv_key.serialize_der())
+                .unwrap_or_else(|e| panic!("srv key der: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("srv tls cfg: {e}"));
+    let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(server_tls_cfg));
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots
+        .add(ca_cert.der().clone())
+        .unwrap_or_else(|e| panic!("add root: {e}"));
+    let client_tls_cfg = rustls::ClientConfig::builder_with_provider(crypto_provider)
+        .with_safe_default_protocol_versions()
+        .unwrap_or_else(|e| panic!("cli tls versions: {e}"))
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+
+    let tls_listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind tls: {e}"));
+    let tls_addr = tls_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("tls addr: {e}"));
+    let seen_headers = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_bg = Arc::clone(&seen_headers);
+    let tls_srv = tokio::spawn(async move {
+        for _ in 0..2 {
+            let Ok((tcp, _)) = tls_listener.accept().await else {
+                break;
+            };
+            let Ok(mut tls) = acceptor.accept(tcp).await else {
+                break;
+            };
+            let mut buf = vec![0u8; 8192];
+            let n = tls.read(&mut buf).await.unwrap_or(0);
+            let raw = String::from_utf8_lossy(&buf[..n]).to_string();
+            seen_bg.lock().unwrap_or_else(|e| e.into_inner()).push(raw);
+            let body = b"{\"ok\":true}";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            );
+            let _ = tls.write_all(resp.as_bytes()).await;
+            let _ = tls.write_all(body).await;
+            let _ = tls.shutdown().await;
+        }
+    });
+
+    let mut resolver = InMemoryBrokerResolver::new();
+    resolver
+        .insert("keychain://sharbh/hf-inference", "hf_test_secret_12345")
+        .unwrap_or_else(|e| panic!("insert hf: {e}"));
+    resolver
+        .insert("keychain://sharbh/anthropic", "sk-ant-test-99999")
+        .unwrap_or_else(|e| panic!("insert ant: {e}"));
+
+    let sk = SigningKey::from_bytes(&[0x44u8; 32]);
+    let pubkey = sk.verifying_key().to_bytes();
+    let run_cfg = ProxyRunConfig {
+        proxy: ProxyConfig {
+            session_id: SessionId([9u8; 16]),
+            mode: ProxyMode::ScopedReverseProxy,
+            egress_tier: EgressTier::InternetRelay,
+            allowlist: vec![
+                PinnedAllowRule {
+                    scheme: "https".to_owned(),
+                    host: "router.huggingface.co".to_owned(),
+                    path_prefix: "/v1/".to_owned(),
+                    credential_slot: "keychain://sharbh/hf-inference".to_owned(),
+                    account_handle_header: None,
+                    require_cedar_permit: false,
+                    max_redirects: 0,
+                },
+                PinnedAllowRule {
+                    scheme: "https".to_owned(),
+                    host: "api.anthropic.com".to_owned(),
+                    path_prefix: "/v1/".to_owned(),
+                    credential_slot: "keychain://sharbh/anthropic".to_owned(),
+                    account_handle_header: None,
+                    require_cedar_permit: false,
+                    max_redirects: 0,
+                },
+            ],
+            deny_private_ranges: true,
+            max_body_bytes: 1024 * 1024,
+        },
+        upstream_base_url: "https://allowlist".to_owned(),
+        aggregator_policy: AggregatorGuardPolicy::default(),
+        allow_lan_rfc1918: false,
+    };
+
+    let (addr_tx, addr_rx) = oneshot::channel();
+    let proxy_task = tokio::spawn(async move {
+        let _ = run_proxy_with_options(
+            run_cfg,
+            pubkey,
+            Some(Arc::new(resolver)),
+            Some(Arc::new(client_tls_cfg)),
+            Some(tls_addr),
+            move |addr| {
+                let _ = addr_tx.send(addr);
+            },
+        )
+        .await;
+    });
+    let proxy_addr = addr_rx
+        .await
+        .unwrap_or_else(|e| panic!("proxy bind addr: {e}"));
+
+    let now_ns = i64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+    )
+    .unwrap_or(i64::MAX);
+
+    async fn send_post_async(
+        addr: std::net::SocketAddr,
+        host: &str,
+        path: &str,
+        body: &[u8],
+        receipt: &str,
+    ) -> u16 {
+        let mut s = tokio::net::TcpStream::connect(addr)
+            .await
+            .unwrap_or_else(|e| panic!("connect proxy: {e}"));
+        let req = format!(
+            "POST {path} HTTP/1.1\r\n\
+             Host: {host}\r\n\
+             Authorization: Bearer child_evil\r\n\
+             Content-Type: application/json\r\n\
+             Content-Length: {}\r\n\
+             X-Srx-Declassification-Receipt: {receipt}\r\n\
+             Connection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = s.write_all(req.as_bytes()).await;
+        let _ = s.write_all(body).await;
+        let mut resp = String::new();
+        let _ = s.read_to_string(&mut resp).await;
+        resp.lines()
+            .next()
+            .and_then(|line| line.split_whitespace().nth(1))
+            .and_then(|code| code.parse::<u16>().ok())
+            .unwrap_or(0)
+    }
+
+    // Blocked bare HF model returns 403 before touching upstream TLS.
+    let bad_hf_body = br#"{"model":"deepseek-ai/DeepSeek-V3"}"#;
+    let bad_hf_rcpt = sign_receipt(
+        &sk,
+        [10u8; 16],
+        bad_hf_body,
+        "https://router.huggingface.co/v1/chat/completions",
+        now_ns + 60_000_000_000,
+    );
+    assert_eq!(
+        send_post_async(
+            proxy_addr,
+            "router.huggingface.co",
+            "/v1/chat/completions",
+            bad_hf_body,
+            &bad_hf_rcpt,
+        )
+        .await,
+        403
+    );
+
+    // Pinned HF model succeeds (200) with Bearer injected, child_evil stripped, honest UA, and x-request-id.
+    let ok_hf_body = br#"{"model":"deepseek-ai/DeepSeek-V3:together"}"#;
+    let ok_hf_rcpt = sign_receipt(
+        &sk,
+        [11u8; 16],
+        ok_hf_body,
+        "https://router.huggingface.co/v1/chat/completions",
+        now_ns + 60_000_000_000,
+    );
+    assert_eq!(
+        send_post_async(
+            proxy_addr,
+            "router.huggingface.co",
+            "/v1/chat/completions",
+            ok_hf_body,
+            &ok_hf_rcpt,
+        )
+        .await,
+        200
+    );
+
+    // Anthropic /v1/messages injects x-api-key instead of Bearer.
+    let ant_body = br#"{"model":"claude-sonnet-4"}"#;
+    let ant_rcpt = sign_receipt(
+        &sk,
+        [12u8; 16],
+        ant_body,
+        "https://api.anthropic.com/v1/messages",
+        now_ns + 60_000_000_000,
+    );
+    assert_eq!(
+        send_post_async(
+            proxy_addr,
+            "api.anthropic.com",
+            "/v1/messages",
+            ant_body,
+            &ant_rcpt,
+        )
+        .await,
+        200
+    );
+
+    let _ = tls_srv.await;
+    proxy_task.abort();
+    let captured = seen_headers.lock().unwrap_or_else(|e| e.into_inner());
+    assert_eq!(captured.len(), 2);
+    let hf_req = captured[0].to_ascii_lowercase();
+    assert!(hf_req.contains("authorization: bearer hf_test_secret_12345"));
+    assert!(!hf_req.contains("child_evil"));
+    assert!(hf_req.contains("user-agent: sharbh-srx/"));
+    assert!(hf_req.contains("x-request-id:"));
+
+    let ant_req = captured[1].to_ascii_lowercase();
+    assert!(ant_req.contains("x-api-key: sk-ant-test-99999"));
+    assert!(!ant_req.contains("child_evil"));
+    assert!(!ant_req.contains("authorization: bearer"));
+}
