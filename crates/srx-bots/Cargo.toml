@@ -28,5 +28,5 @@ uuid.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
-srx-relay = { path = "../srx-relay" }
+srx-relay.workspace = true
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "net", "io-util", "time", "sync", "macros"] }

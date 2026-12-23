@@ -399,6 +399,8 @@ jobs:
             srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx-icons \
             srx-editor srx-kit srx-lint srx-vcs srx-mcp srx-llm srx-agent \
             srx-tui srx-relay srx-mobile srx-index-sys srx-onnx srx-index \
-            srx-verify srx-oracle srx-ui srx-web srx-drive srx; do
+            srx-verify srx-oracle srx-ui srx-web srx-drive srx-dream srx-bots \
+            srx-webview srx-design srx-debug srx-voice srx-collab srx-computer \
+            srx-remote srx-wit srx-wasm srx-telemetry srx-cluster srx; do
             cargo publish --locked -p "${crate}" || echo "WARNING: skipped or already published ${crate}"
           done
