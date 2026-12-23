@@ -11,34 +11,118 @@ pub struct SlashCommandSpec {
 
 /// Complete Antigravity-parity slash commands available in `srx-tui`.
 pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
-    SlashCommandSpec { command: "/plan", summary: "Enter two-model plan mode" },
-    SlashCommandSpec { command: "/fast", summary: "Execute simple tasks directly" },
-    SlashCommandSpec { command: "/goal", summary: "Run autonomous goal loop" },
-    SlashCommandSpec { command: "/compact", summary: "Compact conversation context" },
-    SlashCommandSpec { command: "/btw", summary: "Ask read-only side question" },
-    SlashCommandSpec { command: "/diff", summary: "Open diff review pane" },
-    SlashCommandSpec { command: "/agents", summary: "Open subagents and swarm monitor" },
-    SlashCommandSpec { command: "/swarm", summary: "Dispatch parallel swarm agents" },
-    SlashCommandSpec { command: "/schedule", summary: "Create or list scheduled tasks" },
-    SlashCommandSpec { command: "/fork", summary: "Fork session into folder or worktree" },
-    SlashCommandSpec { command: "/learn", summary: "Draft rule or skill from session" },
-    SlashCommandSpec { command: "/grill-me", summary: "Start interactive requirements interview" },
-    SlashCommandSpec { command: "/add-dir", summary: "Attach workspace context directory" },
-    SlashCommandSpec { command: "/usage", summary: "Show quota, spend, and breaker state" },
-    SlashCommandSpec { command: "/config", summary: "Open settings overlay" },
-    SlashCommandSpec { command: "/settings", summary: "Open settings overlay" },
-    SlashCommandSpec { command: "/plugin", summary: "List or search plugins and skills" },
-    SlashCommandSpec { command: "/browser", summary: "Control isolated browser worker" },
-    SlashCommandSpec { command: "/context", summary: "Toggle context window breakdown" },
-    SlashCommandSpec { command: "/mini", summary: "Toggle compact 80x24 mode" },
-    SlashCommandSpec { command: "/theme", summary: "Switch active theme slug" },
-    SlashCommandSpec { command: "/report", summary: "Open bug report composer" },
-    SlashCommandSpec { command: "/feature", summary: "Open feature request composer" },
-    SlashCommandSpec { command: "/clear", summary: "Clear transcript and start fresh" },
-    SlashCommandSpec { command: "/new", summary: "Start new conversation" },
-    SlashCommandSpec { command: "/help", summary: "Show slash command reference" },
-    SlashCommandSpec { command: "/exit", summary: "Exit interactive TUI" },
-    SlashCommandSpec { command: "/quit", summary: "Exit interactive TUI" },
+    SlashCommandSpec {
+        command: "/plan",
+        summary: "Enter two-model plan mode",
+    },
+    SlashCommandSpec {
+        command: "/fast",
+        summary: "Execute simple tasks directly",
+    },
+    SlashCommandSpec {
+        command: "/goal",
+        summary: "Run autonomous goal loop",
+    },
+    SlashCommandSpec {
+        command: "/compact",
+        summary: "Compact conversation context",
+    },
+    SlashCommandSpec {
+        command: "/btw",
+        summary: "Ask read-only side question",
+    },
+    SlashCommandSpec {
+        command: "/diff",
+        summary: "Open diff review pane",
+    },
+    SlashCommandSpec {
+        command: "/agents",
+        summary: "Open subagents and swarm monitor",
+    },
+    SlashCommandSpec {
+        command: "/swarm",
+        summary: "Dispatch parallel swarm agents",
+    },
+    SlashCommandSpec {
+        command: "/schedule",
+        summary: "Create or list scheduled tasks",
+    },
+    SlashCommandSpec {
+        command: "/fork",
+        summary: "Fork session into folder or worktree",
+    },
+    SlashCommandSpec {
+        command: "/learn",
+        summary: "Draft rule or skill from session",
+    },
+    SlashCommandSpec {
+        command: "/grill-me",
+        summary: "Start interactive requirements interview",
+    },
+    SlashCommandSpec {
+        command: "/add-dir",
+        summary: "Attach workspace context directory",
+    },
+    SlashCommandSpec {
+        command: "/usage",
+        summary: "Show quota, spend, and breaker state",
+    },
+    SlashCommandSpec {
+        command: "/config",
+        summary: "Open settings overlay",
+    },
+    SlashCommandSpec {
+        command: "/settings",
+        summary: "Open settings overlay",
+    },
+    SlashCommandSpec {
+        command: "/plugin",
+        summary: "List or search plugins and skills",
+    },
+    SlashCommandSpec {
+        command: "/browser",
+        summary: "Control isolated browser worker",
+    },
+    SlashCommandSpec {
+        command: "/context",
+        summary: "Toggle context window breakdown",
+    },
+    SlashCommandSpec {
+        command: "/mini",
+        summary: "Toggle compact 80x24 mode",
+    },
+    SlashCommandSpec {
+        command: "/theme",
+        summary: "Switch active theme slug",
+    },
+    SlashCommandSpec {
+        command: "/report",
+        summary: "Open bug report composer",
+    },
+    SlashCommandSpec {
+        command: "/feature",
+        summary: "Open feature request composer",
+    },
+    SlashCommandSpec {
+        command: "/clear",
+        summary: "Clear transcript and start fresh",
+    },
+    SlashCommandSpec {
+        command: "/new",
+        summary: "Start new conversation",
+    },
+    SlashCommandSpec {
+        command: "/help",
+        summary: "Show slash command reference",
+    },
+    SlashCommandSpec {
+        command: "/exit",
+        summary: "Exit interactive TUI",
+    },
+    SlashCommandSpec {
+        command: "/quit",
+        summary: "Exit interactive TUI",
+    },
 ];
 
 /// Returns slash command completions matching `prefix` (case-insensitive).
@@ -124,16 +208,34 @@ mod tests {
 
         let mut app = TuiApp::new();
         let ctx = PathRedactionContext::default();
-        assert_eq!(app.handle_slash_command("/plan", ctx.clone()), SlashCommandResult::EnteredPlanMode);
-        assert_eq!(app.handle_slash_command("/fast", ctx.clone()), SlashCommandResult::EnteredFastMode);
-        assert_eq!(app.handle_slash_command("/compact", ctx.clone()), SlashCommandResult::TriggeredCompaction);
+        assert_eq!(
+            app.handle_slash_command("/plan", ctx.clone()),
+            SlashCommandResult::EnteredPlanMode
+        );
+        assert_eq!(
+            app.handle_slash_command("/fast", ctx.clone()),
+            SlashCommandResult::EnteredFastMode
+        );
+        assert_eq!(
+            app.handle_slash_command("/compact", ctx.clone()),
+            SlashCommandResult::TriggeredCompaction
+        );
         assert_eq!(
             app.handle_slash_command("/btw why?", ctx.clone()),
             SlashCommandResult::SideQuestion("why?".to_owned())
         );
-        assert_eq!(app.handle_slash_command("/diff", ctx.clone()), SlashCommandResult::OpenedDiff);
-        assert_eq!(app.handle_slash_command("/agents", ctx.clone()), SlashCommandResult::OpenedAgents);
-        assert_eq!(app.handle_slash_command("/settings", ctx.clone()), SlashCommandResult::OpenedSettings);
+        assert_eq!(
+            app.handle_slash_command("/diff", ctx.clone()),
+            SlashCommandResult::OpenedDiff
+        );
+        assert_eq!(
+            app.handle_slash_command("/agents", ctx.clone()),
+            SlashCommandResult::OpenedAgents
+        );
+        assert_eq!(
+            app.handle_slash_command("/settings", ctx.clone()),
+            SlashCommandResult::OpenedSettings
+        );
         assert_eq!(
             app.handle_slash_command("/plugin cf", ctx.clone()),
             SlashCommandResult::OpenedPlugins(Some("cf".to_owned()))
@@ -142,9 +244,21 @@ mod tests {
             app.handle_slash_command("/add-dir libs", ctx.clone()),
             SlashCommandResult::AddedDir("libs".to_owned())
         );
-        assert_eq!(app.handle_slash_command("/usage", ctx.clone()), SlashCommandResult::UsageCmd);
-        assert_eq!(app.handle_slash_command("/help", ctx.clone()), SlashCommandResult::ShowHelp);
-        assert_eq!(app.handle_slash_command("/clear", ctx.clone()), SlashCommandResult::ClearedTranscript);
-        assert_eq!(app.handle_slash_command("/exit", ctx), SlashCommandResult::RequestedExit);
+        assert_eq!(
+            app.handle_slash_command("/usage", ctx.clone()),
+            SlashCommandResult::UsageCmd
+        );
+        assert_eq!(
+            app.handle_slash_command("/help", ctx.clone()),
+            SlashCommandResult::ShowHelp
+        );
+        assert_eq!(
+            app.handle_slash_command("/clear", ctx.clone()),
+            SlashCommandResult::ClearedTranscript
+        );
+        assert_eq!(
+            app.handle_slash_command("/exit", ctx),
+            SlashCommandResult::RequestedExit
+        );
     }
 }

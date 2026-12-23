@@ -34,10 +34,7 @@ pub const DEFAULT_VAULT_BLOCKED_DOMAINS: &[&str] = &[
 /// Returns `true` when `url` resolves to a default or configured password-manager vault domain.
 ///
 /// Fails closed with [`WebviewError::InvalidVaultOrigin`] on malformed URLs.
-pub fn is_vault_domain_blocked(
-    url: &str,
-    extra_blocked: &[String],
-) -> Result<bool, WebviewError> {
+pub fn is_vault_domain_blocked(url: &str, extra_blocked: &[String]) -> Result<bool, WebviewError> {
     let host = crate::preview::extract_url_host(url)?;
     let lower_host = host.trim_end_matches('.').to_ascii_lowercase();
     if lower_host.is_empty() {
@@ -55,7 +52,11 @@ pub fn is_vault_domain_blocked(
             .strip_suffix(&d)
             .is_some_and(|prefix| prefix.ends_with('.'))
     };
-    if DEFAULT_VAULT_BLOCKED_DOMAINS.iter().copied().any(matches_domain) {
+    if DEFAULT_VAULT_BLOCKED_DOMAINS
+        .iter()
+        .copied()
+        .any(matches_domain)
+    {
         return Ok(true);
     }
     Ok(extra_blocked.iter().map(String::as_str).any(matches_domain))

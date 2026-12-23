@@ -2,8 +2,7 @@
 //! conversation forking, and `/learn` rule/skill distiller for Antigravity ADE parity.
 
 use crate::goal::{
-    AgentSessionSnapshot, READ_ONLY_TOOLS, compute_snapshot_digest, digest_hex,
-    generate_session_id,
+    AgentSessionSnapshot, READ_ONLY_TOOLS, compute_snapshot_digest, digest_hex, generate_session_id,
 };
 use crate::prompt::cached_secret_matcher;
 use crate::{AgentError, ModelIntent, sha256_blob};
@@ -133,7 +132,10 @@ impl PlanExecuteSession {
     pub fn exit_plan_mode(&mut self, plan: PlanHandoffArtifact) -> Result<PlanPhase, AgentError> {
         if self.phase != PlanPhase::Planning {
             return Err(AgentError::PolicyDenied {
-                reason: format!("exit_plan_mode requires Planning phase, got {:?}", self.phase),
+                reason: format!(
+                    "exit_plan_mode requires Planning phase, got {:?}",
+                    self.phase
+                ),
             });
         }
         if plan.ordered_steps.is_empty()
@@ -531,9 +533,9 @@ pub fn distill_learn_proposal(
         LearnArtifactKind::Rule => format!(
             "---\ntrigger: model_decision\ndescription: {safe_title}\n---\n\n# {safe_title}\n\n"
         ),
-        LearnArtifactKind::Skill => format!(
-            "---\nname: {clean_slug}\ndescription: {safe_title}\n---\n\n# {safe_title}\n\n"
-        ),
+        LearnArtifactKind::Skill => {
+            format!("---\nname: {clean_slug}\ndescription: {safe_title}\n---\n\n# {safe_title}\n\n")
+        }
     };
     if !corrections.is_empty() {
         md.push_str("## Rules\n\n");
@@ -591,7 +593,10 @@ mod tests {
             vec!["cargo test".to_owned()],
             vec!["Missing API".to_owned()],
         )?;
-        assert_eq!(session.exit_plan_mode(artifact)?, PlanPhase::AwaitingApproval);
+        assert_eq!(
+            session.exit_plan_mode(artifact)?,
+            PlanPhase::AwaitingApproval
+        );
         assert!(!is_tool_allowed_in_phase(session.phase, "write_file"));
 
         session.approve_plan()?;
@@ -614,23 +619,25 @@ mod tests {
                 "Check module",
             )?);
         }
-        assert!(mgr
-            .invoke_subagent(
+        assert!(
+            mgr.invoke_subagent(
                 "research",
                 "Overflow",
                 SubagentWorkspaceMode::Inherit,
                 "Too many"
             )
-            .is_err());
+            .is_err()
+        );
         mgr.send_message(&ids[0], "Use token sk-1234567890abcdefghijklmnop")?;
         let first = mgr
             .list_subagents()
             .into_iter()
             .find(|s| s.conversation_id == ids[0]);
-        assert!(first.is_some_and(|s| s
-            .inbox
-            .iter()
-            .all(|m| !m.contains("sk-1234567890abcdefghijklmnop"))));
+        assert!(first.is_some_and(|s| {
+            s.inbox
+                .iter()
+                .all(|m| !m.contains("sk-1234567890abcdefghijklmnop"))
+        }));
         assert_eq!(mgr.kill_subagents(&ids[..2]), 2);
         assert_eq!(mgr.kill_all(), MAX_ACTIVE_SUBAGENTS - 2);
         Ok(())
@@ -662,7 +669,11 @@ mod tests {
         )?;
         assert!(prop.requires_user_approval);
         assert_eq!(prop.target_rel_path, ".agents/skills/deploy-check/SKILL.md");
-        assert!(!prop.markdown_content.contains("sk-1234567890abcdefghijklmnop"));
+        assert!(
+            !prop
+                .markdown_content
+                .contains("sk-1234567890abcdefghijklmnop")
+        );
         Ok(())
     }
 
@@ -717,7 +728,11 @@ mod tests {
         )?;
         assert_ne!(forked.snapshot.session_id, snap.session_id);
         assert_eq!(forked.snapshot.transcript.len(), 1);
-        assert!(!forked.snapshot.transcript[0].content.contains("sk-1234567890abcdefghijklmnop"));
+        assert!(
+            !forked.snapshot.transcript[0]
+                .content
+                .contains("sk-1234567890abcdefghijklmnop")
+        );
         assert!(!forked.snapshot.paused_on_restore);
         Ok(())
     }

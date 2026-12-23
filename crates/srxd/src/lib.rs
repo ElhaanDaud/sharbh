@@ -652,9 +652,7 @@ impl DaemonRuntime {
                 let req: srx_proto::ScheduleCreateReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_schedule_create(&req)?)
             }
-            CMD_SCHEDULE_LIST => {
-                encode_json(&self.handle_schedule_list()?)
-            }
+            CMD_SCHEDULE_LIST => encode_json(&self.handle_schedule_list()?),
             CMD_SCHEDULE_DELETE => {
                 if plane == SocketPlane::Worker {
                     return Err(DaemonError::UnauthorizedPlane(CMD_SCHEDULE_DELETE));

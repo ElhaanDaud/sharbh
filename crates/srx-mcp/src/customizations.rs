@@ -91,7 +91,9 @@ fn read_bounded_utf8(path: &Path) -> Option<(String, String)> {
 }
 
 fn parse_frontmatter_field(md: &str, key: &str) -> Option<String> {
-    let rest = md.strip_prefix("---\n").or_else(|| md.strip_prefix("---\r\n"))?;
+    let rest = md
+        .strip_prefix("---\n")
+        .or_else(|| md.strip_prefix("---\r\n"))?;
     let end = rest.find("\n---")?;
     let block = &rest[..end];
     let prefix = format!("{key}:");
@@ -126,7 +128,8 @@ fn collect_root(
     if !root.is_dir() {
         return;
     }
-    let mut push_unique = |target: &mut Vec<DiscoveredCustomization>, item: DiscoveredCustomization| {
+    let mut push_unique = |target: &mut Vec<DiscoveredCustomization>,
+                           item: DiscoveredCustomization| {
         let canon = fs::canonicalize(&item.path).unwrap_or_else(|_| item.path.clone());
         if seen_paths.insert(canon) {
             target.push(item);
@@ -194,8 +197,7 @@ fn collect_root(
             if let Some((text, digest)) = read_bounded_utf8(&p) {
                 let fallback_name = entry.file_name().to_string_lossy().into_owned();
                 let name = parse_frontmatter_field(&text, "name").unwrap_or(fallback_name);
-                let description =
-                    parse_frontmatter_field(&text, "description").unwrap_or_default();
+                let description = parse_frontmatter_field(&text, "description").unwrap_or_default();
                 push_unique(
                     &mut out.skills,
                     DiscoveredCustomization {
@@ -286,7 +288,12 @@ pub fn discover_customizations(
         if steps >= MAX_DISCOVERY_ANCESTORS {
             break;
         }
-        collect_root(dir, CustomizationLayer::WorkspaceProject, &mut seen, &mut snapshot);
+        collect_root(
+            dir,
+            CustomizationLayer::WorkspaceProject,
+            &mut seen,
+            &mut snapshot,
+        );
         if let Some(ref cr) = canon_root
             && fs::canonicalize(dir).ok().as_ref() == Some(cr)
         {
@@ -300,7 +307,12 @@ pub fn discover_customizations(
     }
 
     for g in global_roots {
-        collect_root(g, CustomizationLayer::GlobalDiscovery, &mut seen, &mut snapshot);
+        collect_root(
+            g,
+            CustomizationLayer::GlobalDiscovery,
+            &mut seen,
+            &mut snapshot,
+        );
     }
     snapshot
 }
@@ -511,7 +523,16 @@ pub struct SidecarManifest {
     pub trigger_schedule_cron: Option<String>,
 }
 
-const BLOCKED_SHELL_WRAPPERS: &[&str] = &["sh", "bash", "zsh", "dash", "cmd", "cmd.exe", "powershell", "pwsh"];
+const BLOCKED_SHELL_WRAPPERS: &[&str] = &[
+    "sh",
+    "bash",
+    "zsh",
+    "dash",
+    "cmd",
+    "cmd.exe",
+    "powershell",
+    "pwsh",
+];
 
 /// Validates a [`SidecarManifest`], blocking shell wrappers, traversal paths, and forbidden env vars.
 pub fn validate_sidecar_manifest(manifest: &SidecarManifest) -> Result<(), McpError> {
@@ -521,7 +542,10 @@ pub fn validate_sidecar_manifest(manifest: &SidecarManifest) -> Result<(), McpEr
         });
     }
     let cmd_path = Path::new(&manifest.command);
-    if cmd_path.components().any(|c| matches!(c, Component::ParentDir)) {
+    if cmd_path
+        .components()
+        .any(|c| matches!(c, Component::ParentDir))
+    {
         return Err(McpError::PolicyDenied {
             reason: "sidecar command must not contain '..' traversal".to_owned(),
         });
@@ -551,7 +575,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hierarchical_discovery_deduplicates_and_parses_frontmatter() -> Result<(), Box<dyn std::error::Error>> {
+    fn hierarchical_discovery_deduplicates_and_parses_frontmatter()
+    -> Result<(), Box<dyn std::error::Error>> {
         let base = std::env::temp_dir().join(format!("srx-cust-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&base);
         let sub = base.join("sub");
@@ -574,8 +599,15 @@ mod tests {
         fs::write(base.join(".agents/hooks.json"), "{}")?;
 
         let snap = discover_customizations(&sub, &base, std::slice::from_ref(&base));
-        assert_eq!(snap.rules.iter().filter(|r| r.name == "AGENTS.md").count(), 1);
-        assert!(snap.rules.iter().any(|r| r.name == "style" && r.trigger == Some(RuleTrigger::ModelDecision)));
+        assert_eq!(
+            snap.rules.iter().filter(|r| r.name == "AGENTS.md").count(),
+            1
+        );
+        assert!(
+            snap.rules
+                .iter()
+                .any(|r| r.name == "style" && r.trigger == Some(RuleTrigger::ModelDecision))
+        );
         assert!(snap.skills.iter().any(|s| s.name == "lint"));
         assert!(snap.plugins.iter().any(|p| p.name == "Demo"));
         assert_eq!(snap.hooks.len(), 1);
@@ -594,7 +626,12 @@ mod tests {
             from_trusted_repo_head: false,
         }];
         assert_eq!(
-            evaluate_hooks_for_event(&rules, LifecycleHookEvent::PreToolUse, Some("run_command"), false),
+            evaluate_hooks_for_event(
+                &rules,
+                LifecycleHookEvent::PreToolUse,
+                Some("run_command"),
+                false
+            ),
             HookDecision::DeniedUntrustedRepo {
                 event: LifecycleHookEvent::PreToolUse
             }

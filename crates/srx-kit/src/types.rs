@@ -1135,16 +1135,52 @@ impl WorkspaceSettingsModel {
     pub fn search_settings(&self, query: &str) -> Vec<(SettingsSection, &'static str, String)> {
         let q = query.trim().to_ascii_lowercase();
         let all = [
-            (SettingsSection::Preferences, "Theme", self.appearance_theme.clone()),
-            (SettingsSection::Preferences, "Notifications", self.notifications_enabled.to_string()),
+            (
+                SettingsSection::Preferences,
+                "Theme",
+                self.appearance_theme.clone(),
+            ),
+            (
+                SettingsSection::Preferences,
+                "Notifications",
+                self.notifications_enabled.to_string(),
+            ),
             (SettingsSection::Agent, "Model", self.active_model.clone()),
-            (SettingsSection::Agent, "Thinking Level", self.thinking_level.clone()),
-            (SettingsSection::Agent, "Permission Preset", format!("{:?}", self.preset)),
-            (SettingsSection::Agent, "Terminal Sandbox", self.sandbox_enabled.to_string()),
-            (SettingsSection::Agent, "Non-Workspace File Access", format!("{:?}", self.non_workspace_file_access)),
-            (SettingsSection::Agent, "Internet Access Policy", format!("{:?}", self.internet_access)),
-            (SettingsSection::Agent, "Browser Allowlist", format!("{} domains", self.browser_allowlist.len())),
-            (SettingsSection::System, "Keep Computer Awake", self.keep_awake.to_string()),
+            (
+                SettingsSection::Agent,
+                "Thinking Level",
+                self.thinking_level.clone(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Permission Preset",
+                format!("{:?}", self.preset),
+            ),
+            (
+                SettingsSection::Agent,
+                "Terminal Sandbox",
+                self.sandbox_enabled.to_string(),
+            ),
+            (
+                SettingsSection::Agent,
+                "Non-Workspace File Access",
+                format!("{:?}", self.non_workspace_file_access),
+            ),
+            (
+                SettingsSection::Agent,
+                "Internet Access Policy",
+                format!("{:?}", self.internet_access),
+            ),
+            (
+                SettingsSection::Agent,
+                "Browser Allowlist",
+                format!("{} domains", self.browser_allowlist.len()),
+            ),
+            (
+                SettingsSection::System,
+                "Keep Computer Awake",
+                self.keep_awake.to_string(),
+            ),
         ];
         all.into_iter()
             .filter(|(_, label, val)| {

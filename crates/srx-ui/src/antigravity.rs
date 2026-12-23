@@ -6,9 +6,7 @@ use srx_editor::{
     extract_code_lenses,
 };
 use srx_kit::{AuxPaneTab, ChatComposerState, SettingsSection, WorkspaceSettingsModel};
-use srx_proto::{
-    BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp,
-};
+use srx_proto::{BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp};
 
 /// Shared Antigravity ADE + IDE state held by [`SharbhDesktopView`](crate::gpui_app::SharbhDesktopView).
 #[derive(Debug, Clone)]
@@ -38,7 +36,9 @@ impl Default for AntigravityDeskState {
     fn default() -> Self {
         Self {
             chat_composer: ChatComposerState::default(),
-            chat_messages: vec!["Sharbh ADE ready. Use / for commands or @ for context.".to_owned()],
+            chat_messages: vec![
+                "Sharbh ADE ready. Use / for commands or @ for context.".to_owned(),
+            ],
             btw_drawer: Vec::new(),
             aux_pane_open: true,
             aux_tab: AuxPaneTab::Subagents,
@@ -50,7 +50,8 @@ impl Default for AntigravityDeskState {
             customizations: CustomizationListResp::default(),
             browser_url: "https://example.com".to_owned(),
             browser_refs: Vec::new(),
-            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)".to_owned(),
+            browser_status: "Isolated out-of-process srx-webview (vault domains auto-blocked)"
+                .to_owned(),
             ide_completion: IdeCompletionState::new(),
             inline_command: None,
             inline_diff: None,
@@ -264,7 +265,10 @@ mod gpui_views {
                         .border_color(rgba8_to_gpui(chrome.border_subtle))
                         .text_xs()
                         .text_color(rgba8_to_gpui(chrome.fg_primary))
-                        .child(format!("URL: {} — {}", self.ag.browser_url, self.ag.browser_status)),
+                        .child(format!(
+                            "URL: {} — {}",
+                            self.ag.browser_url, self.ag.browser_status
+                        )),
                 )
                 .child(refs)
         }
@@ -367,10 +371,21 @@ mod gpui_views {
                 AuxPaneTab::Subagents => format!("Subagents active: 0 (cap 16)"),
                 AuxPaneTab::BackgroundTasks => format!("Schedules: {}", self.ag.schedules.len()),
                 AuxPaneTab::Artifacts => format!("Active tab: {}", self.active_tab.label()),
-                AuxPaneTab::FilesChanged => format!("Inline diff hunks: {}", self.ag.inline_diff.as_ref().map_or(0, |d| d.hunks.len())),
-                AuxPaneTab::Terminals => format!("PTY sessions: {}", self.shell.live_state().sessions.len()),
-                AuxPaneTab::McpApps => format!("MCP servers: {}", self.ag.customizations.mcp_servers.len()),
-                AuxPaneTab::Browser => format!("{} ({} refs)", self.ag.browser_url, self.ag.browser_refs.len()),
+                AuxPaneTab::FilesChanged => format!(
+                    "Inline diff hunks: {}",
+                    self.ag.inline_diff.as_ref().map_or(0, |d| d.hunks.len())
+                ),
+                AuxPaneTab::Terminals => {
+                    format!("PTY sessions: {}", self.shell.live_state().sessions.len())
+                }
+                AuxPaneTab::McpApps => {
+                    format!("MCP servers: {}", self.ag.customizations.mcp_servers.len())
+                }
+                AuxPaneTab::Browser => format!(
+                    "{} ({} refs)",
+                    self.ag.browser_url,
+                    self.ag.browser_refs.len()
+                ),
             };
             div()
                 .flex()
@@ -450,6 +465,11 @@ mod tests {
         state.settings_search = "sandbox".to_owned();
         assert_eq!(state.filtered_settings().len(), 1);
         state.refresh_code_lenses("pub fn run_task() {}\n", "rs");
-        assert!(state.code_lenses.iter().any(|l| l.symbol_name == "run_task"));
+        assert!(
+            state
+                .code_lenses
+                .iter()
+                .any(|l| l.symbol_name == "run_task")
+        );
     }
 }

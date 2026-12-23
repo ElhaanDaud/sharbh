@@ -421,11 +421,16 @@ impl DaemonBridge {
     }
 
     #[cfg(unix)]
-    fn call_json_empty<Resp: serde::de::DeserializeOwned>(&self, kind: u16) -> Result<Resp, String> {
+    fn call_json_empty<Resp: serde::de::DeserializeOwned>(
+        &self,
+        kind: u16,
+    ) -> Result<Resp, String> {
         let sock = self.state_dir.join("client.sock");
         let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
             .map_err(|e| format!("cannot connect to srxd at {}: {e}", sock.display()))?;
-        let raw = client.call_raw(kind, Vec::new()).map_err(|e| e.to_string())?;
+        let raw = client
+            .call_raw(kind, Vec::new())
+            .map_err(|e| e.to_string())?;
         serde_json::from_slice(&raw).map_err(|e| format!("invalid srxd response JSON: {e}"))
     }
 

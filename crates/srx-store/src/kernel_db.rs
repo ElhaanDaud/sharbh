@@ -3186,15 +3186,14 @@ impl KernelStore {
                 "UPDATE local_automations SET enabled = ?1 WHERE automation_id = ?2",
                 params![i64::from(enabled), automation_id.as_slice()],
             )
-            .map_err(|e| KernelError::Storage(format!("set_local_automation_enabled failed: {e}")))?;
+            .map_err(|e| {
+                KernelError::Storage(format!("set_local_automation_enabled failed: {e}"))
+            })?;
         Ok(changed > 0)
     }
 
     /// Deletes one local automation row. Returns `true` if a row was removed.
-    pub fn delete_local_automation(
-        &self,
-        automation_id: [u8; 16],
-    ) -> Result<bool, KernelError> {
+    pub fn delete_local_automation(&self, automation_id: [u8; 16]) -> Result<bool, KernelError> {
         let conn = self.lock()?;
         let deleted = conn
             .execute(
@@ -4322,7 +4321,10 @@ mod local_automation_tests {
         assert_eq!(loaded, Some(rec));
 
         assert!(store.set_local_automation_enabled(aid, false)?);
-        assert_eq!(store.get_local_automation(aid)?.map(|r| r.enabled), Some(false));
+        assert_eq!(
+            store.get_local_automation(aid)?.map(|r| r.enabled),
+            Some(false)
+        );
 
         assert!(store.delete_local_automation(aid)?);
         assert_eq!(store.get_local_automation(aid)?, None);

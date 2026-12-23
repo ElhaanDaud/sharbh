@@ -633,7 +633,10 @@ impl DesktopDaemonClient {
             )?)),
             DesktopLiveAction::ScheduleDelete(req) => {
                 let val: serde_json::Value = call_json(&mut client, CMD_SCHEDULE_DELETE, &req)?;
-                let deleted = val.get("deleted").and_then(serde_json::Value::as_bool).unwrap_or(false);
+                let deleted = val
+                    .get("deleted")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
                 Ok(DesktopLiveResult::ScheduleDeleted(deleted))
             }
             DesktopLiveAction::ScheduleToggle(req) => Ok(DesktopLiveResult::Schedule(call_json(

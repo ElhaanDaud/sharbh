@@ -72,9 +72,9 @@ fn validate_cron_field(field: &str, lo: u32, hi: u32) -> Result<(), DaemonError>
             None => (part, None),
         };
         if let Some(step_raw) = step_part {
-            let step = step_raw.parse::<u32>().map_err(|_| {
-                DaemonError::BadRequest(format!("Invalid cron step '{step_raw}'."))
-            })?;
+            let step = step_raw
+                .parse::<u32>()
+                .map_err(|_| DaemonError::BadRequest(format!("Invalid cron step '{step_raw}'.")))?;
             if step == 0 || step > hi {
                 return Err(DaemonError::BadRequest(format!(
                     "Cron step '{step}' out of range."
@@ -173,10 +173,8 @@ impl DaemonRuntime {
             created_ns: now_ns,
         };
         if let Ok(audit) = self.audit_db.lock() {
-            let _ = audit.append_event_with_ext(
-                &entry,
-                &serde_json::json!({ "event": event }).to_string(),
-            );
+            let _ = audit
+                .append_event_with_ext(&entry, &serde_json::json!({ "event": event }).to_string());
         }
     }
 
@@ -421,7 +419,10 @@ impl DaemonRuntime {
     }
 
     /// Handles `CMD_BROWSER_OPEN` (`0x0068`).
-    pub fn handle_browser_open(&self, req: &BrowserOpenReq) -> Result<serde_json::Value, DaemonError> {
+    pub fn handle_browser_open(
+        &self,
+        req: &BrowserOpenReq,
+    ) -> Result<serde_json::Value, DaemonError> {
         if req.profile.trim().is_empty() {
             return Err(DaemonError::BadRequest(
                 "Browser profile id must be non-empty.".to_owned(),
@@ -514,7 +515,10 @@ impl DaemonRuntime {
     }
 
     /// Handles `CMD_BROWSER_ACT` (`0x006B`).
-    pub fn handle_browser_act(&self, req: &BrowserActReq) -> Result<serde_json::Value, DaemonError> {
+    pub fn handle_browser_act(
+        &self,
+        req: &BrowserActReq,
+    ) -> Result<serde_json::Value, DaemonError> {
         let ipc = serde_json::json!({
             "op": "InvokeRef",
             "profile": req.profile,
@@ -637,7 +641,10 @@ impl DaemonRuntime {
     }
 
     /// Handles `CMD_SESSION_FORK` (`0x006F`) in the same folder or an isolated CoW worktree.
-    pub fn handle_session_fork(&self, req: &SessionForkReq) -> Result<SessionForkResp, DaemonError> {
+    pub fn handle_session_fork(
+        &self,
+        req: &SessionForkReq,
+    ) -> Result<SessionForkResp, DaemonError> {
         if req.session_id.trim().is_empty() {
             return Err(DaemonError::BadRequest(
                 "session_id must be non-empty.".to_owned(),
@@ -658,7 +665,10 @@ impl DaemonRuntime {
             })?;
             (wt.path, Some(wt.slug))
         } else {
-            (self.config.workspace_root.to_string_lossy().into_owned(), None)
+            (
+                self.config.workspace_root.to_string_lossy().into_owned(),
+                None,
+            )
         };
         self.append_ag_audit(
             "srxd:fork",

@@ -27,7 +27,10 @@ pub const MAX_DIAGNOSTIC_CONTEXT_LINES: usize = 24;
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum IdeError {
     #[error("buffer revision mismatch: expected {expected:?}, got {actual:?}")]
-    StaleRevision { expected: BufferRev, actual: BufferRev },
+    StaleRevision {
+        expected: BufferRev,
+        actual: BufferRev,
+    },
     #[error("no active suggestion to accept")]
     NoActiveSuggestion,
     #[error("invalid inline command state: {0}")]
@@ -210,7 +213,10 @@ impl IdeCompletionState {
         match kind {
             TabSuggestionKind::InlineInsert => {
                 let ghost = self.ghost.take().ok_or(IdeError::NoActiveSuggestion)?;
-                let cursor = self.cursor_byte.take().ok_or(IdeError::NoActiveSuggestion)?;
+                let cursor = self
+                    .cursor_byte
+                    .take()
+                    .ok_or(IdeError::NoActiveSuggestion)?;
                 let rev = buf.rev();
                 if ghost.buffer_rev != rev {
                     self.dismiss();
@@ -710,7 +716,10 @@ mod tests {
             deleted_preview: "fn main() {}".to_owned(),
             inserted_preview: "use std::fmt;\nfn main() {}".to_owned(),
         });
-        assert!(matches!(state.accept_full(&mut buf)?, TabAcceptOutcome::Edited { .. }));
+        assert!(matches!(
+            state.accept_full(&mut buf)?,
+            TabAcceptOutcome::Edited { .. }
+        ));
 
         // Idempotent Tab-to-Import must not duplicate existing line
         state.propose_auto_import(AutoImportEdit {
@@ -729,7 +738,10 @@ mod tests {
             col: 4,
             reason: "next edit site".to_owned(),
         });
-        assert!(matches!(state.accept_full(&mut buf)?, TabAcceptOutcome::Jumped(_)));
+        assert!(matches!(
+            state.accept_full(&mut buf)?,
+            TabAcceptOutcome::Jumped(_)
+        ));
         Ok(())
     }
 
@@ -761,8 +773,16 @@ mod tests {
     fn code_lenses_visual_diff_and_diagnostic_autofix() -> Result<(), IdeError> {
         let src = "pub fn alpha() {}\nstruct Beta;\n";
         let lenses = extract_code_lenses(src, "rs");
-        assert!(lenses.iter().any(|l| l.symbol_name == "alpha" && l.action == CodeLensAction::WriteTests));
-        assert!(lenses.iter().any(|l| l.symbol_name == "Beta" && l.action == CodeLensAction::Explain));
+        assert!(
+            lenses
+                .iter()
+                .any(|l| l.symbol_name == "alpha" && l.action == CodeLensAction::WriteTests)
+        );
+        assert!(
+            lenses
+                .iter()
+                .any(|l| l.symbol_name == "Beta" && l.action == CodeLensAction::Explain)
+        );
 
         let mut overlay = InlineDiffOverlay::from_texts("a\nb\nc\n", "a\nB\nc\n");
         assert_eq!(overlay.hunks.len(), 1);

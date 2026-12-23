@@ -496,7 +496,8 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::ClearedTranscript
             | SlashCommandResult::RequestedExit
             | SlashCommandResult::ShowHelp => {}
-            SlashCommandResult::UsageCmd => {
+            SlashCommandResult::UsageCmd =>
+            {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.usage_summary() {
@@ -520,9 +521,10 @@ pub fn dispatch_submitted_line(
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.schedule_list() {
-                        Ok(rows) => {
-                            app.push_chat_line(&format!("[schedule] {} task(s) registered.", rows.len()))
-                        }
+                        Ok(rows) => app.push_chat_line(&format!(
+                            "[schedule] {} task(s) registered.",
+                            rows.len()
+                        )),
                         Err(e) => app.push_chat_line(&format!("[schedule] {e}")),
                     }
                 }
@@ -556,7 +558,9 @@ pub fn dispatch_submitted_line(
                 app.push_chat_line(&format!("[browser] {arg}"));
                 #[cfg(unix)]
                 if let Some(b) = bridge
-                    && let Some(url) = arg.strip_prefix("open ").or_else(|| arg.strip_prefix("nav "))
+                    && let Some(url) = arg
+                        .strip_prefix("open ")
+                        .or_else(|| arg.strip_prefix("nav "))
                 {
                     match b.browser_navigate(&srx_proto::BrowserNavigateReq {
                         profile: "default".to_owned(),

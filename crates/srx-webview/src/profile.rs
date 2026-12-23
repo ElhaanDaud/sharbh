@@ -739,7 +739,11 @@ mod tests {
         let picked = engine.pick_element_for_chat(&profile, "@e1", epoch)?;
         assert_eq!(picked.element_handle, "@e1");
         assert_eq!(picked.origin, "https://example.com");
-        assert!(!picked.text_snippet.contains("sk-1234567890abcdefghijklmnop"));
+        assert!(
+            !picked
+                .text_snippet
+                .contains("sk-1234567890abcdefghijklmnop")
+        );
 
         let stale = engine.pick_element_for_chat(&profile, "@e1", epoch.saturating_sub(1));
         assert!(matches!(stale, Err(WebviewError::StaleElementEpoch { .. })));
@@ -767,18 +771,15 @@ mod tests {
         })?;
         for i in 0..(MAX_LOG_ENTRIES + 10) {
             engine.record_console_log(&profile, "info", &format!("msg-{i}"), i as i64)?;
-            engine.record_network_event(
-                &profile,
-                "GET",
-                "https://example.com",
-                200,
-                i as i64,
-            )?;
+            engine.record_network_event(&profile, "GET", "https://example.com", 200, i as i64)?;
         }
         let snap = engine.inspect_logs(&profile)?;
         assert_eq!(snap.console.len(), MAX_LOG_ENTRIES);
         assert_eq!(snap.network.len(), MAX_LOG_ENTRIES);
-        assert_eq!(snap.console.first().map(|e| e.message.as_str()), Some("msg-10"));
+        assert_eq!(
+            snap.console.first().map(|e| e.message.as_str()),
+            Some("msg-10")
+        );
         Ok(())
     }
 }

@@ -351,7 +351,11 @@ impl AcpServer {
     }
 
     /// Runs the ACP server loop over arbitrary buffered reader/writer streams.
-    pub fn serve_streams<R: BufRead, W: Write>(&mut self, reader: R, mut writer: W) -> io::Result<()> {
+    pub fn serve_streams<R: BufRead, W: Write>(
+        &mut self,
+        reader: R,
+        mut writer: W,
+    ) -> io::Result<()> {
         let mut line = String::new();
         let mut br = reader;
         loop {
@@ -415,13 +419,41 @@ mod tests {
             .map(serde_json::from_str)
             .collect::<Result<Vec<_>, _>>()?;
 
-        assert!(lines.iter().any(|v| v["id"] == 1 && v["result"]["capabilities"]["planMode"] == true));
-        assert!(lines.iter().any(|v| v["id"] == 2 && v["result"]["sessionId"] == "acp-1"));
-        assert!(lines.iter().any(|v| v["id"] == 3 && v["result"]["mode"] == "Explore"));
-        assert!(lines.iter().any(|v| v["method"] == "session/update" && v["params"]["update"] == "plan_update"));
-        assert!(lines.iter().any(|v| v["id"] == 5 && v["result"]["sessionId"] == "acp-2"));
-        assert!(lines.iter().any(|v| v["id"] == 6 && v["error"]["code"] == JSONRPC_METHOD_NOT_FOUND));
-        assert!(lines.iter().any(|v| v["error"]["code"] == JSONRPC_PARSE_ERROR));
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 1 && v["result"]["capabilities"]["planMode"] == true)
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 2 && v["result"]["sessionId"] == "acp-1")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 3 && v["result"]["mode"] == "Explore")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["method"] == "session/update" && v["params"]["update"] == "plan_update")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 5 && v["result"]["sessionId"] == "acp-2")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 6 && v["error"]["code"] == JSONRPC_METHOD_NOT_FOUND)
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["error"]["code"] == JSONRPC_PARSE_ERROR)
+        );
         Ok(())
     }
 }
