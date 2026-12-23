@@ -553,5 +553,165 @@ fn render_agents_body(
                 }),
         );
     }
+    let dap_state = if view.zed_dap.active {
+        if view.zed_dap.paused {
+            "paused"
+        } else {
+            "running"
+        }
+    } else {
+        "idle"
+    };
+    let repl_trust = if matches!(
+        view.zed_repl.trust,
+        crate::zed_runtime::ReplTrustState::Trusted { .. }
+    ) {
+        "trusted"
+    } else {
+        "untrusted"
+    };
+    let follow_label = view
+        .zed_collab
+        .following_peer
+        .as_deref()
+        .unwrap_or("not following");
+    let mute_label = if view.zed_collab.local_muted {
+        "muted"
+    } else {
+        "live"
+    };
+    col = col.child(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .p_2()
+            .rounded_sm()
+            .bg(rgba8(chrome.bg_elevated))
+            .text_xs()
+            .child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgba8(chrome.fg_primary))
+                    .child("Zed Workbench"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!("Agent Profile: {}", view.zed_agent.profile.label())),
+                    )
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("insp-zed-agent-cycle")
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("agent: cycle profile");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Cycle"),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                        "DAP: {dap_state} ({} bp)",
+                        view.zed_dap.breakpoints().len()
+                    )))
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("insp-zed-dap-step")
+                                .px_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_color(rgba8(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.execute_palette_action("debug: step over");
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Step"),
+                        )
+                    }),
+            )
+            .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                "REPL: {repl_trust} ({} cells) · Remote: {} sessions",
+                view.zed_repl.cells().len(),
+                view.zed_remote.sessions().len()
+            )))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(div().text_color(rgba8(chrome.fg_secondary)).child(format!(
+                        "Collab: {} peers · {follow_label} · {mute_label}",
+                        view.zed_collab.peers().len()
+                    )))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .id("insp-zed-collab-follow")
+                                    .px_1()
+                                    .rounded_sm()
+                                    .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                    .text_color(rgba8(chrome.accent_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("collab: toggle follow");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                    .child("Follow"),
+                            )
+                            .when(!kiosk, |el| {
+                                el.child(
+                                    div()
+                                        .id("insp-zed-collab-mute")
+                                        .px_1()
+                                        .rounded_sm()
+                                        .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                        .text_color(rgba8(chrome.accent_primary))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            let res =
+                                                this.execute_palette_action("collab: toggle mute");
+                                            this.apply_action_status(res);
+                                            cx.notify();
+                                        }))
+                                        .child("Mute"),
+                                )
+                            }),
+                    ),
+            ),
+    );
     col
 }

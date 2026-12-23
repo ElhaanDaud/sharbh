@@ -23,6 +23,12 @@ use crate::terminal::{
     MIN_TERM_ROWS, TerminalScreen, encode_keystroke_with_alt, format_pty_paste,
 };
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
+use crate::zed_ai::{AgentPanelController, EditPredictionController, InlineAssistantController};
+use crate::zed_collab::CollabWorkbenchModel;
+use crate::zed_runtime::{
+    DapBreakpointKind, DapStepAction, DapWorkbenchModel, ExtensionWorkbenchModel,
+    RemoteWorkbenchModel, ReplWorkbenchModel,
+};
 use gpui::{
     App, AsyncApp, Bounds, ClipboardItem, Context, FocusHandle, KeyDownEvent, MouseButton,
     MouseMoveEvent, MouseUpEvent, Pixels, Rgba, ScrollHandle, ScrollStrategy, SharedString,
@@ -493,6 +499,14 @@ pub struct SharbhDesktopView {
     pub workspace: WorkspaceWorkbenchState,
     pub ag: crate::antigravity::AntigravityDeskState,
     pub oc: crate::opencode_desk::OpenCodeDeskState,
+    pub zed_agent: AgentPanelController,
+    pub zed_prediction: EditPredictionController,
+    pub zed_inline: InlineAssistantController,
+    pub zed_dap: DapWorkbenchModel,
+    pub zed_repl: ReplWorkbenchModel,
+    pub zed_remote: RemoteWorkbenchModel,
+    pub zed_extensions: ExtensionWorkbenchModel,
+    pub zed_collab: CollabWorkbenchModel,
     pub active_input: InputTarget,
     pub editor_line_buf: String,
     pub editor_find_buf: String,
@@ -660,6 +674,14 @@ impl SharbhDesktopView {
             workspace,
             ag,
             oc: crate::opencode_desk::OpenCodeDeskState::default(),
+            zed_agent: AgentPanelController::default(),
+            zed_prediction: EditPredictionController::default(),
+            zed_inline: InlineAssistantController::default(),
+            zed_dap: DapWorkbenchModel::default(),
+            zed_repl: ReplWorkbenchModel::default(),
+            zed_remote: RemoteWorkbenchModel::default(),
+            zed_extensions: ExtensionWorkbenchModel::default(),
+            zed_collab: CollabWorkbenchModel::new("local-peer"),
             active_input: InputTarget::None,
             editor_line_buf: String::new(),
             editor_find_buf: String::new(),
@@ -1970,56 +1992,119 @@ impl SharbhDesktopView {
                 self.status_message = "Toggled outline dock.".to_owned();
             }
             "agent: cycle profile" => {
-                if kiosk {
-                    return Err(SurfaceError::TvKioskReadOnly);
-                }
-                self.status_message =
-                    "Cycled Agent Panel profile (Write / Ask / Minimal).".to_owned();
+                let next = self.zed_agent.cycle_profile(kiosk)?;
+                self.status_message = format!("Agent Panel profile: {}.", next.label());
             }
             "prediction: accept full" => {
                 if kiosk {
                     return Err(SurfaceError::TvKioskReadOnly);
                 }
-                self.ide_accept_tab_full();
+                if self.zed_prediction.active().is_some() {
+                    let applied_len = if let Some(doc) = self.workspace.active_doc.as_mut() {
+                        if let Some(applied) =
+                            self.zed_prediction.accept_full(&mut doc.buffer, kiosk)?
+                        {
+                            doc.dirty = true;
+                            let _ = self.zed_collab.on_local_edit();
+                            Some(applied.len())
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(n) = applied_len {
+                        self.workspace.sync_active_doc_into_map();
+                        self.refresh_active_code_lenses();
+                        self.status_message = format!("Accepted edit prediction ({n} B).");
+                    }
+                } else {
+                    self.ide_accept_tab_full();
+                }
             }
             "prediction: dismiss" => {
+                self.zed_prediction.dismiss();
                 self.ag.ide_completion.dismiss();
                 self.status_message = "Edit prediction dismissed.".to_owned();
             }
             "debug: step over" => {
-                if kiosk {
-                    return Err(SurfaceError::TvKioskReadOnly);
-                }
-                self.status_message = "DAP step over requested.".to_owned();
+                self.zed_dap.step(DapStepAction::StepOver, kiosk)?;
+                self.status_message = "DAP step over requested (paused).".to_owned();
             }
             "debug: toggle breakpoint" => {
                 if kiosk {
                     return Err(SurfaceError::TvKioskReadOnly);
                 }
-                self.status_message = "Toggled breakpoint at active line.".to_owned();
+                let Some((rel_path, line_1based)) = self
+                    .workspace
+                    .active_doc
+                    .as_ref()
+                    .map(|doc| (doc.rel_path.clone(), doc.cursor_line.saturating_add(1)))
+                else {
+                    return Err(SurfaceError::Platform(
+                        "no active editor document".to_owned(),
+                    ));
+                };
+                let _ = self.toggle_breakpoint_at_line(&rel_path, line_1based)?;
             }
             "repl: run cell" => {
                 if kiosk {
                     return Err(SurfaceError::TvKioskReadOnly);
                 }
-                self.status_message = "REPL cell execution requires workspace trust.".to_owned();
+                let code = self
+                    .workspace
+                    .active_doc
+                    .as_ref()
+                    .map(|doc| {
+                        doc.buffer
+                            .line_utf8(doc.cursor_line as u64)
+                            .unwrap_or_default()
+                    })
+                    .unwrap_or_default();
+                let cell_id = self.zed_repl.queue_cell(code, "queued", kiosk)?;
+                self.status_message = format!("Queued REPL cell #{cell_id}.");
             }
             "remote: list" => {
-                self.status_message =
-                    "Remote targets: SSH, WSL 2 (vsock), DevContainer (trust-gated).".to_owned();
+                let total = self.zed_remote.sessions().len();
+                let connected = self
+                    .zed_remote
+                    .sessions()
+                    .iter()
+                    .filter(|s| s.connected)
+                    .count();
+                self.inspector_open = true;
+                self.inspector_tab = InspectorTab::Agents;
+                self.status_message = format!(
+                    "Remote sessions: {connected}/{total} connected (SSH, WSL 2 vsock, DevContainer)."
+                );
             }
             "extensions: manage" => {
                 self.select_tab(DesktopTab::Plugins);
                 self.status_message = "Opened signed WASI 0.3 extensions view.".to_owned();
             }
             "collab: toggle follow" => {
-                self.status_message = "Toggled P2P follow mode.".to_owned();
+                if self.zed_collab.following_peer.is_some() {
+                    self.zed_collab.unfollow();
+                    self.status_message = "Unfollowed P2P peer.".to_owned();
+                } else if let Some(peer_id) = self.zed_collab.peers().keys().next().cloned() {
+                    self.zed_collab.follow_peer(&peer_id)?;
+                    if let Some((doc, line, _col)) = self.zed_collab.synced_cursor() {
+                        self.status_message =
+                            format!("Following P2P peer {peer_id} ({doc}:{line}).");
+                    } else {
+                        self.status_message = format!("Following P2P peer {peer_id}.");
+                    }
+                } else {
+                    self.status_message = "No remote P2P peers available to follow.".to_owned();
+                }
             }
             "collab: toggle mute" => {
-                if kiosk {
-                    return Err(SurfaceError::TvKioskReadOnly);
-                }
-                self.status_message = "Toggled P2P audio-first call mute.".to_owned();
+                let muted = self.zed_collab.toggle_mute(kiosk)?;
+                self.status_message = if muted {
+                    "P2P call muted.".to_owned()
+                } else {
+                    "P2P call unmuted.".to_owned()
+                };
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(
@@ -2216,9 +2301,9 @@ impl SharbhDesktopView {
                     .timer(Duration::from_millis(wait_ms))
                     .await;
                 let elapsed_us = started.elapsed().as_micros().min(u128::from(u64::MAX)) as u64;
-                let Ok(should_wake) = this.update(cx, |view, _| {
-                    view.shell.pacer.should_wake(elapsed_us, tier)
-                }) else {
+                let Ok(should_wake) =
+                    this.update(cx, |view, _| view.shell.pacer.should_wake(elapsed_us, tier))
+                else {
                     break;
                 };
                 if !should_wake {
@@ -3400,7 +3485,44 @@ impl SharbhDesktopView {
             doc.rev()
         );
         self.refresh_active_code_lenses();
+        let _ = self.zed_collab.on_local_edit();
         Ok(())
+    }
+
+    /// Toggles a DAP line breakpoint at `rel_path:line_1based` (creates one if absent).
+    pub fn toggle_breakpoint_at_line(
+        &mut self,
+        rel_path: &str,
+        line_1based: usize,
+    ) -> Result<bool, SurfaceError> {
+        let kiosk = self.shell.is_kiosk_tv();
+        if kiosk {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let existing_id = self
+            .zed_dap
+            .breakpoints()
+            .iter()
+            .find(|bp| bp.rel_path == rel_path && bp.line_1based == line_1based)
+            .map(|bp| bp.id);
+        if let Some(id) = existing_id {
+            let enabled = self.zed_dap.toggle_breakpoint(id, false)?;
+            self.status_message = if enabled {
+                format!("Enabled breakpoint at {rel_path}:{line_1based}.")
+            } else {
+                format!("Disabled breakpoint at {rel_path}:{line_1based}.")
+            };
+            Ok(enabled)
+        } else {
+            let _ = self.zed_dap.add_breakpoint(
+                rel_path,
+                line_1based,
+                DapBreakpointKind::Line,
+                false,
+            )?;
+            self.status_message = format!("Added breakpoint at {rel_path}:{line_1based}.");
+            Ok(true)
+        }
     }
 
     /// Opens the top fuzzy-matched file for the current Jump Anywhere query.
@@ -4150,11 +4272,15 @@ impl SharbhDesktopView {
                     }
                     Err(err) => Err(err),
                 };
+                let did_edit = res.is_ok();
                 if ex_write {
                     let save_res = self.save_active_document().map(|_| ());
                     self.apply_action_status(save_res);
                 } else {
                     self.apply_action_status(res);
+                }
+                if did_edit {
+                    let _ = self.zed_collab.on_local_edit();
                 }
                 self.workspace.sync_active_doc_into_map();
                 self.refresh_active_code_lenses();
@@ -4167,6 +4293,9 @@ impl SharbhDesktopView {
                 }
                 "backspace" => {
                     let res = doc.backspace_at_cursor(kiosk).map(|_| ());
+                    if res.is_ok() {
+                        let _ = self.zed_collab.on_local_edit();
+                    }
                     self.workspace.sync_active_doc_into_map();
                     self.refresh_active_code_lenses();
                     self.apply_action_status(res);
@@ -4174,6 +4303,9 @@ impl SharbhDesktopView {
                 }
                 "enter" => {
                     let res = doc.newline_with_auto_indent(kiosk);
+                    if res.is_ok() {
+                        let _ = self.zed_collab.on_local_edit();
+                    }
                     self.workspace.sync_active_doc_into_map();
                     self.refresh_active_code_lenses();
                     self.apply_action_status(res);
@@ -4181,6 +4313,9 @@ impl SharbhDesktopView {
                 }
                 "tab" if !mod_primary => {
                     let res = doc.insert_text_at_cursor("    ", kiosk);
+                    if res.is_ok() {
+                        let _ = self.zed_collab.on_local_edit();
+                    }
                     self.workspace.sync_active_doc_into_map();
                     self.refresh_active_code_lenses();
                     self.apply_action_status(res);
@@ -4197,6 +4332,9 @@ impl SharbhDesktopView {
                     };
                     if let Some(chunk) = ch {
                         let res = doc.insert_text_at_cursor(chunk, kiosk);
+                        if res.is_ok() {
+                            let _ = self.zed_collab.on_local_edit();
+                        }
                         self.workspace.sync_active_doc_into_map();
                         self.refresh_active_code_lenses();
                         self.apply_action_status(res);
@@ -10507,5 +10645,150 @@ diff --git a/src/net.rs b/src/net.rs
         run_palette(&mut view, "Toggle Approval Capsule");
         assert!(view.approval_capsule_open);
         assert!(view.shell.overlays.contains(OverlayKind::ApprovalCard));
+    }
+
+    #[test]
+    fn zed_live_palette_actions_mutate_agent_dap_repl_remote_and_collab_controllers() {
+        use crate::zed_ai::AgentProfileKind;
+        use crate::zed_collab::UiPeerPresence;
+
+        let unique = format!(
+            "srx-zed-gpui-live-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0)
+        );
+        let dir = std::env::temp_dir().join(unique);
+        if let Err(err) = std::fs::create_dir_all(&dir) {
+            panic!("failed to create temp workspace dir: {err}");
+        }
+        let sample = dir.join("main.rs");
+        if let Err(err) = std::fs::write(&sample, "fn main() {}\n") {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("failed to write sample file: {err}");
+        }
+
+        let mut view = SharbhDesktopView::with_workspace(
+            None,
+            Some(dir.clone()),
+            false,
+            ThemeId::SharbhDark,
+            false,
+        );
+        if let Err(err) = view.open_workspace_file("main.rs") {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("open_workspace_file failed: {err}");
+        }
+
+        // Agent profile cycles Write -> Ask -> Minimal -> Write.
+        assert_eq!(view.zed_agent.profile, AgentProfileKind::Write);
+        assert!(view.execute_palette_action("agent: cycle profile").is_ok());
+        assert_eq!(view.zed_agent.profile, AgentProfileKind::Ask);
+        assert!(view.execute_palette_action("agent: cycle profile").is_ok());
+        assert_eq!(view.zed_agent.profile, AgentProfileKind::Minimal);
+        assert!(view.execute_palette_action("agent: cycle profile").is_ok());
+        assert_eq!(view.zed_agent.profile, AgentProfileKind::Write);
+
+        // Breakpoint toggles create(enabled) -> disabled -> enabled.
+        assert!(
+            view.execute_palette_action("debug: toggle breakpoint")
+                .is_ok()
+        );
+        assert_eq!(view.zed_dap.breakpoints().len(), 1);
+        assert!(view.zed_dap.breakpoints()[0].enabled);
+        assert!(
+            view.execute_palette_action("debug: toggle breakpoint")
+                .is_ok()
+        );
+        assert!(!view.zed_dap.breakpoints()[0].enabled);
+        assert!(
+            view.execute_palette_action("debug: toggle breakpoint")
+                .is_ok()
+        );
+        assert!(view.zed_dap.breakpoints()[0].enabled);
+
+        // DAP step over updates active/paused/last_action.
+        assert!(view.execute_palette_action("debug: step over").is_ok());
+        assert!(view.zed_dap.active);
+        assert!(view.zed_dap.paused);
+        assert_eq!(view.zed_dap.last_action, Some(DapStepAction::StepOver));
+
+        // REPL enforces workspace trust gate before queuing cells.
+        assert!(view.execute_palette_action("repl: run cell").is_err());
+        assert!(view.zed_repl.grant_trust("maintainer", false).is_ok());
+        assert!(view.execute_palette_action("repl: run cell").is_ok());
+        assert_eq!(view.zed_repl.cells().len(), 1);
+
+        // Edit prediction accepts onto the active buffer and marks it dirty.
+        let Some(rev) = view.workspace.active_doc.as_ref().map(|d| d.buffer.rev()) else {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("active_doc missing");
+        };
+        let _ = view
+            .zed_prediction
+            .propose(rev, "main.rs", 0, "// header\n", "test");
+        assert!(
+            view.execute_palette_action("prediction: accept full")
+                .is_ok()
+        );
+        let Some(doc) = view.workspace.active_doc.as_ref() else {
+            let _ = std::fs::remove_dir_all(&dir);
+            panic!("active_doc missing after prediction accept");
+        };
+        assert!(doc.dirty);
+        let first_line = doc.buffer.line_utf8(0).unwrap_or_default();
+        assert!(first_line.starts_with("// header"));
+
+        // Collab follow toggles on, auto-unfollows on local edit, and mute toggles.
+        assert!(
+            view.zed_collab
+                .upsert_peer_presence(UiPeerPresence {
+                    peer_id: "peer-1".to_owned(),
+                    display_name: "Peer One".to_owned(),
+                    doc_path: "main.rs".to_owned(),
+                    line: 1,
+                    col: 0,
+                    muted: false,
+                    deafened: false,
+                })
+                .is_ok()
+        );
+        assert!(view.execute_palette_action("collab: toggle follow").is_ok());
+        assert_eq!(view.zed_collab.following_peer.as_deref(), Some("peer-1"));
+        view.editor_line_buf = "// edited".to_owned();
+        assert!(view.commit_editor_line().is_ok());
+        assert!(view.zed_collab.following_peer.is_none());
+        assert!(view.execute_palette_action("collab: toggle mute").is_ok());
+        assert!(view.zed_collab.local_muted);
+
+        // Remote list opens Agents inspector tab and reports session counts.
+        assert!(view.execute_palette_action("remote: list").is_ok());
+        assert!(view.inspector_open);
+        assert_eq!(view.inspector_tab, InspectorTab::Agents);
+        assert!(view.status_message.contains("Remote sessions:"));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zed_live_palette_actions_enforce_tv_kiosk_read_only() {
+        let mut view = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        for action in [
+            "agent: cycle profile",
+            "prediction: accept full",
+            "debug: step over",
+            "debug: toggle breakpoint",
+            "repl: run cell",
+            "collab: toggle mute",
+        ] {
+            let res = view.execute_palette_action(action);
+            assert_eq!(
+                res,
+                Err(SurfaceError::TvKioskReadOnly),
+                "expected TvKioskReadOnly for {action}"
+            );
+        }
     }
 }

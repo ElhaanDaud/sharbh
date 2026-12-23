@@ -162,6 +162,25 @@ pub fn render_code_pane(
                                 }))
                                 .child(keymap_label),
                         )
+                        .child(
+                            div()
+                                .id("code-btn-agent-profile")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                                .text_xs()
+                                .text_color(rgba8(chrome.fg_secondary))
+                                .when(!kiosk, |el| {
+                                    el.cursor_pointer().on_click(cx.listener(|this, _, _, cx| {
+                                        let res =
+                                            this.execute_palette_action("agent: cycle profile");
+                                        this.apply_action_status(res);
+                                        cx.notify();
+                                    }))
+                                })
+                                .child(format!("Agent: {}", view.zed_agent.profile.label())),
+                        )
                         .when(!kiosk, |el| {
                             el.child(
                                 div()
@@ -383,11 +402,24 @@ pub fn render_code_pane(
                     let syn = spec.syntax();
                     let rel_path = doc.rel_path.clone();
                     let cursor_line = doc.cursor_line;
+                    let row_kiosk = this.shell.is_kiosk_tv();
                     let lines = doc.visible_lines_with_folds(range.start, range.len());
                     let mut rows = Vec::with_capacity(lines.len());
                     for (line_no, text, is_fold_start, is_collapsed) in lines {
                         let line_idx = line_no.saturating_sub(1);
                         let is_cursor = line_idx == cursor_line;
+                        let bp_state = this
+                            .zed_dap
+                            .breakpoints()
+                            .iter()
+                            .find(|bp| bp.rel_path == rel_path && bp.line_1based == line_no)
+                            .map(|bp| bp.enabled);
+                        let (bp_glyph, bp_color) = match bp_state {
+                            Some(true) => ("●", chrome.status_fail),
+                            Some(false) => ("○", chrome.fg_muted),
+                            None => (" ", chrome.fg_muted),
+                        };
+                        let rel_bp = rel_path.clone();
                         let fold_glyph = if is_fold_start {
                             if is_collapsed { "▸" } else { "▾" }
                         } else {
@@ -426,6 +458,24 @@ pub fn render_code_pane(
                                     this.apply_action_status(res);
                                     cx.notify();
                                 }))
+                                .child(
+                                    div()
+                                        .id(SharedString::from(format!("code-bp-{line_no}")))
+                                        .w(px(12.0))
+                                        .text_color(rgba8(bp_color))
+                                        .when(!row_kiosk, |el| {
+                                            el.cursor_pointer().on_click(cx.listener(
+                                                move |this, _, _, cx| {
+                                                    let res = this
+                                                        .toggle_breakpoint_at_line(&rel_bp, line_no)
+                                                        .map(|_| ());
+                                                    this.apply_action_status(res);
+                                                    cx.notify();
+                                                },
+                                            ))
+                                        })
+                                        .child(bp_glyph),
+                                )
                                 .child(
                                     div()
                                         .id(SharedString::from(format!("code-fold-{line_no}")))
