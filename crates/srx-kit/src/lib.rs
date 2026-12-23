@@ -12,6 +12,8 @@ pub mod plan;
 pub mod term_import;
 pub mod tv;
 pub mod types;
+pub mod vscode_import;
+pub mod workbench;
 
 pub use breakpoints::{BreakpointClass, LayoutMetrics, LayoutPane, LayoutTree};
 pub use fonts::{
@@ -67,4 +69,19 @@ pub use types::{
     SurfaceSelector, SwarmSlashCommand, ThreadCardKind, UiStateStore, UndoToast,
     WEB_GPU_REINIT_BUDGET_MS, WebGpuFailoverState, WebGpuFallbackReason, WebRenderBackend,
     WorkspaceMode, WorkspaceSettingsModel, parse_swarm_slash_command,
+};
+pub use vscode_import::{
+    ChordCaptureState, ImportedVsCodeKeybinding, ImportedVsCodeSettings, ImportedVsCodeTheme,
+    KeybindingEditorModel, KeybindingEditorRow, MAX_IMPORTED_KEYBINDINGS,
+    MAX_IMPORTED_THEME_COLORS, MAX_VSCODE_IMPORT_BYTES, SettingSchemaItem, SettingScope,
+    SettingValue, SettingsSearchModel, import_vscode_keybindings_jsonc,
+    import_vscode_settings_jsonc, import_vscode_theme_jsonc,
+};
+pub use workbench::{
+    BottomPanelState, BottomPanelTab, BreadcrumbItem, BreadcrumbKind, BreadcrumbTrail,
+    CenteredLayoutState, ContextMenuState, EditorGrid, EditorGroup, EditorGroupId, EditorTab,
+    EditorTabId, MAX_BREADCRUMBS, MAX_EDITOR_GROUPS, MAX_NAMED_LAYOUTS, MAX_QUICK_PICK_ITEMS,
+    MAX_TABS_PER_GROUP, MenuBarSection, MenuItemEntry, NamedLayout, NamedLayoutRegistry,
+    QuickAccessPrefix, QuickInputState, QuickPickItem, SecondarySideBarState, SplitAxis,
+    ZenModeSnapshot, ZenModeState, parse_quick_access_query,
 };
