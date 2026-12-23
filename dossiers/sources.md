@@ -167,6 +167,10 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `heptio/velero` | [velero](./velero/README.md) | Transferred to `velero-io/velero` (verified 2026-12-23) |
 | `containers/podman-desktop` | [podman-desktop](./podman-desktop/README.md) | Transferred to `podman-desktop/podman-desktop` (verified 2026-12-24) |
 | `vmware/harbor` | [harbor](./harbor/README.md) | Transferred to `goharbor/harbor` (verified 2026-12-24) |
+| `kinvolk/headlamp` | [headlamp](./headlamp/README.md) | Transferred to `kubernetes-sigs/headlamp` (verified 2026-12-24) |
+| `headlamp-k8s/headlamp` | [headlamp](./headlamp/README.md) | Transferred to `kubernetes-sigs/headlamp` (verified 2026-12-24) |
+| `argoproj/argo` | [argo-workflows](./argo-workflows/README.md) | Renamed to `argoproj/argo-workflows` (verified 2026-12-24) |
+| `aws/karpenter-core` | [karpenter](./karpenter/README.md) | Transferred to `kubernetes-sigs/karpenter` (verified 2026-12-24) |
 
 ---
 

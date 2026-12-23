@@ -347,6 +347,7 @@
 | Podman | [podman](./podman/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | nerdctl | [nerdctl](./nerdctl/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Podman Desktop | [podman-desktop](./podman-desktop/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Vagrant | [vagrant](./vagrant/README.md) | Open-source, **MIT** | **Interop** |
 | Finch | [finch](./finch/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
@@ -385,6 +386,7 @@
 | Grype | [grype](./grype/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Kyverno | [kyverno](./kyverno/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Vault | [vault](./vault/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
+| External Secrets Operator | [external-secrets](./external-secrets/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -711,6 +713,8 @@
 | dive | [dive](./dive/README.md) | Open-source, **MIT** | **Supersede** |
 | BuildKit | [buildkit](./buildkit/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Packer | [packer](./packer/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
+| Tekton Pipelines | [tekton](./tekton/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Argo Workflows | [argo-workflows](./argo-workflows/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -871,3 +875,7 @@
 | Nomad | [nomad](./nomad/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
 | Harbor | [harbor](./harbor/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | KEDA | [keda](./keda/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Headlamp | [headlamp](./headlamp/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Dapr | [dapr](./dapr/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Karpenter | [karpenter](./karpenter/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| vCluster | [vcluster](./vcluster/README.md) | Open-source, **Apache-2.0** | **Interop** |
