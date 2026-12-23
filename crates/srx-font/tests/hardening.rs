@@ -1,8 +1,8 @@
 use srx_font::latin::{FontWeight, build_latin_and_symbols, build_notdef};
 use srx_font::sfnt::{
-    FontMetadata, MAX_CMAP_CODEPOINTS, MAX_CMAP_SUBTABLES, MAX_NAME_RECORDS, MAX_SFNT_TABLES,
-    assemble_sfnt, build_ttf, parse_cmap_codepoints, parse_cmap_map, parse_name_records,
-    parse_sfnt_tables, sanitize_terminal_display, table_slice, verify_ttf,
+    FontMetadata, MAX_CMAP_CODEPOINTS, MAX_CMAP_SUBTABLES, MAX_NAME_RECORDS, MAX_OTL_RECORDS,
+    MAX_SFNT_TABLES, assemble_sfnt, build_ttf, parse_cmap_codepoints, parse_cmap_map,
+    parse_name_records, parse_sfnt_tables, sanitize_terminal_display, table_slice, verify_ttf,
 };
 use srx_font::{FontStyle, GlyphMetricMode, parse_manifest_hashes, patch_ttf_pair};
 use std::fs;
@@ -400,4 +400,207 @@ fn cli_rejects_symlinks_and_sanitizes_inspect_output() {
     }
 
     let _ = fs::remove_dir_all(&dir);
+}
+
+fn append_sfnt_table(base_ttf: &[u8], tag: [u8; 4], table_bytes: Vec<u8>) -> Vec<u8> {
+    let tables_map =
+        parse_sfnt_tables(base_ttf).unwrap_or_else(|e| panic!("parse_sfnt_tables failed: {e}"));
+    let mut out_tables = Vec::new();
+    for &t in tables_map.keys() {
+        let data = table_slice(base_ttf, &tables_map, &t)
+            .unwrap_or_else(|e| panic!("table_slice failed: {e}"))
+            .to_vec();
+        if t != tag {
+            out_tables.push((t, data));
+        }
+    }
+    out_tables.push((tag, table_bytes));
+    assemble_sfnt(&mut out_tables)
+}
+
+fn build_otl_table(
+    major: u16,
+    minor: u16,
+    script_tag: [u8; 4],
+    feat_tag: [u8; 4],
+    lookup_type: u16,
+    truncate_lookup: bool,
+) -> Vec<u8> {
+    // Header: 10 bytes
+    // ScriptList @ 10: count(1) + tag(4) + off(2) = 8 bytes
+    // FeatureList @ 18: count(1) + tag(4) + off(2) = 8 bytes
+    // LookupList @ 26: count(1) + off(2 -> 4) + Lookup(type, flag, subCount=0) = 4 + 6 = 10 bytes
+    let mut buf = Vec::new();
+    buf.extend_from_slice(&major.to_be_bytes());
+    buf.extend_from_slice(&minor.to_be_bytes());
+    buf.extend_from_slice(&10u16.to_be_bytes()); // scriptListOffset
+    buf.extend_from_slice(&18u16.to_be_bytes()); // featureListOffset
+    buf.extend_from_slice(&26u16.to_be_bytes()); // lookupListOffset
+
+    // ScriptList
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&script_tag);
+    buf.extend_from_slice(&0u16.to_be_bytes());
+
+    // FeatureList
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&feat_tag);
+    buf.extend_from_slice(&0u16.to_be_bytes());
+
+    // LookupList
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&4u16.to_be_bytes());
+    if truncate_lookup {
+        buf.extend_from_slice(&lookup_type.to_be_bytes());
+    } else {
+        buf.extend_from_slice(&lookup_type.to_be_bytes());
+        buf.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag
+        buf.extend_from_slice(&0u16.to_be_bytes()); // subTableCount
+    }
+    buf
+}
+
+#[test]
+fn gsub_gpos_loca_and_cli_inspect_hardening() {
+    let base = build_base_font(&sample_meta("OtlGood", "Regular"));
+
+    // 1. Truncated loca table rejected.
+    let trunc_loca = reassemble_with_mutated_table(&base, *b"loca", |loca| {
+        loca.truncate(2);
+    });
+    assert!(verify_ttf(&trunc_loca, false).is_err());
+
+    // 2. GSUB validation: truncated, bad version, script_count > cap/len, OOB FeatureList, bad lookup type.
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GSUB", vec![0; 4]), false).is_err());
+    let bad_gsub_ver = append_sfnt_table(
+        &base,
+        *b"GSUB",
+        build_otl_table(2, 0, *b"latn", *b"liga", 4, false),
+    );
+    assert!(verify_ttf(&bad_gsub_ver, false).is_err());
+
+    let mut gsub_huge_scripts = build_otl_table(1, 0, *b"latn", *b"liga", 4, false);
+    gsub_huge_scripts[10..12].copy_from_slice(&((MAX_OTL_RECORDS as u16) + 1).to_be_bytes());
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(&base, *b"GSUB", gsub_huge_scripts),
+            false
+        )
+        .is_err()
+    );
+
+    let mut gsub_oob_scripts = build_otl_table(1, 0, *b"latn", *b"liga", 4, false);
+    gsub_oob_scripts[10..12].copy_from_slice(&100u16.to_be_bytes());
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GSUB", gsub_oob_scripts), false).is_err());
+
+    let mut gsub_oob_feat = build_otl_table(1, 0, *b"latn", *b"liga", 4, false);
+    gsub_oob_feat[6..8].copy_from_slice(&999u16.to_be_bytes());
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GSUB", gsub_oob_feat), false).is_err());
+
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(
+                &base,
+                *b"GSUB",
+                build_otl_table(1, 0, *b"latn", *b"liga", 0, false)
+            ),
+            false
+        )
+        .is_err()
+    );
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(
+                &base,
+                *b"GSUB",
+                build_otl_table(1, 0, *b"latn", *b"liga", 9, false)
+            ),
+            false
+        )
+        .is_err()
+    );
+
+    // 3. GPOS validation: feat_count > cap/len, OOB ScriptList, truncated lookup, bad lookup type.
+    let mut gpos_huge_feats = build_otl_table(1, 0, *b"latn", *b"kern", 2, false);
+    gpos_huge_feats[18..20].copy_from_slice(&((MAX_OTL_RECORDS as u16) + 1).to_be_bytes());
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GPOS", gpos_huge_feats), false).is_err());
+
+    let mut gpos_oob_feats = build_otl_table(1, 0, *b"latn", *b"kern", 2, false);
+    gpos_oob_feats[18..20].copy_from_slice(&100u16.to_be_bytes());
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GPOS", gpos_oob_feats), false).is_err());
+
+    let mut gpos_oob_script = build_otl_table(1, 0, *b"latn", *b"kern", 2, false);
+    gpos_oob_script[4..6].copy_from_slice(&999u16.to_be_bytes());
+    assert!(verify_ttf(&append_sfnt_table(&base, *b"GPOS", gpos_oob_script), false).is_err());
+
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(
+                &base,
+                *b"GPOS",
+                build_otl_table(1, 0, *b"latn", *b"kern", 2, true)
+            ),
+            false
+        )
+        .is_err()
+    );
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(
+                &base,
+                *b"GPOS",
+                build_otl_table(1, 0, *b"latn", *b"kern", 0, false)
+            ),
+            false
+        )
+        .is_err()
+    );
+    assert!(
+        verify_ttf(
+            &append_sfnt_table(
+                &base,
+                *b"GPOS",
+                build_otl_table(1, 0, *b"latn", *b"kern", 10, false)
+            ),
+            false
+        )
+        .is_err()
+    );
+
+    // 4. Obfuscated OFL (zero-width / NUL) rejected under strict clean-room license check.
+    let mut zwsp_meta = sample_meta("Clean", "Regular");
+    zwsp_meta.license_desc = "O\u{200B}FL-1.1".to_owned();
+    assert!(verify_ttf(&build_base_font(&zwsp_meta), true).is_err());
+
+    let mut nul_meta = sample_meta("Clean", "Regular");
+    nul_meta.license_desc = "O\0F\0L-1.1".to_owned();
+    assert!(verify_ttf(&build_base_font(&nul_meta), true).is_err());
+
+    // 5. CLI `inspect` escapes control/ANSI bytes inside GSUB script and GPOS feature tags.
+    let with_gsub = append_sfnt_table(
+        &base,
+        *b"GSUB",
+        build_otl_table(1, 0, *b"\x1b[31", *b"liga", 4, false),
+    );
+    let with_both = append_sfnt_table(
+        &with_gsub,
+        *b"GPOS",
+        build_otl_table(1, 0, *b"latn", *b"m\x07rk", 2, false),
+    );
+    let dir = temp_dir("otl-inspect");
+    let path = dir.join("esc.ttf");
+    fs::write(&path, &with_both).unwrap_or_else(|e| panic!("write esc.ttf: {e}"));
+    let out = Command::new(env!("CARGO_BIN_EXE_srx-font"))
+        .args(["inspect", &path.to_string_lossy()])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-font inspect: {e}"));
+    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        out.status.success(),
+        "stderr={}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(!stdout.contains('\x1b'));
+    assert!(!stdout.contains('\x07'));
 }

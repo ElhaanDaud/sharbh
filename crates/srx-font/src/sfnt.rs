@@ -117,6 +117,10 @@ pub const MAX_NAME_RECORDS: usize = 1_024;
 pub const MAX_CMAP_SUBTABLES: usize = 64;
 /// Maximum total mapped codepoints accepted across `cmap` subtables.
 pub const MAX_CMAP_CODEPOINTS: usize = 131_072;
+/// Maximum `ScriptList` or `FeatureList` records accepted in `GSUB`/`GPOS` tables.
+pub const MAX_OTL_RECORDS: usize = 4_096;
+/// Maximum lookup entries accepted in `GSUB`/`GPOS` `LookupList` tables.
+pub const MAX_OTL_LOOKUPS: usize = 4_096;
 
 /// Returns `true` for Unicode Bidirectional isolate/override control characters.
 #[must_use]
@@ -1843,7 +1847,19 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
     let name_records = parse_name_records(name_tbl)?;
     if strict_cleanroom_license {
         for (plat, id, text) in &name_records {
-            let upper = text.to_ascii_uppercase();
+            let cleaned: String = text
+                .chars()
+                .filter(|c| {
+                    *c != '\0'
+                        && !c.is_control()
+                        && !is_bidi_control(*c)
+                        && !matches!(
+                            *c,
+                            '\u{00AD}' | '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}'
+                        )
+                })
+                .collect();
+            let upper = cleaned.to_ascii_uppercase();
             let compact: String = upper
                 .chars()
                 .filter(|c| c.is_ascii_alphanumeric())
@@ -1947,18 +1963,26 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
         table_slice(data, &tables, b"glyf"),
     ) {
         let gcount = usize::from(glyph_count);
+        let entry_size = if index_to_loc_fmt == 0 {
+            2usize
+        } else {
+            4usize
+        };
+        let required_loca = gcount
+            .checked_add(1)
+            .and_then(|n| n.checked_mul(entry_size))
+            .ok_or_else(|| "SFNT loca size overflow.".to_owned())?;
+        if loca.len() < required_loca {
+            return Err("SFNT loca table truncated for glyph count.".to_owned());
+        }
         for gid in 0..gcount {
             let (off0, off1) = if index_to_loc_fmt == 0 {
-                let (Ok(a), Ok(b)) = (read_u16(loca, gid * 2), read_u16(loca, (gid + 1) * 2))
-                else {
-                    break;
-                };
+                let a = read_u16(loca, gid * 2)?;
+                let b = read_u16(loca, (gid + 1) * 2)?;
                 (usize::from(a) * 2, usize::from(b) * 2)
             } else {
-                let (Ok(a), Ok(b)) = (read_u32(loca, gid * 4), read_u32(loca, (gid + 1) * 4))
-                else {
-                    break;
-                };
+                let a = read_u32(loca, gid * 4)?;
+                let b = read_u32(loca, (gid + 1) * 4)?;
                 (a as usize, b as usize)
             };
             if off0 == off1 {
@@ -1975,6 +1999,11 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
                 continue;
             }
             let num_contours = i16::from_be_bytes([gs[0], gs[1]]);
+            if num_contours < -1 {
+                return Err(format!(
+                    "Invalid glyph {gid} numberOfContours {num_contours}."
+                ));
+            }
             if num_contours > 0 {
                 let instr_off = 10 + (num_contours as usize) * 2;
                 if instr_off + 2 > gs.len() {
@@ -2003,18 +2032,80 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
 
     let (has_gsub, gsub_lookup_count, gsub_scripts) = match table_slice(data, &tables, b"GSUB") {
         Ok(gsub) => {
+            if gsub.len() < 10 {
+                return Err("SFNT GSUB table truncated (< 10 bytes).".to_owned());
+            }
+            let major = read_u16(gsub, 0)?;
+            let minor = read_u16(gsub, 2)?;
+            if major != 1 || (minor != 0 && minor != 1) {
+                return Err(format!("Unsupported GSUB version {major}.{minor}."));
+            }
             let script_list_off = read_u16(gsub, 4)? as usize;
+            let feat_list_off = read_u16(gsub, 6)? as usize;
+            let lookup_list_off = read_u16(gsub, 8)? as usize;
+            if script_list_off
+                .checked_add(2)
+                .is_none_or(|e| e > gsub.len())
+                || feat_list_off.checked_add(2).is_none_or(|e| e > gsub.len())
+                || lookup_list_off
+                    .checked_add(2)
+                    .is_none_or(|e| e > gsub.len())
+            {
+                return Err("SFNT GSUB header offset out of bounds.".to_owned());
+            }
             let script_count = usize::from(read_u16(gsub, script_list_off)?);
+            if script_count > MAX_OTL_RECORDS {
+                return Err(format!("SFNT GSUB scriptCount {script_count} exceeds cap."));
+            }
+            let scripts_end = script_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(script_count.checked_mul(6)?))
+                .ok_or_else(|| "SFNT GSUB ScriptList overflow.".to_owned())?;
+            if scripts_end > gsub.len() {
+                return Err("SFNT GSUB ScriptRecord out of bounds.".to_owned());
+            }
             let mut scripts = Vec::with_capacity(script_count);
             for i in 0..script_count {
                 let rec = script_list_off + 2 + i * 6;
-                if rec + 4 <= gsub.len() {
-                    scripts.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
+                scripts.push(String::from_utf8_lossy(&gsub[rec..rec + 4]).into_owned());
+            }
+            let feat_count = usize::from(read_u16(gsub, feat_list_off)?);
+            if feat_count > MAX_OTL_RECORDS {
+                return Err(format!("SFNT GSUB featureCount {feat_count} exceeds cap."));
+            }
+            let feats_end = feat_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(feat_count.checked_mul(6)?))
+                .ok_or_else(|| "SFNT GSUB FeatureList overflow.".to_owned())?;
+            if feats_end > gsub.len() {
+                return Err("SFNT GSUB FeatureRecord out of bounds.".to_owned());
+            }
+            let lookup_count = read_u16(gsub, lookup_list_off)?;
+            let lc = usize::from(lookup_count);
+            if lc > MAX_OTL_LOOKUPS {
+                return Err(format!("SFNT GSUB lookupCount {lc} exceeds cap."));
+            }
+            let lookups_end = lookup_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(lc.checked_mul(2)?))
+                .ok_or_else(|| "SFNT GSUB LookupList overflow.".to_owned())?;
+            if lookups_end > gsub.len() {
+                return Err("SFNT GSUB LookupList offset out of bounds.".to_owned());
+            }
+            for i in 0..lc {
+                let rel = usize::from(read_u16(gsub, lookup_list_off + 2 + i * 2)?);
+                let lk_off = lookup_list_off
+                    .checked_add(rel)
+                    .ok_or_else(|| "SFNT GSUB lookup offset overflow.".to_owned())?;
+                if lk_off.checked_add(6).is_none_or(|e| e > gsub.len()) {
+                    return Err("SFNT GSUB Lookup table truncated (< 6 bytes).".to_owned());
+                }
+                let lk_type = read_u16(gsub, lk_off)?;
+                if !(1..=8).contains(&lk_type) {
+                    return Err(format!("Invalid GSUB LookupType {lk_type}."));
                 }
             }
-            let lookup_list_off = read_u16(gsub, 8)? as usize;
-            let count = read_u16(gsub, lookup_list_off)?;
-            (true, count, scripts)
+            (true, lookup_count, scripts)
         }
         Err(_) => (false, 0, Vec::new()),
     };
@@ -2031,26 +2122,64 @@ pub fn verify_ttf(data: &[u8], strict_cleanroom_license: bool) -> Result<FontAud
             let script_list_off = read_u16(gpos, 4)? as usize;
             let feat_list_off = read_u16(gpos, 6)? as usize;
             let lookup_list_off = read_u16(gpos, 8)? as usize;
-            if script_list_off + 2 > gpos.len()
-                || feat_list_off + 2 > gpos.len()
-                || lookup_list_off + 2 > gpos.len()
+            if script_list_off
+                .checked_add(2)
+                .is_none_or(|e| e > gpos.len())
+                || feat_list_off.checked_add(2).is_none_or(|e| e > gpos.len())
+                || lookup_list_off
+                    .checked_add(2)
+                    .is_none_or(|e| e > gpos.len())
             {
                 return Err("SFNT GPOS header offset out of bounds.".to_owned());
             }
+            let script_count = usize::from(read_u16(gpos, script_list_off)?);
+            if script_count > MAX_OTL_RECORDS {
+                return Err(format!("SFNT GPOS scriptCount {script_count} exceeds cap."));
+            }
+            let scripts_end = script_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(script_count.checked_mul(6)?))
+                .ok_or_else(|| "SFNT GPOS ScriptList overflow.".to_owned())?;
+            if scripts_end > gpos.len() {
+                return Err("SFNT GPOS ScriptRecord out of bounds.".to_owned());
+            }
             let feat_count = usize::from(read_u16(gpos, feat_list_off)?);
+            if feat_count > MAX_OTL_RECORDS {
+                return Err(format!("SFNT GPOS featureCount {feat_count} exceeds cap."));
+            }
+            let feats_end = feat_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(feat_count.checked_mul(6)?))
+                .ok_or_else(|| "SFNT GPOS FeatureList overflow.".to_owned())?;
+            if feats_end > gpos.len() {
+                return Err("SFNT GPOS FeatureRecord out of bounds.".to_owned());
+            }
             let mut feats = Vec::with_capacity(feat_count);
             for i in 0..feat_count {
                 let rec = feat_list_off + 2 + i * 6;
-                if rec + 6 > gpos.len() {
-                    return Err("SFNT GPOS FeatureRecord out of bounds.".to_owned());
-                }
                 feats.push(String::from_utf8_lossy(&gpos[rec..rec + 4]).into_owned());
             }
             let lookup_count = read_u16(gpos, lookup_list_off)?;
-            for i in 0..usize::from(lookup_count) {
+            let lc = usize::from(lookup_count);
+            if lc > MAX_OTL_LOOKUPS {
+                return Err(format!("SFNT GPOS lookupCount {lc} exceeds cap."));
+            }
+            let lookups_end = lookup_list_off
+                .checked_add(2)
+                .and_then(|o| o.checked_add(lc.checked_mul(2)?))
+                .ok_or_else(|| "SFNT GPOS LookupList overflow.".to_owned())?;
+            if lookups_end > gpos.len() {
+                return Err("SFNT GPOS LookupList offset out of bounds.".to_owned());
+            }
+            for i in 0..lc {
                 let lo_rec = lookup_list_off + 2 + i * 2;
                 let rel = usize::from(read_u16(gpos, lo_rec)?);
-                let lk_off = lookup_list_off + rel;
+                let lk_off = lookup_list_off
+                    .checked_add(rel)
+                    .ok_or_else(|| "SFNT GPOS lookup offset overflow.".to_owned())?;
+                if lk_off.checked_add(6).is_none_or(|e| e > gpos.len()) {
+                    return Err("SFNT GPOS Lookup table truncated (< 6 bytes).".to_owned());
+                }
                 let lk_type = read_u16(gpos, lk_off)?;
                 if !(1..=9).contains(&lk_type) {
                     return Err(format!("Invalid GPOS LookupType {lk_type}."));

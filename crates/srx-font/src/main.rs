@@ -40,6 +40,29 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 fn validate_single_filename(name: &str) -> Result<(), String> {
     if name.is_empty()
         || name == "."
@@ -69,7 +92,7 @@ fn read_regular_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> 
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .read(true)
-            .custom_flags(UNIX_O_NOFOLLOW)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
             .open(path)
             .map_err(|e| format!("Cannot open {}: {e}", path.display()))?
     };
@@ -87,6 +110,16 @@ fn read_regular_bounded(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> 
             "Opened target {} is not a regular file.",
             path.display()
         ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (pre.dev(), pre.ino()) {
+            return Err(format!(
+                "File {} changed between stat and open.",
+                path.display()
+            ));
+        }
     }
     if meta.len() > max_bytes {
         return Err(format!(
@@ -123,7 +156,7 @@ fn write_regular_nofollow(path: &Path, data: &[u8]) -> Result<(), String> {
             .write(true)
             .create(true)
             .truncate(true)
-            .custom_flags(UNIX_O_NOFOLLOW)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
             .open(path)
             .map_err(|e| format!("Cannot open {} for write: {e}", path.display()))?
     };
@@ -426,7 +459,10 @@ fn cmd_patch_go(input_dir: &Path, out_dir: &Path, emit_pairs: bool) -> Result<()
 fn cmd_inspect(path: &Path) -> Result<(), String> {
     let bytes = read_regular_bounded(path, MAX_INPUT_TTF_BYTES)?;
     let report = verify_ttf(&bytes, false)?;
-    println!("file:        {}", path.display());
+    println!(
+        "file:        {}",
+        sanitize_terminal_display(&path.display().to_string())
+    );
     println!("sha256:      {}", report.sha256);
     println!("bytes:       {}", report.byte_len);
     println!(
@@ -459,17 +495,27 @@ fn cmd_inspect(path: &Path) -> Result<(), String> {
     println!("powerline:   {}", report.powerline_present);
     println!("box_drawing: {}", report.box_drawing_present);
     println!("hinted:      {}", report.hinted_glyph_count);
+    let safe_scripts: Vec<String> = report
+        .gsub_scripts
+        .iter()
+        .map(|s| sanitize_terminal_display(s))
+        .collect();
     println!(
         "gsub:        {} (lookups={}, scripts={})",
         report.has_gsub,
         report.gsub_lookup_count,
-        report.gsub_scripts.join(",")
+        safe_scripts.join(",")
     );
+    let safe_features: Vec<String> = report
+        .gpos_features
+        .iter()
+        .map(|f| sanitize_terminal_display(f))
+        .collect();
     println!(
         "gpos:        {} (lookups={}, features={})",
         report.has_gpos,
         report.gpos_lookup_count,
-        report.gpos_features.join(",")
+        safe_features.join(",")
     );
     let safe_tags: Vec<String> = report
         .table_tags
