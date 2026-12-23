@@ -9,6 +9,7 @@ mod audit;
 mod bots;
 mod client;
 mod diag;
+mod gateway;
 mod hub;
 mod mcp;
 mod open_cli;
@@ -333,6 +334,11 @@ enum Commands {
     Hub {
         #[command(subcommand)]
         action: hub::HubAction,
+    },
+    /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
+    Gateway {
+        #[command(subcommand)]
+        action: gateway::GatewayAction,
     },
     /// Inspect local-first routing decisions via srxd.
     Route {
@@ -1433,6 +1439,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
         Commands::Model { action } => Ok(cmd_model(action)),
         Commands::Hub { action } => Ok(hub::cmd_hub(action)),
+        Commands::Gateway { action } => Ok(gateway::cmd_gateway(action)),
         Commands::Route { action } => Ok(cmd_route(action)),
         Commands::Llm { action } => Ok(cmd_llm(action)),
         Commands::Bench {
