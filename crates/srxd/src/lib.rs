@@ -91,6 +91,8 @@ pub struct DaemonConfig {
     pub state_dir: PathBuf,
     pub workspace_root: PathBuf,
     pub cli_overrides_jcs: Option<String>,
+    pub safe_mode: bool,
+    pub no_plugins: bool,
 }
 
 impl DaemonConfig {
@@ -100,6 +102,8 @@ impl DaemonConfig {
             state_dir,
             workspace_root,
             cli_overrides_jcs: None,
+            safe_mode: false,
+            no_plugins: false,
         }
     }
 }
@@ -159,6 +163,10 @@ pub struct DaemonStatus {
     pub policy_bundle_sha256: String,
     #[serde(default)]
     pub advisory_db_sha256: Option<String>,
+    #[serde(default)]
+    pub safe_mode: bool,
+    #[serde(default)]
+    pub no_plugins: bool,
 }
 
 /// Nonce-authenticated hook status report (`FF-123`).
@@ -217,6 +225,7 @@ pub struct DaemonRuntime {
     mcp_state: Mutex<mcp_diag::McpRuntimeState>,
     org_mdm_sha256: Option<String>,
     policy_bundle_sha256: String,
+    active_plugin_cancels: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
     pub(crate) subagents: Mutex<Vec<antigravity::SubagentEntry>>,
 }
 
@@ -401,6 +410,7 @@ impl DaemonRuntime {
             mcp_state: Mutex::new(mcp_diag::McpRuntimeState::default()),
             org_mdm_sha256,
             policy_bundle_sha256,
+            active_plugin_cancels: Mutex::new(BTreeMap::new()),
             subagents: Mutex::new(Vec::new()),
         })
     }
@@ -808,6 +818,53 @@ impl DaemonRuntime {
                 }
                 let req: srx_proto::LearnApplyReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_learn_apply(&req)?)
+            }
+            rpc_kind::PLUGIN_LIST => encode_json(&self.handle_plugin_list()?),
+            rpc_kind::PLUGIN_INSTALL => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_INSTALL));
+                }
+                let req: srx_proto::PluginInstallReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_install(&req)?)
+            }
+            rpc_kind::PLUGIN_ENABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_ENABLE));
+                }
+                let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_enable(&req)?)
+            }
+            rpc_kind::PLUGIN_DISABLE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_DISABLE));
+                }
+                let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_disable(&req)?)
+            }
+            rpc_kind::PLUGIN_REMOVE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_REMOVE));
+                }
+                let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_remove(&req)?)
+            }
+            rpc_kind::PLUGIN_APPROVE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_APPROVE));
+                }
+                let req: srx_proto::PluginApproveReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_approve(&req)?)
+            }
+            rpc_kind::PLUGIN_REVOKE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(rpc_kind::PLUGIN_REVOKE));
+                }
+                let req: srx_proto::PluginRevokeReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_revoke(&req)?)
+            }
+            rpc_kind::PLUGIN_EXPLAIN => {
+                let req: srx_proto::PluginActionReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_plugin_explain(&req)?)
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
             rpc_kind::PLAN_GET => {
@@ -3156,6 +3213,612 @@ impl DaemonRuntime {
             policy_bundle_version: env!("CARGO_PKG_VERSION").to_owned(),
             policy_bundle_sha256: self.policy_bundle_sha256.clone(),
             advisory_db_sha256,
+            safe_mode: self.config.safe_mode,
+            no_plugins: self.config.no_plugins,
+        })
+    }
+
+    /// Returns `true` when the named plugin's emergency cancel token has fired.
+    pub fn is_plugin_cancelled(&self, plugin_id: &str) -> bool {
+        self.active_plugin_cancels
+            .lock()
+            .ok()
+            .and_then(|map| map.get(plugin_id).cloned())
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+    }
+
+    fn plugins_disabled(&self) -> bool {
+        self.config.safe_mode || self.config.no_plugins
+    }
+
+    fn register_plugin_cancel(&self, plugin_id: &str) {
+        if let Ok(mut map) = self.active_plugin_cancels.lock() {
+            map.insert(plugin_id.to_owned(), Arc::new(AtomicBool::new(false)));
+        }
+    }
+
+    fn signal_plugin_cancel(&self, plugin_id: &str) {
+        if let Ok(mut map) = self.active_plugin_cancels.lock() {
+            let token = map
+                .entry(plugin_id.to_owned())
+                .or_insert_with(|| Arc::new(AtomicBool::new(false)));
+            token.store(true, Ordering::Release);
+        }
+    }
+
+    fn handle_plugin_list(&self) -> Result<srx_proto::PluginListResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let records = kernel
+            .list_plugins_installed()
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        let mut plugins = Vec::with_capacity(records.len());
+        for rec in records {
+            let crl_state = kernel
+                .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            plugins.push(srx_proto::PluginSummaryDto {
+                plugin_id: rec.plugin_id,
+                bundle_cas_digest: rec.bundle_cas_digest,
+                scope: rec.scope,
+                state: rec.state,
+                trust_rank: rec.trust_rank,
+                license_spdx: rec.license_spdx,
+                source_uri: rec.source_uri,
+                tap_id: rec.tap_id,
+                crl_state,
+            });
+        }
+        Ok(srx_proto::PluginListResp {
+            safe_mode: self.plugins_disabled(),
+            plugins,
+        })
+    }
+
+    fn handle_plugin_install(
+        &self,
+        req: &srx_proto::PluginInstallReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        if req.activate && self.plugins_disabled() {
+            return Err(DaemonError::Policy(
+                "cannot activate plugin while --safe-mode or --no-plugins is set".to_owned(),
+            ));
+        }
+        let now_ns = SystemClock.now_ns();
+        let state = if req.activate && req.scope == "UserGlobal" {
+            srx_proto::PluginLifecycleState::Active
+        } else {
+            srx_proto::PluginLifecycleState::Dormant
+        };
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        if kernel
+            .is_plugin_revoked(&req.plugin_id, &req.bundle_cas_digest, None, now_ns)
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+        {
+            return Err(DaemonError::Policy(format!(
+                "plugin `{}` or digest is revoked",
+                req.plugin_id
+            )));
+        }
+        kernel
+            .upsert_plugin_installed(
+                &srx_store::PluginInstalledRecord {
+                    plugin_id: req.plugin_id.clone(),
+                    bundle_cas_digest: req.bundle_cas_digest.clone(),
+                    manifest_jcs_sha256: req.manifest_jcs_sha256.clone(),
+                    scope: req.scope.clone(),
+                    state,
+                    trust_rank: req.trust_rank,
+                    license_spdx: req.license_spdx.clone(),
+                    source_uri: req.source_uri.clone(),
+                    tap_id: req.tap_id.clone(),
+                    signer_key_pin: None,
+                    transpiler_meta_jcs: None,
+                    installed_ns: now_ns,
+                    updated_ns: now_ns,
+                },
+                "operator",
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        drop(kernel);
+        if state == srx_proto::PluginLifecycleState::Active {
+            self.register_plugin_cancel(&req.plugin_id);
+        }
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: req.plugin_id.clone(),
+            state,
+            revoked_count: 0,
+        })
+    }
+
+    fn handle_plugin_enable(
+        &self,
+        req: &srx_proto::PluginActionReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        if self.plugins_disabled() {
+            return Err(DaemonError::Policy(
+                "cannot enable plugin while --safe-mode or --no-plugins is set".to_owned(),
+            ));
+        }
+        let now_ns = SystemClock.now_ns();
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let current = kernel
+            .get_plugin_installed(&req.plugin_id)
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+            .ok_or_else(|| {
+                DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+            })?;
+        let updated = match current.state {
+            srx_proto::PluginLifecycleState::Dormant => {
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::PendingApproval,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Active,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?
+            }
+            srx_proto::PluginLifecycleState::Quarantined => kernel
+                .clear_plugin_quarantine(&req.plugin_id, "operator", now_ns)
+                .map_err(|e| DaemonError::Policy(e.to_string()))?,
+            srx_proto::PluginLifecycleState::Active => current,
+            _ => kernel
+                .transition_plugin_state(
+                    &req.plugin_id,
+                    srx_proto::PluginLifecycleState::Active,
+                    "operator",
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Policy(e.to_string()))?,
+        };
+        drop(kernel);
+        self.register_plugin_cancel(&req.plugin_id);
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: updated.plugin_id,
+            state: updated.state,
+            revoked_count: 0,
+        })
+    }
+
+    fn handle_plugin_disable(
+        &self,
+        req: &srx_proto::PluginActionReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        self.signal_plugin_cancel(&req.plugin_id);
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let current = kernel
+            .get_plugin_installed(&req.plugin_id)
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+            .ok_or_else(|| {
+                DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+            })?;
+        let updated = match current.state {
+            srx_proto::PluginLifecycleState::Active => {
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Draining,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Disabled,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?
+            }
+            srx_proto::PluginLifecycleState::Disabled => current,
+            _ => kernel
+                .transition_plugin_state(
+                    &req.plugin_id,
+                    srx_proto::PluginLifecycleState::Disabled,
+                    "operator",
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Policy(e.to_string()))?,
+        };
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: updated.plugin_id,
+            state: updated.state,
+            revoked_count: 0,
+        })
+    }
+
+    fn handle_plugin_remove(
+        &self,
+        req: &srx_proto::PluginActionReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        self.signal_plugin_cancel(&req.plugin_id);
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let current = kernel
+            .get_plugin_installed(&req.plugin_id)
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+            .ok_or_else(|| {
+                DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+            })?;
+        let state = match current.state {
+            srx_proto::PluginLifecycleState::Purged => srx_proto::PluginLifecycleState::Purged,
+            srx_proto::PluginLifecycleState::Uninstalling => {
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Purged,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?
+                    .state
+            }
+            srx_proto::PluginLifecycleState::Active => {
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Draining,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Disabled,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Uninstalling,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Purged,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?
+                    .state
+            }
+            _ => {
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Uninstalling,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?;
+                kernel
+                    .transition_plugin_state(
+                        &req.plugin_id,
+                        srx_proto::PluginLifecycleState::Purged,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| DaemonError::Policy(e.to_string()))?
+                    .state
+            }
+        };
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: req.plugin_id.clone(),
+            state,
+            revoked_count: 0,
+        })
+    }
+
+    fn handle_plugin_approve(
+        &self,
+        req: &srx_proto::PluginApproveReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let repo_hash = decode_hex_32(&req.repo_root_hash_hex)?;
+        let (tap_id, trust_origin, revoked, quarantined, crl_state) = {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            let rec = kernel
+                .get_plugin_installed(&req.plugin_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let tap = rec.as_ref().and_then(|r| r.tap_id.clone());
+            let crl = kernel
+                .evaluate_plugin_crl_state(tap.as_deref(), now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let rev = kernel
+                .is_plugin_revoked(
+                    &req.plugin_id,
+                    &req.bundle_cas_digest,
+                    req.signer_key_pin.as_deref(),
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let quar = rec
+                .as_ref()
+                .is_some_and(|r| r.state == srx_proto::PluginLifecycleState::Quarantined);
+            let origin = rec
+                .as_ref()
+                .map(|r| r.scope.clone())
+                .unwrap_or_else(|| "TrustedRepoHead".to_owned());
+            (tap, origin, rev, quar, crl)
+        };
+        let plugin_attrs = srx_policy::PluginEntityAttrs {
+            plugin_id: req.plugin_id.clone(),
+            cas_digest: req.bundle_cas_digest.clone(),
+            signed: req.signer_key_pin.is_some(),
+            revoked,
+            quarantined,
+            trust_origin,
+            repo_id: req.repo_root_hash_hex.clone(),
+            granted_caps: std::collections::BTreeSet::new(),
+        };
+        let policy_req = PolicyRequest {
+            principal_type: req.principal_kind.clone(),
+            principal_id: req.approved_by.clone(),
+            action: "ApproveRepoPlugin".to_owned(),
+            resource_type: "Plugin".to_owned(),
+            resource_id: req.plugin_id.clone(),
+            context: srx_policy::PolicyContext {
+                session_id: SessionId([0u8; 16]),
+                autonomy_mode: self.axes.autonomy,
+                sandbox_tier: self.axes.sandbox,
+                egress_tier: self.axes.egress,
+                agent_mode: srx_proto::AgentMode::Build,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: srx_proto::TrustRank::VerifiedArtifact,
+                action_risk: srx_proto::ActionRisk::LocalStateWrite,
+                human_approved: true,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: false,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: req.approval_surface,
+                peer_role: String::new(),
+                peer_verified: tap_id.is_some(),
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: None,
+                declassification: None,
+            },
+        };
+        let decision = self
+            .policy
+            .evaluate_with_plugin_attrs(&policy_req, Some(&plugin_attrs), crl_state, now_ns)
+            .map_err(|e| DaemonError::Policy(e.to_string()))?;
+        if decision.verdict != PolicyVerdict::Permit {
+            return Err(DaemonError::Policy(format!(
+                "Cedar denied ApproveRepoPlugin: {:?} ({:?})",
+                decision.verdict, decision.determining_policy_ids
+            )));
+        }
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        kernel
+            .upsert_plugin_repo_approval(
+                &srx_store::PluginRepoApprovalRecord {
+                    repo_root_hash: repo_hash,
+                    plugin_id: req.plugin_id.clone(),
+                    bundle_cas_digest: req.bundle_cas_digest.clone(),
+                    capability_set_sha256: req.capability_set_sha256.clone(),
+                    signer_key_pin: req.signer_key_pin.clone(),
+                    approval_surface: format!("{:?}", req.approval_surface),
+                    approved_by: req.approved_by.clone(),
+                    approved_ns: now_ns,
+                },
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        let state = kernel
+            .get_plugin_installed(&req.plugin_id)
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+            .map_or(srx_proto::PluginLifecycleState::PendingApproval, |r| {
+                r.state
+            });
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: req.plugin_id.clone(),
+            state,
+            revoked_count: 0,
+        })
+    }
+
+    fn handle_plugin_revoke(
+        &self,
+        req: &srx_proto::PluginRevokeReq,
+    ) -> Result<srx_proto::PluginActionResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        if req.target_kind == srx_proto::PluginRevocationTargetKind::PluginId {
+            self.signal_plugin_cancel(&req.target_value);
+        } else {
+            let matching_ids: Vec<String> = {
+                let kernel = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+                kernel
+                    .list_plugins_installed()
+                    .map_err(|e| DaemonError::Store(e.to_string()))?
+                    .into_iter()
+                    .filter(|r| match req.target_kind {
+                        srx_proto::PluginRevocationTargetKind::BundleDigest => {
+                            r.bundle_cas_digest == req.target_value
+                        }
+                        srx_proto::PluginRevocationTargetKind::SignerKeyPin => {
+                            r.signer_key_pin.as_deref() == Some(req.target_value.as_str())
+                        }
+                        srx_proto::PluginRevocationTargetKind::PluginId => false,
+                    })
+                    .map(|r| r.plugin_id)
+                    .collect()
+            };
+            for pid in matching_ids {
+                self.signal_plugin_cancel(&pid);
+            }
+        }
+        let kernel = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+        let revoked_count = kernel
+            .upsert_plugin_revocation(
+                &srx_store::PluginRevocationRecord {
+                    target_kind: req.target_kind,
+                    target_value: req.target_value.clone(),
+                    epoch: req.epoch,
+                    reason: req.reason.clone(),
+                    tap_id: req.tap_id.clone(),
+                    revoked_at_ns: now_ns,
+                    expires_ns: req.expires_ns,
+                },
+                "operator",
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Policy(e.to_string()))?;
+        Ok(srx_proto::PluginActionResp {
+            plugin_id: req.target_value.clone(),
+            state: srx_proto::PluginLifecycleState::Revoked,
+            revoked_count,
+        })
+    }
+
+    fn handle_plugin_explain(
+        &self,
+        req: &srx_proto::PluginActionReq,
+    ) -> Result<srx_proto::PluginExplainResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let (rec, crl_state, quarantined_reason, revoked) = {
+            let kernel = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel lock poisoned".to_owned()))?;
+            let rec = kernel
+                .get_plugin_installed(&req.plugin_id)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("plugin `{}` not found", req.plugin_id))
+                })?;
+            let crl = kernel
+                .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let health = kernel
+                .get_plugin_health(&rec.plugin_id, &rec.bundle_cas_digest)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let rev = kernel
+                .is_plugin_revoked(
+                    &rec.plugin_id,
+                    &rec.bundle_cas_digest,
+                    rec.signer_key_pin.as_deref(),
+                    now_ns,
+                )
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            (rec, crl, health.and_then(|h| h.last_reason), rev)
+        };
+        let attrs = srx_policy::PluginEntityAttrs {
+            plugin_id: rec.plugin_id.clone(),
+            cas_digest: rec.bundle_cas_digest.clone(),
+            signed: rec.signer_key_pin.is_some(),
+            revoked,
+            quarantined: rec.state == srx_proto::PluginLifecycleState::Quarantined,
+            trust_origin: rec.scope.clone(),
+            repo_id: String::new(),
+            granted_caps: std::collections::BTreeSet::new(),
+        };
+        let policy_req = PolicyRequest {
+            principal_type: "Plugin".to_owned(),
+            principal_id: rec.plugin_id.clone(),
+            action: "MountPluginSlot".to_owned(),
+            resource_type: "Plugin".to_owned(),
+            resource_id: rec.plugin_id.clone(),
+            context: srx_policy::PolicyContext {
+                session_id: SessionId([0u8; 16]),
+                autonomy_mode: self.axes.autonomy,
+                sandbox_tier: self.axes.sandbox,
+                egress_tier: self.axes.egress,
+                agent_mode: srx_proto::AgentMode::Build,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: rec.trust_rank,
+                action_risk: srx_proto::ActionRisk::ReadOnly,
+                human_approved: false,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: false,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: srx_proto::SurfaceKind::Cli,
+                peer_role: String::new(),
+                peer_verified: rec.tap_id.is_some(),
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: None,
+                declassification: None,
+            },
+        };
+        let decision = self
+            .policy
+            .evaluate_with_plugin_attrs(&policy_req, Some(&attrs), crl_state, now_ns)
+            .map_err(|e| DaemonError::Policy(e.to_string()))?;
+        Ok(srx_proto::PluginExplainResp {
+            plugin: srx_proto::PluginSummaryDto {
+                plugin_id: rec.plugin_id,
+                bundle_cas_digest: rec.bundle_cas_digest,
+                scope: rec.scope,
+                state: rec.state,
+                trust_rank: rec.trust_rank,
+                license_spdx: rec.license_spdx,
+                source_uri: rec.source_uri,
+                tap_id: rec.tap_id,
+                crl_state,
+            },
+            cedar_decision: format!("{:?}", decision.verdict),
+            policy_ids: decision.determining_policy_ids,
+            quarantined_reason,
         })
     }
 

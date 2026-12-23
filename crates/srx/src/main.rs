@@ -14,6 +14,7 @@ mod hub;
 mod mcp;
 mod open_cli;
 mod orca_cli;
+mod plugin;
 mod report;
 mod update;
 mod workers;
@@ -81,6 +82,12 @@ struct Cli {
     /// Force OS terminal sandbox for the session.
     #[arg(long)]
     sandbox: bool,
+    /// Boot with zero third-party plugins active (ConfigLayer::Cli).
+    #[arg(long, global = true)]
+    safe_mode: bool,
+    /// Disable all third-party plugins for this invocation (ConfigLayer::Cli).
+    #[arg(long, global = true)]
+    no_plugins: bool,
     /// Structured non-interactive output format (text, json, stream-json).
     #[arg(long, global = true, default_value = "text")]
     output_format: String,
@@ -336,6 +343,11 @@ enum Commands {
         #[command(subcommand)]
         action: hub::HubAction,
     },
+    /// Manage local plugins, approvals, revocations, and declarative imports.
+    Plugin {
+        #[command(subcommand)]
+        action: plugin::PluginAction,
+    },
     /// Verify Sharbh Gateway attestations, headers, and pack admission offline.
     Gateway {
         #[command(subcommand)]
@@ -433,11 +445,6 @@ enum Commands {
     Browser {
         #[command(subcommand)]
         action: antigravity_cli::BrowserAction,
-    },
-    /// List or search installed rules, skills, plugins, hooks, and MCP configs.
-    Plugin {
-        #[command(subcommand)]
-        action: antigravity_cli::PluginAction,
     },
     /// Fork an active or completed session into the same folder or an isolated worktree.
     Fork {
@@ -1253,7 +1260,11 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             if verify_local {
                 Ok(cmd_doctor_verify_local(state_dir, json))
             } else {
-                cmd_doctor(json, sarif, &theme_ctx)?;
+                let plugin_summary = plugin::doctor_plugin_summary(
+                    &state_dir.unwrap_or_else(default_state_dir),
+                    cli.safe_mode || cli.no_plugins,
+                );
+                cmd_doctor(json, sarif, &theme_ctx, &plugin_summary)?;
                 Ok(ExitCode::SUCCESS)
             }
         }
@@ -1442,6 +1453,9 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         Commands::Web { action } => cmd_web(action).map(|()| ExitCode::SUCCESS),
         Commands::Model { action } => Ok(cmd_model(action)),
         Commands::Hub { action } => Ok(hub::cmd_hub(action)),
+        Commands::Plugin { action } => {
+            Ok(plugin::cmd_plugin(action, cli.safe_mode || cli.no_plugins))
+        }
         Commands::Gateway { action } => Ok(gateway::cmd_gateway(action)),
         Commands::Route { action } => Ok(cmd_route(action)),
         Commands::Llm { action } => Ok(cmd_llm(action)),
@@ -1486,10 +1500,6 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         }
         Commands::Browser { action } => {
             antigravity_cli::cmd_browser(action)?;
-            Ok(ExitCode::SUCCESS)
-        }
-        Commands::Plugin { action } => {
-            antigravity_cli::cmd_plugin(action)?;
             Ok(ExitCode::SUCCESS)
         }
         Commands::Fork {
@@ -2420,7 +2430,12 @@ fn cmd_font_specimen(out: Option<PathBuf>) -> Result<ExitCode, String> {
     )
 }
 
-fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<(), String> {
+fn cmd_doctor(
+    json: bool,
+    sarif: bool,
+    theme_ctx: &CliThemeContext,
+    plugin_summary: &plugin::DoctorPluginSummary,
+) -> Result<(), String> {
     let report = run_doctor_probes();
     if sarif {
         let mut results = Vec::new();
@@ -2456,6 +2471,10 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
         let mut doc = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         if let Some(obj) = doc.as_object_mut() {
             obj.insert("theme".to_owned(), theme_telemetry_json(theme_ctx));
+            obj.insert(
+                "plugins".to_owned(),
+                serde_json::to_value(plugin_summary).map_err(|e| e.to_string())?,
+            );
         }
         println!(
             "{}",
@@ -2474,6 +2493,15 @@ fn cmd_doctor(json: bool, sarif: bool, theme_ctx: &CliThemeContext) -> Result<()
     println!("  egress_enforcement: {:?}", report.egress_enforcement);
     println!("  airgap_alone:       {}", report.can_enforce_airgap_alone);
     println!("  cedar_schema_valid: {}", report.cedar_schema_valid);
+    println!(
+        "  plugins:            installed={} active={} quarantined={} revoked={} stale_crl={} safe_mode={}",
+        plugin_summary.installed,
+        plugin_summary.active,
+        plugin_summary.quarantined,
+        plugin_summary.revoked,
+        plugin_summary.stale_crl,
+        plugin_summary.safe_mode
+    );
     println!(
         "  theme:              {}",
         theme_ctx.resolved.selection.id.slug()

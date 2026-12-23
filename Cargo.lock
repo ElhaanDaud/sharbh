@@ -7560,6 +7560,7 @@ dependencies = [
  "srx-icons",
  "srx-kernel",
  "srx-kit",
+ "srx-mcp",
  "srx-policy",
  "srx-proto",
  "srx-sandbox",

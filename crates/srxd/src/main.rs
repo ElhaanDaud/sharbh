@@ -32,6 +32,8 @@ async fn main() -> ExitCode {
     let mut workspace_opt: Option<PathBuf> = None;
     let mut egress_override: Option<String> = None;
     let mut once_ready_print = false;
+    let mut safe_mode = false;
+    let mut no_plugins = false;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
@@ -49,7 +51,7 @@ async fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
                 println!(
-                    "srxd - Resident control-plane daemon\nUSAGE: srxd [--state-dir <path>] [--workspace <path>] [--egress <airgap|lan|internet>] [--once-ready-print]"
+                    "srxd - Resident control-plane daemon\nUSAGE: srxd [--state-dir <path>] [--workspace <path>] [--egress <airgap|lan|internet>] [--safe-mode] [--no-plugins] [--once-ready-print]"
                 );
                 return ExitCode::SUCCESS;
             }
@@ -90,6 +92,14 @@ async fn main() -> ExitCode {
                 once_ready_print = true;
                 i += 1;
             }
+            "--safe-mode" => {
+                safe_mode = true;
+                i += 1;
+            }
+            "--no-plugins" => {
+                no_plugins = true;
+                i += 1;
+            }
             other => {
                 eprintln!("ERROR: unknown flag: {other}");
                 return ExitCode::FAILURE;
@@ -102,6 +112,8 @@ async fn main() -> ExitCode {
 
     let mut cfg = DaemonConfig::zero_config(state_dir, workspace_root);
     cfg.cli_overrides_jcs = egress_override;
+    cfg.safe_mode = safe_mode;
+    cfg.no_plugins = no_plugins;
     let runtime = match DaemonRuntime::open(cfg) {
         Ok(rt) => Arc::new(rt),
         Err(err) => {

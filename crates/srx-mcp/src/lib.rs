@@ -34,12 +34,14 @@ pub use manager::{
     ServerLifecycleState, ServerPoolKey, StderrRingBuffer, ToolGrant, validate_remote_endpoint,
 };
 pub use plugin::{
-    DEFAULT_AGE_GATE_SECS, MAX_BUNDLE_DEPTH, MAX_BUNDLE_FILES, MAX_BUNDLE_TOTAL_BYTES,
+    DEFAULT_AGE_GATE_SECS, ForeignImportBucket, ForeignImportItem, ForeignImportReport,
+    ForeignVendor, MAX_BUNDLE_DEPTH, MAX_BUNDLE_FILES, MAX_BUNDLE_TOTAL_BYTES,
     MAX_PLUGIN_JCS_DEPTH, MAX_PLUGIN_MANIFEST_BYTES, PLUGIN_MANIFEST_SCHEMA_VERSION,
-    ParsedPluginManifest, PluginLockEntry, PluginLockfile, PluginManifestToml, TranspilerLockTuple,
-    WitnessAgeGateInput, WitnessAgeGateOutcome, WitnessSource, canonical_jcs_json,
-    compute_bundle_merkle_blake3, evaluate_witness_age_gate, from_legacy_plugin_json,
-    parse_plugin_toml, validate_plugin_id,
+    ParsedPluginManifest, PluginLockEntry, PluginLockfile, PluginManifestToml, RepoPluginPin,
+    RepoPluginsConfig, TranspilerLockTuple, WitnessAgeGateInput, WitnessAgeGateOutcome,
+    WitnessSource, canonical_jcs_json, compute_bundle_merkle_blake3, evaluate_witness_age_gate,
+    from_legacy_plugin_json, import_foreign_bundle, parse_plugin_toml, parse_repo_plugins_toml,
+    validate_plugin_id,
 };
 pub use policy::{
     MAX_TOOL_STUB_TOKENS, McpAppManifest, McpCallAuthRequest, McpError, McpLinearPermit,

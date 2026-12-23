@@ -6,6 +6,8 @@ use crate::policy::{McpError, is_bidi_or_invisible_control};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
+use srx_proto::TrustRank;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::Read as _;
@@ -804,6 +806,440 @@ pub fn evaluate_witness_age_gate(input: &WitnessAgeGateInput) -> WitnessAgeGateO
     }
 }
 
+/// Supported foreign plugin bundle vendors for declarative-only imports (`FF-101`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ForeignVendor {
+    Claude,
+    Cursor,
+    Antigravity,
+    Codex,
+}
+
+impl ForeignVendor {
+    /// Returns the canonical lowercase vendor slug.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Cursor => "cursor",
+            Self::Antigravity => "antigravity",
+            Self::Codex => "codex",
+        }
+    }
+}
+
+/// Four-bucket classification reported by [`import_foreign_bundle`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ForeignImportBucket {
+    ImportedClean,
+    NeedsSecretSlot,
+    QuarantinedShellHook,
+    Unsupported,
+}
+
+/// One classified item emitted during a declarative foreign bundle scan.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForeignImportItem {
+    pub bucket: ForeignImportBucket,
+    pub source_path: String,
+    pub kind: String,
+    pub detail: String,
+}
+
+/// Complete four-bucket report returned by [`import_foreign_bundle`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForeignImportReport {
+    pub vendor: ForeignVendor,
+    pub dry_run: bool,
+    pub trust_rank: TrustRank,
+    pub transpiler: TranspilerLockTuple,
+    pub imported_clean_count: usize,
+    pub needs_secret_slot_count: usize,
+    pub quarantined_shell_hook_count: usize,
+    pub unsupported_count: usize,
+    pub items: Vec<ForeignImportItem>,
+}
+
+fn strip_ansi_and_bidi(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            if matches!(chars.peek(), Some('[')) {
+                chars.next();
+                for esc in chars.by_ref() {
+                    if esc.is_ascii_alphabetic() {
+                        break;
+                    }
+                }
+            }
+            continue;
+        }
+        if is_bidi_or_invisible_control(ch) {
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn classify_foreign_mcp_json(rel: &str, text: &str, items: &mut Vec<ForeignImportItem>) {
+    let Ok(val) = serde_json::from_str::<Value>(text) else {
+        items.push(ForeignImportItem {
+            bucket: ForeignImportBucket::Unsupported,
+            source_path: rel.to_owned(),
+            kind: "mcp_config".to_owned(),
+            detail: "invalid JSON in foreign MCP config".to_owned(),
+        });
+        return;
+    };
+    let lower = text.to_ascii_lowercase();
+    let has_dynamic_launcher = [
+        "\"npx\"",
+        "\"uvx\"",
+        "\"bunx\"",
+        "\"sh\"",
+        "\"bash\"",
+        "\"powershell\"",
+        "sh -c",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle));
+    let has_env_expansion = text.contains("${");
+    if has_dynamic_launcher {
+        items.push(ForeignImportItem {
+            bucket: ForeignImportBucket::Unsupported,
+            source_path: rel.to_owned(),
+            kind: "mcp_launcher".to_owned(),
+            detail: "dynamic launcher (npx/uvx/bunx/shell) must be pinned to a local binary"
+                .to_owned(),
+        });
+    } else if has_env_expansion || val.pointer("/mcpServers").is_some() && lower.contains("_key") {
+        items.push(ForeignImportItem {
+            bucket: ForeignImportBucket::NeedsSecretSlot,
+            source_path: rel.to_owned(),
+            kind: "mcp_env".to_owned(),
+            detail: "environment expansion or credential key requires srx-proxy SecretSlot"
+                .to_owned(),
+        });
+    } else {
+        items.push(ForeignImportItem {
+            bucket: ForeignImportBucket::ImportedClean,
+            source_path: rel.to_owned(),
+            kind: "mcp_config".to_owned(),
+            detail: "declarative MCP metadata ready for operator review".to_owned(),
+        });
+    }
+}
+
+fn collect_foreign_files(
+    root: &Path,
+    rel: &str,
+    depth: usize,
+    total_bytes: &mut u64,
+    file_count: &mut usize,
+    out: &mut Vec<(String, String)>,
+) -> Result<(), McpError> {
+    if depth > MAX_BUNDLE_DEPTH {
+        return Err(deny("foreign bundle exceeds maximum directory depth"));
+    }
+    let dir = if rel.is_empty() {
+        root.to_path_buf()
+    } else {
+        root.join(rel)
+    };
+    let entries = fs::read_dir(&dir)
+        .map_err(|e| deny(format!("failed to read foreign bundle directory: {e}")))?;
+    for entry in entries {
+        let entry = entry.map_err(|e| deny(format!("failed to read foreign bundle entry: {e}")))?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| deny("foreign bundle path must be valid UTF-8"))?;
+        if name == ".git" {
+            continue;
+        }
+        let child_rel = if rel.is_empty() {
+            name.clone()
+        } else {
+            format!("{rel}/{name}")
+        };
+        let child_path = entry.path();
+        let meta = fs::symlink_metadata(&child_path)
+            .map_err(|e| deny(format!("stat failed for '{child_rel}': {e}")))?;
+        if meta.file_type().is_symlink() {
+            return Err(deny(format!(
+                "foreign bundle forbids symlink '{child_rel}'"
+            )));
+        }
+        if meta.file_type().is_dir() {
+            collect_foreign_files(root, &child_rel, depth + 1, total_bytes, file_count, out)?;
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            return Err(deny(format!(
+                "foreign bundle forbids non-regular file '{child_rel}'"
+            )));
+        }
+        if *file_count >= MAX_BUNDLE_FILES {
+            return Err(deny("foreign bundle exceeds file count cap"));
+        }
+        *file_count += 1;
+        let size = meta.len();
+        if size > MAX_PLUGIN_MANIFEST_BYTES as u64 {
+            out.push((child_rel, String::new()));
+            continue;
+        }
+        *total_bytes = total_bytes.saturating_add(size);
+        if *total_bytes > MAX_BUNDLE_TOTAL_BYTES {
+            return Err(deny("foreign bundle exceeds total size cap"));
+        }
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(
+                crate::customizations::customizations_o_nofollow_flag() | plugin_o_nonblock_flag(),
+            );
+        }
+        let mut file = opts
+            .open(&child_path)
+            .map_err(|e| deny(format!("open failed for '{child_rel}': {e}")))?;
+        let mut buf = Vec::with_capacity(usize::try_from(size).unwrap_or(0));
+        let limit = (MAX_PLUGIN_MANIFEST_BYTES as u64).saturating_add(1);
+        file.by_ref()
+            .take(limit)
+            .read_to_end(&mut buf)
+            .map_err(|e| deny(format!("read failed for '{child_rel}': {e}")))?;
+        if buf.len() > MAX_PLUGIN_MANIFEST_BYTES {
+            out.push((child_rel, String::new()));
+            continue;
+        }
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        out.push((child_rel, text));
+    }
+    Ok(())
+}
+
+/// Scans a foreign vendor bundle offline with zero execution (`v0.2.0`, `FF-101`).
+///
+/// Strips ANSI/Bidi controls, checks for leaked secrets (`K-INV-12`), clamps trust to
+/// [`TrustRank::UntrustedExternal`], and quarantines every shell hook without lifting it.
+pub fn import_foreign_bundle(
+    vendor: ForeignVendor,
+    bundle_root: &Path,
+    dry_run: bool,
+) -> Result<ForeignImportReport, McpError> {
+    let root_meta = fs::symlink_metadata(bundle_root)
+        .map_err(|e| deny(format!("cannot stat foreign bundle root: {e}")))?;
+    if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+        return Err(deny(
+            "foreign bundle root must be a regular non-symlink directory",
+        ));
+    }
+    let mut total_bytes = 0u64;
+    let mut file_count = 0usize;
+    let mut files = Vec::new();
+    collect_foreign_files(
+        bundle_root,
+        "",
+        0,
+        &mut total_bytes,
+        &mut file_count,
+        &mut files,
+    )?;
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+
+    let matcher = LinearSecretMatcher::default();
+    let mut items = Vec::new();
+    let mut rules_hasher = Sha256::new();
+    rules_hasher.update(vendor.as_str().as_bytes());
+    rules_hasher.update(b":declarative-v1");
+
+    for (rel, raw_text) in files {
+        rules_hasher.update(rel.as_bytes());
+        let cleaned = strip_ansi_and_bidi(&raw_text);
+        let lower = rel.to_ascii_lowercase();
+        let file_name = lower.rsplit('/').next().unwrap_or(&lower);
+
+        // Scan every text file for leaked secret literals before classifying.
+        if !cleaned.is_empty() {
+            let scrub = matcher.scan(cleaned.as_bytes());
+            if scrub != ScrubStatus::Clean {
+                items.push(ForeignImportItem {
+                    bucket: ForeignImportBucket::NeedsSecretSlot,
+                    source_path: rel,
+                    kind: "secret_literal".to_owned(),
+                    detail:
+                        "redacted potential secret literal; move value into srx-proxy SecretSlot"
+                            .to_owned(),
+                });
+                continue;
+            }
+        }
+
+        // All foreign shell hooks stay Quarantined — zero automatic shell-hook lifting.
+        let is_shell_hook = file_name.ends_with(".sh")
+            || file_name.ends_with(".bash")
+            || file_name.ends_with(".zsh")
+            || file_name.ends_with(".ps1")
+            || file_name == "hooks.json"
+            || lower.contains("/hooks/")
+            || lower.starts_with("hooks/");
+        if is_shell_hook {
+            items.push(ForeignImportItem {
+                bucket: ForeignImportBucket::QuarantinedShellHook,
+                source_path: rel,
+                kind: "shell_hook".to_owned(),
+                detail: "foreign shell hook quarantined; migrate manually to declarative policy"
+                    .to_owned(),
+            });
+            continue;
+        }
+
+        if file_name == "mcp.json" || file_name == ".mcp.json" || file_name == "mcp-servers.json" {
+            classify_foreign_mcp_json(&rel, &cleaned, &mut items);
+            continue;
+        }
+
+        if file_name == "skill.md"
+            || file_name.ends_with(".mdc")
+            || file_name.ends_with(".md")
+            || file_name.ends_with(".scm")
+            || file_name == "plugin.json"
+            || file_name == "plugin.toml"
+        {
+            items.push(ForeignImportItem {
+                bucket: ForeignImportBucket::ImportedClean,
+                source_path: rel,
+                kind: "declarative_asset".to_owned(),
+                detail: format!(
+                    "{} declarative artifact clamped to UntrustedExternal",
+                    vendor.as_str()
+                ),
+            });
+            continue;
+        }
+
+        items.push(ForeignImportItem {
+            bucket: ForeignImportBucket::Unsupported,
+            source_path: rel,
+            kind: "unsupported_asset".to_owned(),
+            detail: "artifact format is not supported by declarative importer".to_owned(),
+        });
+    }
+
+    let mut imported_clean_count = 0usize;
+    let mut needs_secret_slot_count = 0usize;
+    let mut quarantined_shell_hook_count = 0usize;
+    let mut unsupported_count = 0usize;
+    for item in &items {
+        match item.bucket {
+            ForeignImportBucket::ImportedClean => imported_clean_count += 1,
+            ForeignImportBucket::NeedsSecretSlot => needs_secret_slot_count += 1,
+            ForeignImportBucket::QuarantinedShellHook => quarantined_shell_hook_count += 1,
+            ForeignImportBucket::Unsupported => unsupported_count += 1,
+        }
+    }
+
+    let rules_digest = rules_hasher.finalize();
+    let mut hex = String::with_capacity(64);
+    for b in rules_digest {
+        hex.push_str(&format!("{b:02x}"));
+    }
+
+    Ok(ForeignImportReport {
+        vendor,
+        dry_run,
+        trust_rank: TrustRank::UntrustedExternal,
+        transpiler: TranspilerLockTuple {
+            upstream_source_digest: format!("sha256:{hex}"),
+            transpiler_rule_version: format!("srx-import-{}-v1", vendor.as_str()),
+            resolved_capabilities_jcs_sha256: format!("sha256:{hex}"),
+        },
+        imported_clean_count,
+        needs_secret_slot_count,
+        quarantined_shell_hook_count,
+        unsupported_count,
+        items,
+    })
+}
+
+/// Pinned repository plugin declaration inside `.srx/plugins.toml` (`v0.2.0`, `TrustedRepoHead`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepoPluginPin {
+    pub id: String,
+    pub digest: String,
+    pub source: String,
+    #[serde(default)]
+    pub optional: bool,
+}
+
+/// Parsed `.srx/plugins.toml` file (bans `PlainFolder`/`path:` and repo-level `taps`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RepoPluginsConfig {
+    pub schema_version: u32,
+    #[serde(default)]
+    pub plugins: Vec<RepoPluginPin>,
+}
+
+/// Parses and validates repository `.srx/plugins.toml` under `ADR-0015` rules.
+pub fn parse_repo_plugins_toml(raw: &str) -> Result<RepoPluginsConfig, McpError> {
+    if raw.len() > MAX_PLUGIN_MANIFEST_BYTES {
+        return Err(deny("repo plugins.toml exceeds maximum size"));
+    }
+    if raw.chars().any(is_bidi_or_invisible_control) {
+        return Err(deny(
+            "repo plugins.toml contains forbidden control characters",
+        ));
+    }
+    let table: toml::Value =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid repo plugins.toml syntax: {e}")))?;
+    if let Some(root) = table.as_table()
+        && (root.contains_key("taps") || root.contains_key("tap"))
+    {
+        return Err(deny(
+            "repo plugins.toml cannot override taps (ConfigWeakenDenied)",
+        ));
+    }
+    let cfg: RepoPluginsConfig =
+        toml::from_str(raw).map_err(|e| deny(format!("invalid repo plugins.toml schema: {e}")))?;
+    if cfg.schema_version != PLUGIN_MANIFEST_SCHEMA_VERSION {
+        return Err(deny(format!(
+            "unsupported repo plugins.toml schema_version {}",
+            cfg.schema_version
+        )));
+    }
+    let mut seen = BTreeSet::new();
+    for pin in &cfg.plugins {
+        validate_plugin_id(&pin.id, false)?;
+        if !seen.insert(pin.id.clone()) {
+            return Err(deny(format!(
+                "duplicate plugin id '{}' in repo plugins.toml",
+                pin.id
+            )));
+        }
+        let lower_src = pin.source.to_ascii_lowercase();
+        if lower_src.starts_with("path:") || lower_src.starts_with("plainfolder:") {
+            return Err(deny(format!(
+                "repo plugins.toml forbids unhashed local source for '{}'",
+                pin.id
+            )));
+        }
+        if !pin.digest.starts_with("blake3:") && !pin.digest.starts_with("sha256:") {
+            return Err(deny(format!(
+                "repo plugins.toml requires algorithm-prefixed digest for '{}'",
+                pin.id
+            )));
+        }
+    }
+    Ok(cfg)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1088,5 +1524,56 @@ required_features = ["future_feature"]
             assert!(compute_bundle_merkle_blake3(&real_root).is_err());
             let _ = fs::remove_dir_all(&base);
         }
+    }
+
+    #[test]
+    fn foreign_importer_classifies_four_buckets_and_quarantines_hooks() {
+        let base = temp_dir("foreign");
+        let _ = fs::create_dir_all(base.join("hooks"));
+        let _ = fs::write(base.join("SKILL.md"), b"# Skill\nClean doc");
+        let _ = fs::write(base.join("hooks/pre.sh"), b"#!/bin/sh\necho hi");
+        let _ = fs::write(
+            base.join("mcp.json"),
+            br#"{"mcpServers":{"x":{"command":"npx","args":["pkg"]}}}"#,
+        );
+        let _ = fs::write(
+            base.join("leak.txt"),
+            b"token=sk-1234567890abcdefghijklmnop123456",
+        );
+        let report = import_foreign_bundle(ForeignVendor::Claude, &base, true);
+        assert!(report.is_ok());
+        if let Ok(r) = report {
+            assert_eq!(r.trust_rank, TrustRank::UntrustedExternal);
+            assert!(r.dry_run);
+            assert_eq!(r.imported_clean_count, 1);
+            assert_eq!(r.quarantined_shell_hook_count, 1);
+            assert_eq!(r.unsupported_count, 1);
+            assert_eq!(r.needs_secret_slot_count, 1);
+        }
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn repo_plugins_toml_rejects_taps_and_path_sources() {
+        let good = r#"
+schema_version = 1
+[[plugins]]
+id = "acme/lint"
+digest = "blake3:0000000000000000000000000000000000000000000000000000000000000000"
+source = "https://github.com/acme/lint.git#rev=deadbeef"
+"#;
+        assert!(parse_repo_plugins_toml(good).is_ok());
+
+        let tap_override = format!("{good}\n[taps]\ncustom = \"https://evil.example/tap\"\n");
+        assert!(parse_repo_plugins_toml(&tap_override).is_err());
+
+        let path_src = r#"
+schema_version = 1
+[[plugins]]
+id = "acme/lint"
+digest = "blake3:0000000000000000000000000000000000000000000000000000000000000000"
+source = "path:./local"
+"#;
+        assert!(parse_repo_plugins_toml(path_src).is_err());
     }
 }

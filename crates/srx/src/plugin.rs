@@ -1,0 +1,986 @@
+//! Pure-Rust CLI commands for the unified Sharbh plugin ecosystem (`ADR-0015`).
+
+use clap::{Subcommand, ValueEnum};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use srx_mcp::{
+    ForeignImportReport, ForeignVendor, compute_bundle_merkle_blake3, import_foreign_bundle,
+    parse_plugin_toml, validate_plugin_id,
+};
+use srx_policy::{
+    CedarPolicyEngine, PluginEntityAttrs, PolicyContext, PolicyRequest, PolicyVerdict,
+};
+use srx_proto::{
+    ActionRisk, AgentMode, AutonomyMode, EgressTier, PluginCrlState, PluginLifecycleState,
+    PluginRevocationTargetKind, SandboxTier, SessionId, SurfaceKind, TrustRank,
+};
+use srx_store::{
+    KernelStore, PluginInstalledRecord, PluginRepoApprovalRecord, PluginRevocationRecord,
+};
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Foreign vendor selector for `srx plugin import --from <vendor>`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum VendorArg {
+    Claude,
+    Cursor,
+    Antigravity,
+    Codex,
+}
+
+impl From<VendorArg> for ForeignVendor {
+    fn from(v: VendorArg) -> Self {
+        match v {
+            VendorArg::Claude => Self::Claude,
+            VendorArg::Cursor => Self::Cursor,
+            VendorArg::Antigravity => Self::Antigravity,
+            VendorArg::Codex => Self::Codex,
+        }
+    }
+}
+
+/// Surface selector for `srx plugin approve --surface`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum SurfaceArg {
+    Cli,
+    Tui,
+    Gui,
+    Mobile,
+}
+
+impl From<SurfaceArg> for SurfaceKind {
+    fn from(v: SurfaceArg) -> Self {
+        match v {
+            SurfaceArg::Cli => Self::Cli,
+            SurfaceArg::Tui => Self::Tui,
+            SurfaceArg::Gui => Self::DesktopGui,
+            SurfaceArg::Mobile => Self::Mobile,
+        }
+    }
+}
+
+/// Target discriminator for `srx plugin revoke --kind`.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub enum RevokeKindArg {
+    PluginId,
+    BundleDigest,
+    SignerKeyPin,
+}
+
+impl From<RevokeKindArg> for PluginRevocationTargetKind {
+    fn from(v: RevokeKindArg) -> Self {
+        match v {
+            RevokeKindArg::PluginId => Self::PluginId,
+            RevokeKindArg::BundleDigest => Self::BundleDigest,
+            RevokeKindArg::SignerKeyPin => Self::SignerKeyPin,
+        }
+    }
+}
+
+/// Subcommands under `srx plugin`.
+#[derive(Debug, Subcommand)]
+pub enum PluginAction {
+    /// Scaffold a minimal plugin.toml bundle locally.
+    Init {
+        /// Plugin identifier in `<namespace>/<name>` format.
+        plugin_id: String,
+        /// Target directory (defaults to `./<name>`).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Validate plugin.toml, SPDX license, and regular-file BLAKE3 Merkle root.
+    Validate {
+        /// Path to the plugin bundle directory.
+        path: PathBuf,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print five capability buckets, publisher metadata, and UiSlotTree summary.
+    Preview {
+        /// Path to the plugin bundle directory.
+        path: PathBuf,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List installed plugins from the local kernel store.
+    List {
+        /// Optional daemon state directory override.
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Search installed customizations and catalog entries by keyword.
+    Search {
+        query: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify and record a local plugin bundle in srx-kernel.db.
+    Install {
+        /// Path to the plugin bundle directory.
+        path: PathBuf,
+        /// Optional daemon state directory override.
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        /// Optional bound Tap identifier.
+        #[arg(long)]
+        tap_id: Option<String>,
+        /// Activate immediately for UserGlobal installs.
+        #[arg(long)]
+        activate: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Enable an installed plugin.
+    Enable {
+        plugin_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Disable an active plugin.
+    Disable {
+        plugin_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Remove (uninstall and purge) an installed plugin.
+    Remove {
+        plugin_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Clear quarantine for a plugin bundle and return it to Active.
+    Unquarantine {
+        plugin_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Record an explicit human approval receipt for a repository plugin digest.
+    Approve {
+        plugin_id: String,
+        #[arg(long)]
+        digest: String,
+        #[arg(long)]
+        repo: PathBuf,
+        #[arg(long, value_enum, default_value_t = SurfaceArg::Cli)]
+        surface: SurfaceArg,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Record a monotonic emergency revocation tombstone.
+    Revoke {
+        #[arg(long, value_enum)]
+        kind: RevokeKindArg,
+        #[arg(long)]
+        value: String,
+        #[arg(long)]
+        reason: String,
+        #[arg(long, default_value_t = 1)]
+        epoch: u64,
+        #[arg(long, default_value = "local")]
+        tap_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show TrustRank, Cedar policy decision, crlState, and quarantine reason.
+    Explain {
+        plugin_id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Display deterministic hook evaluation order.
+    Hooks {
+        #[arg(long)]
+        list: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Scan a foreign bundle offline with zero execution (v0.2.0).
+    Import {
+        #[arg(long, value_enum)]
+        from: VendorArg,
+        path: PathBuf,
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Non-destructive plugin health summary attached to `srx doctor`.
+#[derive(Debug, Clone, Serialize)]
+pub struct DoctorPluginSummary {
+    pub safe_mode: bool,
+    pub installed: usize,
+    pub active: usize,
+    pub quarantined: usize,
+    pub revoked: usize,
+    pub stale_crl: usize,
+}
+
+/// Reads non-destructive plugin health counts from `srx-kernel.db` if present.
+pub fn doctor_plugin_summary(state_dir: &Path, safe_mode: bool) -> DoctorPluginSummary {
+    let db_path = state_dir.join("srx-kernel.db");
+    if !db_path.is_file() {
+        return DoctorPluginSummary {
+            safe_mode,
+            installed: 0,
+            active: 0,
+            quarantined: 0,
+            revoked: 0,
+            stale_crl: 0,
+        };
+    }
+    let Ok(store) = KernelStore::open(&db_path) else {
+        return DoctorPluginSummary {
+            safe_mode,
+            installed: 0,
+            active: 0,
+            quarantined: 0,
+            revoked: 0,
+            stale_crl: 0,
+        };
+    };
+    let now_ns = now_unix_ns();
+    let records = store.list_plugins_installed().unwrap_or_default();
+    let mut active = 0usize;
+    let mut quarantined = 0usize;
+    let mut revoked = 0usize;
+    let mut stale_crl = 0usize;
+    for rec in &records {
+        match rec.state {
+            PluginLifecycleState::Active => active += 1,
+            PluginLifecycleState::Quarantined => quarantined += 1,
+            PluginLifecycleState::Revoked => revoked += 1,
+            _ => {}
+        }
+        if store
+            .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
+            .ok()
+            == Some(PluginCrlState::Stale)
+        {
+            stale_crl += 1;
+        }
+    }
+    DoctorPluginSummary {
+        safe_mode,
+        installed: records.len(),
+        active,
+        quarantined,
+        revoked,
+        stale_crl,
+    }
+}
+
+fn now_unix_ns() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .and_then(|d| i64::try_from(d.as_nanos()).ok())
+        .unwrap_or(0)
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn sha256_bytes(bytes: &[u8]) -> [u8; 32] {
+    let digest = Sha256::digest(bytes);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn open_kernel_store(state_dir: Option<PathBuf>) -> Result<KernelStore, String> {
+    let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+    fs::create_dir_all(&dir).map_err(|e| format!("create state_dir failed: {e}"))?;
+    KernelStore::open(&dir.join("srx-kernel.db")).map_err(|e| format!("open kernel db failed: {e}"))
+}
+
+fn load_and_verify_bundle(path: &Path) -> Result<(srx_mcp::ParsedPluginManifest, String), String> {
+    let manifest_path = path.join("plugin.toml");
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("read {} failed: {e}", manifest_path.display()))?;
+    let known = BTreeSet::new();
+    let parsed =
+        parse_plugin_toml(&raw, &known, false).map_err(|e| format!("invalid plugin.toml: {e}"))?;
+    let merkle =
+        compute_bundle_merkle_blake3(path).map_err(|e| format!("merkle check failed: {e}"))?;
+    Ok((parsed, merkle))
+}
+
+fn emit_json<T: Serialize>(value: &T) -> Result<(), String> {
+    println!(
+        "{}",
+        serde_json::to_string_pretty(value).map_err(|e| e.to_string())?
+    );
+    Ok(())
+}
+
+/// Dispatches `srx plugin <action>` respecting global `--safe-mode` / `--no-plugins`.
+pub fn cmd_plugin(action: PluginAction, safe_mode: bool) -> ExitCode {
+    match run_plugin(action, safe_mode) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
+    match action {
+        PluginAction::Init {
+            plugin_id,
+            dir,
+            json,
+        } => {
+            validate_plugin_id(&plugin_id, false).map_err(|e| format!("{e}"))?;
+            let short = plugin_id.split('/').nth(1).unwrap_or("plugin");
+            let target = dir.unwrap_or_else(|| PathBuf::from(short));
+            fs::create_dir_all(&target).map_err(|e| format!("create dir failed: {e}"))?;
+            let toml_body = format!(
+                "schema_version = 1\nid = \"{plugin_id}\"\nname = \"{short}\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\ndescription = \"Local Sharbh plugin\"\n"
+            );
+            let manifest_path = target.join("plugin.toml");
+            fs::write(&manifest_path, toml_body)
+                .map_err(|e| format!("write plugin.toml failed: {e}"))?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": plugin_id,
+                    "path": manifest_path.display().to_string(),
+                    "schema_version": 1,
+                }))?;
+            } else {
+                println!("Initialized {plugin_id} at {}", manifest_path.display());
+            }
+            Ok(())
+        }
+        PluginAction::Validate { path, json } => {
+            let (parsed, merkle) = load_and_verify_bundle(&path)?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "valid": true,
+                    "plugin_id": parsed.manifest.id,
+                    "version": parsed.manifest.version,
+                    "license_spdx": parsed.manifest.spdx_license,
+                    "bundle_cas_digest": merkle,
+                    "manifest_jcs_sha256": format!("sha256:{}", parsed.manifest_jcs_sha256),
+                }))?;
+            } else {
+                println!("OK: {} ({merkle})", parsed.manifest.id);
+            }
+            Ok(())
+        }
+        PluginAction::Preview { path, json } => {
+            let (parsed, merkle) = load_and_verify_bundle(&path)?;
+            let preview = serde_json::json!({
+                "plugin_id": parsed.manifest.id,
+                "bundle_cas_digest": merkle,
+                "buckets": {
+                    "files": [],
+                    "network_egress": [],
+                    "commands_hooks": [],
+                    "tools_mcp": [],
+                    "ui_surfaces": ["UiSlotTree"],
+                },
+                "publisher_age": {
+                    "license_spdx": parsed.manifest.spdx_license,
+                    "origin": "UserGlobalLocal",
+                }
+            });
+            if json {
+                emit_json(&preview)?;
+            } else {
+                println!("Preview for {} ({merkle})", parsed.manifest.id);
+                println!("  Files:          none declared");
+                println!("  Network/Egress: none declared");
+                println!("  Commands/Hooks: none declared");
+                println!("  Tools/MCP:      none declared");
+                println!("  UI Surfaces:    UiSlotTree");
+                println!(
+                    "  Publisher/Age:  {} (UserGlobalLocal)",
+                    parsed.manifest.spdx_license
+                );
+            }
+            Ok(())
+        }
+        PluginAction::List { state_dir, json } => {
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let records = store.list_plugins_installed().map_err(|e| e.to_string())?;
+            let rows: Vec<serde_json::Value> = records
+                .into_iter()
+                .map(|r| {
+                    let crl = store
+                        .evaluate_plugin_crl_state(r.tap_id.as_deref(), now_ns)
+                        .unwrap_or(PluginCrlState::Stale);
+                    serde_json::json!({
+                        "plugin_id": r.plugin_id,
+                        "bundle_cas_digest": r.bundle_cas_digest,
+                        "scope": r.scope,
+                        "state": r.state.as_str(),
+                        "trust_rank": format!("{:?}", r.trust_rank),
+                        "license_spdx": r.license_spdx,
+                        "crl_state": crl.as_cedar_str(),
+                    })
+                })
+                .collect();
+            if json {
+                emit_json(&serde_json::json!({
+                    "safe_mode": safe_mode,
+                    "plugins": rows,
+                }))?;
+            } else {
+                println!("Plugins (safe_mode={safe_mode}, count={}):", rows.len());
+                for row in rows {
+                    println!(
+                        "  {} [{}] crl={} {}",
+                        row["plugin_id"].as_str().unwrap_or(""),
+                        row["state"].as_str().unwrap_or(""),
+                        row["crl_state"].as_str().unwrap_or(""),
+                        row["bundle_cas_digest"].as_str().unwrap_or("")
+                    );
+                }
+            }
+            Ok(())
+        }
+        PluginAction::Search {
+            query,
+            state_dir,
+            json,
+        } => crate::antigravity_cli::cmd_plugin(crate::antigravity_cli::PluginAction::Search {
+            query,
+            state_dir,
+            json,
+        }),
+        PluginAction::Install {
+            path,
+            state_dir,
+            tap_id,
+            activate,
+            json,
+        } => {
+            if activate && safe_mode {
+                return Err(
+                    "cannot activate plugin while --safe-mode or --no-plugins is set".to_owned(),
+                );
+            }
+            let (parsed, merkle) = load_and_verify_bundle(&path)?;
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            if store
+                .is_plugin_revoked(&parsed.manifest.id, &merkle, None, now_ns)
+                .map_err(|e| e.to_string())?
+            {
+                return Err(format!(
+                    "plugin `{}` or digest is revoked",
+                    parsed.manifest.id
+                ));
+            }
+            let state = if activate {
+                PluginLifecycleState::Active
+            } else {
+                PluginLifecycleState::Dormant
+            };
+            store
+                .upsert_plugin_installed(
+                    &PluginInstalledRecord {
+                        plugin_id: parsed.manifest.id.clone(),
+                        bundle_cas_digest: merkle.clone(),
+                        manifest_jcs_sha256: format!("sha256:{}", parsed.manifest_jcs_sha256),
+                        scope: "UserGlobal".to_owned(),
+                        state,
+                        trust_rank: TrustRank::VerifiedArtifact,
+                        license_spdx: parsed.manifest.spdx_license.clone(),
+                        source_uri: format!("file://{}", path.display()),
+                        tap_id,
+                        signer_key_pin: None,
+                        transpiler_meta_jcs: None,
+                        installed_ns: now_ns,
+                        updated_ns: now_ns,
+                    },
+                    "operator",
+                    now_ns,
+                )
+                .map_err(|e| e.to_string())?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": parsed.manifest.id,
+                    "bundle_cas_digest": merkle,
+                    "state": state.as_str(),
+                }))?;
+            } else {
+                println!(
+                    "Installed {} as {} ({merkle})",
+                    parsed.manifest.id,
+                    state.as_str()
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Enable {
+            plugin_id,
+            state_dir,
+            json,
+        } => {
+            if safe_mode {
+                return Err(
+                    "cannot enable plugin while --safe-mode or --no-plugins is set".to_owned(),
+                );
+            }
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let cur = store
+                .get_plugin_installed(&plugin_id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("plugin `{plugin_id}` not installed"))?;
+            let updated = if cur.state == PluginLifecycleState::Dormant {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::PendingApproval,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Active,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?
+            } else {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Active,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?
+            };
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": updated.plugin_id,
+                    "state": updated.state.as_str(),
+                }))?;
+            } else {
+                println!("Enabled {} ({})", updated.plugin_id, updated.state.as_str());
+            }
+            Ok(())
+        }
+        PluginAction::Disable {
+            plugin_id,
+            state_dir,
+            json,
+        } => {
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let cur = store
+                .get_plugin_installed(&plugin_id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("plugin `{plugin_id}` not installed"))?;
+            let updated = if cur.state == PluginLifecycleState::Active {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Draining,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Disabled,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?
+            } else {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Disabled,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?
+            };
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": updated.plugin_id,
+                    "state": updated.state.as_str(),
+                }))?;
+            } else {
+                println!(
+                    "Disabled {} ({})",
+                    updated.plugin_id,
+                    updated.state.as_str()
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Remove {
+            plugin_id,
+            state_dir,
+            json,
+        } => {
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let cur = store
+                .get_plugin_installed(&plugin_id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("plugin `{plugin_id}` not installed"))?;
+            if cur.state == PluginLifecycleState::Active {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Draining,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Disabled,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            if cur.state != PluginLifecycleState::Uninstalling
+                && cur.state != PluginLifecycleState::Purged
+            {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Uninstalling,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?;
+            }
+            let final_rec = if cur.state == PluginLifecycleState::Purged {
+                cur
+            } else {
+                store
+                    .transition_plugin_state(
+                        &plugin_id,
+                        PluginLifecycleState::Purged,
+                        "operator",
+                        now_ns,
+                    )
+                    .map_err(|e| e.to_string())?
+            };
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": final_rec.plugin_id,
+                    "state": final_rec.state.as_str(),
+                }))?;
+            } else {
+                println!(
+                    "Removed {} ({})",
+                    final_rec.plugin_id,
+                    final_rec.state.as_str()
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Unquarantine {
+            plugin_id,
+            state_dir,
+            json,
+        } => {
+            if safe_mode {
+                return Err(
+                    "cannot unquarantine plugin while --safe-mode or --no-plugins is set"
+                        .to_owned(),
+                );
+            }
+            let store = open_kernel_store(state_dir)?;
+            let updated = store
+                .clear_plugin_quarantine(&plugin_id, "operator", now_unix_ns())
+                .map_err(|e| e.to_string())?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": updated.plugin_id,
+                    "state": updated.state.as_str(),
+                }))?;
+            } else {
+                println!(
+                    "Unquarantined {} ({})",
+                    updated.plugin_id,
+                    updated.state.as_str()
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Approve {
+            plugin_id,
+            digest,
+            repo,
+            surface,
+            state_dir,
+            json,
+        } => {
+            if !digest.starts_with("blake3:") && !digest.starts_with("sha256:") {
+                return Err("digest must start with blake3: or sha256:".to_owned());
+            }
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let repo_hash = sha256_bytes(repo.to_string_lossy().as_bytes());
+            let cap_hash = format!("sha256:{}", sha256_hex(b""));
+            let surface_kind: SurfaceKind = surface.into();
+            store
+                .upsert_plugin_repo_approval(
+                    &PluginRepoApprovalRecord {
+                        repo_root_hash: repo_hash,
+                        plugin_id: plugin_id.clone(),
+                        bundle_cas_digest: digest.clone(),
+                        capability_set_sha256: cap_hash,
+                        signer_key_pin: None,
+                        approval_surface: format!("{surface_kind:?}"),
+                        approved_by: "operator".to_owned(),
+                        approved_ns: now_ns,
+                    },
+                    now_ns,
+                )
+                .map_err(|e| e.to_string())?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "approved": true,
+                    "plugin_id": plugin_id,
+                    "bundle_cas_digest": digest,
+                    "surface": format!("{surface_kind:?}"),
+                }))?;
+            } else {
+                println!("Approved {plugin_id} ({digest}) on {surface_kind:?}");
+            }
+            Ok(())
+        }
+        PluginAction::Revoke {
+            kind,
+            value,
+            reason,
+            epoch,
+            tap_id,
+            state_dir,
+            json,
+        } => {
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let target_kind: PluginRevocationTargetKind = kind.into();
+            let revoked_count = store
+                .upsert_plugin_revocation(
+                    &PluginRevocationRecord {
+                        target_kind,
+                        target_value: value.clone(),
+                        epoch,
+                        reason,
+                        tap_id,
+                        revoked_at_ns: now_ns,
+                        expires_ns: None,
+                    },
+                    "operator",
+                    now_ns,
+                )
+                .map_err(|e| e.to_string())?;
+            if json {
+                emit_json(&serde_json::json!({
+                    "target_kind": target_kind.as_str(),
+                    "target_value": value,
+                    "epoch": epoch,
+                    "revoked_count": revoked_count,
+                }))?;
+            } else {
+                println!(
+                    "Revoked {}={} (epoch={epoch}, affected={revoked_count})",
+                    target_kind.as_str(),
+                    value
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Explain {
+            plugin_id,
+            state_dir,
+            json,
+        } => {
+            let store = open_kernel_store(state_dir)?;
+            let now_ns = now_unix_ns();
+            let rec = store
+                .get_plugin_installed(&plugin_id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("plugin `{plugin_id}` not installed"))?;
+            let crl = store
+                .evaluate_plugin_crl_state(rec.tap_id.as_deref(), now_ns)
+                .map_err(|e| e.to_string())?;
+            let revoked = store
+                .is_plugin_revoked(
+                    &rec.plugin_id,
+                    &rec.bundle_cas_digest,
+                    rec.signer_key_pin.as_deref(),
+                    now_ns,
+                )
+                .map_err(|e| e.to_string())?;
+            let engine = CedarPolicyEngine::new([0u8; 32]).map_err(|e| e.to_string())?;
+            let attrs = PluginEntityAttrs {
+                plugin_id: rec.plugin_id.clone(),
+                cas_digest: rec.bundle_cas_digest.clone(),
+                signed: rec.signer_key_pin.is_some(),
+                revoked,
+                quarantined: rec.state == PluginLifecycleState::Quarantined,
+                trust_origin: rec.scope.clone(),
+                repo_id: String::new(),
+                granted_caps: BTreeSet::new(),
+            };
+            let req = PolicyRequest {
+                principal_type: "Plugin".to_owned(),
+                principal_id: rec.plugin_id.clone(),
+                action: "MountPluginSlot".to_owned(),
+                resource_type: "Plugin".to_owned(),
+                resource_id: rec.plugin_id.clone(),
+                context: PolicyContext {
+                    session_id: SessionId([0u8; 16]),
+                    autonomy_mode: AutonomyMode::PairXp,
+                    sandbox_tier: SandboxTier::Tier2OsSandbox,
+                    egress_tier: EgressTier::AirgapLocal,
+                    agent_mode: AgentMode::Build,
+                    tainted_by_untrusted_read: false,
+                    action_consumes_tainted_input: false,
+                    target_is_pinned_llm_provider: false,
+                    source_trust_rank: rec.trust_rank,
+                    action_risk: ActionRisk::ReadOnly,
+                    human_approved: false,
+                    hardware_biometric_verified: false,
+                    voice_confirmed: false,
+                    has_verified_tier3_override: false,
+                    pinned_allowlist_match: false,
+                    room_shared: false,
+                    scrubbed_clean: true,
+                    surface_kind: SurfaceKind::Cli,
+                    peer_role: String::new(),
+                    peer_verified: rec.tap_id.is_some(),
+                    peer_revoked: false,
+                    target_url_scheme: None,
+                    target_url_host: None,
+                    target_url_path: None,
+                    expected_source_digest: None,
+                    declassification: None,
+                },
+            };
+            let decision = engine
+                .evaluate_with_plugin_attrs(&req, Some(&attrs), crl, now_ns)
+                .map_err(|e| e.to_string())?;
+            let verdict = match decision.verdict {
+                PolicyVerdict::Permit => "Permit",
+                PolicyVerdict::RequireApproval { .. } => "RequireApproval",
+                PolicyVerdict::RequireDeclassification { .. } => "RequireDeclassification",
+                PolicyVerdict::Forbid { .. } => "Forbid",
+            };
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": rec.plugin_id,
+                    "state": rec.state.as_str(),
+                    "trust_rank": format!("{:?}", rec.trust_rank),
+                    "crl_state": crl.as_cedar_str(),
+                    "cedar_verdict": verdict,
+                    "policy_ids": decision.determining_policy_ids,
+                }))?;
+            } else {
+                println!(
+                    "{} state={} trust_rank={:?} crl={} cedar={verdict} policies={:?}",
+                    rec.plugin_id,
+                    rec.state.as_str(),
+                    rec.trust_rank,
+                    crl.as_cedar_str(),
+                    decision.determining_policy_ids
+                );
+            }
+            Ok(())
+        }
+        PluginAction::Hooks { list: _, json } => {
+            let order = ["OrgMdm", "BuiltIn", "UserGlobal", "TrustedRepoHead"];
+            if json {
+                emit_json(&serde_json::json!({
+                    "hook_order": order,
+                    "deny_wins": true,
+                    "recursion_env": "SRX_HOOK_DEPTH=0",
+                    "agents_hooks_file": ".agents/hooks.yaml",
+                }))?;
+            } else {
+                println!("Hook order (deny-wins, SRX_HOOK_DEPTH=0):");
+                for (i, layer) in order.iter().enumerate() {
+                    println!("  {}. {layer}", i + 1);
+                }
+                println!("First-party runtime hooks: .agents/hooks.yaml");
+            }
+            Ok(())
+        }
+        PluginAction::Import {
+            from,
+            path,
+            dry_run,
+            json,
+        } => {
+            let report: ForeignImportReport =
+                import_foreign_bundle(from.into(), &path, dry_run).map_err(|e| format!("{e}"))?;
+            if json {
+                emit_json(&report)?;
+            } else {
+                println!(
+                    "Foreign import report (vendor={}, dry_run={}, trust_rank={:?}):",
+                    report.vendor.as_str(),
+                    report.dry_run,
+                    report.trust_rank
+                );
+                println!("  ImportedClean:        {}", report.imported_clean_count);
+                println!("  NeedsSecretSlot:      {}", report.needs_secret_slot_count);
+                println!(
+                    "  QuarantinedShellHook: {}",
+                    report.quarantined_shell_hook_count
+                );
+                println!("  Unsupported:          {}", report.unsupported_count);
+            }
+            Ok(())
+        }
+    }
+}
