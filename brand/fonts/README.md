@@ -11,7 +11,7 @@ This directory stores deterministic font manifests, never binary `.ttf`, `.otf`,
 
 ## 1. Generated `MIT` Nerd Font Suite (`dist/fonts/`)
 
-Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/` with per-glyph `SVTCA[0]`/`MIAP[1]`/`IUP[0]` bytecode hinting (`gasp`/`cvt `/`fpgm`/`prep`), Extended Latin/IAST, full Greek, Mathematical Operators, `93` Devanagari glyphs plus `12` `GSUB` conjuncts (`dev2`/`deva`), and `516` PUA icons:
+Run `cargo xtask font build` to emit fourteen deterministic `MIT` TrueType binaries into gitignored `dist/fonts/` with per-glyph `SVTCA[0]`/`MIAP[1]`/`IUP[0]` bytecode hinting (`gasp`/`cvt `/`fpgm`/`prep`), OpenType `GPOS` (`kern` + `mark`), Extended Latin/IAST, full Greek, Mathematical Operators, `93` Devanagari glyphs plus `12` `GSUB` conjuncts and `16` `half` forms (`dev2`/`deva`), and `516` PUA icons:
 
 * **Normal (proportional UI sans + `Normal`-width icons + `kern`):**
   * `SharbhNerdFont-Regular.ttf`, `SharbhNerdFont-Bold.ttf`, `SharbhNerdFont-Italic.ttf`, `SharbhNerdFont-BoldItalic.ttf`

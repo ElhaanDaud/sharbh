@@ -107,12 +107,14 @@ Both `Sharbh Mono Nerd Font` and `Sharbh Mono Nerd Font Mono` embed a `GSUB` v1.
 | `U+F401..=U+F532` | `30` | Core Octicons (`git-branch`, `git-merge`, `git-pull-request`, `verified`, `workflow`). |
 | `U+F0026..=U+F1617` | `55` | Plane-15 Material Design Icons (`cmap` Format 12 verification and Starship parity). |
 
-### 5.0 Extended Scripts and TrueType Hinting (Stages 3 and 4)
+### 5.0 Extended Scripts and TrueType Hinting (Stages 3, 4, and 5)
 
-All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries including `CVT[8] = 1220` for Shirorekha, `fpgm`, `prep`) with `head.flags = 0x001F` and dynamic `OS/2` `ulUnicodeRange1..3` flags. Text families (`Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`) carry `1,188` / `1,207` glyphs (`517` in Symbols fallback) and `516` PUA icons:
+All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries including `CVT[8] = 1220` for Shirorekha, `fpgm`, `prep`) with `head.flags = 0x001F` and dynamic `OS/2` `ulUnicodeRange1..3` flags. Text families (`Sharbh Nerd Font`, `Sharbh Mono Nerd Font`, `Sharbh Mono Nerd Font Mono`) carry `1,204` / `1,223` glyphs (`517` in Symbols fallback) and `516` PUA icons:
 
+* **OpenType `GPOS` positioning (`crates/srx-font/src/sfnt.rs`):** Text variants emit `GPOS` Lookup Type 4 (`MarkBasePosFormat1`) positioning Devanagari above-Shirorekha (`class 0`) and below-baseline (`class 1`) combining marks. Proportional `Sharbh Nerd Font` adds `GPOS` Lookup Type 2 (`PairPosFormat1`) `kern` alongside legacy `kern` Format 0.
+* **Devanagari `half` forms (`crates/srx-font/src/devanagari.rs`):** `16` half-consonant forms (`क् ख् ग् च् ज् त् थ् न् प् ब् भ् म् ल् व् श् स्`) under `dev2`/`deva` `half` feature (`MONO_ADVANCE` in Strict Mono).
 * **Per-glyph Y-axis bytecode hinting (`crates/srx-font/src/sfnt.rs`):** Text and icon glyphs emit `SVTCA[0]`, `MIAP[1]`, and `IUP[0]` instructions snapping baseline, descender, x-height, cap-height, and Shirorekha anchors to `cvt `. Powerline (`U+E0A0..=U+E0D7`) and Box Drawing/Block (`U+2500..=U+259F`) glyphs keep zero instruction bytes to protect pixel seams.
-* **Multi-script `GSUB` conjunct shaping (`crates/srx-font/src/devanagari.rs`):** `Sharbh Nerd Font` exposes `1` lookup (`dev2`/`deva` `akhn`/`cjct`/`liga`) for `12` Devanagari conjuncts (`क्ष त्र ज्ञ श्र द्व क्त प्र क्र स्त द्र द्य न्त`). Mono families expose `2` lookups adding `latn` (`calt`/`liga`) coding ligatures.
+* **Multi-script `GSUB` conjunct shaping (`crates/srx-font/src/devanagari.rs`):** `Sharbh Nerd Font` exposes `2` lookups (`dev2`/`deva` `akhn`/`cjct`/`liga` conjuncts plus `half` forms). Mono families expose `3` lookups adding `latn` (`calt`/`liga`) coding ligatures.
 * **Expanded Nerd Font v3 PUA catalog (`crates/srx-font/src/nerd.rs`):** Total `516` unique clean-room icons (`55` Sharbh Trinity + `461` compatibility icons across Seti-UI, Devicons, Codicons, Font Awesome, Octicons, and Plane-15 Material Design Icons).
 * **Extended Latin and Sanskrit IAST (`crates/srx-font/src/scripts.rs`):** Latin-1 Supplement, Latin Extended-A core, Euro `€`, and `22` IAST diacritics (`Ḍ Ḥ Ḷ Ḹ Ṃ Ṅ Ṇ Ṛ Ṝ Ṣ Ṭ`).
 * **Full Greek and Math (`crates/srx-font/src/scripts.rs`):** All `49` Greek letters (`Α..Ω`, `α..ω`, final `ς`) and `43` Mathematical Operators (`∀ ∂ ∃ ∅ ∇ ∈ ∉ ∑ ∏ √ ∞ ≠ ≡ ≤ ≥ ⊂ ⊆ ⊕ ⊢ ⊥ ⊨`).
@@ -143,7 +145,7 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 
 ### SWOT Analysis
 
-* **Strengths:** Pure `MIT` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, per-glyph Y-axis hinting, multi-script `GSUB`, `516` PUA icons, and built-in `.ttf` patcher.
+* **Strengths:** Pure `MIT` ownership, zero external crates, bit-for-bit reproducible builds, dual `Normal` and `Mono` outputs, per-glyph Y-axis hinting, multi-script `GSUB`, OpenType `GPOS` (`kern` + `mark`), `516` PUA icons, and built-in `.ttf` patcher.
 * **Weaknesses:** Hand-drawn geometric outlines lack diagonal stem delta tuning and cover a core subset of Nerd Font v3 icon codepoints.
 * **Opportunities:** Expand glyph-level diagonal hinting, add two-consonant Devanagari half-forms, and audit real-device legibility across OSes at Checkpoint `0D`.
 * **Threats:** Terminal emulators with custom cell-height clipping can clip tall Powerline dividers; mitigate with exact `ASCENDER`/`DESCENDER` bounds.
