@@ -276,3 +276,111 @@ fn tampered_non_audit_table_fails_closed_before_export() -> TestResult {
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn rejects_nil_ids_zero_digests_nonpositive_ts_oversized_tables_and_nonfinite_breaker() -> TestResult
+{
+    let dir = temp_dir("hardening")?;
+    let db_path = dir.join("srx-audit.db");
+    let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+    let campaign = CampaignId(Uuid::now_v7());
+    let valid_id = Uuid::now_v7();
+
+    assert!(
+        store
+            .record_oracle_receipt(Uuid::nil(), campaign, "s", "{}", "{}", 1_000)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_oracle_receipt(valid_id, CampaignId(Uuid::nil()), "s", "{}", "{}", 1_000)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_oracle_receipt(valid_id, campaign, "s", "{}", "{}", 0)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_attestation(Uuid::nil(), Sha256Digest([1u8; 32]), "{}", "{}", 1_000)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_attestation(valid_id, Sha256Digest([0u8; 32]), "{}", "{}", 1_000)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_attestation(valid_id, Sha256Digest([1u8; 32]), "{}", "{}", -5)
+            .is_err()
+    );
+    assert!(
+        store
+            .record_tombstone(
+                Uuid::nil(),
+                "audit_events",
+                valid_id,
+                "reason",
+                "op",
+                "{}",
+                1_000,
+            )
+            .is_err()
+    );
+    assert!(
+        store
+            .record_tombstone(
+                valid_id,
+                "audit_events",
+                Uuid::nil(),
+                "reason",
+                "op",
+                "{}",
+                1_000,
+            )
+            .is_err()
+    );
+    assert!(
+        store
+            .record_tombstone(valid_id, "audit_events", valid_id, "reason", "op", "{}", 0,)
+            .is_err()
+    );
+
+    assert!(
+        store
+            .export_verified(&AuditExportQuery {
+                tables: vec![AuditTable::AuditEvents; 65],
+                ..AuditExportQuery::default()
+            })
+            .is_err()
+    );
+
+    // Seed breaker_events row and inject Infinity after dropping trigger.
+    let task = TaskId(Uuid::now_v7());
+    store.record_attempt(task, Generation(1), 2_000)?;
+    drop(store);
+    {
+        let conn = Connection::open(&db_path)?;
+        conn.execute_batch("DROP TRIGGER trg_breaker_no_update;")?;
+        conn.execute(
+            "UPDATE breaker_events SET current_value = 9e999 WHERE seq = 1",
+            [],
+        )?;
+    }
+    let ro = AuditStore::open_read_only(&db_path)?;
+    let Err(err) = ro.export_verified(&AuditExportQuery {
+        tables: vec![AuditTable::BreakerEvents],
+        ..AuditExportQuery::default()
+    }) else {
+        return Err("non-finite breaker float must fail export_verified".into());
+    };
+    assert!(
+        err.to_string().contains("non-finite"),
+        "unexpected error: {err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

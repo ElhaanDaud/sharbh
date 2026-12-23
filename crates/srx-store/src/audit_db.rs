@@ -999,6 +999,16 @@ impl AuditStore {
         ext_jcs: &str,
         created_ns: i64,
     ) -> Result<(u64, Sha256Digest), KernelError> {
+        if receipt_id.is_nil() || campaign_id.0.is_nil() {
+            return Err(KernelError::Storage(
+                "oracle_receipt IDs must not be nil".to_owned(),
+            ));
+        }
+        if created_ns <= 0 {
+            return Err(KernelError::Storage(
+                "oracle_receipt created_ns must be positive".to_owned(),
+            ));
+        }
         require_clean_text("suite_id", suite_id)?;
         let norm_verdict = normalize_payload_jcs("verdict_jcs", verdict_jcs)?;
         let norm_ext = normalize_ext_jcs(ext_jcs)?;
@@ -1058,6 +1068,21 @@ impl AuditStore {
         ext_jcs: &str,
         created_ns: i64,
     ) -> Result<(u64, Sha256Digest), KernelError> {
+        if attestation_id.is_nil() {
+            return Err(KernelError::Storage(
+                "attestation_id must not be nil".to_owned(),
+            ));
+        }
+        if subject_digest.0 == [0u8; 32] {
+            return Err(KernelError::Storage(
+                "attestation subject_digest must not be all zeros".to_owned(),
+            ));
+        }
+        if created_ns <= 0 {
+            return Err(KernelError::Storage(
+                "attestation created_ns must be positive".to_owned(),
+            ));
+        }
         let norm_envelope = normalize_payload_jcs("dsse_envelope_jcs", dsse_envelope_jcs)?;
         let norm_ext = normalize_ext_jcs(ext_jcs)?;
         let mut conn = self.lock()?;
@@ -1117,6 +1142,16 @@ impl AuditStore {
         ext_jcs: &str,
         created_ns: i64,
     ) -> Result<(u64, Sha256Digest), KernelError> {
+        if tombstone_id.is_nil() || target_event_id.is_nil() {
+            return Err(KernelError::Storage(
+                "tombstone IDs must not be nil".to_owned(),
+            ));
+        }
+        if created_ns <= 0 {
+            return Err(KernelError::Storage(
+                "tombstone created_ns must be positive".to_owned(),
+            ));
+        }
         let parsed_table = AuditTable::parse(target_table)?;
         require_clean_text("reason", reason)?;
         require_clean_text("actor", actor)?;
@@ -1178,10 +1213,13 @@ impl AuditStore {
 
     /// Verifies the full genesis-to-head hash chain for all seven `srx-audit.db` tables.
     pub fn verify_all_chains(&self) -> Result<Vec<AuditTableSummary>, KernelError> {
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(|e| KernelError::Storage(format!("begin verify_all_chains snapshot: {e}")))?;
         let mut summaries = Vec::with_capacity(AuditTable::ALL.len());
         for table in AuditTable::ALL {
-            summaries.push(verify_table_chain_conn(&conn, table)?);
+            summaries.push(verify_table_chain_conn(&tx, table)?);
         }
         Ok(summaries)
     }
@@ -1193,6 +1231,11 @@ impl AuditStore {
         &self,
         query: &AuditExportQuery,
     ) -> Result<AuditExportReport, KernelError> {
+        if query.tables.len() > 64 {
+            return Err(KernelError::Storage(
+                "export query tables count exceeds limit 64".to_owned(),
+            ));
+        }
         let since_seq = query.since_seq.max(1);
         if since_seq > i64::MAX as u64 {
             return Err(KernelError::Storage(
@@ -1219,10 +1262,13 @@ impl AuditStore {
         let selected = resolve_export_tables(&query.tables);
         let upper = query.until_seq.unwrap_or(i64::MAX as u64);
 
-        let conn = self.lock()?;
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Deferred)
+            .map_err(|e| KernelError::Storage(format!("begin export_verified snapshot: {e}")))?;
         let mut summaries = Vec::with_capacity(selected.len());
         for &table in &selected {
-            summaries.push(verify_table_chain_conn(&conn, table)?);
+            summaries.push(verify_table_chain_conn(&tx, table)?);
         }
 
         let mut rows = Vec::new();
@@ -1232,7 +1278,7 @@ impl AuditStore {
                 break;
             }
             export_table_rows(
-                &conn,
+                &tx,
                 table,
                 since_seq,
                 upper,
@@ -1553,6 +1599,11 @@ fn verify_table_chain_conn(
                 ) =
                     row.map_err(|e| KernelError::Storage(format!("read breaker_events row: {e}")))?;
                 let event_id = bytes_to_uuid(&eid)?;
+                if !current_value.is_finite() || !threshold_value.is_finite() {
+                    return Err(KernelError::Storage(format!(
+                        "breaker_events contains non-finite float at seq {seq}"
+                    )));
+                }
                 let sample_u32 = u32::try_from(sample_count).map_err(|_| {
                     KernelError::Storage(format!(
                         "breaker sample_count out of range: {sample_count}"
@@ -1987,6 +2038,10 @@ fn push_export_row(
     Ok(())
 }
 
+fn checked_seq_u64(seq: i64) -> Result<u64, KernelError> {
+    u64::try_from(seq).map_err(|_| KernelError::Storage(format!("negative audit seq: {seq}")))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn export_table_rows(
     conn: &Connection,
@@ -2038,7 +2093,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2103,12 +2158,17 @@ fn export_table_rows(
                 ) = item.map_err(|e| {
                     KernelError::Storage(format!("read export breaker_events: {e}"))
                 })?;
+                if !current_value.is_finite() || !threshold_value.is_finite() {
+                    return Err(KernelError::Storage(format!(
+                        "breaker_events contains non-finite float at seq {seq}"
+                    )));
+                }
                 push_export_row(
                     out,
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2167,7 +2227,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2217,7 +2277,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2279,7 +2339,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2388,7 +2448,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
@@ -2492,7 +2552,7 @@ fn export_table_rows(
                     max_rows,
                     truncated,
                     table,
-                    seq as u64,
+                    checked_seq_u64(seq)?,
                     created_ns,
                     &prev_b,
                     &row_b,
