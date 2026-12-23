@@ -412,7 +412,7 @@ fn page_shell_compact(
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset("brand/social-banner.jpg")
+            resolver.asset("brand/og-sharbh-1200x630.jpg")
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -560,7 +560,7 @@ fn page_shell(
         "0 B JS &middot; 0 B WASM"
     };
     let page_title = if title == "Sharbh" {
-        "Sharbh — Local-First Rust Runtime for Isolated Code Agents".to_owned()
+        "Sharbh: Run agents locally. Keep secrets contained.".to_owned()
     } else {
         format!("{title} — Sharbh")
     };
@@ -731,7 +731,7 @@ fn page_shell(
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset("brand/social-banner.jpg")
+            resolver.asset("brand/og-sharbh-1200x630.jpg")
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -1606,7 +1606,7 @@ fn build_website(
         "<section class=\"apple-hero\">\n\
 <img class=\"hero-mark\" src=\"{}\" alt=\"\" width=\"64\" height=\"64\">\
 {stage_badge}\
-<h1 class=\"clip-title\"><span class=\"gradient-text\">One Rust runtime for isolated code agents.</span></h1>\
+<h1 class=\"clip-title\"><span class=\"gradient-text\">Run agents locally. Keep secrets contained.</span></h1>\
 <p class=\"lead\">Memory-safe terminal multiplexer, GPU editor, OS sandbox, and Cedar policy gate in one workspace across six native surfaces.</p>\
 <div class=\"btn-row\">\
 <a class=\"btn btn-primary\" href=\"#live-playground\">{} Try Containment Demos</a>\
@@ -1772,7 +1772,7 @@ fn build_website(
     insert(
         "/",
         "Sharbh",
-        "Local-first pure-Rust runtime for isolated code agents.",
+        "Local-first Rust runtime that isolates code agents from secrets. Apache-2.0. v0.0.1.",
         &home,
     );
 

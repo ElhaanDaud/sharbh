@@ -503,7 +503,16 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "surfaces page must label app.sharbh.dev Access-Gated"
     );
     assert!(web_home.contains("og:image"));
-    assert!(web_home.contains("social-banner.jpg?v="));
+    assert!(web_home.contains("og-sharbh-1200x630.jpg?v="));
+    assert!(
+        web_home.contains("<title>Sharbh: Run agents locally. Keep secrets contained.</title>")
+    );
+    assert!(web_home.contains("Run agents locally. Keep secrets contained."));
+    assert!(
+        web_out
+            .join("assets/brand/og-sharbh-1200x630.jpg")
+            .is_file()
+    );
     let web_main = web_home
         .split_once("<main")
         .map(|(_, m)| m)
@@ -638,7 +647,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         .unwrap_or_else(|e| panic!("read gh home failed: {e}"));
     assert!(gh_home.contains("surface-telemetry"));
     assert!(gh_home.contains("heatmap-svg"));
-    assert!(gh_home.contains("social-banner.jpg"));
+    assert!(gh_home.contains("og-sharbh-1200x630.jpg"));
     assert!(gh_home.contains("trinity-banner.jpg"));
     assert!(gh_home.contains("face.jpg"));
     assert!(gh_home.contains("emblem.jpg"));

@@ -247,6 +247,15 @@ pub fn write_theme_and_assets(
         }
     }
 
+    let og_card = repo_root.join("brand/social/og-sharbh-1200x630.jpg");
+    if og_card
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_file())
+    {
+        let bytes = read_regular_bytes_capped(&og_card, MAX_SITE_BINARY_FILE_BYTES)?;
+        fs::write(brand_dst.join("og-sharbh-1200x630.jpg"), bytes)?;
+    }
+
     if target == SiteTarget::Website {
         let wall_src = repo_root.join("brand/wallpapers");
         if wall_src.is_dir() {
