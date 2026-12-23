@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod contain;
 pub mod diagrams;
 pub mod error;
 #[allow(dead_code)]

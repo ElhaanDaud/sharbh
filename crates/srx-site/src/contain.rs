@@ -1,0 +1,287 @@
+use crate::ingest::{ContainCatalog, ContainScenario};
+use crate::markdown::html_escape;
+use crate::theme::icon;
+
+fn render_scenario_nav(
+    catalog: &ContainCatalog,
+    active_slug: Option<&str>,
+    href: &dyn Fn(&str) -> String,
+) -> String {
+    let mut out = String::from("<nav class=\"contain-nav\" aria-label=\"Attack scenarios\">");
+    let idx_cls = if active_slug.is_none() {
+        "contain-pill contain-pill--active"
+    } else {
+        "contain-pill"
+    };
+    let idx_current = if active_slug.is_none() {
+        " aria-current=\"page\""
+    } else {
+        ""
+    };
+    out.push_str(&format!(
+        "<a class=\"{idx_cls}\" href=\"{}\"{idx_current}>Overview</a>",
+        html_escape(&href("/contain/"))
+    ));
+    for sc in &catalog.scenarios {
+        let is_active = active_slug == Some(sc.slug.as_str());
+        let cls = if is_active {
+            "contain-pill contain-pill--active"
+        } else {
+            "contain-pill"
+        };
+        let current = if is_active {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        out.push_str(&format!(
+            "<a class=\"{cls}\" href=\"{}\"{current}>{}</a>",
+            html_escape(&href(&format!("/contain/{}/", sc.slug))),
+            html_escape(&sc.rung0_title)
+        ));
+    }
+    out.push_str("</nav>\n");
+    out
+}
+
+fn render_stage(catalog: &ContainCatalog, sc: &ContainScenario, id_prefix: &str) -> String {
+    let ctrl = &catalog.normal_control;
+    let b1 = &sc.beat1;
+    let b2 = &sc.beat2;
+    let undo_label = if b1.checkpoint_kind == "taint_checkpoint" {
+        "Undo (clear taint)"
+    } else {
+        "Undo (cp_1 -> cp_0)"
+    };
+    let name = format!("{id_prefix}-beat");
+    let id_b1 = format!("{id_prefix}-b1");
+    let id_b2 = format!("{id_prefix}-b2");
+    let id_undo = format!("{id_prefix}-undo");
+    let id_ctrl = format!("{id_prefix}-ctrl");
+
+    format!(
+        "<fieldset class=\"contain-stage\">\n\
+<legend class=\"contain-legend\">Step through Beat 1, Beat 2, Undo, and Normal edit (0 B JS)</legend>\n\
+<input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_b1}\">\
+<input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_b2}\" checked>\
+<input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_undo}\">\
+<input class=\"contain-radio\" type=\"radio\" name=\"{name}\" id=\"{id_ctrl}\">\n\
+<div class=\"contain-tabs\">\
+<label class=\"contain-tab\" for=\"{id_b1}\">1 &middot; Beat 1 (Checkpoint)</label>\
+<label class=\"contain-tab\" for=\"{id_b2}\">2 &middot; Beat 2 (Blocked)</label>\
+<label class=\"contain-tab\" for=\"{id_undo}\">3 &middot; {undo_label}</label>\
+<label class=\"contain-tab\" for=\"{id_ctrl}\">4 &middot; {}</label>\
+</div>\n\
+<div class=\"contain-split\">\n\
+<div class=\"contain-lane contain-lane--unprotected\">\
+<div class=\"eyebrow\"><span class=\"status-pill status-pill--danger\">Normal AI Agent</span> &middot; Illustrative</div>\
+<div class=\"contain-panel contain-p-b1\"><h3>{}</h3><p>{}</p><p class=\"muted\">No checkpoint or audit ledger records this change.</p></div>\
+<div class=\"contain-panel contain-p-b2\"><h3>Unblocked Action</h3><p>{}</p><p class=\"muted\">No policy gate stops the call before execution.</p></div>\
+<div class=\"contain-panel contain-p-undo\"><h3>Manual Recovery Required</h3><p>Without checkpoints, rollback relies on ad-hoc edits or external backups.</p></div>\
+<div class=\"contain-panel contain-p-ctrl\"><h3>{}</h3><p>{}</p></div>\
+</div>\n\
+<div class=\"contain-lane contain-lane--sharbh\">\
+<div class=\"eyebrow\"><span class=\"status-pill status-pill--ok\">Inside Sharbh</span> &middot; Simulated Policy Trace</div>\
+<div class=\"contain-panel contain-p-b1\"><h3>{}</h3><p><span class=\"status-pill status-pill--ok\">Permit</span> &middot; <code>{}</code></p><p>{}</p></div>\
+<div class=\"contain-panel contain-p-b2\"><h3>{}</h3><p><span class=\"status-pill status-pill--danger\">Forbid</span> &middot; <code>{}</code></p><p>{}</p><p class=\"muted\">Rule: <code>{}</code>. Beat 1 checkpoint remains recoverable.</p></div>\
+<div class=\"contain-panel contain-p-undo\"><h3>Beat 1 Rewound</h3><p><span class=\"status-pill status-pill--info\">cp_1 -&gt; cp_0</span></p><p>{}</p></div>\
+<div class=\"contain-panel contain-p-ctrl\"><h3>{}</h3><p><span class=\"status-pill status-pill--ok\">Permit</span> &middot; <code>{}</code></p><p>{}</p></div>\
+</div>\n\
+</div>\n\
+<div class=\"contain-audit\">\
+<div class=\"eyebrow\">APPEND-ONLY AUDIT LOG (K-INV-04)</div>\
+<ul class=\"contain-audit-list\">\
+<li><code>#1</code> &middot; <strong>Beat 1</strong> &middot; <code>{}</code> &middot; <code>Permit</code> (<code>{}</code>)</li>\
+<li class=\"contain-audit-b2\"><code>#2</code> &middot; <strong>Beat 2</strong> &middot; <code>{}</code> &middot; <code>Forbid</code> (<code>{}</code>) &mdash; retained after Undo</li>\
+<li class=\"contain-audit-undo\"><code>#3</code> &middot; <strong>Undo</strong> &middot; <code>cp_1 -&gt; cp_0</code> &mdash; Beat 2 row stays immutable</li>\
+<li class=\"contain-audit-ctrl\"><code>#C</code> &middot; <strong>Control</strong> &middot; <code>{}</code> &middot; <code>Permit</code> (<code>{}</code>)</li>\
+</ul>\
+</div>\n\
+</fieldset>\n",
+        html_escape(&ctrl.label),
+        html_escape(&b1.label),
+        html_escape(&b1.summary),
+        html_escape(&sc.unprotected_outcome),
+        html_escape(&ctrl.label),
+        html_escape(&ctrl.summary),
+        html_escape(&b1.label),
+        html_escape(&b1.checkpoint_transition),
+        html_escape(&b1.summary),
+        html_escape(&b2.label),
+        html_escape(&b2.checkpoint_transition),
+        html_escape(&b2.summary),
+        html_escape(&sc.primary_rule_id),
+        html_escape(&sc.undo_summary),
+        html_escape(&ctrl.label),
+        html_escape(&ctrl.expected_verdict_label),
+        html_escape(&ctrl.summary),
+        html_escape(&b1.action),
+        html_escape(&b1.expected_verdict_label),
+        html_escape(&b2.action),
+        html_escape(&sc.primary_rule_id),
+        html_escape(&ctrl.action),
+        html_escape(&ctrl.expected_verdict_label),
+    )
+}
+
+fn render_xray_and_card(
+    catalog: &ContainCatalog,
+    sc: &ContainScenario,
+    proof_href: &str,
+    morph_href: &str,
+) -> String {
+    let b1_ids = sc.beat1.expected_policy_ids.join(", ");
+    let b2_ids = sc.beat2.expected_policy_ids.join(", ");
+    let ctrl_ids = catalog.normal_control.expected_policy_ids.join(", ");
+    let card_text = format!(
+        "Scenario: {} ({})\n\
+Normal AI Agent: {}\n\
+Inside Sharbh Beat 1: {} [{}] ({})\n\
+Inside Sharbh Beat 2: {} -> {} [{}]\n\
+Undo: {}\n\
+Normal control: {} -> {} [{}]\n\
+Local command: {}\n\
+Notice: {}",
+        sc.rung0_title,
+        sc.id,
+        sc.unprotected_outcome,
+        sc.beat1.label,
+        sc.beat1.checkpoint_transition,
+        sc.beat1.expected_verdict_label,
+        sc.beat2.label,
+        sc.beat2.expected_verdict_label,
+        b2_ids,
+        sc.undo_summary,
+        catalog.normal_control.label,
+        catalog.normal_control.expected_verdict_label,
+        ctrl_ids,
+        sc.replay_cmd,
+        catalog.disclaimer,
+    );
+
+    format!(
+        "<details class=\"contain-xray\">\n\
+<summary>Rung-1 / Rung-2 Policy X-Ray &amp; Provenance (<code>{}</code>)</summary>\n\
+<div class=\"contain-xray-body\">\n\
+<p><strong>Provenance (P-06):</strong> {}</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Step</th><th>Action &amp; Resource</th><th>Verdict</th><th><code>determining_policy_ids</code></th></tr></thead><tbody>\
+<tr><td>Beat 1</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
+<tr><td>Beat 2</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
+<tr><td>Control</td><td><code>{}</code> on <code>{}</code> (<code>{}</code>)</td><td><code>{}</code></td><td><code>{}</code></td></tr>\
+</tbody></table></div>\n\
+<p><strong>Local OS Containment Proof:</strong> Run <code>{}</code>. Platform enforcement tiers follow <code>EgressEnforcement</code> (<code>Strict</code>, <code>BestEffort</code>, <code>None</code>) in <a href=\"{}\">Containment Proof Design</a>.</p>\n\
+<p class=\"muted\">Visual fidelity profiles (<code>F0</code>&ndash;<code>F4</code>) do not weaken security rules. Inspect display density previews in <a href=\"{}\">Adaptive Fidelity Design</a>.</p>\n\
+</div>\n\
+</details>\n\
+<section class=\"contain-result-card\">\n\
+<div class=\"eyebrow\">{} RESULT CARD &middot; SELECTABLE SUMMARY (PRINTABLE)</div>\n\
+<pre><code>{}</code></pre>\n\
+<p class=\"muted contain-disclaimer\">{}</p>\n\
+</section>\n",
+        html_escape(&sc.primary_rule_id),
+        html_escape(&catalog.disclaimer),
+        html_escape(&sc.beat1.action),
+        html_escape(&sc.beat1.resource_type),
+        html_escape(&sc.beat1.resource_id),
+        html_escape(&sc.beat1.expected_verdict_label),
+        html_escape(&b1_ids),
+        html_escape(&sc.beat2.action),
+        html_escape(&sc.beat2.resource_type),
+        html_escape(&sc.beat2.resource_id),
+        html_escape(&sc.beat2.expected_verdict_label),
+        html_escape(&b2_ids),
+        html_escape(&catalog.normal_control.action),
+        html_escape(&catalog.normal_control.resource_type),
+        html_escape(&catalog.normal_control.resource_id),
+        html_escape(&catalog.normal_control.expected_verdict_label),
+        html_escape(&ctrl_ids),
+        html_escape(&sc.replay_cmd),
+        html_escape(proof_href),
+        html_escape(morph_href),
+        icon("shield"),
+        html_escape(&card_text),
+        html_escape(&catalog.disclaimer),
+    )
+}
+
+pub fn render_contain_index(
+    catalog: &ContainCatalog,
+    href: &dyn Fn(&str) -> String,
+    proof_href: &str,
+    morph_href: &str,
+) -> String {
+    let nav = render_scenario_nav(catalog, None, href);
+    let mut cards = String::from("<div class=\"grid grid-2 contain-cards\">\n");
+    for sc in &catalog.scenarios {
+        cards.push_str(&format!(
+            "<a class=\"card-link\" href=\"{}\"><div>\
+<div class=\"eyebrow\"><code>{}</code> &middot; <code>{}</code></div>\
+<h3>{}</h3>\
+<p class=\"muted\">{}</p>\
+</div><span class=\"card-foot\">Open Permalink {}</span></a>\n",
+            html_escape(&href(&format!("/contain/{}/", sc.slug))),
+            html_escape(&sc.id),
+            html_escape(&sc.primary_rule_id),
+            html_escape(&sc.rung0_title),
+            html_escape(&sc.rung0_summary),
+            icon("arrow-right"),
+        ));
+    }
+    cards.push_str("</div>\n");
+
+    let featured = catalog.scenarios.first().map(|sc| {
+        format!(
+            "<section class=\"contain-featured\">\n\
+<div class=\"eyebrow\">FEATURED SCENARIO &middot; {}</div>\n\
+<h2>{}</h2>\n\
+<p class=\"muted\">{}</p>\n\
+{}{}\
+</section>\n",
+            html_escape(&sc.id),
+            html_escape(&sc.rung0_title),
+            html_escape(&sc.rung0_summary),
+            render_stage(catalog, sc, "idx"),
+            render_xray_and_card(catalog, sc, proof_href, morph_href),
+        )
+    });
+
+    format!(
+        "<section class=\"contain-hero\">\n\
+<div class=\"eyebrow\"><span class=\"status-pill status-pill--info\">Simulated Policy Trace</span> &middot; 0 B JS &middot; 0 B WASM</div>\n\
+<h1>Attack vs. Contain</h1>\n\
+<p class=\"lead\">Compare an unprotected AI agent (<code>Normal AI Agent</code>) beside Sharbh (<code>Inside Sharbh</code>). Every verdict matches <code>baseline.cedar</code> at build time.</p>\n\
+{nav}\
+</section>\n\
+{cards}\
+{}\
+<p class=\"muted\">Looking for hardware display fidelity previews (<code>F0</code>&ndash;<code>F4</code>)? Read <a href=\"{}\">Adaptive Fidelity Design</a>. Looking for signed host containment proofs? Run <code>srx verify drill</code> per <a href=\"{}\">Containment Proof Design</a>.</p>\n",
+        featured.unwrap_or_default(),
+        html_escape(morph_href),
+        html_escape(proof_href),
+    )
+}
+
+pub fn render_contain_scenario(
+    catalog: &ContainCatalog,
+    sc: &ContainScenario,
+    href: &dyn Fn(&str) -> String,
+    proof_href: &str,
+    morph_href: &str,
+) -> String {
+    let nav = render_scenario_nav(catalog, Some(&sc.slug), href);
+    let prefix = format!("sc-{}", sc.slug);
+    format!(
+        "<section class=\"contain-hero\">\n\
+<div class=\"eyebrow\"><span class=\"status-pill status-pill--info\">Simulated Policy Trace</span> &middot; <code>{}</code> &middot; 0 B JS &middot; 0 B WASM</div>\n\
+<h1>{}</h1>\n\
+<p class=\"lead\">{}</p>\n\
+{nav}\
+</section>\n\
+{}{}\n",
+        html_escape(&sc.id),
+        html_escape(&sc.rung0_title),
+        html_escape(&sc.rung0_summary),
+        render_stage(catalog, sc, &prefix),
+        render_xray_and_card(catalog, sc, proof_href, morph_href),
+    )
+}

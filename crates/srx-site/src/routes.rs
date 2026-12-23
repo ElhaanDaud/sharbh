@@ -280,12 +280,37 @@ struct ShellCtx<'a> {
     git_sha: &'a str,
 }
 
+#[derive(Default)]
+struct ShellMeta<'a> {
+    og_title: Option<&'a str>,
+    og_description: Option<&'a str>,
+    og_image: Option<&'a str>,
+}
+
 fn page_shell_compact(
     ctx: &ShellCtx<'_>,
     route: &str,
     title: &str,
     description: &str,
     body_html: &str,
+) -> String {
+    page_shell_compact_with_meta(
+        ctx,
+        route,
+        title,
+        description,
+        body_html,
+        ShellMeta::default(),
+    )
+}
+
+fn page_shell_compact_with_meta(
+    ctx: &ShellCtx<'_>,
+    route: &str,
+    title: &str,
+    description: &str,
+    body_html: &str,
+    meta: ShellMeta<'_>,
 ) -> String {
     let ShellCtx {
         target,
@@ -406,13 +431,13 @@ fn page_shell_compact(
         html_escape(&page_title),
         html_escape(description),
         html_escape(&canonical),
-        html_escape(&page_title),
-        html_escape(description),
+        html_escape(meta.og_title.unwrap_or(&page_title)),
+        html_escape(meta.og_description.unwrap_or(description)),
         html_escape(&canonical),
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset("brand/og-sharbh-1200x630.jpg")
+            resolver.asset(meta.og_image.unwrap_or("brand/og-sharbh-1200x630.jpg"))
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -436,6 +461,24 @@ fn page_shell(
     title: &str,
     description: &str,
     body_html: &str,
+) -> String {
+    page_shell_with_meta(
+        ctx,
+        route,
+        title,
+        description,
+        body_html,
+        ShellMeta::default(),
+    )
+}
+
+fn page_shell_with_meta(
+    ctx: &ShellCtx<'_>,
+    route: &str,
+    title: &str,
+    description: &str,
+    body_html: &str,
+    meta: ShellMeta<'_>,
 ) -> String {
     let ShellCtx {
         target,
@@ -736,13 +779,13 @@ fn page_shell(
         html_escape(&page_title),
         html_escape(description),
         html_escape(&canonical),
-        html_escape(&page_title),
-        html_escape(description),
+        html_escape(meta.og_title.unwrap_or(&page_title)),
+        html_escape(meta.og_description.unwrap_or(description)),
         html_escape(&canonical),
         html_escape(&format!(
             "{}{}",
             resolver.origin,
-            resolver.asset("brand/og-sharbh-1200x630.jpg")
+            resolver.asset(meta.og_image.unwrap_or("brand/og-sharbh-1200x630.jpg"))
         )),
         html_escape(&resolver.asset("brand/mark.svg")),
         html_escape(&resolver.asset("site.css")),
@@ -1207,6 +1250,58 @@ fn build_llms_full_txt(data: &SiteData) -> String {
     llms_full
 }
 
+fn emit_contain_routes(
+    ctx: &ShellCtx<'_>,
+    data: &SiteData,
+    p: &DocPrefix,
+    pages: &mut BTreeMap<String, String>,
+) {
+    let href_fn = |r: &str| ctx.resolver.href(r);
+    let proof_href = ctx.resolver.href(&format!("{}/proof/", p.guides));
+    let morph_href = ctx.resolver.href(&format!("{}/morph/", p.guides));
+    let cat = &data.contain_catalog;
+
+    let idx_desc = "Compare an unprotected AI agent beside Sharbh across four simulated Cedar policy scenarios (0 B JS).";
+    let idx_body = crate::contain::render_contain_index(cat, &href_fn, &proof_href, &morph_href);
+    pages.insert(
+        "/contain/".to_owned(),
+        page_shell_with_meta(
+            ctx,
+            "/contain/",
+            "Attack vs. Contain",
+            idx_desc,
+            &idx_body,
+            ShellMeta {
+                og_title: Some("Attack vs. Contain — Sharbh"),
+                og_description: Some(idx_desc),
+                og_image: Some("brand/social-banner.jpg"),
+            },
+        ),
+    );
+
+    for sc in &cat.scenarios {
+        let route = format!("/contain/{}/", sc.slug);
+        let title = format!("{} — Attack vs. Contain", sc.rung0_title);
+        let body =
+            crate::contain::render_contain_scenario(cat, sc, &href_fn, &proof_href, &morph_href);
+        pages.insert(
+            route.clone(),
+            page_shell_with_meta(
+                ctx,
+                &route,
+                &title,
+                &sc.og_description,
+                &body,
+                ShellMeta {
+                    og_title: Some(&sc.og_title),
+                    og_description: Some(&sc.og_description),
+                    og_image: Some("brand/social-banner.jpg"),
+                },
+            ),
+        );
+    }
+}
+
 fn build_gh_pages(
     data: &SiteData,
     mode: BuildMode,
@@ -1593,6 +1688,7 @@ fn build_gh_pages(
     if mode == BuildMode::Full {
         emit_audit_dossiers(&ctx, data, &route_map, "/audit", "/guides/gtm/", pages)?;
     }
+    emit_contain_routes(&ctx, data, &p, pages);
     Ok(())
 }
 
@@ -2675,6 +2771,7 @@ fn build_website(
     if mode == BuildMode::Full {
         emit_audit_dossiers(&ctx, data, &route_map, "/tools", "/docs/guides/gtm/", pages)?;
     }
+    emit_contain_routes(&ctx, data, &p, pages);
     Ok(())
 }
 

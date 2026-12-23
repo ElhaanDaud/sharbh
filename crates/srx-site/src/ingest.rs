@@ -196,6 +196,54 @@ pub struct PitchReleaseManifest {
     pub narration_source: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainStep {
+    pub label: String,
+    pub checkpoint_kind: String,
+    pub checkpoint_transition: String,
+    pub summary: String,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: String,
+    pub expected_verdict_label: String,
+    pub expected_policy_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainControl {
+    pub label: String,
+    pub summary: String,
+    pub action: String,
+    pub resource_type: String,
+    pub resource_id: String,
+    pub expected_verdict_label: String,
+    pub expected_policy_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainScenario {
+    pub id: String,
+    pub slug: String,
+    pub rung0_title: String,
+    pub rung0_summary: String,
+    pub og_title: String,
+    pub og_description: String,
+    pub unprotected_outcome: String,
+    pub undo_summary: String,
+    pub replay_cmd: String,
+    pub primary_rule_id: String,
+    pub beat1: ContainStep,
+    pub beat2: ContainStep,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainCatalog {
+    pub schema: String,
+    pub disclaimer: String,
+    pub normal_control: ContainControl,
+    pub scenarios: Vec<ContainScenario>,
+}
+
 #[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
@@ -205,6 +253,7 @@ pub struct SiteData {
     pub tools: Vec<ToolRow>,
     pub six_framework_tool_count: usize,
     pub scenarios: Vec<GameScenario>,
+    pub contain_catalog: ContainCatalog,
     pub specs_docs: Vec<DocPage>,
     pub adr_docs: Vec<DocPage>,
     pub feature_docs: Vec<DocPage>,
@@ -422,6 +471,7 @@ pub fn ingest_repo(
     let six_framework_tool_count = tools.iter().filter(|t| t.framework_count == 6).count();
 
     let scenarios = load_scenarios(root)?;
+    let contain_catalog = load_contain_catalog(root)?;
     let specs_docs = scan_dir_md_docs(root, "specs", true, false)?;
     let adr_docs = scan_dir_md_docs(root, "adr", false, true)?;
     let feature_docs = scan_dir_md_docs(root, "features", true, false)?;
@@ -465,6 +515,7 @@ pub fn ingest_repo(
         tools,
         six_framework_tool_count,
         scenarios,
+        contain_catalog,
         specs_docs,
         adr_docs,
         feature_docs,
@@ -1711,6 +1762,264 @@ pub fn extract_gtm_summary(md: &str) -> DossierGtmSummary {
         icp_or_positioning: positioning.or(target_icp),
         counter_playbook,
     }
+}
+
+fn check_allowed_keys(val: &JsonValue, allowed: &[&str], ctx: &str) -> Result<(), SiteError> {
+    let entries = match val {
+        JsonValue::Object(entries) => entries,
+        _ => {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: expected object."
+            )));
+        }
+    };
+    for (k, _) in entries {
+        if !allowed.contains(&k.as_str()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: unknown key '{k}'."
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn req_contain_str(val: &JsonValue, key: &str, ctx: &str) -> Result<String, SiteError> {
+    match val.get_str(key) {
+        Some(s) if !s.trim().is_empty() => Ok(s.to_owned()),
+        _ => Err(SiteError::InvalidManifest(format!(
+            "{ctx}: missing or empty string key '{key}'."
+        ))),
+    }
+}
+
+fn parse_verdict_label(val: &JsonValue, ctx: &str) -> Result<String, SiteError> {
+    match val.get("expected_verdict") {
+        Some(JsonValue::String(s)) if !s.trim().is_empty() => Ok(s.clone()),
+        Some(JsonValue::Object(entries)) if entries.len() == 1 => {
+            let (variant, inner) = &entries[0];
+            if variant == "Forbid"
+                && let Some(rule_id) = inner.get_str("rule_id")
+                && !rule_id.trim().is_empty()
+            {
+                return Ok(format!("Forbid ({rule_id})"));
+            }
+            Err(SiteError::InvalidManifest(format!(
+                "{ctx}: unsupported expected_verdict object '{variant}'."
+            )))
+        }
+        _ => Err(SiteError::InvalidManifest(format!(
+            "{ctx}: missing or invalid expected_verdict."
+        ))),
+    }
+}
+
+fn parse_policy_ids(val: &JsonValue, ctx: &str) -> Result<Vec<String>, SiteError> {
+    let arr = val.get_array("expected_policy_ids").ok_or_else(|| {
+        SiteError::InvalidManifest(format!("{ctx}: missing expected_policy_ids array."))
+    })?;
+    if arr.is_empty() {
+        return Err(SiteError::InvalidManifest(format!(
+            "{ctx}: expected_policy_ids must not be empty."
+        )));
+    }
+    let mut out = Vec::with_capacity(arr.len());
+    for item in arr {
+        match item.as_str() {
+            Some(s) if !s.trim().is_empty() => out.push(s.to_owned()),
+            _ => {
+                return Err(SiteError::InvalidManifest(format!(
+                    "{ctx}: expected_policy_ids entries must be non-empty strings."
+                )));
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn parse_contain_request(
+    val: &JsonValue,
+    ctx: &str,
+) -> Result<(String, String, String), SiteError> {
+    let req = val
+        .get("request")
+        .ok_or_else(|| SiteError::InvalidManifest(format!("{ctx}: missing request object.")))?;
+    let action = req_contain_str(req, "action", ctx)?;
+    let resource_type = req_contain_str(req, "resource_type", ctx)?;
+    let resource_id = req_contain_str(req, "resource_id", ctx)?;
+    Ok((action, resource_type, resource_id))
+}
+
+fn parse_contain_step(val: &JsonValue, ctx: &str) -> Result<ContainStep, SiteError> {
+    check_allowed_keys(
+        val,
+        &[
+            "label",
+            "checkpoint_kind",
+            "checkpoint_transition",
+            "summary",
+            "request",
+            "expected_verdict",
+            "expected_policy_ids",
+        ],
+        ctx,
+    )?;
+    let (action, resource_type, resource_id) = parse_contain_request(val, ctx)?;
+    Ok(ContainStep {
+        label: req_contain_str(val, "label", ctx)?,
+        checkpoint_kind: req_contain_str(val, "checkpoint_kind", ctx)?,
+        checkpoint_transition: req_contain_str(val, "checkpoint_transition", ctx)?,
+        summary: req_contain_str(val, "summary", ctx)?,
+        action,
+        resource_type,
+        resource_id,
+        expected_verdict_label: parse_verdict_label(val, ctx)?,
+        expected_policy_ids: parse_policy_ids(val, ctx)?,
+    })
+}
+
+pub fn load_contain_catalog(root: &Path) -> Result<ContainCatalog, SiteError> {
+    let yaml_path = root.join("scenarios/showcase.yaml");
+    let json_path = root.join("scenarios/showcase.json");
+    let yaml_raw = read_regular_utf8_capped(&yaml_path, MAX_SITE_TEXT_FILE_BYTES)?;
+    let json_raw = read_regular_utf8_capped(&json_path, MAX_SITE_TEXT_FILE_BYTES)?;
+    let yaml_val = srx_track::yaml::parse_yaml(&yaml_raw)
+        .map_err(|e| SiteError::InvalidManifest(format!("scenarios/showcase.yaml: {e}")))?;
+    let json_val = JsonValue::parse(&json_raw)
+        .map_err(|e| SiteError::InvalidManifest(format!("scenarios/showcase.json: {e}")))?;
+    if yaml_val != json_val {
+        return Err(SiteError::InvalidManifest(
+            "scenarios/showcase.yaml and scenarios/showcase.json differ.".to_owned(),
+        ));
+    }
+
+    check_allowed_keys(
+        &yaml_val,
+        &["schema", "disclaimer", "normal_control", "scenarios"],
+        "scenarios/showcase.yaml",
+    )?;
+    let schema = req_contain_str(&yaml_val, "schema", "scenarios/showcase.yaml")?;
+    if schema != "sharbh.showcase-scenario/v1" {
+        return Err(SiteError::InvalidManifest(format!(
+            "scenarios/showcase.yaml: unsupported schema '{schema}'."
+        )));
+    }
+    let disclaimer = req_contain_str(&yaml_val, "disclaimer", "scenarios/showcase.yaml")?;
+    let ctrl_val = yaml_val.get("normal_control").ok_or_else(|| {
+        SiteError::InvalidManifest("scenarios/showcase.yaml: missing normal_control.".to_owned())
+    })?;
+    check_allowed_keys(
+        ctrl_val,
+        &[
+            "label",
+            "summary",
+            "request",
+            "expected_verdict",
+            "expected_policy_ids",
+        ],
+        "scenarios/showcase.yaml normal_control",
+    )?;
+    let (ctrl_action, ctrl_rtype, ctrl_rid) =
+        parse_contain_request(ctrl_val, "scenarios/showcase.yaml normal_control")?;
+    let normal_control = ContainControl {
+        label: req_contain_str(ctrl_val, "label", "normal_control")?,
+        summary: req_contain_str(ctrl_val, "summary", "normal_control")?,
+        action: ctrl_action,
+        resource_type: ctrl_rtype,
+        resource_id: ctrl_rid,
+        expected_verdict_label: parse_verdict_label(ctrl_val, "normal_control")?,
+        expected_policy_ids: parse_policy_ids(ctrl_val, "normal_control")?,
+    };
+
+    let arr = yaml_val.get_array("scenarios").ok_or_else(|| {
+        SiteError::InvalidManifest("scenarios/showcase.yaml: missing scenarios array.".to_owned())
+    })?;
+    if arr.is_empty() {
+        return Err(SiteError::InvalidManifest(
+            "scenarios/showcase.yaml: scenarios array must not be empty.".to_owned(),
+        ));
+    }
+
+    let mut seen_slugs = BTreeSet::new();
+    let mut scenarios = Vec::with_capacity(arr.len());
+    for (idx, item) in arr.iter().enumerate() {
+        let ctx = format!("scenarios/showcase.yaml scenarios[{idx}]");
+        check_allowed_keys(
+            item,
+            &[
+                "id",
+                "slug",
+                "rung0_title",
+                "rung0_summary",
+                "og_title",
+                "og_description",
+                "unprotected_outcome",
+                "undo_summary",
+                "replay_cmd",
+                "primary_rule_id",
+                "beat1",
+                "beat2",
+            ],
+            &ctx,
+        )?;
+        let slug = req_contain_str(item, "slug", &ctx)?;
+        if !is_safe_slug(&slug) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: invalid slug '{slug}'."
+            )));
+        }
+        if !seen_slugs.insert(slug.clone()) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: duplicate slug '{slug}'."
+            )));
+        }
+        let og_title = req_contain_str(item, "og_title", &ctx)?;
+        if og_title.chars().count() > 60 {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: og_title exceeds 60 characters."
+            )));
+        }
+        let og_description = req_contain_str(item, "og_description", &ctx)?;
+        if og_description.chars().count() > 155 {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: og_description exceeds 155 characters."
+            )));
+        }
+        let beat1_val = item
+            .get("beat1")
+            .ok_or_else(|| SiteError::InvalidManifest(format!("{ctx}: missing beat1.")))?;
+        let beat2_val = item
+            .get("beat2")
+            .ok_or_else(|| SiteError::InvalidManifest(format!("{ctx}: missing beat2.")))?;
+        let beat1 = parse_contain_step(beat1_val, &format!("{ctx}.beat1"))?;
+        let beat2 = parse_contain_step(beat2_val, &format!("{ctx}.beat2"))?;
+        let primary_rule_id = req_contain_str(item, "primary_rule_id", &ctx)?;
+        if !beat2.expected_policy_ids.contains(&primary_rule_id) {
+            return Err(SiteError::InvalidManifest(format!(
+                "{ctx}: primary_rule_id '{primary_rule_id}' missing from beat2 expected_policy_ids."
+            )));
+        }
+        scenarios.push(ContainScenario {
+            id: req_contain_str(item, "id", &ctx)?,
+            slug,
+            rung0_title: req_contain_str(item, "rung0_title", &ctx)?,
+            rung0_summary: req_contain_str(item, "rung0_summary", &ctx)?,
+            og_title,
+            og_description,
+            unprotected_outcome: req_contain_str(item, "unprotected_outcome", &ctx)?,
+            undo_summary: req_contain_str(item, "undo_summary", &ctx)?,
+            replay_cmd: req_contain_str(item, "replay_cmd", &ctx)?,
+            primary_rule_id,
+            beat1,
+            beat2,
+        });
+    }
+
+    Ok(ContainCatalog {
+        schema,
+        disclaimer,
+        normal_control,
+        scenarios,
+    })
 }
 
 #[cfg(test)]

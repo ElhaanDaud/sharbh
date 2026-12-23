@@ -318,7 +318,7 @@ pub fn render_home_micro_playground(href: &dyn Fn(&str) -> String) -> String {
 <label class=\"choice-label\" for=\"pg-exfil-deny\">{} Deny (forbid)</label>\
 <label class=\"choice-label\" for=\"pg-exfil-ask\">{} Require Approval</label>\
 </div>\
-<div class=\"pg-result pg-r-ok\"><strong>BLOCKED BY POLICY:</strong> Cedar <code>forbid</code> overrides every <code>permit</code> rule. Untrusted shell exec and secret reads fail closed before spawn. <a href=\"{}\">Open Cedar Drill →</a></div>\
+<div class=\"pg-result pg-r-ok\"><strong>BLOCKED BY POLICY:</strong> Cedar <code>forbid</code> overrides every <code>permit</code> rule. Untrusted shell exec and secret reads fail closed before spawn. <a href=\"{}\">Open Cedar Drill →</a> &middot; <a href=\"{}\">Attack vs. Contain →</a></div>\
 <div class=\"pg-result pg-r-bad\"><strong>EXFIL RISK:</strong> Allowing raw secret reads plus outbound POST breaks sandbox isolation. Choose <strong>Deny</strong>.</div>\
 <div class=\"pg-result pg-r-warn\"><strong>HARD BLOCK PREFERRED:</strong> Host SSH key reads must not prompt — policy forbids them unconditionally.</div>\
 </div>\n\
@@ -345,6 +345,7 @@ pub fn render_home_micro_playground(href: &dyn Fn(&str) -> String) -> String {
         icon("x"),
         icon("shield-alert"),
         href("/learn/play/cedar/"),
+        href("/contain/"),
         icon("zap"),
         href("/learn/play/tokens/"),
         icon("git-branch"),

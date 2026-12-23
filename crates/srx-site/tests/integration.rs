@@ -2569,3 +2569,116 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
     }
     let _ = fs::remove_dir_all(&web_out);
 }
+
+#[test]
+fn contain_routes_and_yaml_json_parity() {
+    let root = repo_root();
+    let cat = srx_site::ingest::load_contain_catalog(&root)
+        .unwrap_or_else(|e| panic!("load_contain_catalog failed: {e}"));
+    assert_eq!(cat.scenarios.len(), 4);
+
+    let targets = [
+        (
+            "gh-pages",
+            SiteTarget::GhPages,
+            "https://sharbhdev.github.io",
+            "/sharbh/",
+        ),
+        ("website", SiteTarget::Website, "https://sharbh.dev", "/"),
+    ];
+    for (label, target, origin, base_path) in targets {
+        let out = temp_dir(&format!("contain-{label}"));
+        let manifest = build_site(&BuildOptions {
+            target,
+            repo: root.clone(),
+            out: out.clone(),
+            origin: origin.to_owned(),
+            base_path: base_path.to_owned(),
+            mode: BuildMode::Slim,
+            release_manifest: None,
+            bench_receipt: None,
+            attack_proof: None,
+            arcade_dir: None,
+            pitch_media_dir: None,
+        })
+        .unwrap_or_else(|e| panic!("{label} build_site failed: {e}"));
+        assert_eq!(manifest.js_file_count, 0, "{label}: expected 0 JS files");
+        assert_eq!(
+            manifest.wasm_file_count, 0,
+            "{label}: expected 0 WASM files"
+        );
+        assert!(
+            out.join("assets/brand/social-banner.jpg").is_file(),
+            "{label}: social-banner.jpg must not be pruned"
+        );
+
+        let mut titles = std::collections::BTreeSet::new();
+        let idx_html = fs::read_to_string(out.join("contain/index.html"))
+            .unwrap_or_else(|e| panic!("{label}: read contain/index.html: {e}"));
+        assert!(
+            idx_html.contains("brand/social-banner.jpg?v="),
+            "{label}: contain index missing Register A og:image"
+        );
+        assert!(
+            idx_html.contains("Simulated Build-Time Cedar Policy Trace"),
+            "{label}: contain index missing P-06 disclaimer"
+        );
+        assert!(
+            !idx_html.contains("style=\""),
+            "{label}: inline style found on /contain/"
+        );
+
+        for sc in &cat.scenarios {
+            let rel = format!("contain/{}/index.html", sc.slug);
+            let html = fs::read_to_string(out.join(&rel))
+                .unwrap_or_else(|e| panic!("{label}: read {rel}: {e}"));
+            assert!(
+                html.contains("brand/social-banner.jpg?v="),
+                "{label}: {rel} missing Register A og:image"
+            );
+            assert!(
+                html.contains(&sc.og_title),
+                "{label}: {rel} missing og_title"
+            );
+            assert!(
+                html.contains(&sc.primary_rule_id),
+                "{label}: {rel} missing primary_rule_id"
+            );
+            assert!(
+                html.contains("Simulated Build-Time Cedar Policy Trace"),
+                "{label}: {rel} missing P-06 disclaimer"
+            );
+            assert!(!html.contains("style=\""), "{label}: inline style in {rel}");
+            assert!(
+                !html.contains("<script"),
+                "{label}: script tag found in {rel}"
+            );
+            let start = html
+                .find("<title>")
+                .unwrap_or_else(|| panic!("{label}: {rel} missing <title>"))
+                + 7;
+            let end = html[start..]
+                .find("</title>")
+                .unwrap_or_else(|| panic!("{label}: {rel} missing </title>"))
+                + start;
+            assert!(
+                titles.insert(html[start..end].to_owned()),
+                "{label}: duplicate <title> on {rel}"
+            );
+        }
+
+        if target == SiteTarget::Website {
+            let home = fs::read_to_string(out.join("index.html"))
+                .unwrap_or_else(|e| panic!("read website index.html: {e}"));
+            assert!(
+                home.contains("og-sharbh-1200x630.jpg?v="),
+                "website / must keep default og-sharbh-1200x630.jpg"
+            );
+            assert!(
+                home.contains("/contain/"),
+                "website / #live-playground must link to /contain/"
+            );
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+}
