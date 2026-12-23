@@ -231,10 +231,7 @@ mod tests {
             resolve_icon_id("prangri-gui"),
             IconId::Trinity(TrinityIcon::PrangriGui)
         );
-        assert_eq!(
-            resolve_icon_id("file-rust"),
-            IconId::File(FileIcon::Rust)
-        );
+        assert_eq!(resolve_icon_id("file-rust"), IconId::File(FileIcon::Rust));
         assert_eq!(resolve_ui_icon("fork"), UiIcon::GitFork);
         assert_eq!(resolve_ui_icon("chevron-right"), UiIcon::ChevronRight);
         assert_eq!(resolve_ui_icon("chevron-down"), UiIcon::ChevronDown);
@@ -305,5 +302,21 @@ mod tests {
         );
         assert!(!allows_elevation_shadow(ThemeId::ShunyaDark));
         assert!(allows_elevation_shadow(ThemeId::SharbhDark));
+    }
+
+    #[test]
+    fn trinity_shulni_and_prangri_icons_resolve_cleanly() {
+        assert_eq!(
+            resolve_icon_id("shulni-lang"),
+            IconId::Trinity(TrinityIcon::ShulniLang)
+        );
+        assert_eq!(
+            resolve_icon_id("prangri-gui"),
+            IconId::Trinity(TrinityIcon::PrangriGui)
+        );
+        assert_eq!(
+            resolve_file_icon("wave3/pn_core/src/overlay.sn", false).icon,
+            FileIcon::Shulni
+        );
     }
 }

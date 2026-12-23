@@ -141,6 +141,13 @@ flowchart TD
 8. **Phase 8 — `EntityInputHandler`, Searchable Settings, and Non-Stealing `SafetyCapsule`:** Build the reusable `EntityInputHandler` `TextInput` (`ImePreedit`, `DropPasteGuard`), consolidate legacy views into the searchable `Cmd+,` Settings overlay (with `antigravity.rs::filtered_settings()` and `< 1 s` device `Revoke`), add `dismiss` / `pop_protected` to `OverlayDispatcher`, and enforce the non-stealing `Alt+A` Approval Beacon plus `Esc`-blocked `SafetyCapsule` micro-hint.
 9. **Phase 9 — Kiosk, Virtualization, `0 Hz` Pacing, and Verification Gates:** Implement `gpui/kiosk.rs`, wire `RenderGuard`, `AdaptiveFramePacer` `Dormant0Hz` halt, and `GpuiSurfaceBackend` telemetry, replace the `600`-line code cap with `uniform_list` / `srx-grid`, add `#[gpui::test]` (`VisualTestContext`) checks, and enforce `cargo deny check --features srx-ui/gpui-native` in CI.
 
+### Trinity Alignment (Prangri and Shulni)
+
+Wave 2 UI parity spans all three Trinity repositories:
+
+* **Prangri ([SharbhDev/prangri](https://github.com/SharbhDev/prangri)):** `pn-core::OverlayDispatcher::pop_protected` blocks `Esc` on `SafetyModal`. `pn-widgets::SafetyCapsuleCard` omits shadows on `ShunyaDark`, supports `Alt+A` minimize, and shows `APPROVAL_ESC_MICRO_HINT`. `pn-widgets::ThreadTimelineWidget` provides `DensityProfile`, typed `ThreadCard` items, and `ChangeProvenance` chips. `pn-shell::PrangriWorkbench` exposes `density_profile` and `handle_escape`.
+* **Shulni ([SharbhDev/shulni](https://github.com/SharbhDev/shulni)):** `sn-lsp` serves `textDocument/semanticTokens/full` and `textDocument/inlayHint`. Inlay hints show effect rows, `@crypto_leaf`, and contract counts inline. Track A `srx-ui` highlights `.sn` syntax directly in [syntax.rs](../crates/srx-ui/src/syntax.rs).
+
 ---
 
 ## Research Evidence Base

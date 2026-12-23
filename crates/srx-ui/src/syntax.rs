@@ -51,6 +51,7 @@ impl SyntaxRole {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lang {
     Rust,
+    Shulni,
     TomlYaml,
     Json,
     Markdown,
@@ -64,6 +65,8 @@ fn detect_lang(rel_path: &str) -> Lang {
     let lower = rel_path.to_ascii_lowercase();
     if lower.ends_with(".rs") {
         Lang::Rust
+    } else if lower.ends_with(".sn") {
+        Lang::Shulni
     } else if lower.ends_with(".toml") || lower.ends_with(".yaml") || lower.ends_with(".yml") {
         Lang::TomlYaml
     } else if lower.ends_with(".json") || lower.ends_with(".jsonl") {
@@ -96,6 +99,7 @@ pub fn tokenize_line(rel_path: &str, line: &str) -> Vec<(Range<usize>, SyntaxRol
     }
     match detect_lang(rel_path) {
         Lang::Rust => lex_c_like(line, true, false),
+        Lang::Shulni => lex_shulni_line(line),
         Lang::Cedar => lex_c_like(line, false, true),
         Lang::Script => lex_c_like(line, false, false),
         Lang::TomlYaml => lex_kv_line(line, true),
@@ -359,6 +363,133 @@ fn lex_kv_line(line: &str, allow_single_quote: bool) -> Vec<(Range<usize>, Synta
     out
 }
 
+fn is_shulni_kw(word: &str) -> bool {
+    matches!(
+        word,
+        "pub"
+            | "use"
+            | "as"
+            | "const"
+            | "struct"
+            | "enum"
+            | "interface"
+            | "impl"
+            | "extern"
+            | "fn"
+            | "let"
+            | "mut"
+            | "in"
+            | "requires"
+            | "ensures"
+            | "true"
+            | "false"
+    )
+}
+
+fn is_shulni_effect(word: &str) -> bool {
+    matches!(
+        word,
+        "Alloc" | "BlockFfi" | "Entropy" | "Io" | "PqcKem" | "PqcSign" | "Task" | "Timer"
+    )
+}
+
+fn is_shulni_type(word: &str) -> bool {
+    matches!(
+        word,
+        "U8" | "U16"
+            | "U32"
+            | "U64"
+            | "I8"
+            | "I16"
+            | "I32"
+            | "I64"
+            | "F32"
+            | "F64"
+            | "Bool"
+            | "Unit"
+            | "Str"
+            | "Bytes"
+            | "Option"
+            | "Result"
+            | "Handle"
+            | "Secret"
+            | "ArenaSlice"
+            | "LockGuard"
+    )
+}
+
+fn lex_shulni_line(line: &str) -> Vec<(Range<usize>, SyntaxRole)> {
+    let mut out = Vec::new();
+    let bytes = line.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            let role = if bytes.get(i + 2) == Some(&b'/') || bytes.get(i + 2) == Some(&b'!') {
+                SyntaxRole::CommentDoc
+            } else {
+                SyntaxRole::Comment
+            };
+            out.push((i..line.len(), role));
+            break;
+        }
+        if b == b'@' && bytes.get(i + 1).is_some_and(|c| is_ident_start(*c)) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            out.push((start..i, SyntaxRole::Attribute));
+            continue;
+        }
+        if b == b'"' {
+            let end = consume_quoted(line, i, b'"');
+            out.push((i..end, SyntaxRole::String));
+            i = end;
+            continue;
+        }
+        if b.is_ascii_digit() {
+            let end = consume_number(bytes, i);
+            out.push((i..end, SyntaxRole::Number));
+            i = end;
+            continue;
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if is_control_kw(word) {
+                out.push((start..i, SyntaxRole::KeywordControl));
+            } else if is_shulni_kw(word) {
+                out.push((start..i, SyntaxRole::Keyword));
+            } else if is_shulni_effect(word) {
+                out.push((start..i, SyntaxRole::Tag));
+            } else if bytes.get(i) == Some(&b'(') {
+                out.push((start..i, SyntaxRole::Function));
+            } else if is_shulni_type(word)
+                || word.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            {
+                out.push((start..i, SyntaxRole::TypeName));
+            }
+            continue;
+        }
+        if matches!(
+            b,
+            b'=' | b':' | b'+' | b'-' | b'*' | b'/' | b'!' | b'<' | b'>' | b'&' | b'|' | b'?'
+        ) {
+            out.push((i..i + 1, SyntaxRole::Operator));
+            i += 1;
+            continue;
+        }
+        let step = line[i..].chars().next().map_or(1, char::len_utf8);
+        i += step;
+    }
+    out
+}
+
 fn lex_json_line(line: &str) -> Vec<(Range<usize>, SyntaxRole)> {
     let mut out = Vec::new();
     let bytes = line.as_bytes();
@@ -551,5 +682,79 @@ mod tests {
 
         let huge = "a".repeat(MAX_SYNTAX_LINE_BYTES + 1);
         assert!(tokenize_line("src/big.rs", &huge).is_empty());
+    }
+
+    #[test]
+    fn highlights_shulni_effects_contracts_and_attributes() {
+        let line = "@crypto_leaf pub fn seal(k: Secret<U32>, h: Handle<U8>) -> U32 ! {Io} requires k != 0 ensures true // ok";
+        let spans = tokenize_line("wave3/pn_core/src/overlay.sn", line);
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "@crypto_leaf"
+                    && *role == SyntaxRole::Attribute)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "pub" && *role == SyntaxRole::Keyword)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "requires" && *role == SyntaxRole::Keyword)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "ensures" && *role == SyntaxRole::Keyword)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "Io" && *role == SyntaxRole::Tag)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "Secret" && *role == SyntaxRole::TypeName)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "Handle" && *role == SyntaxRole::TypeName)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "seal" && *role == SyntaxRole::Function)
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|(r, role)| &line[r.clone()] == "// ok" && *role == SyntaxRole::Comment)
+        );
+        for (r, _) in &spans {
+            assert!(line.is_char_boundary(r.start));
+            assert!(line.is_char_boundary(r.end));
+        }
+
+        let utf8_line = "let msg: Str = \"héllo\" /// doc";
+        let u_spans = tokenize_line("main.sn", utf8_line);
+        assert!(
+            u_spans.iter().any(
+                |(r, role)| &utf8_line[r.clone()] == "\"héllo\"" && *role == SyntaxRole::String
+            )
+        );
+        assert!(
+            u_spans
+                .iter()
+                .any(|(r, role)| &utf8_line[r.clone()] == "/// doc"
+                    && *role == SyntaxRole::CommentDoc)
+        );
+        for (r, _) in &u_spans {
+            assert!(utf8_line.is_char_boundary(r.start));
+            assert!(utf8_line.is_char_boundary(r.end));
+        }
     }
 }
