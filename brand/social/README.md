@@ -29,3 +29,5 @@ This directory stores platform-sized social media assets for **Sharbh (`sr`)** a
 | LinkedIn | `linkedin-post.jpg` | JPEG, `1200×627` (`1.91:1`) | Link preview and post share image. |
 | X | `x-header-sharbh.jpg` | JPEG, `1500×500` (`3:1`) | Solo Sharbh header banner variant. |
 | LinkedIn | `linkedin-banner-trinity.jpg` | JPEG, `1584×396` (`4:1`) | Trinity panoramic personal banner variant. |
+| Open Graph | `og-trinity-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | Trinity link preview card with gradient hairlines. |
+| Open Graph | `og-sharbh-1200x630.jpg` | JPEG, `1200×630` (`1.91:1`) | Sharbh link preview card with gradient hairlines. |
