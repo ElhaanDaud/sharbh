@@ -197,6 +197,7 @@ fn evaluates_thresholds_and_formats_json_keys() {
         reap_max_ms: Some(1200.0),
         valid_tool_json_pct: 100.0,
         semantic_accuracy_pct: 100.0,
+        kv_quant: None,
         per_intent,
         passed: false,
     };
@@ -343,6 +344,7 @@ fn round_trips_report_json_and_evaluates_parity_thresholds() {
         reap_max_ms: Some(800.0),
         valid_tool_json_pct: 100.0,
         semantic_accuracy_pct: 98.0,
+        kv_quant: Some("q4_0".to_owned()),
         per_intent: BTreeMap::from([("Quick".to_owned(), (150.0, 40.0))]),
         passed: true,
     };
@@ -352,7 +354,13 @@ fn round_trips_report_json_and_evaluates_parity_thresholds() {
     assert_eq!(decoded.decode_tok_per_s, 40.0);
     assert_eq!(decoded.valid_tool_json_pct, 100.0);
     assert_eq!(decoded.semantic_accuracy_pct, 98.0);
+    assert_eq!(decoded.kv_quant.as_deref(), Some("q4_0"));
     assert!(decoded.passed);
+
+    let legacy_json = r#"{"host_ram_gib":16,"duration_secs":1800,"peak_rss_mib":4000.0,"swap_in_mib_per_s_1m_mean_max":0.2,"oom_kills":0,"ttft_p95_ms":150.0,"decode_tok_per_s":40.0,"valid_tool_json_pct":100.0,"semantic_accuracy_pct":98.0,"per_intent":{},"passed":true}"#;
+    let legacy =
+        parse_bench_report_json(legacy_json).unwrap_or_else(|e| panic!("parse legacy report: {e}"));
+    assert_eq!(legacy.kv_quant, None);
 
     let mut cand = baseline.clone();
     cand.decode_tok_per_s = 34.0; // 0.85x

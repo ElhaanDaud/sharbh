@@ -311,6 +311,7 @@ pub struct BenchReport {
     pub reap_max_ms: Option<f64>,
     pub valid_tool_json_pct: f64,
     pub semantic_accuracy_pct: f64,
+    pub kv_quant: Option<String>,
     pub per_intent: BTreeMap<String, (f64, f64)>,
     pub passed: bool,
 }
@@ -1227,6 +1228,7 @@ fn run_http_bench(cfg: &BenchConfig, items: &[CorpusItem]) -> Result<BenchReport
         reap_max_ms,
         valid_tool_json_pct,
         semantic_accuracy_pct,
+        kv_quant: cfg.kv_quant.clone(),
         per_intent,
         passed: false,
     })
@@ -1252,6 +1254,7 @@ fn run_bench_pipe(
         cmd.arg("--calibration-file").arg(cal);
     }
     if let Some(ref kvq) = cfg.kv_quant {
+        cmd.arg("--kv-quant").arg(kvq);
         cmd.env("SRX_LLM_LOCAL_KV_QUANT", kvq);
     }
     let mut child = cmd
@@ -1455,6 +1458,7 @@ fn run_bench_pipe(
         reap_max_ms: Some(reap_ms),
         valid_tool_json_pct: pct(valid_json_calls, total_calls),
         semantic_accuracy_pct: pct(semantic_hits, total_calls),
+        kv_quant: cfg.kv_quant.clone(),
         per_intent,
         passed: false,
     })
@@ -2330,7 +2334,7 @@ pub fn format_report_json(r: &BenchReport) -> String {
     intents.push('}');
 
     format!(
-        "{{\"host_ram_gib\":{},\"duration_secs\":{},\"peak_rss_mib\":{},\"swap_in_mib_per_s_1m_mean_max\":{:.4},\"oom_kills\":{},\"ttft_p95_ms\":{:.2},\"warm_ttft_p95_ms\":{},\"prefix_hit_pct\":{},\"cancel_p95_ms\":{},\"decode_tok_per_s\":{:.2},\"soft_unload_p95_ms\":{},\"reap_max_ms\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"per_intent\":{},\"passed\":{}}}",
+        "{{\"host_ram_gib\":{},\"duration_secs\":{},\"peak_rss_mib\":{},\"swap_in_mib_per_s_1m_mean_max\":{:.4},\"oom_kills\":{},\"ttft_p95_ms\":{:.2},\"warm_ttft_p95_ms\":{},\"prefix_hit_pct\":{},\"cancel_p95_ms\":{},\"decode_tok_per_s\":{:.2},\"soft_unload_p95_ms\":{},\"reap_max_ms\":{},\"valid_tool_json_pct\":{:.2},\"semantic_accuracy_pct\":{:.2},\"kv_quant\":{},\"per_intent\":{},\"passed\":{}}}",
         r.host_ram_gib,
         r.duration_secs,
         opt_f64_json(r.peak_rss_mib),
@@ -2345,9 +2349,17 @@ pub fn format_report_json(r: &BenchReport) -> String {
         opt_f64_json(r.reap_max_ms),
         r.valid_tool_json_pct,
         r.semantic_accuracy_pct,
+        opt_str_json(r.kv_quant.as_deref()),
         intents,
         r.passed
     )
+}
+
+fn opt_str_json(v: Option<&str>) -> String {
+    match v {
+        Some(s) => json_quote(s),
+        None => "null".to_owned(),
+    }
 }
 
 fn opt_f64_json(v: Option<f64>) -> String {
@@ -2442,6 +2454,7 @@ pub fn parse_bench_report_json(input: &str) -> Result<BenchReport, String> {
         reap_max_ms: json_get_f64(&val, "reap_max_ms"),
         valid_tool_json_pct: json_get_f64(&val, "valid_tool_json_pct").unwrap_or(0.0),
         semantic_accuracy_pct: json_get_f64(&val, "semantic_accuracy_pct").unwrap_or(0.0),
+        kv_quant: json_get_str(&val, "kv_quant").map(ToOwned::to_owned),
         per_intent,
         passed: json_get_bool(&val, "passed").unwrap_or(false),
     })

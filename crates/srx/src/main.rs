@@ -478,6 +478,8 @@ enum OpsCommands {
         duration_secs: u64,
         #[arg(long)]
         corpus: Option<PathBuf>,
+        #[arg(long)]
+        kv_quant: Option<String>,
         #[arg(long, default_value_t = true)]
         with_cargo_check: bool,
     },
@@ -730,6 +732,16 @@ enum LlmAction {
         limit: usize,
         #[arg(long)]
         kv_quant: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Show or update `[llm] kv_quant` (`f16`, `q8_0`, or `q4_0`) in user `config.toml`.
+    KvQuant {
+        /// Optional target KV quantization mode (`f16`, `q8_0`, or `q4_0`).
+        mode: Option<String>,
+        /// Override path to user `config.toml`.
+        #[arg(long)]
+        config: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -1651,6 +1663,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 endpoint,
                 duration_secs,
                 corpus,
+                kv_quant,
                 with_cargo_check,
             } => Ok(cmd_bench(
                 verify_16gb,
@@ -1660,6 +1673,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 endpoint,
                 duration_secs,
                 corpus,
+                kv_quant,
                 with_cargo_check,
             )),
             OpsCommands::Research { args } => Ok(cmd_xtask_passthrough("research", &args)),
@@ -4293,7 +4307,104 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
                 }
             }
         }
+        LlmAction::KvQuant { mode, config, json } => {
+            let Some(config_path) = config.or_else(user_config_path) else {
+                eprintln!("ERROR: cannot resolve user config.toml path; pass --config");
+                return ExitCode::from(1);
+            };
+            let (kv_quant, updated) = match run_llm_kv_quant(mode.as_deref(), &config_path) {
+                Ok(res) => res,
+                Err(e) => {
+                    eprintln!("ERROR: {e}");
+                    return ExitCode::from(1);
+                }
+            };
+            if json {
+                let payload = serde_json::json!({
+                    "kv_quant": kv_quant.as_str(),
+                    "path": config_path.to_string_lossy(),
+                    "updated": updated,
+                });
+                match serde_json::to_string(&payload) {
+                    Ok(s) => println!("{s}"),
+                    Err(e) => {
+                        eprintln!("ERROR: {e}");
+                        return ExitCode::from(1);
+                    }
+                }
+            } else {
+                println!(
+                    "kv_quant={} path={} updated={}",
+                    kv_quant.as_str(),
+                    config_path.display(),
+                    updated
+                );
+            }
+            ExitCode::SUCCESS
+        }
     }
+}
+
+fn parse_llm_kv_quant_arg(raw: &str) -> Result<srx_proto::LlmKvQuant, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "f16" | "fp16" => Ok(srx_proto::LlmKvQuant::F16),
+        "q8_0" | "q8" => Ok(srx_proto::LlmKvQuant::Q8_0),
+        "q4_0" | "q4" => Ok(srx_proto::LlmKvQuant::Q4_0),
+        _ => Err(format!("invalid kv_quant '{raw}'; use f16, q8_0, or q4_0")),
+    }
+}
+
+fn run_llm_kv_quant(
+    mode: Option<&str>,
+    config_path: &Path,
+) -> Result<(srx_proto::LlmKvQuant, bool), String> {
+    let raw = match std::fs::symlink_metadata(config_path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err(format!(
+                "refusing symlink or non-regular config file: {}",
+                config_path.display()
+            ));
+        }
+        Ok(_) => read_capped_utf8(config_path, 256 * 1024)
+            .ok_or_else(|| format!("failed to read {}", config_path.display()))?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => "schema_version = 1\n".to_owned(),
+        Err(e) => return Err(format!("stat {}: {e}", config_path.display())),
+    };
+
+    let Some(raw_mode) = mode else {
+        let jcs = srx_kernel::toml_to_jcs(&raw).map_err(|e| e.to_string())?;
+        let resolver = srx_kernel::DefaultConfigResolver;
+        let cfg = resolver
+            .resolve_llm(None, None, None, Some(&jcs), false)
+            .map_err(|e| e.to_string())?;
+        return Ok((cfg.kv_quant, false));
+    };
+
+    let parsed = parse_llm_kv_quant_arg(raw_mode)?;
+    let updated_toml =
+        srx_kernel::set_llm_kv_quant_in_toml(&raw, parsed).map_err(|e| e.to_string())?;
+    if let Some(parent) = config_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)
+            .map_err(|e| format!("create dir {}: {e}", parent.display()))?;
+    }
+    let tmp_name = format!(
+        "{}.tmp.{}",
+        config_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("config.toml"),
+        std::process::id()
+    );
+    let tmp_path = config_path.with_file_name(tmp_name);
+    std::fs::write(&tmp_path, updated_toml.as_bytes())
+        .map_err(|e| format!("write {}: {e}", tmp_path.display()))?;
+    std::fs::rename(&tmp_path, config_path).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp_path);
+        format!("rename onto {}: {e}", config_path.display())
+    })?;
+    Ok((parsed, true))
 }
 
 fn find_repo_root(start: &Path) -> Option<PathBuf> {
@@ -4315,6 +4426,7 @@ fn cmd_bench(
     endpoint: Option<String>,
     duration_secs: u64,
     corpus: Option<PathBuf>,
+    kv_quant: Option<String>,
     with_cargo_check: bool,
 ) -> ExitCode {
     if !verify_16gb {
@@ -4350,6 +4462,9 @@ fn cmd_bench(
     }
     if let Some(c) = corpus {
         cmd.arg("--corpus").arg(c);
+    }
+    if let Some(ref kvq) = kv_quant {
+        cmd.args(["--kv-quant", kvq]);
     }
     if with_cargo_check {
         cmd.arg("--with-cargo-check");
@@ -4499,5 +4614,44 @@ mod tests {
             Cli::try_parse_from(["srx", "audit", "report", "--via-daemon", "--json"]).is_ok(),
             "audit report --via-daemon --json must parse on default thread stack"
         );
+    }
+
+    #[test]
+    fn llm_kv_quant_subcommand_roundtrips_config_and_parses_bench_flag() {
+        assert!(Cli::try_parse_from(["srx", "llm", "kv-quant", "q4_0", "--json"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["srx", "bench", "--verify-16gb", "--kv-quant", "q8_0"]).is_ok()
+        );
+
+        let dir = std::env::temp_dir().join(format!("srx-kvq-cli-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let cfg_path = dir.join("config.toml");
+
+        let (def, updated) = run_llm_kv_quant(None, &cfg_path).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(def, srx_proto::LlmKvQuant::F16);
+        assert!(!updated);
+
+        let _ = std::fs::create_dir_all(&dir);
+        let _ = std::fs::write(
+            &cfg_path,
+            "# keep comment\nschema_version = 1\n[llm]\nengine = \"local_infer\"\n",
+        );
+        let (set_q4, updated_q4) =
+            run_llm_kv_quant(Some("q4_0"), &cfg_path).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(set_q4, srx_proto::LlmKvQuant::Q4_0);
+        assert!(updated_q4);
+
+        let (read_q4, updated_read) =
+            run_llm_kv_quant(None, &cfg_path).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(read_q4, srx_proto::LlmKvQuant::Q4_0);
+        assert!(!updated_read);
+
+        let saved = std::fs::read_to_string(&cfg_path).unwrap_or_default();
+        assert!(saved.contains("# keep comment"));
+        assert!(saved.contains("engine = \"local_infer\""));
+        assert!(saved.contains("kv_quant = \"q4_0\""));
+
+        assert!(run_llm_kv_quant(Some("bogus"), &cfg_path).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

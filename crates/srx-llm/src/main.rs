@@ -37,7 +37,9 @@ fn print_help() {
     println!(
         "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay> [--kv-quant <f16|q8_0|q4_0>]"
     );
-    println!("  srx-llm bench-pipe --model <path> [--worker-bin <path>]");
+    println!(
+        "  srx-llm bench-pipe --model <path> [--worker-bin <path>] [--kv-quant <f16|q8_0|q4_0>]"
+    );
     println!("  srx-llm --help");
     println!("  srx-llm --version");
 }
@@ -755,6 +757,10 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
         None => 8_192,
     };
     let explicit_device = parse_flag_val(args, "--device")?.map(|s| s.to_ascii_lowercase());
+    let explicit_kv_quant = match parse_flag_val(args, "--kv-quant")? {
+        Some(raw) => Some(srx_llm::fit::KvQuantMode::parse(raw).map_err(|e| e.to_string())?),
+        None => None,
+    };
 
     let handle = std::thread::spawn(move || -> Result<(), String> {
         let rt = tokio::runtime::Builder::new_current_thread()
@@ -794,6 +800,9 @@ fn run_bench_pipe(args: &[String]) -> Result<(), String> {
             } else {
                 Command::new(&worker_bin)
             };
+            if let Some(kvq) = explicit_kv_quant {
+                cmd.arg("--kv-quant").arg(kvq.as_str());
+            }
             let mut child = cmd
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())

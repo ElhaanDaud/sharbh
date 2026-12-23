@@ -824,6 +824,25 @@ pub fn set_llm_engine_in_toml(
     Ok(doc.to_string())
 }
 
+/// Updates `[llm] kv_quant` in a TOML document using `toml_edit`, preserving formatting.
+pub fn set_llm_kv_quant_in_toml(
+    raw_toml: &str,
+    kv_quant: LlmKvQuant,
+) -> Result<String, KernelError> {
+    let mut doc = raw_toml
+        .parse::<toml_edit::DocumentMut>()
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed TOML: {e}")))?;
+    if !doc.contains_key("llm") {
+        doc["llm"] = toml_edit::table();
+    } else if !doc["llm"].is_table() {
+        return Err(KernelError::ConfigWeakenDenied(
+            "llm must be a TOML table".into(),
+        ));
+    }
+    doc["llm"]["kv_quant"] = toml_edit::value(kv_quant.as_str());
+    Ok(doc.to_string())
+}
+
 pub trait ConfigResolver: Send + Sync {
     fn resolve(
         &self,
@@ -1734,6 +1753,22 @@ index_url = "https://hub.sharbh.dev/index.cbor.zst"
         let legacy: LlmConfig = serde_json::from_str(legacy_json)
             .map_err(|e| KernelError::ConfigWeakenDenied(e.to_string()))?;
         assert_eq!(legacy.kv_quant, LlmKvQuant::F16);
+
+        // set_llm_kv_quant_in_toml preserves comments and other [llm] fields.
+        let commented = "# header\nschema_version = 1\n[llm]\nengine = \"local_infer\"\nweight_cache_quota_gib = 12\n";
+        let updated = set_llm_kv_quant_in_toml(commented, LlmKvQuant::Q4_0)?;
+        assert!(updated.contains("# header"));
+        assert!(updated.contains("engine = \"local_infer\""));
+        assert!(updated.contains("weight_cache_quota_gib = 12"));
+        assert!(updated.contains("kv_quant = \"q4_0\""));
+        let roundtrip_jcs = toml_to_jcs(&updated)?;
+        let roundtrip = resolver.resolve_llm(None, None, None, Some(&roundtrip_jcs), false)?;
+        assert_eq!(roundtrip.kv_quant, LlmKvQuant::Q4_0);
+        assert_eq!(roundtrip.weight_cache_quota_gib, 12);
+
+        // Creates [llm] table when absent.
+        let created = set_llm_kv_quant_in_toml("schema_version = 1\n", LlmKvQuant::Q8_0)?;
+        assert!(created.contains("kv_quant = \"q8_0\""));
         Ok(())
     }
 
