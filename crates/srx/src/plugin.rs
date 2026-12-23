@@ -356,6 +356,9 @@ pub enum PluginAction {
     Hooks {
         #[arg(long)]
         list: bool,
+        /// Optional workspace root to inspect `.agents/hooks.yaml` presence.
+        #[arg(long)]
+        workspace: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -538,6 +541,53 @@ fn has_legacy_plugin_json_only(dir: &Path) -> bool {
     let has_json = fs::symlink_metadata(dir.join("plugin.json"))
         .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file());
     !has_toml && has_json
+}
+
+fn gc_unreferenced_plugin_cas(state_dir: &Path, store: &KernelStore) -> usize {
+    let Ok(records) = store.list_plugins_installed() else {
+        return 0;
+    };
+    let mut referenced_hex = BTreeSet::new();
+    for rec in &records {
+        if rec.state == PluginLifecycleState::Purged {
+            continue;
+        }
+        if let Some(hex) = rec
+            .bundle_cas_digest
+            .strip_prefix("blake3:")
+            .filter(|_| is_valid_blake3_prefixed_digest(&rec.bundle_cas_digest))
+        {
+            referenced_hex.insert(hex.to_owned());
+        }
+    }
+    let cas_root = state_dir.join("plugins").join("cas");
+    if !cas_root.is_dir() {
+        return 0;
+    }
+    let Ok(entries) = fs::read_dir(&cas_root) else {
+        return 0;
+    };
+    let mut reclaimed = 0usize;
+    for entry in entries.flatten() {
+        let name_os = entry.file_name();
+        let Some(name) = name_os.to_str() else {
+            continue;
+        };
+        if name.len() != 64 || !name.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+            continue;
+        }
+        if !referenced_hex.contains(name) && fs::remove_dir_all(&path).is_ok() {
+            reclaimed += 1;
+        }
+    }
+    reclaimed
 }
 
 fn is_valid_blake3_prefixed_digest(digest: &str) -> bool {
@@ -1733,14 +1783,19 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             via_daemon,
             json,
         } => {
+            let target_state_dir = state_dir.unwrap_or_else(crate::default_state_dir);
             if via_daemon {
-                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
                 let resp: PluginActionResp = crate::client::rpc_call(
-                    &dir,
+                    &target_state_dir,
                     SocketPlane::Client,
                     rpc_kind::PLUGIN_REMOVE,
                     &PluginActionReq { plugin_id },
                 )?;
+                if target_state_dir.join("srx-kernel.db").is_file()
+                    && let Ok(store) = KernelStore::open(&target_state_dir.join("srx-kernel.db"))
+                {
+                    let _ = gc_unreferenced_plugin_cas(&target_state_dir, &store);
+                }
                 if json {
                     emit_json(&resp)?;
                 } else {
@@ -1748,7 +1803,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                 }
                 return Ok(());
             }
-            let store = open_kernel_store(state_dir)?;
+            let store = open_kernel_store(Some(target_state_dir.clone()))?;
             let now_ns = now_unix_ns();
             let cur = store
                 .get_plugin_installed(&plugin_id)
@@ -1796,14 +1851,16 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     )
                     .map_err(|e| e.to_string())?
             };
+            let cas_reclaimed_dirs = gc_unreferenced_plugin_cas(&target_state_dir, &store);
             if json {
                 emit_json(&serde_json::json!({
                     "plugin_id": final_rec.plugin_id,
                     "state": final_rec.state.as_str(),
+                    "cas_reclaimed_dirs": cas_reclaimed_dirs,
                 }))?;
             } else {
                 println!(
-                    "Removed {} ({})",
+                    "Removed {} ({}, cas_reclaimed={cas_reclaimed_dirs})",
                     final_rec.plugin_id,
                     final_rec.state.as_str()
                 );
@@ -2116,21 +2173,38 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             }
             Ok(())
         }
-        PluginAction::Hooks { list: _, json } => {
+        PluginAction::Hooks {
+            list: _,
+            workspace,
+            json,
+        } => {
             let order = ["OrgMdm", "BuiltIn", "UserGlobal", "TrustedRepoHead"];
+            let ws = workspace.unwrap_or_else(|| PathBuf::from("."));
+            let hooks_path = ws.join(".agents").join("hooks.yaml");
+            let (agents_hooks_present, agents_hooks_bytes) = match fs::symlink_metadata(&hooks_path)
+            {
+                Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                    (true, Some(meta.len()))
+                }
+                _ => (false, None),
+            };
             if json {
                 emit_json(&serde_json::json!({
                     "hook_order": order,
                     "deny_wins": true,
                     "recursion_env": "SRX_HOOK_DEPTH=0",
                     "agents_hooks_file": ".agents/hooks.yaml",
+                    "agents_hooks_present": agents_hooks_present,
+                    "agents_hooks_bytes": agents_hooks_bytes,
                 }))?;
             } else {
                 println!("Hook order (deny-wins, SRX_HOOK_DEPTH=0):");
                 for (i, layer) in order.iter().enumerate() {
                     println!("  {}. {layer}", i + 1);
                 }
-                println!("First-party runtime hooks: .agents/hooks.yaml");
+                println!(
+                    "First-party runtime hooks: .agents/hooks.yaml (present={agents_hooks_present})"
+                );
             }
             Ok(())
         }

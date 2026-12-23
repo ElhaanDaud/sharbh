@@ -11,7 +11,43 @@ use srx_wit::{
     CodemodePlan, CodemodeStep, CodemodeToolCall, ExtensionLimits, PluginManifest, PtcLimits,
     PtcOutcome, SHARBH_CORE_WIT, SigstorePin, WitCapability,
 };
+use std::fs::{self, OpenOptions};
+use std::io::Read as _;
+use std::path::Path;
 use std::sync::Arc;
+
+const MAX_WASM_PLUGIN_BYTES: u64 = 100 * 1024 * 1024;
+
+#[cfg(unix)]
+const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x20000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
 
 struct SelfTestToolHandler;
 
@@ -168,6 +204,95 @@ fn run_self_test() -> Result<(), String> {
     Ok(())
 }
 
+fn read_portable_wasm_nofollow(path: &Path) -> Result<Vec<u8>, String> {
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{}': {e}", path.display()))?;
+    if meta.file_type().is_symlink() {
+        return Err(format!("symlink rejected: '{}'", path.display()));
+    }
+    if !meta.file_type().is_file() {
+        return Err(format!("non-regular file rejected: '{}'", path.display()));
+    }
+    if meta.len() > MAX_WASM_PLUGIN_BYTES {
+        return Err(format!(
+            "wasm plugin exceeds max size ({} bytes)",
+            MAX_WASM_PLUGIN_BYTES
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(unix_o_nofollow());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
+    let mut bytes = Vec::with_capacity(usize::try_from(meta.len()).unwrap_or(0));
+    file.take(MAX_WASM_PLUGIN_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
+    if bytes.len() as u64 > MAX_WASM_PLUGIN_BYTES {
+        return Err(format!(
+            "wasm plugin exceeds max size ({} bytes)",
+            MAX_WASM_PLUGIN_BYTES
+        ));
+    }
+    Ok(bytes)
+}
+
+fn sha256_hex_lower(bytes: &[u8]) -> String {
+    let digest = sha256_bytes(bytes);
+    let mut out = String::with_capacity(64);
+    for b in digest {
+        out.push_str(&format!("{b:02x}"));
+    }
+    out
+}
+
+fn run_check_plugin(path: &str, json_output: bool) -> Result<(), String> {
+    let bytes = read_portable_wasm_nofollow(Path::new(path))?;
+    let parsed = srx_wasm::ParsedWasmModule::parse(&bytes).map_err(|e| e.to_string())?;
+    #[cfg(feature = "aot-wasmtime")]
+    let aot_verified = {
+        let host = srx_wasm::WasmtimeAotHost::new().map_err(|e| e.to_string())?;
+        let _ = host
+            .compile_portable_wasm_to_cwasm_bytes(&bytes)
+            .map_err(|e| e.to_string())?;
+        true
+    };
+    #[cfg(not(feature = "aot-wasmtime"))]
+    let aot_verified = false;
+
+    let sha256 = sha256_hex_lower(&bytes);
+    let imports: Vec<String> = parsed
+        .imports()
+        .iter()
+        .map(|i| format!("{}::{}", i.module, i.name))
+        .collect();
+    if json_output {
+        let payload = json!({
+            "valid": true,
+            "path": path,
+            "size_bytes": bytes.len(),
+            "sha256": sha256,
+            "import_count": imports.len(),
+            "imports": imports,
+            "aot_verified": aot_verified,
+        });
+        let rendered = serde_json::to_string_pretty(&payload).map_err(|e| e.to_string())?;
+        println!("{rendered}");
+    } else {
+        println!(
+            "OK: portable wasm valid size={} sha256={sha256} imports={} aot_verified={aot_verified}",
+            bytes.len(),
+            imports.len()
+        );
+    }
+    Ok(())
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -184,8 +309,22 @@ fn main() {
         ["--wit-v2"] => {
             print!("{}", srx_wit::SHARBH_CORE_V2_WIT);
         }
+        ["--check-plugin", path] => {
+            if let Err(err) = run_check_plugin(path, false) {
+                eprintln!("ERROR: {err}");
+                std::process::exit(1);
+            }
+        }
+        ["--check-plugin", path, "--json"] | ["--json", "--check-plugin", path] => {
+            if let Err(err) = run_check_plugin(path, true) {
+                eprintln!("ERROR: {err}");
+                std::process::exit(1);
+            }
+        }
         _ => {
-            eprintln!("Usage: srx-wasm <--self-test|--wit|--wit-v2>");
+            eprintln!(
+                "Usage: srx-wasm <--self-test|--wit|--wit-v2|--check-plugin <path> [--json]>"
+            );
             std::process::exit(2);
         }
     }

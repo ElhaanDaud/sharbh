@@ -511,3 +511,62 @@ fn hardening_blocks_unbounded_limits_zero_sigstore_pin_and_untrusted_register()
     ));
     Ok(())
 }
+
+#[test]
+fn srx_wasm_cli_check_plugin_accepts_portable_and_rejects_native_and_symlink()
+-> Result<(), Box<dyn std::error::Error>> {
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-wasm");
+    let dir = std::env::temp_dir().join(format!("srx-wasm-check-plugin-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+
+    let add_wasm = asm_fixture::add_module();
+    let wasm_path = dir.join("add.wasm");
+    std::fs::write(&wasm_path, &add_wasm)?;
+
+    let ok_out = Command::new(bin)
+        .args(["--check-plugin", wasm_path.to_str().unwrap_or(""), "--json"])
+        .output()?;
+    assert!(
+        ok_out.status.success(),
+        "expected valid portable wasm to pass: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+    let parsed: serde_json::Value = serde_json::from_slice(&ok_out.stdout)?;
+    assert_eq!(parsed["valid"], true);
+    assert_eq!(parsed["import_count"], 0);
+    assert_eq!(parsed["size_bytes"], add_wasm.len());
+    assert_eq!(parsed["aot_verified"], cfg!(feature = "aot-wasmtime"));
+
+    let elf_path = dir.join("native.cwasm");
+    std::fs::write(&elf_path, b"\x7fELF\x02\x01\x01\x00")?;
+    let elf_out = Command::new(bin)
+        .args(["--check-plugin", elf_path.to_str().unwrap_or("")])
+        .output()?;
+    assert!(!elf_out.status.success());
+    let elf_err = String::from_utf8_lossy(&elf_out.stderr).to_ascii_lowercase();
+    assert!(
+        elf_err.contains("precompiled") || elf_err.contains("rejected"),
+        "unexpected stderr for ELF: {elf_err}"
+    );
+
+    #[cfg(unix)]
+    {
+        let link_path = dir.join("link.wasm");
+        std::os::unix::fs::symlink(&wasm_path, &link_path)?;
+        let link_out = Command::new(bin)
+            .args(["--check-plugin", link_path.to_str().unwrap_or("")])
+            .output()?;
+        assert!(!link_out.status.success());
+        let link_err = String::from_utf8_lossy(&link_out.stderr).to_ascii_lowercase();
+        assert!(
+            link_err.contains("symlink"),
+            "unexpected stderr for symlink: {link_err}"
+        );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

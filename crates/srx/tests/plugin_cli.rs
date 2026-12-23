@@ -2205,3 +2205,125 @@ fn plugin_cli_cuj1_cas_stage_legacy_json_doctor_and_committed_head_verify_repo()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_remove_reclaims_unreferenced_cas_and_hooks_reports_agents_yaml()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("cas-gc-and-hooks");
+    let state_dir = base.join("state");
+    let ws_dir = base.join("workspace");
+    let bundle_a = base.join("gc-a");
+    let bundle_b = base.join("gc-b");
+    let bundle_c = base.join("gc-c");
+    std::fs::create_dir_all(&state_dir)?;
+    std::fs::create_dir_all(&ws_dir)?;
+
+    let install_one = |id: &str,
+                       dir: &std::path::Path|
+     -> Result<std::path::PathBuf, Box<dyn std::error::Error>> {
+        let init = Command::new(srx_bin())
+            .args(["plugin", "init", id, "--dir", dir.to_str().unwrap_or("")])
+            .output()?;
+        assert!(init.status.success());
+        let inst = Command::new(srx_bin())
+            .args([
+                "plugin",
+                "install",
+                dir.to_str().unwrap_or(""),
+                "--state-dir",
+                state_dir.to_str().unwrap_or(""),
+                "--activate",
+                "--json",
+            ])
+            .output()?;
+        assert!(
+            inst.status.success(),
+            "install {id} failed: {}",
+            String::from_utf8_lossy(&inst.stderr)
+        );
+        let j: serde_json::Value = serde_json::from_slice(&inst.stdout)?;
+        let cas = j["cas_dir"].as_str().ok_or("missing cas_dir")?;
+        Ok(std::path::PathBuf::from(cas))
+    };
+
+    // 1. Removing acme/cas-gc-a reclaims its unreferenced CAS dir.
+    let cas_a = install_one("acme/cas-gc-a", &bundle_a)?;
+    assert!(cas_a.is_dir());
+    let rm_a = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "remove",
+            "acme/cas-gc-a",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        rm_a.status.success(),
+        "remove a failed: {}",
+        String::from_utf8_lossy(&rm_a.stderr)
+    );
+    let rm_a_json: serde_json::Value = serde_json::from_slice(&rm_a.stdout)?;
+    assert_eq!(rm_a_json["state"], "Purged");
+    assert_eq!(rm_a_json["cas_reclaimed_dirs"], 1);
+    assert!(!cas_a.exists(), "expected CAS dir A to be reclaimed");
+
+    // 2. Removing acme/cas-gc-c leaves active acme/cas-gc-b CAS dir intact.
+    let cas_b = install_one("acme/cas-gc-b", &bundle_b)?;
+    let cas_c = install_one("acme/cas-gc-c", &bundle_c)?;
+    assert!(cas_b.is_dir());
+    assert!(cas_c.is_dir());
+    let rm_c = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "remove",
+            "acme/cas-gc-c",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(rm_c.status.success());
+    let rm_c_json: serde_json::Value = serde_json::from_slice(&rm_c.stdout)?;
+    assert_eq!(rm_c_json["cas_reclaimed_dirs"], 1);
+    assert!(!cas_c.exists(), "expected CAS dir C to be reclaimed");
+    assert!(cas_b.is_dir(), "expected active CAS dir B to remain intact");
+
+    // 3. srx plugin hooks --list --workspace inspects .agents/hooks.yaml safely.
+    let hooks_absent = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "hooks",
+            "--list",
+            "--workspace",
+            ws_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(hooks_absent.status.success());
+    let ha_json: serde_json::Value = serde_json::from_slice(&hooks_absent.stdout)?;
+    assert_eq!(ha_json["agents_hooks_present"], false);
+    assert!(ha_json["agents_hooks_bytes"].is_null());
+
+    std::fs::create_dir_all(ws_dir.join(".agents"))?;
+    let hooks_body = b"version: 1\nhooks: []\n";
+    std::fs::write(ws_dir.join(".agents").join("hooks.yaml"), hooks_body)?;
+    let hooks_present = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "hooks",
+            "--list",
+            "--workspace",
+            ws_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(hooks_present.status.success());
+    let hp_json: serde_json::Value = serde_json::from_slice(&hooks_present.stdout)?;
+    assert_eq!(hp_json["agents_hooks_present"], true);
+    assert_eq!(hp_json["agents_hooks_bytes"], hooks_body.len());
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
