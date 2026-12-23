@@ -2605,6 +2605,11 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
             "Sharbh Enterprise Security and Pilot FAQ",
         ),
         (
+            "pilot",
+            "Guide &middot; Pilot Kit",
+            "Sharbh 15-Minute Offline CISO Design Partner Pilot Kit",
+        ),
+        (
             "proof",
             "Guide &middot; Containment Proof",
             "Sharbh 4-Layer Offline Security Containment Proof",
@@ -2647,6 +2652,24 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
             gh_docs.contains(&format!("/sharbh/guides/{slug}/")),
             "gh docs missing /sharbh/guides/{slug}/"
         );
+        assert!(
+            !html.contains("<script"),
+            "gh guides/{slug}/index.html must contain zero JS"
+        );
+        assert!(
+            !html.contains("style=\""),
+            "gh guides/{slug}/index.html must contain zero inline styles"
+        );
+        if slug == "pilot" {
+            for cmd in [
+                "srx policy keygen",
+                "srx policy sign",
+                "srx policy validate",
+                "srx audit verify-bundle",
+            ] {
+                assert!(html.contains(cmd), "gh pilot guide missing '{cmd}'");
+            }
+        }
     }
     let _ = fs::remove_dir_all(&gh_out);
 
@@ -2680,6 +2703,24 @@ fn dual_targets_emit_proof_showcase_testing_and_faq_guides() {
             web_docs.contains(&format!("/docs/guides/{slug}/")),
             "web docs missing /docs/guides/{slug}/"
         );
+        assert!(
+            !html.contains("<script"),
+            "web docs/guides/{slug}/index.html must contain zero JS"
+        );
+        assert!(
+            !html.contains("style=\""),
+            "web docs/guides/{slug}/index.html must contain zero inline styles"
+        );
+        if slug == "pilot" {
+            for cmd in [
+                "srx policy keygen",
+                "srx policy sign",
+                "srx policy validate",
+                "srx audit verify-bundle",
+            ] {
+                assert!(html.contains(cmd), "web pilot guide missing '{cmd}'");
+            }
+        }
     }
     let _ = fs::remove_dir_all(&web_out);
 }
@@ -3111,6 +3152,8 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
         "href=\"/docs/guides/proof/\"",
         "href=\"/benchmarks/\"",
         "href=\"/docs/guides/diligence/\"",
+        "href=\"/docs/guides/pilot/\"",
+        "href=\"/docs/guides/faq/\"",
     ] {
         assert!(
             investors.contains(expected),
@@ -3120,7 +3163,12 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
 
     let benchmarks = fs::read_to_string(web_out.join("benchmarks/index.html"))
         .unwrap_or_else(|e| panic!("read benchmarks/index.html: {e}"));
-    for expected in ["href=\"/contain/\"", "href=\"/docs/guides/diligence/\""] {
+    for expected in [
+        "href=\"/contain/\"",
+        "href=\"/docs/guides/diligence/\"",
+        "href=\"/docs/guides/pilot/\"",
+        "href=\"/docs/guides/faq/\"",
+    ] {
         assert!(
             benchmarks.contains(expected),
             "benchmarks/index.html missing {expected}"
@@ -3132,6 +3180,7 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     for expected in [
         "href=\"/docs/guides/diligence/\"",
         "href=\"/docs/guides/proof/\"",
+        "href=\"/docs/guides/pilot/\"",
     ] {
         assert!(
             contain.contains(expected),
@@ -3172,7 +3221,12 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     .unwrap_or_else(|e| panic!("website receipt build_site failed: {e}"));
     let benchmarks_measured = fs::read_to_string(web_receipt_out.join("benchmarks/index.html"))
         .unwrap_or_else(|e| panic!("read measured benchmarks/index.html: {e}"));
-    for expected in ["href=\"/contain/\"", "href=\"/docs/guides/diligence/\""] {
+    for expected in [
+        "href=\"/contain/\"",
+        "href=\"/docs/guides/diligence/\"",
+        "href=\"/docs/guides/pilot/\"",
+        "href=\"/docs/guides/faq/\"",
+    ] {
         assert!(
             benchmarks_measured.contains(expected),
             "measured benchmarks/index.html missing {expected}"
@@ -3208,9 +3262,14 @@ fn angel_investor_funnel_cross_links_on_website_and_docs() {
     assert_eq!(gh_report.broken_link_count, 0);
     let gh_contain = fs::read_to_string(gh_out.join("contain/index.html"))
         .unwrap_or_else(|e| panic!("read gh contain/index.html: {e}"));
-    assert!(
-        gh_contain.contains("href=\"/sharbh/guides/diligence/\""),
-        "gh contain/index.html missing /sharbh/guides/diligence/"
-    );
+    for expected in [
+        "href=\"/sharbh/guides/diligence/\"",
+        "href=\"/sharbh/guides/pilot/\"",
+    ] {
+        assert!(
+            gh_contain.contains(expected),
+            "gh contain/index.html missing {expected}"
+        );
+    }
     let _ = fs::remove_dir_all(&gh_out);
 }
