@@ -395,4 +395,15 @@ All changes stay inside the frozen `44`-crate workspace cap, the `10`-spec catal
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3359591.3359737`](https://doi.org/10.1145/3359591.3359737) | `adopt` | [crdt](../research/crdt.md) | Local-first ownership motivates offline delay-tolerant sync across nearby peers without cloud relays. |
+| [`rfc:9420`](https://www.rfc-editor.org/rfc/rfc9420) | `adopt` | [transport](../research/transport.md) | Messaging Layer Security informs authenticated group keying across proximity mesh epochs. |
+| [`10.1016/j.jpdc.2017.08.003`](https://doi.org/10.1016/j.jpdc.2017.08.003) | `adopt` | [crdt](../research/crdt.md) | Delta-state CRDT replication bounds wire payload sizes over low-bandwidth BLE 5 links. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar policies govern explicit proximity opt-in, spool quotas, and zero-PII beacon limits. |
+
+---
+
 *Drafted with EGM*

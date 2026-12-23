@@ -523,3 +523,14 @@ Reproducible scratch crate preserved outside the workspace verified:
   10. Untrusted `hints` stripping, deterministic `.torrent` export round-trip, `BlobError::V2WirePeersUnsupported` fail-closed test, `srx-audit.db` zero-leak counters, and `EXT_TAG_TRACE_CTX` end-to-end propagation.
   11. Phase 5 only: public leech-then-stop (`public_inflight_upload_ratio_bps = 10_000`, exit at `100%` without `--seed`).
 * Documentation gate: `cargo xtask docs sync && cargo xtask docs check && cargo xtask track check`.
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`rfc:9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC multiplexing and TLS 1.3 encryption ground `iroh-blobs` verified peer transfers. |
+| [`rfc:9162`](https://www.rfc-editor.org/rfc/rfc9162) | `adopt` | [security](../research/security.md) | Merkle tree log structures motivate verifiable chunk hashing and tamper-evident blob receipts. |
+| [`cs/0603074`](https://arxiv.org/abs/cs/0603074) | `adopt` | [transport](../research/transport.md) | Peer-to-peer NAT traversal informs direct `iroh` blob peering without public tracker leaks. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar policies gate egress tiers, WebSeed hosts, and non-seeding leech rules. |

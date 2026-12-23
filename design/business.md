@@ -451,4 +451,12 @@ Execution stays split across dedicated docs and PRs to preserve single-source bo
 5. **Private Repository (`SharbhDev/sharbh-enterprise`):** Create `srx-control` (stateless CI validator) and `srx-mirror` (commercial `srx-advisory.db` and air-gap bundle builder) only after Pilot `#1` LOI triggers the Pre-Pilot `#1` Signing Checklist.
 6. **Optional Post-GA Work:** Evaluate `Sharbh Gateway` P&L/ops ([ADR-0014](../adr/0014-platforms.md)), Phase-2 HA server, remote oracle pools (`srx-oracle`), offline entitlements (`#26+`), and Year-2+ FIPS (`aws-lc-rs/fips` + `deny.toml` + `sbom.rs` exception) strictly behind revenue triggers.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Model |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar authorization underpins verifiable `OrgMdm` policy bundles and `cvc5` enterprise compliance proofs. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | CaMeL capability isolation anchors Sharbh's zero-custody containment wedge for regulated enterprise teams. |
+| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Saltzer and Schroeder fail-safe defaults ground tighten-only `OrgMdm` precedence and air-gap safety. |
+
 <!-- Provenance: Resolved 5-stage EGM Goldfish review (26 applied, 1 declined C-27) against origin/main (047e21cd) -->

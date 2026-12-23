@@ -472,4 +472,15 @@ All changes stay inside the frozen `44`-crate workspace cap, the `10`-spec catal
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Fail-safe defaults and least privilege anchor zero-RF `AirgapLocal` isolation. |
+| [`10.1145/362375.362389`](https://doi.org/10.1145/362375.362389) | `threat` | [security](../research/security.md) | Lampson confinement analysis identifies covert transfer channels across offline media imports. |
+| [`W2967772953`](https://openalex.org/W2967772953) | `adopt` | [security](../research/security.md) | End-to-end supply-chain verification grounds signed offline transfer bundles and attestations. |
+| [`rfc:9162`](https://www.rfc-editor.org/rfc/rfc9162) | `adopt` | [security](../research/security.md) | Verifiable Merkle inclusion logs underpin tamper-evident offline audit bundle chains. |
+
+---
+
 *Drafted with EGM*

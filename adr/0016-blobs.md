@@ -82,6 +82,15 @@ Re-open this ADR and evaluate a clean-room `MIT` `BEP 52` peer-wire engine (or a
 2. Two or more production team workflows require live public BitTorrent peer-wire leeching without HTTPS WebSeeds or `iroh` peers.
 3. `iroh` or `iroh-blobs` changes away from the cargo license allowlist, drops `tls-ring-ml-kem` (`ring`), or introduces an unpatched critical CVE without a release within `14` days.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This ADR |
+| :--- | :--- | :--- | :--- |
+| [`rfc:9000`](https://www.rfc-editor.org/rfc/rfc9000) | `adopt` | [transport](../research/transport.md) | QUIC multiplexing and TLS 1.3 encryption ground `iroh-blobs` verified peer transfers. |
+| [`rfc:9162`](https://www.rfc-editor.org/rfc/rfc9162) | `adopt` | [security](../research/security.md) | Merkle tree log structures motivate verifiable chunk hashing and tamper-evident blob receipts. |
+| [`cs/0603074`](https://arxiv.org/abs/cs/0603074) | `adopt` | [transport](../research/transport.md) | Peer-to-peer NAT traversal informs direct `iroh` blob peering without public tracker leaks. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar policies gate egress tiers, WebSeed hosts, and non-seeding leech rules. |
+
 ## Cross-References
 
 * [Blob and Torrent Distribution Design](../design/blobs.md)
