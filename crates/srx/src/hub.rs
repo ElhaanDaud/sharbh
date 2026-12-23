@@ -10,7 +10,7 @@ use srx_proto::{
 use std::collections::BTreeSet;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -151,7 +151,23 @@ fn parse_artifact_class(raw: &str) -> Result<HubArtifactClass, String> {
     }
 }
 
+fn validate_hub_path(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} path is empty, contains control/BiDi characters, or traverses '..'"
+        ));
+    }
+    Ok(())
+}
+
 fn read_regular_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Vec<u8>, String> {
+    validate_hub_path(path, label)?;
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("cannot stat {label} {}: {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -163,8 +179,29 @@ fn read_regular_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Ve
             meta.len()
         ));
     }
-    let file = std::fs::File::open(path)
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
         .map_err(|e| format!("cannot open {label} {}: {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat opened {label} {}: {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!("{label} must be a regular non-symlink file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!("{label} changed during open"));
+        }
+    }
     let mut out = Vec::new();
     file.take((max_bytes as u64).saturating_add(1))
         .read_to_end(&mut out)
@@ -193,10 +230,21 @@ fn load_client_state(path: Option<&Path>) -> Result<TufClientState, String> {
 }
 
 fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), String> {
+    validate_hub_path(path, "client state")?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
+    let pmeta = std::fs::symlink_metadata(parent)
+        .map_err(|e| format!("cannot stat state parent directory: {e}"))?;
+    if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+        return Err("client state parent must be a regular non-symlink directory".to_owned());
+    }
+    if let Ok(meta) = std::fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err("client state target must not be a symlink or non-regular file".to_owned());
+    }
     let seq = STATE_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = parent.join(format!(".srx-hub-state.tmp.{}.{seq}", std::process::id()));
     let bytes =
@@ -206,7 +254,8 @@ fn write_client_state_atomic(path: &Path, state: &TufClientState) -> Result<(), 
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600);
+        opts.mode(0o600)
+            .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
     }
     let write_res: Result<(), String> = (|| {
         let mut f = opts
@@ -368,7 +417,12 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
             for row in &rows {
                 println!(
                     "{} [{}] v{} {} {}B {}",
-                    row.id, row.class, row.version, row.license_spdx, row.byte_size, row.sha256
+                    crate::audit::sanitize_terminal_text(&row.id),
+                    row.class,
+                    crate::audit::sanitize_terminal_text(&row.version),
+                    crate::audit::sanitize_terminal_text(&row.license_spdx),
+                    row.byte_size,
+                    row.sha256
                 );
             }
             ExitCode::SUCCESS

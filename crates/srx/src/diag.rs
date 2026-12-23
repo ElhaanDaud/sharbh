@@ -1,6 +1,9 @@
 //! Strict-allowlist air-gap diagnostic bundle generator (`srx diag bundle`).
 
-use crate::audit::{baseline_policy_bundle_sha256, probe_advisory_db_sha256, validate_state_dir};
+use crate::audit::{
+    baseline_policy_bundle_sha256, check_optional_state_dir, is_unsafe_path_char,
+    probe_advisory_db_sha256, validate_state_dir,
+};
 use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 use srx_kernel::{ConfigResolver, DefaultConfigResolver, FsMdmPolicyLoader, MdmPolicyLoader};
@@ -69,23 +72,24 @@ pub struct DiagBundleV1 {
 
 fn validate_out_path(path: &Path) -> Result<(), String> {
     if path.as_os_str().is_empty()
-        || path.to_string_lossy().chars().any(|c| {
-            c.is_control()
-                || matches!(
-                    c,
-                    '\u{202A}'..='\u{202E}'
-                        | '\u{2066}'..='\u{2069}'
-                        | '\u{200E}'
-                        | '\u{200F}'
-                        | '\u{061C}'
-                )
-        })
+        || path.to_string_lossy().chars().any(is_unsafe_path_char)
         || path.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(
             "output path is empty, contains control or BiDi characters, or traverses '..'"
                 .to_owned(),
         );
+    }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        let pmeta = fs::symlink_metadata(parent)
+            .map_err(|e| format!("output parent directory unavailable: {e}"))?;
+        if pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir() {
+            return Err(
+                "output parent directory must be a regular non-symlink directory".to_owned(),
+            );
+        }
     }
     if let Ok(meta) = fs::symlink_metadata(path)
         && (meta.file_type().is_symlink() || !meta.file_type().is_file())
@@ -102,40 +106,30 @@ fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        #[cfg(any(
-            target_os = "macos",
-            target_os = "freebsd",
-            target_os = "openbsd",
-            target_os = "netbsd",
-            target_os = "dragonfly"
-        ))]
-        const O_NOFOLLOW: i32 = 0x0100;
-        #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-        const O_NOFOLLOW: i32 = 0o100000;
-        #[cfg(all(
-            target_os = "linux",
-            not(any(target_arch = "aarch64", target_arch = "arm"))
-        ))]
-        const O_NOFOLLOW: i32 = 0o400000;
-        #[cfg(not(any(
-            target_os = "macos",
-            target_os = "freebsd",
-            target_os = "openbsd",
-            target_os = "netbsd",
-            target_os = "dragonfly",
-            target_os = "linux"
-        )))]
-        const O_NOFOLLOW: i32 = 0;
-
-        opts.mode(0o600).custom_flags(O_NOFOLLOW);
+        opts.mode(0o600)
+            .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
     }
     let mut file = opts
         .open(path)
         .map_err(|e| format!("failed to open output file: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("failed to stat output file: {e}"))?;
+    if !meta.file_type().is_file() {
+        return Err("output path must be a regular non-symlink file".to_owned());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|e| format!("failed to set output file permissions: {e}"))?;
+    }
     file.write_all(content)
         .map_err(|e| format!("failed to write diagnostic bundle: {e}"))?;
     file.flush()
         .map_err(|e| format!("failed to flush diagnostic bundle: {e}"))?;
+    file.sync_all()
+        .map_err(|e| format!("failed to sync diagnostic bundle: {e}"))?;
     Ok(())
 }
 
@@ -158,7 +152,8 @@ pub fn cmd_diag(action: DiagAction) -> Result<(), String> {
                 .resolve(mdm_jcs.as_deref(), None, None, None, false)
                 .map_err(|e| e.to_string())?;
             let policy_bundle_sha256 = baseline_policy_bundle_sha256();
-            let advisory_db_sha256 = if dir.exists() {
+            let dir_present = check_optional_state_dir(&dir)?;
+            let advisory_db_sha256 = if dir_present {
                 probe_advisory_db_sha256(&dir)?
             } else {
                 None

@@ -13,12 +13,114 @@ use srx_policy::{
 };
 use srx_sandbox::run_doctor_probes;
 use srx_store::{AuditExportQuery, AuditStore, AuditTable};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::Read as _;
 use std::path::{Component, Path, PathBuf};
 
 const EXPECTED_AUDIT_TABLES: usize = 7;
 const EXPECTED_AUDIT_TRIGGERS: usize = 14;
 const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_REDACT_DEPTH: usize = 64;
+const MAX_EXPORT_TABLES: usize = 16;
+
+#[cfg(unix)]
+pub(crate) const fn unix_o_nofollow() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0100
+    }
+    #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+    {
+        0o100000
+    }
+    #[cfg(all(
+        target_os = "linux",
+        not(any(target_arch = "aarch64", target_arch = "arm"))
+    ))]
+    {
+        0o400000
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+#[cfg(unix)]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    {
+        0x0004
+    }
+    #[cfg(target_os = "linux")]
+    {
+        0x0800
+    }
+    #[cfg(not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    )))]
+    {
+        0
+    }
+}
+
+pub(crate) fn is_unsafe_path_char(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{200E}'
+                | '\u{200F}'
+                | '\u{061C}'
+                | '\u{00AD}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{FEFF}'
+        )
+}
+
+pub(crate) fn check_optional_state_dir(dir: &Path) -> Result<bool, String> {
+    let meta = match fs::symlink_metadata(dir) {
+        Ok(m) => m,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(format!("state directory check failed: {err}")),
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(format!(
+            "state directory '{}' must be a regular non-symlink directory",
+            dir.display()
+        ));
+    }
+    Ok(true)
+}
 
 /// Subcommands under `srx audit`.
 #[derive(Debug, Subcommand)]
@@ -83,17 +185,7 @@ pub(crate) fn baseline_policy_bundle_sha256() -> String {
 pub(crate) fn validate_state_dir(state_dir: Option<PathBuf>) -> Result<PathBuf, String> {
     let dir = state_dir.unwrap_or_else(default_state_dir);
     if dir.as_os_str().is_empty()
-        || dir.to_string_lossy().chars().any(|c| {
-            c.is_control()
-                || matches!(
-                    c,
-                    '\u{202A}'..='\u{202E}'
-                        | '\u{2066}'..='\u{2069}'
-                        | '\u{200E}'
-                        | '\u{200F}'
-                        | '\u{061C}'
-                )
-        })
+        || dir.to_string_lossy().chars().any(is_unsafe_path_char)
         || dir.components().any(|c| matches!(c, Component::ParentDir))
     {
         return Err(format!(
@@ -119,7 +211,38 @@ pub(crate) fn probe_advisory_db_sha256(state_dir: &Path) -> Result<Option<String
             "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
         ));
     }
-    let bytes = fs::read(&path).map_err(|e| format!("read srx-advisory.db failed: {e}"))?;
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts
+        .open(&path)
+        .map_err(|e| format!("open srx-advisory.db failed: {e}"))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("stat srx-advisory.db failed: {e}"))?;
+    if !opened_meta.file_type().is_file() {
+        return Err("srx-advisory.db must be a regular non-symlink file".to_owned());
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err("srx-advisory.db changed during open".to_owned());
+        }
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_ADVISORY_DB_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read srx-advisory.db failed: {e}"))?;
+    if bytes.len() as u64 > MAX_ADVISORY_DB_BYTES {
+        return Err(format!(
+            "srx-advisory.db exceeds {MAX_ADVISORY_DB_BYTES} byte limit"
+        ));
+    }
     Ok(Some(sha256_hex_lower(&bytes)))
 }
 
@@ -165,23 +288,34 @@ fn parse_category_arg(raw: &str) -> Result<AuditCategory, String> {
     }
 }
 
-fn redact_json_value(value: &mut Value, matcher: &LinearSecretMatcher) {
+fn redact_json_value(
+    value: &mut Value,
+    matcher: &LinearSecretMatcher,
+    depth: usize,
+) -> Result<(), String> {
+    if depth > MAX_REDACT_DEPTH {
+        return Err("audit JSON nesting depth exceeds redaction limit".to_owned());
+    }
     match value {
         Value::String(s) => {
             *s = matcher.redact(s).0;
         }
         Value::Array(items) => {
             for item in items {
-                redact_json_value(item, matcher);
+                redact_json_value(item, matcher, depth + 1)?;
             }
         }
         Value::Object(map) => {
-            for val in map.values_mut() {
-                redact_json_value(val, matcher);
+            let old = std::mem::take(map);
+            for (k, mut v) in old {
+                let redacted_key = matcher.redact(&k).0;
+                redact_json_value(&mut v, matcher, depth + 1)?;
+                map.insert(redacted_key, v);
             }
         }
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
+    Ok(())
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -192,7 +326,7 @@ fn hex_lower(bytes: &[u8]) -> String {
     out
 }
 
-fn sanitize_terminal_text(raw: &str) -> String {
+pub(crate) fn sanitize_terminal_text(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     let mut chars = raw.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -206,7 +340,7 @@ fn sanitize_terminal_text(raw: &str) -> String {
                         }
                     }
                 }
-                Some(']') => {
+                Some(']' | 'P' | '_' | '^' | 'X') => {
                     let _ = chars.next();
                     let mut prev_esc = false;
                     for c in chars.by_ref() {
@@ -222,6 +356,27 @@ fn sanitize_terminal_text(raw: &str) -> String {
             }
             continue;
         }
+        if ch == '\u{009B}' {
+            for c in chars.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            ch,
+            '\u{009D}' | '\u{0090}' | '\u{009F}' | '\u{009E}' | '\u{0098}'
+        ) {
+            let mut prev_esc = false;
+            for c in chars.by_ref() {
+                if c == '\u{009C}' || c == '\x07' || (prev_esc && c == '\\') {
+                    break;
+                }
+                prev_esc = c == '\x1b';
+            }
+            continue;
+        }
         if matches!(
             ch,
             '\u{202A}'..='\u{202E}'
@@ -229,6 +384,9 @@ fn sanitize_terminal_text(raw: &str) -> String {
                 | '\u{200E}'
                 | '\u{200F}'
                 | '\u{061C}'
+                | '\u{00AD}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{FEFF}'
         ) {
             continue;
         }
@@ -357,6 +515,18 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             limit,
             format,
         } => {
+            if since_seq == 0 {
+                return Err("--since-seq must be >= 1".to_owned());
+            }
+            if limit == 0 {
+                return Err("--limit must be >= 1".to_owned());
+            }
+            if tables.len() > MAX_EXPORT_TABLES {
+                return Err(format!(
+                    "--table count ({}) exceeds limit {MAX_EXPORT_TABLES}",
+                    tables.len()
+                ));
+            }
             let fmt = format.trim().to_ascii_lowercase();
             if fmt != "jsonl" && fmt != "json" {
                 return Err(format!(
@@ -383,14 +553,14 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             if fmt == "jsonl" {
                 for row in &report.rows {
                     let mut val = serde_json::to_value(row).map_err(|e| e.to_string())?;
-                    redact_json_value(&mut val, &matcher);
+                    redact_json_value(&mut val, &matcher, 0)?;
                     let line = serde_json::to_string(&val).map_err(|e| e.to_string())?;
                     println!("{line}");
                 }
                 Ok(())
             } else {
                 let mut val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                redact_json_value(&mut val, &matcher);
+                redact_json_value(&mut val, &matcher, 0)?;
                 let out = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
                 println!("{out}");
                 Ok(())
@@ -408,7 +578,8 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 .resolve(mdm_jcs.as_deref(), None, None, None, false)
                 .map_err(|e| e.to_string())?;
             let policy_bundle_sha256 = baseline_policy_bundle_sha256();
-            let advisory_db_sha256 = if dir.exists() {
+            let dir_present = check_optional_state_dir(&dir)?;
+            let advisory_db_sha256 = if dir_present {
                 probe_advisory_db_sha256(&dir)?
             } else {
                 None

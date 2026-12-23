@@ -196,3 +196,121 @@ fn audit_export_report_and_diag_bundle_enforce_redaction_and_allowlist() -> Test
     let _ = std::fs::remove_dir_all(&state_dir);
     Ok(())
 }
+
+#[test]
+fn audit_diag_hub_cli_hardening_guards() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-cli-hard-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "agent".to_owned(),
+            payload_jcs: format!(r#"{{"{CANARY_OPENAI}":"v"}}"#),
+            created_ns: 1_000,
+        })?;
+    }
+
+    // 1. since-seq 0 and limit 0 fail closed.
+    let bad_since = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--since-seq", "0"])
+        .output()?;
+    assert!(!bad_since.status.success());
+
+    let bad_limit = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--limit", "0"])
+        .output()?;
+    assert!(!bad_limit.status.success());
+
+    // 2. Secret in JSON key name is redacted during export.
+    let export_out = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--format", "json"])
+        .output()?;
+    assert!(export_out.status.success());
+    let export_text = String::from_utf8_lossy(&export_out.stdout);
+    assert!(!export_text.contains(CANARY_OPENAI));
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        // 3. Symlinked --state-dir rejected by report and diag bundle.
+        let sym_state = base.join("sym-state");
+        std::os::unix::fs::symlink(&state_dir, &sym_state)?;
+        let rep = srx_bin()
+            .args(["audit", "report", "--state-dir"])
+            .arg(&sym_state)
+            .output()?;
+        assert!(!rep.status.success());
+        let diag_sym_state = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&sym_state)
+            .output()?;
+        assert!(!diag_sym_state.status.success());
+
+        // 4. Symlinked --out and symlinked --out parent rejected by diag bundle.
+        let target = base.join("target.json");
+        std::fs::write(&target, b"{}")?;
+        let sym_out = base.join("sym-out.json");
+        std::os::unix::fs::symlink(&target, &sym_out)?;
+        let diag_sym_out = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--out")
+            .arg(&sym_out)
+            .output()?;
+        assert!(!diag_sym_out.status.success());
+
+        let diag_sym_parent = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--out")
+            .arg(sym_state.join("bundle.json"))
+            .output()?;
+        assert!(!diag_sym_parent.status.success());
+
+        // 5. Existing 0o644 --out file is tightened to 0o600 via fchmod.
+        let out_file = base.join("diag.json");
+        std::fs::write(&out_file, b"{}")?;
+        std::fs::set_permissions(&out_file, std::fs::Permissions::from_mode(0o644))?;
+        let diag_ok = srx_bin()
+            .args(["diag", "bundle", "--state-dir"])
+            .arg(&state_dir)
+            .arg("--out")
+            .arg(&out_file)
+            .output()?;
+        assert!(diag_ok.status.success());
+        let mode = std::fs::metadata(&out_file)?.permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+
+        // 6. srx hub verify rejects symlinked --snapshot.
+        let real_snap = base.join("snap.json");
+        let real_root = base.join("root.json");
+        std::fs::write(&real_snap, b"{}")?;
+        std::fs::write(&real_root, b"{}")?;
+        let sym_snap = base.join("sym-snap.json");
+        std::os::unix::fs::symlink(&real_snap, &sym_snap)?;
+        let hub_out = srx_bin()
+            .args(["hub", "verify", "--snapshot"])
+            .arg(&sym_snap)
+            .arg("--root")
+            .arg(&real_root)
+            .output()?;
+        assert!(!hub_out.status.success());
+        assert!(String::from_utf8_lossy(&hub_out.stderr).contains("regular non-symlink"));
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
