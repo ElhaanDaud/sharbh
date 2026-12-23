@@ -58,6 +58,7 @@ pub const CMD_SCHEDULE_LIST: u16 = 0x0061;
 pub const CMD_SCHEDULE_DELETE: u16 = 0x0062;
 pub const CMD_SCHEDULE_TOGGLE: u16 = 0x0063;
 pub const CMD_SCHEDULE_RUN_NOW: u16 = 0x0064;
+pub const CMD_BROWSER_LOGS: u16 = 0x0067;
 pub const CMD_BROWSER_OPEN: u16 = 0x0068;
 pub const CMD_BROWSER_NAVIGATE: u16 = 0x0069;
 pub const CMD_BROWSER_SNAPSHOT: u16 = 0x006A;
@@ -929,4 +930,40 @@ pub struct SessionForkResp {
     pub turn_index: Option<u32>,
     pub workspace_path: String,
     pub worktree_slug: Option<String>,
+}
+
+/// Request payload for `CMD_BROWSER_LOGS` (`0x0067`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserLogsReq {
+    pub profile: String,
+}
+
+/// Sanitized console log entry returned by `CMD_BROWSER_LOGS` (`0x0067`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserConsoleLogDto {
+    pub level: String,
+    pub message: String,
+    pub timestamp_ns: i64,
+}
+
+/// Sanitized network event summary returned by `CMD_BROWSER_LOGS` (`0x0067`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserNetworkEventDto {
+    pub method: String,
+    pub url_origin: String,
+    pub status: u16,
+    pub timestamp_ns: i64,
+}
+
+/// Console and network log snapshot returned by `CMD_BROWSER_LOGS` (`0x0067`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BrowserLogsPayload {
+    pub profile: String,
+    pub trust_rank: TrustRank,
+    pub console: Vec<BrowserConsoleLogDto>,
+    pub network: Vec<BrowserNetworkEventDto>,
 }

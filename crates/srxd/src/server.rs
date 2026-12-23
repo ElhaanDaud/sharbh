@@ -143,6 +143,24 @@ pub async fn serve_daemon(
     let active_conns = Arc::new(AtomicUsize::new(0));
     let relay = Arc::new(RelayState::new());
 
+    let tick_runtime = Arc::clone(&runtime);
+    let tick_shutdown = Arc::clone(&shutdown_notify);
+    let schedule_ticker = tokio::spawn(async move {
+        let mut ticker = tokio::time::interval(std::time::Duration::from_secs(15));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        // Skip immediate initial tick at boot.
+        ticker.tick().await;
+        loop {
+            tokio::select! {
+                _ = tick_shutdown.notified() => break,
+                _ = ticker.tick() => {
+                    let now_ns = srx_sys::OsClock::now_ns(&srx_sys::SystemClock);
+                    let _ = tick_runtime.tick_due_schedules(now_ns);
+                }
+            }
+        }
+    });
+
     loop {
         tokio::select! {
             _ = shutdown_notify.notified() => break,
@@ -186,6 +204,7 @@ pub async fn serve_daemon(
     }
 
     let _ = runtime.sup_handle().tx.send(SupCmd::Shutdown).await;
+    schedule_ticker.abort();
     runtime.pty_mgr.kill_all();
     let _ = runtime.drain_outbox();
     remove_socket_if_socket(&runtime.client_sock);

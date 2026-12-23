@@ -157,6 +157,7 @@ fn run_serve(args: &[String]) -> Result<(), String> {
 
     let mut sock: Option<&str> = None;
     let mut requests: u64 = 1;
+    let mut egress_tier = EgressTier::AirgapLocal;
     let mut i = 0usize;
     while i < args.len() {
         match args[i].as_str() {
@@ -171,17 +172,34 @@ fn run_serve(args: &[String]) -> Result<(), String> {
                 requests = raw
                     .parse::<u64>()
                     .map_err(|_| format!("invalid --requests value: {raw}"))?;
-                if requests == 0 || requests > 10_000 {
-                    return Err("--requests must be 1..=10000".to_owned());
+                if requests > 10_000 {
+                    return Err("--requests must be 0..=10000 (0 = serve continuously)".to_owned());
                 }
+                i += 1;
+            }
+            "--egress" => {
+                let raw = args
+                    .get(i + 1)
+                    .ok_or_else(|| "missing value for --egress".to_owned())?;
+                egress_tier = match raw.to_ascii_lowercase().as_str() {
+                    "airgap" | "airgap-local" => EgressTier::AirgapLocal,
+                    "relay" | "internet" | "internet-relay" => EgressTier::InternetRelay,
+                    other => {
+                        return Err(format!(
+                            "invalid --egress value '{other}' (expected airgap or relay)"
+                        ));
+                    }
+                };
                 i += 1;
             }
             other => return Err(format!("unknown serve option: {other}")),
         }
         i += 1;
     }
-    let sock_path =
-        sock.ok_or_else(|| "usage: srx-webview serve --sock <path> [--requests <N>]".to_owned())?;
+    let sock_path = sock.ok_or_else(|| {
+        "usage: srx-webview serve --sock <path> [--requests <N>] [--egress <airgap|relay>]"
+            .to_owned()
+    })?;
     if sock_path.is_empty()
         || sock_path.chars().any(|c| {
             c.is_control()
@@ -194,7 +212,14 @@ fn run_serve(args: &[String]) -> Result<(), String> {
         return Err("invalid --sock path: empty, control, or BiDi override character".to_owned());
     }
     let server = WebviewIpcServer::bind(Path::new(sock_path)).map_err(|e| e.to_string())?;
-    let engine = IsolatedWebviewEngine::default();
+    let engine = IsolatedWebviewEngine::new(None, egress_tier, false);
+    if requests == 0 {
+        loop {
+            if let Err(err) = server.serve_one(&engine) {
+                eprintln!("srx-webview request error: {err}");
+            }
+        }
+    }
     for _ in 0..requests {
         server.serve_one(&engine).map_err(|e| e.to_string())?;
     }

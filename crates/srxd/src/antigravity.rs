@@ -5,7 +5,8 @@
 use crate::{DaemonError, DaemonRuntime};
 use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
 use srx_proto::{
-    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserNavigateReq, BrowserOpenReq,
+    BrowserActReq, BrowserAddToChatReq, BrowserConsoleLogDto, BrowserElementRefDto, BrowserLogsPayload,
+    BrowserLogsReq, BrowserNavigateReq, BrowserNetworkEventDto, BrowserOpenReq,
     BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CustomizationEntryDto,
     CustomizationListResp, LlmEngineMode, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
     ScheduleToggleReq, SessionForkReq, SessionForkResp, TrustRank, UsageSummaryResp,
@@ -365,6 +366,42 @@ impl DaemonRuntime {
     }
 
     #[cfg(unix)]
+    fn ensure_webview_worker(&self) -> Option<PathBuf> {
+        use std::process::{Command, Stdio};
+        use std::time::Duration;
+
+        let sock = self.webview_sock_path();
+        if sock.exists() {
+            return Some(sock);
+        }
+        let exe = std::env::current_exe().ok()?;
+        let sibling = exe.parent()?.join("srx-webview");
+        if !sibling.is_file() {
+            return None;
+        }
+        let _child = Command::new(sibling)
+            .args([
+                "serve",
+                "--sock",
+                &sock.to_string_lossy(),
+                "--requests",
+                "0",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        for _ in 0..10 {
+            if sock.exists() {
+                return Some(sock);
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        None
+    }
+
+    #[cfg(unix)]
     fn forward_webview_json(
         &self,
         payload: &serde_json::Value,
@@ -373,10 +410,9 @@ impl DaemonRuntime {
         use std::os::unix::net::UnixStream;
         use std::time::Duration;
 
-        let sock = self.webview_sock_path();
-        if !sock.exists() {
+        let Some(sock) = self.ensure_webview_worker() else {
             return Ok(None);
-        }
+        };
         let mut stream = UnixStream::connect(&sock)
             .map_err(|e| DaemonError::Io(format!("connect srx-webview socket failed: {e}")))?;
         let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
@@ -417,6 +453,87 @@ impl DaemonRuntime {
         _payload: &serde_json::Value,
     ) -> Result<Option<serde_json::Value>, DaemonError> {
         Ok(None)
+    }
+
+    /// Handles `CMD_BROWSER_LOGS` (`0x0067`) returning bounded console and network logs.
+    pub fn handle_browser_logs(
+        &self,
+        req: &BrowserLogsReq,
+    ) -> Result<BrowserLogsPayload, DaemonError> {
+        let ipc = serde_json::json!({
+            "op": "InspectLogs",
+            "profile": req.profile,
+        });
+        if let Some(payload) = self.forward_webview_json(&ipc)? {
+            let console: Vec<BrowserConsoleLogDto> = payload
+                .get("console")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            let network: Vec<BrowserNetworkEventDto> = payload
+                .get("network")
+                .cloned()
+                .and_then(|v| serde_json::from_value(v).ok())
+                .unwrap_or_default();
+            return Ok(BrowserLogsPayload {
+                profile: req.profile.clone(),
+                trust_rank: TrustRank::ToolOutput,
+                console,
+                network,
+            });
+        }
+        Ok(BrowserLogsPayload {
+            profile: req.profile.clone(),
+            trust_rank: TrustRank::ToolOutput,
+            console: Vec::new(),
+            network: Vec::new(),
+        })
+    }
+
+    /// Scans enabled `local_automations`, marks due entries run, disables fired `@once:` timers,
+    /// and appends `schedule_tick_fired` audit events. Returns count of triggered schedules.
+    pub fn tick_due_schedules(&self, now_ns: i64) -> Result<usize, DaemonError> {
+        let now_secs = u64::try_from(now_ns.max(0) / 1_000_000_000).unwrap_or(0);
+        let rows = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.list_local_automations()
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        let mut fired = 0usize;
+        for rec in rows {
+            if !rec.enabled || !is_schedule_due(&rec, now_secs) {
+                continue;
+            }
+            {
+                let db = self
+                    .kernel_db
+                    .lock()
+                    .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+                let _ = db
+                    .mark_local_automation_run(rec.automation_id, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                if rec.cron_expr.starts_with("@once:") {
+                    let _ = db
+                        .set_local_automation_enabled(rec.automation_id, false)
+                        .map_err(|e| DaemonError::Store(e.to_string()))?;
+                }
+            }
+            self.append_ag_audit(
+                "srxd:scheduler",
+                "schedule_tick_fired",
+                &serde_json::json!({
+                    "automation_id": uuid::Uuid::from_bytes(rec.automation_id).to_string(),
+                    "cron_expr": rec.cron_expr,
+                    "fired_ns": now_ns,
+                })
+                .to_string(),
+            );
+            fired += 1;
+        }
+        Ok(fired)
     }
 
     /// Handles `CMD_BROWSER_OPEN` (`0x0068`).
@@ -825,6 +942,91 @@ fn scan_plugin_dir(dir: &Path, scope: &str, out: &mut Vec<CustomizationEntryDto>
     }
 }
 
+/// Evaluates whether `rec` is due at Unix epoch second `now_secs` (UTC).
+pub fn is_schedule_due(rec: &LocalAutomationRecord, now_secs: u64) -> bool {
+    if !rec.enabled {
+        return false;
+    }
+    if let Some(delay_raw) = rec.cron_expr.strip_prefix("@once:") {
+        if rec.last_run_ns.is_some() {
+            return false;
+        }
+        let Ok(delay_secs) = delay_raw.parse::<u64>() else {
+            return false;
+        };
+        let created_secs = u64::try_from(rec.created_ns.max(0) / 1_000_000_000).unwrap_or(0);
+        return now_secs >= created_secs.saturating_add(delay_secs);
+    }
+    // Avoid firing twice in the same calendar minute.
+    let now_min = now_secs / 60;
+    if let Some(last_ns) = rec.last_run_ns {
+        let last_min = u64::try_from(last_ns.max(0) / 1_000_000_000).unwrap_or(0) / 60;
+        if last_min == now_min {
+            return false;
+        }
+    }
+    let fields: Vec<&str> = rec.cron_expr.split_whitespace().collect();
+    if fields.len() != 5 {
+        return false;
+    }
+    let minute = ((now_secs / 60) % 60) as u32;
+    let hour = ((now_secs / 3600) % 24) as u32;
+    let days = (now_secs / 86_400) as i64;
+    let (_year, month, dom) = civil_from_days(days);
+    // 1970-01-01 was Thursday (4); cron dow: 0 or 7 = Sunday.
+    let dow = ((days + 4).rem_euclid(7)) as u32;
+    cron_field_matches(fields[0], minute, 0, 59)
+        && cron_field_matches(fields[1], hour, 0, 23)
+        && cron_field_matches(fields[2], dom, 1, 31)
+        && cron_field_matches(fields[3], month, 1, 12)
+        && (cron_field_matches(fields[4], dow, 0, 7)
+            || (dow == 0 && cron_field_matches(fields[4], 7, 0, 7)))
+}
+
+/// Howard Hinnant's civil-from-days conversion (days since 1970-01-01 -> `(year, month, day)`).
+fn civil_from_days(z: i64) -> (i64, u32, u32) {
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = y + i64::from(m <= 2);
+    (year, m as u32, d as u32)
+}
+
+fn cron_field_matches(field: &str, value: u32, lo: u32, hi: u32) -> bool {
+    for part in field.split(',') {
+        let (range_part, step) = match part.split_once('/') {
+            Some((r, s)) => match s.parse::<u32>() {
+                Ok(n) if n > 0 => (r, n),
+                _ => return false,
+            },
+            None => (part, 1),
+        };
+        let (start, end) = if range_part == "*" {
+            (lo, hi)
+        } else if let Some((a_raw, b_raw)) = range_part.split_once('-') {
+            match (a_raw.parse::<u32>(), b_raw.parse::<u32>()) {
+                (Ok(a), Ok(b)) if a <= b => (a, b),
+                _ => return false,
+            }
+        } else {
+            match range_part.parse::<u32>() {
+                Ok(n) => (n, n),
+                Err(_) => return false,
+            }
+        };
+        if value >= start && value <= end && (value - start).is_multiple_of(step) {
+            return true;
+        }
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -928,6 +1130,53 @@ mod tests {
             automation_id: created.automation_id,
         })?);
         assert!(runtime.handle_schedule_list()?.is_empty());
+
+        let _ = std::fs::remove_dir_all(&base);
+        Ok(())
+    }
+
+    #[test]
+    fn cron_and_oneshot_due_evaluation_and_tick() -> Result<(), Box<dyn std::error::Error>> {
+        // 2026-12-23T12:15:00Z = Unix 1798028100 (Wednesday, dow=3)
+        let wed_1215 = 1_798_028_100u64;
+        let cron_rec = LocalAutomationRecord {
+            automation_id: [1u8; 16],
+            repo_root: "/repo".to_owned(),
+            cron_expr: "*/15 12 23 12 3".to_owned(),
+            prompt_text: "check".to_owned(),
+            autonomy_mode: 0,
+            egress_tier: 0,
+            enabled: true,
+            last_run_ns: None,
+            created_ns: 0,
+        };
+        assert!(is_schedule_due(&cron_rec, wed_1215));
+        assert!(!is_schedule_due(&cron_rec, wed_1215 + 60)); // 12:16 not due
+        let mut already = cron_rec.clone();
+        already.last_run_ns = Some((wed_1215 as i64) * 1_000_000_000);
+        assert!(!is_schedule_due(&already, wed_1215)); // same minute already ran
+
+        let base = std::env::temp_dir().join(format!("srxd-tick-test-{}", uuid::Uuid::now_v7()));
+        let ws_dir = base.join("ws");
+        std::fs::create_dir_all(&ws_dir)?;
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(base.join("state"), ws_dir.clone()))?;
+        let created = runtime.handle_schedule_create(&ScheduleCreateReq {
+            repo_root: ws_dir.to_string_lossy().into_owned(),
+            cron_expr: None,
+            one_shot_delay_secs: Some(10),
+            prompt_text: "One-shot check".to_owned(),
+            autonomy_mode: Some(0),
+            egress_tier: Some(0),
+            enabled: true,
+        })?;
+        // Before delay expires: 0 fired.
+        assert_eq!(runtime.tick_due_schedules(created.created_ns + 5_000_000_000)?, 0);
+        // After delay expires: 1 fired and auto-disabled.
+        assert_eq!(runtime.tick_due_schedules(created.created_ns + 15_000_000_000)?, 1);
+        let rows = runtime.handle_schedule_list()?;
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].enabled);
+        assert!(rows[0].last_run_ns.is_some());
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())

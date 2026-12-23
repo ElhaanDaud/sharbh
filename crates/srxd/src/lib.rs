@@ -56,7 +56,8 @@ use srx_proto::{
 };
 pub use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
-    CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CONFIG_SHOW,
+    CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
+    CMD_CONFIG_SHOW,
     CMD_CUSTOMIZATION_LIST, CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
     CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL,
     CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
@@ -694,6 +695,10 @@ impl DaemonRuntime {
             CMD_BROWSER_ADD_TO_CHAT => {
                 let req: srx_proto::BrowserAddToChatReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.handle_browser_add_to_chat(&req)?)
+            }
+            CMD_BROWSER_LOGS => {
+                let req: srx_proto::BrowserLogsReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_browser_logs(&req)?)
             }
             CMD_USAGE_SUMMARY => encode_json(&self.handle_usage_summary()?),
             CMD_CUSTOMIZATION_LIST => encode_json(&self.handle_customization_list()?),
