@@ -6,7 +6,7 @@
 * **Language / Stack:** **TypeScript / Electron** desktop app + `paradev` / `superset` CLI + `@superset_sh/sdk` + built-in **MCP** server + dynamic port-routing browser preview
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ParadevAI/Paradev` | SPDX `MIT` | release `desktop-v2.0.21` | stars `17,598` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `ParadevAI/Paradev` | SPDX `MIT` | release `desktop-v2.0.23` | stars `17,666` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

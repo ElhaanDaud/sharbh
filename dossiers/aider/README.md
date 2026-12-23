@@ -6,7 +6,7 @@
 * **Language / Stack:** **Python** + `tree-sitter` + `diskcache` (SQLite) + `networkx` (Personalized PageRank) + `litellm` + `git` CLI
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `Aider-AI/aider` | SPDX `Apache-2.0` | release `v0.86.0` | stars `50,561` | pushed `2026-05-22` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `Aider-AI/aider` | SPDX `Apache-2.0` | release `v0.86.0` | stars `50,577` | pushed `2026-05-22` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

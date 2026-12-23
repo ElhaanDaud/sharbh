@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`cedar-policy` crate, `cedar-policy-core`, `cedar-policy-validator`, `cedar-policy-symcc` SMT/Lean proofs)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `cedar-policy/cedar` | SPDX `Apache-2.0` | release `v4.16.0` | stars `1,969` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `cedar-policy/cedar` | SPDX `Apache-2.0` | release `v4.16.0` | stars `1,980` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

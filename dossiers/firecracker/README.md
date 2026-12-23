@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** VMM + Linux **KVM** (`/dev/kvm`) + `jailer` (`chroot`/namespaces/`cgroups`) + `seccomp-bpf` + REST API over `UDS`
 * **Sharbh Verdict:** **Interop**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `firecracker-microvm/firecracker` | SPDX `Apache-2.0` | release `v1.19.0` | stars `38,641` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `firecracker-microvm/firecracker` | SPDX `Apache-2.0` | release `v1.19.0` | stars `38,681` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

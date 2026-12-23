@@ -8,7 +8,7 @@
 * **Language / Stack:** Electron `45.6.1`, Node `24`, Bun `1.5.0` AOT, React `19.3.1`, Monaco `0.55.1`, `@xterm/xterm` `6.1.0-beta.340` (`34,030` non-test TS/TSX files in `src/`), `30` `.rs` files and `80` C/Obj-C/Swift/Python/PowerShell files in `native/`, `mobile/` (React Native `0.88.2` / Expo `~58.1.3`), `cloud/` (relay, push, wake)
 * **Sharbh Verdict:** **Supersede** (clean-room reverse-engineer Orca's worktree, CoW clone, terminal handover, orchestration, and pairing mechanics inside pure-Rust `srxd` + `srx-pty` + `srx-ui` without Electron, Node, or 32 patched npm dependencies)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `stablyai/orca` | SPDX `MIT` | release `v1.4.316` | stars `200,872` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `stablyai/orca` | SPDX `MIT` | release `v1.4.321` | stars `207,599` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

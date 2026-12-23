@@ -8,7 +8,7 @@
 * **Language / Stack:** TypeScript / Bun (`bun@1.4.4`, `effect@4.1.0`, `drizzle-orm`, `hono@4.13.13`, `zod@4.6.7`, Solid.js + OpenTUI) for core server/CLI/TUI/SDK; four separate Rust Edition 2024 workspaces (`packages/desktop/` on `anomalyco/rune`, `packages/ai-rs/`, `packages/cli-rs/`, and `packages/process-daemon/`)
 * **Sharbh Verdict:** **Supersede** (native pure-Rust agent kernel replaces TypeScript/Bun runtime; `opencode-ai` is evaluated separately as a `Foundation` candidate, and `opencode acp` remains optional BYO-subscription `Interop`)
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.6` | stars `234,930` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `anomalyco/opencode` | SPDX `MIT` | release `v2.6.7` | stars `235,634` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

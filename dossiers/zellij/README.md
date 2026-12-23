@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** client-server multiplexer + **`wasmtime`** (`wasm32-wasip1` `zellij-tile` plugins) + KDL layouts + local IPC (`zellij pipe`, `zellij events`) + desktop/web clients
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `zellij-org/zellij` | SPDX `MIT` | release `v0.46.1` | stars `36,754` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `zellij-org/zellij` | SPDX `MIT` | release `v0.46.2` | stars `36,814` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

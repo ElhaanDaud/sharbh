@@ -6,7 +6,7 @@
 * **Language / Stack:** JSON-RPC 2.0 wire specification over `stdio` / sockets + Rust/TS/Python SDKs (`schema-v1.39.0`, `ACP v2` preview)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `agentclientprotocol/agent-client-protocol` | SPDX `Apache-2.0` | release `schema-v1.39.0` | stars `4,923` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `agentclientprotocol/agent-client-protocol` | SPDX `Apache-2.0` | release `schema-v1.39.1` | stars `4,942` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

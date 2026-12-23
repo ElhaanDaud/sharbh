@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** + **`noq` `1.7.0`** (pure-Rust QUIC Multipath + post-quantum key exchange) + Magic Socket + WebSocket-over-TLS relays + `ALPN` muxing
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `n0-computer/iroh` | SPDX `Apache-2.0` | release `v1.7.0` | stars `13,397` | pushed `2026-12-17` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `n0-computer/iroh` | SPDX `Apache-2.0` | release `v1.7.0` | stars `13,435` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -6,7 +6,7 @@
 * **Language / Stack:** **Tauri** desktop shell + **Rust** core (`gitbutler-*` crates) + **Svelte** frontend + `but` CLI + `but mcp serve`
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `gitbutlerapp/gitbutler` | SPDX `NOASSERTION` | release `release/0.23.7` | stars `22,123` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `gitbutlerapp/gitbutler` | SPDX `NOASSERTION` | release `release/0.23.7` | stars `22,132` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

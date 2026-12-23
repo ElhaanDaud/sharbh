@@ -6,7 +6,7 @@
 * **Language / Stack:** **Go** orchestrator (`tmux`/subprocess/K8s worker drivers) + **Beads** graph tracker backed by **Dolt** versioned SQL
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `gastownhall/gastown` | SPDX `MIT` | release `v1.2.1` | stars `19,165` | pushed `2026-12-18` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `gastownhall/gastown` | SPDX `MIT` | release `v1.2.1` | stars `19,190` | pushed `2026-12-18` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

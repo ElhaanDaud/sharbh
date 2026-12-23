@@ -6,7 +6,7 @@
 * **Language / Stack:** JSON-RPC 2.0 specification (**`2026-07-28` stateless revision**), Streamable HTTP, `stdio`, OAuth 2.1 (`RFC 8707`, `RFC 9728`), `MCP Apps`
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `modelcontextprotocol/modelcontextprotocol` | SPDX `NOASSERTION` | release `2026-07-28` | stars `9,982` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `modelcontextprotocol/modelcontextprotocol` | SPDX `NOASSERTION` | release `2026-07-28` | stars `9,993` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

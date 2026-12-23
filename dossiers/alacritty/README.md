@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust** (`alacritty_terminal` crate, `winit`, `glutin`, OpenGL 3.3 / GLES 2.0 custom shaders, `ConPTY` on Windows)
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `alacritty/alacritty` | SPDX `Apache-2.0` | release `v0.17.0` | stars `66,560` | pushed `2026-12-20` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `alacritty/alacritty` | SPDX `Apache-2.0` | release `v0.17.0` | stars `66,636` | pushed `2026-12-20` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

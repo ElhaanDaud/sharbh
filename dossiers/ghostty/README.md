@@ -6,7 +6,7 @@
 * **Language / Stack:** **Zig** (`0.17+` pinned toolchain) + C ABI (`vt.h`); native Swift/AppKit/Metal on macOS and Zig/GTK 4/OpenGL on Linux
 * **Sharbh Verdict:** **Foundation**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `ghostty-org/ghostty` | SPDX `MIT` | release `vt-1.1.0` | stars `65,359` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `ghostty-org/ghostty` | SPDX `MIT` | release `vt-1.1.0` | stars `65,426` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

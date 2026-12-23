@@ -6,7 +6,7 @@
 * **Language / Stack:** **Rust**, **`gpui`** (Metal / DirectX 11 / Vulkan / WebGPU + `wasm32`, Taffy flexbox), custom `Rope`/`SumTree` CRDT buffers, `Zeta2` edit prediction, `ACP` host
 * **Sharbh Verdict:** **Foundation** *(standalone `Apache-2.0` `gpui` UI framework only; zero copyleft editor/collab crates)*
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `zed-industries/zed` | SPDX `NOASSERTION` | release `v1.33.0` | stars `97,340` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `zed-industries/zed` | SPDX `NOASSERTION` | release `v1.33.0` | stars `97,490` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

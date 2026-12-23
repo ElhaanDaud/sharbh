@@ -6,7 +6,7 @@
 * **Language / Stack:** TypeScript/Node ecosystem packaged as a **Bun native binary** + `@anthropic-ai/claude-agent-sdk` (TS/Python) + `Seatbelt` / `bwrap` shell sandbox
 * **Sharbh Verdict:** **Interop** *(optional BYO-subscription ACP/MCP escape hatch via Apache-2.0 `claude-agent-acp`; never Sharbh's primary engine)*
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `agentclientprotocol/claude-agent-acp` | SPDX `Apache-2.0` | release `v0.118.1` | stars `2,876` | pushed `2026-12-16` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `agentclientprotocol/claude-agent-acp` | SPDX `Apache-2.0` | release `v0.119.2` | stars `2,883` | pushed `2026-12-23` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---

@@ -6,7 +6,7 @@
 * **Language / Stack:** **TypeScript** (`@cline/agents` Cline SDK, VS Code/JetBrains/Zed/Neovim hosts, standalone desktop app and CLI)
 * **Sharbh Verdict:** **Supersede**
 <!-- srx:research:start -->
-* **Verified Snapshot:** repo `cline/cline` | SPDX `Apache-2.0` | release `v4.1.30` | stars `72,267` | pushed `2026-12-21` | verified `2026-12-21` (`github-api`)
+* **Verified Snapshot:** repo `cline/cline` | SPDX `Apache-2.0` | release `v4.1.30` | stars `72,317` | pushed `2026-12-21` | verified `2026-12-23` (`github-api`)
 <!-- srx:research:end -->
 
 ---
