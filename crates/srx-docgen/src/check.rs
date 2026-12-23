@@ -116,6 +116,9 @@ pub fn check_repo(root: &Path, facts: &RepoFacts) -> io::Result<Vec<Violation>> 
     // 1b5. Enforce principle mandatory sections, gate statuses, evidence rows, and DEF refs.
     check_principles_structure(root, facts, &mut violations)?;
 
+    // 1b6. Enforce that every top-level design/*.md file is indexed in design/README.md.
+    check_design_index(root, &mut violations)?;
+
     // 1c. Load project STE-100 glossary (falls back to built-in defaults on error).
     let glossary = match crate::glossary::load_glossary(root) {
         Ok(g) => g,
@@ -349,6 +352,50 @@ fn scan_line_hex_drift(
         }
         i += 1;
     }
+}
+
+fn check_design_index(root: &Path, out: &mut Vec<Violation>) -> io::Result<()> {
+    let design_dir = root.join("design");
+    if !design_dir.is_dir() {
+        return Ok(());
+    }
+    let index_path = design_dir.join("README.md");
+    let index_text = match crate::read_regular_utf8_capped(&index_path, crate::MAX_DOC_FILE_BYTES) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let mut files = Vec::new();
+    for entry in fs::read_dir(&design_dir)? {
+        let entry = entry?;
+        let ft = entry.file_type()?;
+        if ft.is_symlink() || !ft.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        if name == "README.md" || !name.ends_with(".md") {
+            continue;
+        }
+        files.push(name.to_owned());
+    }
+    files.sort();
+    for name in files {
+        let needle = format!("(./{name})");
+        if !index_text.contains(&needle) {
+            out.push(Violation::error(
+                "design/README.md".to_owned(),
+                1,
+                "DESIGN_INDEX_MISSING",
+                format!(
+                    "Design document `design/{name}` is not linked as `{needle}` in `design/README.md`."
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn check_no_shell_scripts(root: &Path, out: &mut Vec<Violation>) -> io::Result<()> {

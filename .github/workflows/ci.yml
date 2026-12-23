@@ -130,7 +130,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-remote srx-cluster srx-telemetry srx-wasm srx-wit srx-index-sys srx-onnx srx-index; do
+          for pkg in srx-proto-sys srx-proto srx-policy srx-sys srx-kernel srx-store srx-sandbox-sys srx-sandbox srx-pty-sys srx-pty srxd srx srx-icons srx-editor srx-lint srx-vcs srx-mcp srx-llm srx-agent srx-tui srx-relay srx-mobile srx-kit srx-ui srx-drive srx-web srx-verify srx-oracle srx-dream srx-voice srx-computer srx-bots srx-webview srx-collab srx-design srx-remote srx-cluster srx-telemetry srx-wasm srx-wit srx-debug srx-index-sys srx-onnx srx-index; do
             if [ "$pkg" = "srxd" ] || [ "$pkg" = "srx-sandbox" ] || [ "$pkg" = "srx-ui" ] || [ "$pkg" = "srx-llm" ]; then
               MODES="--no-default-features"
             else
@@ -138,7 +138,7 @@ jobs:
             fi
             for mode in $MODES; do
               TREE="$(cargo tree $mode -p "$pkg")"
-              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys)([^[:alnum:]_-]|$)'; then
+              if echo "$TREE" | grep -Eq '(^|[^[:alnum:]_-])(kube|k8s-openapi|async-nats|spiffe|tower-http|tonic|opencode-ai|mistral\.rs|mistralrs|candle-core|ort|llguidance|reqwest|gpui|iced|floem|rune|accesskit|wgpu|openssl-sys|aws-lc-rs|tantivy|duckdb|wasmtime|argon2|onig|onig_sys|srx-sn|sn-base|sn-sys|pn-sbc|srx-pqc-sys)([^[:alnum:]_-]|$)'; then
                 echo "Forbidden crate detected in $pkg ($mode)"
                 exit 1
               fi

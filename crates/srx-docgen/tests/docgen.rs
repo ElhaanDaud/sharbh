@@ -746,3 +746,57 @@ fn readme_and_support_sync_blocks_link_dedicated_platforms() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn check_catches_unindexed_design_doc() {
+    let dir = temp_repo("design-index");
+    seed_minimal_repo(&dir);
+    let _ = sync_repo(&dir);
+
+    let header = "* **Author:** Test\n* **Version:** `0.0.1`\n* **Status:** Active\n* **Standard:** ASD-STE100 Issue 9\n";
+    fs::write(
+        dir.join("design/README.md"),
+        format!(
+            "# Design Index\n\n{header}\n| Document | Role |\n| :--- | :--- |\n| [roadmap.md](./roadmap.md) | Roadmap |\n"
+        ),
+    )
+    .ok();
+    fs::write(
+        dir.join("design/orphan.md"),
+        format!("# Orphan\n\n{header}\n"),
+    )
+    .ok();
+
+    let (_facts, before) = check_all(&dir).unwrap_or_else(|e| panic!("check failed: {e}"));
+    let missing: Vec<_> = before
+        .iter()
+        .filter(|v| v.code == "DESIGN_INDEX_MISSING")
+        .collect();
+    assert_eq!(
+        missing.len(),
+        1,
+        "expected 1 missing design doc: {missing:?}"
+    );
+    assert_eq!(missing[0].file, "design/README.md");
+    assert!(
+        missing[0].message.contains("orphan.md"),
+        "expected orphan.md in message: {}",
+        missing[0].message
+    );
+
+    fs::write(
+        dir.join("design/README.md"),
+        format!(
+            "# Design Index\n\n{header}\n| Document | Role |\n| :--- | :--- |\n| [roadmap.md](./roadmap.md) | Roadmap |\n| [orphan.md](./orphan.md) | Test |\n"
+        ),
+    )
+    .ok();
+
+    let (_facts, after) = check_all(&dir).unwrap_or_else(|e| panic!("check2 failed: {e}"));
+    assert!(
+        !after.iter().any(|v| v.code == "DESIGN_INDEX_MISSING"),
+        "unexpected DESIGN_INDEX_MISSING after indexing: {after:?}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}
