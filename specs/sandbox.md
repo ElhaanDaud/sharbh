@@ -38,8 +38,7 @@ flowchart TD
     Sandbox --> Kdf["Argon2id Helper (64 MiB+, exits after zeroize)"]
     Daemon --> Wasm["srx-wasm Worker (WASI 0.3, CAS FD)"]
     Daemon --> Ptc["srx-wasm PTC Worker (WASI 0.3 AOT, invoked by srx-agent over IPC)"]
-    Policy --> Opa["Optional OPA Bundle Cache (deny-wins)"]
-    Policy --> Z3["Offline srx-verify (Z3 SMT checks)"]
+    Policy --> Verify["Offline srx-verify (cedar-policy-symcc + cvc5)"]
 ```
 
 ### 1.2 Single-Hop `AgentPolicyGate` Pipeline
@@ -55,8 +54,8 @@ Locally, `rmcp` calls in-process `cedar-policy` for stdio MCP. For remote HTTP M
 ```mermaid
 flowchart LR
     Caller["Agent, Plugin, or PTC Call"] --> Axes["3 Axes: Autonomy x Sandbox x Egress"]
-    Axes --> Gate["AgentPolicyGate (Cedar + OPA Deny-Wins)"]
-    Gate -->|"forbid or OPA deny"| Block["Fail-Closed Block + srx-audit.db"]
+    Axes --> Gate["AgentPolicyGate (Cedar + Advice Middleware)"]
+    Gate -->|"forbid"| Block["Fail-Closed Block + srx-audit.db"]
     Gate -->|"advice require_approval"| Prompt["Human Approval Prompt"]
     Prompt -->|"approved receipt"| Cred["Host Credential Injector"]
     Prompt -->|"denied or timeout"| Block
@@ -457,7 +456,7 @@ When `can_enforce_airgap_alone == false` without a verified `netns` or proxy wra
 * Linux: reads kernel version, `/dev/kvm` permissions, Landlock ABI version (`>=5.13` FS vs `>=6.7` TCP), `bwrap` user-namespace availability, Yama `ptrace_scope`, and cgroup v2 delegation.
 * macOS: probes `/usr/bin/sandbox-exec` exit status on a no-op SBPL profile, verifies macOS 26+ `apple/containerization` availability, and checks Hardened Runtime status.
 * Windows: verifies Job Object creation with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` and restricted-token support.
-* Policy and crypto: validates the bundled `Cedar` schema and checks `OPA` bundle signature and TTL. Also checks the `wasmtime 48.0.x` patch floor and confirms the KDF helper checksum.
+* Policy and crypto: validates the bundled `Cedar` schema, checks the `wasmtime 48.0.x` patch floor, and confirms the KDF helper checksum.
 * Output: prints machine-readable JSON (`--json`) and human status rows that mark backends incapable of strict `AirgapLocal` enforcement.
 
 ### 2.5 Dual Extension and PTC Runtime Traits (`srx-wasm`)
@@ -979,7 +978,7 @@ Security, sandbox, egress, and budget keys obey tighten-only monotonicity agains
 1. **Zero ambient secrets:** Child processes and `WASI 0.3` guests receive zero host API keys, bearer tokens, or `SSH_AUTH_SOCK`.
 2. **Socket separation:** `srxd` exposes named `client.sock` and `admin.sock`, plus anonymous `socketpair` FDs for the `worker` plane. `SandboxTier 3` children inherit zero sockets and zero capability tokens.
 3. **Immutable trusted kernel:** Neither plugins nor PTC scripts can patch `Cedar` rules, egress allowlists, or sandbox descriptors.
-4. **Fail-closed defaults:** Missing policy bundles, stale `OPA` caches, unknown kernel ABIs, expired receipts, or cert-pinned rejections under `OptInLocalCaMitm` deny execution.
+4. **Fail-closed defaults:** Missing or stale policy bundles, unknown kernel ABIs, expired receipts, or cert-pinned rejections under `OptInLocalCaMitm` deny execution.
 5. **Single-hop policy integrity:** Remote HTTP MCP requests never bypass `AgentPolicyGate` or reach `Credential Injector` before policy approval.
 6. **Non-amplification:** Tainted `TrustRank::UntrustedExternal` inputs may proceed only to pinned allowlisted LLM `ActionRisk::NetworkRead` calls. Unpinned egress, `ActionRisk::ExternalMutation`, and `ActionRisk::DestructiveOrPrivilege` require explicit human approval or an action-scoped `DeclassificationReceipt`.
 7. **Voice isolation:** Voice transcripts cannot confirm `ForcePush`, `PromoteTier`, `SandboxTier 3` overrides, or egress expansions.
@@ -1015,7 +1014,7 @@ flowchart TD
 | Failure Mode | Trigger | Required Behavior | Recovery Path |
 | :--- | :--- | :--- | :--- |
 | `DarkFactory` + `SandboxTier 3` requested | Missing verified `SessionTierOverride` | Return `PolicyError::DarkFactoryTier3Blocked`; log event. | Switch to `SandboxTier 1`/`SandboxTier 2` or issue signed session override. |
-| `OPA` bundle unreachable or stale | Expired TTL or bad signature | Set `opa_allow = false`; return `PolicyVerdict::Forbid`. | Refresh signed bundle and verify via `sigstore`. |
+| Signed policy bundle invalid or stale | Expired TTL or bad `DSSE` signature | Return `PolicyVerdict::Forbid`. | Refresh signed `Cedar` policy pack and verify via `DSSE`/`TUF`. |
 | Linux `<6.7` + `AirgapLocal` | Missing Landlock TCP ABI | Return `SandboxError::InsufficientAirgap`. | Enable `netns` + host proxy or select `SandboxTier 1`. |
 | macOS `Seatbelt` missing | Apple removes `sandbox-exec` | Return `SandboxError::SeatbeltUnavailable`. | Use `SandboxTier 1` microVM on macOS 26+ Apple Silicon. |
 | DNS rebinding attempt | IP changes between lookup and connect | Pin resolved IP at connect; block reserved ranges. | Audit event logged; request dropped. |

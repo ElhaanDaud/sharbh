@@ -37,7 +37,7 @@ flowchart LR
     Cache -->|"No"| Liveness["two-halves Self-Test"]
     Liveness -->|"Pass"| L0["Lane 0 (under 200 ms): cargo check, ast-grep-core, srx-lint"]
     Liveness -->|"Inert"| Block["Emit DetectorInert (BLOCK)"]
-    L0 -->|"Pass"| L1["Lane 1 (Seconds): proptest, bolero, turmoil, tear, Miri, Z3, Kani"]
+    L0 -->|"Pass"| L1["Lane 1 (Seconds): proptest, bolero, turmoil, tear, Miri, cvc5, Kani"]
     L1 -->|"Pass"| L2["Lane 2 (Async): Verus, Lean 4, VVAH, Strix, cargo-fuzz"]
     L2 --> Oracle["srx-oracle Holdout Barrier"]
     Oracle --> Env
@@ -74,7 +74,7 @@ flowchart TD
     Sub -->|"No"| Disp["Compute Disposition: Block, Hold, ShipEligible, Ship"]
 ```
 
-* **`Bucket D` (`Bucket::Deterministic`):** Compiler diagnostics, `ast-grep-core` rules, `srx-lint`, `proptest`, DST replay, `Miri`, `Z3`, `Kani`, `Verus`, `Lean 4`, crypto checks, and `srx-oracle` replay.
+* **`Bucket D` (`Bucket::Deterministic`):** Compiler diagnostics, `ast-grep-core` rules, `srx-lint`, `proptest`, DST replay, `Miri`, `cvc5`, `Kani`, `Verus`, `Lean 4`, crypto checks, and `srx-oracle` replay.
 * **`Bucket N` (`Bucket::NonDeterministic`):** LLM code review, cold-context EGM Goldfish audits, and speculative triage. `Bucket N` executes under CaMeL control/data isolation with zero shell or write access.
 * **Subordination rule:** `Bucket N` may raise a `Hold` candidate or propose a deterministic check. `Bucket N` cannot override a `Bucket D` failure, discharge a formal obligation, raise `EvidenceTier` above `Heuristic`, or emit `Ship`.
 
@@ -813,7 +813,7 @@ Every invariant below is mandatory and fail-closed.
 * **`V-INV-08` (Oracle Isolation):** `srx-verify` holds zero file descriptors, mount paths, or SQLite handles to `srx-oracle.db`. It receives only typed `AuditorView` verdicts.
 * **`V-INV-09` (STE-100 IP Boundary):** Zero copyrighted ASD-STE100 Issue 9 text or official dictionary files enter Git, crates, containers, or release archives. Runtime dictionary paths accept user-global config or CLI flags only.
 * **`V-INV-10` (Untrusted Rule-Pack Guard):** `srx-verify` pins repo or skill `ast-grep-core` rules by SHA-256. Each rule runs with `stopBy` bounds and regex timeouts, with zero shell or remote fetch.
-* **`V-INV-11` (Z3 Offline and Fail-Closed):** Offline builds forbid `z3-sys/gh-release`. Every `Z3` query sets an explicit `rlimit` or timeout. Solver `unknown` fails closed (`Disposition::Block`) for `Cedar` safety checks.
+* **`V-INV-11` (SMT Solver Offline and Fail-Closed):** Offline builds forbid `gh-release` solver downloads. Primary `cvc5` (`cedar-policy-symcc`) and optional out-of-process `Z3` queries set an explicit timeout or `rlimit`. Solver `unknown` fails closed (`Disposition::Block`) for `Cedar` safety checks.
 * **`V-INV-12` (CBMC / `espeak-ng` License Wall):** CI blocks `bolero-kani` from Cargo graphs and blocks `espeak-ng` symbols from `sherpa-onnx` archives.
 * **`V-INV-13` (Proof-Loop Anti-Cheat):** `Lean 4` runs reject any proof term with `sorry`, custom `axiom`, or `admit`. `Verus` runs execute inside isolated pinned `rust-toolchain.toml` directories with explicit `--rlimit`.
 * **`V-INV-14` (Offline Sigstore and Anti-TOCTOU):** In `Airgap-Local`, `sigstore` performs zero outbound HTTPS calls. Verified `.wasm` and `SKILL.md` artifacts execute from immutable CAS file descriptors only.
@@ -841,7 +841,7 @@ Every invariant below is mandatory and fail-closed.
 | `V-TEST-08` | `srx-verify` | Cache hit with identical `tree_sha384` after `rule_pack_sha256` bump | Cache misses and re-runs detector | `DeterministicProof` | `Lane0` |
 | `V-TEST-09` | `tear` / `turmoil` | Drop SSE chunks, reorder deltas, and cancel mid-stream | Fails with deterministic `tpbt1_`/`tpbt2_` token; replays identically | `DeterministicProof` | `Lane1` |
 | `V-TEST-10` | `Miri` | Plant aliasing bug inside `unsafe` leaf crate | Caught by Stacked Borrows (`cargo +nightly miri`); reports `Violated` | `DeterministicProof` | `Lane1` |
-| `V-TEST-11` | `Z3` | Feed non-linear query that exceeds `rlimit` | Returns `Unknown { reason: UnknownReason::SolverInconclusive }`; `Cedar` fails closed with `Disposition::Block` | `DeterministicProof` | `Lane1` |
+| `V-TEST-11` | `cvc5` / SMT | Feed non-linear query that exceeds timeout or `rlimit` | Returns `Unknown { reason: UnknownReason::SolverInconclusive }`; `Cedar` fails closed with `Disposition::Block` | `DeterministicProof` | `Lane1` |
 | `V-TEST-12` | `Kani` | Run harness with `--default-unwind 4` and unwinding checks off | Status records `BoundedVerified { bound: 4, unwind_asserted: false }`; `to_verdict()` returns `Verdict::Unknown { reason: UnknownReason::SolverInconclusive }` | `DeterministicProof` | `Lane1` |
 | `V-TEST-13` | `Verus` | Trigger quantifier loop hitting `--rlimit` | Emits `TimedOut` or `Unknown { reason: UnknownReason::SolverInconclusive }`; returns `Disposition::Hold`; never emits `Verified` | `DeterministicProof` | `Lane2` |
 | `V-TEST-14` | `Lean 4` | Submit theorem containing `sorry`, custom `axiom`, or `admit` | Kernel check rejects proof; emits `VerificationStatus::Violated`, `Verdict::Fail`, and `Disposition::Block` | `DeterministicProof` | `Lane2` |

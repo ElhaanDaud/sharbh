@@ -183,7 +183,7 @@ Wave 2 ran seven cold-context EGM Goldfish auditors against all nine specificati
 
 ## 6. Unified Configuration File Map
 
-Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` lattice defined in [kernel.md](./kernel.md): `BuiltIn (0) < UserGlobal (1) < TrustedRepoHead (2) < Cli (3)`. Repository configs load strictly from committed Git `HEAD` and obey tighten-only monotonicity against `UserGlobal`.
+Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` lattice defined in [kernel.md](./kernel.md): `BuiltIn (0) < UserGlobal (1) < TrustedRepoHead (2) < Cli (3) < OrgMdm (4)`. Repository configs load strictly from committed Git `HEAD` and obey tighten-only monotonicity against `UserGlobal`. `OrgMdm` loads from an OS root-owned file and obeys tighten-only monotonicity against lower layers.
 
 | File Path | Owner Spec | Scope | Untrusted Repo Rule |
 | :--- | :--- | :--- | :--- |
@@ -194,6 +194,7 @@ Security, sandbox, egress, and budget keys follow the canonical `ConfigLayer` la
 | `.srx/pty.toml` (at `HEAD`) | [pty.md](./pty.md) | Repo terminal integration and `OSC` rules | Tighten-only |
 | `.srx/oracle.toml` | [pty.md](./pty.md) | Holdout suite paths and probe caps | Operator-owned; repo blocked |
 | `.srx/ste-glossary.toml` (at `HEAD`) | [verify.md](./verify.md) | Project ASD-STE100 Technical Names and Verbs | Additive terms only |
+| OS `OrgMdm` (`/Library/Managed Preferences/dev.sharbh.policy.json`, `/etc/sharbh/org-mdm.json`, `C:\ProgramData\Sharbh\org-mdm.json`) | [kernel.md](./kernel.md) | Organization-managed policy overrides (`ConfigLayer::OrgMdm = 4`) | OS root-owned (`0644` or stricter); tighten-only for security |
 | `$XDG_STATE_HOME/srx/ui-state.v1.json` | [surfaces.md](./surfaces.md) | Machine-local desktop geometry (`0600`, max `1 MiB`) | Never in `.srx/` |
 | `$XDG_STATE_HOME/srx/captures/*.srxcap` | [surfaces.md](./surfaces.md) | Opt-in metadata-only UI capture (`0600`, `50 MiB` cap) | Never in `.srx/` |
 | `srx-relay.toml` | [collab.md](./collab.md) | Self-hosted `srx-relay` quotas, SNI tags, and TTL caps (`config_version = 1`) | Operator-owned (`0600`) |

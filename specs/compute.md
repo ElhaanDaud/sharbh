@@ -75,7 +75,7 @@ All public crate types use crate-level `#![forbid(unsafe_code)]`, `#[serde(deny_
 `srx-remote` imports canonical identifiers, receipts, telemetry types, and `ConfigLayer` instead of redefining them.
 
 * From `srx-proto` ([proto.md](./proto.md)): `ChangeId`, `SessionId`, `IdempotencyKey`, `ContentDigest`, `Oid`, `SpanBucket`, `ActiveSpanBuckets`, `AdeSpanEvent`, `ComputeReceipt`, `ComputeClass`, `TargetKind`, `PlatformTag`, `AutonomyMode`, `SandboxTier`, `EgressTier`, `TrustRank`, `ActionRisk`, and `DeclassificationReceipt`.
-* From `srx-kernel` ([kernel.md](./kernel.md)): `ConfigLayer` (`BuiltIn = 0`, `UserGlobal = 1`, `TrustedRepoHead = 2`, `Cli = 3`).
+* From `srx-kernel` ([kernel.md](./kernel.md)): `ConfigLayer` (`BuiltIn = 0`, `UserGlobal = 1`, `TrustedRepoHead = 2`, `Cli = 3`, `OrgMdm = 4`).
 
 ```rust
 use std::time::Duration;
@@ -430,13 +430,14 @@ pub trait DbIntrospect: Send + Sync {
 
 ### 3.1 Precedence Order and Tighten-Only Rules
 
-`RouteResolver` evaluates the four canonical `ConfigLayer` values defined in [kernel.md](./kernel.md). Higher layers only tighten limits against `UserGlobal`.
+`RouteResolver` evaluates the five canonical `ConfigLayer` values defined in [kernel.md](./kernel.md). Higher layers only tighten limits against `UserGlobal`, and `OrgMdm` tightens security keys only.
 
 ```mermaid
 flowchart LR
     L0["0. BuiltIn (local, AirgapLocal Default)"] --> L1["1. UserGlobal (0600 ~/.config/srx/compute.toml)"]
     L1 --> L2["2. TrustedRepoHead (Git HEAD .srx/compute.toml)"]
     L2 --> L3["3. Cli (Session or Flag Override)"]
+    L3 --> L4["4. OrgMdm (OS Root-Owned Policy, Tighten-Only)"]
 ```
 
 | Rule | `TrustedRepoHead` (`.srx/compute.toml`) | `UserGlobal` (`0600`) | `Cli` / Session |
