@@ -284,7 +284,7 @@ pub const fn resolve_file_tint(tint: FileTint, syntax: &theme::SyntaxTokens) -> 
     }
 }
 
-/// Looks up packed vector bytecode across Trinity (`55`), UI (`150`), File (`100`), and Nerd v3 (`421`).
+/// Looks up packed vector bytecode across Trinity (`55`), UI (`158`), File (`100`), and Nerd v3 (`421`).
 #[must_use]
 pub fn lookup_any_vector(id: &str) -> Option<&'static [u8]> {
     DefaultIconRegistry::new()

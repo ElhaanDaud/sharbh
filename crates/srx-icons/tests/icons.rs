@@ -353,8 +353,8 @@ fn is_bidi_control_is_publicly_exported() {
 #[test]
 fn phase2_ui_icons_nerd_vectors_sprite_and_tessellator() {
     assert_eq!(TrinityIcon::ALL.len(), 55);
-    assert_eq!(UiIcon::ALL.len(), 150);
-    assert_eq!(UI_ICON_SPECS.len(), 150);
+    assert_eq!(UiIcon::ALL.len(), 158);
+    assert_eq!(UI_ICON_SPECS.len(), 158);
     assert_eq!(NERD_V3_COMPAT_VECTORS.len(), 421);
 
     let reg = DefaultIconRegistry::new();
@@ -527,7 +527,7 @@ fn phase3_file_icons_uniqueness_resolver_bidi_tinting_and_mobile_vd() {
         let _ = resolve_file_tint(spec.tint, dark_syn);
         let _ = resolve_file_tint(spec.tint, light_syn);
     }
-    assert_eq!(all_ids.len(), 305);
+    assert_eq!(all_ids.len(), 313);
     assert!(total_file_vector_bytes() < 16_384);
 
     // BiDi / control-char / length-overflow fail-closed demotion (`INV-SURF-02`).

@@ -9,7 +9,7 @@ use crate::trinity_vectors::{
 use crate::ui_icons::{UI_ICON_SPECS, total_ui_vector_bytes};
 use std::fmt::Write as _;
 
-/// Generates an offline HTML contact sheet for all `55` Trinity icons, `150` ADE UI Chrome
+/// Generates an offline HTML contact sheet for all `55` Trinity icons, `158` ADE UI Chrome
 /// icons, `100` File/Folder icons, and a summary of the `421` unified Nerd v3 compatibility glyphs.
 #[must_use]
 pub fn render_icon_preview_html() -> String {
@@ -152,9 +152,9 @@ section {{ background: #161D29; border: 1px solid #30363D; border-radius: 10px; 
     }
     out.push_str("</div>\n</section>\n");
 
-    // 3. 150 ADE UI Chrome icons
+    // 3. 158 ADE UI Chrome icons
     out.push_str(
-        "<section>\n<h2>3. ADE UI Chrome Icons (150 icons · Outline / Filled / OpticalSize)</h2>\n<div class=\"grid\">\n",
+        "<section>\n<h2>3. ADE UI Chrome Icons (158 icons · Outline / Filled / OpticalSize)</h2>\n<div class=\"grid\">\n",
     );
     for spec in UI_ICON_SPECS {
         let pua_meta = match spec.pua_codepoint {

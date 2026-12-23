@@ -662,7 +662,7 @@ pub fn build_app_css() -> String {
     out
 }
 
-/// Builds the `/assets/icons.svg` sprite sheet covering all `55` Trinity, `150` UI, and `100` File icons.
+/// Builds the `/assets/icons.svg` sprite sheet covering all `55` Trinity, `158` UI, and `100` File icons.
 #[must_use]
 pub fn build_icons_sprite_svg() -> String {
     let reg = srx_icons::DefaultIconRegistry::new();

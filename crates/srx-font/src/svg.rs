@@ -1,4 +1,4 @@
-//! Minimal pure-Rust SVG-to-TrueType outline compiler for 24x24 Lucide/Sharbh vector paths.
+//! Minimal pure-Rust SVG-to-TrueType outline compiler for 24x24 Sharbh vector paths.
 
 use crate::ir::{PaintMode, VectorCmd, VectorIter, decode_len};
 use crate::outline::{

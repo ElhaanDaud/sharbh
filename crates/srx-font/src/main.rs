@@ -211,7 +211,7 @@ fn print_usage() {
     );
     println!("  specimen [--out <path.html>]                  Generate offline HTML specimen page");
     println!(
-        "  icons check                                   Validate all 726 Trinity, UI, File, and Nerd v3 IR icons"
+        "  icons check                                   Validate all 734 Trinity, UI, File, and Nerd v3 IR icons"
     );
     println!(
         "  icons preview [--out <path.html>]             Generate offline HTML icon contact sheet"

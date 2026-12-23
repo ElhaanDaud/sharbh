@@ -1,4 +1,4 @@
-//! First-party clean-room MIT ADE UI Chrome icon catalog (`150` semantic icons).
+//! First-party clean-room MIT ADE UI Chrome icon catalog (`158` semantic icons).
 //!
 //! Zero external dependencies. Included directly by both `crates/srx-icons` and `crates/srx-font`.
 
@@ -8,7 +8,7 @@ use crate::ir::{
     render_svg, tessellate_icon,
 };
 
-/// Typed enum covering all `150` ADE UI Chrome icons across `12` functional groups.
+/// Typed enum covering all `158` ADE UI Chrome icons across `12` functional groups.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(usize)]
 pub enum UiIcon {
@@ -174,6 +174,14 @@ pub enum UiIcon {
     Server,
     Database,
     Link,
+    BookOpen,
+    Gamepad,
+    GitForge,
+    Sun,
+    Moon,
+    SunMoon,
+    Palette,
+    Compass,
 }
 
 /// Metadata and packed vector IR bytecode for one ADE UI Chrome icon.
@@ -204,8 +212,8 @@ impl UiIconSpec {
 }
 
 impl UiIcon {
-    /// All `150` ADE UI Chrome icons in canonical table order.
-    pub const ALL: [Self; 150] = [
+    /// All `158` ADE UI Chrome icons in canonical table order.
+    pub const ALL: [Self; 158] = [
         Self::ChevronUp,
         Self::ChevronDown,
         Self::ChevronLeft,
@@ -356,6 +364,14 @@ impl UiIcon {
         Self::Server,
         Self::Database,
         Self::Link,
+        Self::BookOpen,
+        Self::Gamepad,
+        Self::GitForge,
+        Self::Sun,
+        Self::Moon,
+        Self::SunMoon,
+        Self::Palette,
+        Self::Compass,
     ];
 
     /// Returns the static specification for this UI icon.
@@ -395,7 +411,7 @@ impl UiIcon {
     }
 }
 
-/// Complete ordered catalog of `150` first-party clean-room MIT ADE UI Chrome icons.
+/// Complete ordered catalog of `158` first-party clean-room MIT ADE UI Chrome icons.
 pub const UI_ICON_SPECS: &[UiIconSpec] = &[
     // --- 1. Navigation (16) ---
     UiIconSpec {
@@ -5459,6 +5475,155 @@ pub const UI_ICON_SPECS: &[UiIconSpec] = &[
         a11y_label: "Link",
         license_tag: "MIT",
     },
+    UiIconSpec {
+        icon: UiIcon::BookOpen,
+        id: "book-open",
+        vector: &[
+            OP_MOVE_TO, q(12), q(7), OP_LINE_TO, q(12), q(19),
+            OP_MOVE_TO, q(12), q(7),
+            OP_ARC_TO, ql(3, 0), ql(3, 0), 0, q(9), q(5),
+            OP_LINE_TO, q(4), q(5), OP_LINE_TO, q(4), q(17), OP_LINE_TO, q(9), q(17),
+            OP_ARC_TO, ql(3, 0), ql(3, 0), ARC_SWEEP, q(12), q(19),
+            OP_MOVE_TO, q(12), q(7),
+            OP_ARC_TO, ql(3, 0), ql(3, 0), ARC_SWEEP, q(15), q(5),
+            OP_LINE_TO, q(20), q(5), OP_LINE_TO, q(20), q(17), OP_LINE_TO, q(15), q(17),
+            OP_ARC_TO, ql(3, 0), ql(3, 0), 0, q(12), q(19),
+        ],
+        tui_unicode: "▤",
+        tui_ascii: "BK",
+        pua_codepoint: None,
+        a11y_label: "Open book",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::Gamepad,
+        id: "gamepad",
+        vector: &[
+            OP_ROUNDED_RECT, q(3), q(7), ql(18, 0), ql(10, 0), ql(4, 0),
+            OP_MOVE_TO, q(7), q(12), OP_LINE_TO, q(11), q(12),
+            OP_MOVE_TO, q(9), q(10), OP_LINE_TO, q(9), q(14),
+            OP_DOT, q(15), q(13),
+            OP_DOT, q(17), q(11),
+        ],
+        tui_unicode: "◈",
+        tui_ascii: "GP",
+        pua_codepoint: None,
+        a11y_label: "Arcade controller",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::GitForge,
+        id: "git-forge",
+        vector: &[
+            OP_CIRCLE, q(12), q(12), ql(9, 0),
+            OP_MOVE_TO, q(9), q(8), OP_LINE_TO, q(9), q(16),
+            OP_MOVE_TO, q(9), q(14),
+            OP_ARC_TO, ql(4, 0), ql(4, 0), 0, q(15), q(10),
+            OP_DOT, q(9), q(8),
+            OP_DOT, q(9), q(16),
+            OP_DOT, q(15), q(9),
+        ],
+        tui_unicode: "⎇",
+        tui_ascii: "GF",
+        pua_codepoint: None,
+        a11y_label: "Source repository",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::Sun,
+        id: "sun",
+        vector: &[
+            OP_CIRCLE, q(12), q(12), ql(4, 0),
+            OP_MOVE_TO, q(12), q(3), OP_LINE_TO, q(12), q(5),
+            OP_MOVE_TO, q(12), q(19), OP_LINE_TO, q(12), q(21),
+            OP_MOVE_TO, q(3), q(12), OP_LINE_TO, q(5), q(12),
+            OP_MOVE_TO, q(19), q(12), OP_LINE_TO, q(21), q(12),
+            OP_MOVE_TO, q(6), q(6), OP_LINE_TO, q4(7, 2), q4(7, 2),
+            OP_MOVE_TO, q4(16, 2), q4(16, 2), OP_LINE_TO, q(18), q(18),
+            OP_MOVE_TO, q(6), q(18), OP_LINE_TO, q4(7, 2), q4(16, 2),
+            OP_MOVE_TO, q4(16, 2), q4(7, 2), OP_LINE_TO, q(18), q(6),
+        ],
+        tui_unicode: "☀",
+        tui_ascii: "LT",
+        pua_codepoint: None,
+        a11y_label: "Light theme",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::Moon,
+        id: "moon",
+        vector: &[
+            OP_MOVE_TO, q(19), q(14),
+            OP_ARC_TO, ql(7, 0), ql(7, 0), ARC_LARGE_SWEEP, q(10), q(5),
+            OP_ARC_TO, ql(5, 2), ql(5, 2), 0, q(19), q(14),
+            OP_CLOSE,
+        ],
+        tui_unicode: "☽",
+        tui_ascii: "DK",
+        pua_codepoint: None,
+        a11y_label: "Dark theme",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::SunMoon,
+        id: "sun-moon",
+        vector: &[
+            OP_MOVE_TO, q(12), q(4), OP_LINE_TO, q(12), q(20),
+            OP_MOVE_TO, q(12), q(8),
+            OP_ARC_TO, ql(4, 0), ql(4, 0), 0, q(12), q(16),
+            OP_MOVE_TO, q(4), q(12), OP_LINE_TO, q(6), q(12),
+            OP_MOVE_TO, q(6), q(7), OP_LINE_TO, q4(7, 2), q4(8, 2),
+            OP_MOVE_TO, q(6), q(17), OP_LINE_TO, q4(7, 2), q4(15, 2),
+            OP_MOVE_TO, q(12), q(7),
+            OP_ARC_TO, ql(5, 0), ql(5, 0), ARC_SWEEP, q(19), q(13),
+            OP_ARC_TO, ql(4, 0), ql(4, 0), 0, q(12), q(17),
+        ],
+        tui_unicode: "◐",
+        tui_ascii: "AT",
+        pua_codepoint: None,
+        a11y_label: "Auto theme",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::Palette,
+        id: "palette",
+        vector: &[
+            OP_MOVE_TO, q(12), q(4),
+            OP_ARC_TO, ql(8, 0), ql(8, 0), ARC_LARGE_SWEEP, q(12), q(20),
+            OP_ARC_TO, ql(2, 0), ql(2, 0), 0, q(14), q(18),
+            OP_ARC_TO, ql(2, 0), ql(2, 0), ARC_SWEEP, q(16), q(16),
+            OP_LINE_TO, q(18), q(16),
+            OP_ARC_TO, ql(2, 0), ql(2, 0), 0, q(20), q(14),
+            OP_ARC_TO, ql(8, 0), ql(8, 0), 0, q(12), q(4),
+            OP_CLOSE,
+            OP_DOT, q(9), q(9),
+            OP_DOT, q(13), q(8),
+            OP_DOT, q(16), q(11),
+            OP_DOT, q(8), q(13),
+        ],
+        tui_unicode: "◈",
+        tui_ascii: "PL",
+        pua_codepoint: None,
+        a11y_label: "Theme palette",
+        license_tag: "MIT",
+    },
+    UiIconSpec {
+        icon: UiIcon::Compass,
+        id: "compass",
+        vector: &[
+            OP_CIRCLE, q(12), q(12), ql(9, 0),
+            OP_MOVE_TO, q(16), q(8),
+            OP_LINE_TO, q(14), q(14),
+            OP_LINE_TO, q(8), q(16),
+            OP_LINE_TO, q(10), q(10),
+            OP_CLOSE,
+        ],
+        tui_unicode: "◎",
+        tui_ascii: "CM",
+        pua_codepoint: None,
+        a11y_label: "Explore guide",
+        license_tag: "MIT",
+    },
 ];
 
 /// Looks up a UI Chrome icon specification by canonical kebab-case ID.
@@ -5467,7 +5632,7 @@ pub fn lookup_ui_icon(id: &str) -> Option<&'static UiIconSpec> {
     UI_ICON_SPECS.iter().find(|spec| spec.id == id)
 }
 
-/// Total packed bytecode length across all `150` ADE UI Chrome icons in bytes.
+/// Total packed bytecode length across all `158` ADE UI Chrome icons in bytes.
 #[must_use]
 pub fn total_ui_vector_bytes() -> usize {
     UI_ICON_SPECS.iter().map(|spec| spec.vector.len()).sum()

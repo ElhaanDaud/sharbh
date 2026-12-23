@@ -944,7 +944,7 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
 
     assert_eq!(TRINITY_VECTORS.len(), 55);
     assert_eq!(SHARBH_PUA_SPECS.len(), 55);
-    assert_eq!(UI_ICON_SPECS.len(), 150);
+    assert_eq!(UI_ICON_SPECS.len(), 158);
     assert_eq!(FILE_ICON_SPECS.len(), 100);
     assert_eq!(NERD_V3_COMPAT_VECTORS.len(), 421);
 
@@ -1018,7 +1018,7 @@ fn trinity_vectors_compile_and_render_offline_contact_sheet() {
         todo_outline.contours.len()
     );
 
-    // Offline HTML contact sheet contains all 55 Trinity + 150 UI IDs and zero external URLs.
+    // Offline HTML contact sheet contains all 55 Trinity + 158 UI IDs and zero external URLs.
     let html = render_icon_preview_html();
     for &(_, name, _) in TRINITY_VECTORS {
         assert!(html.contains(name), "contact sheet missing Trinity {name}");
