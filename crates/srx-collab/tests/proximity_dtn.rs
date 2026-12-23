@@ -889,3 +889,241 @@ fn proximity_worker_cli_rejects_bad_worker_flags_and_symlink_sock()
     }
     Ok(())
 }
+
+#[cfg(unix)]
+#[test]
+fn multi_hop_blind_carrier_dtn_spool_padding_and_anti_entropy_sync()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_collab::dtn::{
+        DTN_MAX_HOPS, DTN_SPOOL_LOCAL_RESERVED_SLOTS, DTN_SPOOL_MAX_ENTRIES, DtnSpoolBundle,
+        PROXIMITY_PAD_BUCKETS, ProximityDtnSpool, compute_dtn_bundle_id, pad_proximity_envelope,
+        unpad_proximity_envelope,
+    };
+    use srx_collab::os_leaf::OsProximityLeafAdapter;
+    use srx_sandbox_sys::proximity::{
+        MacOsCoreBluetoothConfig, MacOsCoreBluetoothLeaf, ProximityOsAuthorization,
+    };
+    use std::os::unix::net::UnixStream;
+
+    let now_ns = 9_000_000_000_000i64;
+    let alice_sk = SigningKey::from_bytes(&[0x11u8; 32]);
+    let alice_id = alice_sk.verifying_key().to_bytes();
+    let bob_key = ProximityX25519Key::from_secret_bytes([0x22u8; 32]);
+    let charlie_key = ProximityX25519Key::from_secret_bytes([0x33u8; 32]);
+    let charlie_id = [0x44u8; 32];
+
+    let mut registry = PeerRegistry::new();
+    registry.register(PeerIdentity {
+        node_id: alice_id,
+        device_label: "alice".to_owned(),
+        surface: CollabSurfaceKind::DesktopGui,
+        revoked: false,
+    });
+
+    // 1. Alice seals mailbox for Charlie and pads to a canonical traffic-analysis bucket.
+    let entry = MailboxEntry {
+        recipient_node_id: charlie_id,
+        sender_node_id: alice_id,
+        epoch: 7,
+        seq: 42,
+        mls_ciphertext: vec![0x9Au8; 1_700],
+        expires_ns: now_ns + 600_000_000_000,
+    };
+    let frame = seal_proximity_mailbox(
+        &entry,
+        &alice_sk,
+        &charlie_key.public_key(),
+        false,
+        "multi-hop",
+    )?;
+    let raw_wire = frame.encode()?;
+    let padded = pad_proximity_envelope(&raw_wire)?;
+    assert!(PROXIMITY_PAD_BUCKETS.contains(&padded.len()));
+    assert!(padded.len() >= 4 + raw_wire.len());
+
+    // Tampered trailing pad byte must be rejected.
+    let mut bad_pad = padded.clone();
+    if let Some(last) = bad_pad.last_mut() {
+        *last = 0x01;
+    }
+    assert!(unpad_proximity_envelope(&bad_pad).is_err());
+
+    // 2. Transfer Alice -> blind carrier Bob via MockFaultRadioAdapter with drop + SACK resume.
+    let xfer1 = build_chunked_transfer([0xA1u8; 16], &padded, LeafChunkSize::Kib1)?;
+    let mut rx_bob = ProximitySackReceiver::new(xfer1.manifest.clone())?;
+    let mut radio = MockFaultRadioAdapter::new();
+    radio.drop_transmission(0);
+    let mut bob_rollup = ProximityAuditRollup::default();
+    for (idx, leaf) in xfer1.leaves.iter().enumerate() {
+        for frag in fragment_leaf(idx as u16, leaf) {
+            radio.send_fragment(frag)?;
+        }
+    }
+    let mut bob_bufs = vec![Vec::<u8>::new(); xfer1.leaves.len()];
+    while let Some(frag) = radio.recv_fragment()? {
+        if let Some(slot) = bob_bufs.get_mut(usize::from(frag.leaf_index))
+            && usize::from(frag.offset) == slot.len()
+        {
+            slot.extend_from_slice(&frag.payload);
+        }
+    }
+    for (idx, buf) in bob_bufs.iter().enumerate() {
+        if buf.len() == xfer1.leaves[idx].len() {
+            let _ = rx_bob.accept_leaf(idx as u16, buf, &mut bob_rollup);
+        }
+    }
+    for missing in rx_bob.missing_indices() {
+        let _ = rx_bob.accept_leaf(
+            missing,
+            &xfer1.leaves[usize::from(missing)],
+            &mut bob_rollup,
+        )?;
+    }
+    let bob_padded = rx_bob.finalize()?;
+    assert_eq!(bob_padded, padded);
+
+    // Blind carrier Bob CANNOT decrypt Alice's payload for Charlie.
+    let bob_unpadded = unpad_proximity_envelope(&bob_padded)?;
+    let bob_frame = WanFrame::decode(&bob_unpadded)?;
+    assert!(
+        open_proximity_mailbox(&bob_frame, &bob_key, &registry, now_ns, &mut bob_rollup).is_err()
+    );
+
+    // 3. Bob spools the bundle and performs anti-entropy have-summary sync with Charlie.
+    let mut bob_spool = ProximityDtnSpool::new();
+    let bundle_id = compute_dtn_bundle_id(&bob_padded);
+    let bob_bundle = DtnSpoolBundle {
+        bundle_id,
+        hop_count: 0,
+        max_hops: DTN_MAX_HOPS,
+        expires_ns: entry.expires_ns,
+        local_origin: false,
+        padded_wire: bob_padded.clone(),
+    };
+    assert!(bob_spool.insert(bob_bundle.clone(), now_ns)?);
+    // Replay suppression drops duplicate insert.
+    assert!(!bob_spool.insert(bob_bundle, now_ns)?);
+
+    let charlie_spool = ProximityDtnSpool::new();
+    let charlie_have = charlie_spool.have_summary(now_ns);
+    let to_forward = bob_spool.missing_for_peer(&charlie_have, now_ns);
+    assert_eq!(to_forward.len(), 1);
+    assert_eq!(to_forward[0].hop_count, 1);
+    assert!(!to_forward[0].local_origin);
+
+    // Bob forwards incremented-hop bundle to Charlie over OsProximityLeafAdapter<MacOsCoreBluetoothLeaf>.
+    let fwd_wire = &to_forward[0].padded_wire;
+    let xfer2 = build_chunked_transfer([0xB2u8; 16], fwd_wire, LeafChunkSize::Kib1)?;
+    let (tx_s, rx_s) = UnixStream::pair()?;
+    let mut tx_adapter =
+        OsProximityLeafAdapter::new(MacOsCoreBluetoothLeaf::from_session_stream_with_auth(
+            MacOsCoreBluetoothConfig::default(),
+            ProximityOsAuthorization::Allowed,
+            tx_s,
+        )?);
+    let mut rx_adapter =
+        OsProximityLeafAdapter::new(MacOsCoreBluetoothLeaf::from_session_stream_with_auth(
+            MacOsCoreBluetoothConfig::default(),
+            ProximityOsAuthorization::Allowed,
+            rx_s,
+        )?);
+    let tx_leaves = xfer2.leaves.clone();
+    let sender = std::thread::spawn(move || -> Result<(), String> {
+        for (idx, leaf) in tx_leaves.iter().enumerate() {
+            for chunk in leaf.chunks(srx_collab::os_leaf::OS_LEAF_MAX_CHUNK_BYTES) {
+                let offset = chunk.as_ptr() as usize - leaf.as_ptr() as usize;
+                tx_adapter
+                    .send_fragment(BleAttFragment {
+                        leaf_index: idx as u16,
+                        offset: offset as u16,
+                        payload: chunk.to_vec(),
+                    })
+                    .map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    });
+    let mut ch_bufs = vec![Vec::<u8>::new(); xfer2.leaves.len()];
+    while let Some(frag) = rx_adapter.recv_fragment()? {
+        if let Some(slot) = ch_bufs.get_mut(usize::from(frag.leaf_index))
+            && usize::from(frag.offset) == slot.len()
+        {
+            slot.extend_from_slice(&frag.payload);
+        }
+    }
+    sender.join().map_err(|_| "sender panicked".to_owned())??;
+
+    let mut rx_ch = ProximitySackReceiver::new(xfer2.manifest)?;
+    let mut ch_rollup = ProximityAuditRollup::default();
+    for (idx, buf) in ch_bufs.iter().enumerate() {
+        let _ = rx_ch.accept_leaf(idx as u16, buf, &mut ch_rollup)?;
+    }
+    let ch_padded = rx_ch.finalize()?;
+    let ch_unpadded = unpad_proximity_envelope(&ch_padded)?;
+    let ch_frame = WanFrame::decode(&ch_unpadded)?;
+    let opened =
+        open_proximity_mailbox(&ch_frame, &charlie_key, &registry, now_ns, &mut ch_rollup)?;
+    assert_eq!(opened, entry);
+
+    // 4. Hop limit halts forwarding when hop_count == max_hops.
+    let mut hop_spool = ProximityDtnSpool::new();
+    let max_hop_bundle = DtnSpoolBundle {
+        bundle_id,
+        hop_count: DTN_MAX_HOPS,
+        max_hops: DTN_MAX_HOPS,
+        expires_ns: entry.expires_ns,
+        local_origin: false,
+        padded_wire: padded,
+    };
+    assert!(hop_spool.insert(max_hop_bundle, now_ns)?);
+    assert!(hop_spool.missing_for_peer(&charlie_have, now_ns).is_empty());
+
+    // 5. Local-origin reserved slots survive RF-flooding eviction pressure.
+    let mut dos_spool = ProximityDtnSpool::new();
+    let mut local_ids = Vec::new();
+    for i in 0..DTN_SPOOL_LOCAL_RESERVED_SLOTS {
+        let mut payload = vec![0x10u8; 64];
+        payload[0..8].copy_from_slice(&(i as u64).to_le_bytes());
+        let p = pad_proximity_envelope(&payload)?;
+        let id = compute_dtn_bundle_id(&p);
+        local_ids.push(id);
+        assert!(dos_spool.insert(
+            DtnSpoolBundle {
+                bundle_id: id,
+                hop_count: 0,
+                max_hops: DTN_MAX_HOPS,
+                expires_ns: now_ns + 500_000_000_000,
+                local_origin: true,
+                padded_wire: p,
+            },
+            now_ns,
+        )?);
+    }
+    for i in 0..(DTN_SPOOL_MAX_ENTRIES + 40) {
+        let mut payload = vec![0xF0u8; 64];
+        payload[0..8].copy_from_slice(&(i as u64).to_le_bytes());
+        let p = pad_proximity_envelope(&payload)?;
+        let id = compute_dtn_bundle_id(&p);
+        let _ = dos_spool.insert(
+            DtnSpoolBundle {
+                bundle_id: id,
+                hop_count: 1,
+                max_hops: DTN_MAX_HOPS,
+                expires_ns: now_ns + 100_000_000_000,
+                local_origin: false,
+                padded_wire: p,
+            },
+            now_ns,
+        )?;
+    }
+    let summary = dos_spool.have_summary(now_ns);
+    for lid in local_ids {
+        let mut prefix = [0u8; 8];
+        prefix.copy_from_slice(&lid[..8]);
+        assert!(
+            summary.prefixes.contains(&prefix),
+            "local-origin bundle evicted by RF flood"
+        );
+    }
+    Ok(())
+}

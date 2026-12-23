@@ -16,7 +16,7 @@ use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
 use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, VecDeque};
 use std::time::{Duration, Instant};
 use subtle::ConstantTimeEq;
 use zeroize::{Zeroize, Zeroizing};
@@ -927,6 +927,289 @@ pub fn fragment_leaf(leaf_index: u16, leaf: &[u8]) -> Vec<BleAttFragment> {
         offset = offset.saturating_add(chunk.len());
     }
     out
+}
+
+/// Fixed traffic-analysis-resistant envelope padding buckets (`ADR-0018`).
+pub const PROXIMITY_PAD_BUCKETS: &[usize] = &[512, 1_024, 2_048, 4_096, 16_384, 65_536, 262_144];
+/// Length prefix (`u32` LE) prepended inside padded proximity envelopes.
+pub const PROXIMITY_PAD_LEN_PREFIX_BYTES: usize = 4;
+/// Maximum blind store-and-forward bundles retained in [`ProximityDtnSpool`].
+pub const DTN_SPOOL_MAX_ENTRIES: usize = 256;
+/// Maximum total padded wire bytes retained in [`ProximityDtnSpool`] (`8 MiB`).
+pub const DTN_SPOOL_MAX_BYTES: usize = 8 * 1024 * 1024;
+/// Minimum spool slots reserved for local-origin bundles against RF-flooding eviction.
+pub const DTN_SPOOL_LOCAL_RESERVED_SLOTS: usize = 32;
+/// Maximum multi-hop forwarding count permitted across blind DTN carriers.
+pub const DTN_MAX_HOPS: u8 = 4;
+/// Maximum bundle identifiers retained in the bounded replay-suppression ring.
+pub const DTN_MAX_SEEN_IDS: usize = 4_096;
+/// Truncated bundle ID prefix length carried in anti-entropy [`DtnHaveSummary`] frames.
+pub const DTN_HAVE_PREFIX_BYTES: usize = 8;
+
+/// Prefixes `plain` with its 4-byte LE length and zero-pads to the smallest bucket in
+/// [`PROXIMITY_PAD_BUCKETS`].
+pub fn pad_proximity_envelope(plain: &[u8]) -> Result<Vec<u8>, CollabError> {
+    if plain.is_empty() {
+        return Err(CollabError::Transport(
+            "proximity envelope payload must not be empty".to_owned(),
+        ));
+    }
+    let framed = plain
+        .len()
+        .checked_add(PROXIMITY_PAD_LEN_PREFIX_BYTES)
+        .ok_or_else(|| CollabError::Transport("proximity envelope length overflow".to_owned()))?;
+    let Some(&bucket) = PROXIMITY_PAD_BUCKETS.iter().find(|&&b| framed <= b) else {
+        return Err(CollabError::Transport(format!(
+            "proximity envelope size {framed} exceeds max bucket 262144"
+        )));
+    };
+    let len_u32 = u32::try_from(plain.len())
+        .map_err(|_| CollabError::Transport("proximity envelope exceeds u32".to_owned()))?;
+    let mut out = vec![0u8; bucket];
+    out[0..4].copy_from_slice(&len_u32.to_le_bytes());
+    out[4..4 + plain.len()].copy_from_slice(plain);
+    Ok(out)
+}
+
+/// Validates bucket size and canonical zero padding, returning the inner plaintext bytes.
+pub fn unpad_proximity_envelope(padded: &[u8]) -> Result<Vec<u8>, CollabError> {
+    if !PROXIMITY_PAD_BUCKETS.contains(&padded.len()) {
+        return Err(CollabError::Transport(format!(
+            "non-canonical proximity envelope bucket size {}",
+            padded.len()
+        )));
+    }
+    let inner_len = usize::try_from(u32::from_le_bytes([
+        padded[0], padded[1], padded[2], padded[3],
+    ]))
+    .map_err(|_| CollabError::Transport("envelope length overflow".to_owned()))?;
+    let end = inner_len
+        .checked_add(PROXIMITY_PAD_LEN_PREFIX_BYTES)
+        .ok_or_else(|| CollabError::Transport("envelope end overflow".to_owned()))?;
+    if inner_len == 0 || end > padded.len() {
+        return Err(CollabError::Transport(format!(
+            "invalid inner envelope length {inner_len} for bucket {}",
+            padded.len()
+        )));
+    }
+    if padded[end..].iter().any(|&b| b != 0) {
+        return Err(CollabError::Transport(
+            "non-zero trailing padding byte rejected".to_owned(),
+        ));
+    }
+    Ok(padded[4..end].to_vec())
+}
+
+/// Computes the domain-separated 32-byte blind DTN bundle identifier for `padded_wire`.
+pub fn compute_dtn_bundle_id(padded_wire: &[u8]) -> [u8; 32] {
+    blake3::derive_key("srx.proximity.dtn.bundle.v1", padded_wire)
+}
+
+/// One opaque, padded store-and-forward bundle held inside [`ProximityDtnSpool`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DtnSpoolBundle {
+    pub bundle_id: [u8; 32],
+    pub hop_count: u8,
+    pub max_hops: u8,
+    pub expires_ns: i64,
+    pub local_origin: bool,
+    pub padded_wire: Vec<u8>,
+}
+
+/// Compact anti-entropy summary of 8-byte bundle ID prefixes (`<= 2 KiB`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DtnHaveSummary {
+    pub prefixes: Vec<[u8; DTN_HAVE_PREFIX_BYTES]>,
+}
+
+impl DtnHaveSummary {
+    fn prefix_of(bundle_id: &[u8; 32]) -> [u8; DTN_HAVE_PREFIX_BYTES] {
+        let mut p = [0u8; DTN_HAVE_PREFIX_BYTES];
+        p.copy_from_slice(&bundle_id[..DTN_HAVE_PREFIX_BYTES]);
+        p
+    }
+}
+
+/// Bounded blind multi-hop store-and-forward DTN spool with replay suppression
+/// and local-origin DoS eviction protection (`ADR-0018`).
+#[derive(Debug, Default)]
+pub struct ProximityDtnSpool {
+    entries: Vec<DtnSpoolBundle>,
+    total_bytes: usize,
+    seen_set: BTreeSet<[u8; 32]>,
+    seen_order: VecDeque<[u8; 32]>,
+}
+
+impl ProximityDtnSpool {
+    /// Creates an empty blind DTN spool.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Returns the number of retained bundles.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns `true` when the spool holds zero bundles.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Returns total padded wire bytes currently retained.
+    pub fn total_bytes(&self) -> usize {
+        self.total_bytes
+    }
+
+    /// Evicts expired bundles (`expires_ns <= now_ns`) and returns how many were dropped.
+    pub fn evict_expired(&mut self, now_ns: i64) -> usize {
+        let before = self.entries.len();
+        let mut removed_bytes = 0usize;
+        self.entries.retain(|b| {
+            if b.expires_ns <= now_ns {
+                removed_bytes = removed_bytes.saturating_add(b.padded_wire.len());
+                false
+            } else {
+                true
+            }
+        });
+        self.total_bytes = self.total_bytes.saturating_sub(removed_bytes);
+        before.saturating_sub(self.entries.len())
+    }
+
+    fn record_seen(&mut self, id: [u8; 32]) {
+        if self.seen_set.insert(id) {
+            if self.seen_order.len() >= DTN_MAX_SEEN_IDS
+                && let Some(oldest) = self.seen_order.pop_front()
+            {
+                self.seen_set.remove(&oldest);
+            }
+            self.seen_order.push_back(id);
+        }
+    }
+
+    fn evict_one_for_capacity(&mut self, incoming_local: bool) -> bool {
+        let local_count = self.entries.iter().filter(|b| b.local_origin).count();
+        // Prefer highest hop count, then earliest expiry among non-local entries.
+        let non_local_victim = self
+            .entries
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| !b.local_origin)
+            .max_by_key(|(_, b)| (b.hop_count, std::cmp::Reverse(b.expires_ns)))
+            .map(|(idx, _)| idx);
+        if let Some(idx) = non_local_victim {
+            let removed = self.entries.remove(idx);
+            self.total_bytes = self.total_bytes.saturating_sub(removed.padded_wire.len());
+            return true;
+        }
+        // Only evict a local-origin bundle when incoming is also local or reserved slots are full.
+        if incoming_local || local_count > DTN_SPOOL_LOCAL_RESERVED_SLOTS {
+            let local_victim = self
+                .entries
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, b)| b.expires_ns)
+                .map(|(idx, _)| idx);
+            if let Some(idx) = local_victim {
+                let removed = self.entries.remove(idx);
+                self.total_bytes = self.total_bytes.saturating_sub(removed.padded_wire.len());
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Validates, deduplicates, and stores a padded blind DTN bundle.
+    ///
+    /// Returns `Ok(true)` when newly inserted, or `Ok(false)` when suppressed as replay or
+    /// dropped due to local-origin reservation pressure.
+    pub fn insert(&mut self, bundle: DtnSpoolBundle, now_ns: i64) -> Result<bool, CollabError> {
+        if !PROXIMITY_PAD_BUCKETS.contains(&bundle.padded_wire.len()) {
+            return Err(CollabError::Transport(format!(
+                "spool bundle size {} is not a canonical padding bucket",
+                bundle.padded_wire.len()
+            )));
+        }
+        if bundle.max_hops == 0 || bundle.max_hops > DTN_MAX_HOPS {
+            return Err(CollabError::Transport(format!(
+                "spool bundle max_hops {} outside 1..={DTN_MAX_HOPS}",
+                bundle.max_hops
+            )));
+        }
+        if bundle.hop_count > bundle.max_hops {
+            return Err(CollabError::Transport(format!(
+                "spool bundle hop_count {} exceeds max_hops {}",
+                bundle.hop_count, bundle.max_hops
+            )));
+        }
+        if bundle.expires_ns <= now_ns {
+            return Err(CollabError::Transport(
+                "spool bundle is already expired".to_owned(),
+            ));
+        }
+        let expected_id = compute_dtn_bundle_id(&bundle.padded_wire);
+        if !bool::from(expected_id.ct_eq(&bundle.bundle_id)) {
+            return Err(CollabError::Transport(
+                "spool bundle_id does not match padded_wire digest".to_owned(),
+            ));
+        }
+        if self.seen_set.contains(&bundle.bundle_id) {
+            return Ok(false);
+        }
+
+        let _ = self.evict_expired(now_ns);
+        let wire_len = bundle.padded_wire.len();
+        while self.entries.len() >= DTN_SPOOL_MAX_ENTRIES
+            || self.total_bytes.saturating_add(wire_len) > DTN_SPOOL_MAX_BYTES
+        {
+            if !self.evict_one_for_capacity(bundle.local_origin) {
+                return Ok(false);
+            }
+        }
+        self.total_bytes = self.total_bytes.saturating_add(wire_len);
+        self.record_seen(bundle.bundle_id);
+        self.entries.push(bundle);
+        Ok(true)
+    }
+
+    /// Builds a sorted, deduplicated anti-entropy [`DtnHaveSummary`] of live bundles.
+    pub fn have_summary(&self, now_ns: i64) -> DtnHaveSummary {
+        let mut set = BTreeSet::new();
+        for b in &self.entries {
+            if b.expires_ns > now_ns {
+                set.insert(DtnHaveSummary::prefix_of(&b.bundle_id));
+            }
+        }
+        DtnHaveSummary {
+            prefixes: set.into_iter().take(DTN_SPOOL_MAX_ENTRIES).collect(),
+        }
+    }
+
+    /// Returns forwarding copies (`hop_count + 1`, `local_origin = false`) for bundles
+    /// absent from `peer_have` and strictly below `max_hops`.
+    pub fn missing_for_peer(&self, peer_have: &DtnHaveSummary, now_ns: i64) -> Vec<DtnSpoolBundle> {
+        let peer_set: BTreeSet<[u8; DTN_HAVE_PREFIX_BYTES]> =
+            peer_have.prefixes.iter().copied().collect();
+        let mut out = Vec::new();
+        for b in &self.entries {
+            if b.expires_ns <= now_ns || b.hop_count >= b.max_hops {
+                continue;
+            }
+            let prefix = DtnHaveSummary::prefix_of(&b.bundle_id);
+            if !peer_set.contains(&prefix) {
+                out.push(DtnSpoolBundle {
+                    bundle_id: b.bundle_id,
+                    hop_count: b.hop_count.saturating_add(1),
+                    max_hops: b.max_hops,
+                    expires_ns: b.expires_ns,
+                    local_origin: false,
+                    padded_wire: b.padded_wire.clone(),
+                });
+            }
+        }
+        out
+    }
 }
 
 // --- Pure-Rust constant-time RFC 7748 X25519 (shared algorithm with srx-mobile/src/x25519.rs) ---
