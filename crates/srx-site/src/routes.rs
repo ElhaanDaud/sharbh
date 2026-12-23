@@ -2593,39 +2593,78 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix) -> String {
 <div class=\"brand-preview-box font-specimen-sans\"><strong>Sharbh Nerd Font — Normal UI Sans</strong><p>Regular, <strong>Bold</strong>, and <em>Italic</em> proportional text with OpenType <code>GPOS</code> (<code>kern</code> + <code>mark</code>), per-glyph bytecode hinting, <code>1,204</code> / <code>1,223</code> glyphs, and <code>516</code> PUA icons.</p><p><code class=\"font-specimen-mono\">fn main() -&gt; Result&lt;(), Error&gt; { a != b &amp;&amp; c &gt;= d }</code></p><p class=\"muted\">Devanagari <code>GSUB</code> conjuncts and <code>half</code> forms (<code>dev2</code>/<code>deva</code>): शरभ · शूलिनी · प्रत्यङ्गिरा</p></div>\n\
 <h2>Brand Asset Gallery</h2>\n<div class=\"grid grid-2\">\n",
     );
-    let gallery: &[(&str, &str, &str)] = &[
+    let wide_gallery: &[(&str, &str, &str, bool)] = &[
         (
             "trinity-banner.jpg",
             "Trinity Panoramic Banner",
             "gallery-img--wide",
+            true,
         ),
         (
             "social-banner.jpg",
             "Trinity Social Card",
             "gallery-img--wide",
+            false,
         ),
         (
             "social-preview.png",
             "GitHub Social Preview",
             "gallery-img--banner",
+            false,
         ),
-        ("demo.gif", "Animated Hero Demo", "gallery-img--wide"),
-        ("hero.jpg", "Sharbh Flagship Hero", "gallery-img--wide"),
+        (
+            "hero.jpg",
+            "Sharbh Flagship Hero",
+            "gallery-img--wide",
+            false,
+        ),
+        ("demo.gif", "Animated Hero Demo", "gallery-img--wide", false),
+        (
+            "terminal-dark.svg",
+            "Terminal Preview",
+            "gallery-img--svg",
+            false,
+        ),
+        (
+            "topology-dark.svg",
+            "Platform Topology",
+            "gallery-img--svg",
+            false,
+        ),
+        (
+            "budgets-dark.svg",
+            "Target Budgets",
+            "gallery-img--svg",
+            false,
+        ),
+        (
+            "typography-dark.svg",
+            "Sharbh Nerd Font Specimen",
+            "gallery-img--svg",
+            false,
+        ),
+    ];
+    for (file, label, img_cls, full_width) in wide_gallery {
+        let url = resolver.asset(&format!("brand/{file}"));
+        let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
+        let card_cls = if *full_width {
+            "gallery-card gallery-card--full"
+        } else {
+            "gallery-card"
+        };
+        s.push_str(&format!(
+            "<div class=\"{card_cls}\"><img class=\"{img_cls}\" src=\"{url}\" alt=\"{label}\" width=\"{w}\" height=\"{h}\" loading=\"lazy\"><div class=\"gallery-label\"><span>{label}</span><a href=\"{url}\">{file}</a></div></div>\n"
+        ));
+    }
+    s.push_str("</div>\n<h3>Emblems &amp; Marks</h3>\n<div class=\"grid-5\">\n");
+    let marks_gallery: &[(&str, &str, &str)] = &[
         ("face.jpg", "Sharbh Face Card", "gallery-img--square"),
         ("emblem.jpg", "Sharbh Emblem", "gallery-img--square"),
         ("icon.jpg", "Sharbh App Icon", "gallery-img--square"),
         ("mark.svg", "Sharbh Mark", "gallery-img--square"),
         ("mono.svg", "Sharbh Monochrome", "gallery-img--mono"),
-        ("terminal-dark.svg", "Terminal Preview", "gallery-img--svg"),
-        ("topology-dark.svg", "Platform Topology", "gallery-img--svg"),
-        ("budgets-dark.svg", "Target Budgets", "gallery-img--svg"),
-        (
-            "typography-dark.svg",
-            "Sharbh Nerd Font Specimen",
-            "gallery-img--svg",
-        ),
     ];
-    for (file, label, img_cls) in gallery {
+    for (file, label, img_cls) in marks_gallery {
         let url = resolver.asset(&format!("brand/{file}"));
         let (w, h) = brand_asset_dimensions(&format!("brand/{file}"));
         s.push_str(&format!(

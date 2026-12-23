@@ -6,6 +6,7 @@
       /* srx:sync:end:svg_palette_light */
       .sans { font-family: "Sharbh Nerd Font", -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
       .mono { font-family: "Sharbh Mono Nerd Font", "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+      .mono-cmd { font-family: "Sharbh Mono Nerd Font", "Sharbh Mono Nerd Font Mono", "Sharbh Symbols Nerd Font", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
     </style>
   </defs>
 
@@ -63,7 +64,7 @@
 
   <!-- Footer command bar -->
   <rect x="28" y="356" width="824" height="34" rx="6" fill="#F6F8FA" stroke="#D0D7DE" stroke-width="1" />
-  <text x="44" y="378" class="mono" font-size="12.5" fill="#0F172A">
+  <text x="44" y="378" class="mono-cmd" font-size="12.5" fill="#0F172A">
     <tspan fill="#C2410C">$</tspan>
     <tspan> cargo xtask font build &amp;&amp; cargo xtask font install</tspan>
   </text>

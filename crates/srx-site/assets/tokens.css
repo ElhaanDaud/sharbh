@@ -1533,6 +1533,7 @@ table code { overflow-wrap: normal; white-space: nowrap; }
 .font-specimen-sans { font-family: var(--srx-font-specimen-sans); }
 .font-specimen-mono { font-family: var(--srx-font-specimen-mono); font-variant-ligatures: contextual common-ligatures; font-feature-settings: "calt" 1, "liga" 1; }
 .gallery-card { background: var(--srx-panel); border: 1px solid var(--srx-border); border-radius: var(--srx-r-md); padding: 0.75rem; display: flex; flex-direction: column; gap: 0.65rem; height: 100%; }
+.gallery-card--full { grid-column: 1 / -1; }
 .gallery-card img { width: 100%; height: auto; border-radius: var(--srx-r-sm); background: var(--srx-band); display: block; }
 .gallery-img--wide { aspect-ratio: 16 / 9; object-fit: cover; }
 .gallery-img--banner { aspect-ratio: 2 / 1; object-fit: contain; padding: 0.4rem; }

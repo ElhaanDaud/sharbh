@@ -524,6 +524,8 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "Sharbh Mono Nerd Font",
         "font-specimen-sans",
         "font-specimen-mono",
+        "gallery-card--full",
+        "Emblems &amp; Marks",
     ] {
         assert!(web_brand.contains(needle), "brand page missing '{needle}'");
     }
