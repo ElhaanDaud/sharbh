@@ -387,10 +387,10 @@ This plan lists every crate, binary, config, and test file for Sharbh under `Apa
 
 Add workspace `members` incrementally per milestone in [roadmap.md](./roadmap.md) so `cargo check` and `cargo test` stay green. `VERSION` remains `0.0.1` until development starts.
 
-1. **`v0.1.0` (`30` crates, 6 checkpoints):** `0A` ships `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, and `srx-store`. `0B` ships `srx-sandbox-sys`, `srx-sandbox`, `srxd`, `srx-pty-sys`, `srx-pty`, `srx-icons`, and `srx`. `0C` self-hosting ships `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint`. `0D` Desktop Beta ships `srx-editor`, `srx-kit`, `srx-ui`, and `srx-drive`. `0E` Mobile + Relay ships `srx-relay` and `srx-mobile`. `0F` Verify + Index GA ships `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, and `srx-oracle`.
-2. **`v0.2.0` (`4` crates):** `srx-webview`, `srx-design`, `srx-bots`, `srx-dream`.
-3. **`v0.3.0` (`2` crates):** `srx-collab`, `srx-web`. Checkpoint: `wasm32-unknown-unknown` single bundle (`<= 2.0 MiB` gzip) and `BEP 52`/`loro` team sync tests.
-4. **`v0.4.0` (`8` crates):** `srx-voice`, `srx-computer`, `srx-remote`, `srx-cluster`, `srx-telemetry`, `srx-debug`, `srx-wasm`, `srx-wit`. Checkpoint: `cargo tree` K8s wall + `scripts/package.sh --dry-run`.
+1. **`v0.1.0` (`38` crates, Checkpoints `0A`–`0J`):** `0A` ships `srx-proto`, `srx-proto-sys`, `srx-policy`, `srx-sys`, `srx-kernel`, and `srx-store` (`6`). `0B` ships `srx-sandbox-sys`, `srx-sandbox`, `srxd`, `srx-pty-sys`, `srx-pty`, `srx`, and `srx-icons` (`7`). `0C` self-hosting ships `srx-tui`, `srx-llm`, `srx-agent`, `srx-vcs`, `srx-mcp`, and `srx-lint` (`6`). `0D` Desktop Beta ships `srx-editor`, `srx-kit`, `srx-ui`, and `srx-drive` (`4`). `0E` Mobile + Relay ships `srx-relay` and `srx-mobile` (`2`). `0F` Verify, Index, and Browser ships `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle`, and `srx-webview` (`6`). `0G` RSCode IDE parity ships `srx-debug`, `srx-wasm`, and `srx-wit` (`3`). `0H` Zed Editor parity ships `srx-collab` and `srx-remote` (`2`). `0I` OpenCode, Desktop, and Mobile parity ships `srx-web` and `srx-voice` (`2`). `0J` adds T3 Code control-plane parity (`0` new crates).
+2. **`v0.2.0` (`3` crates):** `srx-design`, `srx-bots`, `srx-dream`.
+3. **`v0.3.0` (`0` crates):** `TV` and `Web` marketplace parity (`srx-web` promoted in `0I`).
+4. **`v0.4.0` (`3` crates):** `srx-computer`, `srx-cluster`, `srx-telemetry`. Checkpoint: `cargo tree` K8s wall + `cargo xtask package --dry-run`.
 
 ### Target Files to Create/Modify
 
@@ -405,7 +405,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * `about.toml`, `about.hbs`, `NOTICE` (Create/Modify) — `cargo-about` attribution and CycloneDX `1.6` SBOM inputs.
 * `DEFERRED.md` (Create) — Shrink-only honesty register per [verify.md](../specs/verify.md).
 * `.srx/ste-glossary.toml` (Create) — Sharbh Technical Names and Verbs (other `.srx/*.toml` files are optional, omitted by default).
-* `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `espeak-ng` symbol scan, and `scripts/package.sh --dry-run`.
+* `.github/workflows/ci.yml` (Create) — Runs `fmt`, `clippy -D warnings`, `test`, `cargo-deny`, `cargo tree` boundary checks, SBOM, `espeak-ng` symbol scan, and `cargo xtask package --dry-run`.
 * `tests/fixtures/<rule_id>/{positive,clean,meta.toml}` (Create) — `two-halves` liveness and `srx-lint` fixtures.
 * `fuzz/Cargo.toml` and `fuzz/fuzz_targets/{frame_codec,osc_parser,policy_eval,cas_ref}.rs` (Create) — `cargo-fuzz` targets.
 * `design/roadmap.md` (Existing) — Approved `v0.1.0` to `v1.0.0` release roadmap (`38 + 3 + 0 + 3 = 44` crates, 3-OS Desktop + Mobile + Relay + Verify/Index `v0.1.0`).
@@ -494,7 +494,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 * **Compile and targets:** `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo check -p srx-proto --no-default-features`, and `cargo check --target wasm32-unknown-unknown -p srx-web -p srx-editor -p srx-kit`.
 * **Unit, property, DST, and Miri:** Run `cargo nextest run --workspace` and `PROPTEST_CASES=100000` on `srx-proto` (`10000` on `srx-editor`/`surfaces`). Run `turmoil`/`tear` seed replay and `cargo +nightly miri test` on pure logic and mocked FFI tests.
 * **Security, fuzz, and spec matrices:** Run `cargo fuzz run` (`10M` runs) on `frame_codec`, `osc_parser`, `policy_eval`, and `cas_ref`. Run SSRF/sandbox/WASM bypass tests and secret scans. Verify matrices in [verify.md](../specs/verify.md) (`V-TEST-01..38`), [pty.md](../specs/pty.md) (`PTY-01..17`, `ORC-*`), [agent.md](../specs/agent.md) (`V-AGT-*`, `V-LLM-*`, `V-IDX-*`), [compute.md](../specs/compute.md) (`TC-*`), and [surfaces.md](../specs/surfaces.md) (`VER-SURF-01..36`).
-* **License, SBOM, and walls:** `cargo deny check licenses bans sources`, `cargo about generate`, `cargo tree -p srxd --no-default-features` / `--all-features`, `espeak-ng` symbol scan, and `scripts/package.sh --dry-run`.
+* **License, SBOM, and walls:** `cargo deny check licenses bans sources`, `cargo about generate`, `cargo tree -p srxd --no-default-features` / `--all-features`, `espeak-ng` symbol scan, and `cargo xtask package --dry-run`.
 * **Benchmarks and docs:** Run `ADEMark` (`zqkra/ademark`), `ADE-bench` (`dbt-labs/ade-bench`), `adebench` (`adecubed/adebench`), `srx-lint`, and `390`/`768`/`1440 px` + TV focus checks.
 * **Branch coverage:** `cargo llvm-cov --branch` targeting `>= 85%` on `srx-proto`, `srx-policy`, `srx-kernel`, `srx-store`, and `srx-oracle`.
 

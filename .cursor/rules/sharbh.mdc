@@ -83,7 +83,7 @@ Follow ASD-STE100 Issue 9 strictly in all Sharbh Markdown documents, ADRs, speci
 * Treat `VERSION` as the single source for repository SemVer (`MAJOR.MINOR.PATCH` plus optional `-alpha.N`, `-beta.N`, `-rc.N`).
 * Keep `VERSION` at `0.0.1` during pre-ADE design, specification, tooling, and foundation work. Use `0.0.x` only for explicit internal checkpoints.
 * Reserve `0.1.0-alpha.N`, `0.1.0-beta.N`, and `0.1.0-rc.N` strictly for usable ADE candidates that pass the `cargo xtask` readiness gate.
-* Reserve `0.1.0` for the first usable multi-surface Sharbh ADE GA (`34` crates, including full pure-Rust RSCode IDE parity). Use `0.2.0` to `0.4.0` for later minor releases and `1.0.0` for GA freeze.
+* Reserve `0.1.0` for the first usable multi-surface Sharbh ADE GA (`38` crates across Checkpoints `0A`–`0J` per `design/roadmap.md`). Use `0.2.0` to `0.4.0` for later minor releases and `1.0.0` for GA freeze.
 * Do not edit crate versions by hand. Run `cargo xtask version sync`, `cargo xtask version check`, or `cargo xtask release prepare`.
 * Sign release tags (`vMAJOR.MINOR.PATCH` or prerelease tags) with SSH per `tag.gpgsign=true`.
 * Make small atomic commits right after each verified milestone passes checks. Group each commit around one logical change.
