@@ -68,7 +68,7 @@ Five gaps block a clear, accurate investor entry point today:
 * **Keep `srx-docgen` zero-dependency:** Add `"pitch"` to `HEADER_DIRS` (`pitch/README.md`) and `"pitch/README.md"` to `PUBLIC_DOCS` and `STYLE_STRICT_DOCS`. Extend `check_public_jargon_text` with case-sensitive `\bSAFE\b` and targeted Reg D phrases.
 * **Ship zero-JS `sharbh.dev/investors/`:** Reuse `srx-track::yaml` or `srx-research::yaml` in `srx-site`. Render a HTML/CSS deck under `150 KiB` gzip (`0 B` JS, `0 B` WASM) with `scroll-snap-type: y proximity`, a sibling-combinator Memo/Print toggle, `16:9` PDF printing, inline Provenance Rails, and `<!--email_off-->`.
 * **Guard repository and email output:** Add `pptx`, `mp4`, `webm`, `opus`, `mp3`, and `wav` to `BANNED_EXTS` in `validate.rs`. Enforce `<!--email_off-->` in `srx-site/src/verify.rs`. Run a bounded `GET` smoke check on `/investors/` in `website.yml`.
-* **Link spokes and embed canonical walkthrough without duplicate decks:** `shulni.dev/` and `prangri.dev/` embed the canonical Sharbh Trinity walkthrough `<video>`/`<audio>` and signed download links cross-origin from `https://sharbh.dev/assets/pitch/media/*` (`Access-Control-Allow-Origin: *`) with scoped homepage CSP (`media-src https://sharbh.dev; img-src 'self' https://sharbh.dev;`) and link footers to `https://sharbh.dev/investors/#labs`. Omit `/investors/` on `gh-pages` (matching `/benchmarks/` and `/labs/`).
+* **Link spokes and embed canonical walkthrough without duplicate decks:** `shulni.dev/` and `prangri.dev/` embed the canonical Sharbh Trinity walkthrough `<video>`/`<audio>` and signed download links cross-origin from `https://sharbh.dev/assets/pitch/media/*` (`Access-Control-Allow-Origin: *`) with scoped CSP (`media-src https://sharbh.dev; img-src 'self' https://sharbh.dev;`). By explicit maintainer override, `shulni.dev/investors/` and `prangri.dev/investors/` also ship dedicated zero-JS informational briefs (omitted on `gh-pages`) that reuse the same signed `pitch-v0.0.1-r3` media without duplicate slide decks or `pitch/` directories.
 
 ### Wave 2 Goals (Active — Maintainer Override of `Checkpoint 0C` Trigger)
 
@@ -83,7 +83,7 @@ Five gaps block a clear, accurate investor entry point today:
 * Do not commit `.pdf`, `.pptx`, audio, video, or font binaries to Git `main` or `gh-pages`.
 * Do not publish active offering terms, raise amounts, valuation caps, or SAFE instruments on public pages.
 * Do not add `POST` forms, third-party widgets, Calendly, DocSend, YouTube, or Google Slides `<iframe>` embeds.
-* Do not build separate pitch decks, `pitch/` directories, or `/investors/` routes inside `shulni` or `prangri` (embed the canonical `sharbh.dev` walkthrough cross-origin only).
+* Do not build separate pitch decks or `pitch/` directories inside `shulni` or `prangri`. Spoke `/investors/` pages (`shulni.dev/investors/`, `prangri.dev/investors/`) present Act-2 R&D governance briefs only and embed the canonical `sharbh.dev` walkthrough cross-origin.
 * Do not build `crates/srx-pitch`, a custom Scene IR, OpenType shaping, or Cloudflare Pages media hosting during Wave 1.
 * Do not link `MPL-2.0` (`resvg`, `usvg`, `svg2pdf`) or `GPL`/`LGPL` (`ffmpeg`, `espeak-ng`) libraries into any Rust crate.
 * Do not use undisclosed or proprietary-license synthetic TTS. Local open-weight `Kokoro-82M` INT8 (`Apache-2.0`) narration is permitted with explicit `narration_source` disclosure.
