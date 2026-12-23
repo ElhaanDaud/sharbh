@@ -761,3 +761,32 @@ fn marketplace_query_validation_and_row_limit_bounds() {
     let _ = handle.join();
     let _ = fs::remove_dir_all(&state_dir);
 }
+
+#[test]
+fn marketplace_missing_cache_renders_200_empty_state_while_tamper_fails_closed() {
+    let state_dir = temp_dir("empty-cache");
+    let (addr, handle) = spawn_server(state_dir.clone(), 2);
+
+    let (st_empty, _, body_empty) = send_http(
+        addr,
+        &format!("GET /marketplace HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+    );
+    assert_eq!(st_empty, 200, "body={body_empty}");
+    assert!(
+        body_empty.contains("No verified Sharbh Hub snapshot cached yet"),
+        "expected empty-cache message, got: {body_empty}"
+    );
+    assert!(!body_empty.to_ascii_lowercase().contains("<script"));
+    assert!(!body_empty.to_ascii_lowercase().contains("style=\""));
+
+    let (st_shard, _, _) = send_http(
+        addr,
+        &format!(
+            "GET /marketplace?shard=missing-shard HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"
+        ),
+    );
+    assert_eq!(st_shard, 400);
+
+    let _ = handle.join();
+    let _ = fs::remove_dir_all(&state_dir);
+}

@@ -928,6 +928,16 @@ fn render_ws_html(
     HttpResponse::html(200, render_workspace_page(&view))
 }
 
+fn is_missing_marketplace_cache_error(err: &WebError) -> bool {
+    if !matches!(err, WebError::BadRequest(_)) {
+        return false;
+    }
+    let lower = err.to_string().to_ascii_lowercase();
+    lower.contains("not found")
+        || lower.contains("cache directory unavailable")
+        || lower.contains("no such file or directory")
+}
+
 fn resolve_marketplace_page(
     state_dir: &Path,
     mq: &MarketQuery,
@@ -1159,9 +1169,7 @@ fn dispatch(
                         None,
                     ),
                 ),
-                Err(err @ WebError::BadRequest(_))
-                    if err.to_string().contains("not found") && shard_id.is_none() =>
-                {
+                Err(err) if is_missing_marketplace_cache_error(&err) && shard_id.is_none() => {
                     HttpResponse::html(
                         200,
                         render_marketplace_page(
@@ -1170,7 +1178,9 @@ fn dispatch(
                             &q_disp,
                             &cls_disp,
                             shard_id,
-                            Some("No verified Sharbh Hub snapshot cached yet."),
+                            Some(
+                                "No verified Sharbh Hub snapshot cached yet. Run `srx hub sync` to populate the local catalog.",
+                            ),
                         ),
                     )
                 }
