@@ -17,6 +17,7 @@ use srx_proto::{
 use std::collections::{BTreeMap, BTreeSet};
 use subtle::ConstantTimeEq;
 use thiserror::Error;
+use zeroize::Zeroize;
 
 const MAX_DSSE_SIGNATURES: usize = 32;
 const MAX_TUF_METADATA_BYTES: usize = 1024 * 1024;
@@ -608,6 +609,54 @@ fn validate_root_structure(root: &TufRootMetadata) -> Result<(), HubTrustError> 
         validate_delegation(class_name(class), delegation, &root.keys)?;
     }
     Ok(())
+}
+
+/// Signs `payload` under `DSSE` v1.0 PAE from a 32-byte Ed25519 seed and returns
+/// the envelope alongside its lowercase hex verifying key.
+pub fn sign_dsse_envelope_from_seed(
+    payload_type: &str,
+    payload: &[u8],
+    key_id: &str,
+    seed: &[u8; 32],
+) -> Result<(HubDsseEnvelope, String), HubTrustError> {
+    if seed == &[0u8; 32] {
+        return Err(HubTrustError::SignatureInvalid {
+            detail: "all-zero Ed25519 signing seed rejected".to_owned(),
+        });
+    }
+    let mut seed_copy = *seed;
+    let sk = SigningKey::from_bytes(&seed_copy);
+    seed_copy.zeroize();
+    let vk_hex = encode_hex_lower(sk.verifying_key().as_bytes());
+    let envelope = sign_dsse_envelope(payload_type, payload, &[(key_id, &sk)])?;
+    Ok((envelope, vk_hex))
+}
+
+/// Verifies a single-signer `DSSE` v1.0 Ed25519 envelope against a pinned hex verifying key.
+pub fn verify_single_dsse_ed25519(
+    expected_payload_type: &str,
+    envelope: &HubDsseEnvelope,
+    key_id: &str,
+    verifying_key_hex: &str,
+    max_payload_bytes: usize,
+) -> Result<Vec<u8>, HubTrustError> {
+    let mut keys = BTreeMap::new();
+    keys.insert(key_id.to_owned(), verifying_key_hex.to_owned());
+    let delegation = TufRoleDelegation {
+        threshold: 1,
+        key_ids: vec![key_id.to_owned()],
+    };
+    let revoked = BTreeSet::new();
+    let (payload, _) = verify_dsse_threshold(
+        "dsse",
+        expected_payload_type,
+        envelope,
+        &keys,
+        &delegation,
+        &revoked,
+        max_payload_bytes,
+    )?;
+    Ok(payload)
 }
 
 /// Verifies a `DSSE` v1.0 envelope against a single `TUF` role delegation and Ed25519 threshold.
@@ -1722,5 +1771,59 @@ pub fn mirror_locator(url: &str, commit_oid: Option<&str>, provider: &str) -> Mi
         url: url.to_owned(),
         commit_oid: commit_oid.map(str::to_owned),
         provider: provider.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod dsse_seed_tests {
+    use super::*;
+
+    #[test]
+    fn sign_from_seed_and_verify_single_dsse_roundtrip_and_rejections() {
+        let seed = [0x42u8; 32];
+        let payload = br#"{"hello":"world"}"#;
+        let (env, vk_hex) = sign_dsse_envelope_from_seed(
+            "application/vnd.in-toto+json",
+            payload,
+            "org-audit-1",
+            &seed,
+        )
+        .unwrap_or_else(|e| panic!("sign failed: {e}"));
+        assert_eq!(vk_hex.len(), 64);
+
+        let verified = verify_single_dsse_ed25519(
+            "application/vnd.in-toto+json",
+            &env,
+            "org-audit-1",
+            &vk_hex,
+            1024,
+        )
+        .unwrap_or_else(|e| panic!("verify failed: {e}"));
+        assert_eq!(verified, payload);
+
+        // All-zero seed rejected.
+        assert!(
+            sign_dsse_envelope_from_seed(
+                "application/vnd.in-toto+json",
+                payload,
+                "org-audit-1",
+                &[0u8; 32],
+            )
+            .is_err()
+        );
+
+        // Mutated payload rejected.
+        let mut tampered = env;
+        tampered.payload = encode_base64(br#"{"hello":"evil!"}"#);
+        assert!(
+            verify_single_dsse_ed25519(
+                "application/vnd.in-toto+json",
+                &tampered,
+                "org-audit-1",
+                &vk_hex,
+                1024,
+            )
+            .is_err()
+        );
     }
 }

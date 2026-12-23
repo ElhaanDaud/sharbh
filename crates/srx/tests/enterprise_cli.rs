@@ -314,3 +314,117 @@ fn audit_diag_hub_cli_hardening_guards() -> TestResult {
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-dsse-bundle-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+    let db_path = state_dir.join("srx-audit.db");
+    let change_a = ChangeId([0x77; 16]);
+    let change_hex = hex_lower(&change_a.0);
+
+    {
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "agent".to_owned(),
+            payload_jcs: format!(
+                r#"{{"change_id":"{change_hex}","token":"{CANARY_OPENAI}","gh":"{CANARY_GITHUB}"}}"#
+            ),
+            created_ns: 1_000,
+        })?;
+    }
+
+    let key_path = base.join("audit-ed25519.seed");
+    let seed_hex = "42".repeat(32);
+    std::fs::write(&key_path, &seed_hex)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&key_path, std::fs::Permissions::from_mode(0o600))?;
+    }
+
+    let bundle_path = base.join("audit-bundle.json");
+    let export_out = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--change-id", &change_hex, "--format", "dsse-bundle"])
+        .args(["--signing-key"])
+        .arg(&key_path)
+        .args(["--key-id", "org-audit-pilot", "--out"])
+        .arg(&bundle_path)
+        .output()?;
+    assert!(
+        export_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&export_out.stderr)
+    );
+
+    let bundle_raw = std::fs::read_to_string(&bundle_path)?;
+    assert!(!bundle_raw.contains(CANARY_OPENAI));
+    assert!(!bundle_raw.contains(CANARY_GITHUB));
+    let bundle_json: Value = serde_json::from_str(&bundle_raw)?;
+    assert_eq!(bundle_json["schema_version"], 1);
+    assert_eq!(bundle_json["offline_only"], true);
+    assert_eq!(
+        bundle_json["envelope"]["payloadType"],
+        "application/vnd.in-toto+json"
+    );
+    let vk_hex = bundle_json["verifying_key_hex"]
+        .as_str()
+        .ok_or("missing verifying_key_hex")?
+        .to_owned();
+
+    // Verify succeeds with pinned key.
+    let verify_ok = srx_bin()
+        .args(["audit", "verify-bundle"])
+        .arg(&bundle_path)
+        .args(["--verifying-key-hex", &vk_hex, "--json"])
+        .output()?;
+    assert!(
+        verify_ok.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&verify_ok.stderr)
+    );
+    let verify_json: Value = serde_json::from_slice(&verify_ok.stdout)?;
+    assert_eq!(verify_json["ok"], true);
+    assert_eq!(verify_json["pinned_key_verified"], true);
+    assert_eq!(verify_json["exported_row_count"], 1);
+
+    // Wrong pinned key fails closed.
+    let wrong_vk = "00".repeat(32);
+    let verify_wrong = srx_bin()
+        .args(["audit", "verify-bundle"])
+        .arg(&bundle_path)
+        .args(["--verifying-key-hex", &wrong_vk])
+        .output()?;
+    assert!(!verify_wrong.status.success());
+
+    // Tampering with DSSE payload fails closed.
+    let mut tampered = bundle_json;
+    let payload_b64 = tampered["envelope"]["payload"]
+        .as_str()
+        .ok_or("missing payload")?
+        .to_owned();
+    let flipped = if let Some(rest) = payload_b64.strip_prefix('A') {
+        format!("B{rest}")
+    } else {
+        let rest = &payload_b64[1..];
+        format!("A{rest}")
+    };
+    tampered["envelope"]["payload"] = Value::String(flipped);
+    let tampered_path = base.join("audit-bundle-tampered.json");
+    std::fs::write(&tampered_path, serde_json::to_vec(&tampered)?)?;
+    let verify_tampered = srx_bin()
+        .args(["audit", "verify-bundle"])
+        .arg(&tampered_path)
+        .args(["--verifying-key-hex", &vk_hex])
+        .output()?;
+    assert!(!verify_tampered.status.success());
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

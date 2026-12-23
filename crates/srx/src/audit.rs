@@ -2,15 +2,17 @@
 
 use crate::{default_state_dir, print_or_json};
 use clap::Subcommand;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use srx_kernel::{
     AuditCategory, AuditLedger, ConfigResolver, DefaultConfigResolver, FsMdmPolicyLoader,
-    MdmPolicyLoader,
+    MdmPolicyLoader, to_jcs,
 };
 use srx_policy::{
     CEDAR_BASELINE_POLICIES_SRC, CEDAR_SCHEMA_SRC, LinearSecretMatcher, SecretMatcher,
-    sha256_hex_lower,
+    sha256_hex_lower, sign_dsse_envelope_from_seed, verify_single_dsse_ed25519,
 };
+use srx_proto::HubDsseEnvelope;
 use srx_sandbox::run_doctor_probes;
 use srx_store::{AuditExportQuery, AuditStore, AuditTable};
 use std::fs::{self, OpenOptions};
@@ -22,6 +24,23 @@ const EXPECTED_AUDIT_TRIGGERS: usize = 14;
 const MAX_ADVISORY_DB_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_REDACT_DEPTH: usize = 64;
 const MAX_EXPORT_TABLES: usize = 16;
+const MAX_SIGNING_KEY_BYTES: u64 = 256;
+const MAX_BUNDLE_FILE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_DSSE_STATEMENT_BYTES: usize = 2 * 1024 * 1024;
+const IN_TOTO_STATEMENT_V1: &str = "https://in-toto.io/Statement/v1";
+const IN_TOTO_DSSE_PAYLOAD_TYPE: &str = "application/vnd.in-toto+json";
+const SHARBH_AUDIT_EXPORT_PREDICATE_V1: &str = "https://sharbh.dev/attestation/audit-export/v1";
+
+/// Portable offline `in-toto` v1 + `DSSE v1 PAE Ed25519` audit export bundle (`V-INV-21`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuditProofBundleV1 {
+    pub schema_version: u32,
+    pub offline_only: bool,
+    pub key_id: String,
+    pub verifying_key_hex: String,
+    pub envelope: HubDsseEnvelope,
+}
 
 #[cfg(unix)]
 pub(crate) const fn unix_o_nofollow() -> i32 {
@@ -147,7 +166,7 @@ pub enum AuditAction {
         #[arg(long)]
         json: bool,
     },
-    /// Verify hash chains and export redacted rows as JSONL or JSON.
+    /// Verify hash chains and export redacted rows as JSONL, JSON, or DSSE bundle.
     Export {
         #[arg(long)]
         state_dir: Option<PathBuf>,
@@ -163,6 +182,28 @@ pub enum AuditAction {
         limit: usize,
         #[arg(long, default_value = "jsonl")]
         format: String,
+        /// Query the live srxd daemon over IPC instead of reading SQLite directly.
+        #[arg(long)]
+        via_daemon: bool,
+        /// Path to a 32-byte raw or 64-hex Ed25519 signing seed (`--format dsse-bundle`).
+        #[arg(long)]
+        signing_key: Option<PathBuf>,
+        /// Key identifier embedded in the DSSE signature entry.
+        #[arg(long, default_value = "org-audit-1")]
+        key_id: String,
+        /// Optional output path (mode 0600 on Unix).
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Verify an offline in-toto v1 + DSSE Ed25519 audit proof bundle.
+    VerifyBundle {
+        /// Path to the JSON bundle file.
+        path: PathBuf,
+        /// Optional pinned lowercase hex Ed25519 verifying key.
+        #[arg(long)]
+        verifying_key_hex: Option<String>,
+        #[arg(long)]
+        json: bool,
     },
     /// Print a read-only confinement and audit integrity summary report.
     Report {
@@ -317,6 +358,105 @@ fn redact_json_value(
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
     Ok(())
+}
+
+fn read_bounded_nofollow(
+    path: &Path,
+    max_bytes: u64,
+    require_private_mode: bool,
+    label: &str,
+) -> Result<Vec<u8>, String> {
+    if path.as_os_str().is_empty()
+        || path.to_string_lossy().chars().any(is_unsafe_path_char)
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} path is empty, contains control or BiDi characters, or traverses '..'"
+        ));
+    }
+    let pre = fs::symlink_metadata(path).map_err(|e| format!("{label} unavailable: {e}"))?;
+    if pre.file_type().is_symlink() || !pre.file_type().is_file() {
+        return Err(format!("{label} must be a regular non-symlink file"));
+    }
+    if pre.len() > max_bytes {
+        return Err(format!("{label} exceeds {max_bytes} byte limit"));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(unix_o_nofollow() | unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("open {label} failed: {e}"))?;
+    let meta = file
+        .metadata()
+        .map_err(|e| format!("stat {label} failed: {e}"))?;
+    if !meta.file_type().is_file() {
+        return Err(format!("{label} must be a regular non-symlink file"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (meta.dev(), meta.ino()) != (pre.dev(), pre.ino()) {
+            return Err(format!("{label} changed during open"));
+        }
+        if require_private_mode && (meta.mode() & 0o077) != 0 {
+            return Err(format!(
+                "{label} mode {:04o} must not be group or world accessible",
+                meta.mode() & 0o7777
+            ));
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = require_private_mode;
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("read {label} failed: {e}"))?;
+    if bytes.len() as u64 > max_bytes {
+        return Err(format!("{label} exceeds {max_bytes} byte limit"));
+    }
+    Ok(bytes)
+}
+
+fn decode_signing_seed(raw: &[u8]) -> Result<[u8; 32], String> {
+    if raw.len() == 32 {
+        let mut seed = [0u8; 32];
+        seed.copy_from_slice(raw);
+        if seed == [0u8; 32] {
+            return Err("all-zero Ed25519 signing seed rejected".to_owned());
+        }
+        return Ok(seed);
+    }
+    let text = std::str::from_utf8(raw)
+        .map_err(|_| "signing key must be 32 raw bytes or 64 hexadecimal characters".to_owned())?
+        .trim();
+    if text.len() != 64 || !text.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("signing key must be 32 raw bytes or 64 hexadecimal characters".to_owned());
+    }
+    let mut seed = [0u8; 32];
+    let bytes = text.as_bytes();
+    for i in 0..32 {
+        let hi = hex_nibble_any(bytes[i * 2])?;
+        let lo = hex_nibble_any(bytes[i * 2 + 1])?;
+        seed[i] = (hi << 4) | lo;
+    }
+    if seed == [0u8; 32] {
+        return Err("all-zero Ed25519 signing seed rejected".to_owned());
+    }
+    Ok(seed)
+}
+
+fn hex_nibble_any(b: u8) -> Result<u8, String> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(10 + (b - b'a')),
+        b'A'..=b'F' => Ok(10 + (b - b'A')),
+        _ => Err("invalid hexadecimal digit".to_owned()),
+    }
 }
 
 fn hex_lower(bytes: &[u8]) -> String {
@@ -515,6 +655,10 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             change_id,
             limit,
             format,
+            via_daemon,
+            signing_key,
+            key_id,
+            out,
         } => {
             if since_seq == 0 {
                 return Err("--since-seq must be >= 1".to_owned());
@@ -529,43 +673,240 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 ));
             }
             let fmt = format.trim().to_ascii_lowercase();
-            if fmt != "jsonl" && fmt != "json" {
+            if fmt != "jsonl" && fmt != "json" && fmt != "dsse-bundle" {
                 return Err(format!(
-                    "unsupported --format '{format}'; expected 'jsonl' or 'json'"
+                    "unsupported --format '{format}'; expected 'jsonl', 'json', or 'dsse-bundle'"
                 ));
             }
-            let mut parsed_tables = Vec::with_capacity(tables.len());
             for raw in &tables {
-                parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
+                let _ = AuditTable::parse(raw).map_err(|e| e.to_string())?;
             }
-            let db_path = resolve_audit_db(state_dir)?;
-            let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
-            let report = store
-                .export_verified(&AuditExportQuery {
-                    tables: parsed_tables,
-                    since_seq,
-                    until_seq,
-                    change_id_hex: change_id,
-                    max_rows: limit,
-                })
-                .map_err(|e| format!("audit export failed: {e}"))?;
 
             let matcher = LinearSecretMatcher::new();
-            if fmt == "jsonl" {
-                for row in &report.rows {
-                    let mut val = serde_json::to_value(row).map_err(|e| e.to_string())?;
-                    redact_json_value(&mut val, &matcher, 0)?;
-                    let line = serde_json::to_string(&val).map_err(|e| e.to_string())?;
-                    println!("{line}");
+            let (table_summaries_val, mut rows_val, truncated, schema_version) = if via_daemon {
+                let dir = validate_state_dir(state_dir)?;
+                let req = srx_proto::AuditExportReq {
+                    tables: tables.clone(),
+                    since_seq,
+                    until_seq,
+                    change_id_hex: change_id.clone(),
+                    max_rows: u32::try_from(limit).unwrap_or(u32::MAX),
+                };
+                let resp: srx_proto::AuditExportResp = crate::client::rpc_call(
+                    &dir,
+                    srx_proto::SocketPlane::Client,
+                    srx_proto::CMD_AUDIT_EXPORT,
+                    &req,
+                )?;
+                let mut rows = Vec::with_capacity(resp.rows.len());
+                for r in resp.rows {
+                    let record: Value = serde_json::from_str(&r.record_json)
+                        .map_err(|e| format!("invalid daemon export record_json: {e}"))?;
+                    rows.push(json!({
+                        "table": r.table,
+                        "seq": r.seq,
+                        "created_ns": r.created_ns,
+                        "prev_row_hash_hex": r.prev_row_hash_hex,
+                        "row_hash_hex": r.row_hash_hex,
+                        "record": record,
+                    }));
                 }
-                Ok(())
+                let summaries = serde_json::to_value(resp.tables).map_err(|e| e.to_string())?;
+                (summaries, rows, resp.truncated, resp.schema_version)
             } else {
-                let mut val = serde_json::to_value(&report).map_err(|e| e.to_string())?;
-                redact_json_value(&mut val, &matcher, 0)?;
-                let out = serde_json::to_string_pretty(&val).map_err(|e| e.to_string())?;
-                println!("{out}");
-                Ok(())
+                let mut parsed_tables = Vec::with_capacity(tables.len());
+                for raw in &tables {
+                    parsed_tables.push(AuditTable::parse(raw).map_err(|e| e.to_string())?);
+                }
+                let db_path = resolve_audit_db(state_dir)?;
+                let store = AuditStore::open_read_only(&db_path).map_err(|e| e.to_string())?;
+                let report = store
+                    .export_verified(&AuditExportQuery {
+                        tables: parsed_tables,
+                        since_seq,
+                        until_seq,
+                        change_id_hex: change_id.clone(),
+                        max_rows: limit,
+                    })
+                    .map_err(|e| format!("audit export failed: {e}"))?;
+                let mut rows = Vec::with_capacity(report.rows.len());
+                for row in &report.rows {
+                    rows.push(serde_json::to_value(row).map_err(|e| e.to_string())?);
+                }
+                let summaries = serde_json::to_value(&report.tables).map_err(|e| e.to_string())?;
+                (summaries, rows, report.truncated, report.schema_version)
+            };
+
+            for row in &mut rows_val {
+                redact_json_value(row, &matcher, 0)?;
             }
+
+            let rendered = if fmt == "jsonl" {
+                let mut lines = Vec::with_capacity(rows_val.len());
+                for row in &rows_val {
+                    lines.push(serde_json::to_string(row).map_err(|e| e.to_string())?);
+                }
+                lines.join("\n")
+            } else if fmt == "json" {
+                let report_val = json!({
+                    "schema_version": schema_version,
+                    "tables": table_summaries_val,
+                    "rows": rows_val,
+                    "truncated": truncated,
+                });
+                serde_json::to_string_pretty(&report_val).map_err(|e| e.to_string())?
+            } else {
+                let key_path = signing_key.as_deref().ok_or_else(|| {
+                    "--signing-key is required for --format dsse-bundle".to_owned()
+                })?;
+                let key_bytes =
+                    read_bounded_nofollow(key_path, MAX_SIGNING_KEY_BYTES, true, "signing key")?;
+                let seed = decode_signing_seed(&key_bytes)?;
+                let rows_jcs =
+                    to_jcs(&Value::Array(rows_val.clone())).map_err(|e| e.to_string())?;
+                let rows_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
+                let mdm_jcs = FsMdmPolicyLoader::os_default()
+                    .load_org_policy()
+                    .map_err(|e| e.to_string())?;
+                let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+                let subject_name = change_id.as_deref().unwrap_or("srx-audit.db");
+                let statement = json!({
+                    "_type": IN_TOTO_STATEMENT_V1,
+                    "subject": [{
+                        "name": subject_name,
+                        "digest": {
+                            "sha256": rows_sha256,
+                        }
+                    }],
+                    "predicateType": SHARBH_AUDIT_EXPORT_PREDICATE_V1,
+                    "predicate": {
+                        "schema_version": 1,
+                        "change_id_hex": change_id,
+                        "tables": table_summaries_val,
+                        "exported_row_count": rows_val.len(),
+                        "truncated": truncated,
+                        "policy_bundle_sha256": baseline_policy_bundle_sha256(),
+                        "org_mdm_sha256": org_mdm_sha256,
+                        "rows": rows_val,
+                    }
+                });
+                let statement_jcs = to_jcs(&statement).map_err(|e| e.to_string())?;
+                let (envelope, verifying_key_hex) = sign_dsse_envelope_from_seed(
+                    IN_TOTO_DSSE_PAYLOAD_TYPE,
+                    statement_jcs.as_bytes(),
+                    &key_id,
+                    &seed,
+                )
+                .map_err(|e| format!("failed to sign DSSE bundle: {e}"))?;
+                let bundle = AuditProofBundleV1 {
+                    schema_version: 1,
+                    offline_only: true,
+                    key_id,
+                    verifying_key_hex,
+                    envelope,
+                };
+                serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?
+            };
+
+            if let Some(ref out_path) = out {
+                crate::diag::write_bundle_nofollow(out_path, rendered.as_bytes())?;
+            } else if !rendered.is_empty() {
+                println!("{rendered}");
+            }
+            Ok(())
+        }
+        AuditAction::VerifyBundle {
+            path,
+            verifying_key_hex,
+            json,
+        } => {
+            let bytes = read_bounded_nofollow(&path, MAX_BUNDLE_FILE_BYTES, false, "audit bundle")?;
+            let bundle: AuditProofBundleV1 = serde_json::from_slice(&bytes)
+                .map_err(|e| format!("invalid audit proof bundle JSON: {e}"))?;
+            if bundle.schema_version != 1 {
+                return Err(format!(
+                    "unsupported audit proof bundle schema_version {}",
+                    bundle.schema_version
+                ));
+            }
+            if !bundle.offline_only {
+                return Err("audit proof bundle must set offline_only=true".to_owned());
+            }
+            let (effective_vk, pinned_key_verified) = match verifying_key_hex.as_deref() {
+                Some(pinned) => {
+                    if pinned.len() != 64
+                        || !pinned
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                    {
+                        return Err(
+                            "--verifying-key-hex must be 64 lowercase hexadecimal characters"
+                                .to_owned(),
+                        );
+                    }
+                    if bundle.verifying_key_hex != pinned {
+                        return Err("bundle verifying_key_hex does not match pinned key".to_owned());
+                    }
+                    (pinned, true)
+                }
+                None => (bundle.verifying_key_hex.as_str(), false),
+            };
+            let payload_bytes = verify_single_dsse_ed25519(
+                IN_TOTO_DSSE_PAYLOAD_TYPE,
+                &bundle.envelope,
+                &bundle.key_id,
+                effective_vk,
+                MAX_DSSE_STATEMENT_BYTES,
+            )
+            .map_err(|e| format!("DSSE signature verification failed: {e}"))?;
+            let statement: Value = serde_json::from_slice(&payload_bytes)
+                .map_err(|e| format!("invalid in-toto statement JSON: {e}"))?;
+            if statement.get("_type").and_then(Value::as_str) != Some(IN_TOTO_STATEMENT_V1) {
+                return Err("unexpected in-toto statement _type".to_owned());
+            }
+            if statement.get("predicateType").and_then(Value::as_str)
+                != Some(SHARBH_AUDIT_EXPORT_PREDICATE_V1)
+            {
+                return Err("unexpected in-toto predicateType".to_owned());
+            }
+            let subject = statement
+                .get("subject")
+                .and_then(Value::as_array)
+                .and_then(|a| a.first())
+                .ok_or_else(|| "in-toto statement missing subject entry".to_owned())?;
+            let subject_name = subject
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or("unknown");
+            let expected_sha256 = subject
+                .get("digest")
+                .and_then(|d| d.get("sha256"))
+                .and_then(Value::as_str)
+                .ok_or_else(|| "in-toto subject missing digest.sha256".to_owned())?;
+            let rows = statement
+                .get("predicate")
+                .and_then(|p| p.get("rows"))
+                .ok_or_else(|| "in-toto predicate missing rows".to_owned())?;
+            let rows_jcs = to_jcs(rows).map_err(|e| e.to_string())?;
+            let actual_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
+            if actual_sha256 != expected_sha256 {
+                return Err("in-toto subject digest.sha256 mismatch against rows".to_owned());
+            }
+            let exported_row_count = rows.as_array().map_or(0, Vec::len);
+            let payload = json!({
+                "ok": true,
+                "key_id": bundle.key_id,
+                "verifying_key_hex": effective_vk,
+                "pinned_key_verified": pinned_key_verified,
+                "subject_name": subject_name,
+                "rows_sha256": actual_sha256,
+                "exported_row_count": exported_row_count,
+            });
+            let human = format!(
+                "OK: audit proof bundle verified (key_id={} pinned={} subject={} rows={} sha256={})",
+                bundle.key_id, pinned_key_verified, subject_name, exported_row_count, actual_sha256
+            );
+            print_or_json(&payload, json, &human)
         }
         AuditAction::Report { state_dir, json } => {
             let dir = validate_state_dir(state_dir)?;

@@ -30,6 +30,9 @@ pub enum DiagAction {
         out: Option<PathBuf>,
         #[arg(long)]
         inspect: bool,
+        /// Query the live srxd daemon over IPC instead of reading files directly.
+        #[arg(long)]
+        via_daemon: bool,
     },
 }
 
@@ -99,7 +102,7 @@ fn validate_out_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
+pub(crate) fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
     validate_out_path(path)?;
     let mut opts = OpenOptions::new();
     opts.write(true).create(true).truncate(true);
@@ -140,80 +143,92 @@ pub fn cmd_diag(action: DiagAction) -> Result<(), String> {
             state_dir,
             out,
             inspect,
+            via_daemon,
         } => {
             let dir = validate_state_dir(state_dir)?;
-            let doctor = run_doctor_probes();
-            let mdm_jcs = FsMdmPolicyLoader::os_default()
-                .load_org_policy()
-                .map_err(|e| e.to_string())?;
-            let org_mdm_active = mdm_jcs.is_some();
-            let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
-            let axes = DefaultConfigResolver
-                .resolve(mdm_jcs.as_deref(), None, None, None, false)
-                .map_err(|e| e.to_string())?;
-            let policy_bundle_sha256 = baseline_policy_bundle_sha256();
-            let dir_present = check_optional_state_dir(&dir)?;
-            let advisory_db_sha256 = if dir_present {
-                probe_advisory_db_sha256(&dir)?
+            let serialized = if via_daemon {
+                let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
+                    &dir,
+                    srx_proto::SocketPlane::Client,
+                    srx_proto::CMD_DIAG_BUNDLE,
+                )?;
+                serde_json::to_string_pretty(&dto).map_err(|e| e.to_string())?
             } else {
-                None
-            };
+                let doctor = run_doctor_probes();
+                let mdm_jcs = FsMdmPolicyLoader::os_default()
+                    .load_org_policy()
+                    .map_err(|e| e.to_string())?;
+                let org_mdm_active = mdm_jcs.is_some();
+                let org_mdm_sha256 = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
+                let axes = DefaultConfigResolver
+                    .resolve(mdm_jcs.as_deref(), None, None, None, false)
+                    .map_err(|e| e.to_string())?;
+                let policy_bundle_sha256 = baseline_policy_bundle_sha256();
+                let dir_present = check_optional_state_dir(&dir)?;
+                let advisory_db_sha256 = if dir_present {
+                    probe_advisory_db_sha256(&dir)?
+                } else {
+                    None
+                };
 
-            let mut audit_table_counts = BTreeMap::new();
-            let mut audit_head_hashes = BTreeMap::new();
-            let audit_db_path = dir.join("srx-audit.db");
-            let (audit_db_present, audit_chain_ok) = match fs::symlink_metadata(&audit_db_path) {
-                Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
-                    let store =
-                        AuditStore::open_read_only(&audit_db_path).map_err(|e| e.to_string())?;
-                    match store.verify_all_chains() {
-                        Ok(chains) => {
-                            for s in chains {
-                                audit_table_counts.insert(s.table, s.row_count);
-                                audit_head_hashes.insert(s.table, s.head_hash_hex);
+                let mut audit_table_counts = BTreeMap::new();
+                let mut audit_head_hashes = BTreeMap::new();
+                let audit_db_path = dir.join("srx-audit.db");
+                let (audit_db_present, audit_chain_ok) = match fs::symlink_metadata(&audit_db_path)
+                {
+                    Ok(meta) if !meta.file_type().is_symlink() && meta.file_type().is_file() => {
+                        let store = AuditStore::open_read_only(&audit_db_path)
+                            .map_err(|e| e.to_string())?;
+                        match store.verify_all_chains() {
+                            Ok(chains) => {
+                                for s in chains {
+                                    audit_table_counts.insert(s.table, s.row_count);
+                                    audit_head_hashes.insert(s.table, s.head_hash_hex);
+                                }
+                                (true, true)
                             }
-                            (true, true)
+                            Err(_) => (true, false),
                         }
-                        Err(_) => (true, false),
                     }
-                }
-                Ok(_) => return Err("srx-audit.db must be a regular non-symlink file".to_owned()),
-                Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, false),
-                Err(err) => return Err(format!("audit database check failed: {err}")),
-            };
+                    Ok(_) => {
+                        return Err("srx-audit.db must be a regular non-symlink file".to_owned());
+                    }
+                    Err(err) if err.kind() == std::io::ErrorKind::NotFound => (false, false),
+                    Err(err) => return Err(format!("audit database check failed: {err}")),
+                };
 
-            let bundle = DiagBundleV1 {
-                schema_version: DIAG_BUNDLE_SCHEMA_VERSION,
-                srx_version: env!("CARGO_PKG_VERSION").to_owned(),
-                os: std::env::consts::OS.to_owned(),
-                arch: std::env::consts::ARCH.to_owned(),
-                autonomy_mode: axes.autonomy,
-                sandbox_tier: axes.sandbox,
-                egress_tier: axes.egress,
-                org_mdm_active,
-                org_mdm_sha256,
-                policy_bundle_sha256,
-                advisory_db_sha256,
-                audit_db_present,
-                audit_chain_ok,
-                audit_table_counts,
-                audit_head_hashes,
-                sandbox_backend: doctor.backend_id,
-                recommended_tier: doctor.recommended_tier,
-                egress_enforcement: doctor.egress_enforcement,
-                can_enforce_airgap_alone: doctor.can_enforce_airgap_alone,
-                same_uid_ptrace_isolated: doctor.same_uid_ptrace_isolated,
-                has_kvm: doctor.has_kvm,
-                landlock_abi: doctor.landlock_abi,
-                has_bwrap: doctor.has_bwrap,
-                has_seatbelt: doctor.has_seatbelt,
-                has_apple_container: doctor.has_apple_container,
-                windows_job_objects: doctor.windows_job_objects,
-                cedar_schema_valid: doctor.cedar_schema_valid,
-                kdf_min_memory_kib: doctor.kdf_min_memory_kib,
+                let bundle = DiagBundleV1 {
+                    schema_version: DIAG_BUNDLE_SCHEMA_VERSION,
+                    srx_version: env!("CARGO_PKG_VERSION").to_owned(),
+                    os: std::env::consts::OS.to_owned(),
+                    arch: std::env::consts::ARCH.to_owned(),
+                    autonomy_mode: axes.autonomy,
+                    sandbox_tier: axes.sandbox,
+                    egress_tier: axes.egress,
+                    org_mdm_active,
+                    org_mdm_sha256,
+                    policy_bundle_sha256,
+                    advisory_db_sha256,
+                    audit_db_present,
+                    audit_chain_ok,
+                    audit_table_counts,
+                    audit_head_hashes,
+                    sandbox_backend: doctor.backend_id,
+                    recommended_tier: doctor.recommended_tier,
+                    egress_enforcement: doctor.egress_enforcement,
+                    can_enforce_airgap_alone: doctor.can_enforce_airgap_alone,
+                    same_uid_ptrace_isolated: doctor.same_uid_ptrace_isolated,
+                    has_kvm: doctor.has_kvm,
+                    landlock_abi: doctor.landlock_abi,
+                    has_bwrap: doctor.has_bwrap,
+                    has_seatbelt: doctor.has_seatbelt,
+                    has_apple_container: doctor.has_apple_container,
+                    windows_job_objects: doctor.windows_job_objects,
+                    cedar_schema_valid: doctor.cedar_schema_valid,
+                    kdf_min_memory_kib: doctor.kdf_min_memory_kib,
+                };
+                serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?
             };
-
-            let serialized = serde_json::to_string_pretty(&bundle).map_err(|e| e.to_string())?;
             if let Some(ref out_path) = out {
                 write_bundle_nofollow(out_path, serialized.as_bytes())?;
                 if inspect {
