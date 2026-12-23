@@ -25,6 +25,7 @@ pub mod types;
 pub mod vscode_import;
 pub mod workbench;
 pub mod workspace_layout;
+pub mod zed_config;
 
 pub use airgap::{
     AIRGAP_BADGE_LOCAL, AirgapExportReceiptView, AirgapSurfaceView, PROXIMITY_BADGE_ACTIVE,
@@ -144,4 +145,15 @@ pub use workspace_layout::{
     DockPanelKind, DockSide, DockState, EditorTabItem, MAX_MULTI_SELECT_TABS_DESKTOP,
     MAX_MULTI_SELECT_TABS_TUI, MAX_PANES, MAX_SPLIT_DEPTH, MAX_TABS_PER_PANE, PaneGroup,
     PaneSplitAxis, SplitNode, WorkspaceSplitState, toggle_multi_select_tab,
+};
+pub use zed_config::{
+    ImportedZedDebugConfigs, ImportedZedSettings, ImportedZedThemeFamily, MAX_ZED_CONFIG_BYTES,
+    MAX_ZED_DEBUG_CONFIGS, MAX_ZED_KEYBINDINGS, MAX_ZED_SNIPPETS, MAX_ZED_TAB_SIZE,
+    MAX_ZED_THEME_PLAYERS, ZedAutosave, ZedBaseKeymap, ZedCursorShape, ZedDebugConfig,
+    ZedDebugRequest, ZedFormatOnSave, ZedKeymapBinding, ZedLanguageOverride, ZedLayoutStyle,
+    ZedLineHeight, ZedPlayerColor, ZedSettings, ZedShowWhitespaces, ZedSnippetCatalog,
+    ZedSnippetEntry, ZedSoftWrap, ZedThemeAppearance, ZedThemeMode, ZedThemeSelection,
+    ZedThemeVariant, import_zed_debug_jsonc, import_zed_keymap_jsonc, import_zed_settings_jsonc,
+    import_zed_snippets_jsonc, import_zed_theme_jsonc, merge_zed_settings,
+    preset_bindings_for_base_keymap,
 };
