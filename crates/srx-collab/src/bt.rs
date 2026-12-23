@@ -90,6 +90,17 @@ pub const BT_EXT_BIT_V2: u8 = 0x10;
 /// Maximum permitted peer-wire frame payload length (`2 MiB`).
 pub const MAX_BT_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
 
+/// Maximum permitted `BEP 52` piece length (`64 MiB`).
+pub const MAX_BT_PIECE_BYTES: u32 = 64 * 1024 * 1024;
+
+/// Maximum permitted tracker URL length (`2 KiB`).
+pub const MAX_TRACKER_URL_BYTES: usize = 2_048;
+
+const MAX_TRACKER_CHUNKS: usize = 4_096;
+const MAX_TRACKER_PEERS: usize = 2_048;
+const MAX_TRACKER_FAILURE_REASON_BYTES: usize = 256;
+const MAX_TRACKER_HEADER_LINES: usize = 128;
+
 /// Default public leech-then-stop upload ratio ceiling (`1.0x` = `10_000` bps).
 pub const DEFAULT_PUBLIC_UPLOAD_RATIO_BPS: u32 = 10_000;
 
@@ -553,6 +564,11 @@ impl BtSessionConfig {
 
 /// Validates a resolved peer or tracker socket IP against `config.ssrf_policy`.
 pub fn validate_peer_addr(addr: SocketAddr, config: &BtSessionConfig) -> Result<(), CollabError> {
+    if addr.port() == 0 {
+        return Err(CollabError::Transport(format!(
+            "rejected zero port on peer/tracker {addr}"
+        )));
+    }
     if config.allow_loopback_for_tests && addr.ip().is_loopback() {
         return Ok(());
     }
@@ -579,9 +595,15 @@ pub async fn validate_and_resolve_tracker(
     url: &str,
     config: &BtSessionConfig,
 ) -> Result<(String, Vec<SocketAddr>), CollabError> {
-    if url.is_empty() || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+    if url.is_empty()
+        || url.len() > MAX_TRACKER_URL_BYTES
+        || !url.is_ascii()
+        || url
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '\\' | '#'))
+    {
         return Err(CollabError::Transport(
-            "invalid tracker URL chars".to_owned(),
+            "invalid tracker URL chars or length".to_owned(),
         ));
     }
     let lower = url.to_ascii_lowercase();
@@ -604,13 +626,21 @@ pub async fn validate_and_resolve_tracker(
             tier: EgressTier::AirgapLocal,
         });
     }
-    let authority = rest.split('/').next().unwrap_or(rest);
-    let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let (host, port) = parse_host_and_port(host_port, default_port)?;
-    let addrs: Vec<SocketAddr> = lookup_host((host, port))
-        .await
-        .map_err(|e| CollabError::Io(format!("resolve tracker host '{host}': {e}")))?
-        .collect();
+    let authority = rest.split(['/', '?']).next().unwrap_or(rest);
+    if authority.contains('@') {
+        return Err(CollabError::Transport(
+            "embedded credentials rejected in tracker URL".to_owned(),
+        ));
+    }
+    let (host, port) = parse_host_and_port(authority, default_port)?;
+    let addrs: Vec<SocketAddr> =
+        tokio::time::timeout(config.connect_timeout, lookup_host((host, port)))
+            .await
+            .map_err(|_| {
+                CollabError::Transport(format!("resolve tracker host '{host}' timed out"))
+            })?
+            .map_err(|e| CollabError::Io(format!("resolve tracker host '{host}': {e}")))?
+            .collect();
     if addrs.is_empty() {
         return Err(CollabError::Transport(format!(
             "tracker host '{host}' resolved to zero addresses"
@@ -622,15 +652,34 @@ pub async fn validate_and_resolve_tracker(
     Ok((sanitize_url_for_audit(url), addrs))
 }
 
+fn parse_tracker_port(p_str: &str) -> Result<u16, CollabError> {
+    if p_str.is_empty() || !p_str.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(CollabError::Transport("invalid tracker port".to_owned()));
+    }
+    let port: u16 = p_str
+        .parse()
+        .map_err(|_| CollabError::Transport("invalid tracker port".to_owned()))?;
+    if port == 0 {
+        return Err(CollabError::Transport(
+            "tracker port must be non-zero".to_owned(),
+        ));
+    }
+    Ok(port)
+}
+
 fn parse_host_and_port(host_port: &str, default_port: u16) -> Result<(&str, u16), CollabError> {
+    if host_port.is_empty() {
+        return Err(CollabError::Transport("empty tracker host".to_owned()));
+    }
     if let Some(after_open) = host_port.strip_prefix('[') {
         let (ip_str, rest) = after_open
             .split_once(']')
             .ok_or_else(|| CollabError::Transport("unclosed IPv6 bracket in tracker".to_owned()))?;
+        if ip_str.is_empty() {
+            return Err(CollabError::Transport("empty IPv6 tracker host".to_owned()));
+        }
         let port = if let Some(p_str) = rest.strip_prefix(':') {
-            p_str
-                .parse()
-                .map_err(|_| CollabError::Transport("invalid tracker port".to_owned()))?
+            parse_tracker_port(p_str)?
         } else if rest.is_empty() {
             default_port
         } else {
@@ -641,12 +690,29 @@ fn parse_host_and_port(host_port: &str, default_port: u16) -> Result<(&str, u16)
         return Ok((ip_str, port));
     }
     if let Some((h, p_str)) = host_port.rsplit_once(':') {
-        let port = p_str
-            .parse()
-            .map_err(|_| CollabError::Transport("invalid tracker port".to_owned()))?;
+        if h.is_empty() {
+            return Err(CollabError::Transport("empty tracker host".to_owned()));
+        }
+        let port = parse_tracker_port(p_str)?;
         return Ok((h, port));
     }
     Ok((host_port, default_port))
+}
+
+fn sanitize_failure_reason(bytes: &[u8]) -> String {
+    let lossy = String::from_utf8_lossy(bytes);
+    let cleaned: String = lossy
+        .chars()
+        .filter(|c| c.is_ascii() && !c.is_control())
+        .collect();
+    if cleaned.len() <= MAX_TRACKER_FAILURE_REASON_BYTES {
+        return cleaned;
+    }
+    let mut end = MAX_TRACKER_FAILURE_REASON_BYTES;
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_owned()
 }
 
 /// Parses a bencoded HTTP tracker announce response (`peers` compact IPv4 + `peers6` compact IPv6).
@@ -659,7 +725,7 @@ pub fn parse_compact_tracker_peers(bencoded_body: &[u8]) -> Result<Vec<SocketAdd
     if let Some(BencodeValue::Bytes(reason)) = dict.get(b"failure reason".as_slice()) {
         return Err(CollabError::Transport(format!(
             "tracker failure: {}",
-            String::from_utf8_lossy(reason)
+            sanitize_failure_reason(reason)
         )));
     }
     let mut out = Vec::new();
@@ -668,6 +734,11 @@ pub fn parse_compact_tracker_peers(bencoded_body: &[u8]) -> Result<Vec<SocketAdd
             return Err(CollabError::Transport(
                 "compact IPv4 peers length is not a multiple of 6".to_owned(),
             ));
+        }
+        if raw_v4.len() / 6 > MAX_TRACKER_PEERS {
+            return Err(CollabError::Transport(format!(
+                "tracker peer count exceeds {MAX_TRACKER_PEERS}"
+            )));
         }
         for chunk in raw_v4.as_chunks::<6>().0 {
             let ip = IpAddr::V4(Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3]));
@@ -680,6 +751,11 @@ pub fn parse_compact_tracker_peers(bencoded_body: &[u8]) -> Result<Vec<SocketAdd
             return Err(CollabError::Transport(
                 "compact IPv6 peers6 length is not a multiple of 18".to_owned(),
             ));
+        }
+        if out.len().saturating_add(raw_v6.len() / 18) > MAX_TRACKER_PEERS {
+            return Err(CollabError::Transport(format!(
+                "tracker peer count exceeds {MAX_TRACKER_PEERS}"
+            )));
         }
         for chunk in raw_v6.as_chunks::<18>().0 {
             let octets: [u8; 16] = chunk[..16]
@@ -722,7 +798,14 @@ fn percent_encode_bytes(bytes: &[u8]) -> String {
 fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, CollabError> {
     let mut out = Vec::new();
     let mut pos = 0usize;
+    let mut chunks = 0usize;
     loop {
+        chunks = chunks.saturating_add(1);
+        if chunks > MAX_TRACKER_CHUNKS {
+            return Err(CollabError::Transport(
+                "chunked tracker body exceeded chunk limit".to_owned(),
+            ));
+        }
         let Some(rel_end) = raw[pos..].windows(2).position(|w| w == b"\r\n") else {
             return Err(CollabError::Transport(
                 "truncated chunk size in tracker response".to_owned(),
@@ -731,10 +814,19 @@ fn decode_chunked_body(raw: &[u8]) -> Result<Vec<u8>, CollabError> {
         let size_line = std::str::from_utf8(&raw[pos..pos + rel_end])
             .map_err(|_| CollabError::Transport("non-UTF-8 chunk size".to_owned()))?;
         let hex_part = size_line.split(';').next().unwrap_or(size_line).trim();
+        if hex_part.is_empty() || !hex_part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(CollabError::Transport("invalid hex chunk size".to_owned()));
+        }
         let chunk_len = usize::from_str_radix(hex_part, 16)
             .map_err(|_| CollabError::Transport("invalid hex chunk size".to_owned()))?;
         pos += rel_end + 2;
         if chunk_len == 0 {
+            let tail = &raw[pos..];
+            if !tail.starts_with(b"\r\n") && !tail.windows(4).any(|w| w == b"\r\n\r\n") {
+                return Err(CollabError::Transport(
+                    "missing terminator after final chunk".to_owned(),
+                ));
+            }
             break;
         }
         if out.len().saturating_add(chunk_len) > MAX_TRACKER_RESPONSE_BYTES {
@@ -775,12 +867,21 @@ pub async fn announce_http_tracker_checked(
             "https trackers must route via srx-proxy egress".to_owned(),
         ));
     };
-    let (authority, path_and_query) = match rest.find('/') {
-        Some(idx) => (&rest[..idx], &rest[idx..]),
-        None => (rest, "/"),
-    };
-    let host_header = authority.rsplit('@').next().unwrap_or(authority);
-    let sep = if path_and_query.contains('?') {
+    let (authority, path_and_query_owned);
+    if let Some(idx) = rest.find(['/', '?']) {
+        authority = &rest[..idx];
+        let tail = &rest[idx..];
+        path_and_query_owned = if tail.starts_with('?') {
+            format!("/{tail}")
+        } else {
+            tail.to_owned()
+        };
+    } else {
+        authority = rest;
+        path_and_query_owned = "/".to_owned();
+    }
+    let host_header = authority;
+    let sep = if path_and_query_owned.contains('?') {
         '&'
     } else {
         '?'
@@ -788,7 +889,7 @@ pub async fn announce_http_tracker_checked(
     let info_hash_enc = percent_encode_bytes(&btmh_sha256[..20]);
     let peer_id_enc = percent_encode_bytes(&peer_id);
     let request_target = format!(
-        "{path_and_query}{sep}info_hash={info_hash_enc}&peer_id={peer_id_enc}&port={port}&uploaded=0&downloaded=0&left={left}&compact=1&event=started"
+        "{path_and_query_owned}{sep}info_hash={info_hash_enc}&peer_id={peer_id_enc}&port={port}&uploaded=0&downloaded=0&left={left}&compact=1&event=started"
     );
 
     let mut last_err: Option<CollabError> = None;
@@ -850,11 +951,23 @@ pub async fn announce_http_tracker_checked(
     let status_line = lines
         .next()
         .ok_or_else(|| CollabError::Transport("empty tracker HTTP status line".to_owned()))?;
-    let status_code: u16 = status_line
+    if !status_line.starts_with("HTTP/1.0 ") && !status_line.starts_with("HTTP/1.1 ") {
+        return Err(CollabError::Transport(
+            "malformed tracker HTTP status version".to_owned(),
+        ));
+    }
+    let status_tok = status_line
         .split_whitespace()
         .nth(1)
-        .and_then(|s| s.parse().ok())
         .ok_or_else(|| CollabError::Transport("malformed tracker HTTP status code".to_owned()))?;
+    if status_tok.len() != 3 || !status_tok.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(CollabError::Transport(
+            "malformed tracker HTTP status code".to_owned(),
+        ));
+    }
+    let status_code: u16 = status_tok
+        .parse()
+        .map_err(|_| CollabError::Transport("malformed tracker HTTP status code".to_owned()))?;
     if (300..400).contains(&status_code) {
         return Err(CollabError::Transport(
             "tracker redirects rejected for SSRF safety".to_owned(),
@@ -866,18 +979,74 @@ pub async fn announce_http_tracker_checked(
         )));
     }
 
-    let is_chunked = lines.any(|line| {
-        line.split_once(':').is_some_and(|(k, v)| {
-            k.trim().eq_ignore_ascii_case("transfer-encoding")
-                && v.to_ascii_lowercase().contains("chunked")
-        })
-    });
+    let mut is_chunked = false;
+    let mut content_length: Option<usize> = None;
+    let mut header_count = 0usize;
+    for line in lines {
+        header_count = header_count.saturating_add(1);
+        if header_count > MAX_TRACKER_HEADER_LINES {
+            return Err(CollabError::Transport(
+                "tracker response exceeded header line limit".to_owned(),
+            ));
+        }
+        let Some((k, v)) = line.split_once(':') else {
+            return Err(CollabError::Transport(
+                "malformed tracker HTTP header line".to_owned(),
+            ));
+        };
+        let key = k.trim();
+        let val = v.trim();
+        if key.eq_ignore_ascii_case("transfer-encoding") {
+            let val_lower = val.to_ascii_lowercase();
+            if val_lower != "chunked" {
+                return Err(CollabError::Transport(
+                    "unsupported tracker transfer-encoding".to_owned(),
+                ));
+            }
+            is_chunked = true;
+        } else if key.eq_ignore_ascii_case("content-length") {
+            if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(CollabError::Transport(
+                    "invalid tracker content-length header".to_owned(),
+                ));
+            }
+            let cl: usize = val.parse().map_err(|_| {
+                CollabError::Transport("invalid tracker content-length header".to_owned())
+            })?;
+            if cl > MAX_TRACKER_RESPONSE_BYTES {
+                return Err(CollabError::Transport(
+                    "tracker content-length exceeds 256 KiB limit".to_owned(),
+                ));
+            }
+            if let Some(prev) = content_length
+                && prev != cl
+            {
+                return Err(CollabError::Transport(
+                    "conflicting tracker content-length headers".to_owned(),
+                ));
+            }
+            content_length = Some(cl);
+        }
+    }
+    if is_chunked && content_length.is_some() {
+        return Err(CollabError::Transport(
+            "ambiguous tracker framing (both transfer-encoding and content-length)".to_owned(),
+        ));
+    }
+
     let body_slice = &raw[hdr_end + 4..];
     let body_owned;
     let body: &[u8] = if is_chunked {
         body_owned = decode_chunked_body(body_slice)?;
         &body_owned
     } else {
+        if let Some(cl) = content_length
+            && body_slice.len() != cl
+        {
+            return Err(CollabError::Transport(
+                "tracker body length does not match content-length".to_owned(),
+            ));
+        }
         body_slice
     };
 
@@ -981,12 +1150,30 @@ impl BtLeechClient {
         config: &BtSessionConfig,
     ) -> Result<BtFetchOutcome, CollabError> {
         config.validate()?;
-        if piece_length == 0 || !piece_length.is_multiple_of(BEP52_BLOCK_BYTES as u32) {
+        if piece_length == 0
+            || piece_length > MAX_BT_PIECE_BYTES
+            || !piece_length.is_multiple_of(BEP52_BLOCK_BYTES as u32)
+        {
             return Err(CollabError::Transport(
-                "piece_length must be a positive multiple of 16 KiB".to_owned(),
+                "piece_length must be a positive multiple of 16 KiB within 64 MiB".to_owned(),
             ));
         }
-        let expected_pieces = total_bytes.div_ceil(u64::from(piece_length)) as usize;
+        let expected_pieces = if total_bytes == 0 {
+            if !expected_piece_hashes.is_empty() {
+                return Err(CollabError::Transport(
+                    "empty BEP 52 payload must carry zero piece hashes".to_owned(),
+                ));
+            }
+            0usize
+        } else {
+            let count = total_bytes.div_ceil(u64::from(piece_length));
+            usize::try_from(count)
+                .ok()
+                .filter(|&c| u32::try_from(c).is_ok())
+                .ok_or_else(|| {
+                    CollabError::Transport("BEP 52 piece count exceeds u32 bounds".to_owned())
+                })?
+        };
         if total_bytes > 0 && expected_piece_hashes.len() != expected_pieces {
             return Err(CollabError::Transport(format!(
                 "piece hash count mismatch: expected {expected_pieces}, got {}",
@@ -1013,13 +1200,30 @@ impl BtLeechClient {
             ));
         }
 
-        let mut file = OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .read(true)
-            .write(true)
+        let mut opts = OpenOptions::new();
+        opts.create(true).read(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+                .mode(0o600);
+        }
+        let mut file = opts
             .open(staging_slot)
             .map_err(|e| CollabError::Io(format!("open staging slot: {e}")))?;
+        let slot_meta = file
+            .metadata()
+            .map_err(|e| CollabError::Io(format!("stat staging slot: {e}")))?;
+        if !slot_meta.is_file() {
+            return Err(CollabError::Io(
+                "staging slot must be a regular file".to_owned(),
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = file.set_permissions(fs::Permissions::from_mode(0o600));
+        }
         file.set_len(total_bytes)
             .map_err(|e| CollabError::Io(format!("preallocate staging slot: {e}")))?;
 
@@ -1134,7 +1338,14 @@ impl BtLeechClient {
                 }
 
                 let mut blocks_done = 0usize;
+                let max_msgs = num_blocks.saturating_mul(8).max(64);
+                let mut seen_msgs = 0usize;
                 while blocks_done < num_blocks {
+                    seen_msgs = seen_msgs.saturating_add(1);
+                    if seen_msgs > max_msgs {
+                        peer_poisoned = true;
+                        break;
+                    }
                     let msg =
                         tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
                     match msg {
@@ -1144,19 +1355,23 @@ impl BtLeechClient {
                             block,
                         })) if index == piece_idx => {
                             let begin_usize = begin as usize;
+                            let expected_len = this_piece_len
+                                .saturating_sub(begin_usize)
+                                .min(BEP52_BLOCK_BYTES);
+                            let bidx = begin_usize / BEP52_BLOCK_BYTES;
                             if !begin_usize.is_multiple_of(BEP52_BLOCK_BYTES)
+                                || block.len() != expected_len
                                 || begin_usize.saturating_add(block.len()) > this_piece_len
+                                || bidx >= num_blocks
+                                || got_blocks[bidx]
                             {
                                 peer_poisoned = true;
                                 break;
                             }
-                            let bidx = begin_usize / BEP52_BLOCK_BYTES;
-                            if bidx < num_blocks && !got_blocks[bidx] {
-                                piece_buf[begin_usize..begin_usize + block.len()]
-                                    .copy_from_slice(&block);
-                                got_blocks[bidx] = true;
-                                blocks_done += 1;
-                            }
+                            piece_buf[begin_usize..begin_usize + block.len()]
+                                .copy_from_slice(&block);
+                            got_blocks[bidx] = true;
+                            blocks_done += 1;
                         }
                         Ok(Ok(BtMessage::Request {
                             index,
@@ -1256,7 +1471,11 @@ async fn handle_peer_upload_request(
     begin: u32,
     length: u32,
 ) -> Result<(), CollabError> {
-    if !completed.contains(&index) || length == 0 || length as usize > BEP52_BLOCK_BYTES * 4 {
+    if !completed.contains(&index)
+        || length == 0
+        || length as usize > BEP52_BLOCK_BYTES * 4
+        || u64::from(begin).saturating_add(u64::from(length)) > u64::from(piece_length)
+    {
         *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
         let _ = write_bt_message(stream, &BtMessage::Choke).await;
         return Ok(());

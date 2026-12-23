@@ -5,9 +5,9 @@
 
 use srx_collab::bt::{
     BEP52_BLOCK_BYTES, BT_HANDSHAKE_LEN, BtHandshake, BtLeechClient, BtMessage, BtSessionConfig,
-    MAX_BT_MESSAGE_BYTES, announce_http_tracker_checked, compute_bep52_merkle_root_from_pieces,
-    compute_bep52_piece_hash, parse_compact_tracker_peers, read_bt_message,
-    validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
+    MAX_BT_MESSAGE_BYTES, MAX_BT_PIECE_BYTES, announce_http_tracker_checked,
+    compute_bep52_merkle_root_from_pieces, compute_bep52_piece_hash, parse_compact_tracker_peers,
+    read_bt_message, validate_and_resolve_tracker, validate_peer_addr, write_bt_message,
 };
 use srx_sandbox::SsrfPolicy;
 use std::fs;
@@ -537,4 +537,342 @@ async fn http_tracker_announce_parses_peers_blocks_injected_ssrf_and_rejects_red
 
     let _ = tracker_task.await;
     let _ = redir_task.await;
+}
+
+#[tokio::test]
+async fn tracker_url_framing_and_failure_reason_guards() {
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        ..BtSessionConfig::default()
+    };
+    assert!(validate_peer_addr(SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 0), &cfg).is_err());
+    assert!(
+        validate_and_resolve_tracker("http://127.0.0.1:6969/a#frag", &cfg)
+            .await
+            .is_err()
+    );
+    assert!(
+        validate_and_resolve_tracker("http://127.0.0.1:6969\\evil", &cfg)
+            .await
+            .is_err()
+    );
+    assert!(
+        validate_and_resolve_tracker("http://user:pw@127.0.0.1:6969/a", &cfg)
+            .await
+            .is_err()
+    );
+    assert!(
+        validate_and_resolve_tracker("http://127.0.0.1:0/announce", &cfg)
+            .await
+            .is_err()
+    );
+    assert!(
+        validate_and_resolve_tracker("http://127.0.0.1:+80/announce", &cfg)
+            .await
+            .is_err()
+    );
+
+    // Failure reason strips control and non-ASCII bytes and caps length.
+    let mut bad_reason = Vec::new();
+    bad_reason.extend_from_slice(b"d14:failure reason");
+    let raw_reason = format!("bad\x1b[31m\u{202E}{}", "x".repeat(400));
+    bad_reason.extend_from_slice(format!("{}:{}", raw_reason.len(), raw_reason).as_bytes());
+    bad_reason.push(b'e');
+    let err = parse_compact_tracker_peers(&bad_reason).err();
+    let msg = err.map(|e| e.to_string()).unwrap_or_default();
+    assert!(!msg.contains('\x1b'));
+    assert!(!msg.contains('\u{202E}'));
+    assert!(msg.len() < 320);
+
+    // Helper to serve one raw HTTP response and assert announce_http_tracker_checked fails.
+    async fn assert_tracker_rejects(resp: &'static [u8], query_without_slash: bool) {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind: {e}"));
+        let addr = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"));
+        let task = tokio::spawn(async move {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let mut req = [0u8; 1024];
+            let _ = sock.read(&mut req).await;
+            let _ = sock.write_all(resp).await;
+            let _ = sock.shutdown().await;
+        });
+        let cfg = BtSessionConfig {
+            private: false,
+            ssrf_policy: SsrfPolicy::InternetRelay,
+            allow_loopback_for_tests: true,
+            ..BtSessionConfig::default()
+        };
+        let url = if query_without_slash {
+            format!("http://{addr}?passkey=1")
+        } else {
+            format!("http://{addr}/announce")
+        };
+        let res = announce_http_tracker_checked(
+            &url,
+            [0x11u8; 32],
+            *b"-SRX001-012345678901",
+            6881,
+            16384,
+            &cfg,
+        )
+        .await;
+        let _ = task.await;
+        assert!(res.is_err(), "expected error for response {resp:?}");
+    }
+
+    // Response smuggling: both Transfer-Encoding and Content-Length.
+    assert_tracker_rejects(
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n2\r\nde\r\n0\r\n\r\n",
+        false,
+    )
+    .await;
+    // Truncated Content-Length body.
+    assert_tracker_rejects(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nde", false).await;
+    // Signed chunk length.
+    assert_tracker_rejects(
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n+2\r\nde\r\n0\r\n\r\n",
+        false,
+    )
+    .await;
+    // Invalid status line version.
+    assert_tracker_rejects(b"HTTP/9.9 200 OK\r\n\r\nde", false).await;
+
+    // Query-before-slash URL succeeds with proper Host and /? path.
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind ok: {e}"));
+    let addr = listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr ok: {e}"));
+    let req_captured = Arc::new(Mutex::new(String::new()));
+    let cap_clone = Arc::clone(&req_captured);
+    let task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = listener.accept().await else {
+            return;
+        };
+        let mut req = [0u8; 1024];
+        let n = sock.read(&mut req).await.unwrap_or(0);
+        if let Ok(mut g) = cap_clone.lock() {
+            *g = String::from_utf8_lossy(&req[..n]).into_owned();
+        }
+        let body = b"d5:peers6:\x5d\xb8\xd8\x22\x1a\xe1e";
+        let resp = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        let _ = sock.write_all(resp.as_bytes()).await;
+        let _ = sock.write_all(body).await;
+        let _ = sock.shutdown().await;
+    });
+    let url = format!("http://{addr}?passkey=secret");
+    let ok = announce_http_tracker_checked(
+        &url,
+        [0x22u8; 32],
+        *b"-SRX001-012345678901",
+        6881,
+        16384,
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("query-before-slash tracker failed: {e}"));
+    let _ = task.await;
+    assert_eq!(ok.peers.len(), 1);
+    let req_str = req_captured.lock().map(|g| g.clone()).unwrap_or_default();
+    assert!(req_str.starts_with("GET /?passkey=secret&info_hash="));
+}
+
+#[tokio::test]
+async fn leech_rejects_oversized_piece_short_block_keepalive_flood_and_cross_piece_upload() {
+    let dir = unique_temp_dir("hardening");
+    let slot = dir.join("slot.bin");
+    let cfg = BtSessionConfig {
+        private: false,
+        ssrf_policy: SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: true,
+        io_timeout: Duration::from_secs(2),
+        ..BtSessionConfig::default()
+    };
+
+    // Reject piece_length above MAX_BT_PIECE_BYTES.
+    let bad_len = BtLeechClient::fetch_file_to_staging_slot(
+        [0u8; 32],
+        &[],
+        0,
+        MAX_BT_PIECE_BYTES + BEP52_BLOCK_BYTES as u32,
+        &[],
+        &slot,
+        &cfg,
+    )
+    .await;
+    assert!(bad_len.is_err());
+
+    let (data, piece_hashes, root) = build_test_payload(BEP52_BLOCK_BYTES, 2);
+
+    // Peer sending a short block must be disconnected immediately.
+    let short_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind short: {e}"));
+    let short_addr = short_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr short: {e}"));
+    let short_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = short_listener.accept().await else {
+            return;
+        };
+        let mut hs = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs).await.is_err() {
+            return;
+        }
+        let reply = BtHandshake::new_v2(root, *b"-PEER01-012345678901");
+        let _ = sock.write_all(&reply.encode()).await;
+        let _ = read_bt_message(&mut sock).await;
+        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+        let _ = read_bt_message(&mut sock).await;
+        let _ = write_bt_message(
+            &mut sock,
+            &BtMessage::Piece {
+                index: 0,
+                begin: 0,
+                block: vec![0xAA; 16],
+            },
+        )
+        .await;
+        let _ = sock.shutdown().await;
+    });
+    let short_res = BtLeechClient::fetch_file_to_staging_slot(
+        root,
+        &piece_hashes,
+        data.len() as u64,
+        BEP52_BLOCK_BYTES as u32,
+        &[short_addr],
+        &slot,
+        &cfg,
+    )
+    .await;
+    let _ = short_task.await;
+    assert!(short_res.is_err());
+
+    // Peer flooding KeepAlive frames must hit the per-piece message cap and disconnect.
+    let flood_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind flood: {e}"));
+    let flood_addr = flood_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr flood: {e}"));
+    let flood_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = flood_listener.accept().await else {
+            return;
+        };
+        let mut hs = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs).await.is_err() {
+            return;
+        }
+        let reply = BtHandshake::new_v2(root, *b"-PEER02-012345678901");
+        let _ = sock.write_all(&reply.encode()).await;
+        let _ = read_bt_message(&mut sock).await;
+        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+        let _ = read_bt_message(&mut sock).await;
+        for _ in 0..80 {
+            if write_bt_message(&mut sock, &BtMessage::KeepAlive)
+                .await
+                .is_err()
+            {
+                break;
+            }
+        }
+        let _ = sock.shutdown().await;
+    });
+    let flood_res = BtLeechClient::fetch_file_to_staging_slot(
+        root,
+        &piece_hashes,
+        data.len() as u64,
+        BEP52_BLOCK_BYTES as u32,
+        &[flood_addr],
+        &slot,
+        &cfg,
+    )
+    .await;
+    let _ = flood_task.await;
+    assert!(flood_res.is_err());
+
+    // Peer sending a cross-piece upload Request after piece 0 completes must be choked.
+    let xpiece_listener = TcpListener::bind("127.0.0.1:0")
+        .await
+        .unwrap_or_else(|e| panic!("bind xpiece: {e}"));
+    let xpiece_addr = xpiece_listener
+        .local_addr()
+        .unwrap_or_else(|e| panic!("addr xpiece: {e}"));
+    let data_clone = data.clone();
+    let xpiece_task = tokio::spawn(async move {
+        let Ok((mut sock, _)) = xpiece_listener.accept().await else {
+            return false;
+        };
+        let mut hs = [0u8; BT_HANDSHAKE_LEN];
+        if sock.read_exact(&mut hs).await.is_err() {
+            return false;
+        }
+        let reply = BtHandshake::new_v2(root, *b"-PEER03-012345678901");
+        let _ = sock.write_all(&reply.encode()).await;
+        let _ = read_bt_message(&mut sock).await;
+        let _ = write_bt_message(&mut sock, &BtMessage::Unchoke).await;
+        // Serve piece 0.
+        let _ = read_bt_message(&mut sock).await;
+        let _ = write_bt_message(
+            &mut sock,
+            &BtMessage::Piece {
+                index: 0,
+                begin: 0,
+                block: data_clone[..BEP52_BLOCK_BYTES].to_vec(),
+            },
+        )
+        .await;
+        // Consume Have(0) and Request(1).
+        let _ = read_bt_message(&mut sock).await;
+        let _ = read_bt_message(&mut sock).await;
+        // Attempt to read past piece 0 boundary into piece 1.
+        let _ = write_bt_message(
+            &mut sock,
+            &BtMessage::Request {
+                index: 0,
+                begin: (BEP52_BLOCK_BYTES - 16) as u32,
+                length: 32,
+            },
+        )
+        .await;
+        let got_choke = matches!(read_bt_message(&mut sock).await, Ok(BtMessage::Choke));
+        let _ = write_bt_message(
+            &mut sock,
+            &BtMessage::Piece {
+                index: 1,
+                begin: 0,
+                block: data_clone[BEP52_BLOCK_BYTES..].to_vec(),
+            },
+        )
+        .await;
+        let _ = sock.shutdown().await;
+        got_choke
+    });
+    let outcome = BtLeechClient::fetch_file_to_staging_slot(
+        root,
+        &piece_hashes,
+        data.len() as u64,
+        BEP52_BLOCK_BYTES as u32,
+        &[xpiece_addr],
+        &slot,
+        &cfg,
+    )
+    .await
+    .unwrap_or_else(|e| panic!("cross-piece fetch: {e}"));
+    let got_choke = xpiece_task.await.unwrap_or(false);
+    assert!(got_choke);
+    assert!(outcome.upload_cap_chokes >= 1);
+    assert_eq!(outcome.bytes_uploaded, 0);
+    let _ = fs::remove_dir_all(&dir);
 }
