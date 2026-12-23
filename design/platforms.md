@@ -5,7 +5,7 @@
 * **Status:** Accepted (Phases 0–4 landed; `SharbhDev/hub` and `SharbhDev/gateway` linked; hosted SaaS post-`v0.1.0` GA)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9
-* **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
+* **References:** [ADR-0006](../adr/0006-transport.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0014](../adr/0014-platforms.md) | [Marketplace Design](./marketplace.md) | [Local Inference Design](./inference.md) | [Web Portal Design](./portal.md) | [GTM Strategy](./gtm.md) | [Business Model](./business.md) | [Auth Rotation](../features/auth.md) | [Hugging Face Dossier](../dossiers/huggingface/README.md) | [OpenCode Zen Dossier](../dossiers/opencode-zen/README.md) | [OpenRouter Dossier](../dossiers/openrouter/README.md)
 
 ---
 
@@ -43,7 +43,7 @@ Each web or API origin serves one isolated role. Origins share zero cookies, zer
 | `sharbhdev.github.io/sharbh` | [portal.md](./portal.md) | Static engineering specs, ADRs, research, audit (`0 B` JS, `0 B` WASM) | None | External read-only |
 | `sharbh.dev` | [portal.md](./portal.md) | Static product site, tool filter, `/learn/`, signed release downloads | None | External read-only |
 | `app.sharbh.dev` | [renderer.md](./renderer.md) | Origin-isolated `srx-web` live workspace (`v0.3.0`) | `PairingTicket` (`__Host-` cookie if used) | Opt-in (`v0.3.0`) |
-| `hub.sharbh.dev` | `platforms.md` (this doc) | Static signed catalog snapshot (`< 2 MiB`) and mirror manifest index | Public read-only; signed publish offline | Opt-in (`srx hub sync`) |
+| `hub.sharbh.dev` | `platforms.md` (this doc) | Static signed catalog snapshot (`< 2 MiB`), mirror manifest index, and `0 B JS` `/marketplace/` shards (`FF-173`) | Public read-only; signed publish offline | Opt-in (`srx hub sync`) |
 | `api.sharbh.dev` | `platforms.md` (this doc) | `Sharbh Gateway` OpenAI-compatible blind-streaming API | Bearer API key (`srx_gw_*`), no cookies | Opt-in (post-`v0.1.0` GA) |
 | `console.sharbh.dev` | `platforms.md` (this doc) | Optional self-serve key, credit, and quota console | `__Host-` session, disjoint `rpId` | Opt-in (post-`v0.1.0` GA) |
 
@@ -73,6 +73,8 @@ flowchart LR
 Pre-GA and `v0.2.0` Sharbh Hub publishes a deterministic signed snapshot (`< 2 MiB` compressed) over a Git sparse-index and Cloudflare Pages (`srx-site` pattern). At inference time, `srx-llm` never contacts `hub.sharbh.dev`. Users update the local verified cache explicitly with `srx hub sync` or airgap media import.
 
 A dynamic `srx-hub` server binary in `SharbhDev/hub` becomes active only after community publishing demand justifies a write API and moderation queue.
+
+In `v0.2.0` (`FF-173`), `SharbhDev/hub` emits static HTML display shards at `hub.sharbh.dev/marketplace/` (`0 B JS`, `0 B WASM`, `connect-src 'none'`). Each shard caps at `100` rows and `120 KiB` gzip, with inline `<details id="<slug>">` and CSS `:target`. Display shard metadata stays separate from the `< 2 MiB` trust snapshot, which commits shard digests only; see [marketplace.md](./marketplace.md).
 
 ### 4.2 `TUF`-Aligned Hierarchy and Single Wire Signature
 

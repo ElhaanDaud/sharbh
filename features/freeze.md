@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-172)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-174)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room MIT Spec)"] --> F
@@ -285,6 +285,13 @@ All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` cod
 | `FF-170` | Repo-scoped `.srx/plugins.toml` (`TrustedRepoHead`), `DSSE`/`TUF` static Git `Tap` (`Sharbh Hub` via `srx-policy::hub`), witness `72 h` age-gate, 3-state `crlState`, `[plugins.mirrors]` | [ADR-0015](../adr/0015-plugin.md), [ADR-0014](../adr/0014-platforms.md) | `srx-mcp`, `srx-policy`, `srx-sandbox` | `v0.2.0` | Supersede. Highest-assurance witness precedence; exempt local `UserGlobal` installs; forbid repo `Tap` overrides. |
 | `FF-171` | Clean-room declarative foreign importers (`srx plugin import --from <claude\|cursor\|antigravity\|codex>`) | [ADR-0015](../adr/0015-plugin.md) | `srx-mcp`, `srx-policy`, `srx-sandbox` | `v0.2.0` | Supersede. `Transpile != Endorse` (`UntrustedExternal`); block `npx`/`uvx`/`${ENV}` until pinned; foreign shell hooks `Quarantined` (zero auto-lift). |
 | `FF-172` | `wasmtime >= 48.0.12` AOT host, `HubArtifactClass::WasiPlugin`, `sharbh:core@2.0.0` modular WIT worlds, OCI (`rustls`+`ring`), offline Sigstore, `iroh` CRL gossip | [ADR-0015](../adr/0015-plugin.md), [ADR-0007](../adr/0007-sandbox.md) | `srx-wasm`, `srx-wit`, `srx-policy`, `srx-sandbox` | `v0.4.0` | Foundation + Supersede. Portable `.wasm` in lockfiles only; opaque `cas-handle` and 4-state `policy-gate`. |
+
+### 10.4 Sharbh Marketplace (`design/marketplace.md`, `FF-173`–`FF-174`)
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-173` | Federated Hub display shards, `0 B JS` `hub.sharbh.dev/marketplace/` (`SharbhDev/hub`), `srx hub search`, copyable `srx plugin add`, browse-only `Theme` facet | [marketplace.md](../design/marketplace.md), [ADR-0014](../adr/0014-platforms.md), [ADR-0015](../adr/0015-plugin.md) | `srx-proto`, `srx`, `srx-tui`, `srx-ui` | `v0.2.0` | Supersede. Enforce `<= 100` rows/shard, `<= 120 KiB` gzip, inline `<details>`, `0 B JS`, `0 B WASM`, and display shards decoupled from `< 2 MiB` snapshot. |
+| `FF-174` | Live read-only catalog browse in `srx-web` / `app.sharbh.dev` over `srx-proto` | [marketplace.md](../design/marketplace.md), [ADR-0015](../adr/0015-plugin.md) | `srx-web`, `srx-proto` | `v0.3.0` | Supersede. Read-only browse over paired `srxd`; `ADR-0015` retains `FF-106` iframe `ui://`. |
 
 ---
 

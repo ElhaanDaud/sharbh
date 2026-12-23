@@ -193,7 +193,7 @@ Layer 3 reuses existing workspace symbols and adds zero runtime crates.
 
 The items below are prerequisites outside Layer 3. None are claimed as finished in this document:
 
-* **Pending `ADR-0015` baseline:** `KERNEL_SCHEMA_VERSION = 5` (`62` tables; live `ddl.rs` is `v4`, `57` tables), `CapFlags::PLUGIN_V1 = 1 << 18` (`version.rs` stops at bit `17`), RPC `0x0F00..=0x0FFF`, `plugin.toml`, `engine.rs` `Srx::Plugin` fixes (`lines 328–339, 385, 391`), and MCP binary allowlist with per-tool digest pinning (`McpError::ToolRugPullDetected`).
+* **`ADR-0015` baseline status:** `CapFlags::PLUGIN_V1 = 1 << 18`, RPC `0x0F00..=0x0FFF`, `crates/srx-mcp/src/plugin.rs`, and `crates/srx-policy/src/engine.rs` `Srx::Plugin` checks now exist on `main`. `KERNEL_SCHEMA_VERSION = 5` (`62` tables; live `ddl.rs` is `v4`, `57` tables) and MCP binary allowlist with per-tool digest pinning (`McpError::ToolRugPullDetected`) remain pending in `ADR-0015`.
 * **`crates/srx-sys/src/tar.rs` (`ADR-0015`, `FF-164`):** Reject duplicate entry names, add determinism (`uid`, `gid`, `mtime`, sort order) and duplicate PAX `path=` checks, add streaming decompression (`100:1` ratio cap), and re-export `MAX_PAX_PAYLOAD_BYTES` in `crates/srx-sys/src/lib.rs`.
 * **`crates/srx-verify/src/sbom.rs` and `crates/srx-policy/src/hub.rs` (`ADR-0014`, `ADR-0015`):** Fix SPDX boolean evaluation (`AND = max`, `OR = min`), remove spoofable crate-name exceptions (`"ring"`, `"zlib-rs"`, `"icu_*"`) from generic checks, and unify `CC-BY-4.0` scoping under `srx-policy::hub::is_allowed_hub_spdx`.
 * **`crates/srx-proto/src/hub.rs` (`ADR-0014`, [specs/proto.md](../specs/proto.md)):** Make `HubArtifactClass` forward-compatible across `N-1` to `N-4` version skew and update exhaustive matches in `crates/srx-policy/src/hub.rs`.
@@ -338,8 +338,9 @@ Master positioning, pricing boundaries, and launch gates live in [gtm.md](./gtm.
 
 1. [marketplace.md](./marketplace.md) (`Modify — Done`) — Collapsed Layer 3 delta over `ADR-0014` and `ADR-0015` with all four codebase prerequisites recorded.
 2. [README.md](./README.md) (`Modify — Done`) — Updated catalog summary line for `marketplace.md`.
-3. [freeze.md](../features/freeze.md) (`Modify`) — Append `FF-173` and `FF-174`; update Mermaid label from `FF-001..FF-172` to `FF-001..FF-174`.
-4. [platforms.md](./platforms.md) and [portal.md](./portal.md) (`Modify`) — Record `hub.sharbh.dev/marketplace/` shard rules inside `SharbhDev/hub` and the single static link on `sharbh.dev`.
+3. [freeze.md](../features/freeze.md) (`Modify — Done`) — Appended `FF-173` and `FF-174`; updated Mermaid label from `FF-001..FF-172` to `FF-001..FF-174`.
+4. [platforms.md](./platforms.md) and [portal.md](./portal.md) (`Modify — Done`) — Recorded `hub.sharbh.dev/marketplace/` shard rules inside `SharbhDev/hub` and the single static link on `sharbh.dev`.
+5. [ste-glossary.toml](../.srx/ste-glossary.toml) (`Modify — Done`) — Registered `CatalogCoordinate`, `DisplayShard`, `HubTrustTier`, and `crlState` as Technical Names.
 
 #### Wave 2 (`v0.2.0` — `FF-173`, After Layer 1 and Layer 2 Prerequisites)
 
