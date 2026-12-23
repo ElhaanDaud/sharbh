@@ -5,6 +5,7 @@
 
 mod coalesce;
 mod fs;
+mod libexec;
 mod lock;
 pub mod memory;
 mod platform;
@@ -12,6 +13,10 @@ mod tar;
 
 pub use coalesce::DefaultEventCoalescer;
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
+pub use libexec::{
+    is_safe_helper_file, is_safe_path_executable, platform_bin_name, resolve_helper_bin,
+    resolve_helper_bin_from,
+};
 pub use lock::AdvisoryFileLock;
 pub use memory::{
     MemoryPressureProbe, RawMemorySample, SystemMemoryProbe, exe_path_for_pid,

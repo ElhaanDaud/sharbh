@@ -310,15 +310,6 @@ pub fn ensure_daemon_running(state_dir: &Path, workspace_root: &Path) -> Result<
 }
 
 fn find_srxd_binary() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let sibling = dir.join(if cfg!(windows) { "srxd.exe" } else { "srxd" });
-        if std::fs::symlink_metadata(&sibling)
-            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-        {
-            return sibling;
-        }
-    }
-    PathBuf::from(if cfg!(windows) { "srxd.exe" } else { "srxd" })
+    srx_sys::resolve_helper_bin("srxd")
+        .unwrap_or_else(|| PathBuf::from(srx_sys::platform_bin_name("srxd")))
 }

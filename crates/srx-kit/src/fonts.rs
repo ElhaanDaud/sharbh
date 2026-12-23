@@ -452,25 +452,34 @@ pub fn user_font_install_dir() -> Option<PathBuf> {
 #[must_use]
 pub fn default_sidecar_font_dirs(exe_path: Option<&Path>) -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    let mut push_unique = |p: PathBuf| {
+        if !dirs.contains(&p) {
+            dirs.push(p);
+        }
+    };
     if let Some(override_dir) = std::env::var_os("SRX_FONT_DIR").filter(|v| !v.is_empty()) {
-        dirs.push(PathBuf::from(override_dir));
+        push_unique(PathBuf::from(override_dir));
     }
-    if let Some(exe) = exe_path
-        && let Some(parent) = exe.parent()
-    {
-        dirs.push(parent.join("../Resources/Fonts"));
-        dirs.push(parent.join("../share/fonts/sharbh"));
-        dirs.push(parent.join("fonts"));
+    if let Some(exe) = exe_path {
+        if let Ok(canon) = fs::canonicalize(exe)
+            && let Some(parent) = canon.parent()
+        {
+            push_unique(parent.join("../Resources/Fonts"));
+            push_unique(parent.join("../share/fonts/sharbh"));
+            push_unique(parent.join("fonts"));
+        }
+        if let Some(parent) = exe.parent() {
+            push_unique(parent.join("../Resources/Fonts"));
+            push_unique(parent.join("../share/fonts/sharbh"));
+            push_unique(parent.join("fonts"));
+        }
     }
     if let Some(user_dir) = user_font_install_dir() {
-        dirs.push(user_dir);
+        push_unique(user_dir);
     }
     #[cfg(target_os = "linux")]
     if let Some(home) = std::env::var_os("HOME").filter(|v| !v.is_empty()) {
-        let fallback = PathBuf::from(home).join(".local/share/fonts/sharbh");
-        if !dirs.contains(&fallback) {
-            dirs.push(fallback);
-        }
+        push_unique(PathBuf::from(home).join(".local/share/fonts/sharbh"));
     }
     dirs
 }
@@ -936,5 +945,35 @@ mode = \"nerd-font\"
             read_user_global_font_profile_from_text("[fonts]\nfont_profile = \"\"\n"),
             None
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn default_sidecar_font_dirs_canonicalizes_symlinked_exe() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let root =
+            std::env::temp_dir().join(format!("srx-kit-font-link-{}-{nanos}", std::process::id()));
+        let real_bin_dir = root.join("Cellar/sharbh/bin");
+        let link_bin_dir = root.join("bin");
+        fs::create_dir_all(&real_bin_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+        fs::create_dir_all(&link_bin_dir).unwrap_or_else(|e| panic!("mkdir link: {e}"));
+        let real_exe = real_bin_dir.join("srx");
+        fs::write(&real_exe, b"bin").unwrap_or_else(|e| panic!("write exe: {e}"));
+        let link_exe = link_bin_dir.join("srx");
+        std::os::unix::fs::symlink(&real_exe, &link_exe).unwrap_or_else(|e| panic!("symlink: {e}"));
+
+        let canon_dir = fs::canonicalize(&real_bin_dir)
+            .unwrap_or_else(|e| panic!("canonicalize real_bin_dir: {e}"));
+        let expected = canon_dir.join("../share/fonts/sharbh");
+        let dirs = default_sidecar_font_dirs(Some(&link_exe));
+        assert!(
+            dirs.contains(&expected),
+            "expected {} in {dirs:?}",
+            expected.display()
+        );
+        let _ = fs::remove_dir_all(&root);
     }
 }

@@ -1980,6 +1980,22 @@ fn desktop_wix_manifest_stages_all_v01_desktop_bins() {
             "scripts/sharbh.wxs missing desktop binary {bin}.exe"
         );
     }
+    assert!(
+        wxs.contains("Environment Id=\"SharbhPathEnv\""),
+        "scripts/sharbh.wxs missing SharbhPathEnv"
+    );
+    assert!(
+        wxs.contains("Name=\"PATH\""),
+        "scripts/sharbh.wxs missing PATH environment registration"
+    );
+    assert!(
+        wxs.contains("Shortcut Id=\"SharbhStartMenuShortcut\""),
+        "scripts/sharbh.wxs missing Start Menu shortcut"
+    );
+    assert!(
+        wxs.contains("ComponentGroupRef Id=\"SharbhShortcuts\""),
+        "scripts/sharbh.wxs missing SharbhShortcuts feature ref"
+    );
 
     // Synthetic desktop repo missing one desktop binary must fail validate::run.
     let dir = temp_dir("wxs-desktop-missing-bin");

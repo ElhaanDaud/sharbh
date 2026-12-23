@@ -3754,22 +3754,8 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             calibration_file,
             json,
         } => {
-            let bin = std::env::current_exe()
-                .ok()
-                .and_then(|exe| {
-                    exe.parent().map(|d| {
-                        d.join(if cfg!(windows) {
-                            "srx-llm.exe"
-                        } else {
-                            "srx-llm"
-                        })
-                    })
-                })
-                .filter(|p| {
-                    std::fs::symlink_metadata(p)
-                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-                })
-                .unwrap_or_else(|| PathBuf::from("srx-llm"));
+            let bin = srx_sys::resolve_helper_bin("srx-llm")
+                .unwrap_or_else(|| PathBuf::from(srx_sys::platform_bin_name("srx-llm")));
             let mut cmd = std::process::Command::new(&bin);
             cmd.arg("fit").arg(&path).args(["--ctx", &ctx.to_string()]);
             if let Some(b) = budget_mib {
@@ -3808,22 +3794,8 @@ fn cmd_llm(action: LlmAction) -> ExitCode {
             limit,
             json,
         } => {
-            let bin = std::env::current_exe()
-                .ok()
-                .and_then(|exe| {
-                    exe.parent().map(|d| {
-                        d.join(if cfg!(windows) {
-                            "srx-llm.exe"
-                        } else {
-                            "srx-llm"
-                        })
-                    })
-                })
-                .filter(|p| {
-                    std::fs::symlink_metadata(p)
-                        .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
-                })
-                .unwrap_or_else(|| PathBuf::from("srx-llm"));
+            let bin = srx_sys::resolve_helper_bin("srx-llm")
+                .unwrap_or_else(|| PathBuf::from(srx_sys::platform_bin_name("srx-llm")));
             let mut cmd = std::process::Command::new(&bin);
             cmd.arg("recommend")
                 .args(["--use-case", &use_case])

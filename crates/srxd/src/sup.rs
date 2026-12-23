@@ -1648,54 +1648,11 @@ fn collect_env_keys(keys: &[&str]) -> BTreeMap<String, String> {
 }
 
 pub(crate) fn is_safe_executable(path: &Path) -> bool {
-    let Ok(meta) = std::fs::metadata(path) else {
-        return false;
-    };
-    #[cfg(unix)]
-    {
-        if !meta.file_type().is_file() {
-            return false;
-        }
-        use std::os::unix::fs::PermissionsExt;
-        let mode = meta.permissions().mode();
-        (mode & 0o111) != 0 && (mode & 0o002) == 0
-    }
-    #[cfg(not(unix))]
-    {
-        meta.file_type().is_file()
-    }
+    srx_sys::is_safe_path_executable(path)
 }
 
 pub(crate) fn locate_sibling_or_path(name: &str) -> Option<PathBuf> {
-    if let Ok(exe) = std::env::current_exe()
-        && let Some(dir) = exe.parent()
-    {
-        let candidate = dir.join(name);
-        if is_safe_executable(&candidate) {
-            return Some(candidate);
-        }
-        // Cargo integration test binaries live in `<target>/deps/` or
-        // `<target>/build/<pkg>/<hash>/out/` (Cargo build-dir layout).
-        if dir.file_name().is_some_and(|n| n == "deps")
-            && let Some(parent) = dir.parent()
-        {
-            let parent_candidate = parent.join(name);
-            if is_safe_executable(&parent_candidate) {
-                return Some(parent_candidate);
-            }
-        }
-        if dir.file_name().is_some_and(|n| n == "out")
-            && let Some(build_dir) = dir.parent().and_then(Path::parent).and_then(Path::parent)
-            && build_dir.file_name().is_some_and(|n| n == "build")
-            && let Some(profile_dir) = build_dir.parent()
-        {
-            let profile_candidate = profile_dir.join(name);
-            if is_safe_executable(&profile_candidate) {
-                return Some(profile_candidate);
-            }
-        }
-    }
-    find_in_path(name)
+    srx_sys::resolve_helper_bin(name)
 }
 
 fn find_in_path(name: &str) -> Option<PathBuf> {
