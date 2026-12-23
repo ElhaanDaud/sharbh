@@ -1198,6 +1198,27 @@
   relation: threat
   sharbh_components: "srx-sandbox, srx-policy"
   summary: Akvan demonstrates autonomous self-replicating LLM worm risks and missing kill-switch guarantees across sandboxes.
+- id: 2612.04580v1
+  canonical_id: arxiv:2612.04580
+  channel: arxiv
+  title: "Re-Grading Prompt-Injection Benchmarks by Replay: Check Defects, Grader Choice, and the Decisions Built on Them"
+  authors:
+    - Jie Pan
+    - Weicheng Wang
+  published: 2026-12-02
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.CR
+  abs_url: https://arxiv.org/abs/2612.04580v1
+  pdf_url: https://arxiv.org/pdf/2612.04580v1
+  doi: null
+  domain: security
+  subdomain: benchmark-grading
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-verify, srx-sandbox"
+  summary: Replays episodes from two prompt-injection benchmarks to audit grader verdicts against independent specifications of each attacker goal.
 - id: 2611.26221v1
   canonical_id: arxiv:2611.26221
   channel: arxiv
@@ -3161,6 +3182,27 @@
   relation: validate
   sharbh_components: "srx-collab, srx-editor"
   summary: This paper advocates stable character-ID APIs over volatile numeric array indices for collaborative text editors.
+- id: 2608.23740v2
+  canonical_id: arxiv:2608.23740
+  channel: arxiv
+  title: "AgentRoom: Concurrent Multi-Agent Coding in a CRDT-Backed Shared Workspace"
+  authors:
+    - Seonglae Cho
+    - Donghyun Lee
+  published: 2026-08-24
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.AI
+  abs_url: https://arxiv.org/abs/2608.23740v2
+  pdf_url: https://arxiv.org/pdf/2608.23740v2
+  doi: null
+  domain: crdt
+  subdomain: multi-agent-crdt
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-collab, srx-vcs"
+  summary: "AgentRoom coordinates concurrent software agents through file-level claim, status, and broadcast MCP tools on a CRDT-merged shared filesystem."
 - id: 2607.28101v1
   canonical_id: arxiv:2607.28101
   channel: arxiv
@@ -4787,6 +4829,28 @@
   relation: validate
   sharbh_components: "srx-collab, srx-relay"
   summary: "Introduces SpecDrill, a conformance testing tool that varies event timing during QUIC connection migration and path validation across unmodified stacks."
+- id: 2612.12600v1
+  canonical_id: arxiv:2612.12600
+  channel: arxiv
+  title: Predicting transport-induced latency thresholds in post-quantum TLS 1.3 and QUIC handshakes
+  authors:
+    - David Rive Tolokoum
+    - Yve Bruno Mbezoa
+    - Herve Tale Kalachi
+  published: 2026-12-08
+  venue: arXiv
+  peer_reviewed: false
+  primary_category: cs.NI
+  abs_url: https://arxiv.org/abs/2612.12600v1
+  pdf_url: https://arxiv.org/pdf/2612.12600v1
+  doi: null
+  domain: transport
+  subdomain: post-quantum-quic
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-collab, srx-relay"
+  summary: "Evaluates implementation-aware models that predict latency thresholds in post-quantum TLS 1.3 and QUIC handshakes across 343,800 baseline connections."
 - id: 2612.10400v1
   canonical_id: arxiv:2612.10400
   channel: arxiv

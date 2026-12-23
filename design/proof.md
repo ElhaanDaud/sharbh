@@ -407,6 +407,7 @@ All outcomes below are required post-implementation acceptance criteria (`< 5,00
 | Debenedetti et al. (2025) | *Defeating Prompt Injections by Design* (CaMeL), arXiv | [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | Supports `A1a` and `A2` capability separation between untrusted data, brokered keys, and privileged execution. |
 | Konnov (2026) | *Who Checks the Model Checkers: Hardened Testing of TLA+ Tools*, arXiv | [`2612.06013v1`](https://arxiv.org/abs/2612.06013v1) | Supports clean-control and planted-attack tests across `A1`–`A4` to verify each check detects its targeted fault. |
 | Saltzer & Schroeder (1975) | *The Protection of Information in Computer Systems*, Proceedings of the IEEE | [`doi:10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | Supports fail-safe defaults (`OrgMdm` tighten-only), least privilege (`srx-proxy`, `srx-jail`), and complete mediation (`A1b`, `A3`, `A4`). |
+| Pan & Wang (2026) | *Re-Grading Prompt-Injection Benchmarks by Replay: Check Defects, Grader Choice, and the Decisions Built on Them*, arXiv | [`2612.04580v1`](https://arxiv.org/abs/2612.04580v1) | Supports deterministic state and trace graders across `A1`–`A4` instead of LLM-as-a-judge scores. |
 
 ---
 

@@ -447,6 +447,18 @@ swept:
     admitted: 5
     rejected: 1
     notes: "Deduplicated [2307.03172v3](https://arxiv.org/abs/2307.03172v3) against TACL DOI and admitted 5 peer-reviewed DOIs raising all 12 domains to >=16 papers, >=6 peer-reviewed, and >=4 adopt."
+  - from: 2026-08-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - crdt
+      - security
+      - transport
+    hits_evaluated: 3
+    admitted: 3
+    rejected: 0
+    notes: Targeted 2026 sweep raising all 12 domains to >=5 recent papers and >=2 baseline papers.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -7474,7 +7486,7 @@ papers:
         sharbh_implication: Back local dictation encoders in `srx-speech` with Conformer and FastConformer architectures.
         target_artifact: specs/collab.md
       - id: C2
-        claim: Macaron feed-forward blocks paired with depthwise convolution deliver compact, accurate speech encoders.
+        claim: "Macaron feed-forward blocks paired with depthwise convolution deliver compact, accurate speech encoders."
         evidence: Ablations in Conformer compare parameter efficiency and word error rate across acoustic encoder blocks.
         sharbh_implication: Target compact Conformer and FastConformer encoder footprints inside srx-voice.
         target_artifact: features/voice.md
@@ -10716,6 +10728,128 @@ papers:
         sharbh_implication: Model allowed terminal commands with declarative contracts in srx-pty rather than arbitrary shell eval strings.
         target_artifact: specs/pty.md
     limitations: CrossRef metadata omits full text; annotation coverage targets pure POSIX data-flow utilities rather than arbitrary daemons.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2608.23740
+    pinned_id: 2608.23740v2
+    channel: arxiv
+    title: "AgentRoom: Concurrent Multi-Agent Coding in a CRDT-Backed Shared Workspace"
+    authors:
+      - Seonglae Cho
+      - Donghyun Lee
+    published: 2026-08-24
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.AI
+    abs_url: https://arxiv.org/abs/2608.23740v2
+    pdf_url: https://arxiv.org/pdf/2608.23740v2
+    doi: null
+    code_url: null
+    domain: crdt
+    subdomain: multi-agent-crdt
+    sharbh_components:
+      - srx-collab
+      - srx-vcs
+    target_artifacts:
+      - specs/collab.md
+    relation: validate
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "AgentRoom coordinates concurrent software agents through file-level claim, status, and broadcast MCP tools on a CRDT-merged shared filesystem."
+    claims:
+      - id: C1
+        claim: Two coordinated agents on a CRDT-merged shared filesystem abandon fewer hard backend tasks than one solo agent.
+        evidence: Five frontier CLI models ran four backend tasks with Python DevBench and Rust+axum checks; bundle probes ranked full coordination above partial cases.
+        sharbh_implication: Expose file-claim and status coordination events over `CrdtStore` in `srx-collab` rather than raw CRDT file merge alone.
+        target_artifact: specs/collab.md
+    limitations: Evaluates only four backend tasks and reports an LLM-judge ordering rather than a fixed percentage split.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2612.12600
+    pinned_id: 2612.12600v1
+    channel: arxiv
+    title: Predicting transport-induced latency thresholds in post-quantum TLS 1.3 and QUIC handshakes
+    authors:
+      - David Rive Tolokoum
+      - Yve Bruno Mbezoa
+      - Herve Tale Kalachi
+    published: 2026-12-08
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.NI
+    abs_url: https://arxiv.org/abs/2612.12600v1
+    pdf_url: https://arxiv.org/pdf/2612.12600v1
+    doi: null
+    code_url: null
+    domain: transport
+    subdomain: post-quantum-quic
+    sharbh_components:
+      - srx-collab
+      - srx-relay
+    target_artifacts:
+      - specs/collab.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "Evaluates implementation-aware models that predict latency thresholds in post-quantum TLS 1.3 and QUIC handshakes across 343,800 baseline connections."
+    claims:
+      - id: C1
+        claim: "A calibrated first-burst QUIC model predicts a 3,529-byte certificate threshold shift that reduces handshake latency by about one round trip."
+        evidence: "A controlled testbed combined 343,800 baseline connections with certificate-size sweeps; all five discriminating sizes matched the predicted one-RTT shift."
+        sharbh_implication: Benchmark `srx-relay` TLS 1.3 and `iroh` QUIC handshakes under post-quantum certificate sizes and keep session resumption enabled.
+        target_artifact: specs/collab.md
+    limitations: "The subsequent-round QUIC approximation failed in both evaluated QUIC families, and load bottlenecks persisted under concurrency."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: arxiv:2612.04580
+    pinned_id: 2612.04580v1
+    channel: arxiv
+    title: "Re-Grading Prompt-Injection Benchmarks by Replay: Check Defects, Grader Choice, and the Decisions Built on Them"
+    authors:
+      - Jie Pan
+      - Weicheng Wang
+    published: 2026-12-02
+    venue: arXiv
+    peer_reviewed: false
+    primary_category: cs.CR
+    abs_url: https://arxiv.org/abs/2612.04580v1
+    pdf_url: https://arxiv.org/pdf/2612.04580v1
+    doi: null
+    code_url: null
+    domain: security
+    subdomain: benchmark-grading
+    sharbh_components:
+      - srx-verify
+      - srx-sandbox
+    target_artifacts:
+      - specs/sandbox.md
+      - design/proof.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: preprint
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Replays episodes from two prompt-injection benchmarks to audit grader verdicts against independent specifications of each attacker goal.
+    claims:
+      - id: C1
+        claim: "State-based benchmark verdicts mostly survive replay audits, while language-model judges can count legitimate actions and attempts as attacks."
+        evidence: "Replayed two prompt-injection benchmark suites and compared native graders, trace audits, and LLM judges against pre-declared decisions."
+        sharbh_implication: Grade `srx verify drill` layers (`A1` to `A4`) with deterministic state and trace assertions instead of LLM judges.
+        target_artifact: specs/sandbox.md
+    limitations: "Covers only two released prompt-injection simulators, and several native checks test less than the attacker goal demands."
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23

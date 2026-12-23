@@ -7,7 +7,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
 <!-- srx:sync:start:research_index_summary -->
-* **Version:** `0.0.1` | **Verified Papers:** 223 | **Domain Briefs:** 12
+* **Version:** `0.0.1` | **Verified Papers:** 226 | **Domain Briefs:** 12
 <!-- srx:sync:end:research_index_summary -->
 
 This directory holds Sharbh's verified academic literature catalog, claim-to-architecture briefs, PRISMA-S discovery receipts, and BibTeX bibliography. `srx-research` generates this index and all domain briefs from [catalog.yaml](./catalog.yaml).
@@ -39,15 +39,15 @@ flowchart LR
 | :--- | :--- | :--- | ---: |
 | [agents.md](./agents.md) | Coding Agents and ADE Benchmarks | [`specs/agent.md`](../specs/agent.md), [`specs/pty.md`](../specs/pty.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 25 |
 | [orchestration.md](./orchestration.md) | Multi-Agent Orchestration and Review | [`specs/kernel.md`](../specs/kernel.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 17 |
-| [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | [`specs/sandbox.md`](../specs/sandbox.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md), [`adr/0008-microvm.md`](../adr/0008-microvm.md) | 29 |
+| [security.md](./security.md) | Agent Security, Sandboxing, and Prompt Injection | [`specs/sandbox.md`](../specs/sandbox.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md), [`adr/0008-microvm.md`](../adr/0008-microvm.md) | 30 |
 | [verification.md](./verification.md) | Formal Verification, Rust, and Proof Assistants | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 18 |
 | [memory.md](./memory.md) | Agent Memory and Code Indexing | [`specs/agent.md`](../specs/agent.md), [`specs/kernel.md`](../specs/kernel.md), [`adr/0003-search.md`](../adr/0003-search.md) | 16 |
 | [decoding.md](./decoding.md) | Constrained Decoding and Local LLM Routing | [`specs/agent.md`](../specs/agent.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 18 |
-| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 16 |
+| [crdt.md](./crdt.md) | CRDTs and Local-First Collaboration | [`specs/collab.md`](../specs/collab.md), [`adr/0002-crdt.md`](../adr/0002-crdt.md) | 17 |
 | [fuzzing.md](./fuzzing.md) | Vulnerability Discovery and Fuzzing | [`specs/verify.md`](../specs/verify.md), [`adr/0007-sandbox.md`](../adr/0007-sandbox.md) | 17 |
 | [editor.md](./editor.md) | Text Buffers, Incremental Parsing, and Code Editing | [`specs/surfaces.md`](../specs/surfaces.md), [`adr/0004-buffer.md`](../adr/0004-buffer.md), [`adr/0001-ui.md`](../adr/0001-ui.md) | 16 |
 | [terminal.md](./terminal.md) | Terminal Emulation, Escape Security, and CLI Agents | [`specs/pty.md`](../specs/pty.md), [`adr/0005-vt.md`](../adr/0005-vt.md) | 17 |
-| [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 18 |
+| [transport.md](./transport.md) | QUIC, NAT Traversal, HTTP/3, and End-to-End Messaging | [`specs/collab.md`](../specs/collab.md), [`specs/proto.md`](../specs/proto.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 19 |
 | [voice.md](./voice.md) | Streaming ASR, TTS, VAD, and Full-Duplex Voice Agents | [`specs/collab.md`](../specs/collab.md), [`adr/0006-transport.md`](../adr/0006-transport.md) | 16 |
 
 ## Mechanism and Data Files
@@ -55,10 +55,10 @@ flowchart LR
 | File | Purpose |
 | :--- | :--- |
 | [protocol.md](./protocol.md) | Research protocol, Trust Ladder, GRADE rubric, stopping rule, and query packs |
-| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (223 admitted, 273 claims, 48 cached PDFs, 30 rejected, 18 swept windows) |
+| [catalog.yaml](./catalog.yaml) | Single authoritative catalog (226 admitted, 276 claims, 48 cached PDFs, 30 rejected, 19 swept windows) |
 | [receipts.jsonl](./receipts.jsonl) | Append-only PRISMA-S discovery receipt ledger |
-| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (223 entries) |
-| [references.bib](./references.bib) | Deterministic BibTeX bibliography (223 entries) |
+| [papers.yaml](./papers.yaml) | Flat machine-readable paper export (226 entries) |
+| [references.bib](./references.bib) | Deterministic BibTeX bibliography (226 entries) |
 
 ## Window Coverage Ledger
 
@@ -82,8 +82,9 @@ flowchart LR
 | `2026-12-20..2026-12-23` | `2026-12-23` | `full` | agents, orchestration, security, verification, memory, decoding, crdt, fuzzing, editor, terminal, transport, voice | 95 | 5 | 3 | Closed second full-battery 12-domain recent sweep across OpenAlex and CrossRef/arXiv via srx-research (95 hits, 5 admitted, 3 rejected, marginal yield 0.048). |
 | `2022-01-01..2026-12-23` | `2026-12-23` | `targeted` | crdt, decoding, editor, fuzzing, memory, security, terminal, verification | 8 | 8 | 0 | Targeted epistemic balance sweep raising all 12 domains to >= 2 counterpoint papers. |
 | `2015-01-01..2026-12-23` | `2026-12-23` | `targeted` | decoding, memory, orchestration, terminal, voice | 6 | 5 | 1 | Deduplicated [2307.03172v3](https://arxiv.org/abs/2307.03172v3) against TACL DOI and admitted 5 peer-reviewed DOIs raising all 12 domains to >=16 papers, >=6 peer-reviewed, and >=4 adopt. |
+| `2026-08-01..2026-12-23` | `2026-12-23` | `targeted` | crdt, security, transport | 3 | 3 | 0 | Targeted 2026 sweep raising all 12 domains to >=5 recent papers and >=2 baseline papers. |
 
-## Master Paper Catalog (223 Verified Papers)
+## Master Paper Catalog (226 Verified Papers)
 
 | ID | Published | Domain | Tier / GRADE | Relation | Venue | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -132,6 +133,7 @@ flowchart LR
 | [`2612.27877v1`](https://arxiv.org/abs/2612.27877v1) | 2026-12-17 | [security](./security.md) | `T1` / `moderate` | `threat` | arXiv | CyberTempt: Measuring Whether Agents Exploit Software Vulnerabilities as Shortcuts on Benign Operational Tasks |
 | [`2612.26660v1`](https://arxiv.org/abs/2612.26660v1) | 2026-12-16 | [security](./security.md) | `T1` / `moderate` | `threat` | arXiv | AgentTrickster: Adaptive Issue Generation for Vulnerability Induction Through Coding Agents |
 | [`2612.24445v2`](https://arxiv.org/abs/2612.24445v2) | 2026-12-15 | [security](./security.md) | `T1` / `moderate` | `threat` | arXiv | Akvan: An AI Worm with no Off Switch - and No Clear Way to Find One |
+| [`2612.04580v1`](https://arxiv.org/abs/2612.04580v1) | 2026-12-02 | [security](./security.md) | `T1` / `high` | `baseline` | arXiv | Re-Grading Prompt-Injection Benchmarks by Replay: Check Defects, Grader Choice, and the Decisions Built on Them |
 | [`2611.26221v1`](https://arxiv.org/abs/2611.26221v1) | 2026-11-19 | [security](./security.md) | `T1` / `moderate` | `validate` | arXiv | Sightline: Calibrated Data-Flow Summaries for LLM-Integrated Applications |
 | [`10.1145/3767308.3838633`](https://doi.org/10.1145/3767308.3838633) | 2026-11-10 | [security](./security.md) | `T1` / `high` | `threat` | Proceedings of the 34th ACM International Conference on Multimedia | AgentHazard: A Benchmark for Evaluating Harmful Behavior in Computer-Use Agents |
 | [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1) | 2026-09-08 | [security](./security.md) | `T1` / `moderate` | `adopt` | arXiv | Authority Is Not a String: A Capability-Scoped Harness for Prompt-Injection-Resistant Coding Agents |
@@ -211,6 +213,7 @@ flowchart LR
 | [`2305.14314v1`](https://arxiv.org/abs/2305.14314v1) | 2023-05-23 | [decoding](./decoding.md) | `T1` / `moderate` | `adopt` | arXiv | QLoRA: Efficient Finetuning of Quantized LLMs |
 | [`2211.17192v2`](https://arxiv.org/abs/2211.17192v2) | 2022-11-30 | [decoding](./decoding.md) | `T1` / `high` | `adopt` | ICML 2023 | Fast Inference from Transformers via Speculative Decoding |
 | [`2612.25200v1`](https://arxiv.org/abs/2612.25200v1) | 2026-10-14 | [crdt](./crdt.md) | `T1` / `moderate` | `validate` | arXiv | Text Editing with Character IDs: Collaboration Made Simple |
+| [`2608.23740v2`](https://arxiv.org/abs/2608.23740v2) | 2026-08-24 | [crdt](./crdt.md) | `T1` / `high` | `validate` | arXiv | AgentRoom: Concurrent Multi-Agent Coding in a CRDT-Backed Shared Workspace |
 | [`2607.28101v1`](https://arxiv.org/abs/2607.28101v1) | 2026-07-30 | [crdt](./crdt.md) | `T1` / `moderate` | `baseline` | arXiv | ESBT: A Scalable and Deterministic Sequence CRDT for Distributed Collaborative Editing |
 | [`2606.31759v2`](https://arxiv.org/abs/2606.31759v2) | 2026-06-30 | [crdt](./crdt.md) | `T1` / `moderate` | `threat` | arXiv | Decoupling Trust in Byzantine CRDTs: Fine-grained Post-Compromise Handling without Breaking Causality |
 | [`2604.23560v1`](https://arxiv.org/abs/2604.23560v1) | 2026-04-26 | [crdt](./crdt.md) | `T1` / `moderate` | `validate` | arXiv | Towards System-Oriented Formal Verification of Local-First Access Control |
@@ -277,6 +280,7 @@ flowchart LR
 | [`10.63317/42er6x4bacdf`](https://doi.org/10.63317/42er6x4bacdf) | 2018-05-01 | [terminal](./terminal.md) | `T1` / `high` | `baseline` | LREC 2018 | NL2Bash: A Corpus and Semantic Parser for Natural Language Interface to the Linux Operating System |
 | [`W1709547319`](https://openalex.org/W1709547319) | 2012-06-13 | [terminal](./terminal.md) | `T1` / `high` | `adopt` | USENIX ATC 2012 | Mosh: an interactive remote shell for mobile clients |
 | [`2612.15937v1`](https://arxiv.org/abs/2612.15937v1) | 2026-12-10 | [transport](./transport.md) | `T1` / `moderate` | `validate` | arXiv | SpecDrill: Conformance Testing for QUIC Migration and Path Validation |
+| [`2612.12600v1`](https://arxiv.org/abs/2612.12600v1) | 2026-12-08 | [transport](./transport.md) | `T1` / `high` | `baseline` | arXiv | Predicting transport-induced latency thresholds in post-quantum TLS 1.3 and QUIC handshakes |
 | [`2612.10400v1`](https://arxiv.org/abs/2612.10400v1) | 2026-12-07 | [transport](./transport.md) | `T1` / `moderate` | `baseline` | arXiv | PQC Migration: End-to-End Performance Profiling of Quantum Cryptographic Algorithms in QUIC |
 | [`10.1109/milcom67113.2026.11820137`](https://doi.org/10.1109/milcom67113.2026.11820137) | 2026-10-01 | [transport](./transport.md) | `T1` / `high` | `threat` | IEEE MILCOM 2026 | Federated Key Transparency: Closing the Hub Key-Swapping Vulnerability in MIMI Cross-Provider Messaging |
 | [`2608.02264v2`](https://arxiv.org/abs/2608.02264v2) | 2026-08-03 | [transport](./transport.md) | `T1` / `moderate` | `threat` | arXiv | TurboRetry: Mitigating Large-Scale QUIC Handshake Floods with Off-the-Shelf DPU Offloading |

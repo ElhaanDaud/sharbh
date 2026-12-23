@@ -985,3 +985,5 @@ Desktop v1 hosts the lazy `srx-proximity` worker binary inside `crates/srx-colla
 | [`2212.04356v1`](https://arxiv.org/abs/2212.04356v1) | `baseline` | [voice](../research/voice.md) | Keeps quantized Whisper ONNX models as an accuracy baseline beside FastConformer TDT. |
 | [`10.1109/tpds.2022.3172570`](https://doi.org/10.1109/tpds.2022.3172570) | `counterpoint` | [crdt](../research/crdt.md) | Identifier growth forces shallow `loro` snapshot compaction in `CrdtStore` below `40 MB` idle RSS. |
 | [`10.1109/icassp.2019.8682336`](https://doi.org/10.1109/icassp.2019.8682336) | `adopt` | [voice](../research/voice.md) | Quantized on-device transducer ASR grounds local `srx-speech` workers without cloud audio egress. |
+| [`2608.23740v2`](https://arxiv.org/abs/2608.23740v2) | `validate` | [crdt](../research/crdt.md) | AgentRoom validates file-claim and status coordination events over `CrdtStore` beyond raw file merge. |
+| [`2612.12600v1`](https://arxiv.org/abs/2612.12600v1) | `baseline` | [transport](../research/transport.md) | Benchmarks `srx-relay` TLS 1.3 and `iroh` QUIC handshakes under post-quantum certificate sizes. |
