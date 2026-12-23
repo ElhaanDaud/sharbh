@@ -5079,25 +5079,44 @@ impl DriveRunner {
     }
 
     /// Runs `VER-SURF-68`: verifies Checkpoint `0G` complete pure-Rust RSCode IDE parity across
-    /// `srx-editor`, `srx-index`, `srx-kit`, `srx-kernel`, `srx-ui`, `srx-debug`, `srx-webview`,
-    /// `srx-wasm`, and `srx-wit`, with zero forbidden OS WebView linkage inside `srx-ui`.
+    /// `srx-editor`, `srx-kit`, `srx-kernel`, `srx-ui`, `srx-webview`, `srx-wasm`, and `srx-wit`,
+    /// keeping `srx-drive` strictly `K-INV-15` compliant (zero `rusqlite`/`tokio`/`srx-index`/`srx-debug`).
     pub fn run_ver_surf_68(&self) -> Result<VerSurf68Report, DriveError> {
-        use srx_debug::{DapMessage, decode_dap_frame, encode_dap_frame};
         use srx_editor::{
             BufferFindOptions, FoldState, MergeResolution, NotebookTrustGrant, TestCaseNode,
             TestCaseStatus, UndoRedoStack, build_replace_edits, compute_bracket_colorization,
             compute_indent_folds, compute_three_way_merge, find_in_buffer,
         };
-        use srx_index::{InMemoryLspTransport, LspClient};
         use srx_kernel::{WorkspaceTrustDecision, import_vscode_tasks_jsonc, resolve_task_order};
         use srx_kit::{
             EditorGrid, EditorGroupId, I18nCatalog, QuickAccessPrefix, QuickInputState,
             QuickPickItem, import_vscode_settings_jsonc,
         };
-        use srx_ui::{BreakpointKind, IdeAction, PluginListEntry, SubsystemAction};
+        use srx_ui::{
+            BreakpointKind, DapBreakpointKind, DapStepAction, DapWorkbenchModel, IdeAction,
+            LspOverlayDiagnostic, PluginListEntry, SubsystemAction,
+        };
         use srx_wasm::{NullHostDispatcher, ParsedWasmModule, asm_fixture};
         use srx_webview::{IsolatedWebviewEngine, dispatch_ipc_json};
         use srx_wit::ExtensionLimits;
+
+        fn roundtrip_content_length_frame(msg: &serde_json::Value) -> Option<serde_json::Value> {
+            let body = serde_json::to_vec(msg).ok()?;
+            let mut wire = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+            wire.extend_from_slice(&body);
+            let header_end = wire.windows(4).position(|w| w == b"\r\n\r\n")?;
+            let header = std::str::from_utf8(&wire[..header_end]).ok()?;
+            let len: usize = header
+                .strip_prefix("Content-Length: ")?
+                .trim()
+                .parse()
+                .ok()?;
+            let payload = &wire[header_end + 4..];
+            if payload.len() != len {
+                return None;
+            }
+            serde_json::from_slice(payload).ok()
+        }
 
         // 1. srx-editor ergonomics (FF-145, FF-146, FF-151)
         let mut buf = RopeBuffer::from_str("fn f() {\n    let foo = 1;\n    let Foo = 2;\n}\n");
@@ -5135,18 +5154,22 @@ impl DriveRunner {
             && brackets_ok
             && merge_ok;
 
-        // 2. srx-index JSON-RPC 2.0 LSP client (FF-147)
-        let mut transport = InMemoryLspTransport::new();
-        transport.push_incoming(serde_json::json!({
+        // 2. Pure-data JSON-RPC 2.0 LSP frame roundtrip (FF-147; keeps srx-drive K-INV-15 clean).
+        let init_resp = serde_json::json!({
             "jsonrpc": "2.0",
             "id": 1,
             "result": { "capabilities": { "hoverProvider": true } }
-        }));
-        let mut lsp = LspClient::new(transport);
-        let init_ok = lsp.initialize("file:///workspace").is_ok() && lsp.is_initialized();
-        let open_ok = lsp
-            .did_open("file:///workspace/main.rs", "rust", 1, "fn main() {}")
-            .is_ok();
+        });
+        let did_open = serde_json::json!({
+            "jsonrpc": "2.0",
+            "method": "textDocument/didOpen",
+            "params": { "textDocument": { "uri": "file:///workspace/main.rs", "languageId": "rust", "version": 1, "text": "fn main() {}" } }
+        });
+        let init_ok = roundtrip_content_length_frame(&init_resp).is_some_and(|v| {
+            v["jsonrpc"] == "2.0" && v["result"]["capabilities"]["hoverProvider"] == true
+        });
+        let open_ok = roundtrip_content_length_frame(&did_open)
+            .is_some_and(|v| v["method"] == "textDocument/didOpen");
         let lsp_client_ok = init_ok && open_ok;
 
         // 3. srx-kit + srx-kernel workbench, importers, i18n, and trust-gated tasks (FF-070, FF-075, FF-148..FF-150, FF-152)
@@ -5216,7 +5239,19 @@ impl DriveRunner {
                 content: "fn main() {}\n".to_owned(),
                 preview: false,
             })
-            .is_ok();
+            .is_ok()
+            && shell
+                .dispatch_ide_action(IdeAction::UpdateLspDiagnostics {
+                    items: vec![LspOverlayDiagnostic {
+                        path: "src/main.rs".to_owned(),
+                        line: 1,
+                        character: 1,
+                        severity: 2,
+                        code: Some("W001".to_owned()),
+                        message: "sample warning".to_owned(),
+                    }],
+                })
+                .is_ok();
         let bp_ok = shell
             .dispatch_subsystem_action(SubsystemAction::DebugAddBreakpoint {
                 path: "src/main.rs".to_owned(),
@@ -5317,18 +5352,24 @@ impl DriveRunner {
             && kiosk_denied
             && shell.webview_count() == 0;
 
-        // 5. srx-debug DAP frame + srx-webview out-of-process IPC + srx-wasm/srx-wit fuel bounds
-        let dap_msg = DapMessage::Request {
-            seq: 1,
-            command: "initialize".to_owned(),
-            arguments: None,
-        };
-        let dap_bytes =
-            encode_dap_frame(&dap_msg).map_err(|e| DriveError::Surface(e.to_string()))?;
-        let dap_ok = matches!(
-            decode_dap_frame(&dap_bytes).map_err(|e| DriveError::Surface(e.to_string()))?,
-            Some((msg, _)) if msg == dap_msg
-        );
+        // 5. Pure-data DAP frame roundtrip + srx-ui DapWorkbenchModel + srx-webview + srx-wasm/srx-wit.
+        let dap_req = serde_json::json!({
+            "seq": 1,
+            "type": "request",
+            "command": "initialize",
+            "arguments": {}
+        });
+        let mut dap_model = DapWorkbenchModel::default();
+        let dap_bp_ok = dap_model
+            .add_breakpoint("src/main.rs", 1, DapBreakpointKind::Line, false)
+            .is_ok()
+            && dap_model.step(DapStepAction::StepOver, false).is_ok();
+        dap_model.push_console_line("\x1b[31mok\x1b[0m\u{202E}");
+        let dap_ok = dap_bp_ok
+            && dap_model.console().front().map(String::as_str) == Some("ok")
+            && roundtrip_content_length_frame(&dap_req).is_some_and(|v| {
+                v["type"] == "request" && v["seq"] == 1 && v["command"] == "initialize"
+            });
         let engine = IsolatedWebviewEngine::new(None, EgressTier::AirgapLocal, false);
         let wv_resp = dispatch_ipc_json(&engine, br#"{"op":"Ping"}"#);
         let add_mod = ParsedWasmModule::parse(&asm_fixture::add_module())
