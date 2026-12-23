@@ -4,9 +4,10 @@ use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 use srx_policy::hub::{HubVerifyOptions, authorize_user_pinned_weight, verify_static_hub_snapshot};
 use srx_proto::{
-    HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS, HUB_MAX_SNAPSHOT_BYTES,
-    HUB_PROVENANCE_SCHEMA_VERSION, HubArtifactClass, HubTrustTier, TufClientState, TufRootMetadata,
-    UserPinnedWeightRequest, WeightProvenance,
+    CANONICAL_CHAT_TEMPLATE_OVERRIDE, HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS,
+    HUB_MAX_SNAPSHOT_BYTES, HUB_PROVENANCE_SCHEMA_VERSION, HUB_WEIGHT_CHUNK_BYTES,
+    HubArtifactClass, HubTrustTier, TufClientState, TufRootMetadata, UserPinnedWeightRequest,
+    WeightProvenance,
 };
 use srx_sandbox::{DEFAULT_MAX_REDIRECTS, PinnedAllowRule};
 use std::collections::BTreeSet;
@@ -208,6 +209,54 @@ pub enum HubAction {
         #[arg(long)]
         json: bool,
     },
+    /// Download a digest-pinned unsigned passive ModelWeight via isolated srx-proxy (UserPinned).
+    PinPull {
+        /// Immutable HTTPS mirror URL ending in .gguf or .safetensors.
+        #[arg(long)]
+        url: String,
+        /// Exact 40-character lowercase hex Git commit OID.
+        #[arg(long)]
+        commit: String,
+        /// Exact 64-character lowercase hex SHA-256 digest of the weight file.
+        #[arg(long)]
+        sha256: String,
+        /// Exact expected byte size of the weight file (> 0).
+        #[arg(long)]
+        bytes: u64,
+        /// Closed P-13 SPDX license identifier (e.g. Apache-2.0, MIT, CC-BY-4.0).
+        #[arg(long)]
+        license: String,
+        /// Destination file path for the verified weight (0400).
+        #[arg(long)]
+        dest: PathBuf,
+        /// Optional destination path for sibling WeightProvenance JSON (0400, UserPinned).
+        #[arg(long)]
+        provenance_out: Option<PathBuf>,
+        /// Enforce OrgMdm policy ceiling (blocks UserPinned unsigned weights).
+        #[arg(long)]
+        org_mdm: bool,
+        /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+        #[arg(long, default_value = "airgap_local")]
+        egress_tier: String,
+        /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+        #[arg(long)]
+        allow_lan_rfc1918: bool,
+        /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
+        #[arg(long = "redirect-host")]
+        redirect_hosts: Vec<String>,
+        /// Optional environment variable name holding a Bearer token.
+        #[arg(long)]
+        auth_bearer_env: Option<String>,
+        /// Optional explicit path to the isolated srx-proxy binary.
+        #[arg(long)]
+        proxy_bin: Option<PathBuf>,
+        /// Optional Unix epoch seconds override for ingested_utc_secs.
+        #[arg(long)]
+        now_utc: Option<i64>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -334,6 +383,38 @@ struct SyncParams<'a> {
     auth_bearer_env: Option<&'a str>,
     now_utc: Option<i64>,
     allow_wasi_plugins: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct PinPullSummary {
+    status: &'static str,
+    trust_tier: &'static str,
+    policy_trust_rank: &'static str,
+    dest_path: String,
+    provenance_path: Option<String>,
+    commit_oid: String,
+    sha256: String,
+    bytes_written: u64,
+    chunks_verified: usize,
+    chunks_resumed: usize,
+    redirects_followed: u8,
+    final_origin: String,
+}
+
+struct PinPullParams<'a> {
+    url: &'a str,
+    commit: &'a str,
+    sha256: &'a str,
+    bytes: u64,
+    license: &'a str,
+    dest: &'a Path,
+    provenance_out: Option<&'a Path>,
+    org_mdm: bool,
+    egress_tier: &'a str,
+    allow_lan_rfc1918: bool,
+    redirect_hosts: &'a [String],
+    auth_bearer_env: Option<&'a str>,
+    now_utc: Option<i64>,
 }
 
 struct PullParams<'a> {
@@ -1003,7 +1084,7 @@ where
             chat_template_override: manifest
                 .canonical_chat_template
                 .clone()
-                .unwrap_or_else(|| "sharbh-canonical-v1".to_owned()),
+                .unwrap_or_else(|| CANONICAL_CHAT_TEMPLATE_OVERRIDE.to_owned()),
         };
         let bytes =
             serde_json::to_vec_pretty(&prov).map_err(|e| format!("serialize provenance: {e}"))?;
@@ -1018,6 +1099,102 @@ where
         class: class_label(&manifest.class).to_owned(),
         dest_path: params.dest.to_string_lossy().into_owned(),
         provenance_path,
+        sha256: fetched.sha256,
+        bytes_written: fetched.bytes_written,
+        chunks_verified: fetched.chunks_verified,
+        chunks_resumed: fetched.chunks_resumed,
+        redirects_followed: fetched.redirects_followed,
+        final_origin: fetched.final_origin,
+    })
+}
+
+fn run_hub_pin_pull_with<F>(
+    params: &PinPullParams<'_>,
+    fetcher: F,
+) -> Result<PinPullSummary, String>
+where
+    F: FnOnce(&ProxyHubFetchSpec) -> Result<ProxyFetchSummary, String>,
+{
+    let req = UserPinnedWeightRequest {
+        mirror_url: params.url.to_owned(),
+        commit_oid: params.commit.to_owned(),
+        expected_sha256: params.sha256.to_owned(),
+        expected_bytes: params.bytes,
+        license_spdx: params.license.to_owned(),
+    };
+    let _tier = authorize_user_pinned_weight(HubArtifactClass::ModelWeight, &req, params.org_mdm)
+        .map_err(|err| format!("user_pinned rejected: {err}"))?;
+    let _ = validate_output_target(params.dest, "destination")?;
+    if let Some(prov_path) = params.provenance_out {
+        let _ = validate_output_target(prov_path, "provenance-out")?;
+    }
+    let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
+    let allow_rule = parse_https_allow_rule(params.url)?;
+    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
+    for host in params.redirect_hosts {
+        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
+    }
+    if let Some(env_name) = params.auth_bearer_env {
+        validate_env_var_name(env_name)?;
+    }
+    let chunk_size = u32::try_from(params.bytes.min(u64::from(HUB_WEIGHT_CHUNK_BYTES)))
+        .unwrap_or(HUB_WEIGHT_CHUNK_BYTES);
+    let spec = ProxyHubFetchSpec {
+        mode: "weight",
+        egress_tier: tier,
+        allow_lan_rfc1918: params.allow_lan_rfc1918,
+        allowlist: vec![allow_rule],
+        redirect_host_allowlist,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+        auth_bearer_env: params.auth_bearer_env.map(str::to_owned),
+        url: params.url.to_owned(),
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        max_bytes: None,
+        expected_sha256: Some(params.sha256.to_owned()),
+        expected_bytes: Some(params.bytes),
+        chunk_size: Some(chunk_size),
+        chunk_sha256s: Vec::new(),
+    };
+    let fetched = fetcher(&spec)?;
+    if fetched.sha256 != params.sha256 {
+        return Err(format!(
+            "downloaded digest mismatch: expected {}, got {}",
+            params.sha256, fetched.sha256
+        ));
+    }
+    if fetched.bytes_written != params.bytes {
+        return Err(format!(
+            "downloaded size mismatch: expected {}, got {}",
+            params.bytes, fetched.bytes_written
+        ));
+    }
+    let provenance_path = if let Some(prov_path) = params.provenance_out {
+        let prov = WeightProvenance {
+            schema_version: HUB_PROVENANCE_SCHEMA_VERSION,
+            weight_sha256: params.sha256.to_owned(),
+            manifest_sha256: None,
+            dsse_key_id: None,
+            mirror_origin: fetched.final_origin.clone(),
+            commit_oid: Some(params.commit.to_owned()),
+            license_spdx: params.license.to_owned(),
+            trust_rank: HubTrustTier::UserPinned,
+            ingested_utc_secs: params.now_utc.unwrap_or_else(current_utc_secs),
+            chat_template_override: CANONICAL_CHAT_TEMPLATE_OVERRIDE.to_owned(),
+        };
+        let bytes =
+            serde_json::to_vec_pretty(&prov).map_err(|e| format!("serialize provenance: {e}"))?;
+        write_bytes_atomic_mode(prov_path, &bytes, 0o400, MAX_PROVENANCE_BYTES, "provenance")?;
+        Some(prov_path.to_string_lossy().into_owned())
+    } else {
+        None
+    };
+    Ok(PinPullSummary {
+        status: "pulled",
+        trust_tier: "user_pinned",
+        policy_trust_rank: "RepoUnverified",
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        provenance_path,
+        commit_oid: params.commit.to_owned(),
         sha256: fetched.sha256,
         bytes_written: fetched.bytes_written,
         chunks_verified: fetched.chunks_verified,
@@ -1374,6 +1551,63 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                         "hub artifact pulled: id={} class={} dest={} bytes={} sha256={}",
                         crate::audit::sanitize_terminal_text(&summary.id),
                         summary.class,
+                        crate::audit::sanitize_terminal_text(&summary.dest_path),
+                        summary.bytes_written,
+                        summary.sha256
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        HubAction::PinPull {
+            url,
+            commit,
+            sha256,
+            bytes,
+            license,
+            dest,
+            provenance_out,
+            org_mdm,
+            egress_tier,
+            allow_lan_rfc1918,
+            redirect_hosts,
+            auth_bearer_env,
+            proxy_bin,
+            now_utc,
+            json,
+        } => {
+            let params = PinPullParams {
+                url: &url,
+                commit: &commit,
+                sha256: &sha256,
+                bytes,
+                license: &license,
+                dest: &dest,
+                provenance_out: provenance_out.as_deref(),
+                org_mdm,
+                egress_tier: &egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts: &redirect_hosts,
+                auth_bearer_env: auth_bearer_env.as_deref(),
+                now_utc,
+            };
+            let spec_dir = dest
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            match run_hub_pin_pull_with(&params, |spec| {
+                invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
+            }) {
+                Ok(summary) => {
+                    if json {
+                        return print_json(&summary);
+                    }
+                    println!(
+                        "user_pinned weight pulled (policy_trust_rank=RepoUnverified): dest={} bytes={} sha256={}",
                         crate::audit::sanitize_terminal_text(&summary.dest_path),
                         summary.bytes_written,
                         summary.sha256
@@ -2106,6 +2340,138 @@ mod tests {
             })
         });
         assert!(bad_digest.is_err());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn hub_pin_pull_authorizes_fetches_writes_0400_user_pinned_provenance_and_blocks_mdm() {
+        let tmp = std::env::temp_dir().join(format!("srx-hub-pin-pull-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+        let dest = tmp.join("model.gguf");
+        let prov_path = tmp.join("provenance.json");
+        let commit = "c".repeat(40);
+        let sha = "d".repeat(64);
+        let url = format!("https://huggingface.co/org/demo/resolve/{commit}/model.gguf");
+        let redirect_hosts = vec!["cas.huggingface.co".to_owned()];
+
+        let params = PinPullParams {
+            url: &url,
+            commit: &commit,
+            sha256: &sha,
+            bytes: 4096,
+            license: "Apache-2.0",
+            dest: &dest,
+            provenance_out: Some(&prov_path),
+            org_mdm: false,
+            egress_tier: "internet_relay",
+            allow_lan_rfc1918: false,
+            redirect_hosts: &redirect_hosts,
+            auth_bearer_env: None,
+            now_utc: Some(1_900_000_000),
+        };
+        let summary = run_hub_pin_pull_with(&params, |spec| {
+            assert_eq!(spec.mode, "weight");
+            assert_eq!(spec.expected_bytes, Some(4096));
+            assert_eq!(spec.expected_sha256.as_deref(), Some(sha.as_str()));
+            assert_eq!(spec.chunk_size, Some(4096));
+            assert!(spec.chunk_sha256s.is_empty());
+            assert_eq!(spec.allowlist[0].host, "huggingface.co");
+            assert_eq!(spec.redirect_host_allowlist[0].host, "cas.huggingface.co");
+            Ok(ProxyFetchSummary {
+                mode: "weight".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: sha.clone(),
+                bytes_written: 4096,
+                chunks_verified: 1,
+                chunks_resumed: 0,
+                redirects_followed: 1,
+                final_origin: "https://cas.huggingface.co".to_owned(),
+            })
+        })
+        .unwrap_or_else(|e| panic!("pin-pull failed: {e}"));
+        assert_eq!(summary.trust_tier, "user_pinned");
+        assert_eq!(summary.policy_trust_rank, "RepoUnverified");
+        assert!(summary.provenance_path.is_some());
+
+        let prov: WeightProvenance = serde_json::from_slice(
+            &std::fs::read(&prov_path).unwrap_or_else(|e| panic!("read prov: {e}")),
+        )
+        .unwrap_or_else(|e| panic!("parse prov: {e}"));
+        assert_eq!(prov.weight_sha256, sha);
+        assert_eq!(prov.trust_rank, HubTrustTier::UserPinned);
+        assert_eq!(prov.manifest_sha256, None);
+        assert_eq!(prov.dsse_key_id, None);
+        assert_eq!(prov.commit_oid.as_deref(), Some(commit.as_str()));
+        assert_eq!(
+            prov.chat_template_override,
+            CANONICAL_CHAT_TEMPLATE_OVERRIDE
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::symlink_metadata(&prov_path)
+                .unwrap_or_else(|e| panic!("stat prov: {e}"))
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o400);
+        }
+
+        // Remove provenance file so fail-closed tests assert it is not written.
+        let _ = std::fs::remove_file(&prov_path);
+
+        // --org-mdm blocks before calling fetcher.
+        let mdm = PinPullParams {
+            org_mdm: true,
+            ..params
+        };
+        assert!(run_hub_pin_pull_with(&mdm, |_| Err("must not fetch".to_owned())).is_err());
+
+        // Floating commit ("main") blocks before calling fetcher.
+        let floating = PinPullParams {
+            commit: "main",
+            ..params
+        };
+        assert!(run_hub_pin_pull_with(&floating, |_| Err("must not fetch".to_owned())).is_err());
+
+        // Executable .wasm URL blocks before calling fetcher.
+        let wasm_url = format!("https://hub.sharbh.dev/objects/{commit}/echo.wasm");
+        let wasm = PinPullParams {
+            url: &wasm_url,
+            ..params
+        };
+        assert!(run_hub_pin_pull_with(&wasm, |_| Err("must not fetch".to_owned())).is_err());
+
+        // Default airgap_local blocks with airgap_local_denied before calling fetcher.
+        let airgap = PinPullParams {
+            egress_tier: "airgap_local",
+            ..params
+        };
+        let err_airgap = run_hub_pin_pull_with(&airgap, |_| Err("must not fetch".to_owned()));
+        assert!(
+            err_airgap
+                .err()
+                .is_some_and(|e| e.contains("airgap_local_denied"))
+        );
+
+        // Digest mismatch fails closed without writing provenance.json.
+        let mismatch = run_hub_pin_pull_with(&params, |spec| {
+            Ok(ProxyFetchSummary {
+                mode: "weight".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: "0".repeat(64),
+                bytes_written: 4096,
+                chunks_verified: 1,
+                chunks_resumed: 0,
+                redirects_followed: 0,
+                final_origin: "https://huggingface.co".to_owned(),
+            })
+        });
+        assert!(mismatch.is_err());
+        assert!(!prov_path.exists());
 
         let _ = std::fs::remove_dir_all(&tmp);
     }

@@ -524,3 +524,106 @@ fn srx_policy_validates_sharbh_hub_display_shard_wire_format() -> TestResult {
     assert!(validate_display_shard(&shard, Some(&bad_rows), Some(RAW_SHARD.as_bytes())).is_err());
     Ok(())
 }
+
+#[test]
+fn srx_hub_pin_pull_cli_enforces_mdm_pin_and_airgap_guards() -> TestResult {
+    let help = srx_bin().args(["hub", "pin-pull", "--help"]).output()?;
+    assert!(
+        help.status.success(),
+        "srx hub pin-pull --help failed: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+
+    let dir = std::env::temp_dir().join(format!("srx-platforms-pin-pull-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let dest_path = dir.join("model.gguf");
+    let commit = "c".repeat(40);
+    let sha = "d".repeat(64);
+    let gguf_url = format!("https://huggingface.co/org/demo/resolve/{commit}/model.gguf");
+
+    // 1. --org-mdm fails before airgap/network.
+    let mdm_out = srx_bin()
+        .args([
+            "hub",
+            "pin-pull",
+            "--url",
+            &gguf_url,
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .args(["--org-mdm", "--egress-tier", "internet_relay"])
+        .output()?;
+    assert!(!mdm_out.status.success());
+    let mdm_err = String::from_utf8_lossy(&mdm_out.stderr);
+    assert!(
+        mdm_err.contains("user_pinned rejected"),
+        "expected user_pinned rejected for --org-mdm: {mdm_err}"
+    );
+    assert!(!dest_path.exists());
+
+    // 2. Valid .gguf pin under default airgap_local fails closed with airgap_local_denied.
+    let airgap_out = srx_bin()
+        .args([
+            "hub",
+            "pin-pull",
+            "--url",
+            &gguf_url,
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .output()?;
+    assert!(!airgap_out.status.success());
+    let airgap_err = String::from_utf8_lossy(&airgap_out.stderr);
+    assert!(
+        airgap_err.contains("airgap_local_denied"),
+        "expected airgap_local_denied in pin-pull stderr: {airgap_err}"
+    );
+    assert!(!dest_path.exists());
+
+    // 3. .wasm URL rejected even with --egress-tier internet_relay.
+    let wasm_out = srx_bin()
+        .args([
+            "hub",
+            "pin-pull",
+            "--url",
+            "https://hub.sharbh.dev/objects/plugins-wasi/echo.wasm",
+            "--commit",
+            &commit,
+            "--sha256",
+            &sha,
+            "--bytes",
+            "4096",
+            "--license",
+            "Apache-2.0",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .args(["--egress-tier", "internet_relay"])
+        .output()?;
+    assert!(!wasm_out.status.success());
+    let wasm_err = String::from_utf8_lossy(&wasm_out.stderr);
+    assert!(
+        wasm_err.contains("user_pinned rejected"),
+        "expected user_pinned rejected for .wasm: {wasm_err}"
+    );
+    assert!(!dest_path.exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}
