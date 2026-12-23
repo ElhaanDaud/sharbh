@@ -359,6 +359,33 @@ pub enum PluginAction {
         #[arg(long)]
         json: bool,
     },
+    /// Inspect and verify a local plugin bundle in DEV-UNSIGNED mode.
+    Dev {
+        /// Path to the plugin bundle directory.
+        path: PathBuf,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Re-scan a foreign bundle offline and check or update plugins.lock transpiler drift.
+    Reimport {
+        #[arg(long, value_enum)]
+        from: VendorArg,
+        /// Path to the foreign bundle directory.
+        path: PathBuf,
+        /// Path to the canonical plugins.lock file.
+        #[arg(long)]
+        lockfile: PathBuf,
+        /// Plugin identifier in `<namespace>/<name>` format inside plugins.lock.
+        #[arg(long)]
+        plugin_id: String,
+        /// Rewrite transpiler_tuple in plugins.lock when drift is detected.
+        #[arg(long)]
+        write: bool,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Non-destructive plugin health summary attached to `srx doctor`.
@@ -1701,6 +1728,119 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                         }
                     }
                 }
+            }
+            Ok(())
+        }
+        PluginAction::Dev { path, json } => {
+            let (parsed, merkle) = load_and_verify_bundle(&path)?;
+            if !parsed.manifest.themes.is_empty() {
+                srx_mcp::validate_theme_plugin_manifest(&parsed).map_err(|e| format!("{e}"))?;
+            }
+            let m = &parsed.manifest;
+            if json {
+                emit_json(&serde_json::json!({
+                    "mode": "DEV-UNSIGNED",
+                    "plugin_id": m.id,
+                    "version": m.version,
+                    "spdx_license": m.spdx_license,
+                    "spdx_allowlisted": parsed.spdx_allowlisted,
+                    "bundle_merkle_blake3": merkle,
+                    "manifest_jcs_sha256": parsed.manifest_jcs_sha256,
+                    "contributions": {
+                        "skills": m.skills.len(),
+                        "rules": m.rules.len(),
+                        "subagents": m.subagents.len(),
+                        "hooks": m.hooks.len(),
+                        "mcp_servers": m.mcp_servers.len(),
+                        "themes": m.themes.len(),
+                        "languages": m.languages.len(),
+                        "ui_slots": m.ui_slots.len(),
+                        "wasm_components": m.wasm_components.len(),
+                    },
+                    "warnings": parsed.upgrade_warnings,
+                }))?;
+            } else {
+                println!(
+                    "DEV-UNSIGNED {}@{} spdx={} allowlisted={} merkle={merkle}",
+                    m.id, m.version, m.spdx_license, parsed.spdx_allowlisted
+                );
+                println!("  manifest_jcs_sha256={}", parsed.manifest_jcs_sha256);
+                for w in &parsed.upgrade_warnings {
+                    println!("  warning: {w}");
+                }
+            }
+            Ok(())
+        }
+        PluginAction::Reimport {
+            from,
+            path,
+            lockfile,
+            plugin_id,
+            write,
+            json,
+        } => {
+            validate_plugin_id(&plugin_id, false).map_err(|e| format!("{e}"))?;
+            let report: ForeignImportReport =
+                import_foreign_bundle(from.into(), &path, !write).map_err(|e| format!("{e}"))?;
+            let lock_bytes = crate::hub::read_regular_bounded(
+                &lockfile,
+                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+                "plugins.lock",
+            )?;
+            let lock_raw = String::from_utf8(lock_bytes)
+                .map_err(|e| format!("plugins.lock is not valid UTF-8: {e}"))?;
+            let mut lock = parse_plugins_lock(&lock_raw).map_err(|e| format!("{e}"))?;
+            let Some(entry) = lock.plugins.get_mut(&plugin_id) else {
+                return Err(format!(
+                    "plugins.lock does not contain an entry for `{plugin_id}`"
+                ));
+            };
+            let previous_tuple = entry.transpiler_tuple.clone();
+            let drifted = previous_tuple.as_ref() != Some(&report.transpiler);
+            let mut updated = false;
+            if write && drifted {
+                entry.transpiler_tuple = Some(report.transpiler.clone());
+                let rendered = serialize_plugins_lock(&lock).map_err(|e| format!("{e}"))?;
+                let meta = fs::symlink_metadata(&lockfile)
+                    .map_err(|e| format!("stat plugins.lock failed: {e}"))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err(format!(
+                        "plugins.lock target {} must be a regular non-symlink file",
+                        lockfile.display()
+                    ));
+                }
+                fs::write(&lockfile, rendered.as_bytes())
+                    .map_err(|e| format!("write plugins.lock failed: {e}"))?;
+                updated = true;
+            }
+            if json {
+                emit_json(&serde_json::json!({
+                    "plugin_id": plugin_id,
+                    "vendor": report.vendor.as_str(),
+                    "drifted": drifted,
+                    "updated": updated,
+                    "previous_tuple": previous_tuple,
+                    "current_tuple": report.transpiler,
+                    "imported_clean_count": report.imported_clean_count,
+                    "needs_secret_slot_count": report.needs_secret_slot_count,
+                    "quarantined_shell_hook_count": report.quarantined_shell_hook_count,
+                    "unsupported_count": report.unsupported_count,
+                }))?;
+            } else {
+                println!(
+                    "Reimport {} (vendor={}, drifted={}, updated={})",
+                    plugin_id,
+                    report.vendor.as_str(),
+                    drifted,
+                    updated
+                );
+                println!("  ImportedClean:        {}", report.imported_clean_count);
+                println!("  NeedsSecretSlot:      {}", report.needs_secret_slot_count);
+                println!(
+                    "  QuarantinedShellHook: {}",
+                    report.quarantined_shell_hook_count
+                );
+                println!("  Unsupported:          {}", report.unsupported_count);
             }
             Ok(())
         }

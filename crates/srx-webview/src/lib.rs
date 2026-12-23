@@ -5,6 +5,7 @@
 
 pub mod ipc;
 pub mod pdf;
+pub mod plugin_frame;
 pub mod preview;
 pub mod profile;
 pub mod types;
@@ -86,6 +87,11 @@ pub use ipc::{WebviewIpcClient, WebviewIpcServer};
 pub use pdf::{
     MAX_PDF_BYTES, MAX_PDF_EXCERPT_BYTES, MAX_PDF_PAGES, MAX_PDF_RENDER_DIM, PdfPageVisual,
     PdfPreviewOutput, render_pdf_visual_preview,
+};
+pub use plugin_frame::{
+    MAX_PLUGIN_UI_TITLE_BYTES, MAX_PLUGIN_UI_URI_BYTES, PLUGIN_UI_FRAME_CSP,
+    PLUGIN_UI_IFRAME_SANDBOX, PluginUiFrameGrant, PluginUiFrameSpec,
+    validate_plugin_ui_frame_mount,
 };
 pub use preview::{
     LinkPreviewCard, LinkPreviewRequest, MAX_PREVIEW_DESC_BYTES, MAX_PREVIEW_TITLE_BYTES,

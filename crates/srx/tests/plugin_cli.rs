@@ -1005,3 +1005,138 @@ fn plugin_cli_lock_and_mirror_rewrite() -> Result<(), Box<dyn std::error::Error>
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_dev_and_reimport_detects_and_updates_drift() -> Result<(), Box<dyn std::error::Error>>
+{
+    let base = temp_dir("dev-reimport");
+    let bundle = base.join("demo-pack");
+    let lock_path = base.join("plugins.lock");
+    let foreign = base.join("foreign-claude");
+
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/demo-pack",
+            "--dir",
+            bundle.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(
+        init.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+
+    let dev = Command::new(srx_bin())
+        .args(["plugin", "dev", bundle.to_str().unwrap_or(""), "--json"])
+        .output()?;
+    assert!(
+        dev.status.success(),
+        "dev failed: {}",
+        String::from_utf8_lossy(&dev.stderr)
+    );
+    let dev_json: serde_json::Value = serde_json::from_slice(&dev.stdout)?;
+    assert_eq!(dev_json["mode"], "DEV-UNSIGNED");
+    assert!(
+        dev_json["bundle_merkle_blake3"]
+            .as_str()
+            .is_some_and(|s| s.starts_with("blake3:"))
+    );
+
+    let lock = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "lock",
+            bundle.to_str().unwrap_or(""),
+            "--out",
+            lock_path.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        lock.status.success(),
+        "lock failed: {}",
+        String::from_utf8_lossy(&lock.stderr)
+    );
+
+    std::fs::create_dir_all(foreign.join("hooks"))?;
+    std::fs::write(foreign.join("SKILL.md"), b"# Foreign skill\n")?;
+    std::fs::write(foreign.join("hooks/pre.sh"), b"#!/bin/sh\necho hi\n")?;
+
+    let check_drift = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "reimport",
+            "--from",
+            "claude",
+            foreign.to_str().unwrap_or(""),
+            "--lockfile",
+            lock_path.to_str().unwrap_or(""),
+            "--plugin-id",
+            "acme/demo-pack",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        check_drift.status.success(),
+        "reimport check failed: {}",
+        String::from_utf8_lossy(&check_drift.stderr)
+    );
+    let drift_json: serde_json::Value = serde_json::from_slice(&check_drift.stdout)?;
+    assert_eq!(drift_json["drifted"], true);
+    assert_eq!(drift_json["updated"], false);
+    assert_eq!(drift_json["quarantined_shell_hook_count"], 1);
+
+    let write_drift = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "reimport",
+            "--from",
+            "claude",
+            foreign.to_str().unwrap_or(""),
+            "--lockfile",
+            lock_path.to_str().unwrap_or(""),
+            "--plugin-id",
+            "acme/demo-pack",
+            "--write",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        write_drift.status.success(),
+        "reimport --write failed: {}",
+        String::from_utf8_lossy(&write_drift.stderr)
+    );
+    let written_json: serde_json::Value = serde_json::from_slice(&write_drift.stdout)?;
+    assert_eq!(written_json["drifted"], true);
+    assert_eq!(written_json["updated"], true);
+    assert_eq!(written_json["quarantined_shell_hook_count"], 1);
+
+    let recheck = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "reimport",
+            "--from",
+            "claude",
+            foreign.to_str().unwrap_or(""),
+            "--lockfile",
+            lock_path.to_str().unwrap_or(""),
+            "--plugin-id",
+            "acme/demo-pack",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        recheck.status.success(),
+        "reimport recheck failed: {}",
+        String::from_utf8_lossy(&recheck.stderr)
+    );
+    let recheck_json: serde_json::Value = serde_json::from_slice(&recheck.stdout)?;
+    assert_eq!(recheck_json["drifted"], false);
+    assert_eq!(recheck_json["updated"], false);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

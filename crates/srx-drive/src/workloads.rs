@@ -6000,6 +6000,7 @@ pub struct PluginEcosystemReport {
     pub cedar_policy_ok: bool,
     pub kernel_fsm_and_mirror_ok: bool,
     pub mobile_push_ok: bool,
+    pub wit_v2_and_ui_sandbox_ok: bool,
     pub passed: bool,
 }
 
@@ -6244,12 +6245,86 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
             && PushBoxDecryptor::decode_plugin_approval_payload(&bytes).ok() == Some(push_card)
     });
 
+    let wit_v2_and_ui_sandbox_ok = {
+        let valid_proof = srx_proto::WasiCapabilityProof {
+            wit_world: "sharbh:core/ui-slot-provider@2.0.0".to_owned(),
+            declared_capabilities: vec![
+                "sharbh:core/cas-store@2.0.0".to_owned(),
+                "sharbh:core/policy-gate@2.0.0".to_owned(),
+                "sharbh:core/ui-slot-host@2.0.0".to_owned(),
+            ],
+            cedar_policy_sha256: "a".repeat(64),
+            max_fuel_budget: 1_000_000,
+            max_linear_memory_bytes: 16 * 1024 * 1024,
+            max_wall_timeout_ms: 5_000,
+            max_table_elements: 1_024,
+        };
+        let escalated_proof = srx_proto::WasiCapabilityProof {
+            declared_capabilities: vec!["sharbh:core/tool-host@2.0.0".to_owned()],
+            ..valid_proof.clone()
+        };
+        let wit_ok = srx_wit::validate_wasi_capability_proof(&valid_proof).is_ok()
+            && srx_wit::validate_wasi_capability_proof(&escalated_proof).is_err();
+
+        let elf_rejected = srx_wasm::ParsedWasmModule::parse(b"\x7fELF\x02\x01\x01\x00")
+            .is_err_and(|e| {
+                e.to_string()
+                    .contains("precompiled native or .cwasm binary rejected")
+            });
+        let macho_rejected =
+            srx_wasm::ParsedWasmModule::parse(&[0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0]).is_err_and(
+                |e| {
+                    e.to_string()
+                        .contains("precompiled native or .cwasm binary rejected")
+                },
+            );
+
+        let frame_spec = srx_webview::PluginUiFrameSpec {
+            plugin_id: "acme/widget".to_owned(),
+            widget_uri: "ui://acme/widget".to_owned(),
+            title: "Drive Widget".to_owned(),
+            max_payload_bytes: 8_192,
+            plugin_active: true,
+            plugin_revoked: false,
+            trust_rank: TrustRank::VerifiedArtifact,
+        };
+        let mut revoked_spec = frame_spec.clone();
+        revoked_spec.plugin_revoked = true;
+        let mut https_spec = frame_spec.clone();
+        https_spec.widget_uri = "https://evil.example/widget".to_owned();
+        let webview_ok = srx_webview::validate_plugin_ui_frame_mount(&frame_spec).is_ok_and(|g| {
+            !g.allow_vault_autofill && !g.allow_downloads && g.sandbox_attr == "allow-scripts"
+        }) && srx_webview::validate_plugin_ui_frame_mount(&revoked_spec).is_err()
+            && srx_webview::validate_plugin_ui_frame_mount(&https_spec).is_err();
+
+        let iframe_manifest = srx_proto::McpAppManifest {
+            mcp_server_id: "acme/widget".to_owned(),
+            widget_uri: "ui://acme/widget".to_owned(),
+            title: "Drive Widget".to_owned(),
+            max_payload_bytes: 8_192,
+            requires_iframe: true,
+            fallback_schema_ver: 1,
+        };
+        let mut bad_iframe = iframe_manifest.clone();
+        bad_iframe.widget_uri = "javascript:alert(1)".to_owned();
+        let web_iframe_ok =
+            srx_web::render_sandboxed_plugin_iframe_html(&iframe_manifest, true, false).is_ok_and(
+                |html| {
+                    html.contains("sandbox=\"allow-scripts\"")
+                        && !html.contains("allow-same-origin")
+                },
+            ) && srx_web::render_sandboxed_plugin_iframe_html(&bad_iframe, true, false).is_err();
+
+        wit_ok && elf_rejected && macho_rejected && webview_ok && web_iframe_ok
+    };
+
     let passed = cap_and_rpc_ok
         && ui_slot_and_web_xss_ok
         && six_surface_approval_ok
         && cedar_policy_ok
         && kernel_fsm_and_mirror_ok
-        && mobile_push_ok;
+        && mobile_push_ok
+        && wit_v2_and_ui_sandbox_ok;
     PluginEcosystemReport {
         cap_and_rpc_ok,
         ui_slot_and_web_xss_ok,
@@ -6257,6 +6332,7 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         cedar_policy_ok,
         kernel_fsm_and_mirror_ok,
         mobile_push_ok,
+        wit_v2_and_ui_sandbox_ok,
         passed,
     }
 }

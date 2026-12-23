@@ -2860,6 +2860,105 @@ pub fn render_tv_plugin_approval_chip_html(prompt: &srx_kit::PluginApprovalPromp
     )
 }
 
+fn is_unsafe_iframe_char(ch: char) -> bool {
+    ch.is_control()
+        || matches!(
+            ch,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+/// Renders a strictly sandboxed `MCP Apps` (`ui://`) iframe element (`v0.3.0`, `FF-106`).
+pub fn render_sandboxed_plugin_iframe_html(
+    manifest: &srx_proto::McpAppManifest,
+    plugin_active: bool,
+    plugin_revoked: bool,
+) -> Result<String, crate::WebError> {
+    if plugin_revoked {
+        return Err(crate::WebError::Forbidden(
+            "revoked plugin cannot render ui:// iframe".to_owned(),
+        ));
+    }
+    if !plugin_active {
+        return Err(crate::WebError::Forbidden(
+            "inactive plugin cannot render ui:// iframe".to_owned(),
+        ));
+    }
+    if manifest.mcp_server_id.is_empty()
+        || manifest.mcp_server_id.len() > 128
+        || manifest.mcp_server_id.chars().any(is_unsafe_iframe_char)
+    {
+        return Err(crate::WebError::BadRequest(
+            "mcp_server_id is empty, oversized, or contains unsafe characters".to_owned(),
+        ));
+    }
+    if manifest.title.trim().is_empty()
+        || manifest.title.len() > 128
+        || manifest.title.chars().any(is_unsafe_iframe_char)
+    {
+        return Err(crate::WebError::BadRequest(
+            "widget title is empty, oversized, or contains unsafe characters".to_owned(),
+        ));
+    }
+    let max_frame = srx_kit::MAX_WIDGET_FRAME_BYTES as u32;
+    if manifest.max_payload_bytes == 0 || manifest.max_payload_bytes > max_frame {
+        return Err(crate::WebError::BadRequest(format!(
+            "max_payload_bytes must be in 1..={max_frame}"
+        )));
+    }
+    let uri = manifest.widget_uri.as_str();
+    let Some(rest) = uri.strip_prefix("ui://") else {
+        return Err(crate::WebError::BadRequest(
+            "widget_uri must use the ui:// scheme".to_owned(),
+        ));
+    };
+    if uri.len() > 256
+        || rest.is_empty()
+        || uri
+            .chars()
+            .any(|c| c.is_whitespace() || is_unsafe_iframe_char(c))
+        || uri.bytes().any(|b| matches!(b, b'\\' | b'?' | b'#' | b'@'))
+    {
+        return Err(crate::WebError::BadRequest(
+            "widget_uri is invalid or contains forbidden characters".to_owned(),
+        ));
+    }
+    let lower = uri.to_ascii_lowercase();
+    for bad in ["%2e", "%2f", "%5c", "%00", "%25", "%0a", "%0d"] {
+        if lower.contains(bad) {
+            return Err(crate::WebError::BadRequest(format!(
+                "widget_uri contains forbidden escape '{bad}'"
+            )));
+        }
+    }
+    if rest
+        .split('/')
+        .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+    {
+        return Err(crate::WebError::BadRequest(
+            "widget_uri contains empty or traversal segment".to_owned(),
+        ));
+    }
+
+    Ok(format!(
+        "<iframe data-plugin-widget=\"true\" data-server=\"{}\" src=\"{}\" title=\"{}\" sandbox=\"allow-scripts\" referrerpolicy=\"no-referrer\" csp=\"default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'none'; form-action 'none'; frame-ancestors 'none'; base-uri 'none'\"></iframe>",
+        html_escape(&manifest.mcp_server_id),
+        html_escape(uri),
+        html_escape(&manifest.title),
+    ))
+}
+
 #[cfg(test)]
 mod plugin_ui_tests {
     use super::*;
@@ -2905,6 +3004,62 @@ mod plugin_ui_tests {
         let chip = render_tv_plugin_approval_chip_html(&prompt);
         assert!(chip.contains("data-can-approve=\"false\""));
         assert!(!chip.contains("<button"));
+    }
+
+    #[test]
+    fn renders_sandboxed_plugin_iframe_and_rejects_unsafe_manifests() {
+        let valid = srx_proto::McpAppManifest {
+            mcp_server_id: "acme/<srv>".to_owned(),
+            widget_uri: "ui://acme/widget/main".to_owned(),
+            title: "Widget \"<script>\"".to_owned(),
+            max_payload_bytes: 8_192,
+            requires_iframe: true,
+            fallback_schema_ver: 1,
+        };
+        let html = match render_sandboxed_plugin_iframe_html(&valid, true, false) {
+            Ok(s) => s,
+            Err(e) => panic!("expected valid iframe HTML: {e}"),
+        };
+        assert!(html.contains("sandbox=\"allow-scripts\""));
+        assert!(!html.contains("allow-same-origin"));
+        assert!(!html.contains("allow-forms"));
+        assert!(!html.contains("allow-popups"));
+        assert!(!html.contains("allow-top-navigation"));
+        assert!(html.contains("acme/&lt;srv&gt;"));
+        assert!(!html.contains("<script>"));
+
+        assert!(matches!(
+            render_sandboxed_plugin_iframe_html(&valid, false, false),
+            Err(crate::WebError::Forbidden(_))
+        ));
+        assert!(matches!(
+            render_sandboxed_plugin_iframe_html(&valid, true, true),
+            Err(crate::WebError::Forbidden(_))
+        ));
+
+        for bad_uri in [
+            "javascript:alert(1)",
+            "https://evil.example/frame",
+            "ui://acme/../escape",
+            "ui://acme/%2e%2e/escape",
+        ] {
+            let mut m = valid.clone();
+            m.widget_uri = bad_uri.to_owned();
+            assert!(
+                matches!(
+                    render_sandboxed_plugin_iframe_html(&m, true, false),
+                    Err(crate::WebError::BadRequest(_))
+                ),
+                "expected BadRequest for '{bad_uri}'"
+            );
+        }
+
+        let mut oversize = valid;
+        oversize.max_payload_bytes = (srx_kit::MAX_WIDGET_FRAME_BYTES as u32) + 1;
+        assert!(matches!(
+            render_sandboxed_plugin_iframe_html(&oversize, true, false),
+            Err(crate::WebError::BadRequest(_))
+        ));
     }
 }
 
