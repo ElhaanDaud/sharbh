@@ -9734,6 +9734,7 @@ dependencies = [
  "blake3",
  "clap",
  "ed25519-dalek 2.2.0",
+ "getrandom 0.4.4",
  "serde",
  "serde_json",
  "sha2 0.10.9",

@@ -1051,6 +1051,20 @@ enum PolicyAction {
         #[arg(long)]
         json: bool,
     },
+    /// Generate a new offline Ed25519 signing seed (mode 0600) and print its verifying key hex.
+    Keygen {
+        /// Output path for the 64-hex Ed25519 signing seed file (mode 0600 on Unix).
+        #[arg(long)]
+        out: PathBuf,
+        /// Optional output path for the 64-hex public Ed25519 verifying key.
+        #[arg(long)]
+        verifying_key_out: Option<PathBuf>,
+        /// Overwrite existing output files if they already exist.
+        #[arg(long)]
+        force: bool,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -3647,7 +3661,108 @@ fn cmd_policy(action: PolicyAction, theme_ctx: &CliThemeContext) -> Result<(), S
             out,
             json,
         } => cmd_policy_sign(org_mdm, signing_key, out, json),
+        PolicyAction::Keygen {
+            out,
+            verifying_key_out,
+            force,
+            json,
+        } => cmd_policy_keygen(out, verifying_key_out, force, json),
     }
+}
+
+fn paths_collide(a: &Path, b: &Path) -> bool {
+    if a == b {
+        return true;
+    }
+    let Some(name_a) = a.file_name() else {
+        return false;
+    };
+    let Some(name_b) = b.file_name() else {
+        return false;
+    };
+    if name_a != name_b {
+        return false;
+    }
+    let parent_a = a
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let parent_b = b
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    match (parent_a.canonicalize(), parent_b.canonicalize()) {
+        (Ok(ca), Ok(cb)) => ca == cb,
+        _ => false,
+    }
+}
+
+fn cmd_policy_keygen(
+    out: PathBuf,
+    verifying_key_out: Option<PathBuf>,
+    force: bool,
+    json: bool,
+) -> Result<(), String> {
+    use ed25519_dalek::SigningKey;
+
+    diag::preflight_out_path(&out, force, "output key file")?;
+    if let Some(vk_path) = verifying_key_out.as_deref() {
+        if paths_collide(&out, vk_path) {
+            return Err(
+                "--verifying-key-out must not point to the same file as --out".to_owned(),
+            );
+        }
+        diag::preflight_out_path(vk_path, force, "output verifying key file")?;
+    }
+
+    let mut seed = [0u8; 32];
+    getrandom::fill(&mut seed).map_err(|e| format!("failed to read OS CSPRNG entropy: {e}"))?;
+    if seed.iter().all(|&b| b == 0) {
+        return Err("OS CSPRNG returned an all-zero Ed25519 seed".to_owned());
+    }
+
+    let sk = SigningKey::from_bytes(&seed);
+    let vk_hex = encode_hex_lower_bytes(&sk.verifying_key().to_bytes());
+    let mut seed_payload = format!("{}\n", encode_hex_lower_bytes(&seed)).into_bytes();
+    seed.fill(0);
+    std::hint::black_box(&seed);
+
+    let write_res = diag::write_secret_nofollow(&out, &seed_payload, force);
+    seed_payload.fill(0);
+    std::hint::black_box(&seed_payload);
+    write_res?;
+
+    if let Some(vk_path) = verifying_key_out.as_deref() {
+        let vk_payload = format!("{vk_hex}\n");
+        diag::write_public_nofollow(vk_path, vk_payload.as_bytes(), force)?;
+    }
+
+    if json {
+        let vk_path_json = verifying_key_out
+            .as_deref()
+            .map(|p| p.display().to_string());
+        let doc = serde_json::json!({
+            "ok": true,
+            "signing_key_path": out.display().to_string(),
+            "verifying_key_hex": vk_hex,
+            "verifying_key_path": vk_path_json,
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?
+        );
+    } else {
+        println!("OK: generated Ed25519 signing key ({})", out.display());
+        println!("  verifying_key_hex:  {vk_hex}");
+        if let Some(vk_path) = verifying_key_out.as_deref() {
+            println!("  verifying_key_path: {}", vk_path.display());
+        }
+        println!(
+            "  Sign: srx policy sign --org-mdm org-mdm.json --signing-key {} --out org-mdm.sig --json",
+            out.display()
+        );
+    }
+    Ok(())
 }
 
 fn encode_hex_lower_bytes(bytes: &[u8]) -> String {
@@ -3735,7 +3850,7 @@ fn decode_hex_bytes(hex: &str, label: &str) -> Result<Vec<u8>, String> {
     }
     let bytes = trimmed.as_bytes();
     let mut out = Vec::with_capacity(bytes.len() / 2);
-    for pair in bytes.chunks_exact(2) {
+    for pair in bytes.as_chunks::<2>().0 {
         let hi = (pair[0] as char)
             .to_digit(16)
             .ok_or_else(|| format!("{label} contains non-hex character"))?;
@@ -3754,7 +3869,7 @@ fn cmd_policy_validate(
     verifying_key_hex: Option<String>,
     json: bool,
 ) -> Result<(), String> {
-    use ed25519_dalek::{Signature, Verifier, VerifyingKey};
+    use ed25519_dalek::{Signature, VerifyingKey};
 
     if cedar.is_none() && org_mdm.is_none() {
         return Err("Specify at least one of --cedar <path> or --org-mdm <path>.".to_owned());

@@ -73,7 +73,7 @@ pub struct DiagBundleV1 {
     pub kdf_min_memory_kib: u32,
 }
 
-fn validate_out_path(path: &Path) -> Result<(), String> {
+pub(crate) fn validate_out_path(path: &Path) -> Result<(), String> {
     if path.as_os_str().is_empty()
         || path.to_string_lossy().chars().any(is_unsafe_path_char)
         || path.components().any(|c| matches!(c, Component::ParentDir))
@@ -102,38 +102,86 @@ fn validate_out_path(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
+pub(crate) fn preflight_out_path(path: &Path, force: bool, label: &str) -> Result<(), String> {
+    validate_out_path(path)?;
+    if !force && fs::symlink_metadata(path).is_ok() {
+        return Err(format!(
+            "{label} already exists (pass --force to overwrite): {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
+fn write_file_nofollow(
+    path: &Path,
+    content: &[u8],
+    force: bool,
+    unix_mode: u32,
+    label: &str,
+) -> Result<(), String> {
     validate_out_path(path)?;
     let mut opts = OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
+    if force {
+        opts.write(true).create(true).truncate(true);
+    } else {
+        opts.write(true).create_new(true);
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600)
+        opts.mode(unix_mode)
             .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
     }
-    let mut file = opts
-        .open(path)
-        .map_err(|e| format!("failed to open output file: {e}"))?;
+    let mut file = opts.open(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!(
+                "{label} already exists (pass --force to overwrite): {}",
+                path.display()
+            )
+        } else {
+            format!("failed to open {label}: {e}")
+        }
+    })?;
     let meta = file
         .metadata()
-        .map_err(|e| format!("failed to stat output file: {e}"))?;
+        .map_err(|e| format!("failed to stat {label}: {e}"))?;
     if !meta.file_type().is_file() {
-        return Err("output path must be a regular non-symlink file".to_owned());
+        return Err(format!("{label} must be a regular non-symlink file"));
     }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))
-            .map_err(|e| format!("failed to set output file permissions: {e}"))?;
+        file.set_permissions(std::fs::Permissions::from_mode(unix_mode))
+            .map_err(|e| format!("failed to set permissions on {label}: {e}"))?;
     }
     file.write_all(content)
-        .map_err(|e| format!("failed to write diagnostic bundle: {e}"))?;
+        .map_err(|e| format!("failed to write {label}: {e}"))?;
     file.flush()
-        .map_err(|e| format!("failed to flush diagnostic bundle: {e}"))?;
+        .map_err(|e| format!("failed to flush {label}: {e}"))?;
     file.sync_all()
-        .map_err(|e| format!("failed to sync diagnostic bundle: {e}"))?;
+        .map_err(|e| format!("failed to sync {label}: {e}"))?;
     Ok(())
+}
+
+pub(crate) fn write_bundle_nofollow(path: &Path, content: &[u8]) -> Result<(), String> {
+    write_file_nofollow(path, content, true, 0o600, "diagnostic bundle")
+}
+
+pub(crate) fn write_secret_nofollow(
+    path: &Path,
+    content: &[u8],
+    force: bool,
+) -> Result<(), String> {
+    write_file_nofollow(path, content, force, 0o600, "output key file")
+}
+
+pub(crate) fn write_public_nofollow(
+    path: &Path,
+    content: &[u8],
+    force: bool,
+) -> Result<(), String> {
+    write_file_nofollow(path, content, force, 0o644, "output verifying key file")
 }
 
 /// Executes `srx diag bundle`.

@@ -83,10 +83,12 @@ Keep every `OrgMdm` file at or below `256 KiB` (`262,144` bytes). Deploy via Jam
 
 For detached Ed25519 signature pinning, sign the domain prefix `sharbh-org-mdm-v1\n` concatenated with the raw policy payload. Sharbh rejects unsigned or tampered files when a pinned key is configured.
 
-Sign and validate custom policies offline before deployment:
+Generate a signing key, sign the policy, and validate custom rules offline before deployment:
 
 ```text
-srx policy sign --org-mdm org-mdm.json --signing-key /path/to/ed25519.seed --out org-mdm.sig --json
+srx policy keygen --out ./org-mdm.seed --verifying-key-out ./org-mdm.pub.hex --json
+ORG_MDM_PK_HEX="$(tr -d '[:space:]' < ./org-mdm.pub.hex)"
+srx policy sign --org-mdm org-mdm.json --signing-key ./org-mdm.seed --out org-mdm.sig --json
 srx policy validate --org-mdm org-mdm.json --cedar org-addon.cedar --json
 srx policy validate --org-mdm org-mdm.json --org-mdm-sig org-mdm.sig --verifying-key-hex "$ORG_MDM_PK_HEX" --json
 ```
@@ -110,7 +112,7 @@ Inspect these output fields:
 
 ### Step 5 (Minutes 12–15): Export and Verify an Auditor `DSSE` Bundle
 
-Export a redacted, hash-chained `in-toto v1 + DSSE` bundle with your organization signing key:
+Export a redacted, hash-chained `in-toto v1 + DSSE` bundle with your organization signing key. Reuse `./org-mdm.seed`, or run `srx policy keygen --out ./org-audit.seed --verifying-key-out ./org-audit.pub.hex --json` for a separate key:
 
 ```text
 srx audit export --format dsse-bundle --signing-key /path/to/ed25519.seed --key-id org-audit-1 --out audit.dsse.json

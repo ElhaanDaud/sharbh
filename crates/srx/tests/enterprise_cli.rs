@@ -719,6 +719,280 @@ fn policy_sign_and_validate_round_trip_pilot_kit_org_mdm() -> TestResult {
 }
 
 #[test]
+fn policy_keygen_sign_validate_and_dsse_verify_round_trip() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-policy-keygen-{}", Uuid::now_v7()));
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+
+    let seed1 = base.join("org-mdm.seed");
+    let pub1 = base.join("org-mdm.pub.hex");
+    let seed2 = base.join("org-mdm-2.seed");
+    let mdm_path = base.join("org-mdm.json");
+    let sig_path = base.join("org-mdm.sig");
+    let bundle_path = base.join("audit.dsse.json");
+
+    std::fs::write(
+        &mdm_path,
+        r#"{"autonomy":"Manual","sandbox":"Tier1MicroVm","egress":"AirgapLocal"}"#,
+    )?;
+
+    // 1. Generate key 1 with --verifying-key-out.
+    let kg1 = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&seed1)
+        .arg("--verifying-key-out")
+        .arg(&pub1)
+        .arg("--json")
+        .output()?;
+    assert!(
+        kg1.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&kg1.stderr)
+    );
+    let kg1_stdout = String::from_utf8(kg1.stdout)?;
+    let kg1_stderr = String::from_utf8(kg1.stderr)?;
+    let kg1_json: Value = serde_json::from_str(&kg1_stdout)?;
+    assert_eq!(kg1_json["ok"], true);
+    let vk1 = kg1_json["verifying_key_hex"]
+        .as_str()
+        .ok_or("missing verifying_key_hex")?
+        .to_owned();
+    assert_eq!(vk1.len(), 64);
+    assert_eq!(kg1_json["verifying_key_path"], pub1.display().to_string());
+    assert_eq!(std::fs::read_to_string(&pub1)?.trim(), vk1);
+
+    let seed1_hex = std::fs::read_to_string(&seed1)?.trim().to_owned();
+    assert_eq!(seed1_hex.len(), 64);
+    assert!(
+        seed1_hex
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    );
+    assert!(!kg1_stdout.contains(&seed1_hex));
+    assert!(!kg1_stderr.contains(&seed1_hex));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&seed1)?.permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            std::fs::metadata(&pub1)?.permissions().mode() & 0o777,
+            0o644
+        );
+    }
+
+    // 2. Generate key 2 without --verifying-key-out; verify OS CSPRNG produces a distinct key.
+    let kg2 = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&seed2)
+        .arg("--json")
+        .output()?;
+    assert!(
+        kg2.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&kg2.stderr)
+    );
+    let kg2_json: Value = serde_json::from_slice(&kg2.stdout)?;
+    assert_eq!(kg2_json["ok"], true);
+    assert_eq!(kg2_json["verifying_key_path"], Value::Null);
+    assert_ne!(kg2_json["verifying_key_hex"], vk1);
+
+    // 3. Sign OrgMdm with key 1 and verify offline with pinned vk1.
+    let sign_out = srx_bin()
+        .args(["policy", "sign", "--org-mdm"])
+        .arg(&mdm_path)
+        .arg("--signing-key")
+        .arg(&seed1)
+        .arg("--out")
+        .arg(&sig_path)
+        .arg("--json")
+        .output()?;
+    assert!(
+        sign_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&sign_out.stderr)
+    );
+    let sign_json: Value = serde_json::from_slice(&sign_out.stdout)?;
+    assert_eq!(sign_json["verifying_key_hex"], vk1);
+
+    let val_out = srx_bin()
+        .args(["policy", "validate", "--org-mdm"])
+        .arg(&mdm_path)
+        .arg("--org-mdm-sig")
+        .arg(&sig_path)
+        .args(["--verifying-key-hex", &vk1, "--json"])
+        .output()?;
+    assert!(
+        val_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&val_out.stderr)
+    );
+    let val_json: Value = serde_json::from_slice(&val_out.stdout)?;
+    assert_eq!(val_json["ok"], true);
+    assert_eq!(val_json["org_mdm"]["signature_verified"], true);
+
+    // 4. Export and verify DSSE audit bundle using the same generated seed.
+    let change_id = ChangeId([0x88; 16]);
+    let change_hex = hex_lower(&change_id.0);
+    {
+        let store = AuditStore::open(&state_dir.join("srx-audit.db"), BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "agent".to_owned(),
+            payload_jcs: format!(r#"{{"change_id":"{change_hex}","decision":"allow"}}"#),
+            created_ns: 100,
+        })?;
+    }
+    let export_out = srx_bin()
+        .args(["audit", "export", "--state-dir"])
+        .arg(&state_dir)
+        .args(["--change-id", &change_hex, "--format", "dsse-bundle"])
+        .arg("--signing-key")
+        .arg(&seed1)
+        .args(["--key-id", "pilot-1", "--out"])
+        .arg(&bundle_path)
+        .output()?;
+    assert!(
+        export_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&export_out.stderr)
+    );
+    let verify_out = srx_bin()
+        .args(["audit", "verify-bundle"])
+        .arg(&bundle_path)
+        .args(["--verifying-key-hex", &vk1, "--json"])
+        .output()?;
+    assert!(
+        verify_out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&verify_out.stderr)
+    );
+    let verify_json: Value = serde_json::from_slice(&verify_out.stdout)?;
+    assert_eq!(verify_json["ok"], true);
+    assert_eq!(verify_json["pinned_key_verified"], true);
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
+fn policy_keygen_refuses_overwrite_same_path_and_symlinks() -> TestResult {
+    let base = std::env::temp_dir().join(format!("srx-policy-keygen-bad-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&base)?;
+
+    let existing_seed = base.join("existing.seed");
+    std::fs::write(&existing_seed, b"sentinel-seed")?;
+
+    // 1. Refuse overwrite of existing --out without --force.
+    let no_force = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&existing_seed)
+        .output()?;
+    assert!(!no_force.status.success());
+    assert_eq!(std::fs::read(&existing_seed)?, b"sentinel-seed");
+
+    // 2. Allow overwrite with --force and tighten Unix mode to 0600.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&existing_seed, std::fs::Permissions::from_mode(0o644))?;
+    }
+    let forced = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&existing_seed)
+        .args(["--force", "--json"])
+        .output()?;
+    assert!(
+        forced.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&forced.stderr)
+    );
+    let new_seed_hex = std::fs::read_to_string(&existing_seed)?.trim().to_owned();
+    assert_eq!(new_seed_hex.len(), 64);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&existing_seed)?.permissions().mode() & 0o777,
+            0o600
+        );
+    }
+
+    // 3. Refuse when --verifying-key-out exists without --force, leaving --out uncreated.
+    let new_seed = base.join("not-created.seed");
+    let existing_pub = base.join("existing.pub");
+    std::fs::write(&existing_pub, b"sentinel-pub")?;
+    let pub_clobber = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&new_seed)
+        .arg("--verifying-key-out")
+        .arg(&existing_pub)
+        .output()?;
+    assert!(!pub_clobber.status.success());
+    assert_eq!(std::fs::read(&existing_pub)?, b"sentinel-pub");
+    assert!(!new_seed.exists());
+
+    // 4. Refuse colliding --out and --verifying-key-out.
+    let same_path = base.join("same.key");
+    let collide = srx_bin()
+        .args(["policy", "keygen", "--out"])
+        .arg(&same_path)
+        .arg("--verifying-key-out")
+        .arg(&same_path)
+        .output()?;
+    assert!(!collide.status.success());
+    assert!(!same_path.exists());
+
+    // 5. Refuse symlinked --out and --verifying-key-out even with --force.
+    #[cfg(unix)]
+    {
+        let target_seed = base.join("target.seed");
+        let target_pub = base.join("target.pub");
+        std::fs::write(&target_seed, b"keep-seed")?;
+        std::fs::write(&target_pub, b"keep-pub")?;
+        let sym_seed = base.join("sym.seed");
+        let sym_pub = base.join("sym.pub");
+        std::os::unix::fs::symlink(&target_seed, &sym_seed)?;
+        std::os::unix::fs::symlink(&target_pub, &sym_pub)?;
+
+        for force_flag in [false, true] {
+            let mut cmd_seed = srx_bin();
+            cmd_seed.args(["policy", "keygen", "--out"]).arg(&sym_seed);
+            if force_flag {
+                cmd_seed.arg("--force");
+            }
+            assert!(!cmd_seed.output()?.status.success());
+            assert_eq!(std::fs::read(&target_seed)?, b"keep-seed");
+
+            let fresh_seed = base.join(if force_flag {
+                "fresh-force.seed"
+            } else {
+                "fresh-noforce.seed"
+            });
+            let mut cmd_pub = srx_bin();
+            cmd_pub
+                .args(["policy", "keygen", "--out"])
+                .arg(&fresh_seed)
+                .arg("--verifying-key-out")
+                .arg(&sym_pub);
+            if force_flag {
+                cmd_pub.arg("--force");
+            }
+            assert!(!cmd_pub.output()?.status.success());
+            assert_eq!(std::fs::read(&target_pub)?, b"keep-pub");
+            assert!(!fresh_seed.exists());
+        }
+    }
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}
+
+#[test]
 fn policy_sign_rejects_invalid_org_mdm_permissive_key_and_symlinks() -> TestResult {
     let base = std::env::temp_dir().join(format!("srx-policy-sign-bad-{}", Uuid::now_v7()));
     std::fs::create_dir_all(&base)?;

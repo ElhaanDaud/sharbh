@@ -131,6 +131,7 @@ tree-sitter = "0.25"
 cedar-policy = "4"
 aho-corasick = "1"
 ed25519-dalek = { version = "2", default-features = false, features = ["std"] }
+getrandom = "0.4"
 rustix = { version = "1", features = ["fs", "process"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 toml = "0.8"
