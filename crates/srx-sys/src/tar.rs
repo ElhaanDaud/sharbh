@@ -105,7 +105,12 @@ fn open_tar_dst(dst_path: &Path, dst: &str) -> Result<File, SysError> {
         match openat(
             rustix::fs::CWD,
             dst_path,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::TRUNC | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::WRONLY
+                | OFlags::CREATE
+                | OFlags::TRUNC
+                | OFlags::NOFOLLOW
+                | OFlags::NONBLOCK
+                | OFlags::CLOEXEC,
             Mode::from_bits_truncate(0o644),
         ) {
             Ok(fd) => Ok(File::from(fd)),
@@ -349,9 +354,19 @@ fn parse_pax_path(payload: &[u8]) -> Result<Option<String>, SysError> {
             ));
         }
         if let Some(p) = kv.strip_prefix("path=") {
-            if p.is_empty() || p.len() > MAX_PAX_PATH_BYTES {
+            if found.is_some() {
                 return Err(SysError::PathTraversal(
-                    "PAX path length is empty or exceeds maximum allowed length".to_owned(),
+                    "duplicate PAX path record rejected".to_owned(),
+                ));
+            }
+            if p.is_empty()
+                || p.len() > MAX_PAX_PATH_BYTES
+                || p.chars()
+                    .any(|c| c.is_control() || crate::is_bidi_or_invisible(c))
+            {
+                return Err(SysError::PathTraversal(
+                    "PAX path is empty, oversized, or contains control/BiDi/invisible chars"
+                        .to_owned(),
                 ));
             }
             found = Some(p.to_owned());
@@ -378,7 +393,9 @@ fn validate_extract_rel_path(raw: &str) -> Result<String, SysError> {
         || raw.starts_with('/')
         || raw.starts_with('\\')
         || raw.contains(':')
-        || raw.chars().any(char::is_control)
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_or_invisible(c))
     {
         return Err(SysError::PathTraversal(format!(
             "unsafe tar entry path rejected: {raw}"
@@ -390,9 +407,14 @@ fn validate_extract_rel_path(raw: &str) -> Result<String, SysError> {
         if seg.is_empty() || seg == "." {
             continue;
         }
-        if seg == ".." {
+        if seg == ".."
+            || seg.ends_with('.')
+            || seg.starts_with(' ')
+            || seg.ends_with(' ')
+            || crate::is_windows_reserved_name(seg)
+        {
             return Err(SysError::PathTraversal(format!(
-                "tar parent traversal rejected: {raw}"
+                "unsafe tar path segment rejected: {raw}"
             )));
         }
         parts.push(seg);
@@ -512,7 +534,7 @@ fn create_dir_under_confined(confined: &ConfinedDir, rel: &str) -> Result<(), Sy
 }
 
 fn read_archive_nofollow(archive_path: &Path) -> Result<Vec<u8>, SysError> {
-    match fs::symlink_metadata(archive_path) {
+    let pre_meta = match fs::symlink_metadata(archive_path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             return Err(SysError::PathTraversal(format!(
                 "tar archive is a symlink: {}",
@@ -520,27 +542,28 @@ fn read_archive_nofollow(archive_path: &Path) -> Result<Vec<u8>, SysError> {
             )));
         }
         Ok(meta) if !meta.file_type().is_file() => {
-            return Err(SysError::Io(format!(
+            return Err(SysError::PathTraversal(format!(
                 "tar archive is not a regular file: {}",
                 archive_path.display()
             )));
         }
-        Ok(_) => {}
+        Ok(meta) => meta,
         Err(e) => {
             return Err(SysError::Io(format!(
                 "stat tar archive {}: {e}",
                 archive_path.display()
             )));
         }
-    }
+    };
     use std::io::Read;
     #[cfg(unix)]
     {
         use rustix::fs::{OFlags, openat};
+        use std::os::unix::fs::MetadataExt;
         let fd = openat(
             rustix::fs::CWD,
             archive_path,
-            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             rustix::fs::Mode::empty(),
         )
         .map_err(|e| {
@@ -560,6 +583,12 @@ fn read_archive_nofollow(archive_path: &Path) -> Result<Vec<u8>, SysError> {
         if !opened_meta.file_type().is_file() {
             return Err(SysError::PathTraversal(format!(
                 "tar archive is not a regular file: {}",
+                archive_path.display()
+            )));
+        }
+        if (opened_meta.dev(), opened_meta.ino()) != (pre_meta.dev(), pre_meta.ino()) {
+            return Err(SysError::PathTraversal(format!(
+                "tar archive changed between stat and open: {}",
                 archive_path.display()
             )));
         }
@@ -701,6 +730,11 @@ impl DeterministicTarArchive {
 
             match typeflag {
                 b'0' | b'\0' => {
+                    if raw_name.ends_with('/') || raw_name.ends_with('\\') {
+                        return Err(SysError::PathTraversal(format!(
+                            "regular tar file entry must not end with separator: {raw_name}"
+                        )));
+                    }
                     let rel = validate_extract_rel_path(&raw_name)?;
                     total_bytes = total_bytes
                         .checked_add(size)

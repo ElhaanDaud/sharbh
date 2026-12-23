@@ -305,3 +305,171 @@ fn check_repo_skips_symlink_dir_loop_in_research() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_research_ssrf_json_yaml_render_cli_and_fifo_hardening() {
+    use srx_research::json::{JsonValue, MAX_JSON_NODES};
+    use srx_research::model::{CATALOG_SCHEMA, Catalog, DomainSpec};
+    use srx_research::render::render_all;
+    use srx_research::yaml::{parse_yaml, to_yaml_pretty};
+    use std::process::Command;
+
+    // 1. SSRF URL validation: non-canonical numeric IPv4, reserved IPv4/IPv6, zone ID, bad port, invisible chars.
+    for bad in [
+        "https://2130706433/x",
+        "https://0x7f000001/x",
+        "https://0177.0.0.1/x",
+        "https://127.1/x",
+        "https://0.0.0.0/x",
+        "https://198.18.0.1/x",
+        "https://240.0.0.1/x",
+        "https://[fe80::1%lo0]/x",
+        "https://[64:ff9b::127.0.0.1]/x",
+        "https://arxiv.org:0/x",
+        "https://arxiv.org:abc/x",
+        "https://arxiv.org/a\u{200B}b",
+        "https://arxiv.org/a\u{E0001}b",
+    ] {
+        assert!(
+            validate_fetch_url(bad).is_err(),
+            "expected SSRF/URL rejection for {bad:?}"
+        );
+    }
+    assert!(validate_fetch_url("https://arxiv.org:443/pdf/2401.00001.pdf").is_ok());
+
+    // 2. JSON node cap and float range checks.
+    let many_nodes = format!("[{}]", vec!["0"; MAX_JSON_NODES + 1].join(","));
+    assert!(JsonValue::parse(&many_nodes).is_err());
+
+    let fobj = JsonValue::parse(r#"{"big_pos":1e30,"big_neg":-1e30,"ok":42.0}"#)
+        .unwrap_or_else(|e| panic!("parse float obj: {e}"));
+    assert_eq!(fobj.get_i64("big_pos"), None);
+    assert_eq!(fobj.get_i64("big_neg"), None);
+    assert_eq!(fobj.get_u64("big_pos"), None);
+    assert_eq!(fobj.get_u64("big_neg"), None);
+    assert_eq!(fobj.get_i64("ok"), Some(42));
+    assert_eq!(fobj.get_u64("ok"), Some(42));
+
+    // 3. YAML round-trip for BiDi, C1, soft hyphen, and non-BMP Tag char via UTF-16 surrogate pair.
+    let tricky = "a\u{202E}b\u{0085}c\u{00AD}d\u{E0001}e";
+    let mut obj = JsonValue::empty_object();
+    obj.set("text", JsonValue::String(tricky.to_owned()));
+    let yaml = to_yaml_pretty(&obj);
+    assert!(!yaml.contains('\u{202E}'));
+    assert!(!yaml.contains('\u{0085}'));
+    assert!(!yaml.contains('\u{00AD}'));
+    assert!(!yaml.contains('\u{E0001}'));
+    let reparsed = parse_yaml(&yaml).unwrap_or_else(|e| panic!("reparse yaml: {e}"));
+    assert_eq!(reparsed.get_str("text"), Some(tricky));
+
+    // 4. render_all strips ANSI CSI/OSC and invisible format chars across table, Mermaid, and BibTeX.
+    let mut paper = sample_paper("agent-security", "https://arxiv.org/pdf/2401.00001.pdf");
+    paper.title = "Good\x1b[31m\x1b]0;evil\x07\u{200B}\u{E0001}Title".to_owned();
+    let cat = Catalog {
+        schema: CATALOG_SCHEMA.to_owned(),
+        updated: "2026-12-23".to_owned(),
+        domains: vec![DomainSpec {
+            slug: "agent-security".to_owned(),
+            title: "Agent\x1b[31m\u{200B} Security".to_owned(),
+            specs: Vec::new(),
+            adrs: Vec::new(),
+            components: vec!["srx-research".to_owned()],
+            scope: "Test".to_owned(),
+            axes: Vec::new(),
+        }],
+        swept: Vec::new(),
+        papers: vec![paper],
+        rejected: Vec::new(),
+    };
+    let rendered = render_all(&cat, "0.0.1");
+    let readme = rendered
+        .files
+        .get("research/README.md")
+        .unwrap_or_else(|| panic!("missing README.md"));
+    let bib = rendered
+        .files
+        .get("research/references.bib")
+        .unwrap_or_else(|| panic!("missing references.bib"));
+    for doc in [readme, bib] {
+        assert!(!doc.contains('\x1b'));
+        assert!(!doc.contains("31m"));
+        assert!(!doc.contains('\u{200B}'));
+        assert!(!doc.contains('\u{E0001}'));
+    }
+    assert!(bib.contains("GoodTitle"));
+    assert!(readme.contains("Agent Security"));
+
+    // 5. CLI rejects --version --extra and sanitizes ANSI/ZWSP/Tag from ERROR stderr.
+    let bin = env!("CARGO_BIN_EXE_srx-research");
+    let ver_extra = Command::new(bin)
+        .args(["--version", "--extra"])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn --version: {e}"));
+    assert!(!ver_extra.status.success());
+
+    let dirty_cmd = Command::new(bin)
+        .arg("bad\x1b[31m\u{200B}\u{E0001}cmd")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn dirty cmd: {e}"));
+    assert!(!dirty_cmd.status.success());
+    let stderr = String::from_utf8_lossy(&dirty_cmd.stderr);
+    assert!(!stderr.contains('\x1b'));
+    assert!(!stderr.contains("31m"));
+    assert!(!stderr.contains('\u{200B}'));
+    assert!(!stderr.contains('\u{E0001}'));
+
+    #[cfg(unix)]
+    {
+        use srx_research::json::{append_jsonl, read_jsonl};
+
+        let dir = temp_dir("fifo-cli");
+        let fifo_jsonl = dir.join("receipts.jsonl");
+        let st1 = Command::new("mkfifo").arg(&fifo_jsonl).status();
+        if let Ok(s) = st1
+            && s.success()
+        {
+            let started = std::time::Instant::now();
+            assert!(append_jsonl(&fifo_jsonl, &JsonValue::empty_object()).is_err());
+            assert!(read_jsonl(&fifo_jsonl).is_err());
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+        }
+
+        let target = dir.join("real.json");
+        std::fs::write(&target, b"{}").unwrap_or_else(|e| panic!("write target: {e}"));
+        let sym = dir.join("sym.json");
+        std::os::unix::fs::symlink(&target, &sym)
+            .unwrap_or_else(|e| panic!("symlink sym.json: {e}"));
+        let sym_out = Command::new(bin)
+            .args([
+                "admit",
+                "--repo",
+                &dir.to_string_lossy(),
+                "--file",
+                &sym.to_string_lossy(),
+            ])
+            .output()
+            .unwrap_or_else(|e| panic!("spawn admit sym: {e}"));
+        assert!(!sym_out.status.success());
+
+        let fifo_admit = dir.join("admit.json");
+        let st2 = Command::new("mkfifo").arg(&fifo_admit).status();
+        if let Ok(s) = st2
+            && s.success()
+        {
+            let started = std::time::Instant::now();
+            let fifo_out = Command::new(bin)
+                .args([
+                    "admit",
+                    "--repo",
+                    &dir.to_string_lossy(),
+                    "--file",
+                    &fifo_admit.to_string_lossy(),
+                ])
+                .output()
+                .unwrap_or_else(|e| panic!("spawn admit fifo: {e}"));
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert!(!fifo_out.status.success());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

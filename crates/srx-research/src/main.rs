@@ -60,12 +60,20 @@ fn main() -> ExitCode {
     let rest = &args[1..];
     let result = match cmd.as_str() {
         "-h" | "--help" | "help" => {
-            print_help();
-            Ok(())
+            if !rest.is_empty() {
+                Err(format!("unexpected argument: {}", rest[0]))
+            } else {
+                print_help();
+                Ok(())
+            }
         }
         "-V" | "--version" => {
-            println!("srx-research {}", env!("CARGO_PKG_VERSION"));
-            Ok(())
+            if !rest.is_empty() {
+                Err(format!("unexpected argument: {}", rest[0]))
+            } else {
+                println!("srx-research {}", env!("CARGO_PKG_VERSION"));
+                Ok(())
+            }
         }
         "query" => cmd_query(rest),
         "resolve" => cmd_resolve(rest),
@@ -86,7 +94,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(msg) => {
-            eprintln!("ERROR: {msg}");
+            eprintln!("ERROR: {}", srx_research::sanitize_terminal_text(&msg));
             ExitCode::FAILURE
         }
     }
@@ -248,7 +256,7 @@ fn cmd_fetch(args: &[String]) -> Result<(), String> {
             outcome.extractor.as_deref().unwrap_or("none"),
         );
         if let Some(w) = outcome.warning {
-            eprintln!("WARN: {w}");
+            eprintln!("WARN: {}", srx_research::sanitize_terminal_text(&w));
         }
     }
     if write_digests && digests_updated > 0 {
@@ -273,8 +281,7 @@ fn cmd_admit(args: &[String]) -> Result<(), String> {
         i += 1;
     }
     let path = file_arg.ok_or_else(|| "missing --file".to_owned())?;
-    let raw = std::fs::read_to_string(&path)
-        .map_err(|e| format!("failed to read {}: {e}", path.display()))?;
+    let raw = srx_research::read_bounded_utf8_file(&path, 16 * 1024 * 1024)?;
     let parsed =
         JsonValue::parse(&raw).map_err(|e| format!("failed to parse {}: {e}", path.display()))?;
     let entries: Vec<PaperRecord> = match parsed {
@@ -657,7 +664,12 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     for v in &violations {
-        eprintln!("FAIL [{}] {}: {}", v.code, v.file, v.message);
+        eprintln!(
+            "FAIL [{}] {}: {}",
+            v.code,
+            srx_research::sanitize_terminal_text(&v.file),
+            srx_research::sanitize_terminal_text(&v.message)
+        );
     }
     Err(format!(
         "{} research validation error(s) found",
@@ -681,7 +693,12 @@ fn cmd_audit_citations(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     for v in &violations {
-        eprintln!("FAIL [{}] {}: {}", v.code, v.file, v.message);
+        eprintln!(
+            "FAIL [{}] {}: {}",
+            v.code,
+            srx_research::sanitize_terminal_text(&v.file),
+            srx_research::sanitize_terminal_text(&v.message)
+        );
     }
     Err(format!(
         "{} uncataloged citation(s) found",
@@ -820,7 +837,12 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
         return Ok(());
     }
     for v in &violations {
-        eprintln!("FAIL [{}] {}: {}", v.code, v.file, v.message);
+        eprintln!(
+            "FAIL [{}] {}: {}",
+            v.code,
+            srx_research::sanitize_terminal_text(&v.file),
+            srx_research::sanitize_terminal_text(&v.message)
+        );
     }
     Err(format!(
         "{} coverage validation error(s) found",

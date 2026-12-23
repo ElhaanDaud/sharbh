@@ -4,8 +4,25 @@ use crate::json::{JsonValue, append_jsonl};
 use crate::model::{RECEIPT_SCHEMA, RECEIPTS_REL_PATH, now_utc_iso};
 use crate::policy::record_ledger_consultation;
 use crate::sha256::{digest_id_set, sha256_hex};
+use std::io::Read as _;
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
+
+const MAX_ARXIV_ATOM_ENTRIES: usize = 1_000;
+const MAX_ARXIV_AUTHORS: usize = 256;
+const MAX_STDERR_BYTES: u64 = 64 * 1024;
+
+fn validate_query_input(val: &str, label: &str) -> Result<(), String> {
+    if val
+        .chars()
+        .any(|c| c.is_control() || crate::fetch::is_invisible_format(c))
+    {
+        return Err(format!(
+            "invalid control or invisible characters in {label}"
+        ));
+    }
+    Ok(())
+}
 
 const USER_AGENT: &str = concat!(
     "SharbhResearch/",
@@ -137,8 +154,9 @@ pub fn append_receipt(root: &Path, input: &ReceiptInput) -> Result<String, Strin
 
 fn curl_get(url: &str) -> Result<(i64, String), String> {
     crate::fetch::validate_fetch_url(url)?;
-    let output = Command::new("curl")
+    let mut child = Command::new("curl")
         .args([
+            "-q",
             "-sS",
             "-L",
             "--proto",
@@ -158,21 +176,64 @@ fn curl_get(url: &str) -> Result<(i64, String), String> {
             "--",
             url,
         ])
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("failed to execute curl: {e}"))?;
-    let raw = String::from_utf8_lossy(&output.stdout).into_owned();
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
+    let Some(stdout_pipe) = child.stdout.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("curl stdout pipe unavailable".to_owned());
+    };
+    let Some(stderr_pipe) = child.stderr.take() else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("curl stderr pipe unavailable".to_owned());
+    };
+    let max_out = crate::fetch::MAX_RESEARCH_DOC_BYTES;
+    let stdout_handle = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        stdout_pipe
+            .take(max_out.saturating_add(1))
+            .read_to_end(&mut buf)
+            .map(|_| buf)
+    });
+    let mut stderr_buf = Vec::new();
+    let _ = stderr_pipe
+        .take(MAX_STDERR_BYTES)
+        .read_to_end(&mut stderr_buf);
+    let stdout_res = stdout_handle
+        .join()
+        .unwrap_or_else(|_| Err(std::io::Error::other("curl stdout reader panicked")));
+    let stdout_buf = match stdout_res {
+        Ok(b) => b,
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(format!("failed reading curl stdout: {e}"));
+        }
+    };
+    if stdout_buf.len() as u64 > max_out {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(format!("curl response exceeded {max_out} bytes for {url}"));
+    }
+    let status = child
+        .wait()
+        .map_err(|e| format!("failed waiting on curl: {e}"))?;
+    if !status.success() {
+        let stderr = crate::fetch::sanitize_terminal_text(&String::from_utf8_lossy(&stderr_buf));
         return Err(format!("curl failed for {url}: {}", stderr.trim()));
     }
+    let raw = String::from_utf8_lossy(&stdout_buf).into_owned();
     let Some((body, code_str)) = raw.rsplit_once('\n') else {
         return Err(format!("unexpected curl response framing for {url}"));
     };
-    let status = code_str.trim().parse::<i64>().unwrap_or(0);
-    if status >= 400 {
-        return Err(format!("HTTP {status} for {url}"));
+    let http_status = code_str.trim().parse::<i64>().unwrap_or(0);
+    if http_status >= 400 {
+        return Err(format!("HTTP {http_status} for {url}"));
     }
-    Ok((status, body.to_owned()))
+    Ok((http_status, body.to_owned()))
 }
 
 pub fn url_encode(input: &str) -> String {
@@ -209,6 +270,8 @@ pub fn query_arxiv(
     max_results: usize,
     sort_by: &str,
 ) -> Result<(Vec<ResolvedPaper>, String), String> {
+    validate_query_input(query, "query")?;
+    validate_query_input(domain, "domain")?;
     let sort_param = match sort_by {
         "date" => "submittedDate",
         _ => "relevance",
@@ -283,6 +346,10 @@ pub fn resolve_arxiv_ids(
     ids: &[String],
     domain: &str,
 ) -> Result<(Vec<ResolvedPaper>, String), String> {
+    validate_query_input(domain, "domain")?;
+    for id in ids {
+        validate_query_input(id, "arxiv id")?;
+    }
     let joined = ids.join(",");
     let endpoint = format!(
         "https://export.arxiv.org/api/query?id_list={}&max_results={}",
@@ -324,6 +391,8 @@ pub fn query_openalex(
     domain: &str,
     per_page: usize,
 ) -> Result<(Vec<ResolvedPaper>, String), String> {
+    validate_query_input(query, "query")?;
+    validate_query_input(domain, "domain")?;
     let endpoint = format!(
         "https://api.openalex.org/works?search={}&per-page={per_page}&mailto=sarvex.jatasra@gmail.com",
         url_encode(query)
@@ -368,6 +437,8 @@ pub fn resolve_crossref_doi(
     doi: &str,
     domain: &str,
 ) -> Result<(ResolvedPaper, String), String> {
+    validate_query_input(doi, "doi")?;
+    validate_query_input(domain, "domain")?;
     let clean = doi
         .trim()
         .trim_start_matches("https://doi.org/")
@@ -451,6 +522,8 @@ pub fn resolve_rfc(
     rfc_num: &str,
     domain: &str,
 ) -> Result<(ResolvedPaper, String), String> {
+    validate_query_input(rfc_num, "rfc")?;
+    validate_query_input(domain, "domain")?;
     let digits = rfc_num
         .trim()
         .trim_start_matches("rfc:")
@@ -635,6 +708,9 @@ pub fn parse_arxiv_atom(xml: &str) -> Vec<ResolvedPaper> {
     let mut out = Vec::new();
     let mut rest = xml;
     while let Some(start) = rest.find("<entry>") {
+        if out.len() >= MAX_ARXIV_ATOM_ENTRIES {
+            break;
+        }
         let after_start = &rest[start + "<entry>".len()..];
         let Some(end) = after_start.find("</entry>") else {
             break;
@@ -662,6 +738,9 @@ pub fn parse_arxiv_atom(xml: &str) -> Vec<ResolvedPaper> {
         let mut authors = Vec::new();
         let mut arest = entry;
         while let Some(as_) = arest.find("<author>") {
+            if authors.len() >= MAX_ARXIV_AUTHORS {
+                break;
+            }
             let a_after = &arest[as_ + "<author>".len()..];
             let Some(ae) = a_after.find("</author>") else {
                 break;

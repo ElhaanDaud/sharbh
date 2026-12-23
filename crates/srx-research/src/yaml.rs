@@ -5,6 +5,8 @@ use std::fmt::Write as _;
 pub const MAX_YAML_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum allowed YAML block nesting depth.
 pub const MAX_YAML_DEPTH: usize = 128;
+/// Maximum allowed non-empty YAML lines.
+pub const MAX_YAML_LINES: usize = 500_000;
 
 /// Serialize a `JsonValue` as deterministic, human-readable 2-space block YAML 1.2.
 /// Strings that could be misread as scalars, indicators, or escapes are double-quoted
@@ -210,9 +212,23 @@ fn is_safe_plain_scalar(s: &str) -> bool {
         return false;
     }
     if s.chars().any(|c| {
-        (c as u32) < 0x20
-            || c == '\u{7F}'
-            || matches!(c, '\\' | '"' | '\'' | '[' | ']' | '{' | '}' | ',')
+        c.is_control()
+            || crate::fetch::is_invisible_format(c)
+            || matches!(
+                c,
+                '\u{0080}'
+                    ..='\u{009F}'
+                        | '\u{2028}'
+                        | '\u{2029}'
+                        | '\\'
+                        | '"'
+                        | '\''
+                        | '['
+                        | ']'
+                        | '{'
+                        | '}'
+                        | ','
+            )
     }) {
         return false;
     }
@@ -260,8 +276,18 @@ fn quote_json_string(s: &str) -> String {
             '\n' => out.push_str("\\n"),
             '\r' => out.push_str("\\r"),
             '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => {
-                let _ = write!(out, "\\u{:04x}", c as u32);
+            c if c.is_control()
+                || crate::fetch::is_invisible_format(c)
+                || matches!(c, '\u{2028}' | '\u{2029}') =>
+            {
+                if (c as u32) <= 0xFFFF {
+                    let _ = write!(out, "\\u{:04x}", c as u32);
+                } else {
+                    let mut units = [0u16; 2];
+                    for u in c.encode_utf16(&mut units) {
+                        let _ = write!(out, "\\u{u:04x}");
+                    }
+                }
             }
             c => out.push(c),
         }
@@ -305,6 +331,9 @@ fn tokenize_lines(input: &str) -> Result<Vec<YamlLine>, String> {
             indent,
             text: body.to_owned(),
         });
+        if out.len() > MAX_YAML_LINES {
+            return Err(format!("YAML line limit exceeded ({MAX_YAML_LINES} lines)"));
+        }
     }
     Ok(out)
 }

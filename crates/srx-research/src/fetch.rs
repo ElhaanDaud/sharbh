@@ -56,16 +56,158 @@ pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
 
-fn is_bidi_override(c: char) -> bool {
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0;
+
+pub(crate) const fn is_bidi_override(c: char) -> bool {
     matches!(
         c,
         '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
     )
 }
 
+pub(crate) const fn is_invisible_format(c: char) -> bool {
+    is_bidi_override(c)
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{E0000}'..='\u{E007F}'
+        )
+}
+
+/// Strips ANSI/VT escapes, C1 controls, control characters, and invisible format characters.
+pub fn sanitize_terminal_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    let mut chars = raw.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\x1b' => match chars.peek().copied() {
+                Some('[') => {
+                    let _ = chars.next();
+                    for next in chars.by_ref() {
+                        if ('@'..='~').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                Some(']' | 'P' | 'X' | '^' | '_') => {
+                    let _ = chars.next();
+                    while let Some(next) = chars.next() {
+                        if next == '\x07' || next == '\u{009C}' {
+                            break;
+                        }
+                        if next == '\x1b' && chars.peek() == Some(&'\\') {
+                            let _ = chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    for next in chars.by_ref() {
+                        if !('\x20'..='\x2F').contains(&next) {
+                            break;
+                        }
+                    }
+                }
+                None => {}
+            },
+            '\u{009B}' => {
+                for next in chars.by_ref() {
+                    if ('@'..='~').contains(&next) {
+                        break;
+                    }
+                }
+            }
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}' => {
+                while let Some(next) = chars.next() {
+                    if next == '\x07' || next == '\u{009C}' {
+                        break;
+                    }
+                    if next == '\x1b' && chars.peek() == Some(&'\\') {
+                        let _ = chars.next();
+                        break;
+                    }
+                }
+            }
+            _ => {
+                if !ch.is_control() && !is_invisible_format(ch) {
+                    out.push(ch);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn is_numeric_ipv4_label(label: &str) -> bool {
+    if label.is_empty() {
+        return false;
+    }
+    if let Some(hex) = label
+        .strip_prefix("0x")
+        .or_else(|| label.strip_prefix("0X"))
+    {
+        !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+    } else {
+        label.bytes().all(|b| b.is_ascii_digit())
+    }
+}
+
+fn is_non_canonical_numeric_ipv4(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty() {
+        return false;
+    }
+    let labels: Vec<&str> = trimmed.split('.').collect();
+    if !(1..=4).contains(&labels.len()) {
+        return false;
+    }
+    if !labels.iter().all(|l| is_numeric_ipv4_label(l)) {
+        return false;
+    }
+    // Any valid canonical dotted-quad is parsed directly by `IpAddr::parse`; non-canonical
+    // forms (decimal integer, hex, octal, shorthand) must be blocked outright.
+    trimmed.parse::<std::net::Ipv4Addr>().is_err()
+        || labels
+            .iter()
+            .any(|l| (l.len() > 1 && l.starts_with('0')) || l.starts_with("0x"))
+}
+
 fn is_blocked_ipv4(ip: std::net::Ipv4Addr) -> bool {
     let oct = ip.octets();
-    ip.is_loopback()
+    oct[0] == 0
+        || ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_private()
         || ip.is_link_local()
@@ -74,6 +216,10 @@ fn is_blocked_ipv4(ip: std::net::Ipv4Addr) -> bool {
         || ip.is_documentation()
         // RFC 6598 CGNAT 100.64.0.0/10
         || (oct[0] == 100 && (64..=127).contains(&oct[1]))
+        // RFC 2544 benchmarking 198.18.0.0/15
+        || (oct[0] == 198 && (18..=19).contains(&oct[1]))
+        // Reserved 240.0.0.0/4
+        || oct[0] >= 240
 }
 
 fn is_blocked_ip(ip: IpAddr) -> bool {
@@ -83,10 +229,17 @@ fn is_blocked_ip(ip: IpAddr) -> bool {
             if let Some(v4) = v6.to_ipv4_mapped() {
                 return is_blocked_ipv4(v4);
             }
-            let seg0 = v6.segments()[0];
+            let segs = v6.segments();
+            let seg0 = segs[0];
             v6.is_loopback()
                 || v6.is_unspecified()
                 || v6.is_multicast()
+                // IPv4-compatible ::/96
+                || segs[0..6] == [0; 6]
+                // NAT64 64:ff9b::/96
+                || (segs[0] == 0x0064 && segs[1] == 0xff9b)
+                // Documentation 2001:db8::/32
+                || (segs[0] == 0x2001 && segs[1] == 0x0db8)
                 // Unique local fc00::/7
                 || (seg0 & 0xfe00) == 0xfc00
                 // Link-local fe80::/10
@@ -103,7 +256,7 @@ pub fn validate_fetch_url(url: &str) -> Result<(), String> {
         || url.contains('\\')
         || url
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_override(c))
+            .any(|c| c.is_control() || c.is_whitespace() || is_invisible_format(c))
     {
         return Err(format!("invalid or unsafe fetch URL: {url}"));
     }
@@ -121,12 +274,34 @@ pub fn validate_fetch_url(url: &str) -> Result<(), String> {
         let Some((ipv6_str, tail)) = after_open.split_once(']') else {
             return Err(format!("fetch URL has malformed IPv6 host: {url}"));
         };
-        if !tail.is_empty() && !tail.starts_with(':') {
-            return Err(format!("fetch URL has malformed IPv6 authority: {url}"));
+        if ipv6_str.contains('%') {
+            return Err(format!("fetch URL IPv6 zone ID is forbidden: {url}"));
+        }
+        if !tail.is_empty() {
+            let Some(port_str) = tail.strip_prefix(':') else {
+                return Err(format!("fetch URL has malformed IPv6 authority: {url}"));
+            };
+            let port = port_str
+                .parse::<u16>()
+                .map_err(|_| format!("fetch URL has invalid port: {url}"))?;
+            if port == 0 {
+                return Err(format!("fetch URL port must be >= 1: {url}"));
+            }
         }
         ipv6_str
+    } else if let Some((h, port_str)) = authority.split_once(':') {
+        if port_str.contains(':') {
+            return Err(format!("fetch URL has malformed authority: {url}"));
+        }
+        let port = port_str
+            .parse::<u16>()
+            .map_err(|_| format!("fetch URL has invalid port: {url}"))?;
+        if port == 0 {
+            return Err(format!("fetch URL port must be >= 1: {url}"));
+        }
+        h
     } else {
-        authority.split(':').next().unwrap_or("")
+        authority
     };
     let host_lower = host.trim_end_matches('.').to_ascii_lowercase();
     if host_lower.is_empty()
@@ -136,6 +311,11 @@ pub fn validate_fetch_url(url: &str) -> Result<(), String> {
         || host_lower.ends_with(".internal")
     {
         return Err(format!("fetch URL targets blocked host: {host_lower}"));
+    }
+    if is_non_canonical_numeric_ipv4(&host_lower) {
+        return Err(format!(
+            "fetch URL targets non-canonical numeric IPv4 host: {host_lower}"
+        ));
     }
     if let Ok(ip) = host_lower.parse::<IpAddr>()
         && is_blocked_ip(ip)
@@ -174,13 +354,20 @@ pub(crate) fn read_bounded_regular_nofollow(
     path: &Path,
     max_bytes: u64,
 ) -> Result<Vec<u8>, String> {
-    reject_if_symlink(path)?;
+    let pre_meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("failed to inspect {}: {e}", path.display()))?;
+    if pre_meta.file_type().is_symlink() {
+        return Err(format!("refusing symlink path: {}", path.display()));
+    }
+    if !pre_meta.file_type().is_file() {
+        return Err(format!("path is not a regular file: {}", path.display()));
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -190,6 +377,16 @@ pub(crate) fn read_bounded_regular_nofollow(
         .map_err(|e| format!("failed to stat {}: {e}", path.display()))?;
     if !meta.file_type().is_file() {
         return Err(format!("path is not a regular file: {}", path.display()));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (meta.dev(), meta.ino()) != (pre_meta.dev(), pre_meta.ino()) {
+            return Err(format!(
+                "file changed between stat and open: {}",
+                path.display()
+            ));
+        }
     }
     if meta.len() > max_bytes {
         return Err(format!(
@@ -216,6 +413,11 @@ pub(crate) fn read_bounded_utf8_nofollow(path: &Path, max_bytes: u64) -> Result<
     String::from_utf8(bytes).map_err(|e| format!("invalid UTF-8 in {}: {e}", path.display()))
 }
 
+/// Reads a bounded UTF-8 regular file while refusing symlinks and FIFOs.
+pub fn read_bounded_utf8_file(path: &Path, max_bytes: u64) -> Result<String, String> {
+    read_bounded_utf8_nofollow(path, max_bytes)
+}
+
 pub(crate) fn write_file_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     write_file_atomic_inner(path, bytes, false)
 }
@@ -224,8 +426,20 @@ fn write_file_atomic_0600(path: &Path, bytes: &[u8]) -> Result<(), String> {
     write_file_atomic_inner(path, bytes, true)
 }
 
+fn reject_if_symlink_or_dir(path: &Path) -> Result<(), String> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || meta.file_type().is_dir())
+    {
+        return Err(format!(
+            "refusing symlink or directory path: {}",
+            path.display()
+        ));
+    }
+    Ok(())
+}
+
 fn write_file_atomic_inner(path: &Path, bytes: &[u8], mode_0600: bool) -> Result<(), String> {
-    reject_if_symlink(path)?;
+    reject_if_symlink_or_dir(path)?;
     let parent = path
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -262,6 +476,10 @@ fn write_file_atomic_inner(path: &Path, bytes: &[u8], mode_0600: bool) -> Result
         return Err(format!("failed to write {}: {err}", tmp_path.display()));
     }
     drop(file);
+    if let Err(err) = reject_if_symlink_or_dir(path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(err);
+    }
     if let Err(err) = fs::rename(&tmp_path, path) {
         let _ = fs::remove_file(&tmp_path);
         return Err(format!(
@@ -306,12 +524,25 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
     reject_if_symlink(&pdf_file)?;
     reject_if_symlink(&md_file)?;
 
-    if !pdf_file.is_file() {
+    let pdf_exists = match fs::symlink_metadata(&pdf_file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("failed to stat {}: {e}", pdf_file.display())),
+        Ok(m) if m.file_type().is_symlink() || !m.file_type().is_file() => {
+            return Err(format!(
+                "refusing symlink or non-file cache path: {}",
+                pdf_file.display()
+            ));
+        }
+        Ok(_) => true,
+    };
+
+    if !pdf_exists {
         let pdf_str = pdf_file
             .to_str()
             .ok_or_else(|| "non-UTF-8 cache path".to_owned())?;
         let status = Command::new("curl")
             .args([
+                "-q",
                 "-sS",
                 "-L",
                 "--fail",
@@ -350,7 +581,19 @@ pub fn fetch_paper(root: &Path, paper: &PaperRecord) -> Result<FetchOutcome, Str
     }
     let pdf_sha256 = sha256_hex(&pdf_bytes);
 
-    let (text_path, text_sha256, extractor, warning) = if md_file.is_file() {
+    let md_exists = match fs::symlink_metadata(&md_file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("failed to stat {}: {e}", md_file.display())),
+        Ok(m) if m.file_type().is_symlink() || !m.file_type().is_file() => {
+            return Err(format!(
+                "refusing symlink or non-file cache path: {}",
+                md_file.display()
+            ));
+        }
+        Ok(_) => true,
+    };
+
+    let (text_path, text_sha256, extractor, warning) = if md_exists {
         let bytes = read_bounded_regular_nofollow(&md_file, MAX_CACHE_TEXT_BYTES)?;
         (
             Some(rel_to_root(root, &md_file)),
@@ -401,10 +644,11 @@ fn extract_pdf_text(pdf_path: &Path, md_path: &Path) -> Result<String, String> {
 
     // Try poppler `pdftotext` first.
     if let Ok(out) = Command::new("pdftotext")
-        .args(["-layout", pdf_str, md_str])
+        .args(["-layout", "--", pdf_str, md_str])
         .output()
         && out.status.success()
-        && md_path.is_file()
+        && fs::symlink_metadata(md_path)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
     {
         return Ok("pdftotext".to_owned());
     }
@@ -437,7 +681,8 @@ sys.exit(2)
         .args(["-c", py_script, pdf_str, md_str])
         .output()
         && out.status.success()
-        && md_path.is_file()
+        && fs::symlink_metadata(md_path)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
     {
         let tool = String::from_utf8_lossy(&out.stdout).trim().to_owned();
         return Ok(if tool.is_empty() {
@@ -453,7 +698,18 @@ sys.exit(2)
 fn update_cache_index(root: &Path, outcome: &FetchOutcome) -> Result<(), String> {
     let idx_path = root.join(CACHE_INDEX_REL_PATH);
     reject_if_symlink(&idx_path)?;
-    let mut index = if idx_path.is_file() {
+    let idx_exists = match fs::symlink_metadata(&idx_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("failed to stat {}: {e}", idx_path.display())),
+        Ok(m) if m.file_type().is_symlink() || !m.file_type().is_file() => {
+            return Err(format!(
+                "refusing symlink or non-file cache index: {}",
+                idx_path.display()
+            ));
+        }
+        Ok(_) => true,
+    };
+    let mut index = if idx_exists {
         let bytes = read_bounded_regular_nofollow(&idx_path, MAX_CACHE_INDEX_BYTES)?;
         let text = String::from_utf8(bytes)
             .map_err(|e| format!("non-UTF-8 cache index {}: {e}", idx_path.display()))?;

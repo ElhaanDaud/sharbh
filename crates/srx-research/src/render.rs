@@ -27,18 +27,11 @@ pub fn render_all(catalog: &Catalog, version: &str) -> RenderedViews {
     RenderedViews { files }
 }
 
-fn is_bidi_override(c: char) -> bool {
-    matches!(
-        c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
-
 fn validate_rendered_rel_path(rel: &str) -> Result<(), String> {
     if !rel.starts_with("research/")
         || rel
             .chars()
-            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+            .any(|c| c == '\0' || c.is_control() || crate::fetch::is_invisible_format(c))
         || !Path::new(rel)
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
@@ -191,8 +184,9 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
         let comps = d.components.join(", ");
         let _ = writeln!(
             out,
-            "    D{num}[\"{}\"] --> C{num}[\"{comps}\"]",
-            sanitize_mermaid(&d.title)
+            "    D{num}[\"{}\"] --> C{num}[\"{}\"]",
+            sanitize_mermaid(&d.title),
+            sanitize_mermaid(&comps)
         );
     }
     let _ = writeln!(out, "```");
@@ -218,7 +212,11 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
         let _ = writeln!(
             out,
             "| [{}.md](./{}.md) | {} | {} | {} |",
-            d.slug, d.slug, d.title, refs_joined, count
+            d.slug,
+            d.slug,
+            sanitize_table(&d.title),
+            refs_joined,
+            count
         );
     }
     let _ = writeln!(out);
@@ -271,7 +269,7 @@ fn render_readme(catalog: &Catalog, version: &str) -> String {
             w.to,
             w.run,
             w.battery,
-            domains,
+            sanitize_table(&domains),
             w.hits_evaluated,
             w.admitted,
             w.rejected,
@@ -330,7 +328,11 @@ fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) ->
     let papers = sorted_papers_for_domain(catalog, &domain.slug);
     let mut out = String::new();
 
-    let _ = writeln!(out, "# {}", domain.title);
+    let _ = writeln!(
+        out,
+        "# {}",
+        crate::fetch::sanitize_terminal_text(&domain.title)
+    );
     let _ = writeln!(out);
     let _ = writeln!(out, "* **Author:** Sarvex (`sarvex.jatasra@gmail.com`)");
     let _ = writeln!(out, "* **Version:** `{version}`");
@@ -355,7 +357,11 @@ fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) ->
     let _ = writeln!(out);
     let _ = writeln!(out, "## Scope and Architectural Alignment");
     let _ = writeln!(out);
-    let _ = writeln!(out, "{}", domain.scope);
+    let _ = writeln!(
+        out,
+        "{}",
+        crate::fetch::sanitize_terminal_text(&domain.scope)
+    );
     let _ = writeln!(out);
     if !domain.axes.is_empty() {
         let _ = writeln!(
@@ -394,7 +400,12 @@ fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) ->
     let _ = writeln!(out, "## Claim-to-Architecture Map");
     for p in &papers {
         let _ = writeln!(out);
-        let _ = writeln!(out, "### {} — {}", paper_id_link(p), p.title);
+        let _ = writeln!(
+            out,
+            "### {} — {}",
+            paper_id_link(p),
+            crate::fetch::sanitize_terminal_text(&p.title)
+        );
         let _ = writeln!(out);
         let _ = writeln!(
             out,
@@ -406,21 +417,29 @@ fn render_domain_brief(catalog: &Catalog, domain: &DomainSpec, version: &str) ->
             p.confidence_domains.join(", "),
             p.relation.as_str()
         );
-        let _ = writeln!(out, "* **Summary:** {}", p.summary);
+        let _ = writeln!(
+            out,
+            "* **Summary:** {}",
+            crate::fetch::sanitize_terminal_text(&p.summary)
+        );
         for c in &p.claims {
             let _ = writeln!(
                 out,
                 "* **Claim {}:** {} **Evidence:** {} **Sharbh Implication:** {} ([`{}`](../{}))",
-                c.id,
-                c.claim,
-                c.evidence,
-                c.sharbh_implication,
+                crate::fetch::sanitize_terminal_text(&c.id),
+                crate::fetch::sanitize_terminal_text(&c.claim),
+                crate::fetch::sanitize_terminal_text(&c.evidence),
+                crate::fetch::sanitize_terminal_text(&c.sharbh_implication),
                 c.target_artifact,
                 c.target_artifact
             );
         }
         if !p.limitations.is_empty() {
-            let _ = writeln!(out, "* **Limitations:** {}", p.limitations);
+            let _ = writeln!(
+                out,
+                "* **Limitations:** {}",
+                crate::fetch::sanitize_terminal_text(&p.limitations)
+            );
         }
         if let Some(sha) = &p.cache_pdf_sha256 {
             let short_sha = sha.get(..16).unwrap_or(sha.as_str());
@@ -573,17 +592,17 @@ fn render_bibtex(catalog: &Catalog) -> String {
 }
 
 fn sanitize_table(input: &str) -> String {
-    input.replace('|', "\\|").replace('\n', " ")
+    let cleaned = crate::fetch::sanitize_terminal_text(&input.replace(['\r', '\n'], " "));
+    cleaned.replace('|', "\\|")
 }
 
 fn sanitize_mermaid(input: &str) -> String {
-    let mut out = String::with_capacity(input.len());
-    for ch in input.chars() {
+    let cleaned = crate::fetch::sanitize_terminal_text(&input.replace(['\r', '\n'], " "));
+    let mut out = String::with_capacity(cleaned.len());
+    for ch in cleaned.chars() {
         match ch {
             '"' => out.push('\''),
             '<' | '>' => {}
-            '\r' | '\n' => out.push(' '),
-            c if c.is_control() => {}
             c => out.push(c),
         }
     }
@@ -591,9 +610,9 @@ fn sanitize_mermaid(input: &str) -> String {
 }
 
 fn escape_bibtex(input: &str) -> String {
-    input
+    let cleaned = crate::fetch::sanitize_terminal_text(&input.replace(['\r', '\n'], " "));
+    cleaned
         .replace('\\', "")
-        .replace(['\r', '\n'], " ")
         .replace('{', "\\{")
         .replace('}', "\\}")
         .replace('&', "\\&")

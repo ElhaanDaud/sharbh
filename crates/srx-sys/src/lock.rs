@@ -60,6 +60,15 @@ impl Drop for AdvisoryFileLock {
 
 impl FileLock for AdvisoryFileLock {
     fn try_lock_exclusive(&self, path: &str) -> Result<bool, SysError> {
+        if path.is_empty()
+            || path
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_or_invisible(c))
+        {
+            return Err(SysError::PathTraversal(
+                "lock path is empty or contains control/BiDi/invisible chars".to_owned(),
+            ));
+        }
         let key = PathBuf::from(path);
         let mut guard = self
             .held
@@ -99,7 +108,11 @@ impl FileLock for AdvisoryFileLock {
             let fd = openat(
                 rustix::fs::CWD,
                 key.as_path(),
-                OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                OFlags::RDWR
+                    | OFlags::CREATE
+                    | OFlags::NOFOLLOW
+                    | OFlags::NONBLOCK
+                    | OFlags::CLOEXEC,
                 Mode::from_bits_truncate(0o600),
             )
             .map_err(|e| {

@@ -37,7 +37,13 @@ impl ConfinedDir {
 }
 
 pub(crate) fn validate_rel_components(rel_path: &str) -> Result<Vec<String>, SysError> {
-    if rel_path.is_empty() || rel_path.contains('\0') {
+    if rel_path.is_empty()
+        || rel_path.contains('\0')
+        || rel_path.contains(':')
+        || rel_path
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_or_invisible(c))
+    {
         return Err(SysError::PathTraversal(rel_path.to_owned()));
     }
     let path = Path::new(rel_path);
@@ -51,7 +57,13 @@ pub(crate) fn validate_rel_components(rel_path: &str) -> Result<Vec<String>, Sys
                 let s = os
                     .to_str()
                     .ok_or_else(|| SysError::PathTraversal(rel_path.to_owned()))?;
-                if s.is_empty() || s.contains('\\') {
+                if s.is_empty()
+                    || s.contains('\\')
+                    || s.ends_with('.')
+                    || s.starts_with(' ')
+                    || s.ends_with(' ')
+                    || crate::is_windows_reserved_name(s)
+                {
                     return Err(SysError::PathTraversal(rel_path.to_owned()));
                 }
                 parts.push(s.to_owned());
@@ -189,12 +201,12 @@ mod imp {
         };
         let parent_fd = walk_parents(root, parents, true)?;
 
-        // Reject pre-existing symlink at the target name before writing.
+        // Reject pre-existing symlink or non-regular file at the target name before writing.
         if let Ok(st) = rustix::fs::statat(&parent_fd, leaf.as_str(), AtFlags::SYMLINK_NOFOLLOW)
-            && FileType::from_raw_mode(st.st_mode) == FileType::Symlink
+            && FileType::from_raw_mode(st.st_mode) != FileType::RegularFile
         {
             return Err(SysError::PathTraversal(format!(
-                "target is a symlink: {rel_path}"
+                "target is not a regular file: {rel_path}"
             )));
         }
 
@@ -296,6 +308,12 @@ mod imp {
         }
         let file = File::open(&target)
             .map_err(|e| SysError::Io(format!("open {}: {e}", target.display())))?;
+        let fmeta = file
+            .metadata()
+            .map_err(|e| SysError::Io(format!("stat {}: {e}", target.display())))?;
+        if !fmeta.file_type().is_file() {
+            return Err(SysError::PathTraversal(rel_path.to_owned()));
+        }
         let mut out = Vec::new();
         file.take(max_bytes)
             .read_to_end(&mut out)

@@ -5,7 +5,14 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 fn is_valid_bin_name(name: &str) -> bool {
-    if name.is_empty() || name.len() > 128 || name == "." || name == ".." {
+    if name.is_empty()
+        || name.len() > 128
+        || name == "."
+        || name == ".."
+        || name.starts_with('-')
+        || name.ends_with('.')
+        || crate::is_windows_reserved_name(name)
+    {
         return false;
     }
     if name.contains("..") || name.contains('/') || name.contains('\\') {
@@ -38,7 +45,7 @@ pub fn is_safe_helper_file(path: &Path) -> bool {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = meta.permissions().mode();
-        (mode & 0o111) != 0 && (mode & 0o002) == 0
+        (mode & 0o111) != 0 && (mode & 0o002) == 0 && (mode & 0o6000) == 0
     }
     #[cfg(not(unix))]
     {
@@ -59,7 +66,28 @@ pub fn is_safe_path_executable(path: &Path) -> bool {
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = meta.permissions().mode();
-        (mode & 0o111) != 0 && (mode & 0o002) == 0
+        (mode & 0o111) != 0 && (mode & 0o002) == 0 && (mode & 0o6000) == 0
+    }
+    #[cfg(not(unix))]
+    {
+        true
+    }
+}
+
+fn is_safe_path_dir(dir: &Path) -> bool {
+    if !dir.is_absolute() {
+        return false;
+    }
+    let Ok(meta) = fs::metadata(dir) else {
+        return false;
+    };
+    if !meta.file_type().is_dir() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        (meta.permissions().mode() & 0o002) == 0
     }
     #[cfg(not(unix))]
     {
@@ -110,7 +138,7 @@ pub fn resolve_helper_bin_from(
     let bin_name = platform_bin_name(name);
 
     if let Some(dir) = libexec_override
-        && !dir.as_os_str().is_empty()
+        && dir.is_absolute()
         && is_safe_override_dir(dir)
     {
         let cand = dir.join(&bin_name);
@@ -157,17 +185,29 @@ pub fn resolve_helper_bin_from(
                 }
             }
             if let Some(prefix) = dir.parent() {
-                let libexec_pkg = prefix.join("libexec").join("sharbh").join(&bin_name);
-                if is_safe_helper_file(&libexec_pkg) {
-                    return Some(libexec_pkg);
+                let libexec_dir = prefix.join("libexec");
+                if is_safe_override_dir(&libexec_dir) {
+                    let libexec_pkg_dir = libexec_dir.join("sharbh");
+                    if is_safe_override_dir(&libexec_pkg_dir) {
+                        let libexec_pkg = libexec_pkg_dir.join(&bin_name);
+                        if is_safe_helper_file(&libexec_pkg) {
+                            return Some(libexec_pkg);
+                        }
+                    }
+                    let libexec_flat = libexec_dir.join(&bin_name);
+                    if is_safe_helper_file(&libexec_flat) {
+                        return Some(libexec_flat);
+                    }
                 }
-                let libexec_flat = prefix.join("libexec").join(&bin_name);
-                if is_safe_helper_file(&libexec_flat) {
-                    return Some(libexec_flat);
-                }
-                let lib_pkg = prefix.join("lib").join("sharbh").join(&bin_name);
-                if is_safe_helper_file(&lib_pkg) {
-                    return Some(lib_pkg);
+                let lib_dir = prefix.join("lib");
+                if is_safe_override_dir(&lib_dir) {
+                    let lib_pkg_dir = lib_dir.join("sharbh");
+                    if is_safe_override_dir(&lib_pkg_dir) {
+                        let lib_pkg = lib_pkg_dir.join(&bin_name);
+                        if is_safe_helper_file(&lib_pkg) {
+                            return Some(lib_pkg);
+                        }
+                    }
                 }
             }
         }
@@ -175,6 +215,9 @@ pub fn resolve_helper_bin_from(
 
     if let Some(pv) = path_var {
         for dir in std::env::split_paths(pv) {
+            if !is_safe_path_dir(&dir) {
+                continue;
+            }
             let cand = dir.join(&bin_name);
             if is_safe_path_executable(&cand) {
                 return Some(cand);

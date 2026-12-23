@@ -205,3 +205,207 @@ fn advisory_file_lock_rejects_symlink_lock_path() {
     ));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_sys_libexec_fs_tar_lock_and_coalesce_hardening() {
+    use srx_sys::{
+        AdvisoryFileLock, ConfinedDir, DefaultEventCoalescer, EventCoalescer, FileLock,
+        MAX_COALESCE_PENDING_PATHS, NativeFs, OsFs, platform_bin_name, resolve_helper_bin_from,
+    };
+    use std::path::Path;
+
+    // 1. libexec rejects leading '-', trailing '.', reserved names, relative SRX_LIBEXEC_DIR, and relative PATH.
+    for bad in ["-flag", "srxd.", "con", "nul.exe"] {
+        assert_eq!(resolve_helper_bin_from(bad, None, None, None), None);
+    }
+    assert_eq!(
+        resolve_helper_bin_from("srxd", None, Some(Path::new("rel/libexec")), None),
+        None
+    );
+    assert_eq!(
+        resolve_helper_bin_from("srxd", None, None, Some(std::ffi::OsStr::new("."))),
+        None
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        let base = unique_dir("libexec-deep");
+        let ww_path = base.join("ww");
+        fs::create_dir_all(&ww_path).unwrap_or_else(|e| panic!("mkdir ww: {e}"));
+        let ww_bin = ww_path.join(platform_bin_name("srxd"));
+        fs::write(&ww_bin, b"#!/bin/sh\n").unwrap_or_else(|e| panic!("write ww_bin: {e}"));
+        fs::set_permissions(&ww_bin, fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod ww_bin: {e}"));
+        fs::set_permissions(&ww_path, fs::Permissions::from_mode(0o777))
+            .unwrap_or_else(|e| panic!("chmod ww_path: {e}"));
+        assert_eq!(
+            resolve_helper_bin_from("srxd", None, None, Some(ww_path.as_os_str())),
+            None
+        );
+
+        let suid_dir = base.join("suid");
+        fs::create_dir_all(&suid_dir).unwrap_or_else(|e| panic!("mkdir suid: {e}"));
+        let suid_bin = suid_dir.join(platform_bin_name("srxd"));
+        fs::write(&suid_bin, b"#!/bin/sh\n").unwrap_or_else(|e| panic!("write suid_bin: {e}"));
+        if fs::set_permissions(&suid_bin, fs::Permissions::from_mode(0o4755)).is_ok()
+            && fs::metadata(&suid_bin)
+                .map(|m| (m.permissions().mode() & 0o4000) != 0)
+                .unwrap_or(false)
+        {
+            assert_eq!(
+                resolve_helper_bin_from("srxd", None, Some(&suid_dir), None),
+                None
+            );
+        }
+
+        let prefix = base.join("prefix");
+        let real_libexec = base.join("real-libexec");
+        fs::create_dir_all(prefix.join("bin")).unwrap_or_else(|e| panic!("mkdir bin: {e}"));
+        fs::create_dir_all(real_libexec.join("sharbh"))
+            .unwrap_or_else(|e| panic!("mkdir real-libexec: {e}"));
+        let exe = prefix.join("bin/srx");
+        fs::write(&exe, b"#!/bin/sh\n").unwrap_or_else(|e| panic!("write exe: {e}"));
+        let target_bin = real_libexec.join("sharbh/srxd");
+        fs::write(&target_bin, b"#!/bin/sh\n").unwrap_or_else(|e| panic!("write target_bin: {e}"));
+        fs::set_permissions(&target_bin, fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod target_bin: {e}"));
+        std::os::unix::fs::symlink(&real_libexec, prefix.join("libexec"))
+            .unwrap_or_else(|e| panic!("symlink libexec: {e}"));
+        assert_eq!(
+            resolve_helper_bin_from("srxd", Some(&exe), None, None),
+            None
+        );
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    // 2. NativeFs rejects ADS colon, invisible chars, trailing dot/space, reserved names, and overwriting a dir.
+    let fs_root = unique_dir("fs-deep");
+    let confined = ConfinedDir::open(&fs_root).unwrap_or_else(|e| panic!("open root: {e}"));
+    let fs_impl = NativeFs;
+    for bad in [
+        "a:stream",
+        "dir/\u{200B}file.txt",
+        "dir/file.",
+        "dir/ file.txt",
+        "dir/con.txt",
+    ] {
+        assert!(
+            matches!(
+                fs_impl.write_atomic_under(&confined, bad, b"x"),
+                Err(SysError::PathTraversal(_))
+            ),
+            "expected PathTraversal for {bad:?}"
+        );
+    }
+    fs::create_dir_all(fs_root.join("adir")).unwrap_or_else(|e| panic!("mkdir adir: {e}"));
+    assert!(matches!(
+        fs_impl.write_atomic_under(&confined, "adir", b"x"),
+        Err(SysError::PathTraversal(_)) | Err(SysError::Io(_))
+    ));
+    let _ = fs::remove_dir_all(&fs_root);
+
+    // 3. Tar extract rejects BiDi/invisible, trailing dot/space, reserved names, dup PAX path=, trailing '/' on file, and FIFO archive.
+    let tar_dst = unique_dir("tar-deep-dst");
+    let mk_entry = |name: &str, typeflag: u8, payload: &[u8], with_eof: bool| {
+        let mut hdr = [0u8; 512];
+        let nb = name.as_bytes();
+        hdr[0..nb.len()].copy_from_slice(nb);
+        hdr[100..108].copy_from_slice(b"0000644\0");
+        hdr[108..116].copy_from_slice(b"0000000\0");
+        hdr[116..124].copy_from_slice(b"0000000\0");
+        hdr[124..136].copy_from_slice(format!("{:011o}\0", payload.len()).as_bytes());
+        hdr[136..148].copy_from_slice(b"00000000000\0");
+        hdr[148..156].fill(b' ');
+        hdr[156] = typeflag;
+        hdr[257..263].copy_from_slice(b"ustar\0");
+        hdr[263..265].copy_from_slice(b"00");
+        let sum: u32 = hdr.iter().map(|b| u32::from(*b)).sum();
+        hdr[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        let mut out = Vec::from(hdr);
+        out.extend_from_slice(payload);
+        let pad = (512 - (payload.len() % 512)) % 512;
+        out.resize(out.len() + pad, 0);
+        if with_eof {
+            out.resize(out.len() + 1024, 0);
+        }
+        out
+    };
+    for bad in [
+        "a\u{200B}b.txt",
+        "dir/file.",
+        "dir/ file.txt",
+        "nul.txt",
+        "dir/file.txt/",
+    ] {
+        let tar = mk_entry(bad, b'0', b"x", true);
+        assert!(
+            matches!(
+                DeterministicTarArchive::extract_safe_bytes(&tar, &tar_dst),
+                Err(SysError::PathTraversal(_))
+            ),
+            "expected PathTraversal for tar entry {bad:?}"
+        );
+    }
+    let mut dup_pax = mk_entry("PaxHeaders.0/dup", b'x', b"10 path=a\n10 path=b\n", false);
+    dup_pax.extend_from_slice(&mk_entry("a", b'0', b"x", true));
+    assert!(matches!(
+        DeterministicTarArchive::extract_safe_bytes(&dup_pax, &tar_dst),
+        Err(SysError::PathTraversal(_))
+    ));
+
+    #[cfg(unix)]
+    {
+        let fifo_dir = unique_dir("tar-lock-fifo");
+        let fifo_tar = fifo_dir.join("in.tar");
+        let st1 = std::process::Command::new("mkfifo").arg(&fifo_tar).status();
+        if let Ok(s) = st1
+            && s.success()
+        {
+            let started = std::time::Instant::now();
+            let res = DeterministicTarArchive
+                .extract_safe(&fifo_tar.to_string_lossy(), &tar_dst.to_string_lossy());
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert!(matches!(res, Err(SysError::PathTraversal(_))));
+        }
+        let fifo_lock = fifo_dir.join("test.lock");
+        let st2 = std::process::Command::new("mkfifo")
+            .arg(&fifo_lock)
+            .status();
+        if let Ok(s) = st2
+            && s.success()
+        {
+            let started = std::time::Instant::now();
+            let locker = AdvisoryFileLock::new();
+            let res = locker.try_lock_exclusive(&fifo_lock.to_string_lossy());
+            assert!(started.elapsed() < std::time::Duration::from_secs(2));
+            assert!(matches!(res, Err(SysError::PathTraversal(_))));
+        }
+        let _ = fs::remove_dir_all(&fifo_dir);
+    }
+    let _ = fs::remove_dir_all(&tar_dst);
+
+    // 4. AdvisoryFileLock rejects empty/control/BiDi lock paths.
+    let locker = AdvisoryFileLock::new();
+    for bad in ["", "bad\n.lock", "bad\u{202E}.lock"] {
+        assert!(matches!(
+            locker.try_lock_exclusive(bad),
+            Err(SysError::PathTraversal(_))
+        ));
+    }
+
+    // 5. DefaultEventCoalescer clamps negative window_ns and flushes at MAX_COALESCE_PENDING_PATHS.
+    let mut neg = DefaultEventCoalescer::new(-5);
+    assert_eq!(neg.push_path("a".to_owned(), 100), vec!["a".to_owned()]);
+
+    let mut bounded = DefaultEventCoalescer::new(i64::MAX);
+    let mut flushed = Vec::new();
+    for i in 0..MAX_COALESCE_PENDING_PATHS {
+        let out = bounded.push_path(format!("p-{i}"), 1);
+        if !out.is_empty() {
+            flushed = out;
+        }
+    }
+    assert_eq!(flushed.len(), MAX_COALESCE_PENDING_PATHS);
+}

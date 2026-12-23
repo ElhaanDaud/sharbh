@@ -14,7 +14,7 @@ pub use check::{
     audit_repo_citations, audit_repo_coverage, audit_repo_coverage_with_options, check_repo,
     check_repo_with_options, read_version,
 };
-pub use fetch::{FetchOutcome, fetch_paper};
+pub use fetch::{FetchOutcome, fetch_paper, read_bounded_utf8_file, sanitize_terminal_text};
 pub use model::{
     CATALOG_REL_PATH, Catalog, ClaimCard, PaperRecord, RECEIPTS_REL_PATH, RejectedRecord,
     SweptWindow, today_utc,

@@ -5,6 +5,8 @@ use std::path::Path;
 
 /// Maximum allowed JSON document byte length (`16 MiB`).
 pub const MAX_JSON_BYTES: usize = 16 * 1024 * 1024;
+/// Maximum allowed JSON node count during parsing.
+pub const MAX_JSON_NODES: usize = 500_000;
 
 /// Minimal RFC-8259 JSON value preserving object key insertion order.
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +59,11 @@ impl JsonValue {
     pub fn get_i64(&self, key: &str) -> Option<i64> {
         match self.get(key) {
             Some(Self::Int(n)) => Some(*n),
-            Some(Self::Number(f)) => Some(*f as i64),
+            Some(Self::Number(f))
+                if f.is_finite() && *f >= i64::MIN as f64 && *f < 9_223_372_036_854_775_808.0 =>
+            {
+                Some(*f as i64)
+            }
             _ => None,
         }
     }
@@ -65,7 +71,11 @@ impl JsonValue {
     pub fn get_u64(&self, key: &str) -> Option<u64> {
         match self.get(key) {
             Some(Self::Int(n)) if *n >= 0 => Some(*n as u64),
-            Some(Self::Number(f)) if *f >= 0.0 => Some(*f as u64),
+            Some(Self::Number(f))
+                if f.is_finite() && *f >= 0.0 && *f < 18_446_744_073_709_551_616.0 =>
+            {
+                Some(*f as u64)
+            }
             _ => None,
         }
     }
@@ -186,12 +196,20 @@ pub fn append_jsonl(path: &Path, value: &JsonValue) -> Result<(), String> {
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
         crate::fetch::reject_if_symlink(parent)?;
     }
+    if let Ok(pre_meta) = fs::symlink_metadata(path)
+        && (pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file())
+    {
+        return Err(format!(
+            "refusing symlink or non-regular JSONL path: {}",
+            path.display()
+        ));
+    }
     let mut opts = OpenOptions::new();
     opts.create(true).append(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::fetch::UNIX_O_NOFOLLOW);
+        opts.custom_flags(crate::fetch::UNIX_O_NOFOLLOW | crate::fetch::UNIX_O_NONBLOCK);
     }
     let mut file = opts
         .open(path)
@@ -363,6 +381,7 @@ struct Parser<'a> {
     input: &'a str,
     bytes: &'a [u8],
     pos: usize,
+    nodes: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -371,6 +390,7 @@ impl<'a> Parser<'a> {
             input,
             bytes: input.as_bytes(),
             pos: 0,
+            nodes: 0,
         }
     }
 
@@ -389,8 +409,12 @@ impl<'a> Parser<'a> {
     }
 
     fn expect_bytes(&mut self, lit: &[u8]) -> Result<(), String> {
-        if self.bytes.get(self.pos..self.pos + lit.len()) == Some(lit) {
-            self.pos += lit.len();
+        let end = self
+            .pos
+            .checked_add(lit.len())
+            .ok_or_else(|| format!("offset overflow at {}", self.pos))?;
+        if self.bytes.get(self.pos..end) == Some(lit) {
+            self.pos = end;
             Ok(())
         } else {
             Err(format!("expected literal at offset {}", self.pos))
@@ -400,6 +424,10 @@ impl<'a> Parser<'a> {
     fn parse_value(&mut self, depth: usize) -> Result<JsonValue, String> {
         if depth > 128 {
             return Err("JSON nesting depth exceeded".to_owned());
+        }
+        self.nodes = self.nodes.saturating_add(1);
+        if self.nodes > MAX_JSON_NODES {
+            return Err("JSON node limit exceeded".to_owned());
         }
         self.skip_ws();
         let Some(b) = self.peek() else {
@@ -569,13 +597,17 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_hex4(&mut self) -> Result<u16, String> {
+        let end = self
+            .pos
+            .checked_add(4)
+            .ok_or_else(|| format!("truncated \\u escape at offset {}", self.pos))?;
         let slice = self
             .input
-            .get(self.pos..self.pos + 4)
+            .get(self.pos..end)
             .ok_or_else(|| format!("truncated \\u escape at offset {}", self.pos))?;
         let val = u16::from_str_radix(slice, 16)
             .map_err(|_| format!("invalid hex escape '\\u{slice}' at offset {}", self.pos))?;
-        self.pos += 4;
+        self.pos = end;
         Ok(val)
     }
 
