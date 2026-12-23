@@ -1,5 +1,6 @@
 //! Origin-aware, explicit-only `srx update` with pure-Rust OpenSSH `SSHSIG` v1 Ed25519 verification.
 
+use crate::audit::{is_unsafe_path_char, sanitize_terminal_text};
 use clap::Args;
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::Serialize;
@@ -7,7 +8,7 @@ use sha2::{Digest, Sha256, Sha512};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -23,6 +24,9 @@ const MAX_SIGNERS_BYTES: u64 = 64 * 1024;
 const MAX_SUMS_BYTES: u64 = 1024 * 1024;
 const MAX_SIG_BYTES: u64 = 64 * 1024;
 const MAX_MANIFEST_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_DOWNLOAD_URL_BYTES: usize = 2_048;
+const MAX_STAGED_DEPTH: usize = 16;
 const SSHSIG_BEGIN: &str = "-----BEGIN SSH SIGNATURE-----";
 const SSHSIG_END: &str = "-----END SSH SIGNATURE-----";
 const SSHSIG_MAGIC: &[u8; 6] = b"SSHSIG";
@@ -179,16 +183,24 @@ fn is_newer(candidate: &SemVer, current: &SemVer) -> bool {
 }
 
 fn has_control_or_bidi(s: &str) -> bool {
-    s.chars().any(|c| {
-        c.is_control()
-            || matches!(
-                c,
-                '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-            )
-    })
+    s.chars().any(is_unsafe_path_char)
+}
+
+fn validate_update_path(path: &Path, label: &str) -> Result<(), String> {
+    if path.as_os_str().is_empty()
+        || path.to_string_lossy().chars().any(is_unsafe_path_char)
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} path '{}' is empty, traverses '..', or contains control/BiDi characters",
+            path.display()
+        ));
+    }
+    Ok(())
 }
 
 fn read_regular_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    validate_update_path(path, "update file")?;
     let meta =
         fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{}': {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -205,10 +217,32 @@ fn read_regular_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
             max_bytes
         ));
     }
-    let file = OpenOptions::new()
-        .read(true)
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
         .open(path)
         .map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat opened '{}': {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!(
+            "'{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!("'{}' changed during open", path.display()));
+        }
+    }
     let mut buf = Vec::new();
     file.take(max_bytes.saturating_add(1))
         .read_to_end(&mut buf)
@@ -232,6 +266,7 @@ fn sha256_hex_bytes(bytes: &[u8]) -> String {
 }
 
 fn sha256_hex_file(path: &Path) -> Result<String, String> {
+    validate_update_path(path, "archive")?;
     let meta =
         fs::symlink_metadata(path).map_err(|e| format!("cannot stat '{}': {e}", path.display()))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
@@ -240,11 +275,40 @@ fn sha256_hex_file(path: &Path) -> Result<String, String> {
             path.display()
         ));
     }
-    let mut file = OpenOptions::new()
-        .read(true)
+    if meta.len() > MAX_ARCHIVE_BYTES {
+        return Err(format!(
+            "'{}' exceeds max archive size ({MAX_ARCHIVE_BYTES} bytes)",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let mut file = opts
         .open(path)
         .map_err(|e| format!("cannot open '{}': {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat opened '{}': {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!(
+            "'{}' must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!("'{}' changed during open", path.display()));
+        }
+    }
     let mut hasher = Sha256::new();
+    let mut total = 0u64;
     let mut buf = [0u8; 64 * 1024];
     loop {
         let n = file
@@ -252,6 +316,13 @@ fn sha256_hex_file(path: &Path) -> Result<String, String> {
             .map_err(|e| format!("cannot read '{}': {e}", path.display()))?;
         if n == 0 {
             break;
+        }
+        total = total.saturating_add(n as u64);
+        if total > MAX_ARCHIVE_BYTES {
+            return Err(format!(
+                "'{}' grew beyond max archive size ({MAX_ARCHIVE_BYTES} bytes)",
+                path.display()
+            ));
         }
         hasher.update(&buf[..n]);
     }
@@ -419,6 +490,18 @@ fn decode_ed25519_pubkey_blob(blob: &[u8]) -> Result<[u8; 32], String> {
         .map_err(|_| "invalid ssh-ed25519 public key length (expected 32 bytes)".to_owned())
 }
 
+fn parse_strict_ed25519_key(pk_bytes: &[u8; 32]) -> Result<VerifyingKey, String> {
+    if *pk_bytes == [0u8; 32] {
+        return Err("all-zero Ed25519 public key rejected".to_owned());
+    }
+    let vk = VerifyingKey::from_bytes(pk_bytes)
+        .map_err(|e| format!("invalid Ed25519 public key: {e}"))?;
+    if vk.is_weak() {
+        return Err("weak small-order Ed25519 public key rejected".to_owned());
+    }
+    Ok(vk)
+}
+
 fn parse_allowed_signers(
     text: &str,
     principal: &str,
@@ -442,14 +525,23 @@ fn parse_allowed_signers(
         let mut namespace_allowed = true;
         if tokens[idx] != "ssh-ed25519" && !tokens[idx].starts_with("ssh-") {
             let opts = &tokens[idx];
-            if let Some(pos) = opts.find("namespaces=") {
-                let tail = &opts[pos + "namespaces=".len()..];
-                let list = if let Some(quoted) = tail.strip_prefix('"') {
-                    quoted.split('"').next().unwrap_or("")
-                } else {
-                    tail.split(',').next().unwrap_or("")
-                };
-                namespace_allowed = list.split(',').any(|ns| ns.trim() == namespace);
+            if opts.split(',').any(|opt| opt.trim() == "cert-authority") {
+                return Err("cert-authority entries are forbidden in allowed_signers".to_owned());
+            }
+            for opt in split_signer_options(opts) {
+                if let Some(val) = opt.strip_prefix("namespaces=") {
+                    let list = if let Some(after_q) = val.strip_prefix('"') {
+                        let Some(end_q) = after_q.strip_suffix('"') else {
+                            return Err(
+                                "unclosed quote in allowed_signers namespaces option".to_owned()
+                            );
+                        };
+                        end_q
+                    } else {
+                        val
+                    };
+                    namespace_allowed = list.split(',').any(|ns| ns.trim() == namespace);
+                }
             }
             idx += 1;
         }
@@ -460,7 +552,9 @@ fn parse_allowed_signers(
             continue;
         }
         let blob = decode_base64_strict(&tokens[idx + 1])?;
-        keys.push(decode_ed25519_pubkey_blob(&blob)?);
+        let pk_bytes = decode_ed25519_pubkey_blob(&blob)?;
+        let _ = parse_strict_ed25519_key(&pk_bytes)?;
+        keys.push(pk_bytes);
     }
     if keys.is_empty() {
         return Err(format!(
@@ -468,6 +562,24 @@ fn parse_allowed_signers(
         ));
     }
     Ok(keys)
+}
+
+fn split_signer_options(opts: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut in_quotes = false;
+    for (idx, ch) in opts.char_indices() {
+        match ch {
+            '"' => in_quotes = !in_quotes,
+            ',' if !in_quotes => {
+                out.push(&opts[start..idx]);
+                start = idx + 1;
+            }
+            _ => {}
+        }
+    }
+    out.push(&opts[start..]);
+    out
 }
 
 /// Verifies an OpenSSH `SSHSIG` v1 Ed25519 detached signature against `allowed_signers_text`.
@@ -483,11 +595,22 @@ pub fn verify_sshsig_ed25519(
     let begin_idx = sig_pem
         .find(SSHSIG_BEGIN)
         .ok_or_else(|| "missing SSH signature BEGIN armor".to_owned())?;
+    if !sig_pem[..begin_idx].trim().is_empty() {
+        return Err("unexpected data before SSH signature BEGIN armor".to_owned());
+    }
     let body_start = begin_idx + SSHSIG_BEGIN.len();
     let end_rel = sig_pem[body_start..]
         .find(SSHSIG_END)
         .ok_or_else(|| "missing SSH signature END armor".to_owned())?;
-    let sig_blob = decode_base64_strict(&sig_pem[body_start..body_start + end_rel])?;
+    let body = &sig_pem[body_start..body_start + end_rel];
+    if body.contains(SSHSIG_BEGIN) {
+        return Err("multiple SSH signature BEGIN armor blocks rejected".to_owned());
+    }
+    let after_end = &sig_pem[body_start + end_rel + SSHSIG_END.len()..];
+    if !after_end.trim().is_empty() {
+        return Err("unexpected trailing data after SSH signature END armor".to_owned());
+    }
+    let sig_blob = decode_base64_strict(body)?;
 
     let mut reader = WireReader::new(&sig_blob);
     let magic = reader.read_fixed::<6>()?;
@@ -504,6 +627,13 @@ pub fn verify_sshsig_ed25519(
     let hash_alg_bytes = reader.read_string()?;
     let sig_inner = reader.read_string()?;
     reader.ensure_eof()?;
+
+    if sig_ns_bytes.is_empty() {
+        return Err("SSHSIG namespace must not be empty".to_owned());
+    }
+    if !reserved.is_empty() {
+        return Err("SSHSIG reserved field must be empty".to_owned());
+    }
 
     let pubkey_bytes = decode_ed25519_pubkey_blob(pubkey_blob)?;
     if !authorized.iter().any(|k| k == &pubkey_bytes) {
@@ -553,8 +683,7 @@ pub fn verify_sshsig_ed25519(
     push_ssh_string(&mut signed_payload, hash_alg_bytes)?;
     push_ssh_string(&mut signed_payload, &message_hash)?;
 
-    let verifying_key = VerifyingKey::from_bytes(&pubkey_bytes)
-        .map_err(|e| format!("invalid Ed25519 public key: {e}"))?;
+    let verifying_key = parse_strict_ed25519_key(&pubkey_bytes)?;
     let signature = Signature::from_bytes(&raw_sig_bytes);
     verifying_key
         .verify_strict(&signed_payload, &signature)
@@ -697,7 +826,12 @@ fn parse_sha256sums(text: &str) -> Result<BTreeMap<String, String>, String> {
         {
             return Err(format!("unsafe filename '{name}' in SHA256SUMS"));
         }
-        map.insert(name.to_owned(), hash.to_ascii_lowercase());
+        if map
+            .insert(name.to_owned(), hash.to_ascii_lowercase())
+            .is_some()
+        {
+            return Err(format!("duplicate filename '{name}' in SHA256SUMS"));
+        }
     }
     Ok(map)
 }
@@ -780,13 +914,7 @@ fn parse_feed_and_select_artifact(
             .get("url")
             .and_then(serde_json::Value::as_str)
             .unwrap_or("");
-        if !url.starts_with(ALLOWED_DOWNLOAD_PREFIX)
-            || url.contains("..")
-            || url.contains('\\')
-            || has_control_or_bidi(url)
-        {
-            return Err(format!("unsafe artifact URL '{url}' in feed"));
-        }
+        validate_download_url(url)?;
         let candidate = ArtifactRef {
             filename: filename.to_owned(),
             target: entry_target.to_owned(),
@@ -930,14 +1058,22 @@ fn tag_matches_channel(tag: &str, channel: &str) -> bool {
     ver.default_channel() == channel
 }
 
-fn download_https_file(url: &str, dst: &Path) -> Result<(), String> {
+fn validate_download_url(url: &str) -> Result<(), String> {
     if !url.starts_with(ALLOWED_DOWNLOAD_PREFIX)
+        || url.len() > MAX_DOWNLOAD_URL_BYTES
+        || url
+            .chars()
+            .any(|c| c.is_whitespace() || is_unsafe_path_char(c))
+        || url.contains(['@', '?', '#', '\\'])
         || url.contains("..")
-        || url.contains('\\')
-        || has_control_or_bidi(url)
     {
         return Err(format!("refusing download from untrusted URL '{url}'"));
     }
+    Ok(())
+}
+
+fn download_https_file(url: &str, dst: &Path) -> Result<(), String> {
+    validate_download_url(url)?;
     let status = Command::new("curl")
         .args([
             "-fsSL",
@@ -946,9 +1082,12 @@ fn download_https_file(url: &str, dst: &Path) -> Result<(), String> {
             "--tlsv1.2",
             "--max-time",
             "120",
+            "--max-filesize",
+            "268435456",
             "-o",
         ])
         .arg(dst)
+        .arg("--")
         .arg(url)
         .status()
         .map_err(|e| format!("failed to run curl: {e}"))?;
@@ -974,11 +1113,79 @@ fn validate_tar_listing_safe(listing: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn verify_staged_tree_safe(root: &Path) -> Result<(), String> {
+    verify_staged_dir_recursive(root, 0)
+}
+
+fn verify_staged_dir_recursive(dir: &Path, depth: usize) -> Result<(), String> {
+    if depth > MAX_STAGED_DEPTH {
+        return Err("staged archive exceeds maximum directory depth".to_owned());
+    }
+    for entry in
+        fs::read_dir(dir).map_err(|e| format!("cannot scan staged dir '{}': {e}", dir.display()))?
+    {
+        let entry = entry.map_err(|e| format!("staged dir entry error: {e}"))?;
+        let fname = entry.file_name();
+        let Some(name_str) = fname.to_str() else {
+            return Err("staged archive contains non-UTF-8 filename".to_owned());
+        };
+        if name_str.is_empty()
+            || name_str == "."
+            || name_str == ".."
+            || name_str.contains(['/', '\\'])
+            || has_control_or_bidi(name_str)
+        {
+            return Err(format!(
+                "staged archive contains unsafe filename '{name_str}'"
+            ));
+        }
+        let path = entry.path();
+        let meta = fs::symlink_metadata(&path)
+            .map_err(|e| format!("cannot stat staged entry '{}': {e}", path.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err(format!(
+                "staged archive forbids symlink '{}'",
+                path.display()
+            ));
+        }
+        if meta.file_type().is_dir() {
+            verify_staged_dir_recursive(&path, depth + 1)?;
+            continue;
+        }
+        if !meta.file_type().is_file() {
+            return Err(format!(
+                "staged archive forbids non-regular entry '{}'",
+                path.display()
+            ));
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt as _;
+            if meta.nlink() > 1 {
+                return Err(format!(
+                    "staged archive forbids hardlink '{}'",
+                    path.display()
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn extract_archive(archive: &Path, dst_dir: &Path) -> Result<(), String> {
+    validate_update_path(archive, "archive")?;
+    let meta = fs::symlink_metadata(archive)
+        .map_err(|e| format!("cannot stat archive '{}': {e}", archive.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err("archive must be a regular non-symlink file".to_owned());
+    }
     let name = archive
         .file_name()
         .and_then(|n| n.to_str())
         .unwrap_or_default();
+    if name.starts_with('-') {
+        return Err("archive filename must not start with '-'".to_owned());
+    }
     if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
         let list = Command::new("tar")
             .args(["-tzf"])
@@ -1024,6 +1231,15 @@ fn extract_archive(archive: &Path, dst_dir: &Path) -> Result<(), String> {
     } else if name.ends_with(".zip") {
         #[cfg(unix)]
         {
+            let list = Command::new("unzip")
+                .args(["-Z1"])
+                .arg(archive)
+                .output()
+                .map_err(|e| format!("unzip -Z1 failed: {e}"))?;
+            if !list.status.success() {
+                return Err("unzip -Z1 exited non-zero".to_owned());
+            }
+            validate_tar_listing_safe(&String::from_utf8_lossy(&list.stdout))?;
             let status = Command::new("unzip")
                 .args(["-q"])
                 .arg(archive)
@@ -1092,6 +1308,7 @@ fn apply_standalone_archive(
 
     let res = (|| -> Result<(), String> {
         extract_archive(archive, &staging)?;
+        verify_staged_tree_safe(&staging)?;
         let staged_srx = if unix_libexec || staging.join("bin/srx").is_file() {
             staging.join("bin/srx")
         } else {
@@ -1113,6 +1330,13 @@ fn apply_standalone_archive(
             let libexec_parent = prefix.join("libexec");
             let libexec_dst = libexec_parent.join("sharbh");
             let libexec_bak = libexec_parent.join(format!(".sharbh-old-{pid}-{nanos}"));
+            for p in [&bin_dir, &libexec_parent, &libexec_dst] {
+                if let Ok(m) = fs::symlink_metadata(p)
+                    && m.file_type().is_symlink()
+                {
+                    return Err(format!("refusing to follow symlink '{}'", p.display()));
+                }
+            }
             fs::create_dir_all(&bin_dir)
                 .map_err(|e| format!("cannot create '{}': {e}", bin_dir.display()))?;
             fs::create_dir_all(&libexec_parent)
@@ -1134,6 +1358,18 @@ fn apply_standalone_archive(
                 return Err(format!("cannot swap '{}': {e}", libexec_dst.display()));
             }
             let srx_dst = bin_dir.join("srx");
+            if let Ok(m) = fs::symlink_metadata(&srx_dst)
+                && m.file_type().is_symlink()
+            {
+                let _ = fs::remove_dir_all(&libexec_dst);
+                if had_old {
+                    let _ = fs::rename(&libexec_bak, &libexec_dst);
+                }
+                return Err(format!(
+                    "refusing to overwrite symlink '{}'",
+                    srx_dst.display()
+                ));
+            }
             if let Err(e) = fs::rename(&staged_srx, &srx_dst) {
                 let _ = fs::remove_dir_all(&libexec_dst);
                 if had_old {
@@ -1159,6 +1395,11 @@ fn apply_standalone_archive(
                 }
                 let name = entry.file_name();
                 let dst = prefix.join(&name);
+                if let Ok(m) = fs::symlink_metadata(&dst)
+                    && m.file_type().is_symlink()
+                {
+                    return Err(format!("refusing to overwrite symlink '{}'", dst.display()));
+                }
                 let bak = prefix.join(format!("{}.old", name.to_string_lossy()));
                 let had_old = dst.exists();
                 if had_old {
@@ -1219,10 +1460,13 @@ pub fn cmd_update(args: UpdateArgs) -> Result<ExitCode, String> {
     };
     let target = current_target_triple().to_owned();
     let origin = match args.install_prefix.as_ref() {
-        Some(prefix) => InstallOrigin::Standalone {
-            prefix: prefix.clone(),
-            unix_libexec: !cfg!(windows),
-        },
+        Some(prefix) => {
+            validate_update_path(prefix, "--install-prefix")?;
+            InstallOrigin::Standalone {
+                prefix: prefix.clone(),
+                unix_libexec: !cfg!(windows),
+            }
+        }
         None => std::env::current_exe()
             .ok()
             .map(|p| detect_install_origin_from(&p))
@@ -1235,6 +1479,7 @@ pub fn cmd_update(args: UpdateArgs) -> Result<ExitCode, String> {
 
     let allowed_signers = match args.signers.as_ref() {
         Some(path) => {
+            validate_update_path(path, "--signers")?;
             let bytes = read_regular_capped(path, MAX_SIGNERS_BYTES)?;
             String::from_utf8(bytes)
                 .map_err(|e| format!("allowed_signers '{}' is not UTF-8: {e}", path.display()))?
@@ -1251,6 +1496,7 @@ pub fn cmd_update(args: UpdateArgs) -> Result<ExitCode, String> {
 
     let (work_dir, feed_path) = match args.from_dir.as_ref() {
         Some(dir) => {
+            validate_update_path(dir, "--from-dir")?;
             let meta = fs::symlink_metadata(dir)
                 .map_err(|e| format!("cannot stat --from-dir '{}': {e}", dir.display()))?;
             if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -1368,23 +1614,33 @@ pub fn cmd_update(args: UpdateArgs) -> Result<ExitCode, String> {
     } else if report.applied {
         println!(
             "Updated Sharbh: {} -> {} (signer {}).",
-            report.current_version, report.latest_version, report.verified_signer
+            sanitize_terminal_text(&report.current_version),
+            sanitize_terminal_text(&report.latest_version),
+            sanitize_terminal_text(&report.verified_signer)
         );
         println!("If srxd is running, restart it with: srx daemon stop && srx daemon start");
     } else if report.update_available {
         println!(
             "Update available ({} channel): {} -> {} (verified signer {}).",
-            report.channel, report.current_version, report.latest_version, report.verified_signer
+            sanitize_terminal_text(&report.channel),
+            sanitize_terminal_text(&report.current_version),
+            sanitize_terminal_text(&report.latest_version),
+            sanitize_terminal_text(&report.verified_signer)
         );
         if let Some(hint) = report.managed_hint {
-            println!("Install is managed externally. Upgrade with: {hint}");
+            println!(
+                "Install is managed externally. Upgrade with: {}",
+                sanitize_terminal_text(&hint)
+            );
         } else if args.check || !args.yes {
             println!("Run `srx update --yes` to apply the verified standalone update.");
         }
     } else {
         println!(
             "Sharbh {} is up to date on channel '{}' (verified signer {}).",
-            report.current_version, report.channel, report.verified_signer
+            sanitize_terminal_text(&report.current_version),
+            sanitize_terminal_text(&report.channel),
+            sanitize_terminal_text(&report.verified_signer)
         );
     }
     Ok(ExitCode::SUCCESS)
@@ -1640,5 +1896,61 @@ mod tests {
         assert!(updated_srxd.contains("srxd 9.9.9"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hardens_sshsig_signers_sums_urls_and_staged_symlinks() {
+        // 1. Weak/zero Ed25519 key rejected.
+        let mut zero_blob = Vec::new();
+        let _ = push_ssh_string(&mut zero_blob, b"ssh-ed25519");
+        let _ = push_ssh_string(&mut zero_blob, &[0u8; 32]);
+        assert!(parse_strict_ed25519_key(&[0u8; 32]).is_err());
+        let mut small_order = [0u8; 32];
+        small_order[0] = 1;
+        assert!(parse_strict_ed25519_key(&small_order).is_err());
+
+        // 2. cert-authority option rejected.
+        let ca_line = "sarvex@sharbh cert-authority,namespaces=\"file\" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEho9NXaCEGrhxrVVn6V+h+SkdGWmdD835KFNn+YcHVp";
+        assert!(parse_allowed_signers(ca_line, "sarvex@sharbh", "file").is_err());
+
+        // 3. Trailing junk after END SSH SIGNATURE rejected.
+        let junk = format!("{SSHSIG_BEGIN}\nAAAA\n{SSHSIG_END}\nevil");
+        assert!(
+            verify_sshsig_ed25519(
+                b"msg",
+                &junk,
+                DEFAULT_ALLOWED_SIGNERS,
+                DEFAULT_PRINCIPAL,
+                DEFAULT_NAMESPACE
+            )
+            .is_err()
+        );
+
+        // 4. Duplicate filename in SHA256SUMS rejected.
+        let dup_sums = format!("{0}  a.tar.gz\n{0}  a.tar.gz\n", "a".repeat(64));
+        assert!(parse_sha256sums(&dup_sums).is_err());
+
+        // 5. Untrusted download URLs rejected.
+        for bad_url in [
+            format!("{ALLOWED_DOWNLOAD_PREFIX}v1/a.tar.gz?x=1"),
+            format!("{ALLOWED_DOWNLOAD_PREFIX}v1/a.tar.gz#frag"),
+            format!("{ALLOWED_DOWNLOAD_PREFIX}v1/a b.tar.gz"),
+            format!("{ALLOWED_DOWNLOAD_PREFIX}v1/user@host.tar.gz"),
+        ] {
+            assert!(validate_download_url(&bad_url).is_err());
+        }
+
+        // 6. Symlink inside staged tree and symlinked --signers rejected on Unix.
+        #[cfg(unix)]
+        {
+            let dir = tmp_dir("stage-sym");
+            let target = dir.join("real");
+            let _ = fs::write(&target, b"ok");
+            let sym = dir.join("link");
+            let _ = std::os::unix::fs::symlink(&target, &sym);
+            assert!(verify_staged_tree_safe(&dir).is_err());
+            assert!(read_regular_capped(&sym, MAX_SIGNERS_BYTES).is_err());
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }

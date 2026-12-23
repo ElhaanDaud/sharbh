@@ -13,11 +13,13 @@ use srx_proto::{
     HDR_SRX_ZDR_ASSURANCE, QuotaBackpressureState, QuotaWindowKind, ZdrAssurance,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::OpenOptions;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 
 const MAX_HEADER_FILE_BYTES: usize = 64 * 1024;
+const MAX_HEADER_LINES: usize = 256;
 
 #[derive(Debug, Subcommand)]
 pub enum GatewayAction {
@@ -101,10 +103,25 @@ struct AdmissionOutput {
 }
 
 fn read_regular_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Vec<u8>, String> {
+    if path.as_os_str().is_empty()
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(crate::audit::is_unsafe_path_char)
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+    {
+        return Err(format!(
+            "{label} path '{}' is empty, traverses '..', or contains control/BiDi characters",
+            path.display()
+        ));
+    }
     let meta = std::fs::symlink_metadata(path)
         .map_err(|e| format!("cannot stat {label} {}: {e}", path.display()))?;
-    if !meta.file_type().is_file() {
-        return Err(format!("{label} {} must be a regular file", path.display()));
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "{label} {} must be a regular non-symlink file",
+            path.display()
+        ));
     }
     if meta.len() > max_bytes as u64 {
         return Err(format!(
@@ -112,8 +129,32 @@ fn read_regular_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Ve
             meta.len()
         ));
     }
-    let file = std::fs::File::open(path)
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock());
+    }
+    let file = opts
+        .open(path)
         .map_err(|e| format!("cannot open {label} {}: {e}", path.display()))?;
+    let opened_meta = file
+        .metadata()
+        .map_err(|e| format!("cannot stat opened {label} {}: {e}", path.display()))?;
+    if !opened_meta.file_type().is_file() {
+        return Err(format!(
+            "{label} {} must be a regular non-symlink file",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!("{label} {} changed during open", path.display()));
+        }
+    }
     let mut out = Vec::new();
     file.take((max_bytes as u64).saturating_add(1))
         .read_to_end(&mut out)
@@ -171,7 +212,7 @@ fn parse_limit_kind(raw: &str) -> Option<QuotaWindowKind> {
 
 fn parse_header_lines(lines: &[String]) -> GatewayResponseMeta {
     let mut meta = GatewayResponseMeta::default();
-    for line in lines {
+    for line in lines.iter().take(MAX_HEADER_LINES) {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with("HTTP/") {
             continue;
@@ -269,10 +310,10 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                     } else {
                         println!(
                             "gateway attestation verified: key_id={} provider={} model={} request_id={} cost_micros={}",
-                            att.key_id,
-                            att.payload.upstream_provider,
-                            att.payload.model_id,
-                            att.payload.request_id,
+                            crate::audit::sanitize_terminal_text(&att.key_id),
+                            crate::audit::sanitize_terminal_text(&att.payload.upstream_provider),
+                            crate::audit::sanitize_terminal_text(&att.payload.model_id),
+                            crate::audit::sanitize_terminal_text(&att.payload.request_id),
                             att.payload.cost_micros
                         );
                     }
@@ -359,18 +400,27 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                 headers.extend(text.lines().map(str::to_owned));
             }
             let meta = parse_header_lines(&headers);
-            if let (Some(kid), Some(pk)) = (key_id, pubkey)
-                && let Some(raw_att) = meta.route_attestation_raw.as_deref()
-            {
-                let mut trusted = BTreeMap::new();
-                trusted.insert(kid, pk);
-                if let Err(e) = verify_route_attestation_header(
-                    raw_att,
-                    &trusted,
-                    &BTreeSet::new(),
-                    request_id.as_deref(),
-                ) {
-                    eprintln!("error: attestation verification failed: {e}");
+            match (key_id, pubkey) {
+                (Some(kid), Some(pk)) => {
+                    let Some(raw_att) = meta.route_attestation_raw.as_deref() else {
+                        eprintln!("error: missing x-srx-route-attestation header");
+                        return ExitCode::FAILURE;
+                    };
+                    let mut trusted = BTreeMap::new();
+                    trusted.insert(kid, pk);
+                    if let Err(e) = verify_route_attestation_header(
+                        raw_att,
+                        &trusted,
+                        &BTreeSet::new(),
+                        request_id.as_deref(),
+                    ) {
+                        eprintln!("error: attestation verification failed: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                (None, None) => {}
+                _ => {
+                    eprintln!("error: pass both --key-id and --pubkey together");
                     return ExitCode::FAILURE;
                 }
             }
@@ -383,9 +433,13 @@ pub fn cmd_gateway(action: GatewayAction) -> ExitCode {
                     }
                 }
             } else {
+                let provider_clean = meta
+                    .upstream_provider
+                    .as_deref()
+                    .map(crate::audit::sanitize_terminal_text);
                 println!(
                     "gateway headers: provider={:?} sticky_hit={:?} zdr={:?} cost_micros={:?} quota_remaining={:?} quota_state={:?} limit_kind={:?} attestation_present={}",
-                    meta.upstream_provider,
+                    provider_clean,
                     meta.sticky_hit,
                     meta.zdr_assurance,
                     meta.cost_micros,
@@ -505,5 +559,30 @@ mod tests {
         // Oversized header rejected.
         let big = "A".repeat(MAX_ROUTE_ATTESTATION_HEADER_BYTES + 4);
         assert!(verify_route_attestation_header(&big, &trusted, &BTreeSet::new(), None).is_err());
+
+        // Mismatched --key-id without --pubkey fails closed.
+        let code_mismatch = cmd_gateway(GatewayAction::ParseHeaders {
+            headers: vec!["x-srx-upstream-provider: together".to_owned()],
+            file: None,
+            key_id: Some("gw-1".to_owned()),
+            pubkey: None,
+            request_id: None,
+            json: false,
+        });
+        assert_eq!(code_mismatch, ExitCode::FAILURE);
+
+        // Missing attestation header when keys are supplied fails closed.
+        let code_missing = cmd_gateway(GatewayAction::ParseHeaders {
+            headers: vec!["x-srx-upstream-provider: together".to_owned()],
+            file: None,
+            key_id: Some("gw-1".to_owned()),
+            pubkey: Some(GOLDEN_PUBKEY.to_owned()),
+            request_id: None,
+            json: false,
+        });
+        assert_eq!(code_missing, ExitCode::FAILURE);
+
+        // Traversal path rejected.
+        assert!(read_regular_bounded(Path::new("../secret"), 64, "headers file").is_err());
     }
 }
