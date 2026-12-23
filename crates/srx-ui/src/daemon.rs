@@ -317,6 +317,12 @@ pub struct DesktopLiveState {
     pub open_gate_count: usize,
     pub egress_tier: Option<srx_proto::EgressTier>,
     pub proximity_view: srx_kit::ProximitySurfaceView,
+    #[serde(default)]
+    pub plugins_safe_mode: bool,
+    #[serde(default)]
+    pub plugins: Vec<srx_proto::PluginSummaryDto>,
+    #[serde(default)]
+    pub plugin_slots: Vec<srx_proto::UiSlotTree>,
 }
 
 impl Default for DesktopLiveState {
@@ -335,6 +341,9 @@ impl Default for DesktopLiveState {
             open_gate_count: 0,
             egress_tier: None,
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
+            plugins_safe_mode: false,
+            plugins: Vec::new(),
+            plugin_slots: Vec::new(),
         }
     }
 }
@@ -347,9 +356,9 @@ impl DesktopLiveState {
             worktrees: self.worktrees.clone(),
             sessions: self.sessions.clone(),
             pending_approvals: self.pending_approval_count,
-            plugins_safe_mode: false,
-            plugins: Vec::new(),
-            plugin_slots: Vec::new(),
+            plugins_safe_mode: self.plugins_safe_mode,
+            plugins: self.plugins.clone(),
+            plugin_slots: self.plugin_slots.clone(),
             egress_tier: self.egress_tier,
             proximity_view: self.proximity_view.clone(),
         }
@@ -678,6 +687,18 @@ impl DesktopDaemonClient {
                 .unwrap_or_else(|_| srx_kit::ProximitySurfaceView::disabled()),
             Err(_) => srx_kit::ProximitySurfaceView::disabled(),
         };
+        let (plugins_safe_mode, plugins) = client
+            .call_raw(rpc_kind::PLUGIN_LIST, Vec::new())
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<srx_proto::PluginListResp>(&bytes).ok())
+            .map_or((false, Vec::new()), |resp| (resp.safe_mode, resp.plugins));
+        let plugin_slots = client
+            .call_raw(rpc_kind::PLUGIN_UI_SLOT_LIST, Vec::new())
+            .ok()
+            .and_then(|bytes| {
+                serde_json::from_slice::<srx_proto::PluginUiSlotListResp>(&bytes).ok()
+            })
+            .map_or_else(Vec::new, |resp| resp.slots);
         Ok(DesktopLiveState {
             connected: true,
             daemon_proto,
@@ -692,6 +713,9 @@ impl DesktopDaemonClient {
             open_gate_count,
             egress_tier,
             proximity_view,
+            plugins_safe_mode,
+            plugins,
+            plugin_slots,
         })
     }
 

@@ -152,10 +152,12 @@ pub fn render_settings(
     let border = chrome_border(theme_id, chrome);
     let shadows_allowed = allows_elevation_shadow(theme_id);
     let hc = theme_id.is_high_contrast();
-    let sections: [(SettingsSection, &str); 6] = [
+    let sections: [(SettingsSection, &str); 8] = [
         (SettingsSection::Appearance, "Appearance"),
         (SettingsSection::Editor, "Editor"),
         (SettingsSection::Agent, "Agent"),
+        (SettingsSection::Plugins, "Plugins"),
+        (SettingsSection::Keybindings, "Keybindings"),
         (SettingsSection::Pairing, "Pairing"),
         (SettingsSection::Diagnostics, "Diagnostics"),
         (SettingsSection::Report, "Report"),
@@ -809,6 +811,115 @@ pub fn render_settings(
                         )
                     })
                     .into_any_element()
+            }
+            SettingsSection::Plugins => {
+                let live = view.shell.live_state();
+                let valid_slots =
+                    crate::gpui::plugins::validated_plugin_slots(&live.plugin_slots).len();
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("WASI PLUGINS & VALIDATED UI SLOTS"),
+                    )
+                    .child(
+                        div()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .child(format!(
+                                "Safe Mode: {}  ·  Installed: {}  ·  Active UI Slots: {}",
+                                if live.plugins_safe_mode { "ON" } else { "OFF" },
+                                live.plugins.len(),
+                                valid_slots
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("set-open-plugins-inspector")
+                            .px_3()
+                            .py_2()
+                            .rounded_md()
+                            .bg(rgba8(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_inspector(Some(crate::gpui_app::InspectorTab::Plugins));
+                                this.close_overlays();
+                                cx.notify();
+                            }))
+                            .child("Open Plugins Inspector"),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .p_3()
+                            .rounded_md()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .text_color(rgba8(chrome.fg_muted))
+                            .child("CLI Commands:")
+                            .child("srx plugin install <ref>")
+                            .child("srx plugin approve <id>")
+                            .child("srx plugin doctor"),
+                    )
+                    .into_any_element()
+            }
+            SettingsSection::Keybindings => {
+                let shortcuts: [(&str, &str); 7] = [
+                    ("Cmd+K", "Command Palette"),
+                    ("Cmd+\\", "Toggle Right Inspector / Split"),
+                    ("Cmd+B", "Toggle Left Rail"),
+                    ("Cmd+J", "Toggle Terminal Drawer"),
+                    ("Cmd+,", "Open Settings"),
+                    ("Alt+A", "Toggle Approval Capsule"),
+                    ("Cmd+1..8", "Switch Inspector Tabs"),
+                ];
+                let mut list = div().flex().flex_col().gap_2().child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8(chrome.fg_muted))
+                        .child(format!(
+                            "KEYBINDINGS & DX  ·  Active Keymap: {:?}",
+                            view.shell.keymap_mode
+                        )),
+                );
+                for (keys, desc) in shortcuts {
+                    list = list.child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .p_2()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(border))
+                            .text_xs()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgba8(chrome.accent_primary))
+                                    .child(keys),
+                            )
+                            .child(div().text_color(rgba8(chrome.fg_secondary)).child(desc)),
+                    );
+                }
+                list.into_any_element()
             }
             SettingsSection::Diagnostics => div()
                 .flex()

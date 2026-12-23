@@ -47,6 +47,7 @@ pub fn resolve_ui_icon(name: &str) -> UiIcon {
         "play" => UiIcon::Play,
         "alert" => UiIcon::Warning,
         "arrow-down" => UiIcon::ArrowDown,
+        "package" => UiIcon::Package,
         _ => UiIcon::Info,
     }
 }

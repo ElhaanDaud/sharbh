@@ -688,6 +688,23 @@ done\n",
                 .any(|s| s.plugin_id == "acme/ui-live")
         );
 
+        let live_client = srx_ui::DesktopDaemonClient::new(state_dir.clone());
+        let live = live_client
+            .refresh()
+            .unwrap_or_else(|e| panic!("DesktopDaemonClient::refresh: {e}"));
+        assert!(live.connected);
+        assert!(!live.plugins_safe_mode);
+        assert!(live.plugins.iter().any(|p| p.plugin_id == "acme/ui-live"));
+        assert!(
+            live.plugin_slots
+                .iter()
+                .any(|s| s.plugin_id == "acme/ui-live" && s.title == "UI Live Slot")
+        );
+        assert_eq!(
+            live.to_snapshot().plugin_slots.len(),
+            live.plugin_slots.len()
+        );
+
         let list = bridge
             .list_plugins()
             .unwrap_or_else(|e| panic!("list_plugins: {e}"));

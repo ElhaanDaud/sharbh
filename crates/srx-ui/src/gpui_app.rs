@@ -326,6 +326,8 @@ pub enum SettingsSection {
     Appearance,
     Editor,
     Agent,
+    Plugins,
+    Keybindings,
     Pairing,
     Diagnostics,
     Report,
@@ -1717,6 +1719,8 @@ impl SharbhDesktopView {
             ("Open Test Explorer", "Tests", "check"),
             ("Open Notebooks Panel", "Notebooks", "code"),
             ("Open WASI Plugins Panel", "Extensions", "layers"),
+            ("Open Plugin Settings", "Settings", "package"),
+            ("Open Keybindings & DX", "Settings", "command"),
             ("Marketplace: Browse Verified Hub Catalog", "Hub", "layers"),
             ("Open Settings (Themes, Fonts, CVD)", "Cmd+,", "settings"),
             ("Toggle Approval Capsule", "Alt+A", "shield"),
@@ -1932,6 +1936,8 @@ impl SharbhDesktopView {
             "Open Pairing Console" => self.open_settings_section(SettingsSection::Pairing),
             "Open Diagnostics & Report" => self.open_settings_section(SettingsSection::Diagnostics),
             "Open Report Composer" => self.open_settings_section(SettingsSection::Report),
+            "Open Plugin Settings" => self.open_settings_section(SettingsSection::Plugins),
+            "Open Keybindings & DX" => self.open_settings_section(SettingsSection::Keybindings),
             "Cycle Color Theme" => {
                 self.cycle_theme();
             }
@@ -12777,5 +12783,53 @@ diff --git a/src/net.rs b/src/net.rs
         assert!(!view.ag.settings_model.search_settings("3773").is_empty());
         assert!(!view.ag.settings_model.search_settings("t3.json").is_empty());
         assert!(!view.ag.settings_model.search_settings("steer").is_empty());
+    }
+
+    #[test]
+    fn live_plugin_slots_and_settings_sections_work() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        view.open_palette();
+        view.palette_query = "Open Plugin Settings".to_owned();
+        let entries = view.filtered_palette_entries();
+        let idx = entries
+            .iter()
+            .position(|(label, _, _)| label == "Open Plugin Settings");
+        assert!(idx.is_some());
+        if let Some(i) = idx {
+            view.execute_palette_index(i);
+        }
+        assert_eq!(view.settings_section, SettingsSection::Plugins);
+
+        view.open_palette();
+        view.palette_query = "Open Keybindings & DX".to_owned();
+        let entries = view.filtered_palette_entries();
+        let idx = entries
+            .iter()
+            .position(|(label, _, _)| label == "Open Keybindings & DX");
+        assert!(idx.is_some());
+        if let Some(i) = idx {
+            view.execute_palette_index(i);
+        }
+        assert_eq!(view.settings_section, SettingsSection::Keybindings);
+
+        let valid = srx_proto::UiSlotTree {
+            schema_version: 1,
+            plugin_id: "acme/lint".to_owned(),
+            slot_id: "status".to_owned(),
+            title: "Lint Status".to_owned(),
+            nodes: vec![srx_proto::UiSlotNode::Text("clean".to_owned())],
+        };
+        let bad_ver = srx_proto::UiSlotTree {
+            schema_version: 99,
+            ..valid.clone()
+        };
+        let bad_id = srx_proto::UiSlotTree {
+            plugin_id: String::new(),
+            ..valid.clone()
+        };
+        let slots = [valid, bad_ver, bad_id];
+        let filtered = crate::gpui::plugins::validated_plugin_slots(&slots);
+        assert_eq!(filtered.len(), 1);
+        assert_eq!(filtered[0].plugin_id, "acme/lint");
     }
 }

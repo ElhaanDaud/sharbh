@@ -1559,5 +1559,8 @@ fn render_plugins_body(
             col = col.child(card);
         }
     }
+    col = col.child(crate::gpui::plugins::render_live_daemon_plugins_section(
+        view, cx,
+    ));
     col
 }

@@ -5,7 +5,9 @@ use crate::gpui::tokens::{
     MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, chrome_border, rgba8,
     tv_capsule,
 };
-use crate::gpui_app::{CenterSplitMode, SettingsSection, SharbhDesktopView, native_backend_label};
+use crate::gpui_app::{
+    CenterSplitMode, InspectorTab, SettingsSection, SharbhDesktopView, native_backend_label,
+};
 use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
@@ -425,6 +427,7 @@ pub fn render_status_bar(
     let pending = live
         .pending_approval_count
         .saturating_add(live.open_gate_count);
+    let valid_slot_count = crate::gpui::plugins::validated_plugin_slots(&live.plugin_slots).len();
     let usage_chip = view.ag.usage.as_ref().map(|u| {
         srx_kit::format_ambient_usage_badge(
             u.prompt_tokens,
@@ -507,6 +510,51 @@ pub fn render_status_bar(
                             }))
                             .child(icon("shield", 11.0, cap.fg()))
                             .child(format!("{pending} pending")),
+                    )
+                })
+                .when(live.plugins_safe_mode, |el| {
+                    el.child(
+                        div()
+                            .id("status-plugins-safe-mode")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .rounded_sm()
+                            .bg(rgba8(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8(chrome.status_warn))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgba8(chrome.status_warn))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_inspector(Some(InspectorTab::Plugins));
+                                cx.notify();
+                            }))
+                            .child(icon("package", 11.0, chrome.status_warn))
+                            .child("Plugins: SAFE"),
+                    )
+                })
+                .when(valid_slot_count > 0, |el| {
+                    el.child(
+                        div()
+                            .id("status-plugin-slots")
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .rounded_sm()
+                            .hover(|s| s.bg(rgba8(chrome.bg_hover)))
+                            .text_color(rgba8(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.toggle_inspector(Some(InspectorTab::Plugins));
+                                cx.notify();
+                            }))
+                            .child(icon("package", 11.0, chrome.accent_primary))
+                            .child(format!("{valid_slot_count} slots")),
                     )
                 })
                 .when_some(usage_chip, |el, (label, alert)| {
