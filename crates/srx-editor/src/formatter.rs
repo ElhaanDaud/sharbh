@@ -231,6 +231,38 @@ impl Default for FormatterSandboxPolicy {
     }
 }
 
+impl FormatterSandboxPolicy {
+    /// Verifies that the sandbox policy remains fail-closed and bounded.
+    pub fn validate(&self) -> Result<(), FormatterError> {
+        if self.sandbox_tier < 2 {
+            return Err(FormatterError::InvalidSandboxPolicy {
+                reason: "sandbox_tier must be >= 2",
+            });
+        }
+        if !self.zero_network {
+            return Err(FormatterError::InvalidSandboxPolicy {
+                reason: "zero_network must be true",
+            });
+        }
+        if !self.read_only_repo {
+            return Err(FormatterError::InvalidSandboxPolicy {
+                reason: "read_only_repo must be true",
+            });
+        }
+        if self.max_stdin_bytes == 0 || self.max_stdin_bytes > MAX_FORMATTER_STDIN_BYTES {
+            return Err(FormatterError::InvalidSandboxPolicy {
+                reason: "max_stdin_bytes out of bounds",
+            });
+        }
+        if self.timeout_ms == 0 || self.timeout_ms > DEFAULT_FORMATTER_TIMEOUT_MS * 6 {
+            return Err(FormatterError::InvalidSandboxPolicy {
+                reason: "timeout_ms out of bounds",
+            });
+        }
+        Ok(())
+    }
+}
+
 /// Verified sandbox execution plan ready for dispatch by `srx-sandbox`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatterExecutionPlan {
@@ -251,6 +283,15 @@ pub enum FormatterError {
     StdinTooLarge { actual: usize, max: usize },
     #[error("repository-local JS plugins blocked for `{preset_id}` without TrustedRepoHead")]
     UntrustedRepoPluginsBlocked { preset_id: &'static str },
+    #[error("formatter sandbox policy is not fail-closed: {reason}")]
+    InvalidSandboxPolicy { reason: &'static str },
+}
+
+fn sanitize_preset_id(raw: &str) -> String {
+    raw.chars()
+        .filter(|&c| !c.is_control() && !crate::markdown::is_unsafe_invisible_or_bidi(c))
+        .take(64)
+        .collect()
 }
 
 /// Looks up a formatter preset by canonical ID.
@@ -260,6 +301,11 @@ pub fn lookup_formatter_preset(id: &str) -> Option<&'static FormatterPreset> {
 
 /// Returns the first formatter preset registered for a file extension (without leading dot).
 pub fn formatter_for_extension(ext: &str) -> Option<&'static FormatterPreset> {
+    if ext.chars().any(|c| {
+        c.is_control() || c.is_whitespace() || crate::markdown::is_unsafe_invisible_or_bidi(c)
+    }) {
+        return None;
+    }
     let lower = ext.trim_start_matches('.').to_ascii_lowercase();
     FORMATTER_PRESETS
         .iter()
@@ -275,10 +321,11 @@ pub fn build_formatter_sandbox_plan(
 ) -> Result<FormatterExecutionPlan, FormatterError> {
     let Some(preset) = lookup_formatter_preset(preset_id) else {
         return Err(FormatterError::UnknownPreset {
-            preset_id: preset_id.to_owned(),
+            preset_id: sanitize_preset_id(preset_id),
         });
     };
     let policy = FormatterSandboxPolicy::default();
+    policy.validate()?;
     if stdin_bytes_len > policy.max_stdin_bytes {
         return Err(FormatterError::StdinTooLarge {
             actual: stdin_bytes_len,

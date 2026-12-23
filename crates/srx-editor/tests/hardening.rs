@@ -271,3 +271,105 @@ fn tabular_jsonc_test_explorer_and_fs_source_hardening_guards() {
     );
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn markdown_hardening_blocks_multiline_active_html_entities_and_href_options() {
+    use srx_editor::{MarkdownError, parse_safe_markdown, sanitize_latex_expr};
+
+    let multiline = concat!(
+        "start\n",
+        "<script>\n",
+        "# not a heading\n",
+        "alert(1)\n",
+        "</script >\n",
+        "<style>\n",
+        "body{color:red}\n",
+        "</style>\n",
+        "<svg>\n",
+        "<text>evil</text>\n",
+        "</svg>\n",
+        "<math>\n",
+        "<mi>hidden</mi>\n",
+        "</math>\n",
+        "end\n",
+    );
+    let parsed = parse_safe_markdown(multiline);
+    let rendered = format!("{:?}", parsed.blocks);
+    assert!(rendered.contains("start"));
+    assert!(rendered.contains("end"));
+    assert!(!rendered.contains("not a heading"));
+    assert!(!rendered.contains("alert(1)"));
+    assert!(!rendered.contains("body{color:red}"));
+    assert!(!rendered.contains("evil"));
+    assert!(!rendered.contains("hidden"));
+
+    let entities = parse_safe_markdown(
+        "[a](&#106;avascript:alert(1)) [b](java&#x09;script:alert(2)) metadata:value",
+    );
+    let ent_rendered = format!("{:?}", entities.blocks);
+    assert!(!ent_rendered.contains("alert(1)"));
+    assert!(!ent_rendered.contains("alert(2)"));
+    assert!(ent_rendered.contains("[blocked-scheme]"));
+    assert!(ent_rendered.contains("metadata:value"));
+
+    assert!(matches!(
+        sanitize_latex_expr(r"\href[pdfnewwindow=true]{javascript:alert(1)}{click}"),
+        Err(MarkdownError::BlockedTexUrl)
+    ));
+    assert!(matches!(
+        sanitize_latex_expr(r"\htmlstyle{color:red}{x}"),
+        Err(MarkdownError::BlockedTexCommand { .. })
+    ));
+}
+
+#[test]
+fn jsonc_token_pasting_and_formatter_policy_hardening() {
+    use srx_editor::{
+        FormatterError, FormatterSandboxPolicy, JsoncDocument, build_formatter_sandbox_plan,
+        formatter_for_extension,
+    };
+
+    assert!(JsoncDocument::parse(r#"{"a": 1/*c*/2}"#).is_err());
+
+    let base_policy = FormatterSandboxPolicy::default();
+    assert!(base_policy.validate().is_ok());
+
+    let mut bad_tier = base_policy;
+    bad_tier.sandbox_tier = 1;
+    assert!(matches!(
+        bad_tier.validate(),
+        Err(FormatterError::InvalidSandboxPolicy { .. })
+    ));
+
+    let mut bad_net = base_policy;
+    bad_net.zero_network = false;
+    assert!(matches!(
+        bad_net.validate(),
+        Err(FormatterError::InvalidSandboxPolicy { .. })
+    ));
+
+    let mut bad_ro = base_policy;
+    bad_ro.read_only_repo = false;
+    assert!(matches!(
+        bad_ro.validate(),
+        Err(FormatterError::InvalidSandboxPolicy { .. })
+    ));
+
+    let mut bad_timeout = base_policy;
+    bad_timeout.timeout_ms = 0;
+    assert!(matches!(
+        bad_timeout.validate(),
+        Err(FormatterError::InvalidSandboxPolicy { .. })
+    ));
+
+    assert!(formatter_for_extension("rs\u{202E}").is_none());
+    assert!(formatter_for_extension("rs ").is_none());
+
+    let err = build_formatter_sandbox_plan("bad\x1b\u{202E}id", 10, false, false);
+    if let Err(FormatterError::UnknownPreset { preset_id }) = err {
+        assert!(!preset_id.contains('\x1b'));
+        assert!(!preset_id.contains('\u{202E}'));
+    } else {
+        panic!("expected UnknownPreset, got {err:?}");
+    }
+}

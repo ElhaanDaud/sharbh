@@ -50,6 +50,14 @@ const BLOCKED_TEX_COMMANDS: &[&str] = &[
     "\\csname",
     "\\immediate",
     "\\special",
+    "\\htmlstyle",
+    "\\htmlclass",
+    "\\htmlid",
+    "\\htmldata",
+    "\\includegraphics",
+    "\\newcommand",
+    "\\renewcommand",
+    "\\providecommand",
 ];
 
 const BLOCKED_SCHEMES: &[&str] = &["javascript:", "vbscript:", "data:", "file:"];
@@ -99,7 +107,27 @@ fn has_unsafe_tex_url(lower: &str) -> bool {
             {
                 continue;
             }
-            let rest = lower[after..].trim_start();
+            let mut rest = lower[after..].trim_start();
+            while let Some(after_opt) = rest.strip_prefix('[') {
+                let mut bdepth = 1usize;
+                let mut consumed = 0usize;
+                for (off, ch) in after_opt.char_indices() {
+                    if ch == '[' {
+                        bdepth += 1;
+                    } else if ch == ']' {
+                        bdepth -= 1;
+                        if bdepth == 0 {
+                            consumed = off + ch.len_utf8();
+                            break;
+                        }
+                    }
+                }
+                if consumed == 0 {
+                    rest = "";
+                    break;
+                }
+                rest = after_opt[consumed..].trim_start();
+            }
             let Some(after_brace) = rest.strip_prefix('{') else {
                 continue;
             };
@@ -196,9 +224,22 @@ pub fn parse_safe_markdown(input: &str) -> ParsedMarkdownDoc {
 
     let lines: Vec<&str> = input.lines().collect();
     let mut i = 0usize;
+    let mut active_html_block: Option<&'static str> = None;
     while i < lines.len() {
         let line = lines[i];
         let trimmed = line.trim();
+
+        if active_html_block.is_some() {
+            let (safe, math_n, html_n) =
+                sanitize_inline_text_stateful(trimmed, &mut active_html_block);
+            inline_math_count += math_n;
+            stripped_html_count += html_n;
+            if !safe.is_empty() {
+                blocks.push(MarkdownBlock::Paragraph(safe));
+            }
+            i += 1;
+            continue;
+        }
 
         if trimmed.is_empty() {
             i += 1;
@@ -262,7 +303,8 @@ pub fn parse_safe_markdown(input: &str) -> ParsedMarkdownDoc {
 
         let hash_count = trimmed.bytes().take_while(|b| *b == b'#').count();
         if (1..=6).contains(&hash_count) && trimmed.as_bytes().get(hash_count) == Some(&b' ') {
-            let (safe, math_n, html_n) = sanitize_inline_text(&trimmed[hash_count + 1..]);
+            let (safe, math_n, html_n) =
+                sanitize_inline_text_stateful(&trimmed[hash_count + 1..], &mut active_html_block);
             inline_math_count += math_n;
             stripped_html_count += html_n;
             blocks.push(MarkdownBlock::Heading {
@@ -277,7 +319,8 @@ pub fn parse_safe_markdown(input: &str) -> ParsedMarkdownDoc {
             .strip_prefix("- ")
             .or_else(|| trimmed.strip_prefix("* "))
         {
-            let (safe, math_n, html_n) = sanitize_inline_text(item);
+            let (safe, math_n, html_n) =
+                sanitize_inline_text_stateful(item, &mut active_html_block);
             inline_math_count += math_n;
             stripped_html_count += html_n;
             blocks.push(MarkdownBlock::ListItem(safe));
@@ -285,7 +328,7 @@ pub fn parse_safe_markdown(input: &str) -> ParsedMarkdownDoc {
             continue;
         }
 
-        let (safe, math_n, html_n) = sanitize_inline_text(trimmed);
+        let (safe, math_n, html_n) = sanitize_inline_text_stateful(trimmed, &mut active_html_block);
         inline_math_count += math_n;
         stripped_html_count += html_n;
         if !safe.is_empty() {
@@ -302,8 +345,13 @@ pub fn parse_safe_markdown(input: &str) -> ParsedMarkdownDoc {
     }
 }
 
-fn sanitize_inline_text(input: &str) -> (String, usize, usize) {
-    let (no_html, stripped_html_count) = strip_raw_html(input);
+fn sanitize_inline_text_stateful(
+    input: &str,
+    active_html_block: &mut Option<&'static str>,
+) -> (String, usize, usize) {
+    let (no_html, stripped_html_count, next_active) =
+        strip_raw_html_stateful(input, *active_html_block);
+    *active_html_block = next_active;
     let neutralized = neutralize_unsafe_links(&no_html);
     let (final_text, inline_math_count) = sanitize_inline_math(&neutralized);
     (
@@ -337,12 +385,29 @@ fn find_closing_html_tag(rest_lower: &str, tag_name: &str) -> Option<(usize, usi
 }
 
 pub(crate) fn strip_raw_html(input: &str) -> (String, usize) {
+    let (out, stripped, _) = strip_raw_html_stateful(input, None);
+    (out, stripped)
+}
+
+fn strip_raw_html_stateful(
+    input: &str,
+    mut active_tag: Option<&'static str>,
+) -> (String, usize, Option<&'static str>) {
     let lower = input.to_ascii_lowercase();
     let mut out = String::with_capacity(input.len());
     let mut stripped = 0usize;
     let mut pos = 0usize;
 
     while pos < input.len() {
+        if let Some(tag) = active_tag {
+            if let Some((_, end_rel)) = find_closing_html_tag(&lower[pos..], tag) {
+                pos += end_rel;
+                active_tag = None;
+                stripped += 1;
+                continue;
+            }
+            break;
+        }
         let Some(rel_lt) = input[pos..].find('<') else {
             out.push_str(&input[pos..]);
             break;
@@ -360,44 +425,75 @@ pub(crate) fn strip_raw_html(input: &str) -> (String, usize) {
         let self_closing = tag_lower.ends_with('/');
         stripped += 1;
         pos = gt_pos + 1;
-        if !self_closing && BODY_STRIP_HTML_TAGS.contains(&tag_name) {
-            if let Some((_, end_rel)) = find_closing_html_tag(&lower[pos..], tag_name) {
-                pos += end_rel;
-                stripped += 1;
-            } else {
-                break;
-            }
+        if !self_closing
+            && let Some(&matched) = BODY_STRIP_HTML_TAGS.iter().find(|&&t| t == tag_name)
+        {
+            active_tag = Some(matched);
         }
     }
-    (out, stripped)
+    (out, stripped, active_tag)
+}
+
+fn decode_numeric_entity(bytes: &[u8]) -> Option<(char, usize)> {
+    if bytes.len() < 4 || bytes[0] != b'&' || bytes[1] != b'#' {
+        return None;
+    }
+    let (is_hex, start) = if bytes[2] == b'x' || bytes[2] == b'X' {
+        (true, 3)
+    } else {
+        (false, 2)
+    };
+    let mut end = start;
+    while end < bytes.len() && end - start < 8 && bytes[end] != b';' {
+        end += 1;
+    }
+    if end == start || end >= bytes.len() || bytes[end] != b';' {
+        return None;
+    }
+    let digits = std::str::from_utf8(&bytes[start..end]).ok()?;
+    let radix = if is_hex { 16 } else { 10 };
+    let val = u32::from_str_radix(digits, radix).ok()?;
+    let ch = char::from_u32(val)?;
+    Some((ch.to_ascii_lowercase(), end + 1))
 }
 
 fn match_obfuscated_scheme(rest_lower: &str) -> Option<usize> {
+    let bytes = rest_lower.as_bytes();
     for scheme in BLOCKED_SCHEMES {
         let sbytes = scheme.as_bytes();
-        let mut iter = rest_lower.char_indices();
-        let (_, first_ch) = iter.next()?;
+        let (first_ch, mut bi) = if let Some((decoded, consumed)) = decode_numeric_entity(bytes) {
+            (decoded, consumed)
+        } else {
+            let ch = rest_lower.chars().next()?;
+            (ch, ch.len_utf8())
+        };
         if !first_ch.is_ascii() || first_ch as u8 != sbytes[0] {
             continue;
         }
         let mut si = 1usize;
-        let mut matched_end = None;
-        for (byte_idx, ch) in iter {
+        while bi < bytes.len() {
+            let (ch, step) = if let Some((decoded, consumed)) = decode_numeric_entity(&bytes[bi..])
+            {
+                (decoded, consumed)
+            } else {
+                let Some(c) = rest_lower[bi..].chars().next() else {
+                    break;
+                };
+                (c, c.len_utf8())
+            };
             if ch.is_ascii_whitespace() || ch.is_control() || is_unsafe_invisible_or_bidi(ch) {
+                bi += step;
                 continue;
             }
             if ch.is_ascii() && ch as u8 == sbytes[si] {
+                bi += step;
                 si += 1;
                 if si == sbytes.len() {
-                    matched_end = Some(byte_idx + ch.len_utf8());
-                    break;
+                    return Some(bi);
                 }
             } else {
                 break;
             }
-        }
-        if matched_end.is_some() {
-            return matched_end;
         }
     }
     None

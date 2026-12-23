@@ -123,6 +123,7 @@ impl JsoncDocument {
                 if next == b'*' {
                     i += 2;
                     let mut closed = false;
+                    let mut saw_newline = false;
                     while i + 1 < bytes.len() {
                         if bytes[i] == b'*' && bytes[i + 1] == b'/' {
                             i += 2;
@@ -130,6 +131,7 @@ impl JsoncDocument {
                             break;
                         }
                         if bytes[i] == b'\n' {
+                            saw_newline = true;
                             without_comments.push(b'\n');
                         }
                         i += 1;
@@ -138,6 +140,9 @@ impl JsoncDocument {
                         return Err(JsonEditError::SyntaxError {
                             detail: "unterminated block comment".to_owned(),
                         });
+                    }
+                    if !saw_newline {
+                        without_comments.push(b' ');
                     }
                     continue;
                 }
