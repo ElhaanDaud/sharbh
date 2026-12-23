@@ -971,6 +971,11 @@ fn render_docs_hub(
                 ("Guide", "arcade") => "Guide &middot; Developer Arcade",
                 ("Guide", "icons") => "Guide &middot; Icon System",
                 ("Guide", "workbench") => "Guide &middot; Desktop Workbench",
+                ("Guide", "diligence") => "Guide &middot; Diligence Brief",
+                ("Guide", "mesh") => "Guide &middot; Compute Mesh",
+                ("Guide", "narrative") => "Guide &middot; Narrative Playbook",
+                ("Guide", "pitch") => "Guide &middot; Pitch Deck",
+                ("Guide", "sublime") => "Guide &middot; Sublime Parity",
                 _ => badge,
             };
             s.push_str(&format!(

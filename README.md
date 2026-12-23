@@ -383,6 +383,11 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).
 * [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).
 * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.
+* [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.
+* [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.
+* [design/narrative.md](./design/narrative.md) — Trinity canonical narrative playbook.
+* [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.
+* [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.
 * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.
 * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.
 * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).

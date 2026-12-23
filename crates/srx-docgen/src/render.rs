@@ -51,6 +51,11 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).\n\
              * [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).\n\
              * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.\n\
+             * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.\n\
+             * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
+             * [design/narrative.md](./design/narrative.md) — Trinity canonical narrative playbook.\n\
+             * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
+             * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
@@ -105,6 +110,11 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Procedural 3D arcade (`srx-arcade`):** [design/arcade.md](./design/arcade.md)\n\
              * **MIT icon system (`srx-icons`):** [design/icons.md](./design/icons.md)\n\
              * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)\n\
+             * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)\n\
+             * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
+             * **Trinity canonical narrative playbook:** [design/narrative.md](./design/narrative.md)\n\
+             * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\
+             * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\
