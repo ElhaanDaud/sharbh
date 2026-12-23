@@ -55,6 +55,29 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 #[cfg(target_os = "macos")]
 fn is_system_root_symlink(path: &Path) -> bool {
     matches!(path.to_str(), Some("/var" | "/tmp" | "/etc"))
@@ -116,10 +139,33 @@ impl RotatingSinkConfig {
     }
 
     pub fn validate(&self) -> Result<(), TelemetryError> {
-        if self.max_file_bytes == 0 || self.max_files == 0 {
-            return Err(TelemetryError::InvalidConfig(
-                "max_file_bytes and max_files must be > 0".to_owned(),
+        const MAX_CONFIG_FILES: usize = 1_024;
+        const MAX_CONFIG_FILE_BYTES: u64 = 1024 * 1024 * 1024;
+        if self.dir.as_os_str().is_empty()
+            || self
+                .dir
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || self
+                .dir
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(TelemetryError::InvalidPath(
+                "telemetry dir must be non-empty without parent traversal, control, or invisible chars"
+                    .to_owned(),
             ));
+        }
+        if self.max_file_bytes == 0 || self.max_file_bytes > MAX_CONFIG_FILE_BYTES {
+            return Err(TelemetryError::InvalidConfig(format!(
+                "max_file_bytes must be between 1 and {MAX_CONFIG_FILE_BYTES}"
+            )));
+        }
+        if self.max_files == 0 || self.max_files > MAX_CONFIG_FILES {
+            return Err(TelemetryError::InvalidConfig(format!(
+                "max_files must be between 1 and {MAX_CONFIG_FILES}"
+            )));
         }
         if self.date_tag.is_empty()
             || self.date_tag.len() > MAX_DATE_TAG_BYTES
@@ -278,20 +324,30 @@ impl LocalTelemetryStore {
             let file_path = config
                 .dir
                 .join(format!("spans-{}-{active_seq:04}.jsonl", config.date_tag));
-            if let Ok(meta) = fs::symlink_metadata(&file_path)
-                && meta.file_type().is_symlink()
-            {
-                return Err(TelemetryError::InvalidPath(format!(
-                    "refusing symlinked telemetry file: {}",
-                    file_path.display()
-                )));
-            }
+            let pre_meta = match fs::symlink_metadata(&file_path) {
+                Ok(meta) => {
+                    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                        return Err(TelemetryError::InvalidPath(format!(
+                            "refusing symlink or non-regular telemetry file: {}",
+                            file_path.display()
+                        )));
+                    }
+                    Some(meta)
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => {
+                    return Err(TelemetryError::Storage(format!(
+                        "stat telemetry JSONL failed: {e}"
+                    )));
+                }
+            };
             let mut opts = OpenOptions::new();
             opts.create(true).append(true);
             #[cfg(unix)]
             {
                 use std::os::unix::fs::OpenOptionsExt;
-                opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+                opts.mode(0o600)
+                    .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
             }
             let mut file = opts.open(&file_path).map_err(|e| {
                 TelemetryError::Storage(format!("open telemetry JSONL failed: {e}"))
@@ -305,6 +361,28 @@ impl LocalTelemetryStore {
                     file_path.display()
                 )));
             }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::{MetadataExt, PermissionsExt};
+                if let Some(ref pre) = pre_meta
+                    && (file_meta.dev() != pre.dev() || file_meta.ino() != pre.ino())
+                {
+                    return Err(TelemetryError::InvalidPath(format!(
+                        "telemetry file changed during open: {}",
+                        file_path.display()
+                    )));
+                }
+                if (file_meta.permissions().mode() & 0o077) != 0 {
+                    file.set_permissions(fs::Permissions::from_mode(0o600))
+                        .map_err(|e| {
+                            TelemetryError::Storage(format!(
+                                "tighten telemetry JSONL mode failed: {e}"
+                            ))
+                        })?;
+                }
+            }
+            #[cfg(not(unix))]
+            let _ = &pre_meta;
             file.write_all(&line).map_err(|e| {
                 TelemetryError::Storage(format!("write telemetry JSONL failed: {e}"))
             })?;

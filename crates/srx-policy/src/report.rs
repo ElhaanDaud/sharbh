@@ -28,6 +28,26 @@ pub enum ReportPolicyError {
     AirgapEgressBlocked,
 }
 
+fn scan_field(matcher: &dyn SecretMatcher, field: &str) -> u32 {
+    let raw = match matcher.scan(field.as_bytes()) {
+        secrets::ScrubStatus::SecretFound { match_count } => match_count,
+        secrets::ScrubStatus::Clean => 0,
+    };
+    if field.chars().any(crate::is_invisible_format) {
+        let stripped: String = field
+            .chars()
+            .filter(|c| !crate::is_invisible_format(*c))
+            .collect();
+        let clean_hits = match matcher.scan(stripped.as_bytes()) {
+            secrets::ScrubStatus::SecretFound { match_count } => match_count,
+            secrets::ScrubStatus::Clean => 0,
+        };
+        raw.max(clean_hits)
+    } else {
+        raw
+    }
+}
+
 /// Validates bounds, rejects TV kiosk origin, and scans every report field with `SecretMatcher`.
 pub fn validate_report_draft(
     draft: &ReportDraft,
@@ -40,19 +60,13 @@ pub fn validate_report_draft(
 
     let mut total_hits: u32 = 0;
     for field in [draft.title.as_str(), draft.rendered_body.as_str()] {
-        if let secrets::ScrubStatus::SecretFound { match_count } = matcher.scan(field.as_bytes()) {
-            total_hits = total_hits.saturating_add(match_count);
-        }
+        total_hits = total_hits.saturating_add(scan_field(matcher, field));
     }
-    if let Some(scope) = draft.crate_scope.as_deref()
-        && let secrets::ScrubStatus::SecretFound { match_count } = matcher.scan(scope.as_bytes())
-    {
-        total_hits = total_hits.saturating_add(match_count);
+    if let Some(scope) = draft.crate_scope.as_deref() {
+        total_hits = total_hits.saturating_add(scan_field(matcher, scope));
     }
     for label in &draft.labels {
-        if let secrets::ScrubStatus::SecretFound { match_count } = matcher.scan(label.as_bytes()) {
-            total_hits = total_hits.saturating_add(match_count);
-        }
+        total_hits = total_hits.saturating_add(scan_field(matcher, label));
     }
 
     if total_hits > 0 {

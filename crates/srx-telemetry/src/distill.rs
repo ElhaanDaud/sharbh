@@ -31,17 +31,8 @@ pub fn is_allowed_distillation_license(spdx: &str) -> bool {
 }
 
 fn has_control_or_bidi(s: &str) -> bool {
-    s.chars().any(|c| {
-        c.is_control()
-            || matches!(
-                c,
-                '\u{061C}'
-                    | '\u{200E}'
-                    | '\u{200F}'
-                    | '\u{202A}'..='\u{202E}'
-                    | '\u{2066}'..='\u{2069}'
-            )
-    })
+    s.chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
 }
 
 fn check_clean_nonempty(field_name: &str, value: &str) -> Result<(), TelemetryError> {

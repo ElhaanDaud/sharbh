@@ -236,3 +236,148 @@ fn secret_matcher_redacts_base64_tails_and_new_provider_prefixes() {
         assert_eq!(matcher.scan(redacted.as_bytes()), ScrubStatus::Clean);
     }
 }
+
+#[test]
+fn deep_policy_invisible_paths_secrets_receipts_and_entities() {
+    use srx_proto::ProtoVersion;
+
+    // Protected paths block ZWSP/BOM evasion, NTFS ADS/drive prefixes, and repeated leading slashes.
+    for p in [
+        ".gi\u{200B}t/config",
+        "AGE\u{200B}NTS.md",
+        "Car\u{FEFF}go.toml",
+        "AGENTS.md:$DATA",
+        "Cargo.toml:stream",
+        "C:/src/lib.rs",
+        "///./.git/config",
+    ] {
+        assert!(is_protected_path(p), "expected protected path: {p:?}");
+    }
+
+    // Secret matcher catches both split-prefix and split-tail invisible-format obfuscation.
+    let matcher = LinearSecretMatcher::new();
+    for secret in [
+        "gh\u{200B}p_1234567890abcdef",
+        "ghp_\u{200B}1234567890abcdef",
+        "sk-\u{FEFF}proj-1234567890abcdef",
+    ] {
+        assert!(
+            matches!(
+                matcher.scan(secret.as_bytes()),
+                ScrubStatus::SecretFound { match_count: 1 }
+            ),
+            "expected scan hit for {secret:?}"
+        );
+        let (redacted, count) = matcher.redact(secret);
+        assert_eq!(count, 1, "expected 1 redact hit for {secret:?}");
+        assert_eq!(
+            redacted, "[REDACTED:SRX]",
+            "leaked tail for {secret:?}: {redacted}"
+        );
+        assert_eq!(matcher.scan(redacted.as_bytes()), ScrubStatus::Clean);
+        let (again, count2) = matcher.redact(&redacted);
+        assert_eq!(count2, 0);
+        assert_eq!(again, redacted);
+    }
+
+    // Receipts reject BiDi/ZWSP and oversized (>512 byte) fields.
+    let sk = signing_key();
+    let vk = sk.verifying_key().to_bytes();
+    let digest = ContentDigest([0x77u8; 32]);
+    let session = SessionId([0x88u8; 16]);
+
+    for bad_field in [
+        "bad\u{202E}scope".to_owned(),
+        "bad\u{200B}scope".to_owned(),
+        "s".repeat(513),
+    ] {
+        let d = sign_declass(&sk, &bad_field, digest, "sarvex", 100);
+        assert_eq!(
+            verify_declassification_receipt(&d, &vk, &digest, &bad_field, 10),
+            Err(PolicyError::ReceiptScopeMismatch)
+        );
+        let ov = sign_override(&sk, session, &bad_field, 100);
+        assert_eq!(
+            verify_session_tier_override(&ov, &vk, session, 10),
+            Err(PolicyError::ReceiptScopeMismatch)
+        );
+    }
+
+    // CedarPolicyEngine rejects BiDi/ZWSP in resource_id, principal_id, peer_role, and oversized id.
+    let eng = CedarPolicyEngine::new(vk).unwrap_or_else(|e| panic!("engine init: {e}"));
+    let base_req = PolicyRequest {
+        principal_type: "Peer".into(),
+        principal_id: "peer-1".into(),
+        action: "ReadFile".into(),
+        resource_type: "File".into(),
+        resource_id: "src/lib.rs".into(),
+        context: base_ctx(),
+    };
+    assert!(matches!(
+        eng.evaluate(
+            &PolicyRequest {
+                resource_id: "src/lib\u{200B}.rs".into(),
+                ..base_req.clone()
+            },
+            10
+        ),
+        Err(PolicyError::EntityParse(_))
+    ));
+    assert!(matches!(
+        eng.evaluate(
+            &PolicyRequest {
+                principal_id: "peer\u{202E}1".into(),
+                ..base_req.clone()
+            },
+            10
+        ),
+        Err(PolicyError::EntityParse(_))
+    ));
+    assert!(matches!(
+        eng.evaluate(
+            &PolicyRequest {
+                resource_id: "a".repeat(2_049),
+                ..base_req.clone()
+            },
+            10
+        ),
+        Err(PolicyError::EntityParse(_))
+    ));
+    let mut bad_role_ctx = base_ctx();
+    bad_role_ctx.peer_role = "Operator\u{202E}".into();
+    assert!(matches!(
+        eng.evaluate(
+            &PolicyRequest {
+                context: bad_role_ctx,
+                ..base_req
+            },
+            10
+        ),
+        Err(PolicyError::EntityParse(_))
+    ));
+
+    // validate_report_draft blocks ZWSP-split secrets in title and rendered_body.
+    let bad_title = ReportDraft {
+        schema_version: ProtoVersion::CURRENT,
+        kind: ReportKind::Bug,
+        surface: SurfaceKind::Cli,
+        symptom_kind: Some(ReportSymptomKind::WrongResult),
+        title: "leak gh\u{200B}p_1234567890abcdef".into(),
+        rendered_body: "ok".into(),
+        crate_scope: Some("srx-policy".into()),
+        labels: vec!["bug".into()],
+    };
+    assert!(matches!(
+        validate_report_draft(&bad_title, &matcher),
+        Err(ReportPolicyError::SecretDetected { .. })
+    ));
+    let bad_body = ReportDraft {
+        title: "clean title".into(),
+        rendered_body: "trace: ghp_\u{200B}1234567890abcdef".into(),
+        ..bad_title
+    };
+    assert!(matches!(
+        validate_report_draft(&bad_body, &matcher),
+        Err(ReportPolicyError::SecretDetected { .. })
+    ));
+}

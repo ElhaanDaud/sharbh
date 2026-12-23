@@ -1,28 +1,31 @@
 //! Canonical case-folded protected-path matching for `Cedar` Invariant 3c.
 
-fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
-    )
-}
-
 /// Returns `true` when `rel_path` matches a protected path or fails canonicalization.
 pub fn is_protected_path(rel_path: &str) -> bool {
     if rel_path
         .chars()
-        .any(|c| c.is_control() || is_bidi_override(c))
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
-        // Fail closed on control characters or Bidi override spoofing.
+        // Fail closed on control characters, invisible format chars, or Bidi override spoofing.
         return true;
     }
     let trimmed = rel_path.trim();
-    if trimmed.is_empty() || trimmed.contains('\0') || trimmed.contains('\\') {
-        // Fail closed on empty, NUL, or ambiguous backslash paths.
+    if trimmed.is_empty()
+        || trimmed.contains('\0')
+        || trimmed.contains('\\')
+        || trimmed.contains(':')
+    {
+        // Fail closed on empty, NUL, backslash, drive-prefix, or NTFS ADS paths.
         return true;
     }
 
-    let normalized = trimmed.trim_start_matches("./").trim_start_matches('/');
+    let mut normalized = trimmed;
+    while let Some(rest) = normalized
+        .strip_prefix("./")
+        .or_else(|| normalized.strip_prefix('/'))
+    {
+        normalized = rest;
+    }
     if normalized.is_empty() {
         return true;
     }

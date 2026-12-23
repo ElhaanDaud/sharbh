@@ -213,3 +213,113 @@ fn otlp_endpoints_batch_cap_sarif_tool_name_and_strict_serde() {
         .is_err()
     );
 }
+
+#[test]
+fn deep_telemetry_ansi_split_secrets_otlp_sarif_distill_and_ring_hardening() {
+    use srx_telemetry::{RotatingSinkConfig, SarifSeverity};
+    use std::path::PathBuf;
+
+    // ANSI, DCS, ZWSP, and BiDi-split secrets must never survive scrub_text_value.
+    let cases = [
+        ("ghp_\x1b[31mabcdef1234567890", "abcdef1234567890"),
+        ("Bearer \x1b[31msecret_tok_999", "secret_tok_999"),
+        ("ghp_\x1bPfoo\x1b\\abcdef1234567890", "abcdef1234567890"),
+        (
+            "eyJ\u{200B}hbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sig12345",
+            "sig12345",
+        ),
+        ("alice\u{202E}@example.com", "alice@example.com"),
+    ];
+    for (input, leaked_fragment) in cases {
+        let (scrubbed, hits) = scrub_text_value(input);
+        assert!(hits >= 1, "expected redaction hit for {input:?}");
+        assert!(
+            !scrubbed.contains(leaked_fragment),
+            "leaked fragment {leaked_fragment:?} from {input:?} in {scrubbed:?}"
+        );
+    }
+
+    // ANSI/ZWSP-obfuscated prompt and spoofed keys must be stripped before matching.
+    let span = base_span(vec![
+        (
+            "\x1b[31mgen_ai.prompt".to_owned(),
+            "private prompt".to_owned(),
+        ),
+        ("srx\u{200B}.policy_applied".to_owned(), "true".to_owned()),
+        ("safe_key".to_owned(), "safe_val".to_owned()),
+    ]);
+    let (clean, _) = scrub_span_event(&span, false, false);
+    assert_eq!(
+        clean.attrs,
+        vec![("safe_key".to_owned(), "safe_val".to_owned())]
+    );
+
+    // Strict OTLP endpoint authority validation.
+    for bad_ep in [
+        "http://localhost:0",
+        "http://localhost:notaport",
+        "http://127.0.0.1:4318?x=1",
+        "https://evil.com:0",
+        "https://[::1%lo0]:4318",
+        "https://2130706433/v1",
+        "https://0x7f.0.0.1/v1",
+        "https://evil.com\\path",
+    ] {
+        assert!(
+            matches!(
+                validate_otlp_endpoint(bad_ep),
+                Err(TelemetryError::InvalidConfig(_))
+            ),
+            "expected OTLP reject for {bad_ep}"
+        );
+    }
+
+    // SARIF rejects BiDi/ZWSP in tool_name and relative_path.
+    assert!(matches!(
+        build_sarif_log("srx\u{202E}tool", &[]),
+        Err(TelemetryError::InvalidConfig(_))
+    ));
+    assert!(matches!(
+        build_sarif_log(
+            "srx-verify",
+            &[SarifFinding {
+                rule_id: "R1".to_owned(),
+                message: "msg".to_owned(),
+                relative_path: "src/a\u{200B}.rs".to_owned(),
+                start_line: 1,
+                start_column: 1,
+                severity: SarifSeverity::Warning,
+            }]
+        ),
+        Err(TelemetryError::InvalidPath(_))
+    ));
+
+    // Distillation rejects ZWSP in repo_id and human_consent_actor.
+    let mut bad_repo = clean_distill();
+    bad_repo.repo_id = "org/re\u{200B}po".to_owned();
+    assert!(matches!(
+        validate_distillation_record(&bad_repo),
+        Err(TelemetryError::DistillationRejected(_))
+    ));
+    let mut bad_actor = clean_distill();
+    bad_actor.human_consent_actor = Some("op\u{200B}erator".to_owned());
+    assert!(matches!(
+        validate_distillation_record(&bad_actor),
+        Err(TelemetryError::DistillationRejected(_))
+    ));
+
+    // RotatingSinkConfig rejects parent traversal, BiDi dir, and max_files > 1_024.
+    assert!(
+        RotatingSinkConfig::new(PathBuf::from("../tel"), "20261223")
+            .validate()
+            .is_err()
+    );
+    assert!(
+        RotatingSinkConfig::new(PathBuf::from("tel\u{202E}dir"), "20261223")
+            .validate()
+            .is_err()
+    );
+    let mut too_many = RotatingSinkConfig::new(std::env::temp_dir(), "20261223");
+    too_many.max_files = 1_025;
+    assert!(too_many.validate().is_err());
+}

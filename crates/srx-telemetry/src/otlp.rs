@@ -85,38 +85,111 @@ pub const MAX_OTLP_ENDPOINT_BYTES: usize = 512;
 /// Maximum spans permitted in a single OTLP export batch.
 pub const MAX_OTLP_BATCH_SPANS: usize = 4_096;
 
+fn is_non_canonical_numeric_ipv4(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.is_empty() {
+        return false;
+    }
+    let looks_numeric = labels.iter().all(|l| {
+        !l.is_empty()
+            && (l.bytes().all(|b| b.is_ascii_digit())
+                || ((l.starts_with("0x") || l.starts_with("0X"))
+                    && l.len() > 2
+                    && l[2..].bytes().all(|b| b.is_ascii_hexdigit())))
+    });
+    if !looks_numeric {
+        return false;
+    }
+    if labels.len() != 4 {
+        return true;
+    }
+    labels.iter().any(|l| {
+        l.starts_with("0x")
+            || l.starts_with("0X")
+            || (l.len() > 1 && l.starts_with('0'))
+            || l.parse::<u8>().is_err()
+    })
+}
+
+fn parse_otlp_host_port(authority: &str) -> Option<(&str, Option<u16>)> {
+    if authority.is_empty() {
+        return None;
+    }
+    let (host, port_opt) = if let Some(after_open) = authority.strip_prefix('[') {
+        let (v6, tail) = after_open.split_once(']')?;
+        if v6.contains('%') || v6.parse::<std::net::Ipv6Addr>().is_err() {
+            return None;
+        }
+        if tail.is_empty() {
+            (v6, None)
+        } else {
+            let p = tail.strip_prefix(':')?;
+            (v6, Some(p))
+        }
+    } else if let Some((h, p)) = authority.split_once(':') {
+        if p.contains(':') {
+            return None;
+        }
+        (h, Some(p))
+    } else {
+        (authority, None)
+    };
+    if host.is_empty()
+        || host.len() > 253
+        || host == "."
+        || host == ".."
+        || is_non_canonical_numeric_ipv4(host)
+    {
+        return None;
+    }
+    let port = match port_opt {
+        None => None,
+        Some(p) => {
+            if p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+            let parsed = p.parse::<u16>().ok()?;
+            if parsed == 0 {
+                return None;
+            }
+            Some(parsed)
+        }
+    };
+    Some((host, port))
+}
+
 /// Validates an opt-in OTLP endpoint (HTTPS remote or loopback HTTP only, no embedded credentials).
 pub fn validate_otlp_endpoint(endpoint: &str) -> Result<(), TelemetryError> {
     if endpoint.is_empty()
         || endpoint.len() > MAX_OTLP_ENDPOINT_BYTES
         || !endpoint.is_ascii()
-        || endpoint.contains('@')
-        || endpoint
-            .bytes()
-            .any(|b| b.is_ascii_control() || b.is_ascii_whitespace())
+        || endpoint.bytes().any(|b| {
+            b.is_ascii_control()
+                || b.is_ascii_whitespace()
+                || matches!(b, b'@' | b'\\' | b'?' | b'#')
+        })
     {
         return Err(TelemetryError::InvalidConfig(
             "invalid OTLP endpoint URL".to_owned(),
         ));
     }
     if let Some(rest) = endpoint.strip_prefix("https://") {
-        let host_port = rest.split('/').next().unwrap_or("");
-        if host_port.is_empty() || host_port.starts_with(':') {
+        let authority = rest.split('/').next().unwrap_or("");
+        if parse_otlp_host_port(authority).is_none() {
             return Err(TelemetryError::InvalidConfig(
-                "OTLP https endpoint missing host".to_owned(),
+                "OTLP https endpoint has invalid host or port".to_owned(),
             ));
         }
         return Ok(());
     }
     if let Some(rest) = endpoint.strip_prefix("http://") {
-        let host_port = rest.split('/').next().unwrap_or("");
-        let is_loopback = host_port == "127.0.0.1"
-            || host_port.starts_with("127.0.0.1:")
-            || host_port == "localhost"
-            || host_port.starts_with("localhost:")
-            || host_port == "[::1]"
-            || host_port.starts_with("[::1]:");
-        if is_loopback {
+        let authority = rest.split('/').next().unwrap_or("");
+        let Some((host, _port)) = parse_otlp_host_port(authority) else {
+            return Err(TelemetryError::InvalidConfig(
+                "OTLP http endpoint has invalid host or port".to_owned(),
+            ));
+        };
+        if matches!(host, "127.0.0.1" | "localhost" | "::1") {
             return Ok(());
         }
         return Err(TelemetryError::InvalidConfig(

@@ -41,19 +41,24 @@ pub struct SarifFinding {
 fn validate_sarif_rel_path(path: &str) -> Result<String, TelemetryError> {
     if path.trim().is_empty()
         || path.len() > 1_024
-        || path.chars().any(char::is_control)
+        || path
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
         || path.contains(':')
         || path.starts_with('/')
         || path.starts_with('\\')
     {
         return Err(TelemetryError::InvalidPath(format!(
-            "SARIF path must be workspace-relative and free of control chars: {path}"
+            "SARIF path must be workspace-relative and free of control or invisible chars: {path}"
         )));
     }
     let normalized = path.replace('\\', "/");
-    if normalized.split('/').any(|seg| seg == "..") {
+    if normalized
+        .split('/')
+        .any(|seg| seg.is_empty() || seg == "." || seg == ".." || seg.ends_with('.'))
+    {
         return Err(TelemetryError::InvalidPath(format!(
-            "SARIF path must not traverse '..': {path}"
+            "SARIF path must not contain empty, '.', '..', or trailing-dot segments: {path}"
         )));
     }
     Ok(normalized)
@@ -66,10 +71,12 @@ pub fn build_sarif_log(
 ) -> Result<Value, TelemetryError> {
     if tool_name.trim().is_empty()
         || tool_name.len() > 128
-        || tool_name.chars().any(char::is_control)
+        || tool_name
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(TelemetryError::InvalidConfig(
-            "SARIF tool_name must be 1..=128 non-control bytes".to_owned(),
+            "SARIF tool_name must be 1..=128 non-control, non-invisible bytes".to_owned(),
         ));
     }
     if findings.len() > MAX_SARIF_FINDINGS {

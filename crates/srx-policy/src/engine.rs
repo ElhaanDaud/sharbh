@@ -173,8 +173,17 @@ pub trait PolicyEngine: Send + Sync {
     fn reload_bundle(&self, bundle_digest: [u8; 32]) -> Result<(), PolicyError>;
 }
 
+const MAX_RECEIPT_FIELD_BYTES: usize = 512;
+const MAX_ENTITY_TYPE_BYTES: usize = 128;
+const MAX_ENTITY_ID_BYTES: usize = 2_048;
+const MAX_PEER_ROLE_BYTES: usize = 64;
+
 fn is_clean_receipt_field(value: &str) -> bool {
-    !value.trim().is_empty() && !value.chars().any(char::is_control)
+    !value.trim().is_empty()
+        && value.len() <= MAX_RECEIPT_FIELD_BYTES
+        && !value
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
 }
 
 /// Verifies a [`DeclassificationReceipt`] strict Ed25519 signature, TTL, digest, and scope.
@@ -255,6 +264,9 @@ fn verify_ed25519(
     msg: &[u8],
     sig_bytes: &[u8; 64],
 ) -> Result<(), PolicyError> {
+    if key_bytes == &[0u8; 32] {
+        return Err(PolicyError::ReceiptInvalidSignature);
+    }
     let key =
         VerifyingKey::from_bytes(key_bytes).map_err(|_| PolicyError::ReceiptInvalidSignature)?;
     let sig = Signature::from_bytes(sig_bytes);
@@ -326,6 +338,19 @@ impl CedarPolicyEngine {
                 m
             }
             "Peer" => {
+                if req.context.peer_role.trim().is_empty()
+                    || req.context.peer_role.len() > MAX_PEER_ROLE_BYTES
+                    || req
+                        .context
+                        .peer_role
+                        .chars()
+                        .any(|c| c.is_control() || crate::is_invisible_format(c))
+                {
+                    return Err(PolicyError::EntityParse(
+                        "peer_role must be non-empty, <= 64 bytes, and free of control or invisible chars"
+                            .to_owned(),
+                    ));
+                }
                 let mut m = HashMap::new();
                 m.insert(
                     "peerId".to_owned(),
@@ -633,10 +658,18 @@ impl PolicyEngine for CedarPolicyEngine {
 }
 
 fn make_uid(ty: &str, id: &str) -> Result<EntityUid, PolicyError> {
-    if ty.trim().is_empty() || ty.chars().any(char::is_control) || id.chars().any(char::is_control)
+    if ty.trim().is_empty()
+        || ty.len() > MAX_ENTITY_TYPE_BYTES
+        || id.len() > MAX_ENTITY_ID_BYTES
+        || ty
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(PolicyError::EntityParse(
-            "entity type or id contains empty type or control character".to_owned(),
+            "entity type or id failed bounds, control, or invisible char check".to_owned(),
         ));
     }
     let qualified = format!("Srx::{ty}");

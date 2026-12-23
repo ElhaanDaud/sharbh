@@ -59,7 +59,7 @@ fn strip_control_and_bidi(input: &str) -> String {
                         }
                     }
                 }
-                Some(']') => {
+                Some(']' | 'P' | '_' | '^' | 'X') => {
                     let _ = chars.next();
                     let mut prev_esc = false;
                     for nc in chars.by_ref() {
@@ -73,10 +73,7 @@ fn strip_control_and_bidi(input: &str) -> String {
             }
             continue;
         }
-        if matches!(
-            c,
-            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-        ) {
+        if crate::is_invisible_format(c) || ('\u{0080}'..='\u{009F}').contains(&c) {
             continue;
         }
         if matches!(c, '\r' | '\n' | '\t') {
@@ -230,13 +227,14 @@ fn looks_like_email(token: &str) -> bool {
         && !local.contains(':')
 }
 
-/// Scrubs a single text value with `LinearSecretMatcher`, Bearer, and email redaction.
+/// Scrubs a single text value with control/ANSI/invisible stripping,
+/// `LinearSecretMatcher`, Bearer/Basic/JWT, and email redaction.
 pub fn scrub_text_value(raw: &str) -> (String, usize) {
-    let (stage1, hits) = LinearSecretMatcher::new().redact(raw);
+    let stage0 = strip_control_and_bidi(raw);
+    let (stage1, hits) = LinearSecretMatcher::new().redact(&stage0);
     let mut redactions = hits as usize;
     let stage2 = redact_bearer_and_emails(&stage1, &mut redactions);
-    let stage3 = strip_control_and_bidi(&stage2);
-    (stage3, redactions)
+    (stage2, redactions)
 }
 
 /// Strips spoofed boundary headers (`CMP-18`), drops prompt text unless opted in,
@@ -255,7 +253,8 @@ pub fn scrub_span_event(
         event.attrs.len().min(MAX_SPAN_ATTRS) + usize::from(stamp_policy_applied),
     );
     for (k, v) in &event.attrs {
-        let trimmed_k = k.trim();
+        let stripped_k = strip_control_and_bidi(k);
+        let trimmed_k = stripped_k.trim();
         let lower = trimmed_k.to_ascii_lowercase();
         let alnum = canonical_key_alnum(trimmed_k);
         if matches!(alnum.as_str(), "srxpolicyapplied" | "srxtelemetryrole")

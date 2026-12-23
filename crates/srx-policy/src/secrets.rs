@@ -93,38 +93,8 @@ impl LinearSecretMatcher {
             .unwrap_or_else(|e| panic!("static secret prefix table must compile: {e}"));
         Self { automaton }
     }
-}
 
-fn has_left_boundary(bytes: &[u8], start: usize, matched: &[u8]) -> bool {
-    if start == 0 {
-        return true;
-    }
-    match matched.first() {
-        Some(first) if first.is_ascii_alphanumeric() => !bytes[start - 1].is_ascii_alphanumeric(),
-        _ => true,
-    }
-}
-
-fn is_token_byte(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/' | b'+' | b'=')
-}
-
-fn find_pem_end(bytes: &[u8], start: usize) -> usize {
-    const MARKER: &[u8] = b"-----END ";
-    if let Some(rel) = bytes[start..]
-        .windows(MARKER.len())
-        .position(|w| w == MARKER)
-    {
-        let after = start + rel + MARKER.len();
-        if let Some(tail) = bytes[after..].windows(5).position(|w| w == b"-----") {
-            return after + tail + 5;
-        }
-    }
-    bytes.len()
-}
-
-impl SecretMatcher for LinearSecretMatcher {
-    fn scan(&self, bytes: &[u8]) -> ScrubStatus {
+    fn scan_raw(&self, bytes: &[u8]) -> ScrubStatus {
         let mut count: u32 = 0;
         let mut cursor = 0usize;
         while cursor < bytes.len() {
@@ -156,7 +126,7 @@ impl SecretMatcher for LinearSecretMatcher {
         }
     }
 
-    fn redact(&self, input: &str) -> (String, u32) {
+    fn redact_raw(&self, input: &str) -> (String, u32) {
         let bytes = input.as_bytes();
         let mut out = String::with_capacity(input.len());
         let mut count: u32 = 0;
@@ -191,5 +161,84 @@ impl SecretMatcher for LinearSecretMatcher {
         }
 
         (out, count)
+    }
+}
+
+fn has_left_boundary(bytes: &[u8], start: usize, matched: &[u8]) -> bool {
+    if start == 0 {
+        return true;
+    }
+    match matched.first() {
+        Some(first) if first.is_ascii_alphanumeric() => !bytes[start - 1].is_ascii_alphanumeric(),
+        _ => true,
+    }
+}
+
+fn is_token_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.' | b'/' | b'+' | b'=')
+}
+
+fn find_pem_end(bytes: &[u8], start: usize) -> usize {
+    const MARKER: &[u8] = b"-----END ";
+    if let Some(rel) = bytes[start..]
+        .windows(MARKER.len())
+        .position(|w| w == MARKER)
+    {
+        let after = start + rel + MARKER.len();
+        if let Some(tail) = bytes[after..].windows(5).position(|w| w == b"-----") {
+            return after + tail + 5;
+        }
+    }
+    bytes.len()
+}
+
+impl SecretMatcher for LinearSecretMatcher {
+    fn scan(&self, bytes: &[u8]) -> ScrubStatus {
+        let raw = self.scan_raw(bytes);
+        if bytes.iter().any(|&b| b >= 0x80)
+            && let Ok(text) = std::str::from_utf8(bytes)
+            && text.chars().any(crate::is_invisible_format)
+        {
+            let clean: String = text
+                .chars()
+                .filter(|c| !crate::is_invisible_format(*c))
+                .collect();
+            let stripped = self.scan_raw(clean.as_bytes());
+            return match (raw, stripped) {
+                (
+                    ScrubStatus::SecretFound { match_count: a },
+                    ScrubStatus::SecretFound { match_count: b },
+                ) => ScrubStatus::SecretFound {
+                    match_count: a.max(b),
+                },
+                (ScrubStatus::SecretFound { match_count }, ScrubStatus::Clean)
+                | (ScrubStatus::Clean, ScrubStatus::SecretFound { match_count }) => {
+                    ScrubStatus::SecretFound { match_count }
+                }
+                (ScrubStatus::Clean, ScrubStatus::Clean) => ScrubStatus::Clean,
+            };
+        }
+        raw
+    }
+
+    fn redact(&self, input: &str) -> (String, u32) {
+        if !input.chars().any(crate::is_invisible_format) {
+            return self.redact_raw(input);
+        }
+        let (raw_out, raw_count) = self.redact_raw(input);
+        let stripped: String = input
+            .chars()
+            .filter(|c| !crate::is_invisible_format(*c))
+            .collect();
+        let (stripped_out, stripped_count) = self.redact_raw(&stripped);
+        let raw_out_stripped: String = raw_out
+            .chars()
+            .filter(|c| !crate::is_invisible_format(*c))
+            .collect();
+        if stripped_count > raw_count || (stripped_count > 0 && raw_out_stripped != stripped_out) {
+            (stripped_out, stripped_count)
+        } else {
+            (raw_out, raw_count)
+        }
     }
 }
