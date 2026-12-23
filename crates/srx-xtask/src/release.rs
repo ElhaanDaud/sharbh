@@ -188,6 +188,8 @@ pub const USABLE_ADE_GA_EXTRA_CRATES: &[&str] = &[
     "crates/srx-remote",
     "crates/srx-wasm",
     "crates/srx-wit",
+    "crates/srx-web",
+    "crates/srx-voice",
 ];
 
 pub const USABLE_ADE_GA_EXTRA_TASKS: &[&str] = &[
@@ -198,6 +200,9 @@ pub const USABLE_ADE_GA_EXTRA_TASKS: &[&str] = &[
     "t-zed-wave2-tasks-git-ai",
     "t-zed-wave3-dap-remote-wasm",
     "t-zed-wave4-collab-polish",
+    "t-v01-opencode-core",
+    "t-v01-opencode-desktop",
+    "t-v01-opencode-mobile",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]

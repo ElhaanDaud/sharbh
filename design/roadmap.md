@@ -12,11 +12,11 @@
 ## 1. Release Principles
 
 * **Version-tier rule:** Keep `VERSION` at `0.0.1` (optional `0.0.x`) for pre-ADE foundation and core runtime work (`0A`–`0C`). Start `0.1.0-alpha.1` only at Checkpoint `0D` (first usable Desktop + TUI ADE). Ship `0.1.0-rc.1` at `0E` and `0.1.0` GA at Checkpoint `0F`.
-* **ORCA-core + Antigravity + RSCode + Zed parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, verification, RSCode IDE parity, and complete Zed Editor parity (`36` crates).
+* **ORCA-core + Antigravity + RSCode + Zed + OpenCode parity + Mobile + Verify/Index first release:** `v0.1.0` ships a 3-OS (`macOS`, `Linux`, `Windows`) Desktop + TUI + Web + Mobile/Relay ADE with out-of-process browser, schedules, IDE modalities, verification, RSCode IDE parity, Zed Editor parity, and OpenCode parity (`38` crates).
 * **Self-hosting gate:** Checkpoint `0C` (`19` crates) ships a complete 3-OS TUI + `srx-agent` + `srx-vcs` loop. Sharbh builds `0D` and `0E` inside Sharbh.
 * **All fifteen ADRs accepted:** Keep `srxd`/`srx-pty` split, `gpui`, `loro`, SQLite FTS5, `ropey`, `alacritty_terminal`, `opencode-ai`, `0G` pure-Rust `srx-wasm`/`srx-wit` + `v0.4.0` `wasmtime` AOT (`ADR-0007`, `ADR-0015`), optional `nvx` microVM `Interop` (`ADR-0008`), and `Sharbh Hub` (`ADR-0014`).
 * **No premature runtime scaffolding:** `crates/srx-xtask`, `crates/srx-docgen`, `crates/srx-track`, `crates/srx-flow`, `crates/srx-research`, `crates/srx-dossier`, and `crates/srx-site` run as standalone repository-tooling packages (`--manifest-path crates/<name>/Cargo.toml`) excluded from the runtime Cargo workspace. Runtime `v0.1.0` crates (`srx-proto`..`srx-mobile`) start at Checkpoint `0A`.
-* **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`36 + 3 + 1 + 4 = 44`).
+* **Exact crate conservation:** All `44` crates and binaries from [architecture.md](./architecture.md) map across four minor releases (`38 + 3 + 0 + 3 = 44`).
 * **Fail-closed safety floor:** `v0.1.0` ships zero silent downgrades, zero default Full Access, zero plaintext secrets, and zero auto-trusted repository configs.
 
 ---
@@ -32,16 +32,17 @@ flowchart LR
     C0D --> C0E["v0.1.0-rc.1 (0E: Mobile + Relay, +2 = 25)"]
     C0E --> V01F["0F: Verify, Index, Browser (+6 = 31)"]
     V01F --> V01G["0G: Full RSCode IDE Parity (+3 = 34)"]
-    V01G --> V01["v0.1.0 (0H: Complete Zed Editor Parity, +2 = 36)"]
-    V01 --> V02["v0.2.0 (Design, Bots, Dream, +3 = 39)"]
-    V02 --> V03["v0.3.0 (Web, +1 = 40)"]
-    V03 --> V04["v0.4.0 (Voice, Computer, Cluster, Telemetry, +4 = 44)"]
+    V01G --> V01H["0H: Complete Zed Editor Parity (+2 = 36)"]
+    V01H --> V01["v0.1.0 (0I: OpenCode + Desktop + Mobile Parity, +2 = 38)"]
+    V01 --> V02["v0.2.0 (Design, Bots, Dream, +3 = 41)"]
+    V02 --> V03["v0.3.0 (TV + Web Marketplace, +0 = 41)"]
+    V03 --> V04["v0.4.0 (Computer, Cluster, Telemetry, +3 = 44)"]
     V04 --> V10["v1.0.0 (GA Soak, Fuzz, Full ORCA Parity Freeze)"]
 ```
 
 ---
 
-## 3. Exact 44-Crate Partition (`36 + 3 + 1 + 4 = 44`)
+## 3. Exact 44-Crate Partition (`38 + 3 + 0 + 3 = 44`)
 
 | Release | Checkpoint | Count | Crates / Binaries | Platform Scope |
 | :--- | :--- | ---: | :--- | :--- |
@@ -53,9 +54,10 @@ flowchart LR
 | **`v0.1.0`** | `0F` (`v0.1.0` Verify, Index, Browser) | 6 | `srx-index`, `srx-index-sys`, `srx-onnx`, `srx-verify`, `srx-oracle`, `srx-webview` | macOS + Linux + Windows |
 | **`v0.1.0`** | `0G` (`v0.1.0` RSCode Full IDE Parity) | 3 | `srx-debug`, `srx-wasm`, `srx-wit` | macOS + Linux + Windows |
 | **`v0.1.0`** | `0H` (`v0.1.0` Zed Editor Complete Parity) | 2 | `srx-collab`, `srx-remote` | macOS + Linux + Windows |
+| **`v0.1.0`** | `0I` (`v0.1.0` OpenCode, Desktop, and Mobile Parity) | 2 | `srx-web`, `srx-voice` | macOS + Linux + Windows + Web + Mobile |
 | **`v0.2.0`** | Design, Bots and Dream | 3 | `srx-design`, `srx-bots`, `srx-dream` | macOS + Linux + Windows |
-| **`v0.3.0`** | Web Client and TV Parity | 1 | `srx-web` | Web DOM/Canvas2D + TV |
-| **`v0.4.0`** | Voice, Computer, Cluster and Telemetry | 4 | `srx-voice`, `srx-computer`, `srx-cluster`, `srx-telemetry` | Voice + 3-OS AX + K8s + OTLP |
+| **`v0.3.0`** | TV and Web Marketplace Parity | 0 | `srx-web` promoted to `v0.1.0` `0I`; retains `TV` and `Web` marketplace | Web DOM/Canvas2D + TV |
+| **`v0.4.0`** | Computer, Cluster and Telemetry | 3 | `srx-computer`, `srx-cluster`, `srx-telemetry` | 3-OS AX + K8s + OTLP |
 | **`v1.0.0`** | GA Graduation | 0 | All `44` crates frozen under `1.0` wire and DDL compatibility | All supported targets |
 
 ### 3.1 `v0.1.0` ORCA-Core Scope and Pragmatic Trims
@@ -89,7 +91,7 @@ flowchart LR
 ### 3.3 Cargo Decoupling and Isolation Walls
 
 * **`srx-agent` trait seams:** Keep zero-dep `ToolProvider`, `RepoInspector`, `IssueTrackerProvider`, and `OnnxProvider` traits in `srx-agent`. Gate `onnx` and `ptc` behind default-off Cargo features.
-* **No `srx-onnx` edge from `srx-agent`:** `srx-index` (`v0.1.0` `0F`), optional `srx-llm` classifiers, and `srx-voice` (`v0.4.0`) share the single `srx-onnx` pin (`ort = "=2.0.0-rc.15"`).
+* **No `srx-onnx` edge from `srx-agent`:** `srx-index` (`v0.1.0` `0F`), optional `srx-llm` classifiers, and `srx-voice` (`v0.1.0` `0I`) share the single `srx-onnx` pin (`ort = "=2.0.0-rc.15"`).
 * **Separate `srx-sandbox` binary build:** Build `srx-proxy` and `srx-jail` with `--bins --features proxy,jail` apart from `srxd` to block `rustls`, `argon2`, `landlock`, and `seccompiler` leakage.
 * **Separate `srx-webview` crate (`v0.1.0` `0F`):** Keep `libwebkit*`, `libgtk*`, and `WebView2` completely outside `srx-ui`.
 * **`gix` `default-features = false`:** Lock `srx-vcs` to local object, ref, `reftable`, and index features with zero HTTP, TLS, or curl crates.
@@ -163,7 +165,7 @@ flowchart LR
 * Ships `srx-debug` (DAP, disassembly, console), `srx-wasm`, and `srx-wit` (`WASI 0.3` signed plugins).
 * Ships pure-Rust RSCode IDE parity (`FF-145`–`FF-154`): undo/redo, local history, find/replace, folding, brackets, wrap, minimap, sticky scroll, snippets, 3-way merge, SCM graph, and native JSON-RPC 2.0 LSP.
 * Ships `EditorGrid`, Secondary Side Bar, Bottom Panel, Command Palette, GUI Settings/Keybindings, Tasks, multi-root workspaces, profiles, trust, i18n, one-way VS Code importers, Notebooks, and Test Explorer.
-* Desktop packagers (`cargo xtask package`) bundle all `15` `v0.1.0` runtime binaries across `3` Cargo builds (`16` in `v0.2.0`; `srx` unifies CLI and TUI while `srx-tui` stays a library crate). This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, `srx-oracle`, `srx-webview`, and `srx-wasm` while excluding `srx-drive`.
+* Desktop packagers (`cargo xtask package`) bundle `15` `v0.1.0` runtime binaries at `0G` (`16` at `0I` with `srx-voice`; `17` in `v0.2.0` with `srx-bots`). `srx` unifies CLI and TUI while `srx-tui` stays a library crate. This adds `srx-ui`, `srx-relay`, `srx-index`, `srx-verify`, `srx-oracle`, `srx-webview`, and `srx-wasm` while `srx-drive` stays excluded.
 * Keeps zero `libwebkit*`, `libgtk*`, or `WebView2` linkage inside `srx-ui`, and keeps zero Bun/Node `exthost` or C `onig`.
 
 ### `v0.1.0` Zed Editor Complete Parity (Checkpoint `0H` — +2 = 36 Crates)
@@ -175,23 +177,31 @@ flowchart LR
 * **Wave 4 (`t-zed-wave4-collab-polish`):** P2P `loro` CRDT editing, follow mode, channels, and `iroh`/`str0m` calls with zero Zed Cloud lock-in.
 * Keeps Zed Cloud billing, telemetry, and `GPL-3.0`/`AGPL-3.0` crates excluded.
 
-### `v0.2.0` Design, Bots and Dream (+3 = 39 Crates)
+### `v0.1.0` OpenCode, Desktop, and Mobile Parity (Checkpoint `0I` — +2 = 38 Crates)
+
+* Promotes `srx-web` and `srx-voice` into `v0.1.0` alongside `0H`'s `36` crates (`FF-032`, `FF-076`, `FF-078`, `FF-106`, `FF-107`, `FF-175`–`FF-182`).
+* Desktop packagers bundle all `16` `v0.1.0` desktop runtime binaries (`+ srx-voice`; `17` in `v0.2.0` with `srx-bots`).
+* Ships OpenCode RPCs (`0x0080..=0x0096`), `42`-provider (`43`-entry) catalog, built-in agent tools, StreamableHTTP MCP, CLI parity (zero `--yolo`), and TUI composer/pickers/`/btw` drawer.
+* Ships zero-`unsafe` `srx-sys::desktop` shell, `OpenCodeDeskState` in `srx-ui`, strict-CSP zero-storage `srx-web` shell, E2EE push decrypt, and P-256 device-pinned approvals.
+* Preserves the frozen 8-symbol `srx_mobile.h` C-ABI and keeps `srxd` free of `rustls`, `iroh`, `wasmtime`, `libwebkit*`, and `openssl-sys`.
+
+### `v0.2.0` Design, Bots and Dream (+3 = 41 Crates)
 
 * Ships `srx-design`, `srx-bots`, and `srx-dream` (`srx-webview` ships in `v0.1.0` `0F`).
 * `srx-kernel.db` migrates forward from `user_version = 1` to `2` (`VACUUM INTO` backup kept through `10 s` boot gate).
 * `srx-design` drives out-of-process `srx-webview` for Design Mode overlays (`FF-098`; `srx-ui` retains zero `libwebkit*`/`libgtk*`/`WebView2`).
 * `srx-bots` ships pure-Rust self-hosted webhooks, `SOUL.md`/`MEMORY.md` with trust ranking (`UserGlobal`/`RepoUnverified`/`ToolOutput`), and Slack/Linear/GitHub bridges.
-* Desktop packagers expand to `16` runtime binaries (`+ srx-bots`). Branch coverage reaches `>= 85%` on core crates.
+* Desktop packagers expand to `17` runtime binaries (`+ srx-bots`). Branch coverage reaches `>= 85%` on core crates.
 
-### `v0.3.0` Web Client and TV Parity (+1 = 40 Crates)
+### `v0.3.0` TV and Web Marketplace Parity (+0 = 41 Crates)
 
-* Ships `srx-web` (single bundle, DOM + `Canvas2D` + direct `web-sys` WebGPU `GlyphGrid`, `<= 2.0 MiB` gzip); `srx-collab` moved to `v0.1.0` `0H`.
+* Retains `srx-web` (promoted to `v0.1.0` `0I`) with DOM + `Canvas2D` + direct `web-sys` WebGPU `GlyphGrid` (`<= 2.0 MiB` gzip) and adds live read-only marketplace browse (`FF-174`).
 * `srx-kernel.db` migrates forward from `user_version = 2` to `3`.
 * `BEP 14` stays disabled in `AirgapLocal`. `VER-SURF-01..52` passes at `390`, `768`, and `1440 px` plus TV focus checks (`srx-kit::{breakpoints,tv}`, `srx-ui --kiosk-tv`, `srx-web?mode=tv`).
 
-### `v0.4.0` Voice, Computer Use, Cluster and Telemetry (+4 = 44 Crates)
+### `v0.4.0` Computer Use, Cluster and Telemetry (+3 = 44 Crates)
 
-* Ships `srx-voice` (`Silero`/`Parakeet`/`Kokoro`, `loqui-g2p 0.4`, zero `espeak-ng`), `srx-computer` (pure-Rust AX/UIAutomation/AT-SPI + emulator pane), `srx-cluster` (`K8sJobTarget`), and `srx-telemetry` (`srx-remote` moved to `v0.1.0` `0H`).
+* Ships `srx-computer` (pure-Rust AX/UIAutomation/AT-SPI + emulator pane), `srx-cluster` (`K8sJobTarget`), and `srx-telemetry` (`srx-remote` moved to `v0.1.0` `0H`; `srx-voice` moved to `v0.1.0` `0I`).
 * Also ships blind mailboxes (`mls-rs 0.58`), `/teleport`, and `srx-av-livekit`.
 * `srx-kernel.db` migrates forward from `user_version = 3` to `4`.
 * `cargo tree` verifies zero `kube`, `k8s-openapi`, `async-nats`, or `spiffe` outside `srx-cluster`.

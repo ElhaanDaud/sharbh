@@ -14,14 +14,14 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-174)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-182)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room MIT Spec)"] --> F
-    F --> W1["v0.1.0: 36 crates (0A-0H)"]
+    F --> W1["v0.1.0: 38 crates (0A-0I)"]
     F --> W2["v0.2.0: 3 crates"]
-    F --> W3["v0.3.0: 1 crate"]
-    F --> W4["v0.4.0: 4 crates"]
+    F --> W3["v0.3.0: 0 crates"]
+    F --> W4["v0.4.0: 3 crates"]
     F --> X["Section 12: Cut Anti-Features"]
 ```
 
@@ -69,7 +69,7 @@ flowchart LR
 | `FF-029` | `ProviderRelay` daemon-hosted agent multiplex | ORCA `src/main/provider-relay`, `src/main/provider-process` | `srxd`, `srx-kernel`, `srx-agent` | `v0.1.0` | Supersede. Keep child transports inside `srxd` with `postcard` IPC only. Reattach UI clients without session loss. |
 | `FF-030` | Multi-account switch (`Claude`/`Codex`/`OpenCode` `v0.1.0`; `Agy`/`Devin`/`Cursor`/`Grok` API keys `v0.2.0`) | ORCA `src/main/*-accounts`, `managed-data-accounts` | `srx-sandbox`, `srx-store`, `srx-ui` | `v0.1.0` | Supersede. Hold tokens strictly inside `srx-proxy --broker`. Zero plaintext secrets in SQLite or `srx-agent`. Zero foreign DB scraping. |
 | `FF-031` | Quota tracker (standard headers `v0.1.0`; `13`-provider exotic credits `v0.2.0`) | ORCA `src/main/rate-limits`, `src/cli/accounts` | `srx-llm`, `srx-agent`, `srx-ui` | `v0.1.0` | Supersede. Track `Retry-After` and `x-ratelimit-*` locally. Pause or prompt fallback before quota runs dry. |
-| `FF-032` | Local usage log parsers (`claude`, `codex`, `opencode`, `muse`) | ORCA `src/main/*-usage`, `usage`, `stats` | `srx-store`, `srx-agent`, `srx-ui` | `v0.2.0` | Supersede. Read local logs with bounded memory and redact via `SecretMatcher`. Keep metrics local unless user exports them. |
+| `FF-032` | Local usage log parsers (`claude`, `codex`, `opencode`, `muse`) | ORCA `src/main/*-usage`, `usage`, `stats` | `srx-store`, `srx-agent`, `srx-ui` | `v0.1.0` | Supersede. Read local logs with bounded memory and redact via `SecretMatcher`. Keep metrics local unless user exports them. |
 | `FF-033` | Unified Run, Task, Dispatch, Mailbox, and DecisionGate orchestration | ORCA `src/cli/orchestration`, `src/cli/dispatch`; OpenCode `packages/core` | `srx-kernel`, `srx-store`, `srx-agent` | `v0.1.0` | Supersede. Use `orchestration_runs`, `task_leases`, `run_mailbox`, and `decision_gates`. Enforce lease epochs and single-writer ownership. |
 | `FF-034` | Local cron and event automations (`local_automations`) | ORCA `src/main/automations`, `src/cli/automations` | `srx-kernel`, `srx-store`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Run inside workspace sandbox tier. Apply rate limits and audit every trigger fire. |
 | `FF-035` | Centralized shared-process MCP manager (`rmcp 3.15.x`) | ORCA `src/main/mcp-servers`, `src/cli/mcp` | `srx-mcp`, `srx-sandbox` | `v0.1.0` | Foundation (MCP spec) + Supersede host. Isolate stdio servers in `srx-sandbox` and grant each tool explicitly. |
@@ -136,9 +136,9 @@ flowchart LR
 | `FF-073` | Hang watchdog, GPU crash circuit breaker, and disk-space notices | ORCA `src/main/hang-watchdog`, `crash-reporting`, `perf-notices` | `srx-ui`, `srxd`, `srx-sys` | `v0.1.0` | Supersede. Fall back to CPU-boot render tier after repeated GPU crashes. Keep crash dumps local. |
 | `FF-074` | Guided uninstall with `UnverifiedTerminalDaemonError` guard | ORCA `src/main/uninstall` | `srx`, `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Verify daemon ownership via `SocketOwnershipProbe` before stop or delete actions. |
 | `FF-075` | External editor launch plus one-way VS Code and `4` terminal config importers | ORCA `src/main/terminal-config-import`, `warp-themes`, `kitty`, `external-editors`; RSCode `settings_import` | `srx-kit`, `srx-ui`, `srx` | `v0.1.0` | Supersede. Parse imported configs (`VS Code`, `Ghostty`, `Kitty`, `Warp`, `Conductor`, `orca.yaml`) as passive data only. |
-| `FF-076` | Windows thin-exe plus DLL split (`MADV_NOHUGEPAGE` on Linux in `v0.1.0`) | OpenCode `packages/desktop` (`rune`) | `srx-ui`, `srx-sys` | `v0.2.0` | Supersede. Ship one signed `srx-ui.exe` in `v0.1.0`; defer DLL split until profiles prove a cold-start gap. |
+| `FF-076` | Windows thin-exe plus DLL split (`MADV_NOHUGEPAGE` on Linux in `v0.1.0`) | OpenCode `packages/desktop` (`rune`) | `srx-ui`, `srx-sys` | `v0.1.0` | Supersede. Ship one signed `srx-ui.exe` in `v0.1.0`; defer DLL split until profiles prove a cold-start gap. |
 | `FF-077` | Declarative `rune-parts` cards unified into `srx-kit` card AST | OpenCode `packages/desktop` (`rune`), `packages/ui` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Unify with `TuiFallbackNode`. Zero embedded arbitrary JS exec. |
-| `FF-078` | `ocpatch-v1` Zstd delta auto-updater (opt-in, signed) | OpenCode `packages/desktop`; ORCA `src/main/updater` | `srx-sandbox`, `srx-ui` | `v0.4.0` | Supersede. Fetch via `srx-proxy` and check Ed25519 signatures over base and target hashes. Stay disabled until opt-in. |
+| `FF-078` | `ocpatch-v1` Zstd delta auto-updater (opt-in, signed) | OpenCode `packages/desktop`; ORCA `src/main/updater` | `srx-sandbox`, `srx-ui` | `v0.1.0` | Supersede. Fetch via `srx-proxy` and check Ed25519 signatures over base and target hashes. Stay disabled until opt-in. |
 | `FF-079` | Wayland clipboard helper and macOS dead-key fixes | ORCA `native/wayland-clipboard`, `native/keyboard-layout-macos`, `native/macos-history-swipe` | `srx-kit`, `srx-sys` (`desktop`) | `v0.1.0` | Supersede. Use documented OS APIs only and scope clipboard access to window focus. |
 | `FF-124` | UTF-8 BOM/CRLF preservation and `HostSync` edit-before-query flush | RSCode `docs/editor.md` | `srx-editor` | `v0.1.0` | Supersede. Flush buffered edits before `HashAnchoredEdit`, search, or LSP query. Preserve original line endings on write. |
 
@@ -200,8 +200,8 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `FF-080` | `TV` 10-foot directional focus profile (`srx-kit::tv`, `--kiosk-tv`) | Sharbh `specs/surfaces.md` | `srx-kit` | `v0.3.0` | Supersede. Reuse `srx-kit::tv` breakpoint module with no separate TV crate. Read-only kiosk role. |
 | `FF-105` | `loro` CRDT workspaces, `SSHSIG` COBs, `BEP 52/27` sync, WebRTC/P2P | Sharbh `specs/collab.md`; Zed Collab | `srx-collab` | `v0.1.0` | Foundation (`loro`, `iroh`, `str0m`). Check Ed25519/SSHSIG on every peer delta before merge. |
-| `FF-106` | Web/PWA `wasm32` client with DOM+Canvas2D PTY (`<8 MB` gzip) | OpenCode `packages/desktop/apps`; Sharbh `specs/surfaces.md` | `srx-web` | `v0.3.0` | Supersede. Enforce strict CSP and connect to authenticated `srxd`/`srx-relay` endpoints only. |
-| `FF-107` | Native local voice dictation and TTS | ORCA `src/main/speech`, `src/cli/speech`; Sharbh `features/voice.md` | `srx-voice`, `srx-onnx` | `v0.4.0` | Supersede. Allow only `MIT`, `Apache-2.0`, or `CC-BY-4.0` (attributed) weights via `srx-onnx`. |
+| `FF-106` | Web/PWA `wasm32` client with DOM+Canvas2D PTY (`<8 MB` gzip) | OpenCode `packages/desktop/apps`; Sharbh `specs/surfaces.md` | `srx-web` | `v0.1.0` | Supersede. Enforce strict CSP and connect to authenticated `srxd`/`srx-relay` endpoints only. |
+| `FF-107` | Native local voice dictation and TTS | ORCA `src/main/speech`, `src/cli/speech`; Sharbh `features/voice.md` | `srx-voice`, `srx-onnx` | `v0.1.0` | Supersede. Allow only `MIT`, `Apache-2.0`, or `CC-BY-4.0` (attributed) weights via `srx-onnx`. |
 | `FF-108` | Three-OS Computer Use with window allowlist and chord guard | ORCA `src/main/computer`, `native/computer-use-*`, `src/cli/computer` | `srx-computer`, `srx-policy` | `v0.4.0` | Supersede. Default OFF. Block Sharbh windows/TCC dialogs, pause on `Cedar` modals, and reject destructive chords via `InputEvent`. |
 | `FF-109` | iOS Simulator (`simctl`) and Android emulator (`scrcpy`) control | ORCA `src/main/emulator`, `src/cli/emulator` | `srx-computer`, `srx-sys` | `v0.4.0` | Interop. Check `scrcpy` binaries against Ed25519-signed release manifests (`Sha256Digest` + allowlisted HTTPS origins). |
 | `FF-110` | WSL 2 hosts and guest relay integration | ORCA `src/main/wsl`, `src/cli/hosts`; Zed Remote | `srx-remote`, `srx-sys` | `v0.1.0` | Supersede. Check guest relay SHA-256 and bind strictly over `vsock` with mutual Ed25519/HMAC challenge. |
@@ -293,6 +293,19 @@ All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` cod
 | `FF-173` | Federated Hub display shards, `0 B JS` `hub.sharbh.dev/marketplace/` (`SharbhDev/hub`), `srx hub search`, copyable `srx plugin add`, browse-only `Theme` facet | [marketplace.md](../design/marketplace.md), [ADR-0014](../adr/0014-platforms.md), [ADR-0015](../adr/0015-plugin.md) | `srx-proto`, `srx`, `srx-tui`, `srx-ui` | `v0.2.0` | Supersede. Enforce `<= 100` rows/shard, `<= 120 KiB` gzip, inline `<details>`, `0 B JS`, `0 B WASM`, and display shards decoupled from `< 2 MiB` snapshot. |
 | `FF-174` | Live read-only catalog browse in `srx-web` / `app.sharbh.dev` over `srx-proto` | [marketplace.md](../design/marketplace.md), [ADR-0015](../adr/0015-plugin.md) | `srx-web`, `srx-proto` | `v0.3.0` | Supersede. Read-only browse over paired `srxd`; `ADR-0015` retains `FF-106` iframe `ui://`. |
 
+### 10.5 OpenCode, Desktop, and Mobile Parity (`v0.1.0` Checkpoint `0I`, `FF-175`–`FF-182`)
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-175` | Durable chat, inbox, revert, pin-sync, diff-comment, push, voice, auth-ref, and machine RPCs (`0x0080..=0x0096`) | OpenCode `packages/core`, `packages/server` | `srx-proto`, `srx-store`, `srxd` | `v0.1.0` | Supersede. Enforce strict Ed25519 signature checks and zero `rustls`, `iroh`, `wasmtime`, or `libwebkit*` inside `srxd`. |
+| `FF-176` | `42`-provider (`43`-entry) offline model catalog with `OpenAiResponses`, `GoogleGemini`, and `AwsBedrockConverse` streams | OpenCode `packages/ai-rs`, `packages/ai` | `srx-llm` | `v0.1.0` | Supersede. Use zero-copy SSE parsers and keep the default router below `25 MiB` RSS. |
+| `FF-177` | OpenCode built-in tools (`glob`, `grep`, `read`, `write`, `edit`, `apply_patch`, `webfetch`, `websearch`, `todowrite`, `skill`, `question`, `task`) and StreamableHTTP MCP | OpenCode `packages/core` | `srx-agent`, `srx-mcp` | `v0.1.0` | Supersede. Route tool calls through `Cedar` policy gates and confine file paths to the workspace root. |
+| `FF-178` | OpenCode CLI parity (`chat`/`ask`, `sessions`, `stats`, `models`, `auth`, `machine`, `skill`, `pair-qr`, `uninstall`, `upgrade`, `-c`, `-s`, `-m`, `--agent`) | OpenCode `packages/cli` | `srx` | `v0.1.0` | Supersede. Refuse `--yolo` and `--dangerously-skip-permissions`. Store zero plaintext secrets in SQLite. |
+| `FF-179` | Interactive TUI composer, `36` WCAG JSON themes, `@`/`/` pickers, `/btw` read-only drawer, and live daemon chat | OpenCode `packages/tui`, `packages/theme` | `srx-tui` | `v0.1.0` | Supersede. Keep `/btw` strictly read-only without mutation to the main transcript. |
+| `FF-180` | OpenCode Desktop OS shell (`DesktopNotifier`, `KeepAwakeGuard`, `OsClipboard`, `ExternalLauncher`) and `OpenCodeDeskState` on `SharbhDesktopView` | OpenCode `packages/desktop` | `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Keep zero `unsafe` in `srx-sys::desktop` and zero Electron, Bun, or Chromium runtime code. |
+| `FF-181` | Strict-CSP zero-storage `srx-web` shell (`crates/srx-web/index.html`) and `srx-voice` desktop runtime binary | OpenCode `packages/desktop/apps` | `srx-web`, `srx-voice` | `v0.1.0` | Supersede. Forbid `localStorage`, `IndexedDB`, and `ServiceWorker` in `srx-web`. |
+| `FF-182` | OpenCode Mobile parity (E2EE push decrypt, P-256 device-pinned signed approvals, `Last-Event-ID` SSE, predictive echo, offline drafts, Apple and Android wiring) | OpenCode Mobile; ORCA `mobile/` | `srx-mobile`, `srx-relay` | `v0.1.0` | Supersede. Preserve the frozen 8-symbol `srx_mobile.h` C-ABI and use `X25519+HKDF+ChaCha20-Poly1305` plus loopback-only Android cleartext rules. |
+
 ---
 
 ## 11. Canonical 44-Crate Multi-Binary Mapping
@@ -304,7 +317,7 @@ All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` cod
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
 | `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.1.0` (`0H`) / `v0.4.0` |
 
-Full `44`-crate partition (`36 + 3 + 1 + 4 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
+Full `44`-crate partition (`38 + 3 + 0 + 3 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
 ---
 

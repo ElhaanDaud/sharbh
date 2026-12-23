@@ -66,6 +66,7 @@ pub const V01_DESKTOP_BINS: &[&str] = &[
     "srx-relay",
     "srx-webview",
     "srx-wasm",
+    "srx-voice",
 ];
 
 pub const PASS3_CLI_CRATES: &[&str] = &["srx-pty", "srx-llm", "srx-agent", "srx-lint", "srx"];
@@ -83,6 +84,7 @@ pub const PASS3_DESKTOP_CRATES: &[&str] = &[
     "srx-relay",
     "srx-webview",
     "srx-wasm",
+    "srx-voice",
 ];
 
 /// Canonical 14 clean-room Apache-2.0 Sharbh Nerd Font desktop sidecar `.ttf` files (`VER-SURF-64`).

@@ -20,7 +20,7 @@
       <Directory Id="AppMenuFolder" Name="Sharbh" />
     </StandardDirectory>
 
-    <!-- 15 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 16). -->
+    <!-- 16 v0.1.0 desktop runtime binaries (excludes dev/CI srx-drive.exe; v0.2.0 expands to 17). -->
     <ComponentGroup Id="SharbhRuntimeFiles" Directory="INSTALLFOLDER">
       <Component Id="CompSrxd" Guid="*">
         <File Id="FileSrxd" Source="$(var.SourceDir)\srxd.exe" KeyPath="yes" />
@@ -66,6 +66,9 @@
       </Component>
       <Component Id="CompSrxWasm" Guid="*">
         <File Id="FileSrxWasm" Source="$(var.SourceDir)\srx-wasm.exe" KeyPath="yes" />
+      </Component>
+      <Component Id="CompSrxVoice" Guid="*">
+        <File Id="FileSrxVoice" Source="$(var.SourceDir)\srx-voice.exe" KeyPath="yes" />
       </Component>
       <Component Id="CompPathEnv" Guid="*">
         <RegistryValue Root="HKCU" Key="Software\Sharbh" Name="PathInstalled" Type="integer" Value="1" KeyPath="yes" />

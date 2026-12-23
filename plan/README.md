@@ -13,7 +13,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 18 | **Tasks:** 49 (`49` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
+* **Epics:** 19 | **Tasks:** 52 (`52` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
 * **Next Ready Feature:** none
 <!-- srx:plan:end:summary -->
 
@@ -32,6 +32,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0h-zed-parity`](./epics/e-cp0h-zed-parity.md) | `done` | `p0` | `v0.1.0` | `4/4` | Complete Zed Editor Parity in v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
+| [`e-v01-opencode`](./epics/e-v01-opencode.md) | `done` | `p0` | `v0.1.0` | `3/3` | OpenCode, Desktop, and Mobile Parity for v0.1.0 |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
 | [`e-v02-browser-design`](./epics/e-v02-browser-design.md) | `done` | `p1` | `v0.2.0` | `2/2` | Out-of-Process WebView and Design Mode (srx-webview, srx-design) |
 | [`e-v02-platform`](./epics/e-v02-platform.md) | `done` | `p1` | `v0.2.0` | `4/4` | v0.2.0 Schema v2, Semantic Call Graph, Multi-Forge, and Plan UI |
@@ -81,24 +82,21 @@ flowchart TD
     n_t_rscode_w5_ui_workbench_editor["[DONE] Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Repla"]
     n_t_rscode_w6_ui_debug_test_nb_ext["[DONE] Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview"]
     n_t_v01_antigravity_parity["[DONE] Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 cra"]
+    n_t_v01_opencode_core["[DONE] Implement OpenCode core RPCs, LLM catalog, tools, CLI, and TUI p"]
+    n_t_v01_opencode_desktop["[DONE] Implement OpenCode Desktop OS shell, UI state, and strict-CSP we"]
+    n_t_v01_opencode_mobile["[DONE] Implement OpenCode Mobile parity, E2EE push decrypt, and signed "]
     n_t_v02_editor_plan_ui["[DONE] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
     n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
     n_t_v02_index_vault_graph["[DONE] Expand srx-index SCIP semantic call graphs and ai-vault transcri"]
-    n_t_v02_schema_v2_loop["[DONE] Migrate srx-kernel.db to user_version 2 with unified /loop and u"]
-    n_t_v03_schema_v3_sync["[DONE] Migrate srx-kernel.db to user_version 3 with sync_queue table"]
-    n_t_v03_web_tv_parity["[DONE] Complete srx-web wasm32 client and 10-foot TV focus parity"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
     n_t_cp0a_foundation --> n_t_cp0b_sandbox_pty
     n_t_crate_srx_llm --> n_t_crate_srx_agent
     n_t_crate_srx_mcp --> n_t_crate_srx_agent
     n_t_crate_srx_vcs --> n_t_crate_srx_agent
-    n_t_v02_schema_v2_loop --> n_t_crate_srx_bots
     n_t_crate_srx_remote --> n_t_crate_srx_cluster_telemetry
-    n_t_v03_schema_v3_sync --> n_t_crate_srx_collab
     n_t_crate_srx_webview --> n_t_crate_srx_design
     n_t_crate_srx_verify_index --> n_t_crate_srx_dream
-    n_t_v02_schema_v2_loop --> n_t_crate_srx_dream
     n_t_crate_srx_vcs --> n_t_crate_srx_editor
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_lint
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_llm
@@ -110,7 +108,6 @@ flowchart TD
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_vcs
     n_t_crate_srx_agent --> n_t_crate_srx_verify_index
     n_t_crate_srx_vcs --> n_t_crate_srx_verify_index
-    n_t_v02_schema_v2_loop --> n_t_crate_srx_webview
     n_t_crate_srx_verify_index --> n_t_def_004_cvc5_proofs
     n_t_crate_srx_ui --> n_t_def_005_gpu_a11y_gates
     n_t_crate_srx_editor --> n_t_rscode_w1_editor_core
@@ -127,13 +124,10 @@ flowchart TD
     n_t_rscode_w4_tasks_i18n_trust --> n_t_rscode_w6_ui_debug_test_nb_ext
     n_t_rscode_w5_ui_workbench_editor --> n_t_rscode_w6_ui_debug_test_nb_ext
     n_t_crate_srx_verify_index --> n_t_v01_antigravity_parity
+    n_t_v01_antigravity_parity --> n_t_v01_opencode_core
+    n_t_v01_opencode_core --> n_t_v01_opencode_desktop
+    n_t_v01_opencode_core --> n_t_v01_opencode_mobile
     n_t_v02_index_vault_graph --> n_t_v02_editor_plan_ui
-    n_t_v02_schema_v2_loop --> n_t_v02_forges_trackers
-    n_t_v02_schema_v2_loop --> n_t_v02_index_vault_graph
-    n_t_crate_srx_verify_index --> n_t_v02_schema_v2_loop
-    n_t_v02_schema_v2_loop --> n_t_v03_schema_v3_sync
-    n_t_v02_editor_plan_ui --> n_t_v03_web_tv_parity
-    n_t_v03_schema_v3_sync --> n_t_v03_web_tv_parity
 ```
 
 Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
@@ -157,6 +151,9 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
 | [`t-rscode-w5-ui-workbench-editor`](./tasks/t-rscode-w5-ui-workbench-editor.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w2-lsp-client, t-rscode-w3-workbench-kit | Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Replace, 3-way merge, and SCM graph into srx-ui |
 | [`t-v01-antigravity-parity`](./tasks/t-v01-antigravity-parity.md) | `done` | `p0` | `e-v01-antigravity` | `v0.1.0` | t-crate-srx-verify-index | Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 crates |
+| [`t-v01-opencode-core`](./tasks/t-v01-opencode-core.md) | `done` | `p0` | `e-v01-opencode` | `v0.1.0` | t-v01-antigravity-parity | Implement OpenCode core RPCs, LLM catalog, tools, CLI, and TUI parity |
+| [`t-v01-opencode-desktop`](./tasks/t-v01-opencode-desktop.md) | `done` | `p0` | `e-v01-opencode` | `v0.1.0` | t-v01-opencode-core | Implement OpenCode Desktop OS shell, UI state, and strict-CSP web shell |
+| [`t-v01-opencode-mobile`](./tasks/t-v01-opencode-mobile.md) | `done` | `p0` | `e-v01-opencode` | `v0.1.0` | t-v01-opencode-core | Implement OpenCode Mobile parity, E2EE push decrypt, and signed approvals |
 | [`t-zed-wave1-editor-lsp`](./tasks/t-zed-wave1-editor-lsp.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-crate-srx-ui, t-crate-srx-editor, t-crate-srx-verify-index | Implement GPUI editor canvas, multibuffer, splits, palette, LSP, and Vim/Helix engine |
 | [`t-zed-wave2-tasks-git-ai`](./tasks/t-zed-wave2-tasks-git-ai.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Implement Zed tasks runner, Git hunk UI, edit prediction, Agent Panel, and CLI flags |
 | [`t-zed-wave3-dap-remote-wasm`](./tasks/t-zed-wave3-dap-remote-wasm.md) | `done` | `p0` | `e-cp0h-zed-parity` | `v0.1.0` | t-zed-wave1-editor-lsp | Wire DAP debugger UI, REPL, SSH/WSL/DevContainer remote, and WASM extensions |
