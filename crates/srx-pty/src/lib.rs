@@ -4,6 +4,7 @@
 //! Persistent workspace-group terminal multiplexer, bounded OSC parser, and VT actor.
 
 mod actor;
+mod explorer;
 mod images;
 mod osc;
 mod server;
@@ -15,6 +16,11 @@ pub use actor::{
     ActorCommand, COMPOSER_QUIESCENCE_NS, ComposerGuard, DualChannelStatus,
     HOOK_SILENCE_FALLBACK_NS, HibernationState, ReplayBuffer, VtActorHandle,
     build_stdin_wait_prompt, evaluate_fenced_write,
+};
+pub use explorer::{
+    MAX_OUTPUT_CHANNEL_LINES, MAX_OUTPUT_CHANNELS, MAX_OUTPUT_LINE_BYTES, MAX_PROCESS_ENTRIES,
+    OutputChannelKind, OutputChannelRegistry, OutputChannelRing, OutputLogLevel, OutputLogLine,
+    ProcessEntry, ProcessExplorerModel, ProcessRole, ProcessSortKey,
 };
 pub use images::{InlineImageStore, MAX_SINGLE_IMAGE_BYTES, MAX_STORED_IMAGES, StoredImage};
 pub use osc::{BoundedOscParser, EscapeGuard, Osc8Verdict, validate_osc8_link};

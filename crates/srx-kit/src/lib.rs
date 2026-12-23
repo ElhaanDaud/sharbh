@@ -5,6 +5,7 @@
 
 pub mod breakpoints;
 pub mod fonts;
+pub mod i18n;
 pub mod mcp_host;
 pub mod overlay;
 pub mod part;
@@ -22,6 +23,10 @@ pub use fonts::{
     default_sidecar_font_dirs, load_verified_sidecar_font_bytes, parse_manifest_hashes,
     read_user_global_font_profile, read_user_global_font_profile_from_text,
     resolve_desktop_font_profile, sha256_hex, user_font_install_dir,
+};
+pub use i18n::{
+    I18nCatalog, LocaleTag, MAX_FORMATTED_I18N_BYTES, MAX_LOCALE_PACKS, MAX_LOCALE_TAG_BYTES,
+    MAX_PACK_BYTES, MAX_PACK_ENTRIES, TranslationPack,
 };
 pub use mcp_host::{
     DefaultMcpAppHost, MAX_ACTIVE_WIDGET_MOUNTS, MAX_SRXCAP_DIR_BYTES, MAX_SRXCAP_RING_BYTES,

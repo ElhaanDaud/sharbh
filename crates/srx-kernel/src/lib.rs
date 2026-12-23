@@ -15,6 +15,7 @@ mod plan;
 mod report;
 mod swarm;
 mod sync_queue;
+mod tasks;
 
 pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
@@ -92,3 +93,4 @@ pub use plan::*;
 pub use report::*;
 pub use swarm::*;
 pub use sync_queue::*;
+pub use tasks::*;
