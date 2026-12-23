@@ -954,6 +954,143 @@ impl SharbhDesktopView {
         }
     }
 
+    pub(crate) fn oc_refresh_all(&mut self) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            if let Ok(sessions) = client.list_chat_sessions() {
+                self.oc.sessions = sessions;
+            }
+            if let Ok(pins) = client.sync_pins(&srx_proto::PinSyncReq::default()) {
+                self.oc.pinned_ids = pins.pinned_ids;
+            }
+            if let Ok(comments) = client.list_diff_comments(None) {
+                self.oc.diff_comments = comments;
+            }
+            if let Ok(machines) = client.list_machines() {
+                self.oc.machines = machines;
+            }
+            if let Some(sid) = self.oc.active_session_id.clone()
+                && let Ok(detail) = client.get_chat_session(&sid)
+            {
+                self.oc.nodes = detail.nodes;
+            }
+            self.status_message = format!(
+                "Synced OpenCode state: {} sessions, {} pins, {} comments, {} machines.",
+                self.oc.sessions.len(),
+                self.oc.pinned_ids.len(),
+                self.oc.diff_comments.len(),
+                self.oc.machines.len()
+            );
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to sync srxd.".to_owned();
+    }
+
+    pub(crate) fn oc_create_session(&mut self) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.create_chat_session(&srx_proto::ChatSessionCreateReq {
+                agent_mode: Some(self.oc.agent_mode.clone()),
+                ..srx_proto::ChatSessionCreateReq::default()
+            }) {
+                Ok(created) => {
+                    self.oc.active_session_id = Some(created.session_id.clone());
+                    self.oc.nodes.clear();
+                    if let Ok(sessions) = client.list_chat_sessions() {
+                        self.oc.sessions = sessions;
+                    }
+                    self.status_message = format!("Created session {}.", created.session_id);
+                }
+                Err(e) => self.status_message = format!("Create session failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: connect with --state-dir to create sessions.".to_owned();
+    }
+
+    pub(crate) fn oc_select_session(&mut self, session_id: String) {
+        self.oc.active_session_id = Some(session_id.clone());
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            match client.get_chat_session(&session_id) {
+                Ok(detail) => {
+                    self.oc.nodes = detail.nodes;
+                    self.status_message = format!("Opened session {session_id}.");
+                }
+                Err(e) => self.status_message = format!("Open session failed: {e}"),
+            }
+        }
+    }
+
+    pub(crate) fn oc_revert(&mut self, phase: srx_proto::RevertPhaseDto) {
+        self.oc.revert_staged = matches!(phase, srx_proto::RevertPhaseDto::Stage);
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.revert_chat(&srx_proto::ChatRevertReq {
+                session_id: sid.clone(),
+                phase,
+                target_node_id: None,
+            }) {
+                Ok(r) => {
+                    if let Ok(detail) = client.get_chat_session(&sid) {
+                        self.oc.nodes = detail.nodes;
+                    }
+                    self.status_message = format!("Revert {} ({}) complete.", r.phase, r.status);
+                }
+                Err(e) => self.status_message = format!("Revert failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = format!("Revert {phase:?} updated locally (offline).");
+    }
+
+    pub(crate) fn oc_compact(&mut self) {
+        #[cfg(unix)]
+        if let (Some(sd), Some(sid)) = (
+            self.shell.daemon_state_dir(),
+            self.oc.active_session_id.clone(),
+        ) {
+            let client = DesktopDaemonClient::new(sd);
+            match client.compact_chat(&srx_proto::ChatCompactReq {
+                session_id: sid.clone(),
+                target_ratio_pct: Some(self.oc.settings.compaction_buffer_pct),
+            }) {
+                Ok(r) => {
+                    if let Ok(detail) = client.get_chat_session(&sid) {
+                        self.oc.nodes = detail.nodes;
+                    }
+                    self.status_message = format!(
+                        "Compacted {} node(s), saved {} tokens.",
+                        r.compacted_nodes, r.saved_tokens
+                    );
+                }
+                Err(e) => self.status_message = format!("Compact failed: {e}"),
+            }
+            return;
+        }
+        self.status_message = "Offline: select a live session to compact.".to_owned();
+    }
+
+    pub(crate) fn oc_sync_pins_replace(&mut self) {
+        #[cfg(unix)]
+        if let Some(sd) = self.shell.daemon_state_dir() {
+            let client = DesktopDaemonClient::new(sd);
+            if let Ok(resp) = client.sync_pins(&srx_proto::PinSyncReq {
+                action: srx_proto::PinSyncAction::Replace,
+                session_ids: self.oc.pinned_ids.clone(),
+            }) {
+                self.oc.pinned_ids = resp.pinned_ids;
+            }
+        }
+    }
+
     fn sync_marketplace_silent(&mut self) -> Result<(usize, u64, u64), String> {
         #[cfg(unix)]
         {

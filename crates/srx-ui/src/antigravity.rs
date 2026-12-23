@@ -1534,6 +1534,40 @@ mod gpui_views {
                             )
                             .child(
                                 div()
+                                    .id("btn-oc-new-session")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.accent_primary))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_create_session();
+                                        cx.notify();
+                                    }))
+                                    .child("New OC"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-compact")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_compact();
+                                        cx.notify();
+                                    }))
+                                    .child("Compact"),
+                            )
+                            .child(
+                                div()
                                     .id("btn-oc-revert-stage")
                                     .px_2()
                                     .py_1()
@@ -1545,12 +1579,12 @@ mod gpui_views {
                                     .text_color(rgba8_to_gpui(chrome.fg_primary))
                                     .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.oc.revert_staged = !this.oc.revert_staged;
-                                        this.status_message = if this.oc.revert_staged {
-                                            "Shadow-Git revert staged.".to_owned()
+                                        let phase = if this.oc.revert_staged {
+                                            srx_proto::RevertPhaseDto::Clear
                                         } else {
-                                            "Staged revert cleared.".to_owned()
+                                            srx_proto::RevertPhaseDto::Stage
                                         };
+                                        this.oc_revert(phase);
                                         cx.notify();
                                     }))
                                     .child(if self.oc.revert_staged {
@@ -1558,6 +1592,60 @@ mod gpui_views {
                                     } else {
                                         "Stage Revert"
                                     }),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-revert-commit")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_revert(srx_proto::RevertPhaseDto::Commit);
+                                        cx.notify();
+                                    }))
+                                    .child("Commit"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-revert-undo")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_revert(srx_proto::RevertPhaseDto::Undo);
+                                        cx.notify();
+                                    }))
+                                    .child("Undo"),
+                            )
+                            .child(
+                                div()
+                                    .id("btn-oc-revert-redo")
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.oc_revert(srx_proto::RevertPhaseDto::Redo);
+                                        cx.notify();
+                                    }))
+                                    .child("Redo"),
                             )
                             .child(
                                 div()
@@ -1616,6 +1704,7 @@ mod gpui_views {
                                             .text_color(rgba8_to_gpui(chrome.fg_muted))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.oc.move_pin_up(&up_id);
+                                                this.oc_sync_pins_replace();
                                                 cx.notify();
                                             }))
                                             .child("^"),
@@ -1627,6 +1716,7 @@ mod gpui_views {
                                             .text_color(rgba8_to_gpui(chrome.fg_muted))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.oc.move_pin_down(&down_id);
+                                                this.oc_sync_pins_replace();
                                                 cx.notify();
                                             }))
                                             .child("v"),
@@ -1638,6 +1728,7 @@ mod gpui_views {
                                             .text_color(rgba8_to_gpui(chrome.status_warn))
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.oc.toggle_pin_local(&unpin_id);
+                                                this.oc_sync_pins_replace();
                                                 cx.notify();
                                             }))
                                             .child("x"),
@@ -1645,6 +1736,79 @@ mod gpui_views {
                             );
                         }
                         el.child(pin_row)
+                    })
+                    .when(!self.oc.sessions.is_empty(), |el| {
+                        let mut sess_row =
+                            div().flex().flex_row().flex_wrap().items_center().gap_1();
+                        for s in self.oc.filtered_sessions().into_iter().take(6) {
+                            let sid_sel = s.session_id.clone();
+                            let sid_pin = s.session_id.clone();
+                            let is_active =
+                                self.oc.active_session_id.as_deref() == Some(s.session_id.as_str());
+                            let is_pinned = self.oc.pinned_ids.contains(&s.session_id);
+                            let short_id = if s.session_id.len() > 8 {
+                                &s.session_id[..8]
+                            } else {
+                                s.session_id.as_str()
+                            };
+                            sess_row = sess_row.child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1()
+                                    .px_2()
+                                    .py_1()
+                                    .rounded_sm()
+                                    .bg(rgba8_to_gpui(if is_active {
+                                        chrome.bg_selection
+                                    } else {
+                                        chrome.bg_elevated
+                                    }))
+                                    .border_1()
+                                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("oc-sel-{short_id}")))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc_select_session(sid_sel.clone());
+                                                cx.notify();
+                                            }))
+                                            .child(format!("{short_id} ({})", s.agent_mode)),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("oc-pin-{short_id}")))
+                                            .cursor_pointer()
+                                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.oc.toggle_pin_local(&sid_pin);
+                                                this.oc_sync_pins_replace();
+                                                cx.notify();
+                                            }))
+                                            .child(if is_pinned { "*" } else { "+" }),
+                                    ),
+                            );
+                        }
+                        el.child(sess_row)
+                    })
+                    .when(!self.oc.nodes.is_empty(), |el| {
+                        let mut node_list = div().flex().flex_col().gap_1();
+                        for node in self.oc.filtered_nodes().into_iter().rev().take(6).rev() {
+                            if node.role == "reasoning" && !self.oc.show_thinking {
+                                continue;
+                            }
+                            node_list = node_list.child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                    .child(format!("[{}] {}", node.role, node.content)),
+                            );
+                        }
+                        el.child(node_list)
                     })
                     .child(
                         div()
@@ -2604,6 +2768,150 @@ mod gpui_views {
                 );
             }
             let active_page = self.oc.settings.active_page;
+            let oc_actions = div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap_1()
+                .child(
+                    div()
+                        .id("oc-btn-effort")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.settings.reasoning_effort =
+                                this.oc.settings.reasoning_effort.cycle();
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Effort: {}",
+                            self.oc.settings.reasoning_effort.label()
+                        )),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-buffer")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.cycle_compaction_buffer();
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Compaction: {}%",
+                            self.oc.settings.compaction_buffer_pct
+                        )),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-send-key")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.toggle_send_shortcut();
+                            cx.notify();
+                        }))
+                        .child(format!("Send: {}", self.oc.settings.send_shortcut)),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-diff-style")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.settings.diff_mode = this.oc.settings.diff_mode.toggle();
+                            cx.notify();
+                        }))
+                        .child(format!("Diff: {}", self.oc.settings.diff_mode.label())),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-revert-toggle")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.settings.two_phase_revert = !this.oc.settings.two_phase_revert;
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "2-Phase Revert: {}",
+                            self.oc.settings.two_phase_revert
+                        )),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-voice-gate")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc.settings.voice_safety_gate =
+                                !this.oc.settings.voice_safety_gate;
+                            cx.notify();
+                        }))
+                        .child(format!(
+                            "Voice Gate: {}",
+                            self.oc.settings.voice_safety_gate
+                        )),
+                )
+                .child(
+                    div()
+                        .id("oc-btn-sync-srxd")
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.accent_primary))
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                        .cursor_pointer()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.oc_refresh_all();
+                            cx.notify();
+                        }))
+                        .child("Sync srxd"),
+                );
+
             let mut oc_detail = div()
                 .flex()
                 .flex_col()
@@ -2623,7 +2931,8 @@ mod gpui_views {
                             active_page.label(),
                             active_page.description()
                         )),
-                );
+                )
+                .child(oc_actions);
             for line in self.oc.settings_detail_rows(active_page) {
                 oc_detail = oc_detail.child(
                     div()

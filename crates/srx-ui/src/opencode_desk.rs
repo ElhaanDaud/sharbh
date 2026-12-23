@@ -512,6 +512,27 @@ impl OpenCodeDeskState {
         self.current_dx_tip()
     }
 
+    /// Cycles the compaction buffer through `10 -> 15 -> 20 -> 30` percent.
+    pub fn cycle_compaction_buffer(&mut self) -> u8 {
+        self.settings.compaction_buffer_pct = match self.settings.compaction_buffer_pct {
+            10 => 15,
+            15 => 20,
+            20 => 30,
+            _ => 10,
+        };
+        self.settings.compaction_buffer_pct
+    }
+
+    /// Toggles the prompt send shortcut between `Mod+Enter` and `Enter`.
+    pub fn toggle_send_shortcut(&mut self) -> &str {
+        if self.settings.send_shortcut == "Mod+Enter" {
+            self.settings.send_shortcut = "Enter".to_owned();
+        } else {
+            self.settings.send_shortcut = "Mod+Enter".to_owned();
+        }
+        &self.settings.send_shortcut
+    }
+
     /// Returns display rows for the active [`OpenCodeSettingsPage`].
     pub fn settings_detail_rows(&self, page: OpenCodeSettingsPage) -> Vec<String> {
         let s = &self.settings;
@@ -734,6 +755,12 @@ mod tests {
         let first_tip = desk.current_dx_tip();
         let next_tip = desk.next_dx_tip();
         assert_ne!(first_tip, next_tip);
+        assert_eq!(desk.cycle_compaction_buffer(), 30);
+        assert_eq!(desk.cycle_compaction_buffer(), 10);
+        assert_eq!(desk.cycle_compaction_buffer(), 15);
+        assert_eq!(desk.cycle_compaction_buffer(), 20);
+        assert_eq!(desk.toggle_send_shortcut(), "Enter");
+        assert_eq!(desk.toggle_send_shortcut(), "Mod+Enter");
         assert!(OpenCodeDeskState::palette_actions().len() >= 20);
     }
 }
