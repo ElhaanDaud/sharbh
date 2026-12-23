@@ -74,6 +74,50 @@ fn live_repo_dual_target_check_passes() {
 }
 
 #[test]
+fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
+    let root = repo_root();
+    let out = temp_dir("oc-web-routes");
+    let manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("build website failed: {e}"));
+    assert_eq!(manifest.js_file_count, 0);
+    assert_eq!(manifest.broken_link_count, 0);
+
+    for rel in [
+        "models/index.html",
+        "workflows/index.html",
+        "config/index.html",
+        "migrate/opencode/index.html",
+        "enterprise/index.html",
+        "schema/sharbh.json",
+        "schema/cli.json",
+    ] {
+        let p = out.join(rel);
+        assert!(p.is_file(), "missing generated file: {rel}");
+        let body = fs::read_to_string(&p).unwrap_or_else(|e| panic!("read {rel}: {e}"));
+        assert!(
+            !body.to_ascii_lowercase().contains("<script"),
+            "JS tag in {rel}"
+        );
+    }
+    let models_html = fs::read_to_string(out.join("models/index.html")).unwrap_or_default();
+    assert!(models_html.contains("opencode-zen"));
+    assert!(models_html.contains("opencode-go"));
+    assert!(models_html.contains("gateway"));
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
 fn website_build_is_deterministic_bit_for_bit() {
     let root = repo_root();
     let dir_a = temp_dir("det-a");

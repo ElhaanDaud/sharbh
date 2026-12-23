@@ -1155,6 +1155,16 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
             resolver.canonical(&format!("{}/{}/", p.adr, d.slug))
         ));
     }
+    llms.push_str("\n## Product Pages\n");
+    for (route, label) in [
+        ("/models/", "42-Provider Model Catalog"),
+        ("/workflows/", "Multi-Surface Workflows"),
+        ("/config/", "Settings & DX Reference"),
+        ("/migrate/opencode/", "OpenCode Migration Guide"),
+        ("/enterprise/", "Enterprise Security & Policy"),
+    ] {
+        llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
+    }
     llms.push_str("\n## Sharbh Trinity Websites\n- [Sharbh (sharbh.dev)](https://sharbh.dev/)\n- [Prangri (prangri.dev)](https://prangri.dev/)\n- [Shulni (shulni.dev)](https://shulni.dev/)\n");
     llms
 }
@@ -1996,6 +2006,185 @@ fn build_website(
         "Surfaces",
         "Sharbh six native surfaces and srxd isolation boundary.",
         &surfaces_body,
+    );
+
+    let models_body = format!(
+        "<h1>42-Provider &amp; Model Directory</h1>\n\
+<p class=\"lead\">Use one offline curated catalog across CLI, TUI, Desktop, Web, and Mobile. Credentials live in OS keyrings only (zero plaintext SQLite secrets).</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Provider ID</th><th>Category</th><th>Capabilities</th></tr></thead><tbody>\
+<tr><td><code>anthropic</code></td><td>Cloud Frontier</td><td>tools, vision, reasoning</td></tr>\
+<tr><td><code>openai</code></td><td>Cloud Frontier</td><td>tools, vision, reasoning</td></tr>\
+<tr><td><code>google</code></td><td>Cloud Frontier</td><td>tools, vision, reasoning</td></tr>\
+<tr><td><code>google-vertex</code></td><td>Enterprise Cloud</td><td>tools, vision, iam</td></tr>\
+<tr><td><code>xai</code></td><td>Cloud Frontier</td><td>tools, reasoning</td></tr>\
+<tr><td><code>deepseek</code></td><td>Cloud Frontier</td><td>tools, reasoning</td></tr>\
+<tr><td><code>mistral</code></td><td>Cloud Frontier</td><td>tools, vision</td></tr>\
+<tr><td><code>qwen</code></td><td>Cloud Frontier</td><td>tools, reasoning</td></tr>\
+<tr><td><code>meta-llama</code></td><td>Cloud Frontier</td><td>tools</td></tr>\
+<tr><td><code>amazon-bedrock</code></td><td>Enterprise Cloud</td><td>tools, vision, iam</td></tr>\
+<tr><td><code>azure-openai</code></td><td>Enterprise Cloud</td><td>tools, vision, iam</td></tr>\
+<tr><td><code>azure-ai-foundry</code></td><td>Enterprise Cloud</td><td>tools, iam</td></tr>\
+<tr><td><code>cohere</code></td><td>Cloud Frontier</td><td>tools, rag</td></tr>\
+<tr><td><code>groq</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>cerebras</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>verda</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>fireworks</code></td><td>Fast Inference</td><td>tools, vision</td></tr>\
+<tr><td><code>together</code></td><td>Fast Inference</td><td>tools, vision</td></tr>\
+<tr><td><code>openrouter</code></td><td>Router</td><td>tools, vision, reasoning</td></tr>\
+<tr><td><code>perplexity</code></td><td>Search</td><td>web, reasoning</td></tr>\
+<tr><td><code>nvidia-nim</code></td><td>Enterprise Cloud</td><td>tools, vision</td></tr>\
+<tr><td><code>huggingface</code></td><td>Router</td><td>tools</td></tr>\
+<tr><td><code>replicate</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>deepinfra</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>sambanova</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>hyperbolic</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>nebius</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>chutes</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>baseten</code></td><td>Enterprise Cloud</td><td>tools</td></tr>\
+<tr><td><code>novita</code></td><td>Fast Inference</td><td>tools</td></tr>\
+<tr><td><code>moonshot</code></td><td>Cloud Frontier</td><td>tools, reasoning</td></tr>\
+<tr><td><code>zhipu</code></td><td>Cloud Frontier</td><td>tools, vision</td></tr>\
+<tr><td><code>minimax</code></td><td>Cloud Frontier</td><td>tools, reasoning</td></tr>\
+<tr><td><code>yi</code></td><td>Cloud Frontier</td><td>tools</td></tr>\
+<tr><td><code>ollama</code></td><td>Local Airgap</td><td>tools, airgap</td></tr>\
+<tr><td><code>llama-cpp</code></td><td>Local Airgap</td><td>tools, airgap</td></tr>\
+<tr><td><code>mlx-lm</code></td><td>Local Airgap</td><td>tools, airgap</td></tr>\
+<tr><td><code>lm-studio</code></td><td>Local Airgap</td><td>tools, airgap</td></tr>\
+<tr><td><code>vllm</code></td><td>Local Airgap</td><td>tools, airgap</td></tr>\
+<tr><td><code>opencode-zen</code></td><td>Router</td><td>tools, vision, reasoning</td></tr>\
+<tr><td><code>opencode-go</code></td><td>Router</td><td>tools, reasoning</td></tr>\
+<tr><td><code>gateway</code></td><td>Router</td><td>tools, policy-gated</td></tr>\
+</tbody></table></div>\n\
+<p><a class=\"btn\" href=\"{}\">Workflows {}</a> <a class=\"btn\" href=\"{}\">Settings &amp; Config {}</a></p>\n",
+        resolver.href("/workflows/"),
+        icon("arrow-right"),
+        resolver.href("/config/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/models/",
+        "Models & Providers",
+        "Curated 42-provider offline catalog across cloud, router, enterprise, and airgap local runtimes.",
+        &models_body,
+    );
+
+    let workflows_body = format!(
+        "<h1>Multi-Surface Workflows</h1>\n\
+<p class=\"lead\">Every core OpenCode, Desktop, and Mobile workflow ships in pure Rust across Desktop, Web, iOS, Android, TUI, and CLI.</p>\n\
+<div class=\"grid grid-2\">\n\
+<article class=\"card\"><h3>Durable Steer &amp; Queue Inbox</h3><p>Submit prompts as <code>steer</code> at the next safe tool boundary or <code>queue</code> sequentially when idle.</p></article>\n\
+<article class=\"card\"><h3>Read-Only <code>/btw</code> Sidecar</h3><p>Ask isolated side questions without changing conversation history or tool projections.</p></article>\n\
+<article class=\"card\"><h3>Two-Phase Shadow-Git Revert</h3><p>Run <code>stage</code> to preview rollback, <code>clear</code> to cancel, or <code>commit</code> to finalize truncation.</p></article>\n\
+<article class=\"card\"><h3>Background 20% Compaction</h3><p>Summarize older turns automatically with a configurable buffer while keeping recent context warm.</p></article>\n\
+<article class=\"card\"><h3>Cross-Surface Pin Sync</h3><p>Reorder pinned sessions once and sync identical order across Desktop, Web, TUI, iOS, and Android.</p></article>\n\
+<article class=\"card\"><h3>Hash-Anchored Diff Comments</h3><p>Attach line-range review notes bound to content digests across Desktop, Web, and Mobile.</p></article>\n\
+<article class=\"card\"><h3>Multi-Machine Switcher</h3><p>Switch cleanly between local <code>srxd</code>, SSH, WSL, and Iroh P2P remote hosts.</p></article>\n\
+<article class=\"card\"><h3>Biometric Mobile Approvals &amp; Voice Gate</h3><p>Approve Tier-3 actions with P-256 hardware assertions. Destructive voice phrases always pause for confirmation.</p></article>\n\
+</div>\n\
+<p><a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/migrate/opencode/"),
+        icon("arrow-right"),
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/workflows/",
+        "Workflows",
+        "Durable inbox, /btw sidecar, two-phase revert, pin sync, diff comments, machines, and voice.",
+        &workflows_body,
+    );
+
+    let config_body = format!(
+        "<h1>Settings, Config &amp; DX Reference</h1>\n\
+<p class=\"lead\">One 14-category settings model governs Desktop, Web, TUI, and Mobile with tighten-only policy precedence.</p>\n\
+<h2>14 Settings Categories</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Category</th><th>Scope</th></tr></thead><tbody>\
+<tr><td><strong>General</strong></td><td>Locale, startup mode, and safe workspace defaults.</td></tr>\
+<tr><td><strong>Appearance</strong></td><td>11 Trinity families, 36 JSON themes, CVD-safe mode, and compact layout.</td></tr>\
+<tr><td><strong>Providers</strong></td><td>42 offline providers with <code>keychain://</code> credential references.</td></tr>\
+<tr><td><strong>Models</strong></td><td>Favorites, recents, reasoning effort, and 20% compaction buffer.</td></tr>\
+<tr><td><strong>Agents</strong></td><td><code>Build</code>, <code>Plan</code>, <code>General</code>, and <code>Explore</code> modes.</td></tr>\
+<tr><td><strong>Permissions</strong></td><td>Ordered <code>allow</code> / <code>ask</code> / <code>deny</code> rules plus Cedar hierarchy.</td></tr>\
+<tr><td><strong>Timeline</strong></td><td>Two-phase revert, thinking blocks, and tool metadata visibility.</td></tr>\
+<tr><td><strong>Shortcuts</strong></td><td><code>Mod+Enter</code> send, CUA/Vim/Helix keymaps, and 16 slash commands.</td></tr>\
+<tr><td><strong>Servers</strong></td><td>Local <code>srxd</code> plus SSH, WSL, and Iroh remote machines.</td></tr>\
+<tr><td><strong>Worktrees</strong></td><td>2 MiB shadow-Git snapshot cap and Git 3.0 ChangeId provenance.</td></tr>\
+<tr><td><strong>MCP</strong></td><td>StreamableHTTP and stdio MCP servers plus WASI 0.3 plugin slots.</td></tr>\
+<tr><td><strong>Notifications</strong></td><td>Desktop alerts, E2EE push boxes, and local voice safety gate.</td></tr>\
+<tr><td><strong>Secrets</strong></td><td>OS keyring only; zero plaintext SQLite secrets or browser storage.</td></tr>\
+<tr><td><strong>About</strong></td><td>Version, automated test suites, and privacy-safe offline diagnostics.</td></tr>\
+</tbody></table></div>\n\
+<h2>16 Slash Commands</h2>\n\
+<p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code></p>\n\
+<h2>Static JSON Schemas</h2>\n\
+<p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a></p>\n",
+        resolver.href("/schema/sharbh.json"),
+        resolver.href("/schema/cli.json"),
+    );
+    insert(
+        "/config/",
+        "Settings & Config",
+        "All 14 settings categories, 16 slash commands, keymaps, themes, and JSON schemas.",
+        &config_body,
+    );
+
+    let migrate_body = format!(
+        "<h1>Migrate from OpenCode, Desktop &amp; Mobile</h1>\n\
+<p class=\"lead\">Keep your workflows while moving from TypeScript/Bun and multi-lockfile stacks to one pure-Rust runtime.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Area</th><th>OpenCode Stack</th><th>Sharbh Pure Rust</th></tr></thead><tbody>\
+<tr><td>Core Server</td><td>TypeScript / Bun daemon</td><td><code>srxd</code> (<code>&lt;50 MB</code> idle RSS target)</td></tr>\
+<tr><td>Desktop Shell</td><td>76-crate Rune stack (zero automated tests)</td><td><code>srx-ui</code> (full unit, E2E, and hardening tests)</td></tr>\
+<tr><td>Web UI</td><td>wasm32 shell with browser storage</td><td><code>srx-web</code> (<code>0 B JS</code> SSR, zero browser storage, strict CSP)</td></tr>\
+<tr><td>Mobile Core</td><td>Separate Swift and Kotlin parsers</td><td>Frozen 8-symbol <code>libsrx_mobile</code> C-ABI (<code>postcard</code>)</td></tr>\
+<tr><td>Remote Tunnel</td><td>Plaintext XDG PEMs + CT-log leaks</td><td>OS keyring Ed25519 NodeID + Iroh QUIC P2P</td></tr>\
+<tr><td>Push Relay</td><td>Cloudflare Workers / Bun lock-in</td><td>Pure-Rust E2EE ChaCha20-Poly1305 push boxes</td></tr>\
+<tr><td>Policy Engine</td><td>Prompt rules (unsandboxed plugins)</td><td>Z3-checked Cedar + Landlock / microVM</td></tr>\
+<tr><td>Migration Bridge</td><td><code>opencode acp</code></td><td>Optional BYO-subscription ACP interop</td></tr>\
+</tbody></table></div>\n\
+<p><a class=\"btn\" href=\"{}\">Enterprise Security {}</a> <a class=\"btn\" href=\"{}\">Model Catalog {}</a></p>\n",
+        resolver.href("/enterprise/"),
+        icon("arrow-right"),
+        resolver.href("/models/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/migrate/opencode/",
+        "OpenCode Migration",
+        "Side-by-side parity and security upgrade guide from OpenCode, Desktop, and Mobile to Sharbh.",
+        &migrate_body,
+    );
+
+    let enterprise_body = format!(
+        "<h1>Enterprise Security &amp; Governance</h1>\n\
+<p class=\"lead\">Enforce fail-closed rules across every agent, tool, MCP server, and companion device.</p>\n\
+<div class=\"grid grid-2\">\n\
+<article class=\"card\"><h3>Managed Policy Hierarchy</h3><p>Evaluate tighten-only rules across <code>repo -&gt; user -&gt; org</code> with Z3-verified Cedar policies.</p></article>\n\
+<article class=\"card\"><h3>OS Confinement</h3><p>Isolate untrusted commands and WASI 0.3 plugins inside Landlock, namespaces, or microVMs.</p></article>\n\
+<article class=\"card\"><h3>OS Keyring Secret Injection</h3><p>Block raw API keys in SQLite. Reference credentials strictly via <code>keychain://</code> pointers.</p></article>\n\
+<article class=\"card\"><h3>Air-Gapped Local Weights</h3><p>Default to <code>AirgapLocal</code> egress with local <code>ollama</code>, <code>llama-cpp</code>, <code>mlx-lm</code>, <code>lm-studio</code>, and <code>vllm</code>.</p></article>\n\
+<article class=\"card\"><h3>Tamper-Evident Audit Log</h3><p>Record actions, tool grants, and biometric approvals in hash-chained <code>srx-audit.db</code>.</p></article>\n\
+<article class=\"card\"><h3>Zero Browser Storage</h3><p>The loopback and remote web UI stores zero cookies, <code>localStorage</code>, <code>IndexedDB</code>, or Service Workers.</p></article>\n\
+</div>\n\
+<p><a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Benchmarks {}</a></p>\n",
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+        resolver.href("/benchmarks/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/enterprise/",
+        "Enterprise Security",
+        "Managed policy hierarchy, Cedar verification, OS confinement, OS keyring, and air-gapped defaults.",
+        &enterprise_body,
+    );
+
+    static_files.insert(
+        "schema/sharbh.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh Configuration\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"theme\": { \"type\": \"string\" },\n    \"agent_mode\": { \"enum\": [\"Build\", \"Plan\", \"General\", \"Explore\"] },\n    \"delivery_mode\": { \"enum\": [\"steer\", \"queue\"] },\n    \"reasoning_effort\": { \"enum\": [\"low\", \"medium\", \"high\", \"max\"] },\n    \"compaction_buffer_pct\": { \"type\": \"integer\", \"minimum\": 5, \"maximum\": 50, \"default\": 20 },\n    \"two_phase_revert\": { \"type\": \"boolean\", \"default\": true },\n    \"voice_safety_gate\": { \"type\": \"boolean\", \"default\": true }\n  }\n}\n".to_owned(),
+    );
+    static_files.insert(
+        "schema/cli.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh CLI Configuration\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"keymap_mode\": { \"enum\": [\"cua\", \"vim\", \"helix\", \"sublime\", \"vscode\"] },\n    \"diff_mode\": { \"enum\": [\"unified\", \"split\"] },\n    \"show_thinking\": { \"type\": \"boolean\", \"default\": false },\n    \"cvd_safe\": { \"type\": \"boolean\", \"default\": false }\n  }\n}\n".to_owned(),
     );
 
     let tools_body = render_tool_explorer(
