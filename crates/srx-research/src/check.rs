@@ -51,6 +51,7 @@ pub struct ResearchCheckOptions {
     pub min_peer_reviewed_per_domain: Option<usize>,
     pub min_recent_per_domain: Option<usize>,
     pub min_adopt_per_domain: Option<usize>,
+    pub min_multi_claim_per_domain: Option<usize>,
     pub require_threat_per_domain: bool,
     pub require_counterpoint_per_domain: bool,
 }
@@ -62,6 +63,7 @@ impl ResearchCheckOptions {
             min_peer_reviewed_per_domain: Some(5),
             min_recent_per_domain: Some(4),
             min_adopt_per_domain: Some(3),
+            min_multi_claim_per_domain: Some(3),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -354,6 +356,7 @@ pub fn check_repo_with_options(
         let mut peer_reviewed_counts: HashMap<&str, usize> = HashMap::new();
         let mut recent_counts: HashMap<&str, usize> = HashMap::new();
         let mut adopt_counts: HashMap<&str, usize> = HashMap::new();
+        let mut multi_claim_counts: HashMap<&str, usize> = HashMap::new();
         let mut threat_counts: HashMap<&str, usize> = HashMap::new();
         let mut counterpoint_counts: HashMap<&str, usize> = HashMap::new();
         for p in &catalog.papers {
@@ -366,6 +369,9 @@ pub fn check_repo_with_options(
             }
             if p.relation == SharbhRelation::Adopt {
                 *adopt_counts.entry(p.domain.as_str()).or_insert(0) += 1;
+            }
+            if p.claims.len() >= 2 {
+                *multi_claim_counts.entry(p.domain.as_str()).or_insert(0) += 1;
             }
             if p.relation == SharbhRelation::Threat {
                 *threat_counts.entry(p.domain.as_str()).or_insert(0) += 1;
@@ -425,6 +431,22 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` has {adopt_count} adopt paper(s), below required minimum {min_adopt}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_mc) = opts.min_multi_claim_per_domain {
+                let mc_count = multi_claim_counts
+                    .get(d.slug.as_str())
+                    .copied()
+                    .unwrap_or(0);
+                if mc_count < min_mc {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_MULTI_CLAIM",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {mc_count} multi-claim paper(s), below required minimum {min_mc}.",
                             d.slug
                         ),
                     });

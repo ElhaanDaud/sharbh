@@ -528,6 +528,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
+            min_multi_claim_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -575,6 +576,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_peer_reviewed_per_domain: None,
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
+            min_multi_claim_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -594,6 +596,7 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             min_peer_reviewed_per_domain: Some(5),
             min_recent_per_domain: Some(4),
             min_adopt_per_domain: Some(3),
+            min_multi_claim_per_domain: Some(3),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -622,6 +625,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
+            min_multi_claim_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },
@@ -637,10 +641,26 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
         "codes={codes:?}"
     );
     assert!(codes.contains(&"DOMAIN_BELOW_MIN_ADOPT"), "codes={codes:?}");
+    assert!(
+        codes.contains(&"DOMAIN_BELOW_MIN_MULTI_CLAIM"),
+        "codes={codes:?}"
+    );
 
     catalog.papers[0].peer_reviewed = true;
     catalog.papers[0].published = "2025-02-01".to_owned();
     catalog.papers[0].relation = srx_research::model::SharbhRelation::Adopt;
+    catalog.papers[0]
+        .claims
+        .push(srx_research::model::ClaimCard {
+        id: "C2".to_owned(),
+        claim:
+            "Structured capability separation restricts untrusted inputs from steering tool calls."
+                .to_owned(),
+        evidence: "Verified across benchmark tasks with strict policy mediation.".to_owned(),
+        sharbh_implication: "Keep untrusted context quarantined behind `AgentPolicyGate`."
+            .to_owned(),
+        target_artifact: "specs/sandbox.md".to_owned(),
+    });
     catalog
         .save(&dir.join(CATALOG_REL_PATH))
         .unwrap_or_else(|e| panic!("save2 failed: {e}"));
@@ -654,6 +674,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_peer_reviewed_per_domain: Some(1),
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
+            min_multi_claim_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },

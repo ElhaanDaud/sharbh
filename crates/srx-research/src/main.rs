@@ -37,7 +37,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--min-multi-claim <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!(
@@ -579,6 +579,13 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-adopt: {raw}"))?,
                 );
             }
+            "--min-multi-claim" => {
+                let raw = next_val(args, &mut i, "--min-multi-claim")?;
+                opts.min_multi_claim_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-multi-claim: {raw}"))?,
+                );
+            }
             "--require-threat-axis" => opts.require_threat_per_domain = true,
             "--require-counterpoint-axis" => opts.require_counterpoint_per_domain = true,
             "--strict" => opts = ResearchCheckOptions::strict(),
@@ -604,6 +611,10 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             .min_adopt_per_domain
             .map(|n| format!(" min_adopt={n}"))
             .unwrap_or_default();
+        let mc_label = opts
+            .min_multi_claim_per_domain
+            .map(|n| format!(" min_multi_claim={n}"))
+            .unwrap_or_default();
         let threat_label = if opts.require_threat_per_domain {
             " require_threat=true"
         } else {
@@ -615,7 +626,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             ""
         };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{threat_label}{counterpoint_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{mc_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),
@@ -822,6 +833,7 @@ struct DomainMetrics {
     peer_reviewed: usize,
     recent_2025: usize,
     adopt: usize,
+    multi_claim: usize,
     threat: usize,
     counterpoint: usize,
     cached_pdfs: usize,
@@ -869,6 +881,7 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
         total_claims += p.claims.len();
         if p.claims.len() >= 2 {
             multi_claim_papers += 1;
+            m.multi_claim += 1;
         }
         if p.cache_pdf_sha256.is_some() {
             cached_pdfs += 1;
@@ -912,6 +925,7 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             row.set("peer_reviewed", JsonValue::Int(m.peer_reviewed as i64));
             row.set("recent_2025", JsonValue::Int(m.recent_2025 as i64));
             row.set("adopt", JsonValue::Int(m.adopt as i64));
+            row.set("multi_claim", JsonValue::Int(m.multi_claim as i64));
             row.set("threat", JsonValue::Int(m.threat as i64));
             row.set("counterpoint", JsonValue::Int(m.counterpoint as i64));
             row.set("cached_pdfs", JsonValue::Int(m.cached_pdfs as i64));
@@ -944,11 +958,12 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
         );
         for (k, m) in &domain_metrics {
             println!(
-                "  {k}: {} (pr={} 2025+={} adopt={} threat={} counterpoint={} pdf={})",
+                "  {k}: {} (pr={} 2025+={} adopt={} mc={} threat={} counterpoint={} pdf={})",
                 m.total,
                 m.peer_reviewed,
                 m.recent_2025,
                 m.adopt,
+                m.multi_claim,
                 m.threat,
                 m.counterpoint,
                 m.cached_pdfs
