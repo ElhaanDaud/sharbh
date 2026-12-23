@@ -4,6 +4,9 @@ use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECD
 use rustls::pki_types::PrivateKeyDer;
 use sha2::{Digest, Sha256};
 use srx_proto::EgressTier;
+use srx_sandbox::proxy_server::{
+    AggregatorGuardPolicy, parse_upstream_target, validate_aggregator_request_body,
+};
 use srx_sandbox::{
     HubDownloadPolicy, HubDownloadTarget, PinnedAllowRule, SandboxError, download_verified_weight,
 };
@@ -413,6 +416,189 @@ async fn hub_download_rejects_airgap_hop_cap_tamper_and_oversized_body() {
     let _ = big_srv.await;
     assert!(matches!(err_big, Err(SandboxError::PolicyDenied(_))));
     assert!(!dest_big.exists());
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
+
+#[tokio::test]
+async fn hub_download_hardening_bounds_headers_paths_and_aggregator_checks() {
+    let tmp = std::env::temp_dir().join(format!("srx-hub-dl-hard-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    let payload = b"0123456789abcdef".to_vec();
+    let base_target = HubDownloadTarget {
+        url: "https://mirror-a.example/model.gguf".to_owned(),
+        expected_sha256: sha256_hex(&payload),
+        expected_bytes: payload.len() as u64,
+        chunk_size: 16,
+        chunk_sha256s: vec![sha256_hex(&payload)],
+    };
+    let (acceptor, client_cfg) = make_tls_pair(vec!["mirror-a.example".to_owned()]);
+    let base_policy = HubDownloadPolicy {
+        egress_tier: EgressTier::InternetRelay,
+        allow_lan_rfc1918: false,
+        allowlist: vec![rule("mirror-a.example", "/")],
+        max_redirects: 5,
+        auth_bearer: None,
+        tls_config: Some(Arc::clone(&client_cfg)),
+        tls_addr_override: None,
+    };
+
+    // 1. Chunk count exceeding MAX_MIRROR_CHUNKS rejected before dialing.
+    let too_many_chunks = HubDownloadTarget {
+        expected_bytes: 32_769,
+        chunk_size: 1,
+        chunk_sha256s: Vec::new(),
+        ..base_target.clone()
+    };
+    assert!(matches!(
+        download_verified_weight(&too_many_chunks, &tmp.join("many.gguf"), &base_policy).await,
+        Err(SandboxError::PolicyDenied(_))
+    ));
+
+    // 2. Control characters or backslash in mirror URL rejected.
+    for bad_url in [
+        "https://mirror-a.example/model\x00.gguf",
+        "https://mirror-a.example/model\x1b.gguf",
+        "https://mirror-a.example/a\\b.gguf",
+    ] {
+        let mut t = base_target.clone();
+        t.url = bad_url.to_owned();
+        assert!(matches!(
+            download_verified_weight(&t, &tmp.join("badurl.gguf"), &base_policy).await,
+            Err(SandboxError::PolicyDenied(_))
+        ));
+    }
+
+    // 3. CRLF in auth_bearer rejected.
+    let bad_auth = HubDownloadPolicy {
+        auth_bearer: Some(Zeroizing::new("tok\r\nX-Evil: 1".to_owned())),
+        ..base_policy.clone()
+    };
+    assert!(matches!(
+        download_verified_weight(&base_target, &tmp.join("auth.gguf"), &bad_auth).await,
+        Err(SandboxError::PolicyDenied(_))
+    ));
+
+    // 4. Existing directory at dest_path rejected.
+    let dir_dest = tmp.join("existing_dir");
+    std::fs::create_dir_all(&dir_dest).unwrap_or_else(|e| panic!("mkdir dest: {e}"));
+    assert!(matches!(
+        download_verified_weight(&base_target, &dir_dest, &base_policy).await,
+        Err(SandboxError::PolicyDenied(_))
+    ));
+
+    // 5. Symlink at dest_path / .part path rejected on Unix.
+    #[cfg(unix)]
+    {
+        let link_dest = tmp.join("link.gguf");
+        let target_file = tmp.join("outside.txt");
+        std::fs::write(&target_file, b"keep").unwrap_or_else(|e| panic!("write target: {e}"));
+        std::os::unix::fs::symlink(&target_file, &link_dest)
+            .unwrap_or_else(|e| panic!("symlink dest: {e}"));
+        assert!(matches!(
+            download_verified_weight(&base_target, &link_dest, &base_policy).await,
+            Err(SandboxError::PolicyDenied(_))
+        ));
+
+        let part_link_dest = tmp.join("partlink.gguf");
+        std::os::unix::fs::symlink(&target_file, tmp.join("partlink.gguf.part"))
+            .unwrap_or_else(|e| panic!("symlink part: {e}"));
+        assert!(matches!(
+            download_verified_weight(&base_target, &part_link_dest, &base_policy).await,
+            Err(SandboxError::PolicyDenied(_))
+        ));
+    }
+
+    // 6. Duplicate Content-Length headers and leading '+' in Content-Range rejected.
+    for raw_resp in [
+        "HTTP/1.1 200 OK\r\nContent-Length: 16\r\nContent-Length: 16\r\nConnection: close\r\n\r\n0123456789abcdef",
+        "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes +0-15/16\r\nContent-Length: 16\r\nConnection: close\r\n\r\n0123456789abcdef",
+    ] {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind hdr: {e}"));
+        let addr = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr hdr: {e}"));
+        let acc = acceptor.clone();
+        let resp_owned = raw_resp.to_owned();
+        let srv = tokio::spawn(async move {
+            if let Ok((tcp, _)) = listener.accept().await
+                && let Ok(mut tls) = acc.accept(tcp).await
+            {
+                let mut buf = [0u8; 2048];
+                let _ = tls.read(&mut buf).await;
+                let _ = tls.write_all(resp_owned.as_bytes()).await;
+            }
+        });
+        let pol = HubDownloadPolicy {
+            tls_addr_override: Some(addr),
+            ..base_policy.clone()
+        };
+        let res = download_verified_weight(&base_target, &tmp.join("hdr.gguf"), &pol).await;
+        let _ = srv.await;
+        assert!(matches!(res, Err(SandboxError::PolicyDenied(_))));
+    }
+
+    // 7. Verify final file permissions are 0o400 on Unix via FD-based fchmod.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let (addr_ok, srv_ok) = spawn_range_server(acceptor, payload.clone(), 1, None, seen).await;
+        let ok_dest = tmp.join("ok_mode.gguf");
+        let pol_ok = HubDownloadPolicy {
+            tls_addr_override: Some(addr_ok),
+            ..base_policy
+        };
+        let _res = download_verified_weight(&base_target, &ok_dest, &pol_ok)
+            .await
+            .unwrap_or_else(|e| panic!("download ok: {e}"));
+        let _ = srv_ok.await;
+        let mode = std::fs::metadata(&ok_dest)
+            .unwrap_or_else(|e| panic!("stat ok: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o400);
+    }
+
+    // 8. Aggregator request body & upstream target hardening.
+    let agg_policy = AggregatorGuardPolicy::default();
+    for bad_body in [
+        r#"{"model":"meta/llama:fastest "}"#,
+        r#"{"model":"meta/llama\u0000"}"#,
+        r#"{"model":"meta/llama","provider":"deny"}"#,
+        r#"{"model":"meta/llama","provider":{"data_collection":" allow "}}"#,
+        r#"{"model":"meta/llama","provider":{"data_collection":true}}"#,
+        r#"{"model":"meta/llama","provider":{"allow_fallbacks":"no"}}"#,
+    ] {
+        assert!(
+            matches!(
+                validate_aggregator_request_body("openrouter.ai", bad_body.as_bytes(), &agg_policy),
+                Err(SandboxError::PolicyDenied(_))
+            ),
+            "expected PolicyDenied for {bad_body}"
+        );
+    }
+    assert!(matches!(
+        parse_upstream_target(
+            "https://api.example.com\\evil",
+            EgressTier::InternetRelay,
+            false
+        ),
+        Err(SandboxError::PolicyDenied(_))
+    ));
+    assert!(matches!(
+        parse_upstream_target(
+            "https://api.example.com\x00",
+            EgressTier::InternetRelay,
+            false
+        ),
+        Err(SandboxError::PolicyDenied(_))
+    ));
 
     let _ = std::fs::remove_dir_all(&tmp);
 }

@@ -34,8 +34,11 @@ use zeroize::Zeroizing;
 pub const MAX_MIRROR_REDIRECTS: u8 = 5;
 /// Hard maximum chunk size permitted for mirror `Range` verification (`4 MiB`).
 pub const MAX_MIRROR_CHUNK_BYTES: u32 = 4 * 1024 * 1024;
+/// Hard maximum number of chunks permitted per mirror download (`ADR-0014`).
+pub const MAX_MIRROR_CHUNKS: usize = 32_768;
 /// Maximum HTTP response header budget honored before failing closed.
 pub const MAX_MIRROR_RESPONSE_HEADER_BYTES: usize = 32 * 1024;
+const MAX_MIRROR_URL_BYTES: usize = 2048;
 const MIRROR_IO_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// Policy controlling outbound TLS, SSRF pinning, redirects, and optional auth stripping.
@@ -129,11 +132,16 @@ fn ct_verify_sha256(
     Ok(())
 }
 
+fn is_ascii_digits_nonempty(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
 fn parse_https_url(raw: &str) -> Result<(String, String, u16, String), SandboxError> {
     if raw.is_empty()
+        || raw.len() > MAX_MIRROR_URL_BYTES
         || raw
             .chars()
-            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_or_invisible_control(c))
     {
         return Err(SandboxError::PolicyDenied(
             "mirror URL contains invalid characters".into(),
@@ -156,9 +164,13 @@ fn parse_https_url(raw: &str) -> Result<(String, String, u16, String), SandboxEr
         }
         None => (rest, "/".to_owned()),
     };
-    if authority.contains('@') || path_and_query.contains('#') {
+    if authority.contains('@')
+        || authority.contains('\\')
+        || path_and_query.contains('#')
+        || path_and_query.contains('\\')
+    {
         return Err(SandboxError::PolicyDenied(
-            "mirror URL must not contain credentials or fragment".into(),
+            "mirror URL must not contain credentials, backslash, or fragment".into(),
         ));
     }
     let (host, port_opt) = split_authority_host_port(authority)?;
@@ -187,6 +199,14 @@ fn parse_content_range(header_val: &str) -> Result<(u64, u64, u64), SandboxError
             "invalid bounds in Content-Range".into(),
         ));
     };
+    if !is_ascii_digits_nonempty(start_s)
+        || !is_ascii_digits_nonempty(end_s)
+        || !is_ascii_digits_nonempty(total_part)
+    {
+        return Err(SandboxError::PolicyDenied(
+            "Content-Range bounds must contain ASCII digits only".into(),
+        ));
+    }
     let start: u64 = start_s
         .parse()
         .map_err(|_| SandboxError::PolicyDenied("invalid Content-Range start".into()))?;
@@ -196,6 +216,11 @@ fn parse_content_range(header_val: &str) -> Result<(u64, u64, u64), SandboxError
     let total: u64 = total_part
         .parse()
         .map_err(|_| SandboxError::PolicyDenied("invalid Content-Range total".into()))?;
+    if start > end || end >= total {
+        return Err(SandboxError::PolicyDenied(
+            "Content-Range bounds out of order".into(),
+        ));
+    }
     Ok((start, end, total))
 }
 
@@ -220,11 +245,41 @@ fn validate_parent_dir(dest_path: &Path) -> Result<PathBuf, SandboxError> {
 }
 
 fn part_path_for(dest_path: &Path) -> Result<PathBuf, SandboxError> {
+    let full = dest_path.to_string_lossy();
+    if full
+        .chars()
+        .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path must not contain control or BiDi characters".into(),
+        ));
+    }
     let name = dest_path
         .file_name()
         .and_then(|n| n.to_str())
         .ok_or_else(|| SandboxError::PolicyDenied("dest_path must have UTF-8 filename".into()))?;
+    if name.is_empty()
+        || name
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path filename must not contain control or BiDi characters".into(),
+        ));
+    }
     Ok(dest_path.with_file_name(format!("{name}.part")))
+}
+
+fn ensure_regular_file(file: &std::fs::File) -> Result<std::fs::Metadata, SandboxError> {
+    let meta = file
+        .metadata()
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("fstat part file: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(SandboxError::PolicyDenied(
+            "partial download handle is not a regular file".into(),
+        ));
+    }
+    Ok(meta)
 }
 
 fn open_part_file_truncate(part_path: &Path) -> Result<std::fs::File, SandboxError> {
@@ -233,12 +288,16 @@ fn open_part_file_truncate(part_path: &Path) -> Result<std::fs::File, SandboxErr
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::proxy_server::unix_o_nofollow())
-            .mode(0o600);
+        opts.custom_flags(
+            crate::proxy_server::unix_o_nofollow() | crate::proxy_server::unix_o_nonblock(),
+        )
+        .mode(0o600);
     }
-    opts.open(part_path).map_err(|e| {
+    let file = opts.open(part_path).map_err(|e| {
         SandboxError::HelperSpawnFailed(format!("open part {}: {e}", part_path.display()))
-    })
+    })?;
+    let _ = ensure_regular_file(&file)?;
+    Ok(file)
 }
 
 fn open_part_file_rw_nofollow(part_path: &Path) -> Result<std::fs::File, SandboxError> {
@@ -247,12 +306,16 @@ fn open_part_file_rw_nofollow(part_path: &Path) -> Result<std::fs::File, Sandbox
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(crate::proxy_server::unix_o_nofollow())
-            .mode(0o600);
+        opts.custom_flags(
+            crate::proxy_server::unix_o_nofollow() | crate::proxy_server::unix_o_nonblock(),
+        )
+        .mode(0o600);
     }
-    opts.open(part_path).map_err(|e| {
+    let file = opts.open(part_path).map_err(|e| {
         SandboxError::HelperSpawnFailed(format!("open resume part {}: {e}", part_path.display()))
-    })
+    })?;
+    let _ = ensure_regular_file(&file)?;
+    Ok(file)
 }
 
 fn prepare_part_file(
@@ -275,6 +338,18 @@ fn prepare_part_file(
             let resume_chunks = usize::try_from(existing_len / chunk_size_u64).unwrap_or(0);
             if resume_chunks > 0 && resume_chunks <= target.chunk_sha256s.len() {
                 let mut file = open_part_file_rw_nofollow(part_path)?;
+                let opened_meta = ensure_regular_file(&file)?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::MetadataExt;
+                    if (opened_meta.dev(), opened_meta.ino()) != (meta.dev(), meta.ino()) {
+                        return Err(SandboxError::PolicyDenied(
+                            "partial download file changed during resume open".into(),
+                        ));
+                    }
+                }
+                #[cfg(not(unix))]
+                let _ = opened_meta;
                 let mut full_hasher = Sha256::new();
                 let mut buf = vec![0u8; usize::try_from(chunk_size_u64).unwrap_or(65_536)];
                 let mut all_ok = true;
@@ -328,6 +403,11 @@ fn validate_target(
     let total_chunks_u64 = target.expected_bytes.div_ceil(u64::from(target.chunk_size));
     let total_chunks = usize::try_from(total_chunks_u64)
         .map_err(|_| SandboxError::PolicyDenied("chunk count overflow".into()))?;
+    if total_chunks == 0 || total_chunks > MAX_MIRROR_CHUNKS {
+        return Err(SandboxError::PolicyDenied(format!(
+            "chunk count {total_chunks} must be 1..={MAX_MIRROR_CHUNKS}"
+        )));
+    }
     if !target.chunk_sha256s.is_empty() {
         if target.chunk_sha256s.len() != total_chunks {
             return Err(SandboxError::PolicyDenied(format!(
@@ -359,14 +439,24 @@ pub async fn download_verified_weight(
     dest_path: &Path,
     policy: &HubDownloadPolicy,
 ) -> Result<HubDownloadResult, SandboxError> {
+    if let Some(ref token) = policy.auth_bearer
+        && (token.is_empty()
+            || token
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible_control(c)))
+    {
+        return Err(SandboxError::PolicyDenied(
+            "auth_bearer token is empty or contains invalid characters".into(),
+        ));
+    }
     let (total_chunks, _) = validate_target(target, policy)?;
     let _ = validate_parent_dir(dest_path)?;
     let part_path = part_path_for(dest_path)?;
     if let Ok(meta) = std::fs::symlink_metadata(dest_path)
-        && meta.file_type().is_symlink()
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
     {
         return Err(SandboxError::PolicyDenied(
-            "dest_path must not be a symlink".into(),
+            "dest_path must not be a symlink or special file".into(),
         ));
     }
 
@@ -475,11 +565,20 @@ pub async fn download_verified_weight(
                     | StatusCode::TEMPORARY_REDIRECT
                     | StatusCode::PERMANENT_REDIRECT
             ) {
-                let loc = resp
-                    .headers()
-                    .get(LOCATION)
-                    .and_then(|v| v.to_str().ok())
-                    .ok_or_else(|| SandboxError::RedirectBlocked {
+                let mut locs = resp.headers().get_all(LOCATION).iter();
+                let Some(loc_val) = locs.next() else {
+                    return Err(SandboxError::RedirectBlocked {
+                        location: "<missing-or-invalid-location>".to_owned(),
+                    });
+                };
+                if locs.next().is_some() {
+                    return Err(SandboxError::RedirectBlocked {
+                        location: "<duplicate-location>".to_owned(),
+                    });
+                }
+                let loc = loc_val
+                    .to_str()
+                    .map_err(|_| SandboxError::RedirectBlocked {
                         location: "<missing-or-invalid-location>".to_owned(),
                     })?
                     .to_owned();
@@ -529,10 +628,21 @@ pub async fn download_verified_weight(
                 )));
             }
 
-            if let Some(cl_val) = resp.headers().get(CONTENT_LENGTH) {
+            let mut cl_headers = resp.headers().get_all(CONTENT_LENGTH).iter();
+            if let Some(cl_val) = cl_headers.next() {
+                if cl_headers.next().is_some() {
+                    return Err(SandboxError::PolicyDenied(
+                        "duplicate Content-Length header rejected".into(),
+                    ));
+                }
                 let cl_str = cl_val.to_str().map_err(|_| {
                     SandboxError::PolicyDenied("non-UTF-8 Content-Length header".into())
                 })?;
+                if !is_ascii_digits_nonempty(cl_str) {
+                    return Err(SandboxError::PolicyDenied(
+                        "invalid Content-Length header".into(),
+                    ));
+                }
                 let cl: u64 = cl_str.parse().map_err(|_| {
                     SandboxError::PolicyDenied("invalid Content-Length header".into())
                 })?;
@@ -605,13 +715,14 @@ pub async fn download_verified_weight(
     part_file
         .sync_all()
         .map_err(|e| SandboxError::HelperSpawnFailed(format!("fsync part file: {e}")))?;
-    drop(part_file);
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&part_path, std::fs::Permissions::from_mode(0o400))
-            .map_err(|e| SandboxError::HelperSpawnFailed(format!("chmod part file: {e}")))?;
+        part_file
+            .set_permissions(std::fs::Permissions::from_mode(0o400))
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("fchmod part file: {e}")))?;
     }
+    drop(part_file);
     std::fs::rename(&part_path, dest_path)
         .map_err(|e| SandboxError::HelperSpawnFailed(format!("rename verified weight: {e}")))?;
 

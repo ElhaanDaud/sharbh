@@ -88,6 +88,39 @@ pub(crate) const fn unix_o_nofollow() -> i32 {
     0o400000
 }
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0x0004
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0x0800
+}
+
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const fn unix_o_nonblock() -> i32 {
+    0
+}
+
 /// Policy governing JSON-body inspection on external aggregator endpoints (`ADR-0014`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -117,7 +150,7 @@ impl Default for AggregatorGuardPolicy {
 /// Returns `true` when `host` targets a known external LLM aggregator endpoint.
 pub fn is_aggregator_host(host: &str) -> bool {
     let lower = host.trim().to_ascii_lowercase();
-    let norm = lower.strip_suffix('.').unwrap_or(&lower);
+    let norm = lower.trim_end_matches('.');
     [
         "router.huggingface.co",
         "openrouter.ai",
@@ -158,7 +191,9 @@ pub fn validate_aggregator_request_body(
         })?;
     if model.trim().is_empty()
         || model.len() > 256
-        || model.chars().any(is_bidi_or_invisible_control)
+        || model
+            .chars()
+            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_or_invisible_control(c))
     {
         return Err(SandboxError::PolicyDenied(
             "aggregator model field is empty or contains invalid characters".into(),
@@ -176,7 +211,7 @@ pub fn validate_aggregator_request_body(
     }
 
     let lower_host = host.trim().to_ascii_lowercase();
-    let norm_host = lower_host.strip_suffix('.').unwrap_or(&lower_host);
+    let norm_host = lower_host.trim_end_matches('.');
 
     if (norm_host == "router.huggingface.co" || norm_host.ends_with(".router.huggingface.co"))
         && policy.zdr_required
@@ -201,25 +236,40 @@ pub fn validate_aggregator_request_body(
 
     if (norm_host == "openrouter.ai" || norm_host.ends_with(".openrouter.ai"))
         && policy.zdr_required
-        && let Some(provider_obj) = obj.get("provider").and_then(serde_json::Value::as_object)
+        && let Some(provider_val) = obj.get("provider")
+        && !provider_val.is_null()
     {
-        if provider_obj
-            .get("data_collection")
-            .and_then(serde_json::Value::as_str)
-            .is_some_and(|v| v.eq_ignore_ascii_case("allow"))
+        let provider_obj = provider_val.as_object().ok_or_else(|| {
+            SandboxError::PolicyDenied(
+                "OpenRouter provider field must be a JSON object under zdr_required".into(),
+            )
+        })?;
+        if let Some(dc_val) = provider_obj.get("data_collection")
+            && !dc_val.is_null()
         {
-            return Err(SandboxError::PolicyDenied(
-                "OpenRouter data_collection='allow' blocked under zdr_required".into(),
-            ));
+            let dc_str = dc_val.as_str().ok_or_else(|| {
+                SandboxError::PolicyDenied(
+                    "OpenRouter data_collection must be a string under zdr_required".into(),
+                )
+            })?;
+            if !dc_str.trim().eq_ignore_ascii_case("deny") {
+                return Err(SandboxError::PolicyDenied(
+                    "OpenRouter data_collection must be 'deny' under zdr_required".into(),
+                ));
+            }
         }
         let zdr_true = provider_obj
             .get("zdr")
             .and_then(serde_json::Value::as_bool)
             .unwrap_or(false);
-        let allow_fallbacks = provider_obj
-            .get("allow_fallbacks")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false);
+        let allow_fallbacks = match provider_obj.get("allow_fallbacks") {
+            Some(v) if !v.is_null() => v.as_bool().ok_or_else(|| {
+                SandboxError::PolicyDenied(
+                    "OpenRouter allow_fallbacks must be a boolean under zdr_required".into(),
+                )
+            })?,
+            _ => false,
+        };
         if allow_fallbacks && !zdr_true {
             return Err(SandboxError::PolicyDenied(
                 "OpenRouter allow_fallbacks=true requires explicit zdr=true".into(),
@@ -283,10 +333,10 @@ pub fn parse_upstream_target(
         });
     }
     if authority.is_empty()
-        || authority.contains(['@', '/', '?', '#'])
+        || authority.contains(['@', '/', '?', '#', '\\'])
         || authority
             .chars()
-            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+            .any(|c| c.is_whitespace() || c.is_control() || is_bidi_or_invisible_control(c))
     {
         return Err(SandboxError::PolicyDenied(
             "https upstream_base_url authority is invalid".into(),
