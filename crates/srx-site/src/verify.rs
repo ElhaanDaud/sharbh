@@ -11,6 +11,7 @@ use std::path::Path;
 
 pub const TOOLS_GZIP_HARD_CAP: usize = 153_600;
 pub const PAGE_GZIP_HARD_CAP: usize = 153_600;
+pub const SITE_CSS_GZIP_HARD_CAP: usize = 32_768;
 pub const ARCADE_WASM_GZIP_HARD_CAP: usize = 512_000;
 pub const ARCADE_BOOT_JS_GZIP_HARD_CAP: usize = 4_096;
 pub const GH_PAGES_MAX_BYTES: u64 = 25 * 1024 * 1024;
@@ -150,6 +151,14 @@ pub fn verify_site(
         if css_path.is_file() {
             let css = fs::read_to_string(&css_path)?;
             check_duplicate_keyframes(&css_path, &css)?;
+            if css_name == "assets/site.css" {
+                let gz_len = deterministic_gzip_len(css.as_bytes())?;
+                if gz_len > SITE_CSS_GZIP_HARD_CAP {
+                    return Err(SiteError::BudgetExceeded(format!(
+                        "{css_name} gzip size {gz_len} B exceeds {SITE_CSS_GZIP_HARD_CAP} B cap."
+                    )));
+                }
+            }
         }
     }
 
@@ -208,6 +217,7 @@ pub fn verify_site(
             )));
         }
 
+        check_inline_event_handlers(path, &html)?;
         check_external_assets(path, &html)?;
         check_img_dimensions(path, &html)?;
         check_media_elements(&rel_out, &html)?;
@@ -466,6 +476,14 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
                 .to_owned(),
         ));
     }
+    let islands_cache = sections.get("/assets/islands/*").ok_or_else(|| {
+        SiteError::SecurityViolation("_headers missing '/assets/islands/*' section.".to_owned())
+    })?;
+    if !islands_cache.contains("! Cache-Control") || !islands_cache.contains("immutable") {
+        return Err(SiteError::SecurityViolation(
+            "_headers '/assets/islands/*' must detach Cache-Control and set immutable.".to_owned(),
+        ));
+    }
     Ok(())
 }
 
@@ -605,6 +623,100 @@ fn walk_out(root: &Path, dir: &Path, acc: &mut WalkAcc) -> Result<(), SiteError>
                 Some("html") => acc.html_files.push(path),
                 _ => {}
             }
+        }
+    }
+    Ok(())
+}
+
+fn check_inline_event_handlers(path: &Path, html: &str) -> Result<(), SiteError> {
+    let bytes = html.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(b"<!--") {
+            if let Some(end) = html[i + 4..].find("-->") {
+                i = i + 4 + end + 3;
+                continue;
+            }
+            break;
+        }
+        i += 1;
+        if i >= bytes.len() || bytes[i] == b'/' || bytes[i] == b'!' || bytes[i] == b'?' {
+            while i < bytes.len() && bytes[i] != b'>' {
+                i += 1;
+            }
+            if i < bytes.len() {
+                i += 1;
+            }
+            continue;
+        }
+        // Skip tag name.
+        while i < bytes.len()
+            && !bytes[i].is_ascii_whitespace()
+            && bytes[i] != b'>'
+            && bytes[i] != b'/'
+        {
+            i += 1;
+        }
+        // Scan attributes inside opening tag.
+        while i < bytes.len() && bytes[i] != b'>' {
+            while i < bytes.len() && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+                i += 1;
+            }
+            if i >= bytes.len() || bytes[i] == b'>' {
+                break;
+            }
+            let name_start = i;
+            while i < bytes.len()
+                && !bytes[i].is_ascii_whitespace()
+                && bytes[i] != b'='
+                && bytes[i] != b'>'
+                && bytes[i] != b'/'
+            {
+                i += 1;
+            }
+            let attr = &html[name_start..i];
+            while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < bytes.len() && bytes[i] == b'=' {
+                let lower = attr.to_ascii_lowercase();
+                if lower.len() > 2
+                    && lower.starts_with("on")
+                    && lower.as_bytes()[2..]
+                        .iter()
+                        .all(|b| b.is_ascii_alphabetic())
+                {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "{}: forbidden inline event handler '{attr}=' detected.",
+                        path.display()
+                    )));
+                }
+                i += 1;
+                while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+                    i += 1;
+                }
+                if i < bytes.len() && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                    let quote = bytes[i];
+                    i += 1;
+                    while i < bytes.len() && bytes[i] != quote {
+                        i += 1;
+                    }
+                    if i < bytes.len() {
+                        i += 1;
+                    }
+                } else {
+                    while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                        i += 1;
+                    }
+                }
+            }
+        }
+        if i < bytes.len() && bytes[i] == b'>' {
+            i += 1;
         }
     }
     Ok(())
@@ -914,8 +1026,8 @@ fn contains_standalone_consumer_srx(html: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        check_external_assets, check_media_elements, contains_standalone_consumer_srx,
-        verify_website_headers,
+        check_external_assets, check_inline_event_handlers, check_media_elements,
+        contains_standalone_consumer_srx, verify_website_headers,
     };
     use std::path::Path;
 
@@ -970,5 +1082,23 @@ mod tests {
     fn website_headers_require_investors_csp_and_immutable_pitch_media() {
         let missing = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n";
         assert!(verify_website_headers(missing, false).is_err());
+
+        let missing_islands = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n";
+        assert!(verify_website_headers(missing_islands, false).is_err());
+
+        let valid = "/*\n  script-src 'none'\n  frame-ancestors 'none'\n  form-action 'none'\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: script-src 'none'; media-src 'self'\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/assets/islands/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n";
+        assert!(verify_website_headers(valid, false).is_ok());
+    }
+
+    #[test]
+    fn inline_event_handler_scanner_blocks_all_on_attrs_and_ignores_prose() {
+        let p = Path::new("index.html");
+        assert!(check_inline_event_handlers(p, r#"<div onpointerenter="x">hi</div>"#).is_err());
+        assert!(check_inline_event_handlers(p, r#"<details ontoggle="x"></details>"#).is_err());
+        assert!(check_inline_event_handlers(p, r#"<p>Never write onclick= in HTML.</p>"#).is_ok());
+        assert!(
+            check_inline_event_handlers(p, r#"<meta content="ok" data-action="onclick=1">"#)
+                .is_ok()
+        );
     }
 }
