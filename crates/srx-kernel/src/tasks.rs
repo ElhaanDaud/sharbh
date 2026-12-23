@@ -1288,3 +1288,290 @@ impl WorkspaceTrustStore {
         &self.audit_log
     }
 }
+
+/// Maximum byte length for any single `$ZED_*` context variable.
+pub const MAX_ZED_CONTEXT_VALUE_BYTES: usize = 4_096;
+
+/// Typed editor context expanded into Zed task `argv` entries with zero shell interpolation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ZedTaskContext {
+    pub file: Option<String>,
+    pub worktree_root: Option<String>,
+    pub row: Option<usize>,
+    pub column: Option<usize>,
+    pub symbol: Option<String>,
+    pub selected_text: Option<String>,
+}
+
+impl ZedTaskContext {
+    /// Validates all fields against control/BiDi characters and byte caps.
+    pub fn validate(&self) -> Result<(), TaskError> {
+        for (field, val) in [
+            ("zed_file", self.file.as_deref()),
+            ("zed_worktree_root", self.worktree_root.as_deref()),
+            ("zed_symbol", self.symbol.as_deref()),
+        ] {
+            if let Some(s) = val {
+                if s.len() > MAX_ZED_CONTEXT_VALUE_BYTES {
+                    return Err(TaskError::OversizedInput {
+                        actual: s.len(),
+                        cap: MAX_ZED_CONTEXT_VALUE_BYTES,
+                    });
+                }
+                if has_bad_text(s) {
+                    return Err(TaskError::InvalidField {
+                        field,
+                        reason: "control or invisible/BiDi character rejected".to_owned(),
+                    });
+                }
+            }
+        }
+        if let Some(sel) = self.selected_text.as_deref() {
+            if sel.len() > MAX_ZED_CONTEXT_VALUE_BYTES {
+                return Err(TaskError::OversizedInput {
+                    actual: sel.len(),
+                    cap: MAX_ZED_CONTEXT_VALUE_BYTES,
+                });
+            }
+            if sel.chars().any(|c| {
+                (c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+                    || is_bidi_override(c)
+                    || is_invisible_format(c)
+            }) {
+                return Err(TaskError::InvalidField {
+                    field: "zed_selected_text",
+                    reason: "control or invisible/BiDi character rejected".to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Parses and validates a `.srx/tasks.toml` manifest with zero shell evaluation.
+pub fn parse_srx_tasks_toml(raw: &str) -> Result<TasksManifest, TaskError> {
+    TasksManifest::from_toml(raw)
+}
+
+fn is_shell_wrapper_command(cmd: &str) -> bool {
+    let base = cmd
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(cmd)
+        .to_ascii_lowercase();
+    matches!(
+        base.as_str(),
+        "sh" | "bash"
+            | "zsh"
+            | "fish"
+            | "dash"
+            | "cmd"
+            | "cmd.exe"
+            | "powershell"
+            | "powershell.exe"
+            | "pwsh"
+            | "pwsh.exe"
+    )
+}
+
+/// Passive one-way Zed `tasks.json` JSONC importer (`FF-160`).
+///
+/// Rejects arbitrary shell wrapper commands (`sh`, `bash`, `cmd`, `powershell`),
+/// forbidden environment variables, and always forces `auto_run_denied = true`.
+pub fn import_zed_tasks_jsonc(raw: &str) -> Result<TasksManifest, TaskError> {
+    if raw.len() > MAX_TASKS_MANIFEST_BYTES {
+        return Err(TaskError::OversizedInput {
+            actual: raw.len(),
+            cap: MAX_TASKS_MANIFEST_BYTES,
+        });
+    }
+    let clean = strip_jsonc(raw)?;
+    let root: Value = serde_json::from_str(&clean).map_err(|e| TaskError::Parse(e.to_string()))?;
+    let arr = root
+        .as_array()
+        .or_else(|| root.get("tasks").and_then(Value::as_array))
+        .ok_or_else(|| TaskError::Parse("expected Zed tasks JSON array".to_owned()))?;
+    if arr.len() > MAX_TASKS_PER_MANIFEST {
+        return Err(TaskError::CapExceeded {
+            kind: "tasks",
+            cap: MAX_TASKS_PER_MANIFEST,
+        });
+    }
+
+    let mut tasks = Vec::with_capacity(arr.len());
+    for entry in arr {
+        let Some(obj) = entry.as_object() else {
+            return Err(TaskError::Parse(
+                "Zed task entry must be an object".to_owned(),
+            ));
+        };
+        let label = obj
+            .get("label")
+            .and_then(Value::as_str)
+            .ok_or_else(|| TaskError::Parse("Zed task missing `label`".to_owned()))?
+            .to_owned();
+        let command = obj
+            .get("command")
+            .and_then(Value::as_str)
+            .ok_or_else(|| TaskError::Parse(format!("Zed task `{label}` missing `command`")))?
+            .to_owned();
+        if obj.get("shell").is_some() || is_shell_wrapper_command(&command) {
+            return Err(TaskError::InvalidField {
+                field: "command",
+                reason: format!(
+                    "shell wrapper command `{command}` rejected for Zed task `{label}`"
+                ),
+            });
+        }
+        let args = obj
+            .get("args")
+            .and_then(Value::as_array)
+            .map(|items| {
+                items
+                    .iter()
+                    .map(|item| {
+                        item.as_str()
+                            .map(str::to_owned)
+                            .ok_or_else(|| TaskError::Parse("task arg must be string".to_owned()))
+                    })
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let cwd = obj.get("cwd").and_then(Value::as_str).map(str::to_owned);
+        let mut env = BTreeMap::new();
+        if let Some(env_obj) = obj.get("env").and_then(Value::as_object) {
+            for (k, v) in env_obj {
+                if is_forbidden_env_key(k) {
+                    return Err(TaskError::ForbiddenEnvKey(k.clone()));
+                }
+                let val = v
+                    .as_str()
+                    .ok_or_else(|| TaskError::Parse("env value must be string".to_owned()))?;
+                env.insert(k.clone(), val.to_owned());
+            }
+        }
+        let reveal_str = obj
+            .get("reveal")
+            .and_then(Value::as_str)
+            .unwrap_or("always");
+        let hide_str = obj.get("hide").and_then(Value::as_str).unwrap_or("never");
+        let presentation = TaskPresentation {
+            reveal: !reveal_str.eq_ignore_ascii_case("never"),
+            focus: reveal_str.eq_ignore_ascii_case("always"),
+            clear_before_run: false,
+            silent: hide_str.eq_ignore_ascii_case("always")
+                || reveal_str.eq_ignore_ascii_case("never"),
+        };
+        let group = obj
+            .get("tags")
+            .and_then(Value::as_array)
+            .map(|tags| {
+                if tags.iter().any(|t| t.as_str() == Some("test")) {
+                    TaskGroup::Test
+                } else if tags.iter().any(|t| t.as_str() == Some("build")) {
+                    TaskGroup::Build
+                } else {
+                    TaskGroup::None
+                }
+            })
+            .unwrap_or(TaskGroup::None);
+        let spec = TaskSpec {
+            label,
+            command,
+            args,
+            cwd,
+            env,
+            group,
+            depends_on: Vec::new(),
+            problem_matchers: Vec::new(),
+            presentation,
+            is_background: obj
+                .get("allow_concurrent_runs")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+            auto_run_denied: true,
+        };
+        spec.validate()?;
+        tasks.push(spec);
+    }
+
+    let manifest = TasksManifest { version: 1, tasks };
+    manifest.validate()?;
+    Ok(manifest)
+}
+
+fn substitute_zed_vars(template: &str, ctx: &ZedTaskContext) -> String {
+    let row_s = ctx.row.map(|r| r.to_string()).unwrap_or_default();
+    let col_s = ctx.column.map(|c| c.to_string()).unwrap_or_default();
+    template
+        .replace(
+            "$ZED_WORKTREE_ROOT",
+            ctx.worktree_root.as_deref().unwrap_or(""),
+        )
+        .replace(
+            "$ZED_SELECTED_TEXT",
+            ctx.selected_text.as_deref().unwrap_or(""),
+        )
+        .replace("$ZED_FILE", ctx.file.as_deref().unwrap_or(""))
+        .replace("$ZED_ROW", &row_s)
+        .replace("$ZED_COLUMN", &col_s)
+        .replace("$ZED_SYMBOL", ctx.symbol.as_deref().unwrap_or(""))
+}
+
+/// Expands `$ZED_*` variables inside `spec.args` into typed `argv` entries with zero shell eval.
+pub fn expand_zed_task_variables(
+    spec: &TaskSpec,
+    ctx: &ZedTaskContext,
+) -> Result<Vec<String>, TaskError> {
+    ctx.validate()?;
+    spec.validate()?;
+    let mut expanded = Vec::with_capacity(spec.args.len());
+    for arg in &spec.args {
+        let value = substitute_zed_vars(arg, ctx);
+        if value.contains('\0') {
+            return Err(TaskError::InvalidField {
+                field: "args",
+                reason: "NUL byte produced during variable expansion".to_owned(),
+            });
+        }
+        expanded.push(value);
+    }
+    Ok(expanded)
+}
+
+/// Builds a trust-gated [`TaskRunPlan`] for a Zed task with typed `argv` variable expansion.
+pub fn plan_zed_task_execution(
+    manifest: &TasksManifest,
+    label: &str,
+    ctx: &ZedTaskContext,
+    trust: &WorkspaceTrustStore,
+    workspace_root: &str,
+) -> Result<TaskRunPlan, TaskError> {
+    let decision = trust.decision_for(workspace_root, None);
+    if decision != WorkspaceTrustDecision::Trusted {
+        return Err(TaskError::WorkspaceNotTrusted {
+            workspace: workspace_root.to_owned(),
+            state: decision,
+        });
+    }
+    manifest.validate()?;
+    let spec = manifest
+        .get(label)
+        .ok_or_else(|| TaskError::TaskNotFound(label.to_owned()))?;
+    let argv = expand_zed_task_variables(spec, ctx)?;
+    let cwd = spec.cwd.as_deref().map(|raw| substitute_zed_vars(raw, ctx));
+    if let Some(c) = cwd.as_deref() {
+        validate_relative_or_clean_path("cwd", c)?;
+    }
+    Ok(TaskRunPlan {
+        label: spec.label.clone(),
+        program: spec.command.clone(),
+        argv,
+        cwd,
+        env: spec.env.clone(),
+        problem_matchers: spec.problem_matchers.clone(),
+        is_background: spec.is_background,
+        group: spec.group,
+    })
+}

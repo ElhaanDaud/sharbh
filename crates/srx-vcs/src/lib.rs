@@ -11,6 +11,7 @@ mod cow;
 mod ghost;
 mod git_writer;
 mod gix_reader;
+mod hunk;
 mod refinery;
 mod runner;
 mod schema;
@@ -33,6 +34,11 @@ pub use ghost::{
 };
 pub use git_writer::{HardenedGitWriter, clone_worktree_cow};
 pub use gix_reader::GixVcsReader;
+pub use hunk::{
+    GitCommitDraft, GitStashEntry, GutterDiffHunk, GutterHunkKind, HostingProvider,
+    LineBlameAnnotation, MAX_GUTTER_DIFF_LINES, MAX_REL_PATH_BYTES, build_hosting_permalink,
+    build_hunk_stage_patch, build_line_stage_patch, compute_gutter_hunks, revert_hunk_in_text,
+};
 pub use refinery::{
     ConflictResolutionAction, InMemoryTasteDiffFeed, LocalRefineryQueue, MAX_REFINERY_QUEUE_ITEMS,
     MergeTreeOutcome, RefineryRecoveryPlan,
