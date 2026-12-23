@@ -133,13 +133,19 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
             repo_root,
             "srx-research",
             "crates/srx-research",
-            &["check".to_owned()],
+            &["check".to_owned(), "--strict".to_owned()],
         )?;
         run_tool(
             repo_root,
             "srx-research",
             "crates/srx-research",
             &["audit-citations".to_owned()],
+        )?;
+        run_tool(
+            repo_root,
+            "srx-research",
+            "crates/srx-research",
+            &["audit-coverage".to_owned(), "--strict".to_owned()],
         )?;
     }
 

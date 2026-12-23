@@ -53,6 +53,7 @@ pub struct ResearchCheckOptions {
     pub min_adopt_per_domain: Option<usize>,
     pub min_multi_claim_per_domain: Option<usize>,
     pub min_cached_pdf_per_domain: Option<usize>,
+    pub min_threat_per_domain: Option<usize>,
     pub require_threat_per_domain: bool,
     pub require_counterpoint_per_domain: bool,
 }
@@ -66,6 +67,7 @@ impl ResearchCheckOptions {
             min_adopt_per_domain: Some(3),
             min_multi_claim_per_domain: Some(3),
             min_cached_pdf_per_domain: Some(3),
+            min_threat_per_domain: Some(2),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -353,6 +355,7 @@ pub fn check_repo_with_options(
         || opts.min_adopt_per_domain.is_some()
         || opts.min_multi_claim_per_domain.is_some()
         || opts.min_cached_pdf_per_domain.is_some()
+        || opts.min_threat_per_domain.is_some()
         || opts.require_threat_per_domain
         || opts.require_counterpoint_per_domain
     {
@@ -468,6 +471,19 @@ pub fn check_repo_with_options(
                         file: CATALOG_REL_PATH.to_owned(),
                         message: format!(
                             "Domain `{}` has {pdf_count} cached PDF(s), below required minimum {min_pdf}.",
+                            d.slug
+                        ),
+                    });
+                }
+            }
+            if let Some(min_threat) = opts.min_threat_per_domain {
+                let threats = threat_counts.get(d.slug.as_str()).copied().unwrap_or(0);
+                if threats < min_threat {
+                    violations.push(Violation {
+                        code: "DOMAIN_BELOW_MIN_THREAT",
+                        file: CATALOG_REL_PATH.to_owned(),
+                        message: format!(
+                            "Domain `{}` has {threats} threat paper(s), below required minimum {min_threat}.",
                             d.slug
                         ),
                     });
