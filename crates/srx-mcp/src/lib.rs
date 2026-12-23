@@ -50,7 +50,8 @@ pub use plugin::{
     parse_repo_plugins_toml, repo_plugin_forbids_theme_activation, safe_git_fetch_args,
     serialize_plugins_lock, validate_archive_expansion_bounds, validate_language_plugin_manifest,
     validate_plugin_id, validate_plugins_lock, validate_theme_plugin_bundle,
-    validate_theme_plugin_manifest, validate_theme_token_document, wcag_contrast_ratio_hex,
+    validate_theme_plugin_manifest, validate_theme_token_document, validate_wasm_components_bundle,
+    wcag_contrast_ratio_hex,
 };
 pub use policy::{
     MAX_TOOL_STUB_TOKENS, McpAppManifest, McpCallAuthRequest, McpError, McpLinearPermit,

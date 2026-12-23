@@ -2327,3 +2327,54 @@ fn plugin_cli_remove_reclaims_unreferenced_cas_and_hooks_reports_agents_yaml()
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_rejects_disguised_native_wasm_component_and_accepts_portable()
+-> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("wasm-magic-cli");
+    let ok_dir = base.join("wasm-ok");
+    let bad_dir = base.join("wasm-bad");
+    std::fs::create_dir_all(&ok_dir)?;
+    std::fs::create_dir_all(&bad_dir)?;
+
+    let manifest = "schema_version = 1\nid = \"acme/wasm-demo\"\nname = \"Wasm Demo\"\nversion = \"0.1.0\"\nspdx_license = \"MIT\"\nwasm_components = [\"plugin.wasm\"]\n";
+    std::fs::write(ok_dir.join("plugin.toml"), manifest)?;
+    std::fs::write(
+        ok_dir.join("plugin.wasm"),
+        [0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00],
+    )?;
+
+    let ok_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            ok_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        ok_out.status.success(),
+        "valid portable wasm failed: {}",
+        String::from_utf8_lossy(&ok_out.stderr)
+    );
+
+    std::fs::write(bad_dir.join("plugin.toml"), manifest)?;
+    std::fs::write(bad_dir.join("plugin.wasm"), b"\x7fELF\x02\x01\x01\x00")?;
+    let bad_out = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            bad_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(!bad_out.status.success());
+    let bad_err = String::from_utf8_lossy(&bad_out.stderr);
+    assert!(
+        bad_err.contains("precompiled"),
+        "expected precompiled rejection, got {bad_err}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

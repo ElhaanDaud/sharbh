@@ -1147,6 +1147,68 @@ pub fn dispatch_submitted_line(
                                 app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
                             }
                         }
+                    } else if let Some(id) = arg
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("enable "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        match b.enable_plugin(id) {
+                            Ok(resp) => {
+                                let pid = app.scrub_text(&resp.plugin_id);
+                                app.push_chat_line(&format!(
+                                    "[plugin] enabled id={pid} state={}",
+                                    resp.state.as_str()
+                                ));
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
+                            }
+                        }
+                    } else if let Some(id) = arg
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("disable "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        match b.disable_plugin(id) {
+                            Ok(resp) => {
+                                let pid = app.scrub_text(&resp.plugin_id);
+                                app.push_chat_line(&format!(
+                                    "[plugin] disabled id={pid} state={}",
+                                    resp.state.as_str()
+                                ));
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
+                            }
+                        }
+                    } else if let Some(rest) = arg
+                        .as_deref()
+                        .and_then(|s| s.strip_prefix("revoke "))
+                        .map(str::trim)
+                        .filter(|s| !s.is_empty())
+                    {
+                        let mut it = rest.splitn(2, char::is_whitespace);
+                        let id = it.next().unwrap_or(rest);
+                        let reason = it
+                            .next()
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .unwrap_or("tui emergency revoke");
+                        match b.revoke_plugin(id, reason, 1) {
+                            Ok(resp) => {
+                                let pid = app.scrub_text(&resp.plugin_id);
+                                app.push_chat_line(&format!(
+                                    "[plugin] revoked id={pid} state={} affected={}",
+                                    resp.state.as_str(),
+                                    resp.revoked_count
+                                ));
+                            }
+                            Err(e) => {
+                                app.push_chat_line(&format!("[plugin] {}", app.scrub_text(&e)))
+                            }
+                        }
                     } else {
                         match b.list_plugins() {
                             Ok(resp) => {

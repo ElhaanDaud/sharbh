@@ -1657,6 +1657,79 @@ fn validate_safe_bundle_rel_path(rel: &str) -> Result<(), McpError> {
     Ok(())
 }
 
+/// Validates declared `wasm_components` files on disk against symlinks and disguised
+/// native or precompiled `.cwasm` binaries (`WASM-01`, `FF-172`).
+pub fn validate_wasm_components_bundle(
+    bundle_root: &Path,
+    parsed: &ParsedPluginManifest,
+) -> Result<(), McpError> {
+    for rel in &parsed.manifest.wasm_components {
+        validate_safe_bundle_rel_path(rel)?;
+        if !rel.to_ascii_lowercase().ends_with(".wasm") {
+            return Err(deny(format!(
+                "wasm component '{rel}' must use portable .wasm extension"
+            )));
+        }
+        let full = bundle_root.join(rel);
+        let meta = fs::symlink_metadata(&full)
+            .map_err(|e| deny(format!("cannot stat wasm component '{rel}': {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(deny(format!(
+                "wasm component '{rel}' must be a regular non-symlink file"
+            )));
+        }
+        if meta.len() < 8 {
+            return Err(deny(format!(
+                "wasm component '{rel}' is too short to be a valid portable WebAssembly binary"
+            )));
+        }
+        if meta.len() > MAX_BUNDLE_TOTAL_BYTES {
+            return Err(deny(format!(
+                "wasm component '{rel}' exceeds {MAX_BUNDLE_TOTAL_BYTES} bytes"
+            )));
+        }
+        let mut opts = OpenOptions::new();
+        opts.read(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt as _;
+            opts.custom_flags(
+                crate::customizations::customizations_o_nofollow_flag() | plugin_o_nonblock_flag(),
+            );
+        }
+        let mut file = opts
+            .open(&full)
+            .map_err(|e| deny(format!("cannot open wasm component '{rel}': {e}")))?;
+        let mut header = [0u8; 8];
+        file.read_exact(&mut header)
+            .map_err(|e| deny(format!("cannot read wasm component '{rel}' header: {e}")))?;
+        let is_elf = header[0..4] == *b"\x7fELF";
+        let is_macho = matches!(
+            &header[0..4],
+            [0xFE, 0xED, 0xFA, 0xCE]
+                | [0xCE, 0xFA, 0xED, 0xFE]
+                | [0xFE, 0xED, 0xFA, 0xCF]
+                | [0xCF, 0xFA, 0xED, 0xFE]
+                | [0xCA, 0xFE, 0xBA, 0xBE]
+        );
+        let is_pe = header[0..2] == *b"MZ";
+        if is_elf || is_macho || is_pe {
+            return Err(deny(format!(
+                "wasm component '{rel}' precompiled native or .cwasm binary rejected"
+            )));
+        }
+        let valid_magic = header[0..4] == [0x00, 0x61, 0x73, 0x6D];
+        let valid_version =
+            header[4..8] == [0x01, 0x00, 0x00, 0x00] || header[4..8] == [0x0D, 0x00, 0x01, 0x00];
+        if !valid_magic || !valid_version {
+            return Err(deny(format!(
+                "wasm component '{rel}' must be a valid portable WebAssembly binary"
+            )));
+        }
+    }
+    Ok(())
+}
+
 /// Validates a theme plugin bundle's manifest and every declared on-disk token file (`INV-SURF-02`).
 pub fn validate_theme_plugin_bundle(
     bundle_root: &Path,
@@ -2835,5 +2908,70 @@ themes = ["colors.toml"]
             assert!(validate_theme_plugin_bundle(&dir, &parsed).is_err());
             let _ = fs::remove_dir_all(&dir);
         }
+    }
+
+    #[test]
+    fn wasm_components_bundle_rejects_disguised_elf_macho_and_symlink_accepts_portable() {
+        let dir = std::env::temp_dir().join(format!("srx-mcp-wasm-magic-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let bin_dir = dir.join("bin");
+        if let Err(e) = fs::create_dir_all(&bin_dir) {
+            panic!("create bin dir failed: {e}");
+        }
+        let manifest_toml = r#"
+schema_version = 1
+id = "acme/wasm-magic"
+name = "Wasm Magic"
+version = "0.1.0"
+spdx_license = "MIT"
+wasm_components = ["bin/plugin.wasm"]
+"#;
+        let parsed = match parse_plugin_toml(manifest_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse manifest failed: {e}"),
+        };
+        let wasm_path = bin_dir.join("plugin.wasm");
+
+        for good in [
+            [0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00],
+            [0x00u8, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00],
+        ] {
+            if let Err(e) = fs::write(&wasm_path, good) {
+                panic!("write good wasm failed: {e}");
+            }
+            assert!(validate_wasm_components_bundle(&dir, &parsed).is_ok());
+        }
+
+        for bad in [
+            [0x7Fu8, b'E', b'L', b'F', 0x02, 0x01, 0x01, 0x00],
+            [0xCFu8, 0xFA, 0xED, 0xFE, 0x00, 0x00, 0x00, 0x00],
+        ] {
+            if let Err(e) = fs::write(&wasm_path, bad) {
+                panic!("write bad native failed: {e}");
+            }
+            let err = match validate_wasm_components_bundle(&dir, &parsed) {
+                Ok(()) => panic!("expected native binary rejection"),
+                Err(e) => e.to_string(),
+            };
+            assert!(err.contains("precompiled"), "unexpected error: {err}");
+        }
+
+        #[cfg(unix)]
+        {
+            let real_path = bin_dir.join("real.wasm");
+            if let Err(e) = fs::write(
+                &real_path,
+                [0x00u8, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00],
+            ) {
+                panic!("write real wasm failed: {e}");
+            }
+            let _ = fs::remove_file(&wasm_path);
+            if let Err(e) = std::os::unix::fs::symlink(&real_path, &wasm_path) {
+                panic!("symlink failed: {e}");
+            }
+            assert!(validate_wasm_components_bundle(&dir, &parsed).is_err());
+        }
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

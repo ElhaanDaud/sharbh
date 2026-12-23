@@ -2319,6 +2319,87 @@ impl DaemonBridge {
         Err("daemon IPC unavailable on this platform".to_owned())
     }
 
+    /// Enables an installed plugin over `srxd` IPC (`0x0F03`, `FF-169`).
+    #[cfg(unix)]
+    pub fn enable_plugin(&self, plugin_id: &str) -> Result<srx_proto::PluginActionResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_ENABLE, body)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_ENABLE JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn enable_plugin(&self, _plugin_id: &str) -> Result<srx_proto::PluginActionResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+
+    /// Disables an active plugin over `srxd` IPC (`0x0F04`, `FF-169`).
+    #[cfg(unix)]
+    pub fn disable_plugin(&self, plugin_id: &str) -> Result<srx_proto::PluginActionResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| e.to_string())?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_DISABLE, body)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_DISABLE JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn disable_plugin(&self, _plugin_id: &str) -> Result<srx_proto::PluginActionResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+
+    /// Revokes a plugin monotonically over `srxd` IPC (`0x0F07`, `FF-169`).
+    #[cfg(unix)]
+    pub fn revoke_plugin(
+        &self,
+        plugin_id: &str,
+        reason: &str,
+        epoch: u64,
+    ) -> Result<srx_proto::PluginActionResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| format!("cannot connect to srxd: {e}"))?;
+        let body = serde_json::to_vec(&srx_proto::PluginRevokeReq {
+            target_kind: srx_proto::PluginRevocationTargetKind::PluginId,
+            target_value: plugin_id.to_owned(),
+            epoch,
+            reason: reason.to_owned(),
+            tap_id: "tui-operator".to_owned(),
+            expires_ns: None,
+        })
+        .map_err(|e| e.to_string())?;
+        let bytes = client
+            .call_raw(rpc_kind::PLUGIN_REVOKE, body)
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&bytes).map_err(|e| format!("invalid PLUGIN_REVOKE JSON: {e}"))
+    }
+
+    /// Returns an explicit error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn revoke_plugin(
+        &self,
+        _plugin_id: &str,
+        _reason: &str,
+        _epoch: u64,
+    ) -> Result<srx_proto::PluginActionResp, String> {
+        Err("daemon IPC unavailable on this platform".to_owned())
+    }
+
     /// Searches verified marketplace snapshots or display shards over `srxd` IPC (`0x0F81`).
     #[cfg(unix)]
     pub fn search_marketplace(

@@ -737,6 +737,67 @@ done\n",
             "chat_after_slots={chat_after_slots}"
         );
 
+        let before = app.chat_lines.len();
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin disable acme/tui-live",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let after_disable = app.chat_lines[before..].join("\n");
+        assert!(
+            after_disable.contains("[plugin] disabled id=acme/tui-live state=Disabled"),
+            "after_disable={after_disable}"
+        );
+
+        let before = app.chat_lines.len();
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin enable acme/tui-live",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let after_enable = app.chat_lines[before..].join("\n");
+        assert!(
+            after_enable.contains("[plugin] enabled id=acme/tui-live state=Active"),
+            "after_enable={after_enable}"
+        );
+
+        let before = app.chat_lines.len();
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin revoke acme/tui-live emergency-test",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let after_revoke = app.chat_lines[before..].join("\n");
+        assert!(
+            after_revoke.contains("[plugin] revoked id=acme/tui-live state=Revoked affected=1"),
+            "after_revoke={after_revoke}"
+        );
+
+        let before = app.chat_lines.len();
+        dispatch_submitted_line(
+            &mut app,
+            "/plugin slots",
+            &ctx,
+            Some(&work_dir),
+            Some(&bridge),
+        );
+        let after_evict = app.chat_lines[before..].join("\n");
+        assert!(
+            after_evict.contains("[plugin-slots] safe_mode=false count=0"),
+            "after_evict={after_evict}"
+        );
+
+        assert!(
+            bridge.enable_plugin("acme/tui-live").is_err(),
+            "revoked plugin must fail closed on enable"
+        );
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);
