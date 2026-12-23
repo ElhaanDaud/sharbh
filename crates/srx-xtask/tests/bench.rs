@@ -493,3 +493,28 @@ fn soak_harness_evaluates_slopes_audit_chain_and_surface_coverage() {
     assert_eq!(parse_proc_status_vmrss_kib("Name:\tsrxd\n"), None);
     assert_eq!(parse_lsof_fd_count("p1234\nf0\nf1\nf2\nf3\n"), 4);
 }
+
+#[test]
+fn isolated_soak_target_dir_creates_and_cleans_up() {
+    let tmp = std::env::temp_dir().join(format!("srx-soak-iso-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let created_path = {
+        let iso = srx_xtask::bench::IsolatedSoakTargetDir::create(&tmp)
+            .unwrap_or_else(|e| panic!("create iso target: {e}"));
+        let p = iso.path().to_path_buf();
+        assert!(p.is_dir(), "expected isolated dir to exist");
+        assert!(
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("bench-soak-check-")),
+            "unexpected dir name: {}",
+            p.display()
+        );
+        p
+    };
+    assert!(
+        !created_path.exists(),
+        "expected isolated dir cleaned up on Drop"
+    );
+    let _ = std::fs::remove_dir_all(&tmp);
+}

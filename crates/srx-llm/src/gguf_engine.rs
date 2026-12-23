@@ -501,13 +501,7 @@ impl LoadedGgufModel {
                             };
                             pos = pos.saturating_add(pending_tokens.len());
                             pending_tokens.clear();
-                            let logit_vec = logits
-                                .to_dtype(DType::F32)
-                                .and_then(|t| t.to_vec1::<f32>())
-                                .map_err(|e| LlmError::TransportFailed {
-                                    detail: format!("extract logits: {e}"),
-                                })?;
-                            let Some(tok) = pick_argmax_vob(&logit_vec, mask) else {
+                            let Some(tok) = pick_argmax_tensor_vob(&logits, mask)? else {
                                 break;
                             };
                             Some(tok)
@@ -1145,6 +1139,27 @@ fn gguf_meta_to_u32(v: &gguf_file::Value) -> Option<u32> {
     }
 }
 
+fn pick_argmax_tensor_vob(logits: &Tensor, mask: &SimpleVob) -> Result<Option<u32>, LlmError> {
+    if mask.num_set() == 0 {
+        return Ok(None);
+    }
+    // Fast path: 4-byte on-device argmax; if globally maximal token is grammar-allowed,
+    // it is guaranteed to be the exact constrained greedy argmax without a full-vocab CPU copy.
+    if let Ok(top) = pick_argmax_tensor(logits)
+        && (top as usize) < mask.len()
+        && mask.is_allowed(top)
+    {
+        return Ok(Some(top));
+    }
+    let logit_vec = logits
+        .to_dtype(DType::F32)
+        .and_then(|t| t.to_vec1::<f32>())
+        .map_err(|e| LlmError::TransportFailed {
+            detail: format!("extract logits: {e}"),
+        })?;
+    Ok(pick_argmax_vob(&logit_vec, mask))
+}
+
 fn pick_argmax_vob(logits: &[f32], mask: &SimpleVob) -> Option<u32> {
     let mut best_id: Option<u32> = None;
     let mut best_val = f32::NEG_INFINITY;
@@ -1404,5 +1419,44 @@ mod tests {
             .unwrap_or_else(|e| panic!("tensor: {e}"));
         let id = pick_argmax_tensor(&t).unwrap_or_else(|e| panic!("argmax: {e}"));
         assert_eq!(id, 2);
+    }
+
+    #[test]
+    fn pick_argmax_tensor_vob_uses_fast_path_and_falls_back_when_masked() {
+        let t = Tensor::from_vec(vec![-1.0f32, 0.5, 3.25, 2.0], 4, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+
+        // Top token allowed -> fast path returns top token.
+        let mut allow_top = SimpleVob::alloc(4);
+        allow_top.allow_token(2);
+        allow_top.allow_token(3);
+        assert_eq!(
+            super::pick_argmax_tensor_vob(&t, &allow_top).ok(),
+            Some(Some(2))
+        );
+
+        // Top token disallowed -> falls back to best allowed token.
+        let mut disallow_top = SimpleVob::alloc(4);
+        disallow_top.allow_token(0);
+        disallow_top.allow_token(3);
+        assert_eq!(
+            super::pick_argmax_tensor_vob(&t, &disallow_top).ok(),
+            Some(Some(3))
+        );
+
+        // Empty mask -> returns None.
+        let empty = SimpleVob::alloc(4);
+        assert_eq!(super::pick_argmax_tensor_vob(&t, &empty).ok(), Some(None));
+
+        // Padded logits wider than mask -> bounds check prevents panic and falls back cleanly.
+        let wider = Tensor::from_vec(vec![0.1f32, 1.5, 0.2, 0.3, 9.9], 5, &Device::Cpu)
+            .unwrap_or_else(|e| panic!("tensor: {e}"));
+        let mut short_mask = SimpleVob::alloc(3);
+        short_mask.allow_token(0);
+        short_mask.allow_token(1);
+        assert_eq!(
+            super::pick_argmax_tensor_vob(&wider, &short_mask).ok(),
+            Some(Some(1))
+        );
     }
 }

@@ -817,6 +817,37 @@ pub fn synthetic_corpus() -> Vec<CorpusItem> {
     ]
 }
 
+/// RAII guard for an isolated per-soak `cargo check` target directory.
+#[derive(Debug)]
+pub struct IsolatedSoakTargetDir {
+    path: PathBuf,
+}
+
+impl IsolatedSoakTargetDir {
+    /// Creates a unique isolated target directory under `repo_root/target`.
+    pub fn create(repo_root: &Path) -> Result<Self, String> {
+        let seq = TEMP_DIR_SEQ.fetch_add(1, Ordering::Relaxed);
+        let pid = std::process::id();
+        let path = repo_root
+            .join("target")
+            .join(format!("bench-soak-check-{pid}-{seq}"));
+        std::fs::create_dir_all(&path)
+            .map_err(|e| format!("create isolated soak target {}: {e}", path.display()))?;
+        Ok(Self { path })
+    }
+
+    /// Returns the filesystem path of the isolated target directory.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
+impl Drop for IsolatedSoakTargetDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
 /// Runs the local-16gb soak harness against either `--endpoint` or a spawned worker.
 pub fn run_local_16gb(repo_root: &Path, cfg: &BenchConfig) -> Result<BenchReport, String> {
     let items = match &cfg.corpus {
@@ -828,18 +859,45 @@ pub fn run_local_16gb(repo_root: &Path, cfg: &BenchConfig) -> Result<BenchReport
     }
 
     let stop_cargo = Arc::new(AtomicBool::new(false));
-    let cargo_thread = if cfg.with_cargo_check {
+    let isolated_target = if cfg.with_cargo_check {
+        Some(IsolatedSoakTargetDir::create(repo_root)?)
+    } else {
+        None
+    };
+    let cargo_thread = if let Some(ref iso) = isolated_target {
         let stop = Arc::clone(&stop_cargo);
         let root = repo_root.to_path_buf();
+        let target_dir = iso.path().to_path_buf();
         Some(thread::spawn(move || {
             while !stop.load(Ordering::Relaxed) {
-                let _ = Command::new("cargo")
+                let spawned = Command::new("cargo")
                     .current_dir(&root)
-                    .args(["check", "--workspace"])
+                    .env("CARGO_INCREMENTAL", "0")
+                    .args(["check", "--workspace", "--target-dir"])
+                    .arg(&target_dir)
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
-                    .status();
-                thread::sleep(Duration::from_millis(250));
+                    .spawn();
+                if let Ok(mut child) = spawned {
+                    loop {
+                        match child.try_wait() {
+                            Ok(Some(_)) | Err(_) => break,
+                            Ok(None) => {
+                                if stop.load(Ordering::Relaxed) {
+                                    let _ = child.kill();
+                                    let _ = child.wait();
+                                    return;
+                                }
+                                thread::sleep(Duration::from_millis(100));
+                            }
+                        }
+                    }
+                }
+                let mut waited_ms = 0u64;
+                while waited_ms < 250 && !stop.load(Ordering::Relaxed) {
+                    thread::sleep(Duration::from_millis(50));
+                    waited_ms += 50;
+                }
             }
         }))
     } else {

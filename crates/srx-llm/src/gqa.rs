@@ -457,8 +457,8 @@ impl GqaModel {
             h = h.to_dtype(DType::F32)?;
         }
 
-        let cos = self.cos.narrow(0, index_pos, seq_len)?.contiguous()?;
-        let sin = self.sin.narrow(0, index_pos, seq_len)?.contiguous()?;
+        let cos = self.cos.narrow(0, index_pos, seq_len)?;
+        let sin = self.sin.narrow(0, index_pos, seq_len)?;
 
         let use_metal_sdpa =
             self.device.is_metal() && is_sdpa_supported_head_dim(self.spec.head_dim);
@@ -498,33 +498,38 @@ impl GqaModel {
                 v = v.broadcast_add(b)?;
             }
 
-            let mut q = q
-                .reshape((1, seq_len, n_head, head_dim))?
-                .transpose(1, 2)?
-                .contiguous()?;
-            let mut k = k
-                .reshape((1, seq_len, n_kv_head, head_dim))?
-                .transpose(1, 2)?
-                .contiguous()?;
-            let v = v
-                .reshape((1, seq_len, n_kv_head, head_dim))?
-                .transpose(1, 2)?
-                .contiguous()?;
+            let (mut q, mut k, v) = if seq_len == 1 {
+                (
+                    q.reshape((1, n_head, 1, head_dim))?,
+                    k.reshape((1, n_kv_head, 1, head_dim))?,
+                    v.reshape((1, n_kv_head, 1, head_dim))?,
+                )
+            } else {
+                (
+                    q.reshape((1, seq_len, n_head, head_dim))?
+                        .transpose(1, 2)?
+                        .contiguous()?,
+                    k.reshape((1, seq_len, n_kv_head, head_dim))?
+                        .transpose(1, 2)?
+                        .contiguous()?,
+                    v.reshape((1, seq_len, n_kv_head, head_dim))?
+                        .transpose(1, 2)?
+                        .contiguous()?,
+                )
+            };
 
             // Qwen3 applies per-head QK RMSNorm strictly before RoPE.
             if let Some(ref qn) = layer.q_norm {
                 let q_flat = q.flatten(0, 2)?;
                 q = qn
                     .forward(&q_flat)?
-                    .reshape((1, n_head, seq_len, head_dim))?
-                    .contiguous()?;
+                    .reshape((1, n_head, seq_len, head_dim))?;
             }
             if let Some(ref kn) = layer.k_norm {
                 let k_flat = k.flatten(0, 2)?;
                 k = kn
                     .forward(&k_flat)?
-                    .reshape((1, n_kv_head, seq_len, head_dim))?
-                    .contiguous()?;
+                    .reshape((1, n_kv_head, seq_len, head_dim))?;
             }
 
             let q = apply_rope(&q, &cos, &sin, self.spec.rope_is_neox)?;
@@ -578,10 +583,14 @@ impl GqaModel {
                 probs.matmul(&v_rep.contiguous()?)?
             };
 
-            let y = attn_out
-                .transpose(1, 2)?
-                .contiguous()?
-                .reshape((1, seq_len, attn_out_dim))?;
+            let y = if seq_len == 1 {
+                attn_out.reshape((1, 1, attn_out_dim))?
+            } else {
+                attn_out
+                    .transpose(1, 2)?
+                    .contiguous()?
+                    .reshape((1, seq_len, attn_out_dim))?
+            };
             let proj = layer.wo.forward(&y)?;
             h = (proj + residual)?;
 
