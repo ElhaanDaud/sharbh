@@ -95,7 +95,9 @@ This domain covers Rust verification harnesses, aliasing semantics, SMT solvers,
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** VeruSteer learns dynamic repair ordering across Verus compiler and solver diagnostics during Rust proof repair.
 * **Claim C1:** Fixed heuristic error priorities fail because each proof edit shifts downstream Verus diagnostic states. **Evidence:** Empirical comparison against preset-priority pipelines such as AutoVerus and VeruSAGE. **Sharbh Implication:** Capture full Verus diagnostic diffs in `srx-verify` before choosing automated proof-repair steps. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Iterative solver-state updates let repair loops address high-impact proof obligations first. **Evidence:** Comparison in VeruSteer measures proof-repair convergence across dynamic versus static diagnostic orderings. **Sharbh Implication:** Record per-iteration Verus diagnostic deltas inside srx-verify proof logs. ([`features/verification.md`](../features/verification.md))
 * **Limitations:** Learned repair policies depend on the Verus version and training proof distribution.
+* **Local Cache Verification:** PDF SHA-256 `bc1ac22a98cd26aa` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3832239`](https://doi.org/10.1145/3832239) — KaPilot: LLM-Assisted Generation of Kani Specifications for Unsafe Rust Verification
 

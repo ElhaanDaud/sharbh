@@ -136,7 +136,9 @@ This domain covers sequence CRDTs, Eg-walker, undo semantics, OT-vs-CRDT trade-o
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`indirectness`) | Relation `counterpoint`
 * **Summary:** This paper revisits the Jupiter OT protocol against formal strong and weak replicated-list specifications.
 * **Claim C1:** Precise list convergence specifications uncover edge cases obscured by informal OT correctness claims. **Evidence:** Formal specification and verification analysis of replicated list invariants. **Sharbh Implication:** Validate `srx-collab` list adapters with property-based convergence tests across permutations. ([`adr/0002-crdt.md`](../adr/0002-crdt.md))
+* **Claim C2:** Formal strong-list specifications prevent character interleaving bugs across concurrent offline edits. **Evidence:** Replicated-list analysis distinguishes weak from strong convergence invariants across interleaved edit histories. **Sharbh Implication:** Keep CrdtStore convergence tests deterministic across operation permutations inside srx-collab. ([`specs/collab.md`](../specs/collab.md))
 * **Limitations:** Jupiter assumes a central coordination server unsuitable for P2P `iroh` sync.
+* **Local Cache Verification:** PDF SHA-256 `cf137a232f84d800` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`1207.5990v1`](https://arxiv.org/abs/1207.5990v1) — File system on CRDT
 

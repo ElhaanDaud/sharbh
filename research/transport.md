@@ -80,6 +80,7 @@ This domain covers QUIC transport, HTTP/3 framing, NAT hole punching, and Messag
 * **Summary:** This paper compares user-space QUIC stacks against kernel TCP on 10G links and finds wide implementation variance and lower offloading gains.
 * **Claim C1:** User-space QUIC implementations vary widely on 10G links and trail kernel TCP goodput with default OS UDP buffers. **Evidence:** Hardware 10G benchmarks report 90 Mbit/s to 4900 Mbit/s for QUIC versus about 8000 Mbit/s for TCP with NIC offloading and AES-NI (IFIP Networking 2023). **Sharbh Implication:** Keep TCP/TLS relay fallback paths and expose UDP buffer and GSO telemetry in `srx-relay` and `srx-remote` alongside `iroh`. ([`specs/proto.md`](../specs/proto.md))
 * **Limitations:** Tests focus on bulk 10G single-flow transfers rather than interactive multiplexed ADE control streams.
+* **Local Cache Verification:** PDF SHA-256 `ac596357096aadd1` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`RFC9420`](https://www.rfc-editor.org/rfc/rfc9420) — The Messaging Layer Security (MLS) Protocol
 

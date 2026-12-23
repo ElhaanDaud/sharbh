@@ -491,8 +491,13 @@ papers:
         evidence: "2,294 task instances drawn from 12 open-source Python repositories with executable test suites (ICLR 2024)."
         sharbh_implication: Anchor `ADEMark` task harnesses on executable repository-level patches instead of synthetic snippet tests.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: Executable repository test suites detect cross-file regressions that static patch inspection misses.
+        evidence: SWE-bench grades candidate patches against full repository unit-test harnesses instead of isolated function checks.
+        sharbh_implication: Run hermetic unit-test lanes inside srx-verify before Refinery accepts agent pull requests.
+        target_artifact: specs/verify.md
     limitations: Static snapshot suffers from training-data contamination and incomplete upstream test suites.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: f7e8e1df64129742b8199a21a042734519a823a1dafd6f48f8f3ddcfb48ee296
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2407.01502
@@ -1046,8 +1051,13 @@ papers:
         evidence: Comparative software-task evaluation against unstructured chat-based multi-agent chains.
         sharbh_implication: Pass typed SQLite Task DAG schemas and contract artifacts between `srx-kernel` worker roles.
         target_artifact: specs/kernel.md
+      - id: C2
+        claim: Explicit interface documents between specialized roles curb multi-turn error amplification.
+        evidence: Role-based evaluation shows structured specs prevent cascading omissions across sequential agent handoffs.
+        sharbh_implication: Validate structured stage outputs at every srx-kernel Task DAG edge.
+        target_artifact: features/orchestration.md
     limitations: Static waterfall roles add token overhead on small single-file edits.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 17582e47647fac8eaa3681feade41c8408310c4133acc5c6823565fbe880e1ac
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2503.13657
@@ -1470,7 +1480,7 @@ papers:
         sharbh_implication: "Treat every external file, web page, and tool output as untrusted `Bucket N` data inside `srx-policy`."
         target_artifact: specs/sandbox.md
     limitations: Early attack taxonomy predates persistent multi-session agent memory stores.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 7671887b19dad8ac4d514a45b4701882575860530615edee560c495623064828
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2406.13352
@@ -2362,8 +2372,13 @@ papers:
         evidence: Empirical comparison against preset-priority pipelines such as AutoVerus and VeruSAGE.
         sharbh_implication: Capture full Verus diagnostic diffs in `srx-verify` before choosing automated proof-repair steps.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Iterative solver-state updates let repair loops address high-impact proof obligations first.
+        evidence: Comparison in VeruSteer measures proof-repair convergence across dynamic versus static diagnostic orderings.
+        sharbh_implication: Record per-iteration Verus diagnostic deltas inside srx-verify proof logs.
+        target_artifact: features/verification.md
     limitations: Learned repair policies depend on the Verus version and training proof distribution.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: bc1ac22a98cd26aa2dc2bafd4ad0b85032e3ad42acbd5578cce9c354953fb65d
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2610.41536
@@ -2669,8 +2684,13 @@ papers:
         evidence: Evaluated on extended multi-session dialogue and long-document analysis tasks.
         sharbh_implication: Separate hot working context from append-only `srx-kernel.db` logs and `srx-dream` consolidation.
         target_artifact: specs/agent.md
+      - id: C2
+        claim: OS-style tiered eviction separates hot prompt context from durable archival tables.
+        evidence: MemGPT bounds active context size while archival storage preserves historical dialogue state.
+        sharbh_implication: Enforce explicit context eviction rules inside srx-kernel.db between active turns and archival tables.
+        target_artifact: specs/kernel.md
     limitations: Self-directed memory edits risk pollution without `TrustRank` and schema validation.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 9f674bcff69c86f11c813dcfad613d8841f5f8ed17979e3c4df06a91df7762e0
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2501.13956
@@ -3023,8 +3043,13 @@ papers:
         evidence: "Cost-quality frontier evaluations across MT-Bench, MMLU, and GSM8K (ICLR 2025)."
         sharbh_implication: Route routine `srx-agent` classification and formatting steps to local or small-tier models.
         target_artifact: adr/0006-transport.md
+      - id: C2
+        claim: Calibrated route thresholds shift routine turns to fast local models with bounded quality loss.
+        evidence: RouteLLM sweeps preference-router cutoffs across multiple benchmarks to map cost versus quality.
+        sharbh_implication: Expose user-tuned cost and quality thresholds inside srx-router for local fallback.
+        target_artifact: features/auth.md
     limitations: Preference routing trained on chat data requires recalibration for multi-step coding.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: c9bc9c8171cab95bb3832cde8767c6b5e0925cd62930e51ddbd60d7cb2616741
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2502.05111
@@ -3534,8 +3559,13 @@ papers:
         evidence: Formal specification and verification analysis of replicated list invariants.
         sharbh_implication: Validate `srx-collab` list adapters with property-based convergence tests across permutations.
         target_artifact: adr/0002-crdt.md
+      - id: C2
+        claim: Formal strong-list specifications prevent character interleaving bugs across concurrent offline edits.
+        evidence: Replicated-list analysis distinguishes weak from strong convergence invariants across interleaved edit histories.
+        sharbh_implication: Keep CrdtStore convergence tests deterministic across operation permutations inside srx-collab.
+        target_artifact: specs/collab.md
     limitations: Jupiter assumes a central coordination server unsuitable for P2P `iroh` sync.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: cf137a232f84d8001517ffd4310544435c7538b922faa340f634ccdc4eade26a
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:1810.02137
@@ -4372,8 +4402,13 @@ papers:
         evidence: Accepted at ICLR 2026 evaluating frontier agents across 89 curated terminal tasks.
         sharbh_implication: Use sandboxed `srx-pty` sessions and deterministic state verifiers for CLI agent evaluations.
         target_artifact: specs/pty.md
+      - id: C2
+        claim: Post-execution container state checks verify actual shell outcomes rather than plausible stdout transcripts.
+        evidence: Terminal-Bench grades each task with executable environment assertions after agent termination.
+        sharbh_implication: Grade CLI tasks with deterministic state assertions inside srx-oracle.
+        target_artifact: specs/verify.md
     limitations: Task count of 89 leaves variance sensitive to single-task flakiness.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 4430e04a507b2442bb7b24a88899b750948fa0a6b3bbc33a8d541d6d4debcc1e
     cache_text_sha256: null
     admitted_on: 2026-12-20
   - canonical_id: arxiv:2606.28480
@@ -7438,8 +7473,13 @@ papers:
         evidence: Demonstrated strong LibriSpeech accuracy gains over pure Transformer and CNN baselines.
         sharbh_implication: Back local dictation encoders in `srx-speech` with Conformer and FastConformer architectures.
         target_artifact: specs/collab.md
+      - id: C2
+        claim: Macaron feed-forward blocks paired with depthwise convolution deliver compact, accurate speech encoders.
+        evidence: Ablations in Conformer compare parameter efficiency and word error rate across acoustic encoder blocks.
+        sharbh_implication: Target compact Conformer and FastConformer encoder footprints inside srx-voice.
+        target_artifact: features/voice.md
     limitations: Standard quadratic self-attention needs subsampling optimizations such as FastConformer for low RAM.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 4d53a2d87f7b68b3b5a86d8e4301c5092ae61e260f9c76dab48af34faac9a81f
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: arxiv:2410.00037
@@ -7837,8 +7877,13 @@ papers:
         evidence: Empirical study of OSS-Fuzz build failures paired with automated harness build-repair evaluation.
         sharbh_implication: Treat broken fuzz-harness builds as failing CI gates in `srx-verify` rather than silent skips.
         target_artifact: specs/verify.md
+      - id: C2
+        claim: Automated harness build checks keep continuous fuzz targets active across dependency churn.
+        evidence: OSS-Fuzz repair experiments restore disabled fuzz targets after build breakages without manual triage.
+        sharbh_implication: Track fuzz-target build health inside VerifyLane 2 CI jobs.
+        target_artifact: features/verification.md
     limitations: Evaluated on OSS-Fuzz C and C++ ecosystems more heavily than pure-Rust workspaces.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 5f73a12d1ceeb3cbc54e9dc95ac40985bad8a891a731b96b0d050ee07d81a566
     cache_text_sha256: null
     admitted_on: 2026-12-21
   - canonical_id: rfc:9001
@@ -8944,7 +8989,7 @@ papers:
         sharbh_implication: Keep TCP/TLS relay fallback paths and expose UDP buffer and GSO telemetry in `srx-relay` and `srx-remote` alongside `iroh`.
         target_artifact: specs/proto.md
     limitations: Tests focus on bulk 10G single-flow transfers rather than interactive multiplexed ADE control streams.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: ac596357096aadd11de1b8d816263d94c840e3feb9c15bf3a78da7eda3cc8fe8
     cache_text_sha256: null
     admitted_on: 2026-12-22
   - canonical_id: arxiv:2203.11977
@@ -10260,8 +10305,13 @@ papers:
         evidence: Crossover experiment and interviews with 35 participants compare comprehension speed and mutation recall across code origins.
         sharbh_implication: "Keep diff previews, line-level rationale, and human review walkthroughs prominent in srx-ui instead of opaque auto-apply."
         target_artifact: specs/surfaces.md
+      - id: C2
+        claim: High LLM chat reliance with low task engagement lowers code comprehension and builds cognitive debt.
+        evidence: Interviews and screen records from 35 participants link passive generation to weaker mutation recall.
+        sharbh_implication: Keep inline rationale and step-by-step diff review explicit inside srx-editor.
+        target_artifact: features/editor.md
     limitations: Controlled experiment covers 35 participants on small tasks rather than multi-month production codebases.
-    cache_pdf_sha256: null
+    cache_pdf_sha256: 654ad70f20b8fef27a40fce044aa8ceb8ef8b52f27a3193f8ebbee25071cf229
     cache_text_sha256: null
     admitted_on: 2026-12-23
   - canonical_id: arxiv:2507.17093

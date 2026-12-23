@@ -192,7 +192,9 @@ This domain covers repository-level coding agents, benchmark reliability, test o
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** SWE-bench defines repository-level issue resolution grounded in real GitHub issues and executable unit tests.
 * **Claim C1:** Real-world GitHub issue repair exposes failures missed by single-function coding benchmarks. **Evidence:** 2,294 task instances drawn from 12 open-source Python repositories with executable test suites (ICLR 2024). **Sharbh Implication:** Anchor `ADEMark` task harnesses on executable repository-level patches instead of synthetic snippet tests. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** Executable repository test suites detect cross-file regressions that static patch inspection misses. **Evidence:** SWE-bench grades candidate patches against full repository unit-test harnesses instead of isolated function checks. **Sharbh Implication:** Run hermetic unit-test lanes inside srx-verify before Refinery accepts agent pull requests. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Static snapshot suffers from training-data contamination and incomplete upstream test suites.
+* **Local Cache Verification:** PDF SHA-256 `f7e8e1df64129742` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2405.15793v3`](https://arxiv.org/abs/2405.15793v3) — SWE-agent: Agent-Computer Interfaces Enable Automated Software Engineering
 

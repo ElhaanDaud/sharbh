@@ -199,6 +199,7 @@ This domain covers prompt injection defenses, capability-scoped harnesses, autho
 * **Summary:** This foundational study taxonomizes direct and indirect prompt injection attacks against LLM-integrated applications.
 * **Claim C1:** Natural-language instructions embedded in external data hijack tool-using LLM workflows reliably. **Evidence:** Empirical attack evaluation across integrated LLM applications and defense heuristics. **Sharbh Implication:** Treat every external file, web page, and tool output as untrusted `Bucket N` data inside `srx-policy`. ([`specs/sandbox.md`](../specs/sandbox.md))
 * **Limitations:** Early attack taxonomy predates persistent multi-session agent memory stores.
+* **Local Cache Verification:** PDF SHA-256 `7671887b19dad8ac` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1007/s10207-022-00643-1`](https://doi.org/10.1007/s10207-022-00643-1) — SealFSv2: combining storage-based and ratcheting for tamper-evident logging
 

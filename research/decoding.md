@@ -124,7 +124,9 @@ This domain covers grammar-constrained decoding speed, parser bias correction, d
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `adopt`
 * **Summary:** RouteLLM routes easy prompts to smaller low-cost models and reserves frontier models for hard requests.
 * **Claim C1:** Preference-trained routers cut inference cost substantially while maintaining strong benchmark quality. **Evidence:** Cost-quality frontier evaluations across MT-Bench, MMLU, and GSM8K (ICLR 2025). **Sharbh Implication:** Route routine `srx-agent` classification and formatting steps to local or small-tier models. ([`adr/0006-transport.md`](../adr/0006-transport.md))
+* **Claim C2:** Calibrated route thresholds shift routine turns to fast local models with bounded quality loss. **Evidence:** RouteLLM sweeps preference-router cutoffs across multiple benchmarks to map cost versus quality. **Sharbh Implication:** Expose user-tuned cost and quality thresholds inside srx-router for local fallback. ([`features/auth.md`](../features/auth.md))
 * **Limitations:** Preference routing trained on chat data requires recalibration for multi-step coding.
+* **Local Cache Verification:** PDF SHA-256 `c9bc9c8171cab95b` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1145/3620666.3651335`](https://doi.org/10.1145/3620666.3651335) — SpecInfer: Accelerating Large Language Model Serving with Tree-based Speculative Inference and Verification
 

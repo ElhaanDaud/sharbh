@@ -92,7 +92,9 @@ This domain covers command-line agent benchmarks, general terminal computer use,
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `baseline`
 * **Summary:** Terminal-Bench 2.0 curates 89 realistic long-horizon command-line tasks executed inside sandboxed terminals.
 * **Claim C1:** Hard shell workflows expose failure modes in system administration, builds, and multi-step debugging. **Evidence:** Accepted at ICLR 2026 evaluating frontier agents across 89 curated terminal tasks. **Sharbh Implication:** Use sandboxed `srx-pty` sessions and deterministic state verifiers for CLI agent evaluations. ([`specs/pty.md`](../specs/pty.md))
+* **Claim C2:** Post-execution container state checks verify actual shell outcomes rather than plausible stdout transcripts. **Evidence:** Terminal-Bench grades each task with executable environment assertions after agent termination. **Sharbh Implication:** Grade CLI tasks with deterministic state assertions inside srx-oracle. ([`specs/verify.md`](../specs/verify.md))
 * **Limitations:** Task count of 89 leaves variance sensitive to single-task flakiness.
+* **Local Cache Verification:** PDF SHA-256 `4430e04a507b2442` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2603.05344v3`](https://arxiv.org/abs/2603.05344v3) — Building Effective AI Coding Agents for the Terminal: Scaffolding, Harness, Context Engineering, and Lessons Learned
 

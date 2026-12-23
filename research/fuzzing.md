@@ -84,7 +84,9 @@ This domain covers automated penetration testing, coverage-guided property-based
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`imprecision`) | Relation `validate`
 * **Summary:** Reports that roughly 20 percent of OSS-Fuzz projects stay stuck in build-failure states and proposes automated repair for continuous fuzzing breakages.
 * **Claim C1:** Silent build breakages leave continuous fuzzing targets disabled across roughly 20 percent of OSS-Fuzz. **Evidence:** Empirical study of OSS-Fuzz build failures paired with automated harness build-repair evaluation. **Sharbh Implication:** Treat broken fuzz-harness builds as failing CI gates in `srx-verify` rather than silent skips. ([`specs/verify.md`](../specs/verify.md))
+* **Claim C2:** Automated harness build checks keep continuous fuzz targets active across dependency churn. **Evidence:** OSS-Fuzz repair experiments restore disabled fuzz targets after build breakages without manual triage. **Sharbh Implication:** Track fuzz-target build health inside VerifyLane 2 CI jobs. ([`features/verification.md`](../features/verification.md))
 * **Limitations:** Evaluated on OSS-Fuzz C and C++ ecosystems more heavily than pure-Rust workspaces.
+* **Local Cache Verification:** PDF SHA-256 `5f73a12d1ceeb3cb` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/sp63933.2026.00060`](https://doi.org/10.1109/sp63933.2026.00060) — deepSURF: Detecting Memory Safety Vulnerabilities in Rust Through Fuzzing LLM-Augmented Harnesses
 

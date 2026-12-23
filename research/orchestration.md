@@ -131,7 +131,9 @@ This domain covers specification-driven agent workflows, structured multi-agent 
 * **Assessment:** Tier `T1` | Adjudication `peer-reviewed` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `baseline`
 * **Summary:** MetaGPT encodes standard operating procedures across specialized LLM agent roles to curb cascading hallucinations.
 * **Claim C1:** Structured intermediate artifacts reduce logic drift when chaining multiple role-specialized agents. **Evidence:** Comparative software-task evaluation against unstructured chat-based multi-agent chains. **Sharbh Implication:** Pass typed SQLite Task DAG schemas and contract artifacts between `srx-kernel` worker roles. ([`specs/kernel.md`](../specs/kernel.md))
+* **Claim C2:** Explicit interface documents between specialized roles curb multi-turn error amplification. **Evidence:** Role-based evaluation shows structured specs prevent cascading omissions across sequential agent handoffs. **Sharbh Implication:** Validate structured stage outputs at every srx-kernel Task DAG edge. ([`features/orchestration.md`](../features/orchestration.md))
 * **Limitations:** Static waterfall roles add token overhead on small single-file edits.
+* **Local Cache Verification:** PDF SHA-256 `17582e47647fac8e` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/icse.2015.76`](https://doi.org/10.1109/icse.2015.76) — Tricorder: Building a Program Analysis Ecosystem
 

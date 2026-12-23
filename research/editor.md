@@ -56,7 +56,9 @@ This domain covers rope buffers, versioned text structures, incremental GLR pars
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default`) | Relation `counterpoint`
 * **Summary:** LLM-generated code reduces task completion time yet lowers developer comprehension and mutation-detection accuracy.
 * **Claim C1:** Developers solve comprehension checks 20 percent faster and find 11 percent more mutations in self-written code than in LLM-generated code. **Evidence:** Crossover experiment and interviews with 35 participants compare comprehension speed and mutation recall across code origins. **Sharbh Implication:** Keep diff previews, line-level rationale, and human review walkthroughs prominent in srx-ui instead of opaque auto-apply. ([`specs/surfaces.md`](../specs/surfaces.md))
+* **Claim C2:** High LLM chat reliance with low task engagement lowers code comprehension and builds cognitive debt. **Evidence:** Interviews and screen records from 35 participants link passive generation to weaker mutation recall. **Sharbh Implication:** Keep inline rationale and step-by-step diff review explicit inside srx-editor. ([`features/editor.md`](../features/editor.md))
 * **Limitations:** Controlled experiment covers 35 participants on small tasks rather than multi-month production codebases.
+* **Local Cache Verification:** PDF SHA-256 `654ad70f20b8fef2` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) — How Do Developers Edit AI-Generated Code, and How Well Do LLMs Infer Their Edits? Insights from 53.6K Developer Edits
 

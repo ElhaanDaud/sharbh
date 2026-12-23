@@ -115,7 +115,9 @@ This domain covers hierarchical agent memory, temporal knowledge graphs, hybrid 
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `moderate` (`replicated`) | Relation `baseline`
 * **Summary:** MemGPT introduces OS-inspired virtual context management paging memory between fast context and archival storage.
 * **Claim C1:** Explicit memory paging lets agents handle histories longer than fixed transformer context windows. **Evidence:** Evaluated on extended multi-session dialogue and long-document analysis tasks. **Sharbh Implication:** Separate hot working context from append-only `srx-kernel.db` logs and `srx-dream` consolidation. ([`specs/agent.md`](../specs/agent.md))
+* **Claim C2:** OS-style tiered eviction separates hot prompt context from durable archival tables. **Evidence:** MemGPT bounds active context size while archival storage preserves historical dialogue state. **Sharbh Implication:** Enforce explicit context eviction rules inside srx-kernel.db between active turns and archival tables. ([`specs/kernel.md`](../specs/kernel.md))
 * **Limitations:** Self-directed memory edits risk pollution without `TrustRank` and schema validation.
+* **Local Cache Verification:** PDF SHA-256 `9f674bcff69c86f1` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`2303.12570v3`](https://arxiv.org/abs/2303.12570v3) — RepoCoder: Repository-Level Code Completion Through Iterative Retrieval and Generation
 

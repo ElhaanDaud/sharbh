@@ -138,7 +138,9 @@ This domain covers linear-complexity conformer encoders, token-and-duration tran
 * **Assessment:** Tier `T1` | Adjudication `preprint` | Liveness `active` | GRADE `high` (`tier-default, replicated`) | Relation `adopt`
 * **Summary:** Introduces Conformer, combining convolution layers for local acoustic features with self-attention for global context in speech recognition.
 * **Claim C1:** Hybrid convolution and self-attention blocks capture both local phonemes and global utterance context. **Evidence:** Demonstrated strong LibriSpeech accuracy gains over pure Transformer and CNN baselines. **Sharbh Implication:** Back local dictation encoders in `srx-speech` with Conformer and FastConformer architectures. ([`specs/collab.md`](../specs/collab.md))
+* **Claim C2:** Macaron feed-forward blocks paired with depthwise convolution deliver compact, accurate speech encoders. **Evidence:** Ablations in Conformer compare parameter efficiency and word error rate across acoustic encoder blocks. **Sharbh Implication:** Target compact Conformer and FastConformer encoder footprints inside srx-voice. ([`features/voice.md`](../features/voice.md))
 * **Limitations:** Standard quadratic self-attention needs subsampling optimizations such as FastConformer for low RAM.
+* **Local Cache Verification:** PDF SHA-256 `4d53a2d87f7b68b3` (verified locally under gitignored `.srx/research-cache/`)
 
 ### [`10.1109/icassp.2019.8682336`](https://doi.org/10.1109/icassp.2019.8682336) — Streaming End-to-end Speech Recognition for Mobile Devices
 
