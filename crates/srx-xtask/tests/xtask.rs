@@ -1833,13 +1833,21 @@ fn package_fonts_tarball_manifests_and_release_verify_end_to_end() {
     assert!(tar_list_out.status.success());
     let listing = String::from_utf8_lossy(&tar_list_out.stdout);
     assert!(
-        !listing.contains("/._") && !listing.starts_with("._"),
+        !listing
+            .lines()
+            .any(|line| line.starts_with("._") || line.contains("/._")),
         "tarball must not contain AppleDouble ._ entries:\n{listing}"
     );
     for file in DESKTOP_SIDECAR_FONT_FILES {
         assert!(listing.contains(file), "tarball missing {file}");
     }
-    for meta in ["MANIFEST.toml", "specimen.html", "LICENSE", "NOTICE"] {
+    for meta in [
+        "MANIFEST.toml",
+        "specimen.html",
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+    ] {
         assert!(listing.contains(meta), "tarball missing {meta}");
     }
 

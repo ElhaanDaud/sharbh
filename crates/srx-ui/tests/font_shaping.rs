@@ -520,3 +520,101 @@ fn harfrust_shapes_devanagari_pres_matra_i_and_mkmk_stacking() {
         );
     }
 }
+
+#[test]
+fn srx_ui_smoke_render_loads_verified_sidecars_and_fails_closed_on_tampering() {
+    use srx_font::render_manifest_toml;
+    use std::fs;
+    use std::process::Command;
+
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let dir =
+        std::env::temp_dir().join(format!("srx-ui-smoke-fonts-{}-{stamp}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {}: {e}", dir.display()));
+
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build_all_variants: {e}"));
+    for v in &variants {
+        fs::write(dir.join(v.spec.filename), &v.bytes)
+            .unwrap_or_else(|e| panic!("write {}: {e}", v.spec.filename));
+    }
+    let manifest = render_manifest_toml(&variants);
+    fs::write(dir.join("MANIFEST.toml"), manifest)
+        .unwrap_or_else(|e| panic!("write MANIFEST.toml: {e}"));
+
+    let bin = env!("CARGO_BIN_EXE_srx-ui");
+    for profile in ["sharbh-nf", "sharbh-nf-mono"] {
+        let out = Command::new(bin)
+            .env("SRX_FONT_DIR", &dir)
+            .args(["--smoke-render", "--font-profile", profile])
+            .output()
+            .unwrap_or_else(|e| panic!("run srx-ui {profile}: {e}"));
+        assert!(
+            out.status.success(),
+            "srx-ui failed for {profile}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let expected_prefix = format!(
+            "srx-ui fonts: requested={profile} effective={profile} sidecars=14 verified_bytes="
+        );
+        let line = stdout
+            .lines()
+            .find(|l| l.starts_with(&expected_prefix))
+            .unwrap_or_else(|| panic!("missing `{expected_prefix}` in stdout:\n{stdout}"));
+        let bytes_str = line.trim_start_matches(&expected_prefix);
+        let verified_bytes: usize = bytes_str
+            .parse()
+            .unwrap_or_else(|e| panic!("bad verified_bytes `{bytes_str}`: {e}"));
+        assert!(
+            verified_bytes > 8_000_000,
+            "expected verified_bytes > 8MB, got {verified_bytes}"
+        );
+    }
+
+    let native_out = Command::new(bin)
+        .env("SRX_FONT_DIR", &dir)
+        .args(["--smoke-render", "--font-profile", "system-native"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-ui system-native: {e}"));
+    assert!(native_out.status.success());
+    let native_stdout = String::from_utf8_lossy(&native_out.stdout);
+    assert!(
+        native_stdout.contains(
+            "srx-ui fonts: requested=system-native effective=system-native sidecars=0 verified_bytes=0"
+        ),
+        "unexpected system-native stdout:\n{native_stdout}"
+    );
+
+    // Flip 1 byte in one sidecar font and verify fail-closed fallback.
+    let target_ttf = dir.join("SharbhNerdFont-Regular.ttf");
+    let mut tampered =
+        fs::read(&target_ttf).unwrap_or_else(|e| panic!("read {}: {e}", target_ttf.display()));
+    tampered[128] ^= 0xFF;
+    fs::write(&target_ttf, tampered)
+        .unwrap_or_else(|e| panic!("write tampered {}: {e}", target_ttf.display()));
+
+    let empty_home = dir.join("empty-home");
+    fs::create_dir_all(&empty_home)
+        .unwrap_or_else(|e| panic!("mkdir {}: {e}", empty_home.display()));
+
+    let fail_out = Command::new(bin)
+        .env("SRX_FONT_DIR", &dir)
+        .env("HOME", &empty_home)
+        .env("XDG_DATA_HOME", &empty_home)
+        .args(["--smoke-render", "--font-profile", "sharbh-nf"])
+        .output()
+        .unwrap_or_else(|e| panic!("run srx-ui tampered: {e}"));
+    assert!(fail_out.status.success());
+    let fail_stdout = String::from_utf8_lossy(&fail_out.stdout);
+    assert!(
+        fail_stdout.contains(
+            "srx-ui fonts: requested=sharbh-nf effective=system-native sidecars=0 verified_bytes=0"
+        ),
+        "expected fail-closed fallback on tampered TTF:\n{fail_stdout}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
+}

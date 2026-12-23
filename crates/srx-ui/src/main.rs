@@ -4,7 +4,8 @@
 use srx_icons::theme::{ResolveInput, ThemeResolver};
 use srx_ui::{
     DesktopShell, HeadlessDesktopBackend, UiDaemonBridge, default_sidecar_font_dirs,
-    load_or_rotate_ui_state_file, parse_theme_slug, save_ui_state_file,
+    load_or_rotate_ui_state_file, load_verified_sidecar_font_bytes, parse_theme_slug,
+    save_ui_state_file,
 };
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -201,10 +202,21 @@ fn run() -> Result<(), String> {
     if let Some(ref slug) = requested_font_profile {
         let exe = std::env::current_exe().ok();
         let dirs = default_sidecar_font_dirs(exe.as_deref());
-        let fp = shell.apply_font_profile(slug, &dirs);
+        let mut fp = shell.apply_font_profile(slug, &dirs);
         if smoke_render {
+            let verified_bytes = if fp.sidecar_fonts.is_empty() {
+                0
+            } else {
+                match load_verified_sidecar_font_bytes(fp) {
+                    Ok(blobs) => blobs.iter().map(Vec::len).sum::<usize>(),
+                    Err(_) => {
+                        fp = shell.apply_font_profile("system-native", &[]);
+                        0
+                    }
+                }
+            };
             println!(
-                "srx-ui fonts: requested={} effective={} sidecars={}",
+                "srx-ui fonts: requested={} effective={} sidecars={} verified_bytes={verified_bytes}",
                 fp.requested.as_str(),
                 fp.effective.as_str(),
                 fp.sidecar_fonts.len()
