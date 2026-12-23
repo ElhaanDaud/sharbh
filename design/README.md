@@ -41,6 +41,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [sovereignty.md](./sovereignty.md) | Hostile-takeover and copyright-claim defense (`Apache-2.0`, `sn-base` `LLVM-exception`, DCO-only, Zone 1/2 clean-room, custody, and CI). |
 | [airgap.md](./airgap.md) | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), `.srx-depot/` offline transfer bundles, `StreamingSecretScrubber`, `G17.5` signing, three-lane quarantine, and `Shulni`/`Prangri` walls (`v0.2.0`, `ADR-0017`). |
 | [proximity.md](./proximity.md) | Orthogonal default-off desktop GATT-only BLE 5 sync (`srx-collab --bin srx-proximity`, `ForegroundManual`, `WanFrame`/`x25519` reuse, zero GPL `libdbus-1`, `Shulni`/`Prangri` walls, `v0.3.0+`, `ADR-0018`). |
+| [sublime.md](./sublime.md) | Narrowed v0.1.0 Sublime Text core editing parity (`FF-175`–`FF-178`), GPUI/TUI wiring, linear-time regex, `srx edit`, and `v0.2.0` deferrals. |
 
 ## Related Directories
 
