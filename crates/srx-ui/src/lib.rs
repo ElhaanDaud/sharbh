@@ -12,6 +12,7 @@ pub mod gpui;
 #[cfg(feature = "gpui-native")]
 pub mod gpui_app;
 pub mod icons;
+pub mod ide;
 pub mod media;
 pub mod security;
 pub mod shell;
@@ -38,6 +39,13 @@ pub use fonts::{
     read_user_global_font_profile_from_text, resolve_desktop_font_profile,
 };
 pub use icons::{IconCacheKey, IconPathCache, MAX_CACHED_ICONS};
+pub use ide::{
+    DiffViewLayout, FileTimelineModel, IdeAction, IdeBufferSession, IdeWorkbenchController,
+    LspHierarchyNode, LspOverlayCodeAction, LspOverlayCompletion, LspOverlayDiagnostic,
+    LspOverlayInlayHint, LspOverlayState, LspOverlaySymbol, LspRenamePreviewEntry, LspSemanticSpan,
+    MAX_LSP_OVERLAY_ITEMS, MAX_SCM_GRAPH_COMMITS, MAX_TIMELINE_ENTRIES, MultiDiffToggle,
+    QuickDiffGutter, QuickDiffMark, ScmGraphCommit, ScmGraphModel, TimelineEntry, TimelineSource,
+};
 pub use media::{
     MAX_MEDIA_CHUNK_BYTES, MAX_MEDIA_FILE_BYTES, MediaByteRange, MediaCapabilityToken,
     MediaRangeResponse, MediaStreamError, MediaStreamRegistry, parse_range_header,

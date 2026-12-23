@@ -78,6 +78,7 @@ pub struct DesktopShell {
     daemon_proto: ProtoVersion,
     daemon_client: Option<DesktopDaemonClient>,
     live_state: DesktopLiveState,
+    ide: crate::ide::IdeWorkbenchController,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -137,6 +138,7 @@ impl DesktopShell {
             daemon_proto: ProtoVersion::CURRENT,
             daemon_client: None,
             live_state: DesktopLiveState::default(),
+            ide: crate::ide::IdeWorkbenchController::new(),
         }
     }
 
@@ -718,6 +720,33 @@ impl DesktopShell {
     /// Returns the active compiled theme specification from `srx-icons`.
     pub fn active_theme(&self) -> &'static ThemeSpec {
         spec_for(self.theme_id, self.cvd_safe)
+    }
+
+    /// Returns an immutable reference to the pure-Rust IDE workbench controller (`FF-146`–`FF-151`).
+    pub fn ide(&self) -> &crate::ide::IdeWorkbenchController {
+        &self.ide
+    }
+
+    /// Returns a mutable reference to the pure-Rust IDE workbench controller.
+    pub fn ide_mut(&mut self) -> &mut crate::ide::IdeWorkbenchController {
+        &mut self.ide
+    }
+
+    /// Dispatches an [`crate::ide::IdeAction`] with kiosk-TV fail-closed guard and
+    /// single-region [`PartViewHost`] dirtying (`VER-SURF-55`).
+    pub fn dispatch_ide_action(
+        &mut self,
+        action: crate::ide::IdeAction,
+    ) -> Result<PartFlushReport, SurfaceError> {
+        if self.kiosk_tv && action.is_mutating() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let region = action.target_region();
+        self.ide.apply(action)?;
+        self.parts.mark_dirty(region);
+        self.render_guard.reset_counters();
+        self.parts
+            .flush_dirty(&mut self.render_guard, &RenderBudget::default())
     }
 
     /// Returns the active WebView count (always `0` in `v0.1.0`).
