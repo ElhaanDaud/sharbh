@@ -776,6 +776,29 @@ impl MorphPolicyEngine {
     }
 }
 
+fn append_vector_yaml(
+    out: &mut String,
+    name: &str,
+    snapshot: &HostCapabilitySnapshot,
+    intent: EffectIntent,
+) {
+    let pacing_us = target_budget_us(snapshot.display_refresh_mhz);
+    out.push_str(&format!(
+        "  - name: {name}\n\
+         \x20   profile: {}\n\
+         \x20   effect_mix_bps: {}\n\
+         \x20   blur_enabled: {}\n\
+         \x20   shadow_enabled: {}\n\
+         \x20   motion_horizon_ms: {}\n\
+         \x20   pacing_us: {pacing_us}\n",
+        intent.profile.as_str(),
+        intent.effect_mix_bps,
+        intent.blur_enabled,
+        intent.shadow_enabled,
+        intent.motion_horizon_ms
+    ));
+}
+
 /// Formats deterministic YAML conformance vectors for Stage-2 `Prangri` parity checks.
 pub fn format_golden_vectors_yaml(
     cases: &[(
@@ -791,21 +814,120 @@ pub fn format_golden_vectors_yaml(
         let mut engine =
             MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
         let intent = engine.evaluate(snapshot, slider, pressure, *now_ms);
-        let pacing_us = target_budget_us(snapshot.display_refresh_mhz);
-        out.push_str(&format!(
-            "  - name: {name}\n\
-             \x20   profile: {}\n\
-             \x20   effect_mix_bps: {}\n\
-             \x20   blur_enabled: {}\n\
-             \x20   shadow_enabled: {}\n\
-             \x20   motion_horizon_ms: {}\n\
-             \x20   pacing_us: {pacing_us}\n",
-            intent.profile.as_str(),
-            intent.effect_mix_bps,
-            intent.blur_enabled,
-            intent.shadow_enabled,
-            intent.motion_horizon_ms
-        ));
+        append_vector_yaml(&mut out, name, snapshot, intent);
+    }
+    out
+}
+
+/// Emits the canonical 10-scenario conformance fixture covering `F0`-`F4` constraints.
+pub fn canonical_golden_vectors_yaml() -> String {
+    let base = HostCapabilitySnapshot {
+        display_refresh_mhz: 144_000,
+        vrr_capable: Some(true),
+        oled_panel_hint: Some(true),
+        gpu_kind: GpuAdapterKind::Discrete,
+        supports_verified_backdrop_blur: true,
+        total_ram_bytes: Some(32 * 1024 * 1024 * 1024),
+        available_ram_bytes: Some(24 * 1024 * 1024 * 1024),
+        vram_budget_bytes: Some(12 * 1024 * 1024 * 1024),
+        vram_usage_bytes: Some(1024 * 1024 * 1024),
+        power_source: PowerSource::Ac,
+        thermal_state: ThermalLevel::Nominal,
+        psi_some_avg10_bps: 0,
+        remote_session: RemoteKind::Local,
+        os_reduced_motion: false,
+        os_reduced_transparency: false,
+        high_contrast: false,
+        true_black_oled: false,
+        backdrop_mode: BackdropMode::Auto,
+        max_refresh_hz: None,
+        org_mdm_max_fidelity: None,
+        health: ProbeHealthMap::all_live(),
+    };
+    let manual_full = MorphSliderState {
+        auto: false,
+        level_pct: 100,
+        preferred_profile: Some(FidelityProfile::Full),
+        ..MorphSliderState::default()
+    };
+    let auto_slider = MorphSliderState::default();
+    let llm_pressure = [ExternalPressureEvent {
+        seq: 1,
+        psi_some_avg10_bps: 0,
+        available_bytes: 24 * 1024 * 1024 * 1024,
+        llm_active: true,
+    }];
+
+    let mut hz480 = base.clone();
+    hz480.display_refresh_mhz = 480_000;
+
+    let mut sw = base.clone();
+    sw.gpu_kind = GpuAdapterKind::Software;
+    sw.supports_verified_backdrop_blur = false;
+
+    let mut battery = base.clone();
+    battery.power_source = PowerSource::Battery;
+
+    let mut hc = base.clone();
+    hc.high_contrast = true;
+
+    let mut oled = base.clone();
+    oled.true_black_oled = true;
+
+    let mut unknown_gpu = base.clone();
+    unknown_gpu.health.gpu = ProbeHealth::Unsupported;
+
+    let mut ssh = base.clone();
+    ssh.remote_session = RemoteKind::Ssh;
+
+    let cases: [(
+        &str,
+        &HostCapabilitySnapshot,
+        &MorphSliderState,
+        &[ExternalPressureEvent],
+        bool,
+    ); 10] = [
+        (
+            "auto_live_144hz_starts_balanced",
+            &base,
+            &auto_slider,
+            &[],
+            false,
+        ),
+        ("manual_144hz_full_vibrancy", &base, &manual_full, &[], true),
+        ("manual_480hz_full_opaque", &hz480, &manual_full, &[], true),
+        ("sw_raster_flat", &sw, &manual_full, &[], true),
+        (
+            "laptop_battery_saver_balanced",
+            &battery,
+            &manual_full,
+            &[],
+            true,
+        ),
+        ("llm_active_yield", &base, &manual_full, &llm_pressure, true),
+        ("high_contrast_flat", &hc, &manual_full, &[], true),
+        ("true_black_oled_balanced", &oled, &manual_full, &[], true),
+        (
+            "unknown_gpu_probe_fail_closed",
+            &unknown_gpu,
+            &manual_full,
+            &[],
+            true,
+        ),
+        ("remote_ssh_terminal_flat", &ssh, &manual_full, &[], true),
+    ];
+
+    let mut out = String::from("vectors:\n");
+    for (name, snapshot, slider, pressure, settle) in cases {
+        let mut engine =
+            MorphPolicyEngine::new(TierRange::new(FidelityProfile::Flat, FidelityProfile::Full));
+        let intent = if settle {
+            let _ = engine.evaluate(snapshot, slider, pressure, 0);
+            engine.evaluate(snapshot, slider, pressure, STABILITY_STEP_UP_MS + 1_000)
+        } else {
+            engine.evaluate(snapshot, slider, pressure, 1_000)
+        };
+        append_vector_yaml(&mut out, name, snapshot, intent);
     }
     out
 }

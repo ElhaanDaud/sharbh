@@ -1603,3 +1603,13 @@ fn kit_term_import_mcp_host_and_mermaid_hardening() -> Result<(), Box<dyn std::e
     assert_eq!(sanitized, "flowchart TD\nA --> B");
     Ok(())
 }
+
+#[test]
+fn morph_canonical_golden_vectors_match_checked_in_fixture() {
+    let actual = srx_kit::morph::canonical_golden_vectors_yaml();
+    let expected = include_str!("fixtures/morph_golden_vectors.yaml");
+    assert_eq!(actual, expected);
+    assert!(actual.contains("name: manual_480hz_full_opaque"));
+    assert!(actual.contains("blur_enabled: false"));
+    assert!(actual.contains("pacing_us: 4170"));
+}
