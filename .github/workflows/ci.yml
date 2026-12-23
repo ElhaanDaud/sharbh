@@ -385,6 +385,14 @@ jobs:
           command-arguments: ""
           manifest-path: crates/srx-collab/Cargo.toml
 
+      - name: Check srx-ui gpui-native against root deny.toml
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+          arguments: --config deny.toml --features gpui-native
+          command-arguments: ""
+          manifest-path: crates/srx-ui/Cargo.toml
+
   pqc-archive:
     name: pqc-archive (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
