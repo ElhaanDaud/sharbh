@@ -9,7 +9,9 @@ mod kernel_db;
 mod outbox;
 
 pub use audit_db::{
-    AuditStore, MAX_AUDIT_EXT_JCS_BYTES, MAX_AUDIT_PAYLOAD_BYTES, MAX_RECENT_AUDIT_EVENTS,
+    AUDIT_EXPORT_SCHEMA_VERSION, AuditExportQuery, AuditExportReport, AuditExportRow, AuditStore,
+    AuditTable, AuditTableSummary, MAX_AUDIT_EXPORT_ROWS, MAX_AUDIT_EXT_JCS_BYTES,
+    MAX_AUDIT_PAYLOAD_BYTES, MAX_RECENT_AUDIT_EVENTS,
 };
 pub use ddl::{
     AUDIT_V1_DDL, KERNEL_SCHEMA_VERSION, KERNEL_V1_DDL, KERNEL_V1_USER_VERSION, KERNEL_V2_DDL,
