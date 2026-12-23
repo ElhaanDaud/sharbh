@@ -1,4 +1,4 @@
-//! Zero-dependency strict TOML subset parser, OKLCH color math, WCAG/CVD validator,
+//! Zero-dependency strict TOML subset parser, OKLCH color math, WCAG/APCA/CVD validator,
 //! and zero-relocation `.rodata` Rust emitter (`schema_version = 2`, multi-file).
 
 use crate::check::Severity;
@@ -688,6 +688,78 @@ pub fn contrast_ratio(a: Rgb8, b: Rgb8) -> f64 {
     let lb = relative_luminance(b);
     let (hi, lo) = if la >= lb { (la, lb) } else { (lb, la) };
     (hi + 0.05) / (lo + 0.05)
+}
+
+/// Minimum APCA-W3 `|Lc|` threshold for UI chrome and muted labels.
+pub const APCA_LC_UI_MIN: f64 = 45.0;
+
+/// Minimum APCA-W3 `|Lc|` threshold for fluent body text.
+pub const APCA_LC_BODY_MIN: f64 = 60.0;
+
+/// Minimum APCA-W3 `|Lc|` threshold for code and primary UI text.
+pub const APCA_LC_CODE_MIN: f64 = 75.0;
+
+/// Minimum APCA-W3 `|Lc|` threshold for high-contrast primary text.
+pub const APCA_LC_HC_MIN: f64 = 90.0;
+
+const APCA_MAIN_TRC: f64 = 2.4;
+const APCA_S_RCO: f64 = 0.2126729;
+const APCA_S_GCO: f64 = 0.7151522;
+const APCA_S_BCO: f64 = 0.0721750;
+const APCA_BLK_THRS: f64 = 0.022;
+const APCA_BLK_CLMP: f64 = 1.414;
+const APCA_DELTA_Y_MIN: f64 = 0.0005;
+const APCA_NORM_BG: f64 = 0.56;
+const APCA_NORM_TXT: f64 = 0.57;
+const APCA_REV_BG: f64 = 0.65;
+const APCA_REV_TXT: f64 = 0.62;
+const APCA_SCALE_BOW: f64 = 1.14;
+const APCA_SCALE_WOB: f64 = 1.14;
+const APCA_LO_BOW_OFFSET: f64 = 0.027;
+const APCA_LO_WOB_OFFSET: f64 = 0.027;
+const APCA_LO_CLIP: f64 = 0.1;
+
+fn apca_luminance(rgb: Rgb8) -> f64 {
+    let y = APCA_S_RCO * (f64::from(rgb.r) / 255.0).powf(APCA_MAIN_TRC)
+        + APCA_S_GCO * (f64::from(rgb.g) / 255.0).powf(APCA_MAIN_TRC)
+        + APCA_S_BCO * (f64::from(rgb.b) / 255.0).powf(APCA_MAIN_TRC);
+    if y > APCA_BLK_THRS {
+        y
+    } else {
+        y + (APCA_BLK_THRS - y).powf(APCA_BLK_CLMP)
+    }
+}
+
+/// Computes signed W3C APCA-W3 (0.0.98G-4g) lightness contrast `Lc` in `[-108.0, 106.0]`.
+///
+/// Positive values indicate dark text on a light background.
+/// Negative values indicate light text on a dark background.
+pub fn apca_lc(text: Rgb8, bg: Rgb8) -> f64 {
+    let y_txt = apca_luminance(text);
+    let y_bg = apca_luminance(bg);
+    if (y_bg - y_txt).abs() < APCA_DELTA_Y_MIN {
+        return 0.0;
+    }
+    if y_bg > y_txt {
+        let sapc = (y_bg.powf(APCA_NORM_BG) - y_txt.powf(APCA_NORM_TXT)) * APCA_SCALE_BOW;
+        if sapc < APCA_LO_CLIP {
+            0.0
+        } else {
+            (sapc - APCA_LO_BOW_OFFSET) * 100.0
+        }
+    } else {
+        let sapc = (y_bg.powf(APCA_REV_BG) - y_txt.powf(APCA_REV_TXT)) * APCA_SCALE_WOB;
+        if sapc > -APCA_LO_CLIP {
+            0.0
+        } else {
+            (sapc + APCA_LO_WOB_OFFSET) * 100.0
+        }
+    }
+}
+
+/// Computes absolute W3C APCA-W3 (0.0.98G-4g) lightness contrast `|Lc|`.
+pub fn apca_lc_abs(text: Rgb8, bg: Rgb8) -> f64 {
+    apca_lc(text, bg).abs()
 }
 
 pub fn suggest_oklch_l_shift(fg_oklch: [f64; 3], bg: Rgb8, required: f64) -> Option<f64> {
@@ -2843,6 +2915,39 @@ fn check_pair(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
+fn check_apca_pair(
+    diagnostics: &mut Vec<TokenDiagnostic>,
+    theme_slug: &str,
+    fg_name: &str,
+    fg: &ResolvedColor,
+    bg_name: &str,
+    bg: Rgb8,
+    required_abs_lc: f64,
+    expected_polarity: Option<&str>,
+) {
+    let lc = apca_lc(fg.rgb, bg);
+    let abs_lc = lc.abs();
+    let ok = match expected_polarity {
+        Some("dark") => lc <= -required_abs_lc + 1e-6,
+        Some("light") => lc >= required_abs_lc - 1e-6,
+        _ => abs_lc + 1e-6 >= required_abs_lc,
+    };
+    if !ok {
+        diagnostics.push(TokenDiagnostic {
+            file: fg.file.clone(),
+            line: fg.line,
+            severity: Severity::Error,
+            code: "TOKEN_APCA",
+            message: format!(
+                "theme={theme_slug} pair=({fg_name}, {bg_name}) hex=({}, {}) apca_lc={lc:+.2} (|Lc|={abs_lc:.2} < {required_abs_lc:.1})",
+                fg.rgb.to_hex(),
+                bg.to_hex(),
+            ),
+        });
+    }
+}
+
 fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
     let mut diags = Vec::new();
     let cvd_kinds = [
@@ -2945,6 +3050,43 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
                 if let Some(fg) = t.chrome.get(fg_key) {
                     check_pair(&mut diags, slug, fg_key, fg, bg_name, bg, t.contrast_floor);
                 }
+            }
+        }
+        // Perceptual APCA-W3 (0.0.98G-4g) chrome text checks
+        let primary_apca_floor = if HC_BASELINES.contains(slug) {
+            APCA_LC_HC_MIN
+        } else {
+            APCA_LC_CODE_MIN
+        };
+        if let Some(fg) = t.chrome.get("fg_primary") {
+            for (bg_name, bg) in [
+                ("bg_canvas", bg_canvas.rgb),
+                ("bg_recessed", bg_recessed.rgb),
+            ] {
+                check_apca_pair(
+                    &mut diags,
+                    slug,
+                    "fg_primary",
+                    fg,
+                    bg_name,
+                    bg,
+                    primary_apca_floor,
+                    Some(t.polarity.as_str()),
+                );
+            }
+        }
+        for fg_key in ["fg_secondary", "fg_muted"] {
+            if let Some(fg) = t.chrome.get(fg_key) {
+                check_apca_pair(
+                    &mut diags,
+                    slug,
+                    fg_key,
+                    fg,
+                    "bg_canvas",
+                    bg_canvas.rgb,
+                    APCA_LC_UI_MIN,
+                    Some(t.polarity.as_str()),
+                );
             }
         }
         if let (Some(fg), Some(bg)) = (t.chrome.get("fg_inverse"), t.chrome.get("fg_primary")) {
@@ -3299,12 +3441,32 @@ fn run_audits(tokens: &BrandTokens) -> Vec<TokenDiagnostic> {
                 (t.safety.get(fg_k), t.safety.get(bg_k), t.safety.get(br_k))
             {
                 check_pair(&mut diags, slug, fg_k, fg, bg_k, bg.rgb, cap_floor);
+                check_apca_pair(
+                    &mut diags,
+                    slug,
+                    fg_k,
+                    fg,
+                    bg_k,
+                    bg.rgb,
+                    APCA_LC_CODE_MIN,
+                    None,
+                );
                 check_pair(&mut diags, slug, br_k, br, bg_k, bg.rgb, t.graphics_floor);
             }
         }
         for key in ["cedar_non_reversible", "cedar_deny", "cedar_allow"] {
             if let (Some(fg), Some(bg)) = (t.safety.get(key), t.safety.get("cedar_bg")) {
                 check_pair(&mut diags, slug, key, fg, "cedar_bg", bg.rgb, cap_floor);
+                check_apca_pair(
+                    &mut diags,
+                    slug,
+                    key,
+                    fg,
+                    "cedar_bg",
+                    bg.rgb,
+                    APCA_LC_CODE_MIN,
+                    None,
+                );
             }
         }
         // outer_halo and focus_ring_fg across all 4 elevation surfaces of this theme

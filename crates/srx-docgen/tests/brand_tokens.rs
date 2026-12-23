@@ -1,10 +1,10 @@
 use srx_docgen::sha256::{sha256_hex, sha256_lf_normalized_hex, sha256_manifest_files_hex};
 use srx_docgen::tokens::{
-    C8_LUT_MAX_ENTRIES, CvdKind, FAMILY_COUNT, ResolvedColor, Rgb8, THEME_COUNT,
-    audit_sbc_quantized_tokens, blend_linear_srgb, blend_srgb, build_c8_theme_lut,
-    clamp_chroma_to_srgb, contrast_ratio, cvd_delta_e_ok, pack_rgb565, parse_brand_tokens,
-    parse_tokens_toml, quantize_ansi256, quantize_rgb565_with_ink_cap, rgb8_to_oklch,
-    solve_scrim_alpha_min, unpack_rgb565,
+    APCA_LC_CODE_MIN, APCA_LC_HC_MIN, APCA_LC_UI_MIN, C8_LUT_MAX_ENTRIES, CvdKind, FAMILY_COUNT,
+    ResolvedColor, Rgb8, THEME_COUNT, apca_lc, apca_lc_abs, audit_sbc_quantized_tokens,
+    blend_linear_srgb, blend_srgb, build_c8_theme_lut, clamp_chroma_to_srgb, contrast_ratio,
+    cvd_delta_e_ok, pack_rgb565, parse_brand_tokens, parse_tokens_toml, quantize_ansi256,
+    quantize_rgb565_with_ink_cap, rgb8_to_oklch, solve_scrim_alpha_min, unpack_rgb565,
 };
 use srx_docgen::{check_all, sync_repo};
 use std::fs;
@@ -527,4 +527,114 @@ fn g13_rgb565_and_c8_lut_quantization_passes_all_22_themes() {
         );
     }
     assert!(build_c8_theme_lut(&overflow_theme).is_err());
+}
+
+#[test]
+fn apca_w3_vectors_and_regression_gate_catch_low_perceptual_contrast() {
+    use srx_docgen::check::Severity;
+
+    let black = Rgb8 { r: 0, g: 0, b: 0 };
+    let white = Rgb8 {
+        r: 255,
+        g: 255,
+        b: 255,
+    };
+    let gray_128 = Rgb8 {
+        r: 128,
+        g: 128,
+        b: 128,
+    };
+    let obsidian = Rgb8 {
+        r: 0x0D,
+        g: 0x11,
+        b: 0x17,
+    };
+    let silver = Rgb8 {
+        r: 0xF8,
+        g: 0xFA,
+        b: 0xFC,
+    };
+
+    let bow = apca_lc(black, white);
+    let wob = apca_lc(white, black);
+    assert!(
+        bow > 105.0 && bow < 107.0,
+        "unexpected black-on-white Lc={bow:.2}"
+    );
+    assert!(
+        wob > -109.0 && wob < -107.0,
+        "unexpected white-on-black Lc={wob:.2}"
+    );
+    assert_eq!(apca_lc(gray_128, gray_128), 0.0);
+
+    let obs_on_sil = apca_lc_abs(obsidian, silver);
+    let sil_on_obs = apca_lc_abs(silver, obsidian);
+    assert!(
+        (obs_on_sil - sil_on_obs).abs() > 0.1,
+        "expected APCA polarity asymmetry: {obs_on_sil:.2} vs {sil_on_obs:.2}"
+    );
+    assert!(obs_on_sil >= APCA_LC_HC_MIN);
+    assert!(sil_on_obs >= APCA_LC_HC_MIN);
+    const {
+        assert!(APCA_LC_UI_MIN < APCA_LC_CODE_MIN && APCA_LC_CODE_MIN < APCA_LC_HC_MIN);
+    }
+
+    let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let root = manifest_dir
+        .parent()
+        .and_then(|p| p.parent())
+        .unwrap_or(&manifest_dir);
+    let (manifest, themes) = load_live_brand_sources(root);
+
+    // Negative test 1: low-contrast chrome fg_primary on patra-dark triggers TOKEN_APCA.
+    let mut mutated_themes = themes.clone();
+    if let Some((_, text)) = mutated_themes
+        .iter_mut()
+        .find(|(r, _)| r.ends_with("patra.toml"))
+    {
+        *text = text.replacen("fg_primary = \"#F7F1E9\"", "fg_primary = \"#6B7280\"", 1);
+    }
+    let refs1: Vec<(&str, &str)> = mutated_themes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let tokens1 = parse_brand_tokens(&manifest, &refs1)
+        .unwrap_or_else(|e| panic!("expected parse to succeed with APCA chrome diag: {e:?}"));
+    assert!(
+        tokens1.diagnostics.iter().any(|d| {
+            d.severity == Severity::Error
+                && d.code == "TOKEN_APCA"
+                && d.message.contains("patra-dark")
+                && d.message.contains("fg_primary")
+        }),
+        "expected TOKEN_APCA error for patra-dark fg_primary, got {:?}",
+        tokens1
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "TOKEN_APCA")
+            .collect::<Vec<_>>()
+    );
+
+    // Negative test 2: safety capsule cedar_allow passing WCAG 2.1 (>4.5:1) but failing APCA |Lc| < 75.
+    let mutated_manifest =
+        manifest.replacen("cedar_allow = \"#67E8F9\"", "cedar_allow = \"#16A34A\"", 1);
+    let refs2: Vec<(&str, &str)> = themes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let tokens2 = parse_brand_tokens(&mutated_manifest, &refs2)
+        .unwrap_or_else(|e| panic!("expected parse to succeed with APCA capsule diag: {e:?}"));
+    assert!(
+        tokens2.diagnostics.iter().any(|d| {
+            d.severity == Severity::Error
+                && d.code == "TOKEN_APCA"
+                && d.message.contains("cedar_allow")
+        }),
+        "expected TOKEN_APCA error for cedar_allow, got {:?}",
+        tokens2
+            .diagnostics
+            .iter()
+            .filter(|d| d.code == "TOKEN_APCA")
+            .collect::<Vec<_>>()
+    );
 }
