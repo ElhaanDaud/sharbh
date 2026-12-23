@@ -60,7 +60,7 @@ Six concrete codebase, security, and hardware barriers block multi-machine offlo
   * Never downgrade a preempted turn to a smaller model silently. Emit `AvailabilityHold` (`HoldReason::DonorPreempted`, CLI exit status `75`, receipt `exit_code = NULL`) and prompt the user.
 * **Unified pairing, minimal schema, and telemetry:**
   * Enroll peers through `srx pair` and `paired_devices` with Trust On First Use (`TOFU`) disabled. Match pre-paired `NodeID`s only.
-  * Reserve `KERNEL_V7_USER_VERSION = 7` (after live `v6`), `CapFlags::COMPUTE_MESH_V1 = 1 << 23`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, `rpc_kind` `0x0B00..=0x0B0F`, `WORKER_ID_MESH_NET_BYTES`, `TargetKind::MeshPeer = 6`, `SpanBucket::MeshOffload = 8`, `Cedar` `inv-15a..inv-15e`, and `FF-200..=FF-204`.
+  * Reserve `KERNEL_V7_USER_VERSION = 7` (after live `v6`), `CapFlags::COMPUTE_MESH_V1 = 1 << 24`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, `rpc_kind` `0x0B00..=0x0B0F`, `WORKER_ID_MESH_NET_BYTES`, `TargetKind::MeshPeer = 6`, `SpanBucket::MeshOffload = 8`, `Cedar` `inv-15a..inv-15e`, and `FF-208..=FF-212`.
   * Update `DaemonRuntime::handshake` to intersect `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`.
   * Append `<= 256 B/hop` monotonic telemetry trailers to requester `compute_receipts.ext_jcs` for `srx mesh explain` and `srx mesh diag <trace_id>`.
 
@@ -249,13 +249,13 @@ Namespace allocations verified against [version.rs](../crates/srx-proto/src/vers
 
 | Namespace | Phase 1 Allocation | Notes |
 | :--- | :--- | :--- |
-| `CapFlags` | `COMPUTE_MESH_V1 = 1 << 23` | `21` live (`AIRGAP_BUNDLE_V1`); `22` live (`PROXIMITY_V1`, `ADR-0018`) |
+| `CapFlags` | `COMPUTE_MESH_V1 = 1 << 24` | `21` live (`AIRGAP_BUNDLE_V1`); `22` live (`PROXIMITY_V1`, `ADR-0018`); `23` reserved (`MORPH_FIDELITY_V1`, proposed `adr/0021-morph.md`) |
 | `EXT_TAG_*` | `EXT_TAG_MESH_JOB_CTX = 0x0005` | `0x0003` live; `0x0004` reserved in `ADR-0018` |
 | `rpc_kind` | `0x0B00..=0x0B0F` (`16` opcodes) | Between `VOICE_START` (`0x0A20`) and `DREAM_START` (`0x0BE0`) |
 | `WORKER_ID_MESH_NET_BYTES` | `..._0006` | Continues `0001..=0005` in `llm.rs` and `blob.rs` |
 | `TargetKind` | `MeshPeer = 6` | Live values in `surfaces.rs` are `1..=5` |
 | `SpanBucket` | `MeshOffload = 8` | `6` live; `7` reserved in `ADR-0018` |
-| Feature Freeze | `FF-200..=FF-204` | Live `origin/main` ends at `FF-199` |
+| Feature Freeze | `FF-208..=FF-212` | Live `origin/main` ends at `FF-202` (`ADR-0018`); `FF-203..=FF-207` reserved by proposed `adr/0021-morph.md` |
 
 * **DTO reuse and handshake fix:** Add versioned `#[serde(deny_unknown_fields)]` DTOs in `crates/srx-proto/src/mesh.rs`. Define canonical `HoldReason` in `crates/srx-proto/src/surfaces.rs` from [specs/compute.md](../specs/compute.md) plus four mesh variants. Update `DaemonRuntime::handshake` ([crates/srxd/src/lib.rs](../crates/srxd/src/lib.rs)) to intersect `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`. (`decode_ext_tlv` already rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags on `RpcEnvelope::ext_bytes`.)
 * **Policy invariants (fail-closed over `base-permit-safe-defaults`):** Exact `srx.cedarschema` and `baseline.cedar` definitions live in `Detailed Implementation Plan §4`. High-level invariants:
@@ -491,7 +491,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 #### 2. `crates/srx-proto/src/version.rs` (`Modify`), `crates/srx-proto/src/surfaces.rs` (`Modify`), `crates/srx-proto/src/daemon_rpc.rs` (`Modify`), `crates/srx-proto/src/mesh.rs` (`Create`), and `crates/srx-proto/src/lib.rs` (`Modify`)
 
 * **What:**
-  * Add `CapFlags::COMPUTE_MESH_V1 = 1 << 23`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, and `HOLD_EXIT_CODE: i32 = 75` to `version.rs`. Note `1 << 22` (`PROXIMITY_V1`), `0x0004`, and `SpanBucket` `7` belong to `ADR-0018`.
+  * Add `CapFlags::COMPUTE_MESH_V1 = 1 << 24`, `EXT_TAG_MESH_JOB_CTX = 0x0005`, and `HOLD_EXIT_CODE: i32 = 75` to `version.rs`. Note `1 << 22` (`PROXIMITY_V1`), `0x0004`, and `SpanBucket` `7` belong to `ADR-0018`, and `1 << 23` (`MORPH_FIDELITY_V1`) belongs to proposed `adr/0021-morph.md`.
   * Add `TargetKind::MeshPeer = 6` and `SpanBucket::MeshOffload = 8` to `surfaces.rs`.
   * Create `HoldReason` in `surfaces.rs` and re-export it from `lib.rs`. Define the `10` variants from `specs/compute.md` (`TransportLost`, `FetchExpired`, `PoolSaturated`, `PlatformUnavailable`, `HostKeyMismatch`, `SpendCapHeld`, `QuotaExhausted`, `CloudProvisionTimeout`, `TransferCapExceeded`, `PolicyDenied`). Append four mesh variants: `DonorPreempted`, `DonorCooldown`, `RelayCapExceeded`, `DirtyWorktree`.
   * Add `WORKER_ID_MESH_NET_BYTES: [u8; 16] = 0x0194_0000_0000_7000_8000_0000_0000_0006u128.to_be_bytes()` to `mesh.rs` (after `0001..=0005` in `llm.rs` and `blob.rs`).
@@ -699,7 +699,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.
 * `specs/kernel.md` (`Modify`): Update `v7` schema, `request_slot_or_preempt`, and `AuditCategory::MeshEvent`.
-* `features/freeze.md` and `features/ledger.yaml` (`Modify`): Append `FF-200..=FF-204`.
+* `features/freeze.md` and `features/ledger.yaml` (`Modify`): Append `FF-208..=FF-212`.
 
 ### Deferred Roadmap Targets (Phase 1.5 and Phase 2)
 
