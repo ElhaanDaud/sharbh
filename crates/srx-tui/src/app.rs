@@ -238,8 +238,11 @@ pub enum SlashCommandResult {
     ModelCmd(String),
     HandoffCmd(String),
     CheckpointCmd(String),
+    CheckpointsCmd,
+    QueueCmd,
     RevertCmd(String),
     CommitCmd(String),
+    PushCmd(String),
     PrDraftCmd(String),
     ConnectCmd(String),
 }
@@ -1379,8 +1382,11 @@ impl TuiApp {
             "/model" => SlashCommandResult::ModelCmd(rest.to_owned()),
             "/handoff" => SlashCommandResult::HandoffCmd(rest.to_owned()),
             "/checkpoint" => SlashCommandResult::CheckpointCmd(rest.to_owned()),
+            "/checkpoints" => SlashCommandResult::CheckpointsCmd,
+            "/queue" => SlashCommandResult::QueueCmd,
             "/revert" => SlashCommandResult::RevertCmd(rest.to_owned()),
             "/commit" => SlashCommandResult::CommitCmd(rest.to_owned()),
+            "/push" => SlashCommandResult::PushCmd(rest.to_owned()),
             "/pr" => SlashCommandResult::PrDraftCmd(rest.to_owned()),
             "/connect" => SlashCommandResult::ConnectCmd(rest.to_owned()),
             "/clear" | "/new" => {
@@ -1390,7 +1396,7 @@ impl TuiApp {
             }
             "/help" => {
                 self.push_chat_line(
-                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /thread /model /handoff /checkpoint /revert /commit /pr /connect /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /marketplace /browser /clear /exit",
+                    "Commands: /plan /fast /goal /compact /btw /diff /agents /swarm /thread /model /handoff /checkpoint /checkpoints /queue /revert /commit /push /pr /connect /schedule /fork /learn /grill-me /add-dir /usage /config /plugin /marketplace /browser /clear /exit",
                 );
                 SlashCommandResult::ShowHelp
             }

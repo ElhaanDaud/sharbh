@@ -2043,6 +2043,7 @@ impl SharbhDesktopView {
             ("Thread Hub: Revert Latest Checkpoint", "T3", "undo"),
             ("Thread Hub: Handoff to Next Provider", "T3", "arrow-right"),
             ("Worktree: Commit Staged Changes", "Git", "check"),
+            ("Worktree: Push Branch (Policy-Gated)", "Git", "arrow-right"),
             ("Worktree: Draft Pull Request", "Git", "diff"),
             ("Pairing: Approve Pending Device", "Security", "shield"),
             ("Zed: Toggle Relative Line Numbers", "Style", "list"),
@@ -2539,6 +2540,10 @@ impl SharbhDesktopView {
                 let res = self
                     .commit_selected_worktree("feat: checkpoint worktree changes".to_owned())
                     .map(|_| ());
+                self.apply_action_status(res);
+            }
+            "Worktree: Push Branch (Policy-Gated)" => {
+                let res = self.push_selected_worktree("origin".to_owned()).map(|_| ());
                 self.apply_action_status(res);
             }
             "Worktree: Draft Pull Request" => {
@@ -4334,6 +4339,44 @@ impl SharbhDesktopView {
         }
         self.status_message = format!("Commit staged for worktree {wt_id} (offline preview).");
         Ok(self.status_message.clone())
+    }
+
+    /// Pushes the selected worktree branch when policy allows non-air-gap egress.
+    pub fn push_selected_worktree(&mut self, remote: String) -> Result<String, SurfaceError> {
+        if self.shell.is_kiosk_tv() {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        if matches!(
+            self.shell.live_state().egress_tier,
+            None | Some(srx_proto::EgressTier::AirgapLocal)
+        ) {
+            self.status_message = "Worktree push blocked in AirgapLocal mode.".to_owned();
+            return Err(SurfaceError::Platform(self.status_message.clone()));
+        }
+        let Some(wt_id) = self.selected_worktree.clone() else {
+            return Err(SurfaceError::Platform("no worktree selected".to_owned()));
+        };
+        if self.shell.live_state().connected
+            && let DesktopLiveResult::WorktreePushed(resp) =
+                self.shell
+                    .dispatch_live_action(DesktopLiveAction::PushWorktree(
+                        srx_proto::WorktreePushReq {
+                            worktree_id: wt_id.clone(),
+                            remote: Some(remote.clone()),
+                            set_upstream: false,
+                            approval_actor: Some("desktop-operator".to_owned()),
+                        },
+                    ))?
+        {
+            self.status_message = format!(
+                "Pushed {} to {} ({}).",
+                resp.branch, resp.remote, resp.message
+            );
+            return Ok(self.status_message.clone());
+        }
+        self.status_message =
+            format!("Push unavailable for worktree {wt_id} to {remote} (offline).");
+        Err(SurfaceError::Platform(self.status_message.clone()))
     }
 
     /// Drafts an offline pull request summary for the selected worktree.
@@ -8438,6 +8481,27 @@ impl SharbhDesktopView {
                         )
                         .child(
                             div()
+                                .id("sess-wt-push")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_recessed))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_warn))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this
+                                        .push_selected_worktree("origin".to_owned())
+                                        .map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Push"),
+                        )
+                        .child(
+                            div()
                                 .id("sess-wt-pr")
                                 .px_2()
                                 .py_1()
@@ -8457,6 +8521,44 @@ impl SharbhDesktopView {
                         ),
                 )
             });
+        if let Some(active_tid) = self.ag.active_thread_id.as_deref() {
+            for cp in self
+                .ag
+                .thread_checkpoints
+                .iter()
+                .filter(|c| c.thread_id == active_tid)
+                .rev()
+                .take(4)
+            {
+                t3_panel = t3_panel.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child(format!(
+                            "Checkpoint t{} · {} · {}",
+                            cp.turn_index, cp.label, cp.diff_summary
+                        )),
+                );
+            }
+        }
+        if self.ag.settings_model.show_byo_quota_telemetry
+            && let Some(u) = &self.ag.usage
+        {
+            let spent = (u.total_usd_micros as f64) / 1_000_000.0;
+            let cap = (u.task_usd_cap_micros as f64) / 1_000_000.0;
+            t3_panel = t3_panel.child(
+                div()
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .child(format!(
+                        "BYO Quota: {} · {} in / {} out · ${spent:.4}/${cap:.2} · breaker {}",
+                        u.active_model,
+                        u.prompt_tokens,
+                        u.completion_tokens,
+                        u.circuit_breaker_state
+                    )),
+            );
+        }
         if let Some(pr) = &self.ag.last_pr_draft {
             t3_panel = t3_panel.child(
                 div()
@@ -13628,8 +13730,15 @@ diff --git a/src/net.rs b/src/net.rs
         assert!(
             wt_hits
                 .iter()
+                .any(|(l, _, _)| l == "Worktree: Push Branch (Policy-Gated)")
+        );
+        assert!(
+            wt_hits
+                .iter()
                 .any(|(l, _, _)| l == "Worktree: Draft Pull Request")
         );
+        assert!(view.push_selected_worktree("origin".to_owned()).is_err());
+        assert!(view.status_message.contains("AirgapLocal"));
         view.palette_query = "approve".to_owned();
         assert!(
             view.filtered_palette_entries()

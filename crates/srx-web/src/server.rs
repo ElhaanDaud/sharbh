@@ -5681,6 +5681,92 @@ fn dispatch(
                 Some((notice.0, &notice.1)),
             )
         }
+        ("POST", "/workspace/daemon/worktree/push") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can push worktree branches.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let notice = if cfg.egress == EgressTier::AirgapLocal {
+                (
+                    "alert-bad",
+                    "Worktree push blocked in AirgapLocal mode.".to_owned(),
+                )
+            } else {
+                let worktree_id = form.get("worktree_id").cloned().unwrap_or_default();
+                let remote = form
+                    .get("remote")
+                    .map(|s| s.trim())
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                match cfg.state_dir.as_deref() {
+                    Some(sd) => match push_daemon_worktree(
+                        sd,
+                        &WorktreePushReq {
+                            worktree_id,
+                            remote,
+                            set_upstream: false,
+                            approval_actor: Some("web-operator".to_owned()),
+                        },
+                    ) {
+                        Ok(resp) => (
+                            "alert-ok",
+                            format!(
+                                "Pushed {} to {} ({}).",
+                                resp.branch, resp.remote, resp.message
+                            ),
+                        ),
+                        Err(e) => ("alert-bad", e.to_string()),
+                    },
+                    None => ("alert-warn", "No --state-dir configured.".to_owned()),
+                }
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
         ("POST", "/workspace/daemon/worktree/pr-draft") => {
             let form = parse_form(&req.body);
             let Some(token) = form.get("session_token").map(String::as_str) else {

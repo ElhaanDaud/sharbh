@@ -1717,8 +1717,20 @@ fn t3code_slash_commands_and_settings_overlay_render_cleanly() {
         SlashCommandResult::RevertCmd("cp-1 deadbeef".to_owned())
     );
     assert_eq!(
+        app.handle_slash_command("/checkpoints", ctx.clone()),
+        SlashCommandResult::CheckpointsCmd
+    );
+    assert_eq!(
+        app.handle_slash_command("/queue", ctx.clone()),
+        SlashCommandResult::QueueCmd
+    );
+    assert_eq!(
         app.handle_slash_command("/commit wt-1 feat: save", ctx.clone()),
         SlashCommandResult::CommitCmd("wt-1 feat: save".to_owned())
+    );
+    assert_eq!(
+        app.handle_slash_command("/push wt-1 origin", ctx.clone()),
+        SlashCommandResult::PushCmd("wt-1 origin".to_owned())
     );
     assert_eq!(
         app.handle_slash_command("/pr wt-1 main", ctx.clone()),
@@ -1738,8 +1750,11 @@ fn t3code_slash_commands_and_settings_overlay_render_cleanly() {
         "/model",
         "/handoff",
         "/checkpoint",
+        "/checkpoints",
+        "/queue",
         "/revert",
         "/commit",
+        "/push",
         "/pr",
         "/connect",
     ] {

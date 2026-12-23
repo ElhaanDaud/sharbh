@@ -806,11 +806,35 @@ impl DaemonBridge {
     }
 
     #[cfg(unix)]
+    pub fn thread_checkpoint_list(
+        &self,
+        req: &srx_proto::ThreadCheckpointListReq,
+    ) -> Result<Vec<srx_proto::ThreadCheckpointRecord>, String> {
+        self.call_json(srx_proto::CMD_THREAD_CHECKPOINT_LIST, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_queue_list(
+        &self,
+        req: &srx_proto::ThreadQueueListReq,
+    ) -> Result<Vec<srx_proto::ThreadQueueItem>, String> {
+        self.call_json(srx_proto::CMD_THREAD_QUEUE_LIST, req)
+    }
+
+    #[cfg(unix)]
     pub fn worktree_commit(
         &self,
         req: &srx_proto::WorktreeCommitReq,
     ) -> Result<srx_proto::WorktreeCommitResp, String> {
         self.call_json(srx_proto::CMD_WORKTREE_COMMIT, req)
+    }
+
+    #[cfg(unix)]
+    pub fn worktree_push(
+        &self,
+        req: &srx_proto::WorktreePushReq,
+    ) -> Result<srx_proto::WorktreePushResp, String> {
+        self.call_json(srx_proto::CMD_WORKTREE_PUSH, req)
     }
 
     #[cfg(unix)]

@@ -1444,6 +1444,68 @@ pub fn dispatch_submitted_line(
                     app.push_chat_line("[revert] Standalone mode (no --state-dir configured).");
                 }
             }
+            SlashCommandResult::CheckpointsCmd =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    if let Some(tid) = app.active_thread_id.clone() {
+                        match b.thread_checkpoint_list(&srx_proto::ThreadCheckpointListReq {
+                            thread_id: tid,
+                        }) {
+                            Ok(list) => {
+                                app.push_chat_line(&format!(
+                                    "[checkpoints] {} checkpoint(s)",
+                                    list.len()
+                                ));
+                                for cp in list.iter().take(12) {
+                                    app.push_chat_line(&format!(
+                                        "  {} t{} {} [{}] ({})",
+                                        cp.id,
+                                        cp.turn_index,
+                                        cp.label,
+                                        cp.tree_oid,
+                                        cp.diff_summary
+                                    ));
+                                }
+                            }
+                            Err(e) => app.push_chat_line(&format!("[checkpoints] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[checkpoints] no active thread selected");
+                    }
+                } else {
+                    app.push_chat_line(
+                        "[checkpoints] Standalone mode (no --state-dir configured).",
+                    );
+                }
+            }
+            SlashCommandResult::QueueCmd =>
+            {
+                #[cfg(unix)]
+                if let Some(b) = bridge {
+                    if let Some(tid) = app.active_thread_id.clone() {
+                        match b.thread_queue_list(&srx_proto::ThreadQueueListReq { thread_id: tid })
+                        {
+                            Ok(list) => {
+                                app.push_chat_line(&format!("[queue] {} item(s)", list.len()));
+                                for item in list.iter().take(12) {
+                                    app.push_chat_line(&format!(
+                                        "  {} [{}] {}",
+                                        item.id,
+                                        item.mode.as_str(),
+                                        item.prompt
+                                    ));
+                                }
+                            }
+                            Err(e) => app.push_chat_line(&format!("[queue] {e}")),
+                        }
+                    } else {
+                        app.push_chat_line("[queue] no active thread selected");
+                    }
+                } else {
+                    app.push_chat_line("[queue] Standalone mode (no --state-dir configured).");
+                }
+            }
             SlashCommandResult::CommitCmd(arg) =>
             {
                 #[cfg(unix)]
@@ -1466,6 +1528,35 @@ pub fn dispatch_submitted_line(
                     }
                 } else {
                     app.push_chat_line("[commit] Standalone mode (no --state-dir configured).");
+                }
+            }
+            SlashCommandResult::PushCmd(arg) => {
+                if app.airgap_view.egress_tier == srx_proto::EgressTier::AirgapLocal {
+                    app.push_chat_line("[push] Worktree push blocked in AirgapLocal mode.");
+                } else {
+                    #[cfg(unix)]
+                    if let Some(b) = bridge {
+                        let mut parts = arg.split_whitespace();
+                        if let Some(wt_id) = parts.next() {
+                            let remote = parts.next().map(str::to_owned);
+                            match b.worktree_push(&srx_proto::WorktreePushReq {
+                                worktree_id: wt_id.to_owned(),
+                                remote,
+                                set_upstream: false,
+                                approval_actor: Some("tui-operator".to_owned()),
+                            }) {
+                                Ok(r) => app.push_chat_line(&format!(
+                                    "[push] {} -> {} ({})",
+                                    r.branch, r.remote, r.message
+                                )),
+                                Err(e) => app.push_chat_line(&format!("[push] {e}")),
+                            }
+                        } else {
+                            app.push_chat_line("[push] usage: /push <worktree_id> [remote]");
+                        }
+                    } else {
+                        app.push_chat_line("[push] Standalone mode (no --state-dir configured).");
+                    }
                 }
             }
             SlashCommandResult::PrDraftCmd(arg) =>

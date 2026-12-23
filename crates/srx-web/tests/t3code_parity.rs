@@ -96,6 +96,7 @@ fn t3code_html_form_routes_enforce_auth_and_operator_rbac() {
         "/workspace/daemon/thread/revert",
         "/workspace/daemon/thread/archive",
         "/workspace/daemon/worktree/commit",
+        "/workspace/daemon/worktree/push",
         "/workspace/daemon/worktree/pr-draft",
     ];
 

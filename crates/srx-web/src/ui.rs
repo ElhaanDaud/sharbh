@@ -2681,7 +2681,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         t3_count = view.daemon.threads.len(),
         plugin_count = view.daemon.plugins.len(),
         slot_count = view.daemon.plugin_slots.len(),
-        t3_hub_html = render_thread_hub_html(view.daemon, &tok, &cur_dir_esc, is_operator),
+        t3_hub_html =
+            render_thread_hub_html(view.daemon, view.egress, &tok, &cur_dir_esc, is_operator),
         oc_hub_html =
             render_opencode_hub_live(view.daemon, None, "", &tok, &cur_dir_esc, is_operator),
     );
@@ -2960,6 +2961,7 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
 /// Renders the T3-parity Multi-Agent Thread Hub, pending approvals, Git actions, and settings summary (`FF-189`..`FF-194`).
 fn render_thread_hub_html(
     daemon: &DaemonSnapshot,
+    egress: EgressTier,
     tok: &str,
     cur_dir_esc: &str,
     is_operator: bool,
@@ -3056,8 +3058,54 @@ fn render_thread_hub_html(
         } else {
             String::new()
         };
+        let mut cp_html = String::new();
+        for cp in daemon
+            .thread_checkpoints
+            .iter()
+            .filter(|c| c.thread_id == t.id)
+            .take(4)
+        {
+            let short_oid: String = cp.tree_oid.chars().take(10).collect();
+            let cp_revert = if is_operator {
+                format!(
+                    "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/revert\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{tid}\">\
+<input type=\"hidden\" name=\"checkpoint_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"expected_tree_oid\" value=\"{}\">\
+<button class=\"btn\" type=\"submit\">Revert</button></form>",
+                    html_escape(&cp.id),
+                    html_escape(&cp.tree_oid),
+                )
+            } else {
+                String::new()
+            };
+            cp_html.push_str(&format!(
+                "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">cp t{}</span><span class=\"plan-title\">{} ({}) &middot; {} &middot; {}</span></span>{cp_revert}</div>",
+                cp.turn_index,
+                html_escape(&cp.label),
+                html_escape(&cp.id),
+                html_escape(&cp.diff_summary),
+                html_escape(&short_oid),
+            ));
+        }
+        let mut q_html = String::new();
+        for item in daemon
+            .thread_queue
+            .iter()
+            .filter(|q| q.thread_id == t.id)
+            .take(4)
+        {
+            let prompt_short: String = item.prompt.chars().take(120).collect();
+            q_html.push_str(&format!(
+                "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"badge\">{}</span><span class=\"plan-title\">{}</span></span></div>",
+                html_escape(item.mode.as_str()),
+                html_escape(&prompt_short),
+            ));
+        }
         rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}/{}</span><span class=\"plan-title\">{} (env={:?}, turns={}, queued={})</span></span>{controls}</div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}/{}</span><span class=\"plan-title\">{} (env={:?}, turns={}, queued={})</span></span>{controls}</div>{cp_html}{q_html}",
             html_escape(&t.provider),
             html_escape(&t.model),
             html_escape(&t.title),
@@ -3092,6 +3140,18 @@ fn render_thread_hub_html(
                 html_escape(&wt.slug)
             ));
         }
+        let push_action = if egress == EgressTier::AirgapLocal {
+            "<span class=\"badge\">Push blocked (AirgapLocal)</span>".to_owned()
+        } else {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/push\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"worktree_id\">{opts}</select>\
+<input type=\"text\" name=\"remote\" value=\"origin\" placeholder=\"remote\">\
+<button class=\"btn\" type=\"submit\">Push</button></form>"
+            )
+        };
         format!(
             "<h3>Worktree Git Actions</h3>\
 <div class=\"btn-row\">\
@@ -3101,6 +3161,7 @@ fn render_thread_hub_html(
 <select name=\"worktree_id\">{opts}</select>\
 <input type=\"text\" name=\"message\" placeholder=\"Commit message\" required>\
 <button class=\"btn\" type=\"submit\">Commit</button></form>\
+{push_action}\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/worktree/pr-draft\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
@@ -3113,16 +3174,38 @@ fn render_thread_hub_html(
         String::new()
     };
 
-    let settings_block = "<div class=\"badge-row\">\
+    let telemetry_block = match daemon.usage_summary.as_ref() {
+        Some(u) => {
+            let spent = (u.total_usd_micros as f64) / 1_000_000.0;
+            let cap = (u.task_usd_cap_micros as f64) / 1_000_000.0;
+            format!(
+                "<div class=\"badge-row\">\
+<span class=\"badge\">BYO Model: {}</span>\
+<span class=\"badge\">Tokens: {} in / {} out</span>\
+<span class=\"badge\">Cost: ${spent:.4} / ${cap:.2}</span>\
+<span class=\"badge\">Breaker: {}</span>\
+</div>",
+                html_escape(&u.active_model),
+                u.prompt_tokens,
+                u.completion_tokens,
+                html_escape(&u.circuit_breaker_state),
+            )
+        }
+        None => String::new(),
+    };
+
+    let settings_block = format!(
+        "<div class=\"badge-row\">\
 <span class=\"badge\">Control-Plane: 127.0.0.1:3773</span>\
-<span class=\"badge\">Egress: AirgapLocal</span>\
+<span class=\"badge\">Egress: {egress:?}</span>\
 <span class=\"badge\">Device Approval: Required</span>\
 <span class=\"badge\">Untrusted t3.json Hooks: Blocked</span>\
 <span class=\"badge\">Default Env: worktree</span>\
 <span class=\"badge\">Prompt Mode: steer</span>\
-</div>";
+</div>"
+    );
 
-    format!("{approvals_block}{rows}{create_form}{wt_git_block}{settings_block}")
+    format!("{approvals_block}{rows}{create_form}{wt_git_block}{telemetry_block}{settings_block}")
 }
 
 /// Canonical 42-provider offline catalog exposed across `srx-web` SSR and JSON APIs.
@@ -4540,7 +4623,38 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
             created_ns: 1,
             updated_ns: 2,
         });
-        let html = render_thread_hub_html(&daemon, "tok-1", "", true);
+        daemon
+            .thread_checkpoints
+            .push(srx_proto::ThreadCheckpointRecord {
+                id: "cp-1".to_owned(),
+                thread_id: "thr-1".to_owned(),
+                turn_index: 2,
+                label: "pre-refactor".to_owned(),
+                tree_oid: "0123456789abcdef".to_owned(),
+                diff_summary: "2 files changed".to_owned(),
+                created_ns: 10,
+                reverted: false,
+            });
+        daemon.thread_queue.push(srx_proto::ThreadQueueItem {
+            id: "q-1".to_owned(),
+            thread_id: "thr-1".to_owned(),
+            mode: srx_proto::ThreadQueueMode::Steer,
+            prompt: "Keep public traits stable".to_owned(),
+            delivered: false,
+            created_ns: 11,
+        });
+        daemon.usage_summary = Some(srx_proto::UsageSummaryResp {
+            active_model: "claude-sonnet".to_owned(),
+            prompt_tokens: 1200,
+            completion_tokens: 340,
+            total_usd_micros: 125_000,
+            task_usd_cap_micros: 5_000_000,
+            campaign_usd_cap_micros: 20_000_000,
+            active_sessions: 1,
+            active_schedules: 0,
+            circuit_breaker_state: "Closed".to_owned(),
+        });
+        let html = render_thread_hub_html(&daemon, EgressTier::AirgapLocal, "tok-1", "", true);
         assert!(html.contains("/workspace/daemon/pair/approve"));
         assert!(html.contains("/workspace/daemon/thread/model"));
         assert!(html.contains("/workspace/daemon/thread/queue"));
@@ -4550,13 +4664,23 @@ diff --git a/policies/auth.cedar b/policies/auth.cedar
         assert!(html.contains("/workspace/daemon/thread/archive"));
         assert!(html.contains("/workspace/daemon/worktree/commit"));
         assert!(html.contains("/workspace/daemon/worktree/pr-draft"));
+        assert!(html.contains("Push blocked (AirgapLocal)"));
+        assert!(!html.contains("/workspace/daemon/worktree/push"));
+        assert!(html.contains("0123456789abcdef"));
+        assert!(html.contains("pre-refactor"));
+        assert!(html.contains("Keep public traits stable"));
+        assert!(html.contains("BYO Model: claude-sonnet"));
+        assert!(html.contains("1200 in / 340 out"));
         assert!(html.contains("127.0.0.1:3773"));
         assert!(html.contains("Untrusted t3.json Hooks: Blocked"));
         assert!(!html.contains("<script"));
         assert!(!html.contains("style=\""));
-        let obs_html = render_thread_hub_html(&daemon, "tok-1", "", false);
+        let lan_html = render_thread_hub_html(&daemon, EgressTier::LanVpnMesh, "tok-1", "", true);
+        assert!(lan_html.contains("/workspace/daemon/worktree/push"));
+        let obs_html = render_thread_hub_html(&daemon, EgressTier::LanVpnMesh, "tok-1", "", false);
         assert!(!obs_html.contains("/workspace/daemon/thread/queue"));
         assert!(!obs_html.contains("/workspace/daemon/worktree/commit"));
+        assert!(!obs_html.contains("/workspace/daemon/worktree/push"));
         assert!(obs_html.contains("pending approval"));
     }
 

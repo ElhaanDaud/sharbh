@@ -35,8 +35,8 @@ use srx_proto::{
     CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL,
     CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_APPLY_PATCH,
     CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus,
-    LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+    GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -473,6 +473,7 @@ pub enum DesktopLiveAction {
     CreateCheckpoint(srx_proto::ThreadCheckpointCreateReq),
     RevertCheckpoint(srx_proto::ThreadCheckpointRevertReq),
     CommitWorktree(srx_proto::WorktreeCommitReq),
+    PushWorktree(srx_proto::WorktreePushReq),
     DraftWorktreePr(srx_proto::WorktreePrDraftReq),
     ApprovePairDevice(srx_proto::PairApproveReq),
     SettingsGet,
@@ -554,6 +555,7 @@ impl DesktopLiveAction {
             | Self::CreateCheckpoint(_)
             | Self::RevertCheckpoint(_)
             | Self::CommitWorktree(_)
+            | Self::PushWorktree(_)
             | Self::ApprovePairDevice(_)
             | Self::SettingsUpdate(_) => true,
         }
@@ -620,6 +622,7 @@ pub enum DesktopLiveResult {
     ThreadCheckpoint(srx_proto::ThreadCheckpointRecord),
     ThreadReverted(srx_proto::ThreadCheckpointRevertResp),
     WorktreeCommitted(srx_proto::WorktreeCommitResp),
+    WorktreePushed(srx_proto::WorktreePushResp),
     WorktreePrDraft(srx_proto::WorktreePrDraftResp),
     Settings(srx_proto::AntigravitySettingsDto),
     Ack,
@@ -1115,6 +1118,9 @@ impl DesktopDaemonClient {
             )),
             DesktopLiveAction::CommitWorktree(req) => Ok(DesktopLiveResult::WorktreeCommitted(
                 call_json(&mut client, CMD_WORKTREE_COMMIT, &req)?,
+            )),
+            DesktopLiveAction::PushWorktree(req) => Ok(DesktopLiveResult::WorktreePushed(
+                call_json(&mut client, CMD_WORKTREE_PUSH, &req)?,
             )),
             DesktopLiveAction::DraftWorktreePr(req) => Ok(DesktopLiveResult::WorktreePrDraft(
                 call_json(&mut client, CMD_WORKTREE_PR_DRAFT, &req)?,

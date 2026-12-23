@@ -396,6 +396,8 @@ pub struct DaemonSnapshot {
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
     pub plugin_slots: Vec<srx_proto::UiSlotTree>,
     pub threads: Vec<ThreadRecord>,
+    pub thread_checkpoints: Vec<ThreadCheckpointRecord>,
+    pub thread_queue: Vec<ThreadQueueItem>,
     pub pending_device_approvals: usize,
     pub settings_preset: String,
     pub sandbox_enabled: bool,
@@ -1255,6 +1257,41 @@ mod unix {
             t.provider = sanitize_inline_label(&t.provider, 64);
             t.model = sanitize_inline_label(&t.model, MAX_ID_BYTES);
         }
+        let mut thread_checkpoints: Vec<ThreadCheckpointRecord> = Vec::new();
+        let mut thread_queue: Vec<ThreadQueueItem> = Vec::new();
+        for t in threads.iter().take(4) {
+            if thread_checkpoints.len() < 16
+                && let Ok(body) = serde_json::to_vec(&ThreadCheckpointListReq {
+                    thread_id: t.id.clone(),
+                })
+                && let Ok(mut cps) = call_json::<Vec<ThreadCheckpointRecord>>(
+                    &mut client,
+                    CMD_THREAD_CHECKPOINT_LIST,
+                    &body,
+                )
+            {
+                for cp in &mut cps {
+                    cp.label = sanitize_inline_label(&cp.label, MAX_WORKER_SUMMARY_BYTES);
+                    cp.diff_summary =
+                        sanitize_inline_label(&cp.diff_summary, MAX_WORKER_SUMMARY_BYTES);
+                }
+                thread_checkpoints.extend(cps);
+            }
+            if thread_queue.len() < 16
+                && let Ok(body) = serde_json::to_vec(&ThreadQueueListReq {
+                    thread_id: t.id.clone(),
+                })
+                && let Ok(mut items) =
+                    call_json::<Vec<ThreadQueueItem>>(&mut client, CMD_THREAD_QUEUE_LIST, &body)
+            {
+                for item in &mut items {
+                    item.prompt = sanitize_inline_label(&item.prompt, MAX_WORKER_SUMMARY_BYTES);
+                }
+                thread_queue.extend(items);
+            }
+        }
+        thread_checkpoints.truncate(16);
+        thread_queue.truncate(16);
         let pending_device_approvals = paired_devices
             .iter()
             .filter(|p| !p.revoked && !p.approved)
@@ -1343,6 +1380,8 @@ mod unix {
             plugins,
             plugin_slots,
             threads,
+            thread_checkpoints,
+            thread_queue,
             pending_device_approvals,
             settings_preset,
             sandbox_enabled,
