@@ -45,6 +45,37 @@ const MAX_GATE_RUNS_PER_REFRESH: usize = 16;
 const MAX_GATES_PER_REFRESH: usize = 64;
 
 /// Read-only snapshot of live `srxd` state projected into [`DesktopShell`].
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct PingEgressWire {
+    #[serde(default)]
+    egress_tier: Option<srx_proto::EgressTier>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ProximityStatusWire {
+    #[serde(default)]
+    active: bool,
+    #[serde(default)]
+    remaining_ttl_secs: u64,
+}
+
+#[cfg(unix)]
+fn proximity_wire_to_view(
+    wire: &ProximityStatusWire,
+    egress_tier: Option<srx_proto::EgressTier>,
+) -> srx_kit::ProximitySurfaceView {
+    if egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
+        return srx_kit::ProximitySurfaceView::for_airgap_override();
+    }
+    if wire.active {
+        srx_kit::ProximitySurfaceView::active(wire.remaining_ttl_secs, None)
+    } else {
+        srx_kit::ProximitySurfaceView::disabled()
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DaemonSnapshot {
     pub connected: bool,
@@ -54,6 +85,8 @@ pub struct DaemonSnapshot {
     pub plugins_safe_mode: bool,
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
     pub plugin_slots: Vec<srx_proto::UiSlotTree>,
+    pub egress_tier: Option<srx_proto::EgressTier>,
+    pub proximity_view: srx_kit::ProximitySurfaceView,
 }
 
 /// Polls a local `srxd` daemon's `client.sock` for worktrees, sessions, and approvals.
@@ -110,6 +143,18 @@ impl UiDaemonBridge {
             && let Ok(slots) = serde_json::from_slice::<srx_proto::PluginUiSlotListResp>(&bytes)
         {
             snapshot.plugin_slots = slots.slots;
+        }
+        if let Ok(bytes) = client.call_raw(CMD_PING, Vec::new())
+            && let Ok(ping) = serde_json::from_slice::<PingEgressWire>(&bytes)
+        {
+            snapshot.egress_tier = ping.egress_tier;
+        }
+        if let Ok(bytes) = client.call_raw(rpc_kind::CMD_PROXIMITY_STATUS, Vec::new())
+            && let Ok(wire) = serde_json::from_slice::<ProximityStatusWire>(&bytes)
+        {
+            snapshot.proximity_view = proximity_wire_to_view(&wire, snapshot.egress_tier);
+        } else if snapshot.egress_tier == Some(srx_proto::EgressTier::AirgapLocal) {
+            snapshot.proximity_view = srx_kit::ProximitySurfaceView::for_airgap_override();
         }
         snapshot
     }
@@ -269,6 +314,8 @@ pub struct DesktopLiveState {
     pub threads: Vec<srx_proto::ThreadRecord>,
     pub pending_approval_count: usize,
     pub open_gate_count: usize,
+    pub egress_tier: Option<srx_proto::EgressTier>,
+    pub proximity_view: srx_kit::ProximitySurfaceView,
 }
 
 impl Default for DesktopLiveState {
@@ -285,6 +332,8 @@ impl Default for DesktopLiveState {
             threads: Vec::new(),
             pending_approval_count: 0,
             open_gate_count: 0,
+            egress_tier: None,
+            proximity_view: srx_kit::ProximitySurfaceView::disabled(),
         }
     }
 }
@@ -300,6 +349,8 @@ impl DesktopLiveState {
             plugins_safe_mode: false,
             plugins: Vec::new(),
             plugin_slots: Vec::new(),
+            egress_tier: self.egress_tier,
+            proximity_view: self.proximity_view.clone(),
         }
     }
 }
@@ -580,9 +631,12 @@ impl DesktopDaemonClient {
     #[cfg(unix)]
     pub fn refresh(&self) -> Result<DesktopLiveState, SurfaceError> {
         let mut client = self.connect()?;
-        let _ = client
+        let ping_bytes = client
             .call_raw(CMD_PING, Vec::new())
             .map_err(|e| SurfaceError::Platform(format!("srxd ping failed: {e}")))?;
+        let egress_tier = serde_json::from_slice::<PingEgressWire>(&ping_bytes)
+            .ok()
+            .and_then(|p| p.egress_tier);
         let daemon_proto = client.negotiated;
         let worktrees: Vec<WorktreeRecord> = call_empty(&mut client, CMD_WORKTREE_LIST)?;
         let runs: Vec<RunRecord> = call_empty(&mut client, CMD_RUN_LIST)?;
@@ -612,6 +666,12 @@ impl DesktopDaemonClient {
             .count();
         let threads: Vec<srx_proto::ThreadRecord> =
             call_empty(&mut client, CMD_THREAD_LIST).unwrap_or_default();
+        let proximity_view = match client.call_raw(rpc_kind::CMD_PROXIMITY_STATUS, Vec::new()) {
+            Ok(bytes) => serde_json::from_slice::<ProximityStatusWire>(&bytes)
+                .map(|wire| proximity_wire_to_view(&wire, egress_tier))
+                .unwrap_or_else(|_| srx_kit::ProximitySurfaceView::disabled()),
+            Err(_) => srx_kit::ProximitySurfaceView::disabled(),
+        };
         Ok(DesktopLiveState {
             connected: true,
             daemon_proto,
@@ -624,6 +684,8 @@ impl DesktopDaemonClient {
             threads,
             pending_approval_count,
             open_gate_count,
+            egress_tier,
+            proximity_view,
         })
     }
 

@@ -274,6 +274,18 @@ impl DesktopShell {
         &self.live_state
     }
 
+    fn apply_daemon_posture(
+        &mut self,
+        egress_tier: Option<srx_proto::EgressTier>,
+        proximity: srx_kit::ProximitySurfaceView,
+    ) {
+        self.set_airgap_posture(
+            egress_tier.unwrap_or(srx_proto::EgressTier::AirgapLocal),
+            srx_proto::HostRadioAdvisory::Partial,
+        );
+        self.set_proximity_view(proximity);
+    }
+
     /// Pulls fresh live state from the attached `srxd` daemon.
     pub fn sync_daemon(&mut self) -> Result<&DesktopLiveState, SurfaceError> {
         let Some(client) = &self.daemon_client else {
@@ -281,6 +293,7 @@ impl DesktopShell {
         };
         let state = client.refresh()?;
         self.daemon_proto = state.daemon_proto;
+        self.apply_daemon_posture(state.egress_tier, state.proximity_view.clone());
         self.daemon_snapshot = state.to_snapshot();
         self.live_state = state;
         Ok(&self.live_state)
@@ -301,6 +314,7 @@ impl DesktopShell {
         let result = client.execute(action)?;
         if is_refresh && let DesktopLiveResult::Snapshot(ref snapshot) = result {
             self.daemon_proto = snapshot.daemon_proto;
+            self.apply_daemon_posture(snapshot.egress_tier, snapshot.proximity_view.clone());
             self.daemon_snapshot = snapshot.to_snapshot();
             self.live_state = snapshot.clone();
         }

@@ -19,7 +19,7 @@ use srx_proto::{
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
     CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
-    CMD_MCP_STATUS, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_MCP_STATUS, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
     CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
     CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
     CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
@@ -36,6 +36,31 @@ const MAX_SWARM_DRAIN_EVENTS: usize = 256;
 const MAX_DIFF_HUNKS: usize = 512;
 const MAX_HUNK_LINES: usize = 512;
 const MAX_DIFF_BYTES: usize = 2 * 1024 * 1024;
+
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct PingEgressWire {
+    #[serde(default)]
+    egress_tier: Option<srx_proto::EgressTier>,
+}
+
+#[cfg(unix)]
+#[derive(serde::Deserialize)]
+struct ProximityStatusWire {
+    #[serde(default)]
+    active: bool,
+    #[serde(default)]
+    remaining_ttl_secs: u64,
+}
+
+#[cfg(unix)]
+fn proximity_wire_to_view(wire: &ProximityStatusWire) -> srx_kit::ProximitySurfaceView {
+    if wire.active {
+        srx_kit::ProximitySurfaceView::active(wire.remaining_ttl_secs, None)
+    } else {
+        srx_kit::ProximitySurfaceView::disabled()
+    }
+}
 
 fn utf8_prefix(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
@@ -309,11 +334,28 @@ impl DaemonBridge {
             vst.worker_version = vst.worker_version.map(|v| app.scrub_text(&v));
             app.worker_diag.verify_status = Some(vst);
         }
+        let mut polled_egress: Option<srx_proto::EgressTier> = None;
+        if let Ok(bytes) = client.call_raw(CMD_PING, Vec::new())
+            && let Ok(ping) = serde_json::from_slice::<PingEgressWire>(&bytes)
+        {
+            polled_egress = ping.egress_tier;
+        }
         if let Ok(bytes) = client.call_raw(CMD_RELAY_STATUS, Vec::new())
             && let Ok(mut rst) = serde_json::from_slice::<RelayStatusResp>(&bytes)
         {
+            if polled_egress.is_none() {
+                polled_egress = Some(rst.egress_tier);
+            }
             rst.worker_version = rst.worker_version.map(|v| app.scrub_text(&v));
             app.worker_diag.relay_status = Some(rst);
+        }
+        if let Some(tier) = polled_egress {
+            app.set_airgap_posture(tier, srx_proto::HostRadioAdvisory::Partial);
+        }
+        if let Ok(bytes) = client.call_raw(rpc_kind::CMD_PROXIMITY_STATUS, Vec::new())
+            && let Ok(wire) = serde_json::from_slice::<ProximityStatusWire>(&bytes)
+        {
+            app.set_proximity_view(proximity_wire_to_view(&wire));
         }
         if let Ok(bytes) = client.call_raw(CMD_MCP_STATUS, Vec::new())
             && let Ok(mut mcp) = serde_json::from_slice::<McpStatusResp>(&bytes)
@@ -1190,6 +1232,18 @@ impl DaemonBridge {
 
     #[cfg(not(unix))]
     pub fn verify_self_test(&self) -> Result<VerifySelfTestResp, String> {
+        Err("live UDS TUI client requires Unix".to_owned())
+    }
+
+    /// Queries `CMD_PROXIMITY_STATUS` (`0x0A0B`) from `srxd`'s `client.sock`.
+    #[cfg(unix)]
+    pub fn query_proximity_status(&self) -> Result<srx_kit::ProximitySurfaceView, String> {
+        let wire: ProximityStatusWire = self.call_empty_json(rpc_kind::CMD_PROXIMITY_STATUS)?;
+        Ok(proximity_wire_to_view(&wire))
+    }
+
+    #[cfg(not(unix))]
+    pub fn query_proximity_status(&self) -> Result<srx_kit::ProximitySurfaceView, String> {
         Err("live UDS TUI client requires Unix".to_owned())
     }
 
