@@ -6,6 +6,7 @@
 //! `--on <server>` dispatch (`specs/compute.md` §6, `FF-110..113`, `FF-118`, `FF-122`).
 
 pub mod cloud;
+pub mod devcontainer;
 pub mod dispatch;
 pub mod layout;
 pub mod oauth;
@@ -19,6 +20,10 @@ pub use cloud::{
     CloudLeaseManager, CloudVmApproval, EnvironmentRecipe, MAX_CLOUD_CPU_CORES,
     MAX_CLOUD_MEMORY_MIB, MAX_CLOUD_TTL_SECS, MAX_ENVIRONMENT_RECIPES, MAX_RECIPES_TOML_BYTES,
     parse_environment_recipes,
+};
+pub use devcontainer::{
+    DevContainerSessionPlan, DevContainerSpec, DevContainerTrustGrant, MAX_DEVCONTAINER_BYTES,
+    MAX_FORWARD_PORTS, parse_devcontainer_jsonc, plan_devcontainer_session,
 };
 pub use dispatch::{
     ALLOWED_FEDERATED_TRANSPORTS, FederatedDispatchRouter, FederatedHostSpec,

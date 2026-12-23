@@ -1543,6 +1543,11 @@ impl SharbhDesktopView {
             ),
             ("Edit Prediction: Accept Full", "Tab", "check"),
             ("Edit Prediction: Dismiss", "Esc", "x"),
+            ("Debug: Step Over", "F10", "play"),
+            ("Debug: Toggle Breakpoint", "F9", "alert"),
+            ("REPL: Run Active Cell", "REPL", "terminal"),
+            ("Remote: List Sessions", "SSH/WSL", "globe"),
+            ("Extensions: Manage WASI Plugins", "WASI", "layers"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -1690,6 +1695,26 @@ impl SharbhDesktopView {
             }
             "Edit Prediction: Dismiss" => {
                 let res = self.execute_palette_action("prediction: dismiss");
+                self.apply_action_status(res);
+            }
+            "Debug: Step Over" => {
+                let res = self.execute_palette_action("debug: step over");
+                self.apply_action_status(res);
+            }
+            "Debug: Toggle Breakpoint" => {
+                let res = self.execute_palette_action("debug: toggle breakpoint");
+                self.apply_action_status(res);
+            }
+            "REPL: Run Active Cell" => {
+                let res = self.execute_palette_action("repl: run cell");
+                self.apply_action_status(res);
+            }
+            "Remote: List Sessions" => {
+                let res = self.execute_palette_action("remote: list");
+                self.apply_action_status(res);
+            }
+            "Extensions: Manage WASI Plugins" => {
+                let res = self.execute_palette_action("extensions: manage");
                 self.apply_action_status(res);
             }
             _ => {}
@@ -1862,6 +1887,32 @@ impl SharbhDesktopView {
             "prediction: dismiss" => {
                 self.ag.ide_completion.dismiss();
                 self.status_message = "Edit prediction dismissed.".to_owned();
+            }
+            "debug: step over" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.status_message = "DAP step over requested.".to_owned();
+            }
+            "debug: toggle breakpoint" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.status_message = "Toggled breakpoint at active line.".to_owned();
+            }
+            "repl: run cell" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.status_message = "REPL cell execution requires workspace trust.".to_owned();
+            }
+            "remote: list" => {
+                self.status_message =
+                    "Remote targets: SSH, WSL 2 (vsock), DevContainer (trust-gated).".to_owned();
+            }
+            "extensions: manage" => {
+                self.select_tab(DesktopTab::Plugins);
+                self.status_message = "Opened signed WASI 0.3 extensions view.".to_owned();
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(

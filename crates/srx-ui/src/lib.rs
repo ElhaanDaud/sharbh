@@ -22,6 +22,7 @@ pub mod syntax;
 pub mod terminal;
 pub mod workspace;
 pub mod zed_ai;
+pub mod zed_runtime;
 
 pub use antigravity::AntigravityDeskState;
 pub use backend::{
@@ -92,4 +93,10 @@ pub use zed_ai::{
     EditPredictionController, EditPredictionMode, EditPredictionProposal,
     InlineAssistantController, InlineAssistantDraft, MAX_AGENT_TRANSCRIPT_MESSAGES,
     MAX_PREDICTION_HISTORY,
+};
+pub use zed_runtime::{
+    DapBreakpoint, DapBreakpointKind, DapStackFrame, DapStepAction, DapVariable, DapWorkbenchModel,
+    ExtensionWorkbenchModel, MAX_DEBUG_CONSOLE_LINES, MAX_REPL_OUTPUT_BYTES, RemoteSessionEntry,
+    RemoteTargetKind, RemoteWorkbenchModel, ReplCell, ReplTrustState, ReplWorkbenchModel,
+    WasiExtensionEntry, WatchEntry, sanitize_runtime_output,
 };
