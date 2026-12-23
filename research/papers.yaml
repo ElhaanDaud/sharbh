@@ -1900,6 +1900,34 @@
   relation: adopt
   sharbh_components: "srx-store, srx-kernel"
   summary: Defines signed layouts and link metadata attestations verifying every step of a software supply chain offline.
+- id: 10.1145/3062341.3062363
+  canonical_id: doi:10.1145/3062341.3062363
+  channel: doi
+  title: Bringing the web up to speed with WebAssembly
+  authors:
+    - Andreas Haas
+    - Andreas Rossberg
+    - Derek L. Schuff
+    - Ben L. Titzer
+    - Michael Holman
+    - Dan Gohman
+    - Luke Wagner
+    - Alon Zakai
+    - JF Bastien
+  published: 2017-06-14
+  venue: Proceedings of the 38th ACM SIGPLAN Conference on Programming Language Design and Implementation
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/3062341.3062363
+  pdf_url: null
+  doi: 10.1145/3062341.3062363
+  domain: security
+  subdomain: bytecode-isolation
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-sandbox, srx-wasm"
+  summary: "WebAssembly defines a portable, statically typed stack bytecode with bounded linear memory and formal type soundness. It isolates untrusted modules without ambient host access."
 - id: 10.1145/54289.871709
   canonical_id: doi:10.1145/54289.871709
   channel: doi
@@ -4387,6 +4415,28 @@
   relation: adopt
   sharbh_components: "srx-editor, srx-llm"
   summary: Next Edit Prediction forecasts multi-location code edits from editor context and recent user interaction history.
+- id: 10.1145/3586030
+  canonical_id: doi:10.1145/3586030
+  channel: doi
+  title: "Grounded Copilot: How Programmers Interact with Code-Generating Models"
+  authors:
+    - Shraddha Barke
+    - Michael B. James
+    - Nadia Polikarpova
+  published: 2023-04-06
+  venue: Proceedings of the ACM on Programming Languages
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/3586030
+  pdf_url: null
+  doi: 10.1145/3586030
+  domain: editor
+  subdomain: interaction-design
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-editor, srx-ui"
+  summary: This grounded-theory study observes twenty programmers across four languages as they work with a code-generation assistant. It finds bimodal interaction across acceleration and exploration modes.
 - id: 2111.00169v2
   canonical_id: arxiv:2111.00169
   channel: arxiv
@@ -4626,6 +4676,26 @@
   relation: adopt
   sharbh_components: "srx-editor, ropey"
   summary: Boehm et al. introduce ropes as immutable balanced binary trees enabling logarithmic concatenation and slicing.
+- id: 10.1007/bf01840446
+  canonical_id: doi:10.1007/bf01840446
+  channel: doi
+  title: An O(ND) difference algorithm and its variations
+  authors:
+    - Eugene W. Myers
+  published: 1986-11-01
+  venue: Algorithmica
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1007/bf01840446
+  pdf_url: null
+  doi: 10.1007/bf01840446
+  domain: editor
+  subdomain: diff-algorithms
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-editor, srx-vcs"
+  summary: Myers formulates longest common subsequence and shortest edit script computation as a graph search. The O(ND) algorithm runs fast when compared sequences share high similarity.
 - id: 10.1145/1476589.1476628
   canonical_id: doi:10.1145/1476589.1476628
   channel: doi
@@ -5553,6 +5623,30 @@
   relation: adopt
   sharbh_components: "srx-relay, srx-transport"
   summary: "RFC 8445 defines Interactive Connectivity Establishment (ICE) for UDP NAT traversal using STUN and TURN candidates, obsoleting RFC 5245."
+- id: 10.1145/3131365.3131368
+  canonical_id: doi:10.1145/3131365.3131368
+  channel: doi
+  title: Taking a long look at QUIC
+  authors:
+    - Arash Molavi Kakhki
+    - Samuel Jero
+    - David Choffnes
+    - Cristina Nita-Rotaru
+    - Alan Mislove
+  published: 2017-11-01
+  venue: Proceedings of the 2017 Internet Measurement Conference
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.1145/3131365.3131368
+  pdf_url: null
+  doi: 10.1145/3131365.3131368
+  domain: transport
+  subdomain: quic-measurement
+  trust_tier: T1
+  grade_confidence: high
+  relation: validate
+  sharbh_components: "srx-relay, iroh"
+  summary: "This empirical study compares QUIC against TCP across wired, mobile, and cellular networks. It identifies how buffer sizes, packet reordering, and multiplexing shape performance."
 - id: 10.1145/3098822.3098842
   canonical_id: doi:10.1145/3098822.3098842
   channel: doi
@@ -5593,6 +5687,26 @@
   relation: validate
   sharbh_components: "srx-collab, iroh"
   summary: Langley et al. report design lessons and Internet-scale deployment measurements for the QUIC protocol.
+- id: 10.14722/ndss.2017.23160
+  canonical_id: doi:10.14722/ndss.2017.23160
+  channel: doi
+  title: "WireGuard: Next Generation Kernel Network Tunnel"
+  authors:
+    - Jason A. Donenfeld
+  published: 2017-01-01
+  venue: Proceedings 2017 Network and Distributed System Security Symposium
+  peer_reviewed: true
+  primary_category: ""
+  abs_url: https://doi.org/10.14722/ndss.2017.23160
+  pdf_url: null
+  doi: 10.14722/ndss.2017.23160
+  domain: transport
+  subdomain: encrypted-tunnels
+  trust_tier: T1
+  grade_confidence: high
+  relation: baseline
+  sharbh_components: "srx-relay, iroh"
+  summary: WireGuard defines a minimal Layer-3 UDP tunnel with Noise-protocol handshakes and cryptokey routing. Its small attack surface replaces complex cipher-negotiation stacks.
 - id: cs/0603074
   canonical_id: arxiv:cs/0603074
   channel: arxiv

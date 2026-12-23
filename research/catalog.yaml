@@ -505,6 +505,18 @@ swept:
     admitted: 7
     rejected: 0
     notes: Targeted peer-reviewed DOI sweep raising all 12 domains to >=18 papers and >=8 peer-reviewed papers.
+  - from: 1986-01-01
+    to: 2026-12-23
+    run: 2026-12-23
+    battery: targeted
+    domains:
+      - editor
+      - security
+      - transport
+    hits_evaluated: 5
+    admitted: 5
+    rejected: 0
+    notes: Targeted peer-reviewed DOI sweep reaching 250 papers (125 peer-reviewed) and raising all 12 domains to >=3 validate and >=3 baseline papers.
 papers:
   - canonical_id: arxiv:2310.06770
     pinned_id: "2310.06770"
@@ -11746,6 +11758,215 @@ papers:
         sharbh_implication: Keep SoundStream as a low-bitrate streaming codec baseline beside EnCodec for srx-mobile and srx-voice links.
         target_artifact: specs/collab.md
     limitations: Neural codecs add compute overhead over classic DSP codecs on resource-constrained mobile CPUs.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3586030
+    pinned_id: 10.1145/3586030
+    channel: doi
+    title: "Grounded Copilot: How Programmers Interact with Code-Generating Models"
+    authors:
+      - Shraddha Barke
+      - Michael B. James
+      - Nadia Polikarpova
+    published: 2023-04-06
+    venue: Proceedings of the ACM on Programming Languages
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/3586030
+    pdf_url: null
+    doi: 10.1145/3586030
+    code_url: null
+    domain: editor
+    subdomain: interaction-design
+    sharbh_components:
+      - srx-editor
+      - srx-ui
+    target_artifacts:
+      - specs/surfaces.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: This grounded-theory study observes twenty programmers across four languages as they work with a code-generation assistant. It finds bimodal interaction across acceleration and exploration modes.
+    claims:
+      - id: C1
+        claim: Programmers alternate between fast inline acceleration and slower exploration when they interact with code-generation assistants.
+        evidence: Published in PACMPL OOPSLA 2023 from think-aloud observations of twenty developers across four languages.
+        sharbh_implication: Keep low-latency inline completion separate from side-panel exploration and option comparison views inside srx-editor and srx-ui.
+        target_artifact: specs/surfaces.md
+    limitations: Small participant sample of twenty developers studied on one assistant generation; multi-file agent workflows add new delegation patterns.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1007/bf01840446
+    pinned_id: 10.1007/bf01840446
+    channel: doi
+    title: An O(ND) difference algorithm and its variations
+    authors:
+      - Eugene W. Myers
+    published: 1986-11-01
+    venue: Algorithmica
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1007/bf01840446
+    pdf_url: null
+    doi: 10.1007/bf01840446
+    code_url: null
+    domain: editor
+    subdomain: diff-algorithms
+    sharbh_components:
+      - srx-editor
+      - srx-vcs
+    target_artifacts:
+      - specs/surfaces.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: Myers formulates longest common subsequence and shortest edit script computation as a graph search. The O(ND) algorithm runs fast when compared sequences share high similarity.
+    claims:
+      - id: C1
+        claim: "Edit-graph shortest-path search computes minimal line diffs in O(ND) time, linear in edit distance for similar files."
+        evidence: Published in Algorithmica 1986 as the standard foundation behind Unix diff and Git patch generation.
+        sharbh_implication: Keep deterministic Myers line diffs as the fast baseline beside optional GumTree AST diffs in srx-editor and srx-vcs.
+        target_artifact: specs/surfaces.md
+    limitations: "Line-level diffs miss syntax-tree moves and can degrade on large, heavily rewritten generated files."
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3131365.3131368
+    pinned_id: 10.1145/3131365.3131368
+    channel: doi
+    title: Taking a long look at QUIC
+    authors:
+      - Arash Molavi Kakhki
+      - Samuel Jero
+      - David Choffnes
+      - Cristina Nita-Rotaru
+      - Alan Mislove
+    published: 2017-11-01
+    venue: Proceedings of the 2017 Internet Measurement Conference
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/3131365.3131368
+    pdf_url: null
+    doi: 10.1145/3131365.3131368
+    code_url: null
+    domain: transport
+    subdomain: quic-measurement
+    sharbh_components:
+      - srx-relay
+      - iroh
+    target_artifacts:
+      - specs/collab.md
+    relation: validate
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "This empirical study compares QUIC against TCP across wired, mobile, and cellular networks. It identifies how buffer sizes, packet reordering, and multiplexing shape performance."
+    claims:
+      - id: C1
+        claim: "QUIC gains depend on network conditions, flow-control windows, and packet reordering rather than uniform advantage over TCP."
+        evidence: Published at ACM IMC 2017 using systematic active measurements across emulated and real-world networks.
+        sharbh_implication: "Test srx-relay over iroh under reordering, loss, and cellular handoffs before choosing datagram versus stream defaults."
+        target_artifact: specs/collab.md
+    limitations: Measures pre-IETF Google QUIC deployments; later RFC 9000 stacks alter congestion control and handshake mechanics.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.14722/ndss.2017.23160
+    pinned_id: 10.14722/ndss.2017.23160
+    channel: doi
+    title: "WireGuard: Next Generation Kernel Network Tunnel"
+    authors:
+      - Jason A. Donenfeld
+    published: 2017-01-01
+    venue: Proceedings 2017 Network and Distributed System Security Symposium
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.14722/ndss.2017.23160
+    pdf_url: null
+    doi: 10.14722/ndss.2017.23160
+    code_url: null
+    domain: transport
+    subdomain: encrypted-tunnels
+    sharbh_components:
+      - srx-relay
+      - iroh
+    target_artifacts:
+      - specs/collab.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: WireGuard defines a minimal Layer-3 UDP tunnel with Noise-protocol handshakes and cryptokey routing. Its small attack surface replaces complex cipher-negotiation stacks.
+    claims:
+      - id: C1
+        claim: "Fixed modern cipher suites and cryptokey routing yield smaller, faster encrypted tunnels than legacy VPN stacks."
+        evidence: "Published at NDSS 2017 with an auditable Linux kernel implementation under 4,000 lines of code."
+        sharbh_implication: Use WireGuard minimal key-routing design as a security-surface baseline beside iroh QUIC and MLS inside srx-relay.
+        target_artifact: specs/collab.md
+    limitations: Targets static peer-keyed Layer-3 networks; dynamic multi-device ADE sessions also need application-layer identity and relay fallback.
+    cache_pdf_sha256: null
+    cache_text_sha256: null
+    admitted_on: 2026-12-23
+  - canonical_id: doi:10.1145/3062341.3062363
+    pinned_id: 10.1145/3062341.3062363
+    channel: doi
+    title: Bringing the web up to speed with WebAssembly
+    authors:
+      - Andreas Haas
+      - Andreas Rossberg
+      - Derek L. Schuff
+      - Ben L. Titzer
+      - Michael Holman
+      - Dan Gohman
+      - Luke Wagner
+      - Alon Zakai
+      - JF Bastien
+    published: 2017-06-14
+    venue: Proceedings of the 38th ACM SIGPLAN Conference on Programming Language Design and Implementation
+    peer_reviewed: true
+    primary_category: ""
+    abs_url: https://doi.org/10.1145/3062341.3062363
+    pdf_url: null
+    doi: 10.1145/3062341.3062363
+    code_url: null
+    domain: security
+    subdomain: bytecode-isolation
+    sharbh_components:
+      - srx-sandbox
+      - srx-wasm
+    target_artifacts:
+      - specs/sandbox.md
+    relation: baseline
+    trust_tier: T1
+    adjudication: peer-reviewed
+    liveness: active
+    grade_confidence: high
+    confidence_domains:
+      - tier-default
+    summary: "WebAssembly defines a portable, statically typed stack bytecode with bounded linear memory and formal type soundness. It isolates untrusted modules without ambient host access."
+    claims:
+      - id: C1
+        claim: "Structured control flow, typed validation, and bounds-checked linear memory isolate untrusted code modules near native speed."
+        evidence: Published at ACM PLDI 2017 with mechanized design semantics and cross-browser benchmark measurements.
+        sharbh_implication: Treat WebAssembly linear-memory isolation as the baseline plugin boundary behind WASI 0.3 and wasmtime inside srx-sandbox.
+        target_artifact: specs/sandbox.md
+    limitations: Core WebAssembly excludes host I/O and speculative side-channel defenses; runtime fuel limits and OS isolation stay necessary.
     cache_pdf_sha256: null
     cache_text_sha256: null
     admitted_on: 2026-12-23

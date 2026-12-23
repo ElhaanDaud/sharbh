@@ -1392,5 +1392,7 @@ pub trait ComputerControl: Send + Sync {
 | [`2111.00169v2`](https://arxiv.org/abs/2111.00169v2) | `threat` | [editor](../research/editor.md) | Flags invisible bidi controls inside `srx-editor`, diff views, and `srx-verify` checks. |
 | [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) | `validate` | [editor](../research/editor.md) | Guides cache-friendly next-edit prediction prompts with strict latency budgets. |
 | [`2611.24216v1`](https://arxiv.org/abs/2611.24216v1) | `counterpoint` | [editor](../research/editor.md) | Comprehension drops on generated code; keep diff previews and walkthroughs prominent in `srx-ui`. |
+| [`10.1145/3586030`](https://doi.org/10.1145/3586030) | `validate` | [editor](../research/editor.md) | Grounded Copilot validates separate inline acceleration and side-panel exploration flows in `srx-editor`. |
+| [`10.1007/bf01840446`](https://doi.org/10.1007/bf01840446) | `baseline` | [editor](../research/editor.md) | Myers `O(ND)` diff sets the deterministic line-diff baseline beside GumTree AST diffs in `srx-vcs`. |
 | [`10.1145/586088.586092`](https://doi.org/10.1145/586088.586092) | `adopt` | [editor](../research/editor.md) | Bounded LR syntax-error repair keeps incremental `srx-editor` recovery below the 16 ms frame budget. |
 | [`2611.34377v1`](https://arxiv.org/abs/2611.34377v1) | `adopt` | [editor](../research/editor.md) | SmartLens grounds pending agent-versus-human attribution, review priority, and hotspot signals in `srx-editor`. |
