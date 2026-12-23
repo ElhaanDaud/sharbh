@@ -328,7 +328,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/contain/" "/contain/exfil/" "/contain/replay/" "/assets/replay/verify.js" "/brand/" "/benchmarks/" "/labs/" "/investors/" "/showcase/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code="000"
             for route_try in 1 2 3 4 5 6; do
               code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
@@ -371,6 +371,8 @@ jobs:
           inv_hdrs=$(curl -sSI "${base}/investors/")
           echo "$inv_hdrs" | grep -qi "script-src 'none'"
           echo "$inv_hdrs" | grep -qi "media-src 'self'"
+          showcase_hdrs=$(curl -sSI "${base}/showcase/")
+          echo "$showcase_hdrs" | grep -qi "script-src 'none'"
           for mp4_path in dist/website/assets/pitch/media/*-sharbh-pitch.mp4; do
             [ -f "$mp4_path" ] || continue
             mp4="$(basename "$mp4_path")"
