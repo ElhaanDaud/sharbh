@@ -9,7 +9,8 @@ use srx_sandbox::kdf::{MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync};
 use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_loopback_proxy};
 use srx_sandbox::{
     HubDownloadPolicy, HubDownloadTarget, HubFetchTarget, MAX_MIRROR_REDIRECTS, MIN_KDF_MEMORY_KIB,
-    PinnedAllowRule, download_hub_artifact, download_verified_weight,
+    PinnedAllowRule, WebSeedBep52Target, download_hub_artifact, download_verified_webseed,
+    download_verified_weight,
 };
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
@@ -253,6 +254,7 @@ fn read_bounded_regular_config(path: &str, flag_name: &str) -> Result<String, St
 enum HubFetchMode {
     Artifact,
     Weight,
+    Webseed,
 }
 
 #[derive(Default, Deserialize)]
@@ -306,6 +308,12 @@ struct HubFetchCliSpec {
     chunk_size: Option<u32>,
     #[serde(default)]
     chunk_sha256s: Vec<String>,
+    #[serde(default)]
+    piece_length: Option<u32>,
+    #[serde(default)]
+    piece_hashes: Vec<String>,
+    #[serde(default)]
+    expected_merkle_root: Option<String>,
 }
 
 fn is_valid_env_name(name: &str) -> bool {
@@ -390,10 +398,11 @@ fn run_hub_fetch(spec_path: &str) -> ExitCode {
             if spec.expected_bytes.is_some()
                 || spec.chunk_size.is_some()
                 || !spec.chunk_sha256s.is_empty()
+                || spec.piece_length.is_some()
+                || !spec.piece_hashes.is_empty()
+                || spec.expected_merkle_root.is_some()
             {
-                eprintln!(
-                    "ERROR: mode 'artifact' does not accept expected_bytes, chunk_size, or chunk_sha256s"
-                );
+                eprintln!("ERROR: mode 'artifact' does not accept weight or webseed fields");
                 return ExitCode::FAILURE;
             }
             let target = HubFetchTarget {
@@ -417,8 +426,12 @@ fn run_hub_fetch(spec_path: &str) -> ExitCode {
             }
         }
         HubFetchMode::Weight => {
-            if spec.max_bytes.is_some() {
-                eprintln!("ERROR: mode 'weight' does not accept max_bytes");
+            if spec.max_bytes.is_some()
+                || spec.piece_length.is_some()
+                || !spec.piece_hashes.is_empty()
+                || spec.expected_merkle_root.is_some()
+            {
+                eprintln!("ERROR: mode 'weight' does not accept max_bytes or webseed fields");
                 return ExitCode::FAILURE;
             }
             let Some(expected_sha256) = spec.expected_sha256 else {
@@ -443,6 +456,57 @@ fn run_hub_fetch(spec_path: &str) -> ExitCode {
             match rt.block_on(download_verified_weight(&target, dest_path, &policy)) {
                 Ok(res) => serde_json::json!({
                     "mode": "weight",
+                    "dest_path": res.dest_path.to_string_lossy(),
+                    "sha256": res.sha256,
+                    "bytes_written": res.bytes_written,
+                    "chunks_verified": res.chunks_verified,
+                    "chunks_resumed": res.chunks_resumed,
+                    "redirects_followed": res.redirects_followed,
+                    "final_origin": res.final_origin,
+                }),
+                Err(err) => {
+                    eprintln!("ERROR: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        HubFetchMode::Webseed => {
+            if spec.max_bytes.is_some()
+                || spec.expected_sha256.is_some()
+                || spec.chunk_size.is_some()
+                || !spec.chunk_sha256s.is_empty()
+            {
+                eprintln!(
+                    "ERROR: mode 'webseed' does not accept max_bytes, expected_sha256, chunk_size, or chunk_sha256s"
+                );
+                return ExitCode::FAILURE;
+            }
+            let Some(expected_bytes) = spec.expected_bytes else {
+                eprintln!("ERROR: mode 'webseed' requires expected_bytes");
+                return ExitCode::FAILURE;
+            };
+            let Some(piece_length) = spec.piece_length else {
+                eprintln!("ERROR: mode 'webseed' requires piece_length");
+                return ExitCode::FAILURE;
+            };
+            let Some(expected_merkle_root) = spec.expected_merkle_root else {
+                eprintln!("ERROR: mode 'webseed' requires expected_merkle_root");
+                return ExitCode::FAILURE;
+            };
+            if spec.piece_hashes.is_empty() {
+                eprintln!("ERROR: mode 'webseed' requires non-empty piece_hashes");
+                return ExitCode::FAILURE;
+            }
+            let target = WebSeedBep52Target {
+                url: spec.url,
+                expected_bytes,
+                piece_length,
+                piece_hashes: spec.piece_hashes,
+                expected_merkle_root,
+            };
+            match rt.block_on(download_verified_webseed(&target, dest_path, &policy)) {
+                Ok(res) => serde_json::json!({
+                    "mode": "webseed",
                     "dest_path": res.dest_path.to_string_lossy(),
                     "sha256": res.sha256,
                     "bytes_written": res.bytes_written,

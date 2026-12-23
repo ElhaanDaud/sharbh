@@ -945,3 +945,116 @@ fn srx_proxy_hub_fetch_cli_enforces_airgap_and_rejects_symlink_spec() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn srx_proxy_webseed_cli_enforces_airgap_and_merkle_guards() {
+    use srx_sandbox::{BEP52_BLOCK_BYTES, compute_bep52_piece_hash};
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-proxy");
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-proxy-webseed-cli-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+
+    let piece_hash_bytes = compute_bep52_piece_hash(b"bep52-demo-piece");
+    let piece_hash: String = piece_hash_bytes
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let dest = tmp.join("webseed.bin");
+
+    // 1. Valid 1-piece BEP 52 spec blocked under default airgap_local.
+    let spec_airgap = tmp.join("ws_airgap.json");
+    let json_airgap = serde_json::json!({
+        "mode": "webseed",
+        "url": "https://mirror.example/blobs/demo.bin",
+        "dest_path": dest.to_string_lossy(),
+        "expected_bytes": 16,
+        "piece_length": BEP52_BLOCK_BYTES,
+        "piece_hashes": [piece_hash],
+        "expected_merkle_root": piece_hash,
+    });
+    std::fs::write(
+        &spec_airgap,
+        serde_json::to_vec(&json_airgap).unwrap_or_else(|e| panic!("encode spec: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write spec: {e}"));
+    let out_airgap = Command::new(bin)
+        .args(["--hub-fetch-json", spec_airgap.to_str().unwrap_or_default()])
+        .output()
+        .unwrap_or_else(|e| panic!("run webseed airgap: {e}"));
+    assert!(!out_airgap.status.success());
+    let err_airgap = String::from_utf8_lossy(&out_airgap.stderr);
+    assert!(
+        err_airgap.contains("airgap_local_denied"),
+        "expected airgap_local_denied in stderr: {err_airgap}"
+    );
+    assert!(!dest.exists());
+
+    // 2. Mismatched BEP 52 Merkle root fails closed before network access.
+    let spec_bad_root = tmp.join("ws_bad_root.json");
+    let json_bad_root = serde_json::json!({
+        "mode": "webseed",
+        "egress_tier": "internet_relay",
+        "url": "https://mirror.example/blobs/demo.bin",
+        "dest_path": dest.to_string_lossy(),
+        "expected_bytes": 16,
+        "piece_length": BEP52_BLOCK_BYTES,
+        "piece_hashes": [piece_hash],
+        "expected_merkle_root": "0".repeat(64),
+    });
+    std::fs::write(
+        &spec_bad_root,
+        serde_json::to_vec(&json_bad_root).unwrap_or_else(|e| panic!("encode bad root: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write bad root: {e}"));
+    let out_bad_root = Command::new(bin)
+        .args([
+            "--hub-fetch-json",
+            spec_bad_root.to_str().unwrap_or_default(),
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run webseed bad root: {e}"));
+    assert!(!out_bad_root.status.success());
+    let err_bad_root = String::from_utf8_lossy(&out_bad_root.stderr);
+    assert!(
+        err_bad_root.contains("merkle root"),
+        "expected merkle root error in stderr: {err_bad_root}"
+    );
+    assert!(!dest.exists());
+
+    // 3. Cross-mode max_bytes field fails closed.
+    let spec_mix = tmp.join("ws_mix.json");
+    let json_mix = serde_json::json!({
+        "mode": "webseed",
+        "url": "https://mirror.example/blobs/demo.bin",
+        "dest_path": dest.to_string_lossy(),
+        "max_bytes": 16,
+        "expected_bytes": 16,
+        "piece_length": BEP52_BLOCK_BYTES,
+        "piece_hashes": [piece_hash],
+        "expected_merkle_root": piece_hash,
+    });
+    std::fs::write(
+        &spec_mix,
+        serde_json::to_vec(&json_mix).unwrap_or_else(|e| panic!("encode mix: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write mix: {e}"));
+    let out_mix = Command::new(bin)
+        .args(["--hub-fetch-json", spec_mix.to_str().unwrap_or_default()])
+        .output()
+        .unwrap_or_else(|e| panic!("run webseed mix: {e}"));
+    assert!(!out_mix.status.success());
+    let err_mix = String::from_utf8_lossy(&out_mix.stderr);
+    assert!(
+        err_mix.contains("does not accept max_bytes"),
+        "expected cross-mode rejection in stderr: {err_mix}"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}
