@@ -995,6 +995,8 @@ pub enum SpanBucket {
     HumanWait = 4,
     LocalTool = 5,
     OfflineTransferIo = 6,
+    ProximityRadio = 7,
+    MeshOffload = 8,
 }
 
 /// Typed internal telemetry span mapped by srx-telemetry only.
@@ -1477,6 +1479,7 @@ pub enum TargetKind {
     K8s = 3,
     EvalRunner = 4,
     CloudVm = 5,
+    MeshPeer = 6,
 }
 
 /// Native platform descriptor. Emulation never substitutes silently.
@@ -1710,8 +1713,12 @@ Capability bits in `client_caps` and `session_caps`:
 * Request correlation uses non-critical TLV `EXT_TAG_REQ_ID` (`0x0002`, 8 raw LE bytes for `u64`).
 * Offline depot identification uses non-critical TLV `EXT_TAG_OFFLINE_DEPOT_ID` (`0x0003`, [ADR-0017](../adr/0017-airgap.md)).
 * Proximity session correlation uses non-critical TLV `EXT_TAG_PROXIMITY_SESSION` (`0x0004`, [ADR-0018](../adr/0018-proximity.md)).
+* Compute-mesh job correlation uses non-critical TLV `EXT_TAG_MESH_JOB_CTX` (`0x0005`, [design/mesh.md](../design/mesh.md)).
 * `srx_proto::policy` defines air-gap types `IpEgress`, `ExportScanClass`, `QuarantineLane`, `HostRadioAdvisory`, `AirgapExportReceipt` (`#[serde(with = "crate::codec::fixed_bytes_48")]` with `validate_timing`), and `ProximityPosture::{Disabled = 0, PairedTeamDtn = 1, CarrierRelay = 2}`.
-* `SpanBucket::ProximityRadio = 7` tracks proximity radio telemetry spans alongside `OfflineTransferIo = 6`.
+* `SpanBucket::ProximityRadio = 7` tracks proximity radio spans and `SpanBucket::MeshOffload = 8` tracks compute-mesh offload spans alongside `OfflineTransferIo = 6`.
+* `CapFlags::MORPH_FIDELITY_V1` (`1 << 23`) and `CapFlags::COMPUTE_MESH_V1` (`1 << 24`) extend capability negotiation. `DaemonRuntime::handshake` intersects `hello.client_caps` with `DAEMON_SUPPORTED_CAPS.bits()` instead of echoing client flags verbatim.
+* `HoldReason` defines `14` variants (`HOLD_EXIT_CODE = 75`), adding `DonorPreempted`, `DonorCooldown`, `RelayCapExceeded`, and `DirtyWorktree`.
+* `srx_proto::mesh` defines `#![no_std]` mesh constants and DTOs (`WORKER_ID_MESH_NET_BYTES`, `MESH_ALPN = b"sharbh/mesh/1"`, `MESH_FRAME_MAGIC = *b"SRXM"`, `MeshFrameKind`, `MeshTrustTier`, `LeaseOrigin`, `DonorProfile`, `MeshPrivateScope`, `CapacityProbeReq`/`Resp`, `TryReserveReq`/`Resp`, `ToolchainCapabilityManifest`, `MeshHopTrailer` `<= 256 B`, and `MeshPeerTrustUpdateReq`). `PairCreateReq` stays unchanged; peer trust updates use `CMD_MESH_UPDATE_PEER_TRUST` (`0x0B0E`).
 * `FrameFlags::WORKER_LARGE_INLINE` (`1 << 7`) allows inline `SocketPlane::Worker` frames up to `MAX_FRAME_BYTES` (`16 MiB`) with `handshake == false`.
 * `#![no_std]` handshake and worker codec helpers: `ServerHandshakeReply`, `encode_handshake_msg`, `decode_handshake_msg`, `encode_worker_frame`, `decode_worker_frame_header`, and `decode_worker_frame`.
 * `srx_proto::llm` defines shared identity and enum types (`AccountHandle`, `BlobDigest`, `CacheRetention`, `CacheMissReason`, `ModelIntent`, `PressureLevel`, `LeaseState`, `LlmEngineMode`, `StandardProfile`, `WORKER_ID_*_BYTES`) and strict `#[serde(deny_unknown_fields)]` RPC/audit DTOs (`MemoryPressureSample`, `ResourceRequestDto`, `ResourceGrantDto`, `LlmUsage`, `StreamChunk`, `LlmInferRequest`, `LlmInferChunk`, `LlmStatusResponse`, `RouteExplainRequest`, `RouteExplainResponse`, `ModelImportRequest`, `ModelImportResponse`, `ResetQuarantineRequest`, `RollbackRequest`, `DoctorLocalResponse`, `SpawnLlamaResp`, `HeadroomReport`, `ErrorPayload`, `RouteDecisionDto`, `WorkerHealthDto`, `ComputeReceiptDto`). Additive optional fields (`LlmInferRequest.prefix_hash`, plus `kv_backend`, `kv_quant`, and `kv_cache_bytes` on `HeadroomReport` and `LlmStatusResponse`) omit `None` on serialization for backward compatibility.
@@ -1731,7 +1738,7 @@ Partitioned `RpcEnvelope::kind: u16` ranges:
 | `0x0800..=0x08FF` | Index, search, SCIP/LSP, `CodeGraph` | `srx-index` queries |
 | `0x0900..=0x09FF` | Verify and oracle | `srx-verify` and `srx-oracle` |
 | `0x0A00..=0x0AFF` | Collab, CRDT, voice, `TransferManifest`, offline depot, proximity | `0x0A01..=0x0A06` `COLLAB_*`; `0x0A02..=0x0A08` `CMD_BUNDLE_EXPORT`..`CMD_DOCTOR_AIRGAP` ([ADR-0017](../adr/0017-airgap.md)); `0x0A09..=0x0A0E` `CMD_PROXIMITY_*` ([ADR-0018](../adr/0018-proximity.md), clear of `0x0A10..=0x0A1A` blobs); `0x0A20..=0x0A24` `VOICE_*` |
-| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.2.0`) |
+| `0x0B00..=0x0BFF` | Remote, cluster, telemetry, debug, dream | `0x0B00..=0x0B0F` `CMD_MESH_*` (`CMD_MESH_ENABLE`..`CMD_MESH_HEARTBEAT`, [design/mesh.md](../design/mesh.md)); `0x0BE0..=0x0BEF` `srx-dream` (`/taste`, `v0.2.0`) |
 | `0x0C00..=0x0CFF` | `MCP Apps` and `srx-design` | `ui://` bridge and preview |
 | `0x0D00..=0x0DFF` | Multi-surface pair, approval, TV, share, push | `0x0D01..03` `PAIR_*`; `0x0D10..12` `APPROVAL_*`; `0x0D20..22` `HANDOFF_*`; `0x0D30..31` `STYLUS_*`; `0x0D40..43` `WEB_SHARE_*`; `0x0D50..53` `TV_*`; `0x0D60..63` `PUSH_*` |
 | `0x0E00..=0x0EFF` | `srx-drive` headless test control | `--drive-sock` only; `srxd` rejects this range |

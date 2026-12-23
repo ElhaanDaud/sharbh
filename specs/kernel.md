@@ -379,7 +379,11 @@ pub enum AuditCategory {
     ConfigDrift,
     Attestation,
     Tombstone,
+    BlobTransfer,
     PluginEvent,
+    OfflineTransfer,
+    ProximityDtn,
+    MeshEvent,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -627,8 +631,21 @@ pub struct ResourceGrant {
     pub soft_unload_sent_ns: Option<i64>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SlotDecision {
+    Granted(ResourceGrant),
+    Denied,
+    PreemptRequired { victims: Vec<ResourceGrant> },
+}
+
 pub trait ResourceLeaseBroker: Send + Sync {
     fn request_slot(&self, req: &ResourceRequest, now_ns: i64) -> Result<Option<ResourceGrant>, KernelError>;
+    fn request_slot_or_preempt(
+        &self,
+        req: &ResourceRequest,
+        origin: LeaseOrigin,
+        now_ns: i64,
+    ) -> Result<SlotDecision, KernelError>;
     fn release_slot(&self, grant_id: Uuid, now_ns: i64) -> Result<(), KernelError>;
     fn update_pressure(&self, level: PressureLevel, now_ns: i64) -> Result<Vec<WorkerId>, KernelError>;
     fn reclaim_expired_donations(&self, now_ns: i64) -> Result<u64, KernelError>;
@@ -1602,7 +1619,7 @@ Worker crash backoff and quarantine rules:
 
 #### Swarm Lifecycle and `UserGlobal` Config Reconciliation (`design/swarm.md`)
 
-* **Table counts and revert safety:** Keep `srx-kernel.db` at `46` `v0.1.0` tables (`57` cumulative through `user_version = 4`, matching `crates/srx-store/src/ddl.rs`: `46 + 6 + 1 + 4 = 57`, adding `file_edit_intents`, `unified_loop_runs`, `local_usage_events`; `62` at `user_version = 5` with `ADR-0015` plugin tables; `64` at `KERNEL_V6_USER_VERSION = 6` with [ADR-0017](../adr/0017-airgap.md) `consumed_receipts` and `quarantine_imports`) and `srx-audit.db` frozen at `7` tables (`14` triggers). `spend_reservations` lives in `srx-kernel.db` and survives checkpoint reverts.
+* **Table counts and revert safety:** Keep `srx-kernel.db` at `46` `v0.1.0` tables (`57` cumulative through `user_version = 4`, matching `crates/srx-store/src/ddl.rs`: `46 + 6 + 1 + 4 = 57`, adding `file_edit_intents`, `unified_loop_runs`, `local_usage_events`; `62` at `user_version = 5` with `ADR-0015` plugin tables; `64` at `KERNEL_V6_USER_VERSION = 6` with [ADR-0017](../adr/0017-airgap.md) `consumed_receipts` and `quarantine_imports`; `65` at `KERNEL_V7_USER_VERSION = 7` with [design/mesh.md](../design/mesh.md) `mesh_peer_trust` and `resource_grants.lease_origin`) and `srx-audit.db` frozen at `7` tables (`14` triggers). `spend_reservations` lives in `srx-kernel.db` and survives checkpoint reverts.
 * **`DagNode.generation` vs `attempt`:** Map `/loop` iterations onto `DagNode.generation` (`max_generations = 10..50`) and inner retries onto `attempt` (`AttemptCap = 3` per `(TaskId, Generation)`). Record only terminal `/loop` outcomes in `rolling_clean_window`. Create a synthetic `NodeKind::Plan` `dag_nodes` row for standalone `/hyperplan` runs.
 * **`cas_pins` lifecycle:** Unpin `hyperplan_run` payloads on batch settle or discard, and sweep stale pins after `7 d` inside `run_orphan_gc`.
 * **`UserGlobal` config validation (`K-INV-13`):** Validate `[aliases]`, `[presets.<name>]`, and `[roles]` inside `crates/srx-kernel/src/config.rs` with `#[serde(deny_unknown_fields)]`. Reject repo-scoped definitions in `.srx/config.toml` with `ConfigWeakenDenied`. Expand aliases before `Cedar`, forbid `--autonomy`, `--sandbox`, `--egress`, and `--tier3-override` flags inside alias values, and obey `OrgMdm` tighten-only locks.
@@ -1689,7 +1706,7 @@ On startup, `srxd` executes these steps in order:
 1. Acquire an exclusive advisory lock (`flock`) on `srx-kernel.lock`.
 2. Open `srx-kernel.db` and `srx-audit.db` with the Section 3.1 pragmas.
 3. Run `VACUUM INTO` backup copies before any schema change.
-4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..6`. Version `1` (`v0.1.0`) holds `46` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`). Version `2` (`v0.2.0`) adds `6` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`, `file_edit_intents`, `unified_loop_runs`, `local_usage_events`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Version `5` (`ADR-0015`, `FF-168`) adds `5` `STRICT` plugin tables (`plugins_installed`, `plugin_repo_approvals`, `plugin_revocations` with `target_kind CHECK (target_kind IN ('PluginId','BundleDigest','SignerKeyPin'))`, ephemeral `plugin_health`, `plugin_taps`). Version `6` (`KERNEL_V6_USER_VERSION = 6`, [ADR-0017](../adr/0017-airgap.md), `FF-197`) adds `2` non-rewindable `STRICT` tables (`consumed_receipts` with `BEFORE UPDATE`/`BEFORE DELETE` `ABORT` triggers, and `quarantine_imports` with length and range `CHECK` constraints). Total: `57` tables at `v4`, `62` at `v5`, and `64` at `v6` (plus `7` frozen `srx-audit.db` tables emitting append-only `AuditCategory::OfflineTransfer` rows). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
+4. Check `PRAGMA user_version`. Partition `srx-kernel.db` monotonically across `user_version = 1..7`. Version `1` (`v0.1.0`) holds `46` active tables (`refinery_queue`, `rule_rejection_counts`, `imported_transcript_manifests`, `memory_facts`, `project_groups`, `multi_repo_projects`, `workspace_env_refs`, `activity_events`, `plan_exec_links`). Version `2` (`v0.2.0`) adds `6` tables (`taste_diff_events`, `bot_triggers`, `bot_memory_index`, `file_edit_intents`, `unified_loop_runs`, `local_usage_events`). Version `3` (`v0.3.0`) adds `1` table (`sync_queue`). Version `4` (`v0.4.0`) adds `4` tables (`cache_ledger`, `cloud_leases`, `debug_hypotheses`, `debug_probes`, plus `srx-collab.db`). Version `5` (`ADR-0015`, `FF-168`) adds `5` `STRICT` plugin tables (`plugins_installed`, `plugin_repo_approvals`, `plugin_revocations` with `target_kind CHECK (target_kind IN ('PluginId','BundleDigest','SignerKeyPin'))`, ephemeral `plugin_health`, `plugin_taps`). Version `6` (`KERNEL_V6_USER_VERSION = 6`, [ADR-0017](../adr/0017-airgap.md), `FF-197`) adds `2` non-rewindable `STRICT` tables (`consumed_receipts` with `BEFORE UPDATE`/`BEFORE DELETE` `ABORT` triggers, and `quarantine_imports` with length and range `CHECK` constraints). Version `7` (`KERNEL_V7_USER_VERSION = 7`, [design/mesh.md](../design/mesh.md), `FF-209`) adds `resource_grants.lease_origin` (`INTEGER NOT NULL DEFAULT 0 CHECK (lease_origin IN (0, 1, 2))`) and `1` `STRICT` table (`mesh_peer_trust` with `ON DELETE RESTRICT` foreign key to `paired_devices`). Total: `57` tables at `v4`, `62` at `v5`, `64` at `v6`, and `65` at `v7` (plus `7` frozen `srx-audit.db` tables). Apply one transaction per bump and refuse `user_version > BINARY_MAX`. Restore backups on any error and fail closed.
 5. Verify the `srx-audit.db` hash chain tail incrementally (`verify_chain` from the last persisted checkpoint cursor). Run a full genesis-to-tip scan inside `srx doctor`. On mismatch, halt dispatch and emit an `admin.sock` alert.
 6. Run `run_orphan_gc` for `Preparing` and `RollingBack` checkpoints.
 7. Reclaim expired `task_leases`, orphaned `worktree_ports`, and donated `resource_grants`.
@@ -1721,6 +1738,7 @@ On startup, `srxd` executes these steps in order:
 * **`K-INV-11` (Same-UID defense-in-depth):** `srxd` sets `PR_SET_DUMPABLE=0` (Linux), documents Yama `ptrace_scope`, and uses macOS Hardened Runtime. Unsandboxed `SandboxTier 3` processes inherit zero sockets or capability tokens. On hosts without same-UID `ptrace` isolation, `srxd` logs residual `SandboxTier 3` compromise risk to `srx-audit.db`.
 * **`K-INV-12` (Zero secrets in storage):** Neither SQLite databases, `audit_outbox`, `inbox_events`, nor JSONL logs store bearer API keys or raw credentials.
 * **Proximity configuration and rollups ([ADR-0018](../adr/0018-proximity.md)):** `ProximityConfig` (`[collab.proximity]`) defaults to `posture = Disabled`, `default_ttl_secs = 14_400`, `max_ttl_secs = 86_400`, `max_payload_bytes = 262_144`, and `confirm_large_threshold_bytes = 65_536`. Untrusted or lower layers cannot widen caps or enable proximity. `AuditCategory::ProximityDtn` appends aggregated counter rollups only while keeping `srx-audit.db` frozen at `user_version = 1` (`7` tables, `14` triggers).
+* **Compute mesh configuration, decoupled preemption, and audit ([design/mesh.md](../design/mesh.md)):** `MeshConfig` (`[mesh]`) defaults to `enabled = false`, `donor_profile = DonorProfile::Off`, `private_scope = MeshPrivateScope::LocalOnly`, `relay_transfer_cap_mib = 16`, `relay_daily_cap_mib = 256`, `probe_timeout_ms = 250`, `max_mesh_retries = 2`, and `cooldown_secs = 60`. Lower layers cannot enable mesh, widen `private_scope`, or raise caps. `KernelStore::request_slot_or_preempt` returns `SlotDecision::PreemptRequired { victims }` without OS signals inside `srx-store`. `srxd` sends `SIGKILL` to each victim `pid`, reaps it within `500 ms`, marks the grant released, and keeps a `60 s` cooldown in RAM. `AuditCategory::MeshEvent` records redacted events while `srx-audit.db` stays frozen at `user_version = 1` (`7` tables, `14` triggers).
 * **`K-INV-13` (Fail-closed config):** `.srx/config.toml` cannot weaken sandbox tiers, widen egress, inject LLM or MCP URLs, disable hooks, raise breaker caps, or enable telemetry.
 * **`K-INV-14` (Taint non-amplification):** Tainted external `InboxEvent` payloads cannot escalate `EgressTier` or bypass `Cedar` `@advice("require_approval")` gates.
 * **`K-INV-15` (Compile-time isolation):** Zero Kubernetes, LLM, UI, or `openssl-sys` crates exist in the `cargo tree` graphs of `srxd`, `srx-kernel`, or `srx-store`.
@@ -1772,6 +1790,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 | `K-INV-17` (`U-08` receipt) | `Lane0` | Ed25519 + policy test | Verify signed `ApprovalReceipt`; re-run classifier before and after `expires_ns` | Unchanged before `expires_ns`; tampered or expired receipt fails closed |
 | `K-INV-19` (`airgap_ledger`, `ADR-0017`) | `Lane0` | `srx-store` integration test | Run `UPDATE`/`DELETE` on `consumed_receipts`; insert duplicate `receipt_id`; check `srx-audit.db` `user_version = 1` and `v5 -> v6` migration | `ABORT` triggers block mutation; duplicates fail closed; `srx-audit.db` stays frozen at `7` tables / `14` triggers with `AuditCategory::OfflineTransfer` rows |
 | `K-INV-20` (`proximity_audit`, `ADR-0018`) | `Lane0` | `srx-store` + config test | Test `ProximityConfig` tighten-only rules and `CarrierRelay` refusal; append aggregated `AuditCategory::ProximityDtn` rollup | `CarrierRelay` and widening layers fail closed; `srx-audit.db` stays frozen at `user_version = 1` (`7` tables / `14` triggers) |
+| `K-INV-21` (`mesh_broker_v7`, `FF-209`) | `Lane0` | `srx-store` + `srxd` test | Migrate `v6 -> v7`, test `mesh_peer_trust` FK restrict, trigger `SlotDecision::PreemptRequired`, test tighten-only `MeshConfig`, and verify `AuditCategory::MeshEvent` | `srx-kernel.db` reaches `65` tables (`v7`); `srx-store` sends zero OS signals; `srxd` reaps victims in `<= 500 ms`; `srx-audit.db` stays frozen at `user_version = 1` |
 | `W-02` (port leases) | `Lane0` | Unit + restart test | Race 16 allocations; remove worktree and simulate crash | Zero port collisions; `SRX_PORT_*` set; leases release on crash or removal |
 | `W-11` (incident alert) | `Lane1` | `Cedar` + inbox test | Send OTLP/Sentry webhook `IncidentAlert` against auto-merge request | Maps to `TrustRank::UntrustedExternal`; creates gated draft task; never auto-merges |
 | `W-13` (sync queue) | `Lane1` | Reconnect replay test | Queue offline mutations; duplicate `idempotency_key`; inject digest conflict | Deterministic replay order; deduplicates retries; applies `conflict_policy` without silent loss |
@@ -1790,7 +1809,7 @@ Every normative invariant maps to deterministic tests. Each detector obeys `two-
 
 ## 6. Feature-Freeze Parity Additions (`srx-sys`, `user_version = 1` DDL, MDM, `ProviderRelay`, and `PlanEngine`)
 
-These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `57` at `user_version = 4` (`46 + 6 + 1 + 4 = 57`), `62` at `user_version = 5` (`ADR-0015` / `FF-168`), and `64` at `user_version = 6` (`ADR-0017` / `FF-197`), plus `7` frozen `srx-audit.db` tables.
+These additions complete the `v0.1.0` kernel contracts mapped in [features/freeze.md](../features/freeze.md) and [features/plan.md](../features/plan.md). Total `srx-kernel.db` tables equal `57` at `user_version = 4` (`46 + 6 + 1 + 4 = 57`), `62` at `user_version = 5` (`ADR-0015` / `FF-168`), `64` at `user_version = 6` (`ADR-0017` / `FF-197`), and `65` at `user_version = 7` (`FF-209`), plus `7` frozen `srx-audit.db` tables.
 
 ### 6.1 Additional `STRICT` Tables (`user_version = 1`)
 

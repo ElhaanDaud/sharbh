@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Proposed (Final Re-Audit Revision)
+* **Status:** Implemented (Phase 1; ADR-0022 deferred pending ADR-0021)
 * **Date:** `2026-12-23`
 * **Standard:** ASD-STE100 Issue 9
 * **Target Release:** `v0.4.0+` (proposed `adr/0022-mesh.md`; amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
@@ -255,7 +255,7 @@ Namespace allocations verified against [version.rs](../crates/srx-proto/src/vers
 | `WORKER_ID_MESH_NET_BYTES` | `..._0006` | Continues `0001..=0005` in `llm.rs` and `blob.rs` |
 | `TargetKind` | `MeshPeer = 6` | Live values in `surfaces.rs` are `1..=5` |
 | `SpanBucket` | `MeshOffload = 8` | `6` live; `7` reserved in `ADR-0018` |
-| Feature Freeze | `FF-208..=FF-212` | Live `origin/main` ends at `FF-202` (`ADR-0018`); `FF-203..=FF-207` reserved by proposed `adr/0021-morph.md` |
+| Feature Freeze | `FF-208..=FF-212` | Live `origin/main` has `FF-200..=FF-203` (`ADR-0018`, Proof) and `FF-204..=FF-207` (Zed and Zed Delta parity); `FF-208..=FF-212` landed in `features/freeze.md` |
 
 * **DTO reuse and handshake fix:** Add versioned `#[serde(deny_unknown_fields)]` DTOs in `crates/srx-proto/src/mesh.rs`. Define canonical `HoldReason` in `crates/srx-proto/src/surfaces.rs` from [specs/compute.md](../specs/compute.md) plus four mesh variants. Update `DaemonRuntime::handshake` ([crates/srxd/src/lib.rs](../crates/srxd/src/lib.rs)) to intersect `hello.client_caps & DAEMON_SUPPORTED_CAPS.bits()`. (`decode_ext_tlv` already rejects unknown `EXT_TLV_MUST_UNDERSTAND` tags on `RpcEnvelope::ext_bytes`.)
 * **Policy invariants (fail-closed over `base-permit-safe-defaults`):** Exact `srx.cedarschema` and `baseline.cedar` definitions live in `Detailed Implementation Plan §4`. High-level invariants:
@@ -508,7 +508,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
     | `0x0B06` | `CMD_MESH_DIAG` | `0x0B0E` | `CMD_MESH_UPDATE_PEER_TRUST` |
     | `0x0B07` | `CMD_MESH_PROBE_PEERS` | `0x0B0F` | `CMD_MESH_HEARTBEAT` |
 
-  * Extend `PairCreateReq` in `daemon_rpc.rs` with `#[serde(default)] trust_tier: Option<MeshTrustTier>`, `#[serde(default)] allow_compute: bool`, and `#[serde(default)] allow_infer: bool`. Keep Rust struct-literal callers updated in Workstream 3 (for example `crates/srx/src/client.rs`).
+  * Keep `PairCreateReq` in `daemon_rpc.rs` unchanged to preserve existing callers across `srx-ui`, `srx-web`, `srx`, and `srxd`. Update peer trust and capabilities through `MeshPeerTrustUpdateReq` on `CMD_MESH_UPDATE_PEER_TRUST` (`0x0B0E`).
   * Create `#[serde(deny_unknown_fields)]` DTOs in `#![no_std]` `mesh.rs` with `[u8; 16]` wire IDs (zero `uuid` dependency) and re-export `mesh` from `lib.rs`:
     * `MeshTrustTier` (`PersonalFleet = 1`, `TeamPeer = 2`), `LeaseOrigin` (`Local = 0`, `PersonalMesh = 1`, `TeamMesh = 2`), `DonorProfile` (`Off`, `Opportunistic`, `Dedicated`), and `MeshPrivateScope` (`LocalOnly` = `"local-only"`, `PersonalFleet` = `"personal-fleet"`).
     * `CapacityProbeReq { probe_id: [u8; 16], want_compute: bool, want_infer: bool, model_id: Option<String>, prefix_hash: Option<[u8; 32]> }` (`< 100 B`).
@@ -576,7 +576,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
   * Add `AuditCategory::MeshEvent` in `srx-kernel/src/audit.rs`. Update `audit_category_name` and `parse_audit_category` in both `kernel_db.rs` and `audit_db.rs`. Keep `srx-audit.db` at `user_version = 1`. Record redacted JSON `{ event_kind, peer_short_id, lease_origin, transport_path, hold_reason, bytes_transferred, duration_ms }`.
   * Add top-level `[mesh]` `MeshConfig` in `srx-kernel/src/config.rs` alongside `BlobConfig` and `ProximityConfig`. Set defaults: `enabled = false`, `donor_profile = DonorProfile::Off`, `private_scope = MeshPrivateScope::LocalOnly`, `relay_transfer_cap_mib = 16`, `relay_daily_cap_mib = 256`, `probe_timeout_ms = 250`, `max_mesh_retries = 2`, `cooldown_secs = 60`. Enforce tighten-only merge rules so repo config cannot enable mesh, widen `private_scope`, or raise caps.
 * **Why:** This schema fixes the `idx_resource_grants_single_heavy_gpu` deadlock, keeps `SIGKILL` out of `srx-store`, and avoids duplicate state or receipt tables.
-* **Checkpoint:** `cargo test -p srx-proto -p srx-policy -p srx-kernel -p srx-store && cargo check -p srxd` passes (`PairCreateReq` callers in `srx` update in Workstream 3).
+* **Checkpoint:** `cargo test -p srx-proto -p srx-policy -p srx-kernel -p srx-store && cargo check -p srxd` passes.
 
 ### Workstream 2: `srx-mesh` Network Worker and Pure `FederatedDispatchRouter` Logic
 
@@ -632,7 +632,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
   * Handle `SlotDecision::PreemptRequired { victims }` in `srxd/src/sup.rs` and `lib.rs`. Send `SIGKILL` to each victim `pid`. Wait up to `500 ms` with `waitpid`, `kqueue`, or `pidfd`. Mark the row `'Released'`. Retry local admission. Keep the `60 s` monotonic plus wall-clock cooldown in `srxd` RAM.
   * Atomically rename each staged blob out of the writable directory of `srx-mesh` before `BLAKE3` verification inside `srxd`.
   * Check donor battery, thermal, and memory pressure with safe Rust under `#![forbid(unsafe_code)]`. Read `/proc/pressure/memory` and `/sys/class/power_supply` on Linux. On macOS, reuse `srx-sys::{SystemMemoryProbe, MemoryPressureProbe, total_memory_bytes}` and out-of-process `pmset -g batt`.
-  * Extend `PairAction` in `crates/srx/src/orca_cli.rs` with `--trust personal|team` and `--capabilities compute,infer`. Update `PairCreateReq` callers in `crates/srx/src/client.rs`.
+  * Extend `PairAction` in `crates/srx/src/orca_cli.rs` with `--trust personal|team` and `--capabilities compute,infer`. Send trust updates via `MeshPeerTrustUpdateReq` on `CMD_MESH_UPDATE_PEER_TRUST` (`0x0B0E`).
   * Add `srx mesh` subcommands in `crates/srx/src/mesh.rs` and register them in `crates/srx/src/main.rs`:
     * `setup`, `enable`, `disable`, `status [--json]`, `pause --for <duration>` (for example `2h`), `evict [--peer <id>]`, `explain <job_id>`, and `diag <trace_id> [--allow-relay-bulk]`.
   * Define JSON views in `crates/srx/src/mesh.rs`: `MeshStatusView { enabled: bool, donor_profile: DonorProfile, paused_until_ns: Option<i64>, relay_utc_day: String, relay_bytes_today: u64, active_leases: usize, paired_peers: usize }` and `MeshExplainView { job_id: String, trace_id: String, hops: Vec<MeshHopTrailer>, hold_reason: Option<HoldReason> }`. Reuse redaction helpers in `crates/srx/src/diag.rs` without format edits to `DiagBundleV1`.
@@ -699,7 +699,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.
 * `specs/kernel.md` (`Modify`): Update `v7` schema, `request_slot_or_preempt`, and `AuditCategory::MeshEvent`.
-* `features/freeze.md` and `features/ledger.yaml` (`Modify`): Append `FF-208..=FF-212`.
+* `features/freeze.md` (`Modify`): Append `FF-208..=FF-212`. `features/ledger.yaml` tracks dossier and wishlist items via `srx-track` only. `adr/0022-mesh.md` waits for `adr/0021-morph.md` to avoid a numbering gap in `srx-docgen`.
 
 ### Deferred Roadmap Targets (Phase 1.5 and Phase 2)
 

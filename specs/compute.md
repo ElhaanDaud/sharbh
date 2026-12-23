@@ -178,6 +178,10 @@ pub enum HoldReason {
     CloudProvisionTimeout,
     TransferCapExceeded,
     PolicyDenied,
+    DonorPreempted,
+    DonorCooldown,
+    RelayCapExceeded,
+    DirtyWorktree,
 }
 
 impl ExitDisposition {
@@ -763,6 +767,20 @@ pub trait ManagedRemoteServer: Send + Sync {
 | `TC-32` | `srx-remote` | Tamper guest WSL relay digest or attempt unauthenticated loopback bind | Fails closed before launch; emits audit event. |
 | `TC-33` | `srx-remote` | Downgrade `release_epoch_ns` or fail remote `srxd` health probe | Rejects downgrade; rolls back atomically on probe fault. |
 | `TC-34` | `srx-remote` | Include shell secret inside remote layout snapshot | Rejects secret fields; restores declarative layout only. |
+
+### 6.5 Compute and Inference Mesh (`FF-208`–`FF-212`)
+
+Phase 1 extends `srx-remote` with pure peer-ranking, archive validation, and payload safety helpers for [design/mesh.md](../design/mesh.md).
+
+* **Dispatch ranking (`TargetKind::MeshPeer = 6`):** `FederatedDispatchRouter::rank_mesh_candidates` scores `CapacityProbeResp` answers within a `250 ms` fanout timeout. It checks toolchain parity (`verify_toolchain_parity`) and donor RAM prefilters (`check_donor_ram_prefilter`). `RetryTracker` allows `max_retries = 2` attempts per job and retries each peer once. After `HoldReason::DonorPreempted`, peers enter a `60 s` cooldown (`HoldReason::DonorCooldown`). Preempted requests never downgrade to a smaller model silently.
+* **Deterministic archive (`DeterministicTarArchive`):** Builds canonical tar streams with sorted relative paths and zeroed mtime, uid, and gid fields. `validate_archive_rel_path` rejects `..` traversal, absolute paths, symlinks, hardlinks, and device nodes. `parse_and_validate` enforces `TransferCaps` limits before extraction (`HoldReason::TransferCapExceeded`, `exit 75`).
+* **`TeamPeer` `Verify` guard:** `prepare_team_verify_payload` requires a clean committed Git `HEAD` and fails closed with `HoldReason::DirtyWorktree` (`exit 75`). It runs `LinearSecretMatcher` before any prompt or diff leaves the host.
+* **Donor cache budget (`cache_ledger`):** `compute_mesh_cache_key` isolates donor cache keys. `plan_mesh_cache_lru_eviction` evicts entries under `owner_marker = 'srx-compute-v1'` to `90%` of the `16 GiB` default cap or per-peer `max_cache_mib`.
+* **Hop trailers:** `encode_hop_trailer` caps each serialized `MeshHopTrailer` at `256 B` (`MAX_MESH_TRAILER_BYTES`) for append to requester `compute_receipts.ext_jcs`.
+
+| Test ID | Target | Fault / Test Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `TC-35` | `srx-remote` (`mesh_dispatch`) | Rank peers with cooldown and toolchain mismatch; pack traversal tar; submit dirty `TeamPeer` verify; evict `cache_ledger` past `90%` | Rejects bad paths and dirty `HEAD` (`exit 75`); enforces `max_retries = 2` and `<= 256 B` trailer; evicts oldest `srx-compute-v1` rows first. |
 
 ---
 

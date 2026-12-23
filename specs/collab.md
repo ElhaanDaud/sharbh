@@ -963,6 +963,20 @@ Desktop v1 hosts the lazy `srx-proximity` worker binary inside `crates/srx-colla
 | :--- | :--- | :--- | :--- |
 | `CLB-11` | `srx-collab` (`proximity-ble`) | Test `WanFrame`/`X25519`/`SSHSIG` round-trip, `bao-tree` `1–4 KiB` drop + corrupt resume, `<= 512 B` ATT cap, wall-clock wake-up TTL, and `srx-proximity --self-test --json` | Tampered/revoked/expired frames fail closed; SACK resumes cleanly; `srx-mobile` stays at `8` symbols and `SRX_MOBILE_ABI_VERSION = 1`. |
 
+### 6.7 Compute and Inference Mesh (`FF-208`–`FF-212`)
+
+Desktop v1 hosts the persistent `srx-mesh` worker binary inside `crates/srx-collab` behind non-default `--features compute-mesh` (`WORKER_ID_MESH_NET_BYTES = ..._0006`). Disabled systems run zero `srx-mesh` processes (`0 MiB` idle RSS).
+
+* **Single-endpoint ALPN mux ([ADR-0016](../adr/0016-blobs.md) extension):** `IrohBlobNode::start_with_mesh` binds the single host Ed25519 `NodeID` endpoint. It multiplexes `iroh_blobs::ALPN` and `sharbh/mesh/1` (`MESH_ALPN`) via `iroh::protocol::ProtocolHandler`.
+* **Binary framing (`srx_collab::compute`):** Uses a `12`-byte header (`[magic: "SRXM"][ver: u8 = 1][kind: u8][flags: u16 BE][len: u32 BE]`). `MeshFrameKind` covers `0x00..=0x06` (`CapacityProbe`, `TryReserve`, `JobSubmit`, `InferStream`, `TrailerOrAbort`, `Cancel`, `Heartbeat`). Payload caps limit `InferStream` to `4 MiB` and all other control frames to `16 MiB`.
+* **Liveness and zero-TOFU auth:** Enforces a `5 s` heartbeat interval and a `15 s` lease TTL. Accepts connections from pre-paired `NodeID` entries only, with Trust On First Use disabled.
+* **Relay caps:** Limits `SelfHostedIrohRelay` traffic to `16 MiB` per transfer and `256 MiB` per UTC day cumulative. Excess relay traffic fails closed with `HoldReason::RelayCapExceeded` (`exit 75`).
+* **Atomic staged blob check:** `srxd` handles `CMD_MESH_VERIFY_STAGED_BLOB` (`0x0B0C`). It renames each staged blob out of the writable `srx-mesh` directory (`0700`) before `BLAKE3` verification.
+
+| ID | Component | Test / Fault Case | Pass Criterion |
+| :--- | :--- | :--- | :--- |
+| `CLB-12` | `srx-collab` (`compute-mesh`) | Run `mesh_iroh_mux` (`SRXM` frame caps, heartbeat TTL, relay UTC-day cap, `ALPN` mux) and `--release` `mesh_bench` | Oversized frames and relay floods fail closed; `mesh_bench` holds idle RSS `< 40 MiB`, CPU `< 5%`, and probe `p99 < 20 ms`. |
+
 ---
 
 ## Research Evidence Base

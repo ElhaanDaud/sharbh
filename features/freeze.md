@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-207)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-212)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room Apache-2.0 Spec)"] --> F
@@ -356,6 +356,18 @@ All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-cra
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `FF-203` | Standalone `srx verify drill` (`sharbh.attack-proof/v1`), hidden `srx __drill-probe`, `cargo xtask bench proof`, `srx-oracle` promotion (`V01_CLI_BINS = 9`), release auto-merge, and signed `/benchmarks/` multi-OS proof table (`0 B` JS/WASM) | [design/proof.md](../design/proof.md), [specs/verify.md](../specs/verify.md) | `srx`, `srx-sandbox`, `srx-kernel`, `srx-oracle`, `srx-xtask`, `srx-site` | `v0.1.0` | Supersede. Loopback sockets and synthetic canary only; preserve `K-INV-15` and `OS-Peer` isolation; disclose host OS `egress_enforcement` honestly. |
 
+### 10.10 Compute and Inference Mesh (`FF-208`–`FF-212`)
+
+Rows `FF-204`–`FF-207` cover Zed and Zed Delta parity. All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-crate workspace behind default-off `--features compute-mesh`.
+
+| ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-208` | Mesh DTOs, `CapFlags::COMPUTE_MESH_V1` (`1 << 24`), `EXT_TAG_MESH_JOB_CTX` (`0x0005`), `rpc_kind` `0x0B00..=0x0B0F`, `TargetKind::MeshPeer = 6`, `SpanBucket::MeshOffload = 8`, `HoldReason` (`HOLD_EXIT_CODE = 75`), `DaemonRuntime::handshake` cap intersection, and `Cedar` `inv-15a`–`inv-15e` | [design/mesh.md](../design/mesh.md), [specs/proto.md](../specs/proto.md) | `srx-proto`, `srx-policy`, `srx-telemetry`, `srxd` | `v0.4.0` | Supersede. Intersect handshake flags strictly; fail closed over `base-permit-safe-defaults`; keep `PairCreateReq` unchanged. |
+| `FF-209` | `KERNEL_V7_USER_VERSION = 7` (`65` tables: `resource_grants.lease_origin`, `mesh_peer_trust`), `ResourceLeaseBroker::request_slot_or_preempt`, decoupled `srxd` `MeshSupervisor` (`SIGKILL` + `<= 500 ms` reap + `60 s` cooldown), `AuditCategory::MeshEvent`, and tighten-only `[mesh]` `MeshConfig` | [design/mesh.md](../design/mesh.md), [specs/kernel.md](../specs/kernel.md) | `srx-kernel`, `srx-store`, `srxd` | `v0.4.0` | Supersede. Send zero OS signals from `srx-store`; keep `srx-audit.db` frozen at `user_version = 1`; reject lower-layer widening. |
+| `FF-210` | Persistent `srx-mesh` worker (`--features compute-mesh`, `0 MiB` idle RSS when disabled), `IrohBlobNode::start_with_mesh` multiplexing `iroh_blobs::ALPN` and `sharbh/mesh/1` (`12`-byte `SRXM` header), `5 s` heartbeat / `15 s` TTL, `SelfHostedIrohRelay` `16 MiB` / `256 MiB` UTC-day caps, and atomic rename-before-BLAKE3 blob verification | [design/mesh.md](../design/mesh.md), [specs/collab.md](../specs/collab.md), [ADR-0016](../adr/0016-blobs.md) | `srx-collab`, `srxd` | `v0.4.0` | Supersede. Disable TOFU; keep `iroh` and `rustls` out of `srxd`, `srx-ui`, and default `srx-collab`. |
+| `FF-211` | `FederatedDispatchRouter` mesh scoring, `DeterministicTarArchive`, `cache_ledger` (`srx-compute-v1`, `16 GiB`, `90%` LRU), `TeamPeer` clean-`HEAD` plus `LinearSecretMatcher` guard, and `srx-llm` `PersonalMeshSupervised` with strict JSON schema, grammar table, and `traceparent` | [design/mesh.md](../design/mesh.md), [specs/compute.md](../specs/compute.md), [ADR-0011](../adr/0011-inference.md) | `srx-remote`, `srx-llm` | `v0.4.0` | Supersede. Reject dirty worktrees (`exit 75`), traversal tars, and silent model downgrades; require opt-in `private_scope = "personal-fleet"` for `LocalPrivate` offload. |
+| `FF-212` | `srx mesh` (`setup`, `enable`, `disable`, `status`, `pause`, `evict`, `explain`, `diag`) CLI, `srx pair --trust/--capabilities` (`CMD_MESH_UPDATE_PEER_TRUST`), and headless `srx-kit` mesh UI state types | [design/mesh.md](../design/mesh.md) | `srx`, `srx-kit` | `v0.4.0` | Supersede. Keep `srx-kit` and `srx-ui` free of `iroh`, `rustls`, and `candle`; use `MeshPeerTrustUpdateReq` on `0x0B0E`. |
+
 ---
 
 ## 11. Canonical 44-Crate Multi-Binary Mapping
@@ -365,7 +377,7 @@ All rows below land clean-room `Apache-2.0` pure Rust inside the frozen `44`-cra
 | `srx-sandbox` | `srx-proxy` (`--features proxy`, holds OS-keyring broker + HTTPS egress), `srx-jail` (`--features jail`) | `v0.1.0` (`0B`) |
 | `srx-llm` | Default lean HTTP/UDS router (`<25 MiB` RSS); optional `srx-llm-local` `[[bin]]` behind `--features local-infer` (preserves 44-crate cap) | `v0.1.0` (`0C`) / `v0.2.0+` |
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
-| `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.1.0` (`0H`) / `v0.4.0` |
+| `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`); optional `srx-mesh` (`--features compute-mesh`); optional `srx-proximity` (`--features proximity-ble`) | `v0.1.0` (`0H`) / `v0.3.0` / `v0.4.0` |
 
 Full `44`-crate partition (`38 + 3 + 0 + 3 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
