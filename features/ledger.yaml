@@ -3708,6 +3708,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: 2026-12-20
+  - slug: llmfit
+    name: llmfit
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Supersede
+    license: "Open-source, MIT"
+    dossier_path: dossiers/llmfit/README.md
+    local_checkout: null
+    upstream_repo: AlexsJones/llmfit
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: llmlingua
     name: LLMLingua and LLMLingua-2 (microsoft/LLMLingua)
     track: "Track 7 — Agent Skills, Spec-Driven Methodologies, and Planning Harnesses"
@@ -4464,6 +4476,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v5.24.0
     last_polled_at: 2026-12-20
+  - slug: omlx
+    name: oMLX
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/omlx/README.md
+    local_checkout: null
+    upstream_repo: jundot/omlx
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: omnara
     name: Omnara
     track: Section 2. Multi-Agent Orchestrators & Worktree Control Planes
@@ -5409,6 +5433,18 @@ sources:
     local_checkout: null
     upstream_repo: raijin-hq/raijin
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: ramalama
+    name: RamaLama
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, MIT"
+    dossier_path: dossiers/ramalama/README.md
+    local_checkout: null
+    upstream_repo: containers/ramalama
+    poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -6648,6 +6684,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.35.0
     last_polled_at: 2026-12-20
+  - slug: vllm-mlx
+    name: vllm-mlx
+    track: Section 8A. Local LLM Inference Engines
+    verdict: Interop
+    license: "Open-source, Apache-2.0"
+    dossier_path: dossiers/vllm-mlx/README.md
+    local_checkout: null
+    upstream_repo: waybarrios/vllm-mlx
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: void
     name: Void
     track: Section 3. Code Editors & Full IDEs
@@ -107493,6 +107541,246 @@ items:
     approved_at: 2026-12-20
     decision_note: Approved Foundation capability reused behind a first-party Sharbh trait.
     fingerprint: 0858fc267c2b0e1b
+  - id: FEAT-LLMFIT-001
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Multi-vendor hardware probe
+    summary: "Detects NVIDIA CUDA, Apple Silicon Metal, AMD ROCm, Intel OneAPI, and multi-GPU memory pools."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 06f82960647b7804
+  - id: FEAT-LLMFIT-002
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Mixture-of-Experts (MoE) accounting
+    summary: Tracks active parameters separately from total parameters for architectures such as DeepSeek and Mixtral.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b1ff078724d832d
+  - id: FEAT-LLMFIT-003
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Dynamic quantization ladder
+    summary: "Evaluates GGUF, EXL2, and MLX quantization levels against memory bandwidth, weight footprint, and KV cache overhead."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95f85f034fe8de27
+  - id: FEAT-LLMFIT-004
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Token Optimization
+    title: Four-pillar score model
+    summary: "Ranks each candidate across Quality, Speed (estimated tokens per second), Fit (VRAM/RAM residency), and Context."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1b7404bcb9d3906
+  - id: FEAT-LLMFIT-005
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Spillover penalty
+    summary: Scores partial CPU/RAM offload lower than full GPU/unified-memory residency so users see performance cliffs before download.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29c70f79479e8398
+  - id: FEAT-LLMFIT-006
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Hardware preset simulator
+    summary: Ships 27+ built-in hardware profiles so engineers evaluate target deployments without physical access.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9471b47cbcc77dc
+  - id: FEAT-LLMFIT-007
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Headless JSON output
+    summary: llmfit recommend --json prints structured telemetry and ranked entries for shell pipelines such as jq or CI scripts.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a399eb8e81155ce7
+  - id: FEAT-LLMFIT-008
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Use-case filtering
+    summary: llmfit recommend --use-case coding --limit <N> restricts rankings to task-specific candidates.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2db394fd57f5764
+  - id: FEAT-LLMFIT-009
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Interactive download queue
+    summary: "TUI key D exposes a download manager with queue state, history, and deletion controls."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a2369e69e8df0ab0
+  - id: FEAT-LLMFIT-010
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Community benchmark integration
+    summary: TUI keys b and I display localmaxxing.com community leaderboards and live inference benchmarks.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L49
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19ecc37ff4676ead
+  - id: FEAT-LLMFIT-011
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Why Sharbh supersedes it
+    summary: "Sharbh ships hardware detection, quant-ladder math, and real local calibration natively inside crates/srx-llm/src/fit.rs with zero external binary requirement."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L50
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 358412fd42782d09
+  - id: FEAT-LLMFIT-012
+    kind: feature
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: "Reached 41,845 stars (v1.1.27, MIT) as a fast Rust CLI/TUI that detects multi-vendor GP..."
+    summary: "Reached 41,845 stars (v1.1.27, MIT) as a fast Rust CLI/TUI that detects multi-vendor GPUs, handles MoE active parameters, simulates 27+ presets, and ranks quants across four dim..."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L206
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 881a05a5ba104183
   - id: FEAT-LLMLINGUA-001
     kind: feature
     source_slug: llmlingua
@@ -124933,6 +125221,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 00960c514e58da15
+  - id: FEAT-OMLX-001
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon MLX runtime
+    summary: Executes quantized weights through Apple MLX over Unified Memory Architecture (UMA) with zero PCIe copy cost.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 635d8ef6a1ad44d1
+  - id: FEAT-OMLX-002
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Paged KV allocation
+    summary: Splits Key-Value tensors into fixed memory blocks to reduce unified-memory fragmentation across concurrent prompts.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c473a538a9711cbb
+  - id: FEAT-OMLX-003
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Tiered SSD prefix cache
+    summary: Serializes inactive KV blocks to local SSD storage (safetensors) and reloads matching prefixes on demand.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 774546e70a6a61dc
+  - id: FEAT-OMLX-004
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-slot session isolation
+    summary: "Tracks multiple distinct coding-agent threads so one conversation never overwrites another slot's cached prefix."
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b2c6d4574485c7ee
+  - id: FEAT-OMLX-005
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Token Optimization
+    title: Continuous batching
+    summary: Schedules interleaved prompt prefills and token decodes inside one Apple Silicon server process.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ac8418b4647fb42
+  - id: FEAT-OMLX-006
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Dual wire protocols
+    summary: "Serves both OpenAI-compatible (/v1/models, /v1/chat/completions) and Anthropic-compatible HTTP endpoints."
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 526a5a79cd8ce1a9
+  - id: FEAT-OMLX-007
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Coding-agent optimization
+    summary: "Targets repeated long-context prompt shifts from tools such as Claude Code, Cursor, and OpenClaw."
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0c8f09ec44c06013
+  - id: FEAT-OMLX-008
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Menu-bar lifecycle
+    summary: Wraps the omlx serve process behind a macOS menu-bar control for desktop users.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 478492bfdcc39413
+  - id: FEAT-OMLX-009
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Config auto-persistence
+    summary: Writes active CLI overrides into ~/.omlx/settings.json for repeatable restarts.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c5b6acfff89b7ee5
+  - id: FEAT-OMLX-010
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Existing Apple Silicon users can expose omlx as a loopback Interop backend while Sharbh keeps volatile RAM-only KV reuse inside srx-llm-local.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9903013e42aee3b5
+  - id: FEAT-OMLX-011
+    kind: feature
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached 26,155 stars (v0.8.8, Apache-2.0) by pairing Apple MLX with paged KV allocation..."
+    summary: "Reached 26,155 stars (v0.8.8, Apache-2.0) by pairing Apple MLX with paged KV allocation, multi-slot SSD prefix caching, dual OpenAI/Anthropic APIs, and a macOS menu-bar UI."
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L201
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ea74642e9c8f97eb
   - id: FEAT-OMNARA-001
     kind: feature
     source_slug: omnara
@@ -151193,6 +151701,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6d3f81ba091c82a4
+  - id: FEAT-RAMALAMA-001
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Container-first isolation
+    summary: Runs inference runtimes (llama.cpp or mlx-lm) inside rootless Podman or Docker containers rather than installing native libraries on the host.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 655259278deb7818
+  - id: FEAT-RAMALAMA-002
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: OCI model distribution
+    summary: Treats models as versioned OCI artifacts that move through standard enterprise container registries.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0126d75284985ccd
+  - id: FEAT-RAMALAMA-003
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Ollama URI compatibility
+    summary: Supports ollama:// transport prefixes so users pull existing ecosystem model tags without running the Ollama daemon.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 950044c9f1d9780b
+  - id: FEAT-RAMALAMA-004
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: No background daemon
+    summary: Invokes container engines directly on demand rather than installing a persistent custom server daemon.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0ddd1ebff5c2a850
+  - id: FEAT-RAMALAMA-005
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Auto-port conflict avoidance
+    summary: Defaults to -p / --port 8080 and scans 8081-8090 automatically if port 8080 is occupied.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b281fc1f0814eb25
+  - id: FEAT-RAMALAMA-006
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Explicit bind control
+    summary: "--host lets operators lock serving to 127.0.0.1 or expose 0.0.0.0 explicitly."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4319606976815a8b
+  - id: FEAT-RAMALAMA-007
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Detached lifecycle
+    summary: "-d / --detach keeps containerized OpenAI-compatible APIs alive for parallel IDE or CLI clients."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 343c7469ece3e611
+  - id: FEAT-RAMALAMA-008
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Compose generation
+    summary: "--generate=compose exports repeatable deployment manifests directly from verified CLI flags."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c323e62324f562a5
+  - id: FEAT-RAMALAMA-009
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: GPU container passthrough
+    summary: Relies on Podman / Docker device plugins for accelerator access inside isolated containers.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a980f82a6975a3aa
+  - id: FEAT-RAMALAMA-010
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Container-standardized enterprise shops can point srx-llm at RamaLama's loopback HTTP port while Sharbh defaults to native OS sandboxing via srx-sandbox and srx-llm-local."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 81f128be1acdf043
+  - id: FEAT-RAMALAMA-011
+    kind: feature
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: "Reached 3,142 stars (v0.26.0, MIT) under the containers organization by applying rootle..."
+    summary: "Reached 3,142 stars (v0.26.0, MIT) under the containers organization by applying rootless OCI container isolation, ollama:// URI support, and --generate=compose to local AI serv..."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L199
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 79b44ec36acaba3e
   - id: FEAT-RATTLE-001
     kind: feature
     source_slug: rattle
@@ -184053,6 +184781,226 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: 963bf67eceabf63f
+  - id: FEAT-VLLM-MLX-001
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: vLLM-style paged KV caching
+    summary: Partitions Key-Value tensors into fixed memory blocks to reduce allocation waste on Apple Silicon unified memory.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L39
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7c35f250dc36f07
+  - id: FEAT-VLLM-MLX-002
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Continuous batching
+    summary: Combines multiple active client requests into dynamic execution batches over MLX Metal kernels.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L40
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cbc16721bdb4aa75
+  - id: FEAT-VLLM-MLX-003
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon UMA execution
+    summary: Reads quantized safetensors weights directly from unified memory without host-to-GPU PCIe transfers.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L41
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 01860daedc2185f2
+  - id: FEAT-VLLM-MLX-004
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: OpenAI-compatible API
+    summary: Exposes standard /v1/models and /v1/chat/completions HTTP routes for drop-in agent integration.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L42
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 67a463e342979508
+  - id: FEAT-VLLM-MLX-005
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Token Optimization
+    title: Prefix reuse primitives
+    summary: Retains shared prompt KV blocks across repeated requests to cut Time-to-First-Token (TTFT).
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L43
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab76cc51fce5ed86
+  - id: FEAT-VLLM-MLX-006
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Quantized KV support
+    summary: Accepts lower-bit KV controls (--kv-bits) to fit larger context windows inside 16 GB-48 GB Macs.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L44
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 34b47b7dc82bf39d
+  - id: FEAT-VLLM-MLX-007
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Max KV ceiling
+    summary: Supports --max-kv-size style caps so runaway agent prompts cannot consume all host memory.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L45
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8b4bffb2740f2e9c
+  - id: FEAT-VLLM-MLX-008
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Single-command launch
+    summary: vllm-mlx serve <model-name-or-path> --port 8000 starts serving with minimal flags.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L46
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c2e56fff79765594
+  - id: FEAT-VLLM-MLX-009
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Ecosystem foundation role
+    summary: Provides the open Apache-2.0 paged-KV MLX server design reused by higher-level macOS apps and coding-agent setups.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L47
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5181c229780a9a93
+  - id: FEAT-VLLM-MLX-010
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Why Sharbh uses it as Interop
+    summary: Teams that already run vllm-mlx on Apple Silicon can connect srx-llm optionally over loopback HTTP while Sharbh keeps pure-Rust defaults in srx-llm-local.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L48
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce25af2d2fd60066
+  - id: FEAT-VLLM-MLX-011
+    kind: feature
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Adapts vLLM-style paged KV caching and continuous batching to Apple Silicon MLX under A...
+    summary: "Adapts vLLM-style paged KV caching and continuous batching to Apple Silicon MLX under Apache-2.0 (v0.7.0, 1,680 stars), influencing downstream macOS servers."
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L199
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1101e31d1019efd4
   - id: FEAT-VOID-001
     kind: feature
     source_slug: void
@@ -258953,6 +259901,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 9f2cd9bac7389e59
+  - id: PAIN-LLMFIT-001
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Estimate vs measurement
+    summary: "Analytical memory-bandwidth formulas run instantly offline, yet they cannot replace live runtime calibration for TTFT, decode speed, and RSS ceilings."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L116
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 335a1fb1c0349ec9
+  - id: PAIN-LLMFIT-002
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Standalone tool boundary
+    summary: "llmfit selects a model but does not own the inference lease broker, KV arena, or Cargo-build memory backpressure loop."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L117
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7d2c69f959164fa3
+  - id: PAIN-LLMFIT-003
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Single-purpose UI
+    summary: "Ships an independent ratatui TUI separate from the developer's editor, terminal multiplexer, and agent orchestrator."
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L118
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3b9c8e50122d21f4
+  - id: PAIN-LLMFIT-004
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Token Optimization
+    title: Standalone sizing decoupled from live KV-cache budgets and active-build RSS pressure.
+    summary: Standalone sizing decoupled from live KV-cache budgets and active-build RSS pressure.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L216
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b7dee2bf4f004619
+  - id: PAIN-LLMFIT-005
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Unverified external leaderboard calls inside offline or air-gapped developer workspaces.
+    summary: Unverified external leaderboard calls inside offline or air-gapped developer workspaces.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L217
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5be2b846d1ae6a57
+  - id: PAIN-LLMFIT-006
+    kind: pain-point
+    source_slug: llmfit
+    source_name: llmfit
+    verdict: Supersede
+    domain: Local LLM and Compute
+    title: Unauthenticated node-level HTTP inventory endpoints (:8787) exposed outside local IPC.
+    summary: Unauthenticated node-level HTTP inventory endpoints (:8787) exposed outside local IPC.
+    origin: dossier
+    origin_ref: dossiers/llmfit/README.md#L218
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "8948032631934198"
   - id: PAIN-LLMLINGUA-001
     kind: pain-point
     source_slug: llmlingua
@@ -270433,6 +271501,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 1dc8813e27aaa603
+  - id: PAIN-OMLX-001
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon lock-in
+    summary: Depends on Apple MLX and Metal unified memory; Linux and Windows workstations receive zero coverage.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L111
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5d78cacbd7dab141
+  - id: PAIN-OMLX-002
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Disk latency vs security
+    summary: "Persistent SSD KV spilling reduces repeat prefill times, yet it introduces disk I/O jitter and secret-persistence exposure."
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L112
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 678e773611fa8fc6
+  - id: PAIN-OMLX-003
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Python serving path
+    summary: Adds Python runtime overhead and packaging drift relative to single-binary pure-Rust inference daemons.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L113
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b537611e73ed29db
+  - id: PAIN-OMLX-004
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Plaintext SSD KV cache persistence that leaves prompt-derived repository data on disk.
+    summary: Plaintext SSD KV cache persistence that leaves prompt-derived repository data on disk.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L211
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 74fa5d0cff5bbc67
+  - id: PAIN-OMLX-005
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon-only architecture that excludes Linux and Windows workstations.
+    summary: Apple Silicon-only architecture that excludes Linux and Windows workstations.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L212
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e6814ca777373a28
+  - id: PAIN-OMLX-006
+    kind: pain-point
+    source_slug: omlx
+    source_name: oMLX
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Unbounded Python server processes outside the srxd Resource Lease Broker.
+    summary: Unbounded Python server processes outside the srxd Resource Lease Broker.
+    origin: dossier
+    origin_ref: dossiers/omlx/README.md#L213
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 203fe729ee0c784c
   - id: PAIN-OMNARA-001
     kind: pain-point
     source_slug: omnara
@@ -287053,6 +288241,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 6c8876047d4a7af7
+  - id: PAIN-RAMALAMA-001
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Container dependency
+    summary: Requires Podman or Docker installed and configured with GPU drivers before first inference.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L109
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 847d99f697b55788
+  - id: PAIN-RAMALAMA-002
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Added startup layer
+    summary: "Container image checks, namespace creation, and port scanning add latency over native srx-llm-local startup."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L110
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4cd23fa032e08fe
+  - id: PAIN-RAMALAMA-003
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Wrapped engine ceiling
+    summary: "Inherits memory footprint, KV behavior, and bugs from the underlying llama.cpp or mlx-lm image."
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L111
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29eb7fb63e23ae12
+  - id: PAIN-RAMALAMA-004
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Mandatory Podman or Docker installation for basic laptop inference.
+    summary: Mandatory Podman or Docker installation for basic laptop inference.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d57fe40c0c2dc2b
+  - id: PAIN-RAMALAMA-005
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Multi-gigabyte OCI container layers that duplicate runtimes and slow offline setup.
+    summary: Multi-gigabyte OCI container layers that duplicate runtimes and slow offline setup.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 572c20a6bff62d8e
+  - id: PAIN-RAMALAMA-006
+    kind: pain-point
+    source_slug: ramalama
+    source_name: RamaLama
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Wrapped C++/Python memory footprints detached from srxd Resource Lease Broker accounting.
+    summary: Wrapped C++/Python memory footprints detached from srxd Resource Lease Broker accounting.
+    origin: dossier
+    origin_ref: dossiers/ramalama/README.md#L211
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c1abea2b08929b76
   - id: PAIN-RATTLE-001
     kind: pain-point
     source_slug: rattle
@@ -308913,6 +310221,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 4b8852dec4731fb2
+  - id: PAIN-VLLM-MLX-001
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon dependency
+    summary: "Tied to Apple MLX and Metal frameworks; zero support for CUDA, ROCm, or Vulkan desktops."
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L109
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ae777c35a4bdc11
+  - id: PAIN-VLLM-MLX-002
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Python GIL and runtime weight
+    summary: Adds Python memory overhead and dependency upgrades compared to native Rust binaries.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L110
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 41fd6a709ed4e4cc
+  - id: PAIN-VLLM-MLX-003
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: No built-in UI or lease broker
+    summary: "Leaves model discovery, download hygiene, and Cargo-build memory backpressure to external callers."
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L111
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f3714ef7cb1db687
+  - id: PAIN-VLLM-MLX-004
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Python runtime overhead and dependency skew across macOS updates.
+    summary: Python runtime overhead and dependency skew across macOS updates.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L209
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a955f348be842493
+  - id: PAIN-VLLM-MLX-005
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Apple Silicon-only execution that leaves Linux and Windows developers unsupported.
+    summary: Apple Silicon-only execution that leaves Linux and Windows developers unsupported.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L210
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9df98d3b34292b77
+  - id: PAIN-VLLM-MLX-006
+    kind: pain-point
+    source_slug: vllm-mlx
+    source_name: vllm-mlx
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Pre-1.0 CLI instability embedded inside the primary ADE control path.
+    summary: Pre-1.0 CLI instability embedded inside the primary ADE control path.
+    origin: dossier
+    origin_ref: dossiers/vllm-mlx/README.md#L211
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5b1986ddaebcebb4
   - id: PAIN-VOID-001
     kind: pain-point
     source_slug: void

@@ -397,6 +397,10 @@
 | **vLLM** | **Apache-2.0** | Python + CUDA | Multi-GPU LAN PagedAttention serving. | **Interop** | Optional LAN/cluster OpenAI-compatible HTTP endpoint. |
 | **LM Studio** | **Proprietary** (free workplace) | Closed GUI + `llama.cpp`/MLX | Desktop model manager and local HTTP server. | **Interop** | Auto-discovered optional localhost OpenAI-compatible HTTP endpoint. |
 | **SGLang** (`sglang`) | Open-source, **Apache-2.0** | Python + CUDA `13.4` + Rust `sgl-router` | High-throughput LLM/VLM/RL and Diffusion serving (`v1.0.0`, `40,078` stars). | **Interop** | Optional TLS LAN/cluster OpenAI-compatible target behind `srx-llm` (see [sglang](../dossiers/sglang/README.md)). |
+| **llmfit** (`llmfit`) | Open-source, **MIT** | Rust CLI + `ratatui` TUI + HTTP `:8787` | Hardware/VRAM auto-detection, MoE sizing, `27+` presets, and quant-ladder ranking (`v1.1.27`, `41,845` stars). | **Supersede** | Absorbed into pure-Rust `crates/srx-llm/src/fit.rs` and `CalibrationStore` v2 (see [llmfit](../dossiers/llmfit/README.md)). |
+| **oMLX** (`omlx`) | Open-source, **Apache-2.0** | Python + Apple MLX + SwiftUI menu bar | Paged KV, SSD prefix cache, OpenAI and Anthropic APIs (`v0.8.8`, `26,155` stars). | **Interop** | Loopback `Interop` via `probe.rs`; keep volatile RAM-only `KvArena` default (see [omlx](../dossiers/omlx/README.md)). |
+| **vllm-mlx** (`vllm-mlx`) | Open-source, **Apache-2.0** | Python + Apple MLX | vLLM-style paged KV caching and continuous batching on Apple Silicon (`v0.7.0`, `1,680` stars). | **Interop** | Optional loopback `Interop` via `probe.rs` and `EngineKind::VllmMlx` (see [vllm-mlx](../dossiers/vllm-mlx/README.md)). |
+| **RamaLama** (`ramalama`) | Open-source, **MIT** | Python CLI + rootless Podman/Docker | Containerized local model serving with OCI and `ollama://` URIs (`v0.26.0`, `3,142` stars). | **Interop** | Optional loopback `Interop` via `probe.rs`; default uses native `srx-sandbox` (see [ramalama](../dossiers/ramalama/README.md)). |
 
 ### 8B. Rust Agent SDKs & Cross-Language Frameworks
 
