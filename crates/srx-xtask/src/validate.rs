@@ -260,6 +260,7 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "prangri",
         "gateway",
         "hub",
+        "catalog",
         "node_modules",
     ];
     const BANNED_EXTS: &[&str] = &[
@@ -676,6 +677,7 @@ pub const ALLOWED_SUBMODULES: &[(&str, &str)] = &[
     ("prangri", "https://github.com/SharbhDev/prangri.git"),
     ("gateway", "https://github.com/SharbhDev/gateway.git"),
     ("hub", "https://github.com/SharbhDev/hub.git"),
+    ("catalog", "https://github.com/SharbhDev/catalog.git"),
 ];
 
 pub fn check_gitmodules_allowlist(repo_root: &Path, errors: &mut Vec<String>) {

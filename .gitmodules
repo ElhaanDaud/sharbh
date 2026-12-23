@@ -18,3 +18,8 @@
   url = https://github.com/SharbhDev/hub.git
   branch = main
   update = merge
+[submodule "catalog"]
+	path = catalog
+	url = https://github.com/SharbhDev/catalog.git
+	branch = main
+	update = merge

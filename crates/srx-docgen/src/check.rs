@@ -36,7 +36,7 @@ impl Violation {
 }
 
 const SKIP_DIRS: &[&str] = &[
-    ".git", "target", "dist", "shulni", "prangri", "gateway", "hub", "plan",
+    ".git", "target", "dist", "shulni", "prangri", "gateway", "hub", "catalog", "plan",
 ];
 
 const MAX_WALK_DEPTH: usize = 64;
