@@ -141,3 +141,189 @@ fn static_asset_server_rejects_oversize_and_cross_origin_post() {
     let _ = handle.join();
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn http_parser_rejects_duplicate_security_headers_and_cross_origin_referer_and_sandboxes_svg() {
+    let root = temp_dir("hdr-svg");
+    let assets = root.join("assets");
+    fs::create_dir_all(&assets).unwrap_or_else(|e| panic!("mkdir assets: {e}"));
+    fs::write(
+        assets.join("icon.svg"),
+        b"<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+    )
+    .unwrap_or_else(|e| panic!("write icon.svg: {e}"));
+
+    let cfg = WebSecurityConfig {
+        bind: "127.0.0.1:0".to_owned(),
+        root_dir: Some(root.clone()),
+        ..WebSecurityConfig::default()
+    };
+    let server = Arc::new(WebServer::bind(cfg).unwrap_or_else(|e| panic!("bind web server: {e}")));
+    let addr = server.local_addr();
+
+    let srv = Arc::clone(&server);
+    let handle = thread::spawn(move || {
+        for _ in 0..5 {
+            let _ = srv.serve_once();
+        }
+    });
+
+    let (dup_host, _) = send_raw_http(
+        addr,
+        &format!(
+            "GET / HTTP/1.1\r\nHost: {addr}\r\nHost: evil.example\r\nConnection: close\r\n\r\n"
+        ),
+    );
+    assert_eq!(dup_host, 400);
+
+    let (dup_origin, _) = send_raw_http(
+        addr,
+        &format!(
+            "POST /api/pair/claim HTTP/1.1\r\nHost: {addr}\r\nOrigin: http://{addr}\r\nOrigin: https://evil.example\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        ),
+    );
+    assert_eq!(dup_origin, 400);
+
+    let (bad_referer, _) = send_raw_http(
+        addr,
+        &format!(
+            "POST /api/pair/claim HTTP/1.1\r\nHost: {addr}\r\nReferer: https://evil.example/x\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        ),
+    );
+    assert_eq!(bad_referer, 403);
+
+    let (svg_status, svg_resp) = send_raw_http(
+        addr,
+        &format!("GET /assets/icon.svg HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+    );
+    assert_eq!(svg_status, 200);
+    let lower = svg_resp.to_ascii_lowercase();
+    assert!(lower.contains("content-type: image/svg+xml"));
+    assert!(lower.contains(
+        "content-security-policy: default-src 'none'; style-src 'unsafe-inline'; sandbox"
+    ));
+
+    let long_slug = "a".repeat(80);
+    let (slug_status, _) = send_raw_http(
+        addr,
+        &format!("GET /r/{long_slug} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n"),
+    );
+    assert_eq!(slug_status, 401);
+
+    let _ = handle.join();
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn relay_url_wasm_endpoint_and_audit_hardening() {
+    use srx_proto::EgressTier;
+    use srx_web::security::{WebAuthState, validate_relay_url};
+    use srx_web::wasm_client::{WebEndpointTarget, WebTransportKind, validate_web_endpoint};
+    use srx_web::workspace::is_sensitive_path;
+
+    for bad_relay in [
+        "https://foo:bar:443",
+        "https://evil(1).com",
+        "https://..evil.com",
+    ] {
+        assert!(
+            validate_relay_url(bad_relay, EgressTier::InternetRelay).is_err(),
+            "expected relay rejection for {bad_relay}"
+        );
+    }
+    assert!(
+        validate_relay_url(
+            "https://relay.sharbh.dev:8443/v1",
+            EgressTier::InternetRelay
+        )
+        .is_ok()
+    );
+    assert!(validate_relay_url("https://[::1]:8443/relay", EgressTier::InternetRelay).is_ok());
+
+    let pinned = vec!["https://relay.example.com".to_owned()];
+    for (transport, bad_url) in [
+        (WebTransportKind::WebSocket, "ws://127.0.0.1:0"),
+        (WebTransportKind::WebSocket, "ws://localhost:abc"),
+        (WebTransportKind::WebSocket, "ws://[127.0.0.1]:8080"),
+        (
+            WebTransportKind::WebTransport,
+            "https://relay.example.com/../../admin",
+        ),
+    ] {
+        let target = WebEndpointTarget {
+            transport,
+            url: bad_url.to_owned(),
+            cert_validity_days: Some(7),
+            authenticated_session: true,
+            register_service_worker: false,
+        };
+        assert!(
+            validate_web_endpoint(&target, EgressTier::InternetRelay, &pinned).is_err(),
+            "expected endpoint rejection for {bad_url}"
+        );
+    }
+
+    let ok_ws = WebEndpointTarget {
+        transport: WebTransportKind::WebSocket,
+        url: "ws://127.0.0.1:8443/ws".to_owned(),
+        cert_validity_days: None,
+        authenticated_session: true,
+        register_service_worker: false,
+    };
+    assert!(validate_web_endpoint(&ok_ws, EgressTier::AirgapLocal, &pinned).is_ok());
+
+    let ok_wt = WebEndpointTarget {
+        transport: WebTransportKind::WebTransport,
+        url: "https://relay.example.com/v1".to_owned(),
+        cert_validity_days: Some(7),
+        authenticated_session: true,
+        register_service_worker: false,
+    };
+    assert!(validate_web_endpoint(&ok_wt, EgressTier::InternetRelay, &pinned).is_ok());
+
+    let mut auth = WebAuthState::new();
+    auth.record_audit(
+        1,
+        "kind\u{202E}\x07",
+        "Operator\u{202E}\n",
+        "target\u{202E}\x1b",
+        "OK\u{202E}\r",
+    );
+    let events = auth.recent_audit(1);
+    assert_eq!(events.len(), 1);
+    assert!(!events[0].kind.contains('\u{202E}') && !events[0].kind.contains('\x07'));
+    assert!(!events[0].actor_role.contains('\u{202E}') && !events[0].actor_role.contains('\n'));
+    assert!(!events[0].target.contains('\u{202E}') && !events[0].target.contains('\x1b'));
+    assert!(!events[0].verdict.contains('\u{202E}') && !events[0].verdict.contains('\r'));
+
+    for sensitive in [
+        ".kube/config",
+        ".docker/config.json",
+        "service-account.json",
+        ".zsh_history",
+    ] {
+        assert!(
+            is_sensitive_path(sensitive),
+            "expected sensitive path block for {sensitive}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn workspace_fifo_does_not_block_and_is_rejected() {
+    use srx_proto::EgressTier;
+    use srx_web::workspace::read_workspace_file;
+    use std::process::Command;
+
+    let root = temp_dir("fifo");
+    let fifo = root.join("pipe.txt");
+    let status = Command::new("mkfifo").arg(&fifo).status();
+    if !matches!(status, Ok(s) if s.success()) {
+        let _ = fs::remove_dir_all(&root);
+        return;
+    }
+    let res = read_workspace_file(&root, "pipe.txt", EgressTier::AirgapLocal);
+    assert!(res.is_err());
+    let _ = fs::remove_dir_all(&root);
+}

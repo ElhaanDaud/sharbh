@@ -157,15 +157,35 @@ pub fn validate_relay_url(raw: &str, egress: EgressTier) -> Result<String, WebEr
                 )));
             }
         }
-    } else if let Some((host, port_str)) = host_part.rsplit_once(':')
-        && (host.is_empty()
-            || !(1..=5).contains(&port_str.len())
-            || !port_str.bytes().all(|b| b.is_ascii_digit())
-            || !port_str.parse::<u16>().is_ok_and(|p| p >= 1))
-    {
-        return Err(WebError::RelayConnectBlocked(format!(
-            "Relay URL '{url}' has an invalid port."
-        )));
+    } else {
+        let host = match host_part.rsplit_once(':') {
+            Some((h, port_str)) => {
+                if h.is_empty()
+                    || !(1..=5).contains(&port_str.len())
+                    || !port_str.bytes().all(|b| b.is_ascii_digit())
+                    || !port_str.parse::<u16>().is_ok_and(|p| p >= 1)
+                {
+                    return Err(WebError::RelayConnectBlocked(format!(
+                        "Relay URL '{url}' has an invalid port."
+                    )));
+                }
+                h
+            }
+            None => host_part,
+        };
+        if host.is_empty()
+            || host.contains(':')
+            || host.starts_with('.')
+            || host.ends_with('.')
+            || host.contains("..")
+            || !host
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+        {
+            return Err(WebError::RelayConnectBlocked(format!(
+                "Relay URL '{url}' has an invalid hostname."
+            )));
+        }
     }
     Ok(url.to_owned())
 }
@@ -377,6 +397,12 @@ pub struct WebSession {
     pub key: WebSessionKey,
     pub gpu_state: WebGpuFailoverState,
     pub theme_family: String,
+}
+
+impl Drop for WebSession {
+    fn drop(&mut self) {
+        self.token_hex.zeroize();
+    }
 }
 
 /// Safe public summary returned after successful pairing.
@@ -717,22 +743,23 @@ impl WebAuthState {
         target: &str,
         verdict: &str,
     ) {
+        let scrub = |raw: &str| -> String {
+            raw.chars()
+                .filter(|&c| !c.is_control() && !crate::workspace::is_bidi_override(c))
+                .take(160)
+                .collect()
+        };
         let matcher = LinearSecretMatcher::new();
         let (redacted, _) = matcher.redact(target);
-        let safe_target: String = redacted
-            .chars()
-            .filter(|c| !c.is_control())
-            .take(160)
-            .collect();
         if self.audit_log.len() >= MAX_AUDIT_EVENTS {
             self.audit_log.pop_front();
         }
         self.audit_log.push_back(WebAuditEvent {
             ts_ns,
-            kind: kind.to_owned(),
-            actor_role: actor_role.to_owned(),
-            target: safe_target,
-            verdict: verdict.to_owned(),
+            kind: scrub(kind),
+            actor_role: scrub(actor_role),
+            target: scrub(&redacted),
+            verdict: scrub(verdict),
         });
     }
 

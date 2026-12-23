@@ -42,6 +42,29 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
         ch,
@@ -55,7 +78,7 @@ pub(crate) fn open_regular_nofollow(path: &Path) -> std::io::Result<fs::File> {
         use std::os::unix::fs::OpenOptionsExt;
         fs::OpenOptions::new()
             .read(true)
-            .custom_flags(UNIX_O_NOFOLLOW)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
             .open(path)?
     };
     #[cfg(not(unix))]
@@ -131,6 +154,11 @@ pub fn is_sensitive_path(rel: &str) -> bool {
                 | ".ssh"
                 | ".aws"
                 | ".gnupg"
+                | ".kube"
+                | "kubeconfig"
+                | ".docker"
+                | ".s3cfg"
+                | ".boto"
                 | ".npmrc"
                 | ".netrc"
                 | "_netrc"
@@ -142,13 +170,19 @@ pub fn is_sensitive_path(rel: &str) -> bool {
                 | ".htpasswd"
                 | ".pip.conf"
                 | ".mcp.json"
+                | ".bash_history"
+                | ".zsh_history"
+                | ".python_history"
                 | "shadow"
                 | "master.key"
                 | "terraform.tfstate"
                 | "credentials.json"
+                | "service-account.json"
                 | "id_ed25519"
+                | "id_ed25519_sk"
                 | "id_rsa"
                 | "id_ecdsa"
+                | "id_ecdsa_sk"
                 | "id_dsa"
                 | "authorized_keys"
                 | "credentials"
@@ -839,7 +873,7 @@ fn load_plan_dir(canon_root: &Path, subdir: &str, default_kind: &str) -> Vec<Pla
         if !canon_file.starts_with(canon_root) {
             continue;
         }
-        let Ok(file) = fs::File::open(&canon_file) else {
+        let Ok(file) = open_regular_nofollow(&canon_file) else {
             continue;
         };
         let mut buf = Vec::new();

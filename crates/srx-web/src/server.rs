@@ -600,6 +600,15 @@ fn read_request(mut stream: TcpStream) -> Result<HttpRequest, WebError> {
                 "Transfer-Encoding is not supported.".to_owned(),
             ));
         }
+        if matches!(
+            key.as_str(),
+            "host" | "origin" | "sec-fetch-site" | "referer" | "authorization"
+        ) && headers.contains_key(&key)
+        {
+            return Err(WebError::BadRequest(format!(
+                "Duplicate '{key}' header rejected."
+            )));
+        }
         if key == "content-length" {
             if seen_content_length {
                 return Err(WebError::BadRequest(
@@ -692,6 +701,29 @@ fn check_same_origin_post(headers: &BTreeMap<String, String>) -> Result<(), WebE
                 "Cross-origin POST rejected.".to_owned(),
             ));
         }
+    } else if let Some(referer) = headers.get("referer") {
+        let Some(host) = headers.get("host").map(String::as_str) else {
+            return Err(WebError::Forbidden(
+                "POST with Referer requires Host header.".to_owned(),
+            ));
+        };
+        if referer.bytes().any(|b| b <= 0x20 || b == 0x7F || b == b'@') {
+            return Err(WebError::Forbidden(
+                "Malformed Referer header on mutating request.".to_owned(),
+            ));
+        }
+        let rest = referer
+            .strip_prefix("http://")
+            .or_else(|| referer.strip_prefix("https://"))
+            .ok_or_else(|| {
+                WebError::Forbidden("Unsupported Referer scheme on mutating request.".to_owned())
+            })?;
+        let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+        if !authority.eq_ignore_ascii_case(host) {
+            return Err(WebError::Forbidden(
+                "Cross-origin Referer rejected.".to_owned(),
+            ));
+        }
     }
     Ok(())
 }
@@ -705,9 +737,10 @@ fn write_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Resul
         resp.body.len()
     );
     for (k, v) in &resp.headers {
+        let safe_v: String = v.chars().filter(|&c| c != '\r' && c != '\n').collect();
         head.push_str(k);
         head.push_str(": ");
-        head.push_str(v);
+        head.push_str(&safe_v);
         head.push_str("\r\n");
     }
     head.push_str("\r\n");
@@ -863,7 +896,7 @@ fn dispatch(
     let loopback = is_loopback_bind(&cfg.bind);
     let peer_loopback = peer.ip().is_loopback();
 
-    if req.method == "POST"
+    if !matches!(req.method.as_str(), "GET" | "HEAD" | "OPTIONS")
         && let Err(err) = check_same_origin_post(&req.headers)
     {
         return if req.path.starts_with("/api/") {
@@ -5862,7 +5895,11 @@ fn dispatch_dynamic(
     auth: &Mutex<WebAuthState>,
 ) -> HttpResponse {
     if let Some(slug) = req.path.strip_prefix("/r/") {
-        if slug.is_empty() || slug.contains('/') {
+        if slug.is_empty()
+            || slug.len() > 64
+            || slug.contains('/')
+            || slug.chars().any(|c| c.is_control() || is_bidi_override(c))
+        {
             return HttpResponse::err_html(
                 cfg.egress,
                 &WebError::PairingTicketRejected("Malformed pairing slug.".to_owned()),
@@ -5917,15 +5954,23 @@ fn dispatch_dynamic(
         if let Some(root) = &cfg.root_dir {
             match serve_confined_file(root, &format!("assets/{rel}")) {
                 Ok(bytes) => {
+                    let content_type = guess_content_type(rel);
+                    let mut headers = vec![
+                        ("X-Content-Type-Options", "nosniff".to_owned()),
+                        ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
+                        ("Cache-Control", "no-store".to_owned()),
+                    ];
+                    if content_type == "image/svg+xml" {
+                        headers.push((
+                            "Content-Security-Policy",
+                            "default-src 'none'; style-src 'unsafe-inline'; sandbox".to_owned(),
+                        ));
+                    }
                     return HttpResponse {
                         status: 200,
                         reason: "OK",
-                        content_type: guess_content_type(rel),
-                        headers: vec![
-                            ("X-Content-Type-Options", "nosniff".to_owned()),
-                            ("Cross-Origin-Resource-Policy", "same-origin".to_owned()),
-                            ("Cache-Control", "no-store".to_owned()),
-                        ],
+                        content_type,
+                        headers,
                         body: bytes,
                     };
                 }

@@ -5,7 +5,7 @@
 //! zero `ServiceWorker`, and zero persistent browser storage tokens.
 
 use crate::error::WebError;
-use crate::security::{is_loopback_bind, validate_relay_url};
+use crate::security::validate_relay_url;
 use srx_kit::{
     BreakpointClass, DpadDir, SurfaceError, TvFocusProfile, WebGpuFailoverState, WebRenderBackend,
 };
@@ -311,12 +311,33 @@ fn extract_authority(url: &str) -> Option<&str> {
     Some(host_part)
 }
 
-fn authority_is_loopback(authority: &str) -> bool {
-    if is_loopback_bind(authority) {
-        return true;
+fn parse_loopback_authority(authority: &str) -> bool {
+    let is_valid_port = |port_str: &str| {
+        (1..=5).contains(&port_str.len())
+            && port_str.bytes().all(|b| b.is_ascii_digit())
+            && port_str.parse::<u16>().is_ok_and(|p| p >= 1)
+    };
+    if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((inner, trailing)) = after_open.split_once(']') else {
+            return false;
+        };
+        if inner != "::1" {
+            return false;
+        }
+        return if trailing.is_empty() {
+            true
+        } else {
+            trailing.strip_prefix(':').is_some_and(is_valid_port)
+        };
     }
-    let bare = authority.trim_matches(['[', ']']);
-    bare.eq_ignore_ascii_case("localhost") || bare == "127.0.0.1" || bare == "::1"
+    let (host, port_opt) = match authority.rsplit_once(':') {
+        Some((h, p)) => (h, Some(p)),
+        None => (authority, None),
+    };
+    if !(host.eq_ignore_ascii_case("localhost") || host == "127.0.0.1") {
+        return false;
+    }
+    port_opt.is_none_or(is_valid_port)
 }
 
 /// Validates a `srxd` or `srx-relay` client target against `ServiceWorker` bans,
@@ -354,7 +375,7 @@ pub fn validate_web_endpoint(
             "Endpoint URL '{url}' has an unsupported scheme or authority."
         )));
     };
-    let loopback = authority_is_loopback(authority);
+    let loopback = parse_loopback_authority(authority);
 
     match target.transport {
         WebTransportKind::WebTransport => {
@@ -394,6 +415,18 @@ pub fn validate_web_endpoint(
 
     if !loopback {
         let normalized = validate_relay_url(url, egress)?;
+        let rest = normalized
+            .strip_prefix("https://")
+            .or_else(|| normalized.strip_prefix("wss://"))
+            .or_else(|| normalized.strip_prefix("ws://"))
+            .unwrap_or("");
+        let path_and_query = rest.get(authority.len()..).unwrap_or("");
+        let path = path_and_query.split(['?', '#']).next().unwrap_or("");
+        if path.split('/').any(|seg| seg == "..") {
+            return Err(WebError::RelayConnectBlocked(format!(
+                "Endpoint '{normalized}' contains forbidden '..' path traversal."
+            )));
+        }
         let allowed = allowed_relays.iter().any(|candidate| {
             let trimmed = candidate.trim().trim_end_matches('/');
             normalized == trimmed || normalized.starts_with(&format!("{trimmed}/"))
