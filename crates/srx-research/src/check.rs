@@ -890,6 +890,7 @@ pub struct DomainCoverage {
 pub struct CoverageCheckOptions {
     pub require_spec_evidence: bool,
     pub require_feature_evidence: bool,
+    pub require_adr_evidence: bool,
     pub min_cited_pct: Option<usize>,
     pub min_domain_cited_pct: Option<usize>,
 }
@@ -899,8 +900,9 @@ impl CoverageCheckOptions {
         Self {
             require_spec_evidence: true,
             require_feature_evidence: true,
-            min_cited_pct: Some(75),
-            min_domain_cited_pct: Some(60),
+            require_adr_evidence: true,
+            min_cited_pct: Some(85),
+            min_domain_cited_pct: Some(75),
         }
     }
 }
@@ -917,6 +919,9 @@ pub struct CoverageReport {
     pub subsystem_features: usize,
     pub features_with_evidence: usize,
     pub features_missing_evidence: Vec<String>,
+    pub active_adrs: usize,
+    pub adrs_with_evidence: usize,
+    pub adrs_missing_evidence: Vec<String>,
 }
 
 /// Audit bidirectional coverage from `research/catalog.yaml` into normative docs
@@ -1053,6 +1058,20 @@ pub fn audit_repo_coverage_with_options(
                             code: "FEATURE_MISSING_EVIDENCE_BASE",
                             file: rel,
                             message: "Subsystem feature spec requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
+                        });
+                    }
+                }
+            } else if dir_name == "adr" && file_name != "README.md" && !is_pointer_stub {
+                report.active_adrs += 1;
+                if has_evidence_heading && has_catalog_citation {
+                    report.adrs_with_evidence += 1;
+                } else {
+                    report.adrs_missing_evidence.push(rel.clone());
+                    if opts.require_adr_evidence {
+                        violations.push(Violation {
+                            code: "ADR_MISSING_EVIDENCE_BASE",
+                            file: rel,
+                            message: "Active ADR requires `## Research Evidence Base` with at least one catalog citation.".to_owned(),
                         });
                     }
                 }

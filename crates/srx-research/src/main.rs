@@ -41,7 +41,7 @@ fn print_help() {
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!(
-        "  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--require-feature-evidence] [--min-cited-pct <n>] [--min-domain-cited-pct <n>] [--strict] [--json]"
+        "  srx-research audit-coverage [--repo <path>] [--require-spec-evidence] [--require-feature-evidence] [--require-adr-evidence] [--min-cited-pct <n>] [--min-domain-cited-pct <n>] [--strict] [--json]"
     );
     println!("  srx-research sync [--repo <path>]");
     println!("  srx-research stats [--repo <path>] [--json]");
@@ -666,6 +666,7 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             "--repo" => repo = PathBuf::from(next_val(args, &mut i, "--repo")?),
             "--require-spec-evidence" => opts.require_spec_evidence = true,
             "--require-feature-evidence" => opts.require_feature_evidence = true,
+            "--require-adr-evidence" => opts.require_adr_evidence = true,
             "--min-cited-pct" => {
                 let raw = next_val(args, &mut i, "--min-cited-pct")?;
                 opts.min_cited_pct = Some(
@@ -716,6 +717,15 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             "features_missing_evidence",
             JsonValue::string_array(&report.features_missing_evidence),
         );
+        root.set("active_adrs", JsonValue::Int(report.active_adrs as i64));
+        root.set(
+            "adrs_with_evidence",
+            JsonValue::Int(report.adrs_with_evidence as i64),
+        );
+        root.set(
+            "adrs_missing_evidence",
+            JsonValue::string_array(&report.adrs_missing_evidence),
+        );
         let mut dom_obj = JsonValue::empty_object();
         for (dom, cov) in &report.by_domain {
             let mut row = JsonValue::empty_object();
@@ -732,13 +742,15 @@ fn cmd_audit_coverage(args: &[String]) -> Result<(), String> {
             (report.cited_papers as f64) * 100.0 / (report.total_papers as f64)
         };
         println!(
-            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{} subsystem_features={}/{}",
+            "OK: coverage cited={}/{} ({pct:.1}%) active_specs={}/{} subsystem_features={}/{} active_adrs={}/{}",
             report.cited_papers,
             report.total_papers,
             report.specs_with_evidence,
             report.active_specs,
             report.features_with_evidence,
             report.subsystem_features,
+            report.adrs_with_evidence,
+            report.active_adrs,
         );
         for (dom, cov) in &report.by_domain {
             println!("  {dom}: {}/{}", cov.cited, cov.total);

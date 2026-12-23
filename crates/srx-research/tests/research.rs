@@ -708,8 +708,9 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         CoverageCheckOptions {
             require_spec_evidence: true,
             require_feature_evidence: true,
-            min_cited_pct: Some(75),
-            min_domain_cited_pct: Some(60),
+            require_adr_evidence: true,
+            min_cited_pct: Some(85),
+            min_domain_cited_pct: Some(75),
         }
     );
 
@@ -720,6 +721,11 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         .unwrap_or_else(|e| panic!("write feature failed: {e}"));
     fs::write(dir.join("features/matrix.md"), "# Matrix\n")
         .unwrap_or_else(|e| panic!("write matrix failed: {e}"));
+    fs::write(
+        dir.join("adr/0099-pointer.md"),
+        "# ADR-0099: Pointer\n\n* **Status:** Active Pointer\n",
+    )
+    .unwrap_or_else(|e| panic!("write pointer adr failed: {e}"));
 
     let (report, violations) =
         audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
@@ -731,11 +737,15 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         report.features_missing_evidence,
         vec!["features/collaboration.md"]
     );
+    assert_eq!(report.active_adrs, 1);
+    assert_eq!(report.adrs_with_evidence, 0);
+    assert_eq!(report.adrs_missing_evidence, vec!["adr/0007-sandbox.md"]);
     assert!(codes.contains(&"SPEC_MISSING_EVIDENCE_BASE"), "{codes:?}");
     assert!(
         codes.contains(&"FEATURE_MISSING_EVIDENCE_BASE"),
         "{codes:?}"
     );
+    assert!(codes.contains(&"ADR_MISSING_EVIDENCE_BASE"), "{codes:?}");
     assert!(codes.contains(&"CATALOG_BELOW_MIN_CITED_PCT"), "{codes:?}");
     assert!(codes.contains(&"DOMAIN_BELOW_MIN_CITED_PCT"), "{codes:?}");
 
@@ -749,12 +759,18 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         "# Collab\n\n## Research Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
     )
     .unwrap_or_else(|e| panic!("write collab failed: {e}"));
+    fs::write(
+        dir.join("adr/0007-sandbox.md"),
+        "# ADR-0007\n\n## Research Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
+    )
+    .unwrap_or_else(|e| panic!("write adr2 failed: {e}"));
 
     let (report_ok, violations_ok) =
         audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
             .unwrap_or_else(|e| panic!("strict coverage2 failed: {e}"));
     assert_eq!(report_ok.features_with_evidence, 1);
     assert_eq!(report_ok.specs_with_evidence, 1);
+    assert_eq!(report_ok.adrs_with_evidence, 1);
     assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
 
     let _ = fs::remove_dir_all(&dir);
