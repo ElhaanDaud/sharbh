@@ -8,6 +8,39 @@ use srx_proto::ByteOffset;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
+/// Maximum backing buffers tracked inside one [`MultiBuffer`].
+pub const MAX_MULTIBUFFER_BUFFERS: usize = 1_024;
+/// Maximum excerpts tracked inside one [`MultiBuffer`].
+pub const MAX_MULTIBUFFER_EXCERPTS: usize = 4_096;
+/// Maximum replace-all edits applied to one backing buffer per invocation.
+pub const MAX_REPLACE_EDITS_PER_BUFFER: usize = 65_536;
+
+fn is_safe_display_path(path: &str) -> bool {
+    !path.is_empty()
+        && path.len() <= 1_024
+        && !path.chars().any(|c| {
+            c.is_control()
+                || matches!(
+                    c,
+                    '\u{00AD}'
+                        | '\u{034F}'
+                        | '\u{061C}'
+                        | '\u{115F}'
+                        | '\u{1160}'
+                        | '\u{17B4}'
+                        | '\u{17B5}'
+                        | '\u{180E}'
+                        | '\u{200B}'..='\u{200F}'
+                        | '\u{2028}'..='\u{202E}'
+                        | '\u{2060}'..='\u{206F}'
+                        | '\u{3164}'
+                        | '\u{FEFF}'
+                        | '\u{FFA0}'
+                        | '\u{FFF9}'..='\u{FFFB}'
+                )
+        })
+}
+
 /// Identifier for one backing [`RopeBuffer`] inside a [`MultiBuffer`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BufferId(pub u64);
@@ -119,6 +152,13 @@ impl MultiBuffer {
         line_range: Range<u64>,
         context_lines: u32,
     ) -> Option<ExcerptId> {
+        if self.excerpts.len() >= MAX_MULTIBUFFER_EXCERPTS {
+            return None;
+        }
+        let path_str = path.into();
+        if !is_safe_display_path(&path_str) {
+            return None;
+        }
         let buf = self.buffers.get(&buffer_id)?;
         let total = buf.len_lines();
         let start = line_range.start.min(total);
@@ -128,7 +168,7 @@ impl MultiBuffer {
         self.excerpts.push(Excerpt {
             id,
             buffer_id,
-            path: path.into(),
+            path: path_str,
             line_range: start..end,
             context_lines,
         });
@@ -216,22 +256,27 @@ impl MultiBuffer {
 
         let delta = lines_after as i128 - lines_before as i128;
         if delta != 0 {
-            let mut seen_target = false;
             for ex in &mut self.excerpts {
                 if ex.buffer_id != buf_id {
                     continue;
                 }
-                if ex.id == ex_id {
-                    let new_end = (ex.line_range.end as i128 + delta)
-                        .max(ex.line_range.start as i128 + 1)
-                        as u64;
-                    ex.line_range.end = new_end.min(lines_after);
-                    seen_target = true;
-                } else if seen_target && ex.line_range.start >= buf_line {
-                    ex.line_range.start = (ex.line_range.start as i128 + delta).max(0) as u64;
-                    ex.line_range.end =
+                if ex.id == ex_id
+                    || (ex.line_range.start <= buf_line && buf_line < ex.line_range.end)
+                {
+                    ex.line_range.start = ex.line_range.start.min(lines_after);
+                    let min_end = if ex.id == ex_id && lines_after > ex.line_range.start {
+                        ex.line_range.start.saturating_add(1)
+                    } else {
+                        ex.line_range.start
+                    };
+                    let new_end = (ex.line_range.end as i128 + delta).max(min_end as i128) as u64;
+                    ex.line_range.end = new_end.min(lines_after).max(ex.line_range.start);
+                } else if ex.line_range.start > buf_line {
+                    let new_start = (ex.line_range.start as i128 + delta).max(0) as u64;
+                    ex.line_range.start = new_start.min(lines_after);
+                    let new_end =
                         (ex.line_range.end as i128 + delta).max(ex.line_range.start as i128) as u64;
-                    ex.line_range.end = ex.line_range.end.min(lines_after);
+                    ex.line_range.end = new_end.min(lines_after).max(ex.line_range.start);
                 }
             }
         }
@@ -315,6 +360,13 @@ impl MultiBuffer {
             report.buffers_modified = report.buffers_modified.saturating_add(1);
             let rev = buf.rev();
             buf.apply_batch(rev, &edits)?;
+            let total_lines = buf.len_lines();
+            for ex in &mut self.excerpts {
+                if ex.buffer_id == buf_id {
+                    ex.line_range.start = ex.line_range.start.min(total_lines);
+                    ex.line_range.end = ex.line_range.end.min(total_lines).max(ex.line_range.start);
+                }
+            }
             self.dirty.insert(buf_id);
         }
 
@@ -341,7 +393,7 @@ fn find_replace_edits(
     };
 
     let mut pos = 0usize;
-    while pos <= haystack.len() {
+    while pos <= haystack.len() && edits.len() < MAX_REPLACE_EDITS_PER_BUFFER {
         let Some(rel) = haystack[pos..].find(&pat) else {
             break;
         };

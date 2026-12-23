@@ -6,7 +6,48 @@ use crate::store::is_bidi_override;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, OpenOptions};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path};
+
+fn is_invisible_format(c: char) -> bool {
+    is_bidi_override(c)
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2028}'..='\u{2029}'
+                | '\u{2060}'..='\u{2065}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn is_unsafe_hint_char(c: char) -> bool {
+    c.is_control()
+        || is_invisible_format(c)
+        || matches!(
+            c,
+            ';' | '|' | '&' | '`' | '$' | '<' | '>' | '\0' | '\r' | '\n'
+        )
+}
+
+fn sanitize_version_hint(raw: &str, max_len: usize) -> Option<String> {
+    let without_comment = raw.split('#').next().unwrap_or(raw).trim();
+    if without_comment.is_empty()
+        || without_comment.len() > max_len
+        || without_comment.chars().any(is_unsafe_hint_char)
+    {
+        return None;
+    }
+    Some(without_comment.to_owned())
+}
 
 /// Maximum bytes read from a passive toolchain manifest file (`64 KiB`).
 pub const MAX_TOOLCHAIN_MANIFEST_BYTES: u64 = 64 * 1024;
@@ -290,6 +331,32 @@ impl ToolchainSelector {
     /// Scans `workspace_root` passively (zero subprocesses, symlink-safe capped reads).
     pub fn scan_workspace(workspace_root: &Path) -> Self {
         let mut detected = Vec::new();
+        if workspace_root.as_os_str().is_empty()
+            || workspace_root
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || is_invisible_format(c))
+            || workspace_root
+                .components()
+                .any(|c| matches!(c, Component::ParentDir))
+        {
+            return Self {
+                detected,
+                active: std::collections::BTreeMap::new(),
+            };
+        }
+        let Ok(root_meta) = fs::symlink_metadata(workspace_root) else {
+            return Self {
+                detected,
+                active: std::collections::BTreeMap::new(),
+            };
+        };
+        if root_meta.file_type().is_symlink() || !root_meta.file_type().is_dir() {
+            return Self {
+                detected,
+                active: std::collections::BTreeMap::new(),
+            };
+        }
         for lang in BUILTIN_LANGUAGES {
             for &rel in lang.toolchain_files {
                 let candidate = workspace_root.join(rel);
@@ -321,19 +388,13 @@ impl ToolchainSelector {
 
     /// Sets the active toolchain label for `language_id`.
     pub fn select_active(&mut self, language_id: &str, version_hint: &str) -> bool {
-        if language_by_id(language_id).is_none()
-            || version_hint.trim().is_empty()
-            || version_hint.len() > 128
-            || version_hint
-                .chars()
-                .any(|c| c.is_control() || is_bidi_override(c))
-        {
+        if language_by_id(language_id).is_none() {
             return false;
         }
-        self.active.insert(
-            language_id.to_ascii_lowercase(),
-            version_hint.trim().to_owned(),
-        );
+        let Some(clean) = sanitize_version_hint(version_hint, 128) else {
+            return false;
+        };
+        self.active.insert(language_id.to_ascii_lowercase(), clean);
         true
     }
 
@@ -363,14 +424,14 @@ fn read_capped_text(path: &Path, max_bytes: u64) -> Option<String> {
             target_os = "netbsd",
             target_os = "dragonfly"
         ))]
-        opts.custom_flags(0x0100); // O_NOFOLLOW
+        opts.custom_flags(0x0100 | 0x0004); // O_NOFOLLOW | O_NONBLOCK
         #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-        opts.custom_flags(0o100000);
+        opts.custom_flags(0o100000 | 0o004000); // O_NOFOLLOW | O_NONBLOCK
         #[cfg(all(
             target_os = "linux",
             not(any(target_arch = "aarch64", target_arch = "arm"))
         ))]
-        opts.custom_flags(0o400000);
+        opts.custom_flags(0o400000 | 0o004000); // O_NOFOLLOW | O_NONBLOCK
     }
     let file = opts.open(path).ok()?;
     let meta = file.metadata().ok()?;
@@ -378,8 +439,10 @@ fn read_capped_text(path: &Path, max_bytes: u64) -> Option<String> {
         return None;
     }
     let mut buf = String::new();
-    file.take(max_bytes).read_to_string(&mut buf).ok()?;
-    if buf.chars().any(is_bidi_override) {
+    file.take(max_bytes.saturating_add(1))
+        .read_to_string(&mut buf)
+        .ok()?;
+    if (buf.len() as u64) > max_bytes || buf.chars().any(|c| c == '\0' || is_invisible_format(c)) {
         return None;
     }
     Some(buf)
@@ -390,28 +453,25 @@ fn extract_version_hint(file_name: &str, text: &str) -> Option<String> {
         t.lines()
             .map(str::trim)
             .find(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(|l| l.chars().take(64).collect::<String>())
+            .and_then(|l| sanitize_version_hint(l, 64))
     };
     match file_name {
         ".python-version" | ".nvmrc" | ".node-version" | "rust-toolchain" => first_non_empty(text),
         "rust-toolchain.toml" => text.lines().find_map(|l| {
             let trimmed = l.trim();
             let rest = trimmed.strip_prefix("channel")?.trim().strip_prefix('=')?;
-            let val = rest.trim().trim_matches('"').trim_matches('\'');
-            if val.is_empty() {
-                None
-            } else {
-                Some(val.chars().take(64).collect())
-            }
+            let val = rest
+                .split('#')
+                .next()
+                .unwrap_or(rest)
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            sanitize_version_hint(val, 64)
         }),
         "go.mod" => text.lines().find_map(|l| {
             let rest = l.trim().strip_prefix("go ")?;
-            let val = rest.trim();
-            if val.is_empty() {
-                None
-            } else {
-                Some(val.chars().take(64).collect())
-            }
+            sanitize_version_hint(rest, 64)
         }),
         "Cargo.toml" => text.lines().find_map(|l| {
             let trimmed = l.trim();
@@ -419,12 +479,14 @@ fn extract_version_hint(file_name: &str, text: &str) -> Option<String> {
                 .strip_prefix("rust-version")?
                 .trim()
                 .strip_prefix('=')?;
-            let val = rest.trim().trim_matches('"').trim_matches('\'');
-            if val.is_empty() {
-                None
-            } else {
-                Some(val.chars().take(64).collect())
-            }
+            let val = rest
+                .split('#')
+                .next()
+                .unwrap_or(rest)
+                .trim()
+                .trim_matches('"')
+                .trim_matches('\'');
+            sanitize_version_hint(val, 64)
         }),
         _ => None,
     }

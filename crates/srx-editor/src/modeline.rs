@@ -10,6 +10,57 @@ use std::ops::Range;
 pub const MAX_MODELINE_TAB_SIZE: usize = 16;
 /// Maximum lines checked at top/bottom of a file for modelines.
 pub const MAX_MODELINE_SCAN_LINES: usize = 5;
+/// Maximum line length scanned for a passive modeline (`1 KiB`).
+pub const MAX_MODELINE_LINE_BYTES: usize = 1_024;
+/// Maximum snippet template length processed (`16 KiB`).
+pub const MAX_SNIPPET_TEMPLATE_BYTES: usize = 16 * 1024;
+/// Maximum expanded snippet byte length (`64 KiB`).
+pub const MAX_SNIPPET_OUTPUT_BYTES: usize = 64 * 1024;
+/// Maximum distinct tabstops tracked inside one snippet.
+pub const MAX_SNIPPET_TABSTOPS: usize = 64;
+/// Maximum mirror ranges tracked per tabstop.
+pub const MAX_SNIPPET_RANGES_PER_STOP: usize = 64;
+/// Maximum choice items parsed for a `${n|a,b|}` placeholder.
+pub const MAX_SNIPPET_CHOICES: usize = 32;
+
+fn is_invisible_or_control_modeline(c: char) -> bool {
+    (c.is_control() && c != '\t')
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn push_capped(out: &mut String, s: &str, max_bytes: usize) -> usize {
+    let rem = max_bytes.saturating_sub(out.len());
+    if rem == 0 {
+        return 0;
+    }
+    if s.len() <= rem {
+        out.push_str(s);
+        return s.len();
+    }
+    let mut end = rem;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    out.push_str(&s[..end]);
+    end
+}
 
 /// One expanded snippet tabstop placeholder or linked mirror occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,11 +116,31 @@ impl ZedExpandedSnippet {
         let mut sorted = target_ranges.clone();
         sorted.sort_by_key(|r| r.start);
 
+        let mut prev_end = 0usize;
+        let mut projected = self.text.len();
+        for r in &sorted {
+            if r.start > r.end
+                || r.end > self.text.len()
+                || r.start < prev_end
+                || !self.text.is_char_boundary(r.start)
+                || !self.text.is_char_boundary(r.end)
+            {
+                return false;
+            }
+            let removed = r.end - r.start;
+            projected = match projected
+                .checked_sub(removed)
+                .and_then(|n| n.checked_add(replacement.len()))
+            {
+                Some(n) if n <= MAX_SNIPPET_OUTPUT_BYTES => n,
+                _ => return false,
+            };
+            prev_end = r.end;
+        }
+
         // Apply edits back-to-front so earlier offsets stay valid.
         for r in sorted.iter().rev() {
-            if r.end <= self.text.len() && r.start <= r.end {
-                self.text.replace_range(r.clone(), replacement);
-            }
+            self.text.replace_range(r.clone(), replacement);
         }
 
         // Shift all stored ranges to reflect cumulative byte deltas.
@@ -114,18 +185,29 @@ impl ZedExpandedSnippet {
 
 /// Parses and expands a TextMate/LSP snippet template (`$1`, `$0`, `${1:default}`, `${1|a,b|}`).
 pub fn parse_and_expand_snippet(template: &str) -> ZedExpandedSnippet {
-    let mut text = String::with_capacity(template.len());
+    let bounded = if template.len() > MAX_SNIPPET_TEMPLATE_BYTES {
+        let mut end = MAX_SNIPPET_TEMPLATE_BYTES;
+        while end > 0 && !template.is_char_boundary(end) {
+            end -= 1;
+        }
+        &template[..end]
+    } else {
+        template
+    };
+    let mut text = String::with_capacity(bounded.len().min(MAX_SNIPPET_OUTPUT_BYTES));
     let mut stops: BTreeMap<u32, (Vec<Range<usize>>, Vec<String>)> = BTreeMap::new();
     let mut defaults: BTreeMap<u32, String> = BTreeMap::new();
-    let chars: Vec<(usize, char)> = template.char_indices().collect();
+    let chars: Vec<(usize, char)> = bounded.char_indices().collect();
     let mut i = 0usize;
 
-    while i < chars.len() {
+    while i < chars.len() && text.len() < MAX_SNIPPET_OUTPUT_BYTES {
         let (_, ch) = chars[i];
         if ch == '\\' && i + 1 < chars.len() {
             let next = chars[i + 1].1;
             if matches!(next, '$' | '}' | '\\' | ',') {
-                text.push(next);
+                if text.len().saturating_add(next.len_utf8()) <= MAX_SNIPPET_OUTPUT_BYTES {
+                    text.push(next);
+                }
                 i += 2;
                 continue;
             }
@@ -142,10 +224,15 @@ pub fn parse_and_expand_snippet(template: &str) -> ZedExpandedSnippet {
                 if let Ok(index) = num_str.parse::<u32>() {
                     let start = text.len();
                     if let Some(def) = defaults.get(&index) {
-                        text.push_str(def);
+                        let _ = push_capped(&mut text, def, MAX_SNIPPET_OUTPUT_BYTES);
                     }
                     let end = text.len();
-                    stops.entry(index).or_default().0.push(start..end);
+                    if stops.contains_key(&index) || stops.len() < MAX_SNIPPET_TABSTOPS {
+                        let entry = stops.entry(index).or_default();
+                        if entry.0.len() < MAX_SNIPPET_RANGES_PER_STOP {
+                            entry.0.push(start..end);
+                        }
+                    }
                     i = j;
                     continue;
                 }
@@ -154,7 +241,7 @@ pub fn parse_and_expand_snippet(template: &str) -> ZedExpandedSnippet {
             {
                 let inner_start = chars[i + 2].0;
                 let inner_end = chars[close_idx].0;
-                let inner = &template[inner_start..inner_end];
+                let inner = &bounded[inner_start..inner_end];
                 if let Some((index, body, choices)) = parse_braced_placeholder(inner) {
                     let start = text.len();
                     let effective_body = if body.is_empty() {
@@ -162,20 +249,29 @@ pub fn parse_and_expand_snippet(template: &str) -> ZedExpandedSnippet {
                     } else {
                         body
                     };
-                    text.push_str(&effective_body);
+                    let _ = push_capped(&mut text, &effective_body, MAX_SNIPPET_OUTPUT_BYTES);
                     let end = text.len();
-                    if !effective_body.is_empty() {
+                    if !effective_body.is_empty()
+                        && (defaults.contains_key(&index) || defaults.len() < MAX_SNIPPET_TABSTOPS)
+                    {
                         defaults.entry(index).or_insert(effective_body);
                     }
-                    let entry = stops.entry(index).or_default();
-                    entry.0.push(start..end);
-                    if entry.1.is_empty() && !choices.is_empty() {
-                        entry.1 = choices;
+                    if stops.contains_key(&index) || stops.len() < MAX_SNIPPET_TABSTOPS {
+                        let entry = stops.entry(index).or_default();
+                        if entry.0.len() < MAX_SNIPPET_RANGES_PER_STOP {
+                            entry.0.push(start..end);
+                        }
+                        if entry.1.is_empty() && !choices.is_empty() {
+                            entry.1 = choices;
+                        }
                     }
                     i = close_idx + 1;
                     continue;
                 }
             }
+        }
+        if text.len().saturating_add(ch.len_utf8()) > MAX_SNIPPET_OUTPUT_BYTES {
+            break;
         }
         text.push(ch);
         i += 1;
@@ -239,22 +335,64 @@ fn parse_braced_placeholder(inner: &str) -> Option<(u32, String, Vec<String>)> {
         return Some((index, String::new(), Vec::new()));
     }
     if let Some(default_val) = rest.strip_prefix(':') {
-        let unescaped = default_val
-            .replace("\\$", "$")
-            .replace("\\}", "}")
-            .replace("\\\\", "\\");
-        return Some((index, unescaped, Vec::new()));
+        return Some((index, unescape_snippet_text(default_val, false), Vec::new()));
     }
     if let Some(choice_inner) = rest.strip_prefix('|').and_then(|s| s.strip_suffix('|')) {
-        let choices: Vec<String> = choice_inner
-            .split(',')
-            .map(|c| c.replace("\\,", ",").trim().to_owned())
-            .filter(|c| !c.is_empty())
-            .collect();
+        let choices = split_snippet_choices(choice_inner);
         let first = choices.first().cloned().unwrap_or_default();
         return Some((index, first, choices));
     }
     None
+}
+
+fn unescape_snippet_text(input: &str, unescape_comma: bool) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\'
+            && let Some(&next) = chars.peek()
+            && (matches!(next, '$' | '}' | '\\') || (unescape_comma && next == ','))
+        {
+            out.push(next);
+            let _ = chars.next();
+            continue;
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn split_snippet_choices(input: &str) -> Vec<String> {
+    let mut choices = Vec::new();
+    let mut cur = String::new();
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\'
+            && let Some(&next) = chars.peek()
+            && matches!(next, ',' | '\\' | '$' | '}')
+        {
+            cur.push(next);
+            let _ = chars.next();
+            continue;
+        }
+        if ch == ',' {
+            let trimmed = cur.trim();
+            if !trimmed.is_empty() {
+                choices.push(trimmed.to_owned());
+                if choices.len() >= MAX_SNIPPET_CHOICES {
+                    return choices;
+                }
+            }
+            cur.clear();
+            continue;
+        }
+        cur.push(ch);
+    }
+    let trimmed = cur.trim();
+    if !trimmed.is_empty() && choices.len() < MAX_SNIPPET_CHOICES {
+        choices.push(trimmed.to_owned());
+    }
+    choices
 }
 
 /// Passive display settings parsed from Vim or Emacs modelines.
@@ -277,6 +415,11 @@ pub fn parse_modeline(head_lines: &[&str], tail_lines: &[&str]) -> ModelineSetti
         .take(MAX_MODELINE_SCAN_LINES)
         .chain(tail_lines.iter().rev().take(MAX_MODELINE_SCAN_LINES))
     {
+        if line.len() > MAX_MODELINE_LINE_BYTES
+            || line.chars().any(is_invisible_or_control_modeline)
+        {
+            continue;
+        }
         if !parse_emacs_modeline(line, &mut out) {
             parse_vim_modeline(line, &mut out);
         }
@@ -316,9 +459,7 @@ fn parse_emacs_modeline(line: &str, out: &mut ModelineSettings) -> bool {
                 }
             }
             "tab-width" => {
-                if let Ok(n) = val.parse::<usize>()
-                    && (1..=MAX_MODELINE_TAB_SIZE).contains(&n)
-                {
+                if let Some(n) = parse_strict_tab_size(val) {
                     out.tab_size = Some(n);
                 }
             }
@@ -340,9 +481,35 @@ fn parse_emacs_modeline(line: &str, out: &mut ModelineSettings) -> bool {
     true
 }
 
-fn parse_vim_modeline(line: &str, out: &mut ModelineSettings) {
+fn parse_strict_tab_size(val: &str) -> Option<usize> {
+    if val.is_empty() || !val.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let n = val.parse::<usize>().ok()?;
+    (1..=MAX_MODELINE_TAB_SIZE).contains(&n).then_some(n)
+}
+
+fn find_vim_modeline_marker(line: &str) -> Option<usize> {
     let markers = ["vim:", "vi:", "ex:"];
-    let Some(pos) = markers.iter().filter_map(|m| line.find(m)).min() else {
+    let mut best: Option<usize> = None;
+    for marker in markers {
+        let mut start = 0usize;
+        while let Some(rel) = line[start..].find(marker) {
+            let pos = start + rel;
+            let boundary_ok =
+                pos == 0 || matches!(line.as_bytes().get(pos - 1), Some(b' ' | b'\t'));
+            if boundary_ok {
+                best = Some(best.map_or(pos, |cur| cur.min(pos)));
+                break;
+            }
+            start = pos + marker.len();
+        }
+    }
+    best
+}
+
+fn parse_vim_modeline(line: &str, out: &mut ModelineSettings) {
+    let Some(pos) = find_vim_modeline_marker(line) else {
         return;
     };
     let after_colon = match line[pos..].split_once(':') {
@@ -372,9 +539,7 @@ fn parse_vim_modeline(line: &str, out: &mut ModelineSettings) {
                     let val = v.trim();
                     match key.as_str() {
                         "ts" | "tabstop" | "sw" | "shiftwidth" | "sts" | "softtabstop" => {
-                            if let Ok(n) = val.parse::<usize>()
-                                && (1..=MAX_MODELINE_TAB_SIZE).contains(&n)
-                            {
+                            if let Some(n) = parse_strict_tab_size(val) {
                                 out.tab_size = Some(n);
                             }
                         }

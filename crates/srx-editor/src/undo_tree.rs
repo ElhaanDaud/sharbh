@@ -10,6 +10,8 @@ use std::collections::BTreeMap;
 pub const MAX_UNDO_NODES: usize = 4_096;
 /// Default coalescing window for consecutive single-character typing edits.
 pub const DEFAULT_COALESCE_WINDOW_MS: u64 = 1_000;
+/// Maximum byte length allowed inside a single coalesced forward or inverse edit.
+pub const MAX_COALESCED_EDIT_BYTES: usize = 4_096;
 
 /// Single reversible edit transaction in an [`UndoTree`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,8 +47,21 @@ pub fn compute_inverse_edits(
 
     let mut inverse = Vec::with_capacity(ordered.len());
     let mut shift: i128 = 0;
+    let mut prev_end: Option<u64> = None;
 
     for edit in ordered {
+        if edit.range.start > edit.range.end {
+            return Err(BufferError::OutOfBounds {
+                requested: edit.range.start.0,
+                len: edit.range.end.0,
+            });
+        }
+        if let Some(pe) = prev_end
+            && pe > edit.range.start.0
+        {
+            return Err(BufferError::OverlappingEdits);
+        }
+        prev_end = Some(edit.range.end.0);
         let removed_text = buf.slice_utf8(edit.range.clone())?;
         let old_len = edit.range.end.0.saturating_sub(edit.range.start.0) as i128;
         let new_len = edit.replacement.len() as i128;
@@ -100,11 +115,11 @@ impl UndoTree {
         }
     }
 
-    /// Creates an undo tree with custom coalescing window and node cap (clamped to `>= 1`).
+    /// Creates an undo tree with custom coalescing window and node cap (clamped to `1..=MAX_UNDO_NODES`).
     pub fn with_limits(coalesce_window_ms: u64, max_nodes: usize) -> Self {
         Self {
             coalesce_window_ms,
-            max_nodes: max_nodes.max(1),
+            max_nodes: max_nodes.clamp(1, MAX_UNDO_NODES),
             ..Self::new()
         }
     }
@@ -179,6 +194,7 @@ impl UndoTree {
             && node.tx.coalesceable
             && node.children.is_empty()
             && self.saved_at != Some(cur_id)
+            && timestamp_ms >= node.tx.timestamp_ms
             && timestamp_ms.saturating_sub(node.tx.timestamp_ms) <= self.coalesce_window_ms
             && can_coalesce_single_edit(&node.tx.forward, &node.tx.inverse, &forward, &inverse)
         {
@@ -348,12 +364,14 @@ impl UndoTree {
 
     fn evict_oldest_if_over_cap(&mut self) {
         while self.nodes.len() > self.max_nodes {
-            let Some((&oldest_id, _)) = self.nodes.first_key_value() else {
+            let Some(oldest_id) = self
+                .nodes
+                .keys()
+                .copied()
+                .find(|&id| self.current != Some(id))
+            else {
                 break;
             };
-            if self.current == Some(oldest_id) {
-                break;
-            }
             let Some(removed) = self.nodes.remove(&oldest_id) else {
                 break;
             };
@@ -398,7 +416,14 @@ fn can_coalesce_single_edit(
         return false;
     }
     let pf = &prev_fwd[0];
+    let pi = &prev_inv[0];
     let nf = &next_fwd[0];
+    let ni = &next_inv[0];
+    if pf.replacement.len().saturating_add(nf.replacement.len()) > MAX_COALESCED_EDIT_BYTES
+        || pi.replacement.len().saturating_add(ni.replacement.len()) > MAX_COALESCED_EDIT_BYTES
+    {
+        return false;
+    }
     // Append-only contiguous typing (e.g., 'a' then 'b' at end of 'a').
     let is_append = pf.range.start == pf.range.end
         && nf.range.start == nf.range.end

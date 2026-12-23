@@ -1,10 +1,13 @@
 //! Clean-room Zed Editor parity tests for `srx-editor` (`FF-145`, `FF-149`, `FF-150`, `FF-156`).
 
 use srx_editor::{
-    CursorSelection, DefaultModalEngine, FoldIndex, KeymapMode, ModalEngine, ModalKey, MultiBuffer,
-    MultiCursorState, ReplaceOptions, RopeBuffer, TextBuffer, TextEdit, UndoTree,
-    WorkspaceSearchMatch, auto_close_pair, compute_auto_indent, find_matching_bracket,
+    BufferError, CursorSelection, DefaultModalEngine, FoldIndex, KeymapMode, MAX_UNDO_NODES,
+    ModalEngine, ModalKey, MultiBuffer, MultiCursorState, ReplaceOptions, RopeBuffer, TextBuffer,
+    TextEdit, UndoTree, WorkspaceSearchMatch, auto_close_pair, compute_auto_indent,
+    compute_inverse_edits, find_matching_bracket,
+    modeline::{MAX_MODELINE_LINE_BYTES, MAX_SNIPPET_OUTPUT_BYTES},
     parse_and_expand_snippet, parse_modeline,
+    undo_tree::MAX_COALESCED_EDIT_BYTES,
 };
 use srx_proto::{ByteOffset, CharOffset};
 use std::collections::BTreeMap;
@@ -290,4 +293,229 @@ fn helix_engine_selection_first_delete_and_match_bracket() {
             .as_deref(),
         Some("line two\n")
     );
+}
+
+#[test]
+fn hardening_snippet_modeline_multibuffer_and_undo_tree() {
+    // 1. Snippet expansion bomb capped at MAX_SNIPPET_OUTPUT_BYTES; escapes and choices accurate.
+    let big_default = format!("${{1:{}}}", "x".repeat(4_000));
+    let mut bomb = big_default;
+    for _ in 0..32 {
+        bomb.push_str("$1");
+    }
+    let expanded = parse_and_expand_snippet(&bomb);
+    assert!(expanded.text.len() <= MAX_SNIPPET_OUTPUT_BYTES);
+
+    let esc = parse_and_expand_snippet("${1:a\\\\$b}");
+    assert_eq!(esc.text, "a\\$b");
+
+    let choices = parse_and_expand_snippet("${1|a\\,b,c|}");
+    assert_eq!(
+        choices.tabstops[0].choices,
+        vec!["a,b".to_owned(), "c".to_owned()]
+    );
+
+    let mut invalid_sn = parse_and_expand_snippet("${1:ok}");
+    invalid_sn.tabstops[0].ranges = std::iter::once(0..999).collect();
+    assert!(!invalid_sn.apply_active_edit("x"));
+    assert_eq!(invalid_sn.text, "ok");
+
+    let mut big_edit_sn = parse_and_expand_snippet("${1:ok}");
+    let huge = "z".repeat(MAX_SNIPPET_OUTPUT_BYTES + 1);
+    assert!(!big_edit_sn.apply_active_edit(&huge));
+    assert_eq!(big_edit_sn.text, "ok");
+
+    // 2. Modeline rejects > MAX_MODELINE_LINE_BYTES, BiDi/NUL, +4, and mid-word false positives.
+    let long_line = format!(
+        "// vim: set ts=2 et: {}",
+        "a".repeat(MAX_MODELINE_LINE_BYTES)
+    );
+    assert_eq!(parse_modeline(&[&long_line], &[]).tab_size, None);
+    assert_eq!(
+        parse_modeline(&["// vim: set ts=2\u{202E} et:"], &[]).tab_size,
+        None
+    );
+    assert_eq!(
+        parse_modeline(&["// vim: set ts=2\0 et:"], &[]).tab_size,
+        None
+    );
+    assert_eq!(parse_modeline(&["// vim: set ts=+4:"], &[]).tab_size, None);
+    assert_eq!(parse_modeline(&["// index: ts=2 et"], &[]).tab_size, None);
+    assert_eq!(parse_modeline(&["// regex: ft=sh"], &[]).language, None);
+    assert_eq!(parse_modeline(&["\t# vim: ts=4 et"], &[]).tab_size, Some(4));
+
+    // 3. MultiBuffer rejects control/BiDi paths, shifts out-of-order excerpts, clamps on replace.
+    let mut mb = MultiBuffer::new();
+    let buf_id = mb.insert_buffer("a.rs", RopeBuffer::from_str("l0\nl1\nl2\nl3\n"));
+    assert!(
+        mb.add_excerpt(buf_id, "bad\u{202E}name.rs", 0..1, 0)
+            .is_none()
+    );
+    assert!(mb.add_excerpt(buf_id, "bad\nname.rs", 0..1, 0).is_none());
+
+    // Deliberately insert later excerpt BEFORE earlier excerpt.
+    let later = mb.add_excerpt(buf_id, "a.rs", 2..4, 0);
+    let earlier = mb.add_excerpt(buf_id, "a.rs", 0..2, 0);
+    assert!(later.is_some() && earlier.is_some());
+    // Edit virtual line 2 (which is buffer line 0 in `earlier`) to insert a newline.
+    assert!(
+        mb.edit_at_multi_line(2, 2, 2, "\ninserted")
+            .unwrap_or(false)
+    );
+    let shifted_later = mb.excerpts()[0].line_range.clone();
+    assert_eq!(shifted_later, 3..5);
+
+    // Replace deleting newlines clamps excerpt ranges within new len_lines.
+    let rep = mb.replace_all_in_multibuffer("\n", " ", ReplaceOptions::default());
+    assert!(rep.is_ok());
+    let total_lines = mb.buffer(buf_id).map(|b| b.len_lines()).unwrap_or(0);
+    for ex in mb.excerpts() {
+        assert!(ex.line_range.start <= ex.line_range.end);
+        assert!(ex.line_range.end <= total_lines);
+    }
+
+    // 4. UndoTree rejects inverted/overlapping edits, clamps max_nodes, prevents eviction bypass,
+    // rejects backward-timestamp coalescing, and caps coalesced edit bytes.
+    let buf = RopeBuffer::from_str("abcdef");
+    assert!(matches!(
+        compute_inverse_edits(
+            &buf,
+            &[TextEdit {
+                range: ByteOffset(4)..ByteOffset(2),
+                replacement: "x".to_owned(),
+            }]
+        ),
+        Err(BufferError::OutOfBounds { .. })
+    ));
+    assert!(matches!(
+        compute_inverse_edits(
+            &buf,
+            &[
+                TextEdit {
+                    range: ByteOffset(0)..ByteOffset(3),
+                    replacement: "x".to_owned(),
+                },
+                TextEdit {
+                    range: ByteOffset(2)..ByteOffset(4),
+                    replacement: "y".to_owned(),
+                },
+            ]
+        ),
+        Err(BufferError::OverlappingEdits)
+    ));
+
+    let mut tree = UndoTree::with_limits(1_000, usize::MAX);
+    let dummy_cur = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
+    assert_eq!(tree.node_count(), 0);
+    let _ = MAX_UNDO_NODES;
+
+    // Eviction enforces max_nodes even when current sits on the oldest node.
+    let mut small = UndoTree::with_limits(1_000, 2);
+    let mut b = RopeBuffer::from_str("start");
+    let _ = small.apply_and_record(
+        &mut b,
+        "e1",
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "1".to_owned(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        10,
+        false,
+    );
+    let _ = small.apply_and_record(
+        &mut b,
+        "e2",
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "2".to_owned(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        20,
+        false,
+    );
+    let _ = small.undo(&mut b);
+    let _ = small.apply_and_record(
+        &mut b,
+        "e3",
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "3".to_owned(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        30,
+        false,
+    );
+    assert!(small.node_count() <= 2);
+
+    // Backward timestamp must not coalesce.
+    let id1 = tree.record_edit(
+        "t1",
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "a".to_owned(),
+        }],
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(1),
+            replacement: String::new(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        500,
+        true,
+    );
+    let id2 = tree.record_edit(
+        "t2",
+        vec![TextEdit {
+            range: ByteOffset(1)..ByteOffset(1),
+            replacement: "b".to_owned(),
+        }],
+        vec![TextEdit {
+            range: ByteOffset(1)..ByteOffset(2),
+            replacement: String::new(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        400,
+        true,
+    );
+    assert_ne!(id1, id2);
+
+    // Coalesced edit byte cap stops unbounded growth.
+    let id_big = tree.record_edit(
+        "big",
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(0),
+            replacement: "k".repeat(MAX_COALESCED_EDIT_BYTES),
+        }],
+        vec![TextEdit {
+            range: ByteOffset(0)..ByteOffset(MAX_COALESCED_EDIT_BYTES as u64),
+            replacement: String::new(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur.clone(),
+        600,
+        true,
+    );
+    let id_next = tree.record_edit(
+        "next",
+        vec![TextEdit {
+            range: ByteOffset(MAX_COALESCED_EDIT_BYTES as u64)
+                ..ByteOffset(MAX_COALESCED_EDIT_BYTES as u64),
+            replacement: "z".to_owned(),
+        }],
+        vec![TextEdit {
+            range: ByteOffset(MAX_COALESCED_EDIT_BYTES as u64)
+                ..ByteOffset(MAX_COALESCED_EDIT_BYTES as u64 + 1),
+            replacement: String::new(),
+        }],
+        dummy_cur.clone(),
+        dummy_cur,
+        650,
+        true,
+    );
+    assert_ne!(id_big, id_next);
 }
