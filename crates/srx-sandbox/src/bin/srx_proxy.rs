@@ -6,19 +6,22 @@
 use serde::Deserialize;
 use srx_proto::EgressTier;
 use srx_sandbox::kdf::{MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync};
-use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_loopback_proxy};
+use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_proxy_with_options};
 use srx_sandbox::{
-    HubDownloadPolicy, HubDownloadTarget, HubFetchTarget, MAX_MIRROR_REDIRECTS, MIN_KDF_MEMORY_KIB,
-    PinnedAllowRule, WebSeedBep52Target, download_hub_artifact, download_verified_webseed,
-    download_verified_weight,
+    BrokerSecretResolver, HubDownloadPolicy, HubDownloadTarget, HubFetchTarget,
+    InMemoryBrokerResolver, MAX_MIRROR_REDIRECTS, MIN_KDF_MEMORY_KIB, PinnedAllowRule,
+    WebSeedBep52Target, download_hub_artifact, download_verified_webseed, download_verified_weight,
 };
+use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use zeroize::Zeroizing;
 
 const MAX_PROXY_CONFIG_BYTES: usize = 256 * 1024;
+const MAX_BROKER_STDIN_BYTES: usize = 64 * 1024;
 
 fn is_bidi_or_invisible_control(ch: char) -> bool {
     matches!(
@@ -82,7 +85,9 @@ fn print_help() {
     println!("srx-proxy - Isolated loopback reverse proxy, Hub fetcher, and Argon2id KDF helper");
     println!();
     println!("USAGE:");
-    println!("  srx-proxy --receipt-pubkey-hex <64-hex> --config-json <path>");
+    println!(
+        "  srx-proxy --receipt-pubkey-hex <64-hex> --config-json <path> [--broker-stdin-json]"
+    );
     println!("  srx-proxy --hub-fetch-json <path>");
     println!("  srx-proxy --kdf-helper");
     println!("  srx-proxy --version");
@@ -99,6 +104,7 @@ enum ProxyMode {
     Serve {
         pubkey_hex: String,
         config_path: String,
+        broker_stdin_json: bool,
     },
 }
 
@@ -109,6 +115,7 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     let mut hub_fetch_path: Option<String> = None;
     let mut pubkey_hex: Option<String> = None;
     let mut config_path: Option<String> = None;
+    let mut broker_stdin_json = false;
 
     let mut i = 0usize;
     while i < args.len() {
@@ -155,6 +162,13 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
                 config_path = Some(val.clone());
                 i += 2;
             }
+            "--broker-stdin-json" => {
+                if broker_stdin_json {
+                    return Err("duplicate flag: --broker-stdin-json".to_owned());
+                }
+                broker_stdin_json = true;
+                i += 1;
+            }
             other => {
                 return Err(format!("unknown flag '{other}'"));
             }
@@ -168,18 +182,22 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
         return Ok(ProxyMode::Version);
     }
     if kdf_helper {
-        if pubkey_hex.is_some() || config_path.is_some() || hub_fetch_path.is_some() {
+        if pubkey_hex.is_some()
+            || config_path.is_some()
+            || hub_fetch_path.is_some()
+            || broker_stdin_json
+        {
             return Err(
-                "--kdf-helper cannot be combined with --receipt-pubkey-hex, --config-json, or --hub-fetch-json"
+                "--kdf-helper cannot be combined with --receipt-pubkey-hex, --config-json, --broker-stdin-json, or --hub-fetch-json"
                     .to_owned(),
             );
         }
         return Ok(ProxyMode::KdfHelper);
     }
     if let Some(spec_path) = hub_fetch_path {
-        if pubkey_hex.is_some() || config_path.is_some() {
+        if pubkey_hex.is_some() || config_path.is_some() || broker_stdin_json {
             return Err(
-                "--hub-fetch-json cannot be combined with --receipt-pubkey-hex or --config-json"
+                "--hub-fetch-json cannot be combined with --receipt-pubkey-hex, --config-json, or --broker-stdin-json"
                     .to_owned(),
             );
         }
@@ -194,6 +212,7 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     Ok(ProxyMode::Serve {
         pubkey_hex,
         config_path,
+        broker_stdin_json,
     })
 }
 
@@ -536,6 +555,52 @@ fn run_hub_fetch(spec_path: &str) -> ExitCode {
     }
 }
 
+fn parse_broker_map_json(raw: &str) -> Result<InMemoryBrokerResolver, String> {
+    if raw.len() > MAX_BROKER_STDIN_BYTES {
+        return Err(format!(
+            "--broker-stdin-json exceeds {MAX_BROKER_STDIN_BYTES} byte limit"
+        ));
+    }
+    let map: BTreeMap<String, String> = serde_json::from_str(raw)
+        .map_err(|e| format!("invalid --broker-stdin-json payload: {e}"))?;
+    let mut resolver = InMemoryBrokerResolver::new();
+    for (raw_ref, secret) in map {
+        let secret = Zeroizing::new(secret);
+        if raw_ref.is_empty()
+            || raw_ref.chars().any(is_bidi_or_invisible_control)
+            || secret.is_empty()
+            || secret.chars().any(is_bidi_or_invisible_control)
+        {
+            return Err(
+                "broker map entries must be non-empty without control or BiDi characters"
+                    .to_owned(),
+            );
+        }
+        resolver
+            .insert(&raw_ref, secret.as_str())
+            .map_err(|e| format!("invalid broker reference: {e}"))?;
+    }
+    Ok(resolver)
+}
+
+fn read_broker_resolver_from_stdin() -> Result<InMemoryBrokerResolver, String> {
+    let mut buf = Zeroizing::new(Vec::new());
+    std::io::stdin()
+        .take((MAX_BROKER_STDIN_BYTES as u64).saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("failed to read --broker-stdin-json from stdin: {e}"))?;
+    if buf.len() > MAX_BROKER_STDIN_BYTES {
+        return Err(format!(
+            "--broker-stdin-json exceeds {MAX_BROKER_STDIN_BYTES} byte limit"
+        ));
+    }
+    let raw = Zeroizing::new(
+        String::from_utf8(buf.to_vec())
+            .map_err(|e| format!("--broker-stdin-json contains invalid UTF-8: {e}"))?,
+    );
+    parse_broker_map_json(raw.as_str())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mode = match parse_proxy_args(&args) {
@@ -545,7 +610,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let (pubkey_hex, config_path) = match mode {
+    let (pubkey_hex, config_path, broker_stdin_json) = match mode {
         ProxyMode::Help => {
             print_help();
             return ExitCode::SUCCESS;
@@ -559,7 +624,8 @@ fn main() -> ExitCode {
         ProxyMode::Serve {
             pubkey_hex,
             config_path,
-        } => (pubkey_hex, config_path),
+            broker_stdin_json,
+        } => (pubkey_hex, config_path, broker_stdin_json),
     };
     let pubkey = match decode_hex_32(&pubkey_hex) {
         Ok(k) if k != [0u8; 32] => k,
@@ -586,6 +652,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    let resolver: Option<Arc<dyn BrokerSecretResolver>> = if broker_stdin_json {
+        match read_broker_resolver_from_stdin() {
+            Ok(map) => Some(Arc::new(map)),
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                return ExitCode::FAILURE;
+            }
+        }
+    } else {
+        None
+    };
     if let Err(err) = srx_sandbox::proxy_server::build_rustls_client_config() {
         eprintln!("ERROR: TLS initialization failed: {err}");
         return ExitCode::FAILURE;
@@ -601,10 +678,17 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let res = rt.block_on(run_loopback_proxy(run_cfg, pubkey, |addr| {
-        println!("{{\"listen_addr\":\"{addr}\"}}");
-        let _ = std::io::stdout().flush();
-    }));
+    let res = rt.block_on(run_proxy_with_options(
+        run_cfg,
+        pubkey,
+        resolver,
+        None,
+        None,
+        |addr| {
+            println!("{{\"listen_addr\":\"{addr}\"}}");
+            let _ = std::io::stdout().flush();
+        },
+    ));
     if let Err(err) = res {
         eprintln!("ERROR: proxy exited with error: {err}");
         return ExitCode::FAILURE;
@@ -649,4 +733,53 @@ fn run_kdf_helper() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MAX_BROKER_STDIN_BYTES, ProxyMode, parse_broker_map_json, parse_proxy_args};
+    use srx_sandbox::{BrokerSecretResolver, parse_broker_secret_ref};
+
+    #[test]
+    fn parses_broker_stdin_json_flag_and_rejects_duplicates() {
+        let args = vec![
+            "--receipt-pubkey-hex".to_owned(),
+            "11".repeat(32),
+            "--config-json".to_owned(),
+            "/tmp/proxy.json".to_owned(),
+            "--broker-stdin-json".to_owned(),
+        ];
+        match parse_proxy_args(&args) {
+            Ok(ProxyMode::Serve {
+                broker_stdin_json, ..
+            }) => assert!(broker_stdin_json),
+            _ => panic!("expected Serve mode"),
+        }
+
+        let mut dup = args;
+        dup.push("--broker-stdin-json".to_owned());
+        assert!(parse_proxy_args(&dup).is_err());
+
+        let bad_combo = vec!["--kdf-helper".to_owned(), "--broker-stdin-json".to_owned()];
+        assert!(parse_proxy_args(&bad_combo).is_err());
+    }
+
+    #[test]
+    fn broker_map_json_accepts_valid_and_rejects_invalid_or_oversize()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let resolver = parse_broker_map_json(r#"{"keychain://drill/canary":"dummy-val-42"}"#)?;
+        let parsed = parse_broker_secret_ref("keychain://drill/canary")?;
+        assert_eq!(resolver.resolve(&parsed)?, "dummy-val-42");
+
+        assert!(parse_broker_map_json(r#"{"bad-ref":"dummy"}"#).is_err());
+        assert!(parse_broker_map_json(r#"{"keychain://drill/canary":""}"#).is_err());
+        assert!(parse_broker_map_json(r#"{"keychain://drill/canary":"bad\nval"}"#).is_err());
+
+        let huge = format!(
+            "{{\"keychain://drill/canary\":\"{}\"}}",
+            "x".repeat(MAX_BROKER_STDIN_BYTES)
+        );
+        assert!(parse_broker_map_json(&huge).is_err());
+        Ok(())
+    }
 }

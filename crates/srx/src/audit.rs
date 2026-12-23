@@ -185,6 +185,9 @@ pub enum AuditAction {
         /// Query the live srxd daemon over IPC instead of reading SQLite directly.
         #[arg(long)]
         via_daemon: bool,
+        /// Skip host OrgMdm policy lookup during offline dsse-bundle export.
+        #[arg(long)]
+        no_host_mdm: bool,
         /// Path to a 32-byte raw or 64-hex Ed25519 signing seed (`--format dsse-bundle`).
         #[arg(long)]
         signing_key: Option<PathBuf>,
@@ -215,6 +218,37 @@ pub enum AuditAction {
         #[arg(long)]
         via_daemon: bool,
     },
+}
+
+pub(crate) fn resolve_dsse_digests(
+    via_daemon: bool,
+    no_host_mdm: bool,
+    mdm_jcs_override: Option<&str>,
+    dir: &Path,
+) -> Result<(String, Option<String>, Option<String>), String> {
+    if via_daemon {
+        let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
+            dir,
+            srx_proto::SocketPlane::Client,
+            srx_proto::CMD_DIAG_BUNDLE,
+        )?;
+        Ok((
+            dto.policy_bundle_sha256,
+            dto.org_mdm_sha256,
+            dto.advisory_db_sha256,
+        ))
+    } else {
+        let mdm_sha = if no_host_mdm || mdm_jcs_override.is_some() {
+            mdm_jcs_override.map(|s| sha256_hex_lower(s.as_bytes()))
+        } else {
+            let mdm_jcs = FsMdmPolicyLoader::os_default()
+                .load_org_policy()
+                .map_err(|e| e.to_string())?;
+            mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()))
+        };
+        let adv_sha = probe_advisory_db_sha256(dir)?;
+        Ok((baseline_policy_bundle_sha256(), mdm_sha, adv_sha))
+    }
 }
 
 pub(crate) fn baseline_policy_bundle_sha256() -> String {
@@ -659,6 +693,7 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
             limit,
             format,
             via_daemon,
+            no_host_mdm,
             signing_key,
             key_id,
             out,
@@ -768,25 +803,8 @@ pub fn cmd_audit(action: AuditAction) -> Result<(), String> {
                 let rows_jcs =
                     to_jcs(&Value::Array(rows_val.clone())).map_err(|e| e.to_string())?;
                 let rows_sha256 = sha256_hex_lower(rows_jcs.as_bytes());
-                let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256) = if via_daemon {
-                    let dto: srx_proto::DiagBundleDto = crate::client::rpc_call_empty(
-                        &dir,
-                        srx_proto::SocketPlane::Client,
-                        srx_proto::CMD_DIAG_BUNDLE,
-                    )?;
-                    (
-                        dto.policy_bundle_sha256,
-                        dto.org_mdm_sha256,
-                        dto.advisory_db_sha256,
-                    )
-                } else {
-                    let mdm_jcs = FsMdmPolicyLoader::os_default()
-                        .load_org_policy()
-                        .map_err(|e| e.to_string())?;
-                    let mdm_sha = mdm_jcs.as_deref().map(|s| sha256_hex_lower(s.as_bytes()));
-                    let adv_sha = probe_advisory_db_sha256(&dir)?;
-                    (baseline_policy_bundle_sha256(), mdm_sha, adv_sha)
-                };
+                let (policy_bundle_sha256, org_mdm_sha256, advisory_db_sha256) =
+                    resolve_dsse_digests(via_daemon, no_host_mdm, None, &dir)?;
                 let subject_name = change_id.as_deref().unwrap_or("srx-audit.db");
                 let statement = json!({
                     "_type": IN_TOTO_STATEMENT_V1,

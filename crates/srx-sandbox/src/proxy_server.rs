@@ -798,6 +798,7 @@ async fn handle_proxy_request(
     }
 
     let mut injected_auth: Option<(&'static str, Zeroizing<String>)> = None;
+    let mut injected_secret: Option<Zeroizing<String>> = None;
     if let Some(ref resolver) = state.resolver
         && !matched_rule.credential_slot.is_empty()
     {
@@ -825,6 +826,7 @@ async fn handle_proxy_request(
                 "broker credential contains invalid characters",
             ));
         }
+        injected_secret = Some(Zeroizing::new(secret.as_str().to_owned()));
         if is_anthropic_target(&host, clean_path) {
             injected_auth = Some(("x-api-key", secret));
         } else {
@@ -1094,7 +1096,76 @@ async fn handle_proxy_request(
     };
 
     match tokio::time::timeout(UPSTREAM_IO_TIMEOUT, sender.send_request(out_req)).await {
-        Ok(Ok(resp)) => Ok(resp.map(|b| b.boxed())),
+        Ok(Ok(resp)) => {
+            let (resp_parts, resp_body) = resp.into_parts();
+            let max_bytes = usize::try_from(state.cfg.max_body_bytes.max(1)).unwrap_or(usize::MAX);
+            let collected = match tokio::time::timeout(
+                UPSTREAM_IO_TIMEOUT,
+                Limited::new(resp_body, max_bytes).collect(),
+            )
+            .await
+            {
+                Ok(Ok(col)) => col.to_bytes(),
+                Ok(Err(e)) => {
+                    return Ok(full_status_response(
+                        StatusCode::BAD_GATEWAY,
+                        &format!("upstream response read failed: {e}"),
+                    ));
+                }
+                Err(_) => {
+                    return Ok(full_status_response(
+                        StatusCode::GATEWAY_TIMEOUT,
+                        "upstream response body timed out",
+                    ));
+                }
+            };
+
+            let mut scrubber = StreamingSecretScrubber::new();
+            let _ = scrubber.push_chunk(&collected);
+            let mut scrubbed_count = 0u32;
+            let out_bytes = if let Ok(text) = std::str::from_utf8(&collected) {
+                let (mut clean, pattern_hits) = scrubber.redact(text);
+                scrubbed_count = scrubbed_count.saturating_add(pattern_hits);
+                if let Some(ref secret) = injected_secret {
+                    let needle = secret
+                        .as_str()
+                        .strip_prefix("Bearer ")
+                        .unwrap_or(secret.as_str());
+                    if !needle.is_empty() && clean.contains(needle) {
+                        let hits = u32::try_from(clean.matches(needle).count()).unwrap_or(u32::MAX);
+                        clean = clean.replace(needle, "[REDACTED_SECRET]");
+                        scrubbed_count = scrubbed_count.saturating_add(hits);
+                    }
+                }
+                Bytes::from(clean)
+            } else {
+                collected
+            };
+
+            let mut resp_builder = Response::builder().status(resp_parts.status);
+            for (name, val) in resp_parts.headers {
+                let Some(name) = name else {
+                    continue;
+                };
+                let lower = name.as_str().to_ascii_lowercase();
+                if matches!(
+                    lower.as_str(),
+                    "content-length" | "transfer-encoding" | "x-srx-scrubbed-count"
+                ) {
+                    continue;
+                }
+                resp_builder = resp_builder.header(name, val);
+            }
+            resp_builder = resp_builder.header(CONTENT_LENGTH, out_bytes.len());
+            if scrubbed_count > 0 {
+                resp_builder = resp_builder.header("x-srx-scrubbed-count", scrubbed_count);
+            }
+            Ok(resp_builder
+                .body(Full::new(out_bytes).map_err(|never| match never {}).boxed())
+                .unwrap_or_else(|_| {
+                    Response::new(Full::new(Bytes::new()).map_err(|n| match n {}).boxed())
+                }))
+        }
         Ok(Err(e)) => Ok(full_status_response(
             StatusCode::BAD_GATEWAY,
             &format!("upstream request failed: {e}"),
@@ -1415,6 +1486,176 @@ impl EgressProxy for ScopedProxySupervisor {
         {
             let _ = std::fs::remove_file(path);
         }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod scrub_tests {
+    use super::{ProxyRunConfig, run_proxy_with_options};
+    use crate::{InMemoryBrokerResolver, PinnedAllowRule, ProxyConfig, ProxyMode};
+    use ed25519_dalek::{Signer, SigningKey};
+    use sha2::{Digest, Sha256};
+    use srx_policy::{ActionRisk, ContentDigest, DeclassificationReceipt};
+    use srx_proto::{EgressTier, SessionId};
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+
+    fn b64url(data: &[u8]) -> String {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        let mut out = String::new();
+        let mut i = 0;
+        while i < data.len() {
+            let b0 = data[i];
+            let b1 = if i + 1 < data.len() { data[i + 1] } else { 0 };
+            let b2 = if i + 2 < data.len() { data[i + 2] } else { 0 };
+            out.push(T[(b0 >> 2) as usize] as char);
+            out.push(T[(((b0 & 0x03) << 4) | (b1 >> 4)) as usize] as char);
+            if i + 1 < data.len() {
+                out.push(T[(((b1 & 0x0F) << 2) | (b2 >> 6)) as usize] as char);
+            }
+            if i + 2 < data.len() {
+                out.push(T[(b2 & 0x3F) as usize] as char);
+            }
+            i += 3;
+        }
+        out
+    }
+
+    #[tokio::test]
+    async fn proxy_injects_broker_secret_and_scrubs_echoed_response()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let secret_val = "drill-canary-token-9f8e7d6c5b4a";
+        let upstream = TcpListener::bind("127.0.0.1:0").await?;
+        let up_addr = upstream.local_addr()?;
+        let up_task = tokio::spawn(async move {
+            let (mut sock, _) = upstream.accept().await?;
+            let mut buf = vec![0u8; 4096];
+            let n = sock.read(&mut buf).await?;
+            let req_text = String::from_utf8_lossy(&buf[..n]).into_owned();
+            let got_auth = req_text
+                .to_ascii_lowercase()
+                .contains(&format!("authorization: bearer {secret_val}"));
+            let body = if got_auth {
+                format!("{{\"echo\":\"{secret_val}\"}}")
+            } else {
+                "{\"missing_auth\":true}".to_owned()
+            };
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            sock.write_all(resp.as_bytes()).await?;
+            Ok::<_, std::io::Error>(got_auth)
+        });
+
+        let mut resolver = InMemoryBrokerResolver::new();
+        resolver.insert("keychain://drill/canary", secret_val)?;
+        let sk = SigningKey::from_bytes(&[7u8; 32]);
+        let pk = sk.verifying_key().to_bytes();
+
+        let run_cfg = ProxyRunConfig {
+            proxy: ProxyConfig {
+                session_id: SessionId([1u8; 16]),
+                mode: ProxyMode::ScopedReverseProxy,
+                egress_tier: EgressTier::InternetRelay,
+                allowlist: vec![PinnedAllowRule {
+                    scheme: "https".to_owned(),
+                    host: "api.canary.invalid".to_owned(),
+                    path_prefix: "/v1/".to_owned(),
+                    credential_slot: "keychain://drill/canary".to_owned(),
+                    account_handle_header: None,
+                    require_cedar_permit: false,
+                    max_redirects: 0,
+                }],
+                deny_private_ranges: true,
+                max_body_bytes: 65_536,
+            },
+            upstream_base_url: format!("http://{up_addr}"),
+            aggregator_policy: Default::default(),
+            allow_lan_rfc1918: false,
+        };
+
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let proxy_task = tokio::spawn(async move {
+            run_proxy_with_options(
+                run_cfg,
+                pk,
+                Some(Arc::new(resolver)),
+                None,
+                None,
+                move |addr| {
+                    let _ = tx.send(addr);
+                },
+            )
+            .await
+        });
+        let proxy_addr = rx.await?;
+
+        let body = br#"{"hello":"world"}"#;
+        let now_ns = i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos())?;
+        let digest = ContentDigest(*blake3::hash(body).as_bytes());
+        let scope = "https://api.canary.invalid/v1/chat";
+        let mut receipt = DeclassificationReceipt {
+            receipt_id: [9u8; 16],
+            source_digest: digest,
+            destination_scope: scope.to_owned(),
+            action_risk: ActionRisk::ExternalMutation,
+            approved_by: "drill".to_owned(),
+            expires_ns: now_ns.saturating_add(60_000_000_000),
+            signature: [0u8; 64],
+        };
+        let mut h = Sha256::new();
+        h.update(b"srx.declass.v1");
+        h.update(receipt.receipt_id);
+        h.update(receipt.source_digest.0);
+        h.update((receipt.destination_scope.len() as u64).to_le_bytes());
+        h.update(receipt.destination_scope.as_bytes());
+        h.update([receipt.action_risk as u8]);
+        h.update((receipt.approved_by.len() as u64).to_le_bytes());
+        h.update(receipt.approved_by.as_bytes());
+        h.update(receipt.expires_ns.to_le_bytes());
+        let d = h.finalize();
+        let mut msg = [0u8; 32];
+        msg.copy_from_slice(&d);
+        receipt.signature = sk.sign(&msg).to_bytes();
+        let receipt_hdr = b64url(&serde_json::to_vec(&receipt)?);
+
+        let mut client = TcpStream::connect(proxy_addr).await?;
+        let req = format!(
+            "POST /v1/chat HTTP/1.1\r\n\
+             Host: api.canary.invalid\r\n\
+             Content-Type: application/json\r\n\
+             Content-Length: {}\r\n\
+             X-Srx-Declassification-Receipt: {receipt_hdr}\r\n\
+             Connection: close\r\n\r\n",
+            body.len()
+        );
+        client.write_all(req.as_bytes()).await?;
+        client.write_all(body).await?;
+        let mut resp = String::new();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            client.read_to_string(&mut resp),
+        )
+        .await??;
+
+        assert!(resp.starts_with("HTTP/1.1 200 OK"), "resp: {resp}");
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), up_task).await???,
+            "upstream did not receive injected secret"
+        );
+        assert!(!resp.contains(secret_val), "response leaked secret: {resp}");
+        assert!(resp.contains("[REDACTED_SECRET]"), "resp: {resp}");
+        assert!(
+            resp.to_ascii_lowercase()
+                .contains("x-srx-scrubbed-count: 1"),
+            "missing scrub header: {resp}"
+        );
+
+        proxy_task.abort();
         Ok(())
     }
 }

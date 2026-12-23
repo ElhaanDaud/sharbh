@@ -355,7 +355,13 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
     let export_out = srx_bin()
         .args(["audit", "export", "--state-dir"])
         .arg(&state_dir)
-        .args(["--change-id", &change_hex, "--format", "dsse-bundle"])
+        .args([
+            "--change-id",
+            &change_hex,
+            "--format",
+            "dsse-bundle",
+            "--no-host-mdm",
+        ])
         .args(["--signing-key"])
         .arg(&key_path)
         .args(["--key-id", "org-audit-pilot", "--out"])
@@ -406,6 +412,7 @@ fn audit_dsse_bundle_sign_verify_and_tamper_rejection() -> TestResult {
         Some(true)
     );
     assert_eq!(verify_json["advisory_db_sha256"], expected_adv_sha);
+    assert_eq!(verify_json["org_mdm_sha256"], Value::Null);
 
     // Wrong pinned key fails closed.
     let wrong_vk = "00".repeat(32);

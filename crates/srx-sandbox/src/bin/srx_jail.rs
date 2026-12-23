@@ -35,7 +35,7 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
+        "  srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-port <port>] [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
     );
     println!("  srx-jail --probe");
     println!("  srx-jail --version");
@@ -47,6 +47,7 @@ struct JailFlags {
     strict: bool,
     read_only_mounts: Vec<String>,
     writable_dirs: Vec<String>,
+    allow_loopback_port: Option<u16>,
     allow_loopback_bind: bool,
     allow_network_bind: bool,
     allow_network_inbound: bool,
@@ -60,6 +61,7 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
     let mut strict = false;
     let mut read_only_mounts = Vec::new();
     let mut writable_dirs = Vec::new();
+    let mut allow_loopback_port: Option<u16> = None;
     let mut allow_loopback_bind = false;
     let mut allow_network_bind = false;
     let mut allow_network_inbound = false;
@@ -118,6 +120,22 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
                 strict = true;
                 i += 1;
             }
+            "--allow-loopback-port" => {
+                if allow_loopback_port.is_some() {
+                    return Err("duplicate flag: --allow-loopback-port".to_owned());
+                }
+                let Some(val) = flags.get(i + 1) else {
+                    return Err("missing value for --allow-loopback-port".to_owned());
+                };
+                let port = val
+                    .parse::<u16>()
+                    .map_err(|_| format!("invalid --allow-loopback-port '{val}'"))?;
+                if port == 0 {
+                    return Err("--allow-loopback-port must be >= 1".to_owned());
+                }
+                allow_loopback_port = Some(port);
+                i += 2;
+            }
             "--allow-loopback-bind" => {
                 allow_loopback_bind = true;
                 i += 1;
@@ -149,6 +167,7 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
         strict,
         read_only_mounts,
         writable_dirs,
+        allow_loopback_port,
         allow_loopback_bind,
         allow_network_bind,
         allow_network_inbound,
@@ -221,7 +240,7 @@ fn main() -> ExitCode {
 
     let Some(sep) = sep_idx else {
         eprintln!(
-            "Usage: srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
+            "Usage: srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-port <port>] [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
         );
         return ExitCode::FAILURE;
     };
@@ -277,7 +296,7 @@ fn main() -> ExitCode {
             command: command.clone(),
             clean_env: BTreeMap::new(),
             deny_network: parsed.strict,
-            allow_loopback_port: None,
+            allow_loopback_port: parsed.allow_loopback_port,
             allow_loopback_bind: parsed.allow_loopback_bind,
             allow_network_bind: parsed.allow_network_bind,
             allow_network_inbound: parsed.allow_network_inbound,
@@ -308,6 +327,7 @@ fn main() -> ExitCode {
     {
         let _ = (
             parsed.writable_dirs,
+            parsed.allow_loopback_port,
             parsed.allow_loopback_bind,
             parsed.allow_network_bind,
             parsed.allow_network_inbound,
@@ -350,5 +370,37 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_jail_flags;
+
+    #[test]
+    fn parses_allow_loopback_port_and_rejects_zero_or_duplicate()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let parsed = parse_jail_flags(&[
+            "--worktree".to_owned(),
+            ".".to_owned(),
+            "--allow-loopback-port".to_owned(),
+            "8080".to_owned(),
+        ])?;
+        assert_eq!(parsed.allow_loopback_port, Some(8080));
+
+        assert!(parse_jail_flags(&["--allow-loopback-port".to_owned(), "0".to_owned()]).is_err());
+        assert!(
+            parse_jail_flags(&["--allow-loopback-port".to_owned(), "notaport".to_owned()]).is_err()
+        );
+        assert!(
+            parse_jail_flags(&[
+                "--allow-loopback-port".to_owned(),
+                "8080".to_owned(),
+                "--allow-loopback-port".to_owned(),
+                "8081".to_owned(),
+            ])
+            .is_err()
+        );
+        Ok(())
     }
 }
