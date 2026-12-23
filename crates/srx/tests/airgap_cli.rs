@@ -236,3 +236,226 @@ sha256_hex = "{slice_sha}"
     let _ = fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn bundle_live_g17_5_export_inspect_import_promote_and_tamper_rejection() -> Result<(), String> {
+    if !srx_sandbox_sys::pqc::is_pqc_archive_linked() {
+        eprintln!("skipping live G17.5 E2E test: srx-pqc-sys archive is not linked");
+        return Ok(());
+    }
+
+    let base = temp_dir("g17-e2e");
+    let src_state = base.join("src_state");
+    let dst_state = base.join("dst_state");
+    let depot = base.join("depot");
+    let promoted = base.join("promoted");
+    let vk_path = base.join("vk.bin");
+    let sk_path = base.join("sk.bin");
+    let input_path = base.join("notes.txt");
+
+    let seed = [0x5Au8; srx_sandbox_sys::pqc::PQC_COMPSIG_KEYGEN_SEED_BYTES];
+    let (vk, sk) = srx_sandbox_sys::pqc::compsig_keypair(&seed)
+        .map_err(|e| format!("compsig_keypair failed: {e}"))?;
+    fs::write(&vk_path, vk).map_err(|e| e.to_string())?;
+    fs::write(&sk_path, sk).map_err(|e| e.to_string())?;
+    fs::write(
+        &input_path,
+        "release notes\n\x1b[31mstyled\x1b[0m\u{202E}safe\n",
+    )
+    .map_err(|e| e.to_string())?;
+
+    // 1. Export sealed .srx-depot/ bundle signed with real G17.5 archive.
+    let exp_out = Command::new(SRX_BIN)
+        .args(["bundle", "export", "--out"])
+        .arg(&depot)
+        .arg("--input")
+        .arg(&input_path)
+        .args([
+            "--kind",
+            "text",
+            "--license",
+            "Apache-2.0",
+            "--crl-epoch",
+            "3",
+        ])
+        .arg("--signing-key")
+        .arg(&sk_path)
+        .arg("--state-dir")
+        .arg(&src_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        exp_out.status.success(),
+        "export stderr: {}",
+        String::from_utf8_lossy(&exp_out.stderr)
+    );
+    let exp_json: serde_json::Value =
+        serde_json::from_slice(&exp_out.stdout).map_err(|e| format!("invalid export JSON: {e}"))?;
+    let bundle_id = exp_json["bundle_id"]
+        .as_str()
+        .ok_or_else(|| "missing bundle_id in export JSON".to_owned())?
+        .to_owned();
+    assert_eq!(exp_json["scan_class"], "Clean");
+    assert_eq!(exp_json["slices"], 1);
+    let commitment = exp_json["manifest_commitment_xof48"]
+        .as_str()
+        .ok_or_else(|| "missing manifest_commitment_xof48".to_owned())?;
+    assert_eq!(commitment.len(), 96);
+    let sig_len = fs::metadata(depot.join("manifest.sig"))
+        .map_err(|e| e.to_string())?
+        .len();
+    assert_eq!(sig_len, srx_sandbox_sys::pqc::PQC_COMPSIG_SIG_BYTES as u64);
+
+    // 2. Inspect bundle with real G17.5 verifying key.
+    let insp_out = Command::new(SRX_BIN)
+        .args(["bundle", "inspect", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        insp_out.status.success(),
+        "inspect stderr: {}",
+        String::from_utf8_lossy(&insp_out.stderr)
+    );
+    let insp_json: serde_json::Value = serde_json::from_slice(&insp_out.stdout)
+        .map_err(|e| format!("invalid inspect JSON: {e}"))?;
+    assert_eq!(insp_json["bundle_id"], bundle_id);
+    assert_eq!(
+        insp_json["sig_bytes"],
+        srx_sandbox_sys::pqc::PQC_COMPSIG_SIG_BYTES
+    );
+    assert_eq!(insp_json["sig_verified"], true);
+    assert_eq!(insp_json["crl_epoch"], 3);
+    assert_eq!(insp_json["slices"], 1);
+    assert_eq!(insp_json["entries"], 1);
+
+    // 3. Import into 0700 quarantine with Lane B classification.
+    let imp_out = Command::new(SRX_BIN)
+        .args(["bundle", "import", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .args(["--min-crl-epoch", "3"])
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        imp_out.status.success(),
+        "import stderr: {}",
+        String::from_utf8_lossy(&imp_out.stderr)
+    );
+    let imp_json: serde_json::Value =
+        serde_json::from_slice(&imp_out.stdout).map_err(|e| format!("invalid import JSON: {e}"))?;
+    assert_eq!(imp_json["state"], "Verified");
+    assert_eq!(
+        imp_json["lane"],
+        srx_policy::QuarantineLane::HumanReview as u8
+    );
+    let import_id = imp_json["import_id"]
+        .as_str()
+        .ok_or_else(|| "missing import_id in import JSON".to_owned())?
+        .to_owned();
+
+    // 4. Promote without --human-approved must be denied by Cedar inv-13c.
+    let denied = Command::new(SRX_BIN)
+        .args(["bundle", "promote", &import_id, "--to"])
+        .arg(&promoted)
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!denied.status.success());
+
+    // 5. Promote with --human-approved succeeds and strips terminal hazards.
+    let prom_out = Command::new(SRX_BIN)
+        .args(["bundle", "promote", &import_id, "--to"])
+        .arg(&promoted)
+        .arg("--human-approved")
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .arg("--json")
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(
+        prom_out.status.success(),
+        "promote stderr: {}",
+        String::from_utf8_lossy(&prom_out.stderr)
+    );
+    let prom_json: serde_json::Value = serde_json::from_slice(&prom_out.stdout)
+        .map_err(|e| format!("invalid promote JSON: {e}"))?;
+    assert_eq!(prom_json["state"], "Promoted");
+
+    let mut promoted_files = Vec::new();
+    for entry in fs::read_dir(&promoted).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.path().is_file() {
+            promoted_files.push(entry.path());
+        }
+    }
+    assert_eq!(promoted_files.len(), 1);
+    let promoted_text = fs::read_to_string(&promoted_files[0]).map_err(|e| e.to_string())?;
+    assert_eq!(promoted_text, "release notes\nstyledsafe\n");
+
+    // 6a. Tampered signature must fail both inspect and import.
+    let sig_path = depot.join("manifest.sig");
+    let orig_sig = fs::read(&sig_path).map_err(|e| e.to_string())?;
+    let mut bad_sig = orig_sig.clone();
+    bad_sig[17] ^= 0x01;
+    fs::write(&sig_path, &bad_sig).map_err(|e| e.to_string())?;
+
+    let bad_insp = Command::new(SRX_BIN)
+        .args(["bundle", "inspect", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!bad_insp.status.success());
+
+    let bad_imp_sig = Command::new(SRX_BIN)
+        .args(["bundle", "import", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!bad_imp_sig.status.success());
+
+    // 6b. Restored signature with tampered slice must fail import dual-digest check.
+    fs::write(&sig_path, &orig_sig).map_err(|e| e.to_string())?;
+    let slices_dir = depot.join("slices");
+    let mut slice_path = None;
+    for entry in fs::read_dir(&slices_dir).map_err(|e| e.to_string())? {
+        let entry = entry.map_err(|e| e.to_string())?;
+        if entry.path().is_file() {
+            slice_path = Some(entry.path());
+            break;
+        }
+    }
+    let slice_path = slice_path.ok_or_else(|| "missing slice file in depot/slices".to_owned())?;
+    let mut slice_bytes = fs::read(&slice_path).map_err(|e| e.to_string())?;
+    slice_bytes[0] ^= 0x01;
+    fs::write(&slice_path, &slice_bytes).map_err(|e| e.to_string())?;
+
+    let bad_imp_slice = Command::new(SRX_BIN)
+        .args(["bundle", "import", "--in"])
+        .arg(&depot)
+        .arg("--verifying-key")
+        .arg(&vk_path)
+        .arg("--state-dir")
+        .arg(&dst_state)
+        .output()
+        .map_err(|e| e.to_string())?;
+    assert!(!bad_imp_slice.status.success());
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
