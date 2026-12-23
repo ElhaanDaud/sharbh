@@ -1117,3 +1117,100 @@ fn pitch_solicitation_lint_allows_safe_compounds_and_blocks_offering_terms() {
         "expected non-investor docs to skip pitch solicitation lint: {non_investor:?}"
     );
 }
+
+fn extract_rel_links(block: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = block;
+    while let Some(pos) = rest.find("](") {
+        let after = &rest[pos + 2..];
+        let Some(end) = after.find(')') else {
+            break;
+        };
+        let target = &after[..end];
+        if target.starts_with("./") {
+            out.push(target.to_owned());
+        }
+        rest = &after[end + 1..];
+    }
+    out
+}
+
+fn is_active_pointer(path: &Path) -> bool {
+    let Ok(text) = fs::read_to_string(path) else {
+        return false;
+    };
+    text.lines().take(15).any(|line| {
+        line.contains("**Status:** Active Pointer") || line.contains("Status: Active Pointer")
+    })
+}
+
+#[test]
+fn readme_and_support_sync_blocks_have_no_duplicate_links() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let facts = scan_repo(&root).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    for block_id in [
+        "readme_docs_table",
+        "readme_research_drawer",
+        "support_docs",
+    ] {
+        let rendered = srx_docgen::render::render_block(block_id, &facts)
+            .unwrap_or_else(|| panic!("missing block {block_id}"));
+        let mut seen = std::collections::BTreeSet::new();
+        for link in extract_rel_links(&rendered) {
+            assert!(
+                seen.insert(link.clone()),
+                "duplicate relative link '{link}' in block '{block_id}'"
+            );
+        }
+    }
+}
+
+#[test]
+fn readme_and_support_cover_all_active_design_docs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let facts = scan_repo(&root).unwrap_or_else(|e| panic!("scan failed: {e}"));
+
+    let readme_table = srx_docgen::render::render_block("readme_docs_table", &facts)
+        .unwrap_or_else(|| panic!("missing readme_docs_table"));
+    let readme_drawer = srx_docgen::render::render_block("readme_research_drawer", &facts)
+        .unwrap_or_else(|| panic!("missing readme_research_drawer"));
+    let readme_combined = format!("{readme_table}\n{readme_drawer}");
+    let support_docs = srx_docgen::render::render_block("support_docs", &facts)
+        .unwrap_or_else(|| panic!("missing support_docs"));
+
+    let entries =
+        fs::read_dir(root.join("design")).unwrap_or_else(|e| panic!("read design/ failed: {e}"));
+    let mut missing_readme = Vec::new();
+    let mut missing_support = Vec::new();
+    for entry in entries {
+        let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+        let path = entry.path();
+        if path.extension().and_then(|s| s.to_str()) != Some("md") {
+            continue;
+        }
+        let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if matches!(name, "README.md" | "principles.md") || is_active_pointer(&path) {
+            continue;
+        }
+        let needle = format!("(./design/{name})");
+        if !readme_combined.contains(&needle) {
+            missing_readme.push(format!("design/{name}"));
+        }
+        if !support_docs.contains(&needle) {
+            missing_support.push(format!("design/{name}"));
+        }
+    }
+    missing_readme.sort();
+    missing_support.sort();
+    assert!(
+        missing_readme.is_empty(),
+        "active design docs missing from README sync blocks: {missing_readme:?}"
+    );
+    assert!(
+        missing_support.is_empty(),
+        "active design docs missing from SUPPORT sync block: {missing_support:?}"
+    );
+}

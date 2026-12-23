@@ -103,6 +103,9 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.\n\
              * [design/showcase.md](./design/showcase.md) — \"Attack vs. Contain\" live showcase (`sharbh.dev/showcase/` and `srx demo`).\n\
              * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.\n\
+             * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.\n\
+             * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.\n\
+             * [design/font.md](./design/font.md) — Clean-room `Apache-2.0` Nerd Font suite specification (`crates/srx-font`, `ADR-0012`).\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
              * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `Apache-2.0` vector IR icons, and TUI glyph fallbacks.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `Apache-2.0` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
@@ -135,10 +138,12 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             "* **Project overview (`{v}`):** [README.md](./README.md)\n\
              * **Core principles ({p_count} principles):** [principles/README.md](./principles/README.md)\n\
              * **Release roadmap ({total_r} crates):** [design/roadmap.md](./design/roadmap.md)\n\
+             * **Master system architecture:** [design/architecture.md](./design/architecture.md)\n\
              * **Normative crate specs ({specs} specs):** [specs/README.md](./specs/README.md)\n\
              * **Feature matrix and specs ({fdoc} docs):** [features/README.md](./features/README.md) and [features/matrix.md](./features/matrix.md)\n\
              * **Architecture decisions ({adr_count} ADRs):** [adr/README.md](./adr/README.md)\n\
              * **Landscape matrix and glossary:** [design/landscape.md](./design/landscape.md)\n\
+             * **Concept brief:** [design/sharbh.md](./design/sharbh.md)\n\
              * **Go-to-Market (GTM) strategy:** [design/gtm.md](./design/gtm.md)\n\
              * **Business model and commercial boundary:** [design/business.md](./design/business.md)\n\
              * **Venture readiness and proof gates:** [design/venture.md](./design/venture.md)\n\
@@ -169,6 +174,9 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **T3 Code full parity:** [design/t3code.md](./design/t3code.md)\n\
              * **\"Attack vs. Contain\" live showcase:** [design/showcase.md](./design/showcase.md)\n\
              * **Trinity TDD and real-surface UI testing:** [design/testing.md](./design/testing.md)\n\
+             * **Parallel agentic workflows:** [design/workflows.md](./design/workflows.md)\n\
+             * **Dedicated design system spec:** [design/brand.md](./design/brand.md)\n\
+             * **Clean-room Nerd Font suite (`ADR-0012`):** [design/font.md](./design/font.md)\n\
              * **Visual design system:** [brand/DESIGN.md](./brand/DESIGN.md)\n\
              * **Brand and UI iconography:** [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md)\n\
              * **Dossier catalog ({total_d} tools):** [dossiers/README.md](./dossiers/README.md)\n\

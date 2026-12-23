@@ -2798,3 +2798,75 @@ fn layer_a_morph_slider_renders_zero_js_on_website_and_gh_pages() {
     }
     let _ = fs::remove_dir_all(&gh_out);
 }
+
+#[test]
+fn dual_targets_emit_brand_guide_and_dedicated_foundational_eyebrows() {
+    let root = repo_root();
+    let expected_eyebrows = [
+        "Guide &middot; Brand Spec",
+        "Guide &middot; Concept Brief",
+        "Guide &middot; Master Architecture",
+        "Guide &middot; Release Roadmap",
+        "Guide &middot; Workspace Rules",
+    ];
+
+    let gh_out = temp_dir("brand-eyebrows-gh");
+    build_site(&BuildOptions {
+        target: SiteTarget::GhPages,
+        repo: root.clone(),
+        out: gh_out.clone(),
+        origin: "https://sharbhdev.github.io".to_owned(),
+        base_path: "/sharbh/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
+    let gh_brand = fs::read_to_string(gh_out.join("guides/brand/index.html"))
+        .unwrap_or_else(|e| panic!("read guides/brand/index.html failed: {e}"));
+    assert!(gh_brand.contains("<article class=\"doc-article\">"));
+    assert!(gh_brand.contains("Sharbh Dedicated Design System"));
+    let gh_docs = fs::read_to_string(gh_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read gh-pages docs/index.html failed: {e}"));
+    for eyebrow in expected_eyebrows {
+        assert!(gh_docs.contains(eyebrow), "gh docs missing '{eyebrow}'");
+    }
+    assert!(
+        !gh_docs.contains("<div class=\"eyebrow\">Guide</div>"),
+        "gh docs still contains bare Guide eyebrow"
+    );
+    let _ = fs::remove_dir_all(&gh_out);
+
+    let web_out = temp_dir("brand-eyebrows-web");
+    build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: web_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
+    let web_brand = fs::read_to_string(web_out.join("docs/guides/brand/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/guides/brand/index.html failed: {e}"));
+    assert!(web_brand.contains("<article class=\"doc-article\">"));
+    assert!(web_brand.contains("Sharbh Dedicated Design System"));
+    let web_docs = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read website docs/index.html failed: {e}"));
+    for eyebrow in expected_eyebrows {
+        assert!(web_docs.contains(eyebrow), "web docs missing '{eyebrow}'");
+    }
+    assert!(
+        !web_docs.contains("<div class=\"eyebrow\">Guide</div>"),
+        "web docs still contains bare Guide eyebrow"
+    );
+    let _ = fs::remove_dir_all(&web_out);
+}

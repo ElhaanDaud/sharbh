@@ -1528,6 +1528,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("renderer", "design/renderer.md"),
         ("workflows", "design/workflows.md"),
         ("roadmap", "design/roadmap.md"),
+        ("brand", "design/brand.md"),
         ("design-system", "brand/DESIGN.md"),
         ("iconography", "brand/ICONOGRAPHY.md"),
         ("fonts", "brand/fonts/README.md"),
@@ -2114,5 +2115,66 @@ mod tests {
                 doc.slug
             );
         }
+    }
+
+    #[test]
+    fn load_guide_docs_covers_all_active_design_docs() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let docs =
+            super::load_guide_docs(&root).unwrap_or_else(|e| panic!("load_guide_docs failed: {e}"));
+        let loaded: std::collections::BTreeSet<&str> =
+            docs.iter().map(|d| d.rel_path.as_str()).collect();
+
+        let entries = std::fs::read_dir(root.join("design"))
+            .unwrap_or_else(|e| panic!("read design/ failed: {e}"));
+        let mut missing = Vec::new();
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|e| panic!("dir entry error: {e}"));
+            let path = entry.path();
+            if path.extension().and_then(|s| s.to_str()) != Some("md") {
+                continue;
+            }
+            let Some(name) = path.file_name().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if matches!(name, "README.md" | "landscape.md" | "principles.md") {
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .unwrap_or_else(|e| panic!("read design/{name} failed: {e}"));
+            let is_pointer = text.lines().take(15).any(|line| {
+                line.contains("**Status:** Active Pointer")
+                    || line.contains("Status: Active Pointer")
+            });
+            if is_pointer {
+                continue;
+            }
+            let rel = format!("design/{name}");
+            if !loaded.contains(rel.as_str()) {
+                missing.push(rel);
+            }
+        }
+        missing.sort();
+        assert!(
+            missing.is_empty(),
+            "active design docs missing from srx-site load_guide_docs: {missing:?}"
+        );
+    }
+
+    #[test]
+    fn every_curated_guide_has_dedicated_docs_hub_eyebrow() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let docs =
+            super::load_guide_docs(&root).unwrap_or_else(|e| panic!("load_guide_docs failed: {e}"));
+        let mut missing = Vec::new();
+        for doc in &docs {
+            if crate::routes::guide_eyebrow(doc.slug.as_str()).is_none() {
+                missing.push(doc.slug.clone());
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "curated guide slugs missing dedicated docs hub eyebrow in routes::guide_eyebrow: {missing:?}"
+        );
     }
 }

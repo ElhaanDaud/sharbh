@@ -1055,38 +1055,10 @@ fn render_docs_hub(
     ];
     for (badge, base, roles, docs) in sections {
         for d in *docs {
-            let eyebrow = match (*badge, d.slug.as_str()) {
-                ("Guide", "gtm") => "Guide &middot; GTM Strategy",
-                ("Guide", "business") => "Guide &middot; Business Model",
-                ("Guide", "platforms") => "Guide &middot; Dedicated Platforms",
-                ("Guide", "marketplace") => "Guide &middot; Marketplace",
-                ("Guide", "plugins") => "Guide &middot; Plugin Ecosystem",
-                ("Guide", "blobs") => "Guide &middot; Verified Blobs",
-                ("Guide", "inference") => "Guide &middot; Local Inference",
-                ("Guide", "venture") => "Guide &middot; Venture Readiness",
-                ("Guide", "sovereignty") => "Guide &middot; Sovereignty",
-                ("Guide", "airgap") => "Guide &middot; Air-Gap Bundles",
-                ("Guide", "proximity") => "Guide &middot; Proximity Mesh",
-                ("Guide", "swarm") => "Guide &middot; Swarm Lifecycle",
-                ("Guide", "settings") => "Guide &middot; Settings Matrix",
-                ("Guide", "journeys") => "Guide &middot; Dev Journeys",
-                ("Guide", "portal") => "Guide &middot; Web Platform",
-                ("Guide", "arcade") => "Guide &middot; Developer Arcade",
-                ("Guide", "icons") => "Guide &middot; Icon System",
-                ("Guide", "workbench") => "Guide &middot; Desktop Workbench",
-                ("Guide", "diligence") => "Guide &middot; Diligence Brief",
-                ("Guide", "proof") => "Guide &middot; Containment Proof",
-                ("Guide", "faq") => "Guide &middot; Enterprise FAQ",
-                ("Guide", "mesh") => "Guide &middot; Compute Mesh",
-                ("Guide", "narrative") => "Guide &middot; Narrative Playbook",
-                ("Guide", "pitch") => "Guide &middot; Pitch Deck",
-                ("Guide", "sublime") => "Guide &middot; Sublime Parity",
-                ("Guide", "morph") => "Guide &middot; Morphing UI",
-                ("Guide", "voice") => "Guide &middot; Verbal Identity",
-                ("Guide", "t3code") => "Guide &middot; T3 Code Parity",
-                ("Guide", "showcase") => "Guide &middot; Live Showcase",
-                ("Guide", "testing") => "Guide &middot; Trinity TDD",
-                _ => badge,
+            let eyebrow = if *badge == "Guide" {
+                guide_eyebrow(d.slug.as_str()).unwrap_or(badge)
+            } else {
+                badge
             };
             s.push_str(&format!(
                 "<a class=\"card-link\" data-roles=\"{roles}\" href=\"{}\"><div><div class=\"eyebrow\">{eyebrow}</div><h3>{}</h3><p class=\"muted\">{}</p></div><span class=\"card-foot\">Read Doc {}</span></a>\n",
@@ -1099,6 +1071,53 @@ fn render_docs_hub(
     }
     s.push_str("</div>\n");
     s
+}
+
+pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
+    match slug {
+        "sharbh" => Some("Guide &middot; Concept Brief"),
+        "gtm" => Some("Guide &middot; GTM Strategy"),
+        "business" => Some("Guide &middot; Business Model"),
+        "platforms" => Some("Guide &middot; Dedicated Platforms"),
+        "marketplace" => Some("Guide &middot; Marketplace"),
+        "plugins" => Some("Guide &middot; Plugin Ecosystem"),
+        "blobs" => Some("Guide &middot; Verified Blobs"),
+        "inference" => Some("Guide &middot; Local Inference"),
+        "venture" => Some("Guide &middot; Venture Readiness"),
+        "sovereignty" => Some("Guide &middot; Sovereignty"),
+        "airgap" => Some("Guide &middot; Air-Gap Bundles"),
+        "proximity" => Some("Guide &middot; Proximity Mesh"),
+        "swarm" => Some("Guide &middot; Swarm Lifecycle"),
+        "settings" => Some("Guide &middot; Settings Matrix"),
+        "journeys" => Some("Guide &middot; Dev Journeys"),
+        "portal" => Some("Guide &middot; Web Platform"),
+        "arcade" => Some("Guide &middot; Developer Arcade"),
+        "icons" => Some("Guide &middot; Icon System"),
+        "workbench" => Some("Guide &middot; Desktop Workbench"),
+        "diligence" => Some("Guide &middot; Diligence Brief"),
+        "proof" => Some("Guide &middot; Containment Proof"),
+        "faq" => Some("Guide &middot; Enterprise FAQ"),
+        "mesh" => Some("Guide &middot; Compute Mesh"),
+        "narrative" => Some("Guide &middot; Narrative Playbook"),
+        "pitch" => Some("Guide &middot; Pitch Deck"),
+        "sublime" => Some("Guide &middot; Sublime Parity"),
+        "morph" => Some("Guide &middot; Morphing UI"),
+        "voice" => Some("Guide &middot; Verbal Identity"),
+        "t3code" => Some("Guide &middot; T3 Code Parity"),
+        "showcase" => Some("Guide &middot; Live Showcase"),
+        "testing" => Some("Guide &middot; Trinity TDD"),
+        "architecture" => Some("Guide &middot; Master Architecture"),
+        "renderer" => Some("Guide &middot; GUI Renderer"),
+        "workflows" => Some("Guide &middot; Parallel Workflows"),
+        "roadmap" => Some("Guide &middot; Release Roadmap"),
+        "brand" => Some("Guide &middot; Brand Spec"),
+        "design-system" => Some("Guide &middot; Visual Design System"),
+        "iconography" => Some("Guide &middot; Brand Iconography"),
+        "fonts" => Some("Guide &middot; Nerd Font Guide"),
+        "font-suite" => Some("Guide &middot; Font Suite Spec"),
+        "agents" => Some("Guide &middot; Workspace Rules"),
+        _ => None,
+    }
 }
 
 fn render_doc_index_table(
