@@ -19,12 +19,12 @@ This specification supersedes outdated `MIT` claims, `SHAR-buh` phonetics, the `
 
 ## The Problem
 
-Four verified defects affect public wording across the three repositories today:
+Four defects triggered this verbal identity work across the three repositories (now resolved except external `OQ-S3(b)` counsel review):
 
-1. **No verbal canon:** Each repository ships visual guides in `brand/`, yet none ships `brand/VOICE.md` with locked taglines and bios.
-2. **Active `MIT` drift:** `LICENSE`, `Cargo.toml`, and [ADR-0019](../adr/0019-licensing.md) require sole `Apache-2.0` (`shulni/crates/sn-base` adds `LLVM-exception`). Outdated first-party `MIT` text remains in `design/narrative.md`, `shulni/design/gtm.md`, `prangri/design/gtm.md`, `brand/tokens.toml:383,391`, `shulni/brand/DESIGN.md`, `prangri/brand/DESIGN.md`, and `adr/README.md` (`ADR-0017`, `ADR-0018`, the `ADR-0012` Mermaid node, and `ADR-0006`'s mixed first-party/upstream label).
-3. **`Prangri` language mismatch:** `prangri/adr/0003-shulni-exclusive.md` limits runtime UI code to `.sn` (`Shulni`). Yet [landscape.md](./landscape.md) line `1171` still calls `Prangri` a pure-Rust GUI toolkit for GPUs.
-4. **Trademark, pre-release, and clarity gaps:** Sibling `TRADEMARKS.md` files include a basic `srx` note, yet omit `OQ-S3(b)`, Juniper Networks, and the `prx` ban. Outdated budgets, mixed `Shulni`/`Shulini` spelling, and absent phonetics reduce clarity at `VERSION 0.0.1`.
+1. **No verbal canon:** Each repository shipped visual guides in `brand/`, yet none shipped `brand/VOICE.md`. (Resolved by Phase 1.)
+2. **Active `MIT` drift:** `LICENSE`, `Cargo.toml`, and [ADR-0019](../adr/0019-licensing.md) require sole `Apache-2.0` (`shulni/crates/sn-base` adds `LLVM-exception`). First-party `MIT` text in `brand/tokens.toml`, `shulni/brand/DESIGN.md`, `adr/README.md` (`ADR-0006`), `design/narrative.md`, `shulni/design/gtm.md`, `prangri/design/gtm.md`, and `prangri/brand/DESIGN.md` is now resolved.
+3. **`Prangri` language mismatch:** `prangri/adr/0003-shulni-exclusive.md` limits runtime UI code to `.sn` (`Shulni`). The outdated `pure-Rust GPU GUI toolkit` wording in [landscape.md](./landscape.md) and retired `pg` tag in [Iconography](../brand/ICONOGRAPHY.md) are now resolved.
+4. **Trademark, pre-release, and clarity gaps:** Sibling `TRADEMARKS.md` files now match `sharbh/TRADEMARKS.md` on `OQ-S3(b)`, Juniper Networks, and the `prx` ban. Outdated budgets, mixed `Shulni`/`Shulini` spelling, and absent phonetics are addressed by `brand/VOICE.md`.
 
 ---
 
@@ -49,8 +49,8 @@ Four verified defects affect public wording across the three repositories today:
 ## Open Questions
 
 * **Trademark clearance:** Follow `OQ-S3(b)` in [Sovereignty](./sovereignty.md) for `srx` prefix clearance and counsel review under India Trade Marks Act §9(2)(b).
-* **OQ-V2 (Follow-up tools PR):** Add `brand/VOICE.md` to `STYLE_STRICT_DOCS` in `crates/srx-docgen/src/check.rs`.
-* **OQ-V3 (Follow-up `pn-site` PR):** Allowlist current `og-prangri-1200x630.jpg` in `prangri/crates/pn-site`.
+
+*(Resolved: `OQ-V2` added `brand/VOICE.md` to `STYLE_STRICT_DOCS` in `crates/srx-docgen/src/check.rs`; `OQ-V3` allowlisted `og-prangri-1200x630.jpg` in `prangri/crates/pn-site`.)*
 
 ---
 

@@ -70,6 +70,7 @@ const STYLE_STRICT_DOCS: &[&str] = &[
     "scripts/README.md",
     "brand/DESIGN.md",
     "brand/ICONOGRAPHY.md",
+    "brand/VOICE.md",
     "pitch/README.md",
 ];
 

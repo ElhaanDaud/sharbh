@@ -52,7 +52,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0003](./0003-search.md) | Local Search Backend | **Accepted** | Bundled SQLite FTS5 (`srx-index.db`, `srx-index-sys`) | `MIT` / Public Domain | `srx-index` (`ort = "=2.0.0-rc.15"`) |
 | [ADR-0004](./0004-buffer.md) | Text Buffer Line | **Accepted** | `ropey 1.6.x` with typed offsets | `MIT` | `srx-editor` |
 | [ADR-0005](./0005-vt.md) | VT Parser Backend | **Accepted** | `alacritty_terminal 0.26.x` + `srx-pty-sys` | `Apache-2.0` / `MIT` | `srx-pty` `VtBackendFactory` |
-| [ADR-0006](./0006-transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `MIT` | `srx-agent` and `srx-llm` |
+| [ADR-0006](./0006-transport.md) | Agent Runtime and Transport | **Accepted** | First-party loop + patched `opencode-ai` | `Apache-2.0` / `MIT` deps | `srx-agent` and `srx-llm` |
 | [ADR-0007](./0007-sandbox.md) | Extension and Policy Boundary | **Accepted** | `WASI 0.3` AOT (`v0.4.0`), `Cedar` + `cvc5` | `Apache-2.0 WITH LLVM-exception` | `srx-wasm` (`psychoscript` cut) |
 | [ADR-0008](./0008-microvm.md) | Cross-Platform MicroVM Interop | **Accepted** | Out-of-process `microsoft/nvx` (`Interop`, zero `GPL-2.0` bundle) | `MIT` (external guest kernel) | `srx-sandbox` Windows WHP `Tier1MicroVm` |
 | [ADR-0009](./0009-shulini.md) | Two-Track Architecture | **Accepted** | Track A Rust baseline + excluded Track B (`srx-sn` ISO C11, `srx-sbc`) | `Apache-2.0` (`sn-base`: `LLVM-exception`) | [design/shulini.md](../design/shulini.md) (`G0`–`G17`) |
