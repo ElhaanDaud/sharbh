@@ -21,6 +21,7 @@ pub mod state;
 pub mod syntax;
 pub mod terminal;
 pub mod workspace;
+pub mod zed_ai;
 
 pub use antigravity::AntigravityDeskState;
 pub use backend::{
@@ -85,4 +86,10 @@ pub use workspace::{
     MAX_PREVIEW_FILE_BYTES, MAX_SCAN_DEPTH, MAX_WORKSPACE_FILES, WorkspaceExplorer,
     WorkspaceFileEntry, WorkspacePreviewPayload, WorkspaceWorkbenchState, classify_extension,
     is_protected_write_path, preview_confined, resolve_confined_path,
+};
+pub use zed_ai::{
+    AgentPanelController, AgentPanelMessage, AgentProfileKind, ContextMention,
+    EditPredictionController, EditPredictionMode, EditPredictionProposal,
+    InlineAssistantController, InlineAssistantDraft, MAX_AGENT_TRANSCRIPT_MESSAGES,
+    MAX_PREDICTION_HISTORY,
 };

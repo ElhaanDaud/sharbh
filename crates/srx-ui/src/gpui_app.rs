@@ -1536,6 +1536,13 @@ impl SharbhDesktopView {
             ("Editor: Previous Tab", "Tab", "chevron-left"),
             ("Workspace: Toggle Bottom Dock", "Dock", "terminal"),
             ("Workspace: Toggle Outline", "Outline", "list"),
+            (
+                "Agent: Cycle Profile (Write/Ask/Minimal)",
+                "Agent",
+                "shield",
+            ),
+            ("Edit Prediction: Accept Full", "Tab", "check"),
+            ("Edit Prediction: Dismiss", "Esc", "x"),
         ];
         let mut out = Vec::new();
         for &(label, hint, glyph) in commands {
@@ -1671,6 +1678,18 @@ impl SharbhDesktopView {
             }
             "Workspace: Toggle Outline" => {
                 let res = self.execute_palette_action("workspace: toggle outline");
+                self.apply_action_status(res);
+            }
+            "Agent: Cycle Profile (Write/Ask/Minimal)" => {
+                let res = self.execute_palette_action("agent: cycle profile");
+                self.apply_action_status(res);
+            }
+            "Edit Prediction: Accept Full" => {
+                let res = self.execute_palette_action("prediction: accept full");
+                self.apply_action_status(res);
+            }
+            "Edit Prediction: Dismiss" => {
+                let res = self.execute_palette_action("prediction: dismiss");
                 self.apply_action_status(res);
             }
             _ => {}
@@ -1826,6 +1845,23 @@ impl SharbhDesktopView {
                     Some(srx_kit::DockPanelKind::Outline),
                 );
                 self.status_message = "Toggled outline dock.".to_owned();
+            }
+            "agent: cycle profile" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.status_message =
+                    "Cycled Agent Panel profile (Write / Ask / Minimal).".to_owned();
+            }
+            "prediction: accept full" => {
+                if kiosk {
+                    return Err(SurfaceError::TvKioskReadOnly);
+                }
+                self.ide_accept_tab_full();
+            }
+            "prediction: dismiss" => {
+                self.ag.ide_completion.dismiss();
+                self.status_message = "Edit prediction dismissed.".to_owned();
             }
             _ => {
                 return Err(SurfaceError::Platform(format!(

@@ -10,6 +10,7 @@ mod bots;
 mod client;
 mod hub;
 mod mcp;
+mod open_cli;
 mod orca_cli;
 mod report;
 mod workers;
@@ -86,6 +87,21 @@ struct Cli {
     /// Run a non-interactive one-shot prompt and exit.
     #[arg(short = 'p', long = "prompt")]
     prompt: Option<String>,
+    /// Wait for opened files to close before exiting (Zed parity).
+    #[arg(short = 'w', long = "wait")]
+    wait: bool,
+    /// Add paths to the currently open window (Zed parity).
+    #[arg(long = "add")]
+    add: bool,
+    /// Open paths in a new window (Zed parity).
+    #[arg(short = 'n', long = "new")]
+    new_window: bool,
+    /// Diff two file paths side by side (Zed parity).
+    #[arg(long = "diff", num_args = 2, value_names = ["LEFT", "RIGHT"])]
+    diff: Option<Vec<String>>,
+    /// Files, `path[:line[:col]]`, `-` (stdin), or `ssh://...` remote URIs to open.
+    #[arg(value_name = "TARGET")]
+    targets: Vec<String>,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -1051,6 +1067,56 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
 
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let Some(command) = cli.command else {
+        if cli.wait || cli.add || cli.new_window || cli.diff.is_some() || !cli.targets.is_empty() {
+            let plan = match open_cli::build_open_dispatch_plan(
+                &cli.targets,
+                cli.wait,
+                cli.add,
+                cli.new_window,
+                cli.diff.as_deref(),
+            ) {
+                Ok(p) => p,
+                Err(msg) => {
+                    eprintln!("ERROR: {msg}");
+                    return Ok(ExitCode::from(2));
+                }
+            };
+            let stdin_bytes = if plan
+                .targets
+                .iter()
+                .any(|t| matches!(t, open_cli::OpenTarget::Stdin))
+                && !std::io::stdin().is_terminal()
+            {
+                Some(open_cli::read_bounded_stdin_len()?)
+            } else {
+                None
+            };
+            if cli.output_format.eq_ignore_ascii_case("json") {
+                let mut value =
+                    serde_json::to_value(&plan).map_err(|e| format!("JSON encode error: {e}"))?;
+                if let (Some(bytes), Some(obj)) = (stdin_bytes, value.as_object_mut()) {
+                    obj.insert("stdin_bytes".to_owned(), serde_json::json!(bytes));
+                }
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&value)
+                        .map_err(|e| format!("JSON encode error: {e}"))?
+                );
+            } else {
+                println!(
+                    "open plan: targets={} diff={} wait={} add={} new={}{}",
+                    plan.targets.len(),
+                    plan.diff_pair.is_some(),
+                    plan.wait,
+                    plan.add_to_window,
+                    plan.new_window,
+                    stdin_bytes
+                        .map(|n| format!(" stdin_bytes={n}"))
+                        .unwrap_or_default()
+                );
+            }
+            return Ok(ExitCode::SUCCESS);
+        }
         if let Some(prompt_text) = cli.prompt {
             let trimmed = prompt_text.trim();
             if trimmed == "/usage" {
