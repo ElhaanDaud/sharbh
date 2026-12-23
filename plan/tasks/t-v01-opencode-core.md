@@ -14,7 +14,7 @@ labels = ["opencode", "core", "cli", "tui", "v0.1.0"]
 [ext]
 checkpoint = "0I"
 crates = ["srx-proto", "srx-store", "srxd", "srx-llm", "srx-agent", "srx-mcp", "srx-tui", "srx"]
-freeze = ["FF-175", "FF-176", "FF-177", "FF-178", "FF-179"]
+freeze = ["FF-179", "FF-180", "FF-181", "FF-182", "FF-183"]
 milestone = "v0.1.0"
 ```
 

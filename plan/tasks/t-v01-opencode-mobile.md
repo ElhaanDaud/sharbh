@@ -14,7 +14,7 @@ labels = ["opencode", "mobile", "relay", "v0.1.0"]
 [ext]
 checkpoint = "0I"
 crates = ["srx-mobile", "srx-relay"]
-freeze = ["FF-182"]
+freeze = ["FF-186"]
 milestone = "v0.1.0"
 ```
 

@@ -14,7 +14,7 @@ labels = ["opencode", "desktop", "web", "v0.1.0"]
 [ext]
 checkpoint = "0I"
 crates = ["srx-sys", "srx-ui", "srx-web", "srx-voice"]
-freeze = ["FF-180", "FF-181"]
+freeze = ["FF-184", "FF-185"]
 milestone = "v0.1.0"
 ```
 

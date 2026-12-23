@@ -179,7 +179,7 @@ flowchart LR
 
 ### `v0.1.0` OpenCode, Desktop, and Mobile Parity (Checkpoint `0I` — +2 = 38 Crates)
 
-* Promotes `srx-web` and `srx-voice` into `v0.1.0` alongside `0H`'s `36` crates (`FF-032`, `FF-076`, `FF-078`, `FF-106`, `FF-107`, `FF-175`–`FF-182`).
+* Promotes `srx-web` and `srx-voice` into `v0.1.0` alongside `0H`'s `36` crates (`FF-032`, `FF-076`, `FF-078`, `FF-106`, `FF-107`, `FF-179`–`FF-186`).
 * Desktop packagers bundle all `16` `v0.1.0` desktop runtime binaries (`+ srx-voice`; `17` in `v0.2.0` with `srx-bots`).
 * Ships OpenCode RPCs (`0x0080..=0x0096`), `42`-provider (`43`-entry) catalog, built-in agent tools, StreamableHTTP MCP, CLI parity (zero `--yolo`), and TUI composer/pickers/`/btw` drawer.
 * Ships zero-`unsafe` `srx-sys::desktop` shell, `OpenCodeDeskState` in `srx-ui`, strict-CSP zero-storage `srx-web` shell, E2EE push decrypt, and P-256 device-pinned approvals.

@@ -14,7 +14,7 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-182)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-186)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
     Z["Zed (Clean-Room MIT Spec)"] --> F
@@ -293,18 +293,20 @@ All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` cod
 | `FF-173` | Federated Hub display shards, `0 B JS` `hub.sharbh.dev/marketplace/` (`SharbhDev/hub`), `srx hub search`, copyable `srx plugin add`, browse-only `Theme` facet | [marketplace.md](../design/marketplace.md), [ADR-0014](../adr/0014-platforms.md), [ADR-0015](../adr/0015-plugin.md) | `srx-proto`, `srx`, `srx-tui`, `srx-ui` | `v0.2.0` | Supersede. Enforce `<= 100` rows/shard, `<= 120 KiB` gzip, inline `<details>`, `0 B JS`, `0 B WASM`, and display shards decoupled from `< 2 MiB` snapshot. |
 | `FF-174` | Live read-only catalog browse in `srx-web` / `app.sharbh.dev` over `srx-proto` | [marketplace.md](../design/marketplace.md), [ADR-0015](../adr/0015-plugin.md) | `srx-web`, `srx-proto` | `v0.3.0` | Supersede. Read-only browse over paired `srxd`; `ADR-0015` retains `FF-106` iframe `ui://`. |
 
-### 10.5 OpenCode, Desktop, and Mobile Parity (`v0.1.0` Checkpoint `0I`, `FF-175`–`FF-182`)
+### 10.5 OpenCode, Desktop, and Mobile Parity (`v0.1.0` Checkpoint `0I`, `FF-179`–`FF-186`)
+
+Rows `FF-175` through `FF-178` remain reserved for [design/sublime.md](../design/sublime.md).
 
 | ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FF-175` | Durable chat, inbox, revert, pin-sync, diff-comment, push, voice, auth-ref, and machine RPCs (`0x0080..=0x0096`) | OpenCode `packages/core`, `packages/server` | `srx-proto`, `srx-store`, `srxd` | `v0.1.0` | Supersede. Enforce strict Ed25519 signature checks and zero `rustls`, `iroh`, `wasmtime`, or `libwebkit*` inside `srxd`. |
-| `FF-176` | `42`-provider (`43`-entry) offline model catalog with `OpenAiResponses`, `GoogleGemini`, and `AwsBedrockConverse` streams | OpenCode `packages/ai-rs`, `packages/ai` | `srx-llm` | `v0.1.0` | Supersede. Use zero-copy SSE parsers and keep the default router below `25 MiB` RSS. |
-| `FF-177` | OpenCode built-in tools (`glob`, `grep`, `read`, `write`, `edit`, `apply_patch`, `webfetch`, `websearch`, `todowrite`, `skill`, `question`, `task`) and StreamableHTTP MCP | OpenCode `packages/core` | `srx-agent`, `srx-mcp` | `v0.1.0` | Supersede. Route tool calls through `Cedar` policy gates and confine file paths to the workspace root. |
-| `FF-178` | OpenCode CLI parity (`chat`/`ask`, `sessions`, `stats`, `models`, `auth`, `machine`, `skill`, `pair-qr`, `uninstall`, `upgrade`, `-c`, `-s`, `-m`, `--agent`) | OpenCode `packages/cli` | `srx` | `v0.1.0` | Supersede. Refuse `--yolo` and `--dangerously-skip-permissions`. Store zero plaintext secrets in SQLite. |
-| `FF-179` | Interactive TUI composer, `36` WCAG JSON themes, `@`/`/` pickers, `/btw` read-only drawer, and live daemon chat | OpenCode `packages/tui`, `packages/theme` | `srx-tui` | `v0.1.0` | Supersede. Keep `/btw` strictly read-only without mutation to the main transcript. |
-| `FF-180` | OpenCode Desktop OS shell (`DesktopNotifier`, `KeepAwakeGuard`, `OsClipboard`, `ExternalLauncher`) and `OpenCodeDeskState` on `SharbhDesktopView` | OpenCode `packages/desktop` | `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Keep zero `unsafe` in `srx-sys::desktop` and zero Electron, Bun, or Chromium runtime code. |
-| `FF-181` | Strict-CSP zero-storage `srx-web` shell (`crates/srx-web/index.html`) and `srx-voice` desktop runtime binary | OpenCode `packages/desktop/apps` | `srx-web`, `srx-voice` | `v0.1.0` | Supersede. Forbid `localStorage`, `IndexedDB`, and `ServiceWorker` in `srx-web`. |
-| `FF-182` | OpenCode Mobile parity (E2EE push decrypt, P-256 device-pinned signed approvals, `Last-Event-ID` SSE, predictive echo, offline drafts, Apple and Android wiring) | OpenCode Mobile; ORCA `mobile/` | `srx-mobile`, `srx-relay` | `v0.1.0` | Supersede. Preserve the frozen 8-symbol `srx_mobile.h` C-ABI and use `X25519+HKDF+ChaCha20-Poly1305` plus loopback-only Android cleartext rules. |
+| `FF-179` | Durable chat, inbox, revert, pin-sync, diff-comment, push, voice, auth-ref, and machine RPCs (`0x0080..=0x0096`) | OpenCode `packages/core`, `packages/server` | `srx-proto`, `srx-store`, `srxd` | `v0.1.0` | Supersede. Enforce strict Ed25519 signature checks and zero `rustls`, `iroh`, `wasmtime`, or `libwebkit*` inside `srxd`. |
+| `FF-180` | `42`-provider (`43`-entry) offline model catalog with `OpenAiResponses`, `GoogleGemini`, and `AwsBedrockConverse` streams | OpenCode `packages/ai-rs`, `packages/ai` | `srx-llm` | `v0.1.0` | Supersede. Use zero-copy SSE parsers and keep the default router below `25 MiB` RSS. |
+| `FF-181` | OpenCode built-in tools (`glob`, `grep`, `read`, `write`, `edit`, `apply_patch`, `webfetch`, `websearch`, `todowrite`, `skill`, `question`, `task`) and StreamableHTTP MCP | OpenCode `packages/core` | `srx-agent`, `srx-mcp` | `v0.1.0` | Supersede. Route tool calls through `Cedar` policy gates and confine file paths to the workspace root. |
+| `FF-182` | OpenCode CLI parity (`chat`/`ask`, `sessions`, `stats`, `models`, `auth`, `machine`, `skill`, `pair-qr`, `uninstall`, `upgrade`, `-c`, `-s`, `-m`, `--agent`) | OpenCode `packages/cli` | `srx` | `v0.1.0` | Supersede. Refuse `--yolo` and `--dangerously-skip-permissions`. Store zero plaintext secrets in SQLite. |
+| `FF-183` | Interactive TUI composer, `36` WCAG JSON themes, `@`/`/` pickers, `/btw` read-only drawer, and live daemon chat | OpenCode `packages/tui`, `packages/theme` | `srx-tui` | `v0.1.0` | Supersede. Keep `/btw` strictly read-only without mutation to the main transcript. |
+| `FF-184` | OpenCode Desktop OS shell (`DesktopNotifier`, `KeepAwakeGuard`, `OsClipboard`, `ExternalLauncher`) and `OpenCodeDeskState` on `SharbhDesktopView` | OpenCode `packages/desktop` | `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Keep zero `unsafe` in `srx-sys::desktop` and zero Electron, Bun, or Chromium runtime code. |
+| `FF-185` | Strict-CSP zero-storage `srx-web` shell (`crates/srx-web/index.html`) and `srx-voice` desktop runtime binary | OpenCode `packages/desktop/apps` | `srx-web`, `srx-voice` | `v0.1.0` | Supersede. Forbid `localStorage`, `IndexedDB`, and `ServiceWorker` in `srx-web`. |
+| `FF-186` | OpenCode Mobile parity (E2EE push decrypt, P-256 device-pinned signed approvals, `Last-Event-ID` SSE, predictive echo, offline drafts, Apple and Android wiring) | OpenCode Mobile; ORCA `mobile/` | `srx-mobile`, `srx-relay` | `v0.1.0` | Supersede. Preserve the frozen 8-symbol `srx_mobile.h` C-ABI and use `X25519+HKDF+ChaCha20-Poly1305` plus loopback-only Android cleartext rules. |
 
 ---
 
