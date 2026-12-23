@@ -682,3 +682,317 @@ fn relocated_status(start_idx: usize, span_len: usize) -> AnnotationAnchorStatus
     };
     AnnotationAnchorStatus::Relocated { new_start, new_end }
 }
+
+/// Resolution choice for a single 3-way merge conflict (`FF-046`, `FF-151`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum MergeResolution {
+    #[default]
+    Unresolved,
+    Ours,
+    Theirs,
+    BothOursFirst,
+    BothTheirsFirst,
+    Base,
+    Custom(String),
+}
+
+/// Clean or conflicted region inside a [`ThreeWayMergeDoc`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MergeRegion {
+    Clean {
+        lines: Vec<String>,
+    },
+    Conflict {
+        id: u32,
+        base: Vec<String>,
+        ours: Vec<String>,
+        theirs: Vec<String>,
+        resolution: MergeResolution,
+    },
+}
+
+/// Interactive 3-way merge document computed from `(base, ours, theirs)`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct ThreeWayMergeDoc {
+    pub regions: Vec<MergeRegion>,
+}
+
+#[derive(Debug, Clone)]
+struct BaseEdit {
+    old_start: usize,
+    old_end: usize,
+    replacement: Vec<String>,
+}
+
+fn hunks_to_base_edits(report: &DiffReport) -> Vec<BaseEdit> {
+    report
+        .hunks
+        .iter()
+        .map(|h| {
+            let old_start = usize::try_from(h.old_start.saturating_sub(1)).unwrap_or(0);
+            let old_count = usize::try_from(h.old_count).unwrap_or(0);
+            let old_end = old_start.saturating_add(old_count);
+            let replacement = h
+                .lines
+                .iter()
+                .filter(|l| l.op == DiffOp::Insert)
+                .map(|l| l.text.clone())
+                .collect();
+            BaseEdit {
+                old_start,
+                old_end,
+                replacement,
+            }
+        })
+        .collect()
+}
+
+fn apply_base_edits(
+    base_lines: &[&str],
+    cluster_start: usize,
+    cluster_end: usize,
+    edits: &[&BaseEdit],
+) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut pos = cluster_start;
+    for edit in edits {
+        let s = edit.old_start.clamp(cluster_start, cluster_end);
+        let e = edit.old_end.clamp(s, cluster_end);
+        if pos < s {
+            out.extend(base_lines[pos..s].iter().map(|&l| l.to_owned()));
+        }
+        out.extend(edit.replacement.iter().cloned());
+        pos = e;
+    }
+    if pos < cluster_end {
+        out.extend(base_lines[pos..cluster_end].iter().map(|&l| l.to_owned()));
+    }
+    out
+}
+
+fn push_clean_region(regions: &mut Vec<MergeRegion>, lines: Vec<String>) {
+    if lines.is_empty() {
+        return;
+    }
+    if let Some(MergeRegion::Clean { lines: prev }) = regions.last_mut() {
+        prev.extend(lines);
+    } else {
+        regions.push(MergeRegion::Clean { lines });
+    }
+}
+
+/// Computes a 3-way merge across `base`, `ours`, and `theirs`.
+///
+/// Auto-merges disjoint edits and identical concurrent edits.
+/// Emits [`MergeRegion::Conflict`] for overlapping divergent edits.
+pub fn compute_three_way_merge(base: &str, ours: &str, theirs: &str) -> ThreeWayMergeDoc {
+    let base_lines = split_lines_no_trailing_empty(base);
+    let our_edits = hunks_to_base_edits(&compute_line_diff(base, ours));
+    let their_edits = hunks_to_base_edits(&compute_line_diff(base, theirs));
+
+    let mut regions = Vec::new();
+    let mut base_pos = 0usize;
+    let mut oi = 0usize;
+    let mut ti = 0usize;
+    let mut next_conflict_id = 1u32;
+
+    while oi < our_edits.len() || ti < their_edits.len() {
+        let next_start = match (our_edits.get(oi), their_edits.get(ti)) {
+            (Some(o), Some(t)) => o.old_start.min(t.old_start),
+            (Some(o), None) => o.old_start,
+            (None, Some(t)) => t.old_start,
+            (None, None) => break,
+        };
+        let clamped_start = next_start.min(base_lines.len());
+        if base_pos < clamped_start {
+            push_clean_region(
+                &mut regions,
+                base_lines[base_pos..clamped_start]
+                    .iter()
+                    .map(|&l| l.to_owned())
+                    .collect(),
+            );
+        }
+
+        let cluster_start = clamped_start;
+        let mut cluster_end = clamped_start;
+        let mut c_ours: Vec<&BaseEdit> = Vec::new();
+        let mut c_theirs: Vec<&BaseEdit> = Vec::new();
+
+        // Seed cluster with all edits starting at cluster_start.
+        while let Some(o) = our_edits.get(oi)
+            && o.old_start == cluster_start
+        {
+            cluster_end = cluster_end.max(o.old_end);
+            c_ours.push(o);
+            oi += 1;
+        }
+        while let Some(t) = their_edits.get(ti)
+            && t.old_start == cluster_start
+        {
+            cluster_end = cluster_end.max(t.old_end);
+            c_theirs.push(t);
+            ti += 1;
+        }
+
+        // Expand cluster while subsequent edits overlap or touch the active span.
+        loop {
+            let mut grew = false;
+            if let Some(o) = our_edits.get(oi)
+                && o.old_start < cluster_end
+            {
+                cluster_end = cluster_end.max(o.old_end);
+                c_ours.push(o);
+                oi += 1;
+                grew = true;
+            }
+            if let Some(t) = their_edits.get(ti)
+                && t.old_start < cluster_end
+            {
+                cluster_end = cluster_end.max(t.old_end);
+                c_theirs.push(t);
+                ti += 1;
+                grew = true;
+            }
+            if !grew {
+                break;
+            }
+        }
+
+        let bounded_end = cluster_end.min(base_lines.len());
+        let ours_slice = apply_base_edits(&base_lines, cluster_start, bounded_end, &c_ours);
+        let theirs_slice = apply_base_edits(&base_lines, cluster_start, bounded_end, &c_theirs);
+
+        if c_ours.is_empty() {
+            push_clean_region(&mut regions, theirs_slice);
+        } else if c_theirs.is_empty() || ours_slice == theirs_slice {
+            push_clean_region(&mut regions, ours_slice);
+        } else {
+            let base_slice = base_lines[cluster_start..bounded_end]
+                .iter()
+                .map(|&l| l.to_owned())
+                .collect();
+            let id = next_conflict_id;
+            next_conflict_id = next_conflict_id.saturating_add(1);
+            regions.push(MergeRegion::Conflict {
+                id,
+                base: base_slice,
+                ours: ours_slice,
+                theirs: theirs_slice,
+                resolution: MergeResolution::Unresolved,
+            });
+        }
+        base_pos = bounded_end;
+    }
+
+    if base_pos < base_lines.len() {
+        push_clean_region(
+            &mut regions,
+            base_lines[base_pos..]
+                .iter()
+                .map(|&l| l.to_owned())
+                .collect(),
+        );
+    }
+
+    ThreeWayMergeDoc { regions }
+}
+
+impl ThreeWayMergeDoc {
+    /// Returns the total number of conflict regions (resolved and unresolved).
+    pub fn conflict_count(&self) -> usize {
+        self.regions
+            .iter()
+            .filter(|r| matches!(r, MergeRegion::Conflict { .. }))
+            .count()
+    }
+
+    /// Returns the number of conflicts still marked [`MergeResolution::Unresolved`].
+    pub fn unresolved_count(&self) -> usize {
+        self.regions
+            .iter()
+            .filter(|r| {
+                matches!(
+                    r,
+                    MergeRegion::Conflict {
+                        resolution: MergeResolution::Unresolved,
+                        ..
+                    }
+                )
+            })
+            .count()
+    }
+
+    /// Sets the resolution for conflict `id`. Returns `true` when found.
+    pub fn resolve_conflict(&mut self, id: u32, resolution: MergeResolution) -> bool {
+        for region in &mut self.regions {
+            if let MergeRegion::Conflict {
+                id: cur_id,
+                resolution: cur_res,
+                ..
+            } = region
+                && *cur_id == id
+            {
+                *cur_res = resolution;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Materializes merged text using diff3 markers for unresolved conflicts.
+    pub fn materialize(&self, ours_label: &str, theirs_label: &str) -> String {
+        let mut out = String::new();
+        for region in &self.regions {
+            match region {
+                MergeRegion::Clean { lines } => push_lines(&mut out, lines),
+                MergeRegion::Conflict {
+                    base,
+                    ours,
+                    theirs,
+                    resolution,
+                    ..
+                } => match resolution {
+                    MergeResolution::Unresolved => {
+                        out.push_str("<<<<<<< ");
+                        out.push_str(ours_label);
+                        out.push('\n');
+                        push_lines(&mut out, ours);
+                        out.push_str("||||||| base\n");
+                        push_lines(&mut out, base);
+                        out.push_str("=======\n");
+                        push_lines(&mut out, theirs);
+                        out.push_str(">>>>>>> ");
+                        out.push_str(theirs_label);
+                        out.push('\n');
+                    }
+                    MergeResolution::Ours => push_lines(&mut out, ours),
+                    MergeResolution::Theirs => push_lines(&mut out, theirs),
+                    MergeResolution::BothOursFirst => {
+                        push_lines(&mut out, ours);
+                        push_lines(&mut out, theirs);
+                    }
+                    MergeResolution::BothTheirsFirst => {
+                        push_lines(&mut out, theirs);
+                        push_lines(&mut out, ours);
+                    }
+                    MergeResolution::Base => push_lines(&mut out, base),
+                    MergeResolution::Custom(text) => {
+                        out.push_str(text);
+                        if !text.is_empty() && !text.ends_with('\n') {
+                            out.push('\n');
+                        }
+                    }
+                },
+            }
+        }
+        out
+    }
+}
+
+fn push_lines(out: &mut String, lines: &[String]) {
+    for line in lines {
+        out.push_str(line);
+        out.push('\n');
+    }
+}

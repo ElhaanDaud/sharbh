@@ -9,10 +9,12 @@
 
 pub mod buffer;
 pub mod diff;
+pub mod editing;
 pub mod formatter;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs_source;
 pub mod height;
+pub mod history;
 pub mod ide;
 pub mod json_edit;
 pub mod markdown;
@@ -29,9 +31,19 @@ pub use buffer::{
 };
 pub use diff::{
     AnnotationAnchorStatus, DEFAULT_WORD_DIFF_MAX_CELLS, DEFAULT_WORD_DIFF_MAX_LINE_BYTES,
-    DiffHunk, DiffLine, DiffOp, DiffReport, HashAnchoredAnnotation, MovedLineBlock,
-    WordDiffSegment, compute_buffer_diff, compute_line_blake3_prefix, compute_line_diff,
-    compute_word_diff, compute_word_diff_bounded, reanchor_annotation,
+    DiffHunk, DiffLine, DiffOp, DiffReport, HashAnchoredAnnotation, MergeRegion, MergeResolution,
+    MovedLineBlock, ThreeWayMergeDoc, WordDiffSegment, compute_buffer_diff,
+    compute_line_blake3_prefix, compute_line_diff, compute_three_way_merge, compute_word_diff,
+    compute_word_diff_bounded, reanchor_annotation,
+};
+pub use editing::{
+    BRACKET_PALETTE_DEPTH, BracketKind, BracketPairMatch, BracketSpan, BufferFindMatch,
+    BufferFindOptions, ExpandedSnippet, FoldKind, FoldRange, FoldState, MAX_BRACKET_SCAN_BYTES,
+    MAX_BUFFER_FIND_MATCHES, MAX_STICKY_HEADERS, MinimapRow, SnippetContext, SnippetSession,
+    SnippetTabstop, StickyHeader, SuspiciousCharKind, SuspiciousCharSpan, VisualLineSegment,
+    WrapMode, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
+    compute_minimap_slice, compute_sticky_headers, compute_wrapped_lines, expand_snippet,
+    find_in_buffer, match_bracket_at, preserve_case_replace, scan_suspicious_chars,
 };
 pub use formatter::{
     DEFAULT_FORMATTER_TIMEOUT_MS, FORMATTER_PRESET_COUNT, FORMATTER_PRESETS, FormatterError,
@@ -41,6 +53,11 @@ pub use formatter::{
 #[cfg(not(target_arch = "wasm32"))]
 pub use fs_source::{DEFAULT_MAX_WALK_DEPTH, FsWorkspaceSource, search_workspace_fs};
 pub use height::{FenwickHeightIndex, HeightIndex};
+pub use history::{
+    AutoSavePolicy, LocalHistoryRing, LocalHistorySnapshot, MAX_LOCAL_HISTORY_SNAPSHOTS,
+    MAX_SNAPSHOT_BYTES, MAX_UNDO_BYTES, MAX_UNDO_GROUPS, ReadOnlyGuard, SaveConflictStatus,
+    UndoEditRecord, UndoRedoStack, UndoTransaction, detect_save_conflict,
+};
 pub use ide::{
     AutoImportEdit, CodeLensAction, CodeLensItem, DiagnosticAutoFixPlan, DiagnosticSeverity,
     EditorDiagnostic, IdeCompletionState, IdeError, InlineCommandSession, InlineCommandStatus,

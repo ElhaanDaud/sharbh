@@ -5,7 +5,7 @@ id = "01a2a21b-7898-760e-b071-513bfec7e9a4"
 key = "e-cp0g-rscode-parity"
 kind = "epic"
 title = "RSCode Complete Pure-Rust IDE Parity for v0.1.0"
-status = "todo"
+status = "in_progress"
 priority = "p0"
 
 [ext]

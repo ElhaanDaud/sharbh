@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 17 | **Tasks:** 45 (`39` done, `0` in progress, `0` in review, `0` blocked, `6` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** [`t-rscode-w1-editor-core`](./tasks/t-rscode-w1-editor-core.md) (`p0`, Implement srx-editor undo history, find/replace, folding, brackets, wrap, snippets, and 3-way merge)
+* **Epics:** 17 | **Tasks:** 45 (`40` done, `0` in progress, `0` in review, `0` blocked, `5` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** [`t-rscode-w2-lsp-client`](./tasks/t-rscode-w2-lsp-client.md) (`p0`, Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over DefaultLspPool)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -28,7 +28,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
-| [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `todo` | `p0` | `v0.1.0` | `0/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
+| [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `in_progress` | `p0` | `v0.1.0` | `1/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
@@ -73,7 +73,7 @@ flowchart TD
     n_t_crate_srx_webview["[DONE] Implement out-of-process srx-webview browser, PDF view, vault, a"]
     n_t_def_004_cvc5_proofs["[DONE] Close DEF-004 with optional cvc5 Cedar formal policy proofs"]
     n_t_def_005_gpu_a11y_gates["[DONE] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
-    n_t_rscode_w1_editor_core["[TODO] Implement srx-editor undo history, find/replace, folding, bracke"]
+    n_t_rscode_w1_editor_core["[DONE] Implement srx-editor undo history, find/replace, folding, bracke"]
     n_t_rscode_w2_lsp_client["[TODO] Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over De"]
     n_t_rscode_w3_workbench_kit["[TODO] Implement srx-kit EditorGrid, QuickInput palette, panels, breadc"]
     n_t_rscode_w4_tasks_i18n_trust["[TODO] Implement Tasks runner, Output channels, Process Explorer, multi"]
@@ -143,9 +143,8 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 <!-- srx:plan:start:kanban -->
 | Key | Status | Priority | Epic | Milestone | Depends On | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| [`t-rscode-w1-editor-core`](./tasks/t-rscode-w1-editor-core.md) | `todo` (ready) | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-crate-srx-editor | Implement srx-editor undo history, find/replace, folding, brackets, wrap, snippets, and 3-way merge |
-| [`t-rscode-w2-lsp-client`](./tasks/t-rscode-w2-lsp-client.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-verify-index | Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over DefaultLspPool |
-| [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
+| [`t-rscode-w2-lsp-client`](./tasks/t-rscode-w2-lsp-client.md) | `todo` (ready) | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-verify-index | Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over DefaultLspPool |
+| [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `todo` (ready) | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
 | [`t-rscode-w5-ui-workbench-editor`](./tasks/t-rscode-w5-ui-workbench-editor.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w2-lsp-client, t-rscode-w3-workbench-kit | Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Replace, 3-way merge, and SCM graph into srx-ui |
 | [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
 | [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
@@ -155,6 +154,7 @@ Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 | [`t-crate-srx-llm`](./tasks/t-crate-srx-llm.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement bounded srx-llm router and quota tracker |
 | [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
 | [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
+| [`t-rscode-w1-editor-core`](./tasks/t-rscode-w1-editor-core.md) | `done` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-crate-srx-editor | Implement srx-editor undo history, find/replace, folding, brackets, wrap, snippets, and 3-way merge |
 | [`t-v01-antigravity-parity`](./tasks/t-v01-antigravity-parity.md) | `done` | `p0` | `e-v01-antigravity` | `v0.1.0` | t-crate-srx-verify-index | Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 crates |
 | [`t-rscode-w4-tasks-i18n-trust`](./tasks/t-rscode-w4-tasks-i18n-trust.md) | `todo` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w3-workbench-kit | Implement Tasks runner, Output channels, Process Explorer, multi-root workspaces, profiles, trust, and i18n |
 | [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) | `todo` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w4-tasks-i18n-trust, t-rscode-w5-ui-workbench-editor, t-crate-srx-debug, t-crate-srx-webview, t-crate-srx-wasm-wit | Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui |
