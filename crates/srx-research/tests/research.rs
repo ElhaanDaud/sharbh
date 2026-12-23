@@ -597,7 +597,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
 }
 
 #[test]
-fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
+fn strict_options_enforce_domain_quality_floors() {
     assert_eq!(
         ResearchCheckOptions::strict(),
         ResearchCheckOptions {
@@ -605,8 +605,8 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             min_peer_reviewed_per_domain: Some(6),
             min_recent_per_domain: Some(4),
             min_adopt_per_domain: Some(4),
-            min_multi_claim_per_domain: Some(3),
-            min_cached_pdf_per_domain: Some(3),
+            min_multi_claim_per_domain: Some(4),
+            min_cached_pdf_per_domain: Some(4),
             min_threat_per_domain: Some(2),
             min_counterpoint_per_domain: Some(2),
             require_threat_per_domain: true,
