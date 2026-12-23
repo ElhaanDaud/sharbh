@@ -284,6 +284,84 @@ pub fn render_rpm_spec(version: &str, rpm_arch: &str, bin_names: &[&str]) -> Str
     )
 }
 
+fn collect_stage_rel_files(
+    root: &Path,
+    cur: &Path,
+    depth: usize,
+    out: &mut Vec<String>,
+) -> Result<(), String> {
+    if depth > MAX_RECURSION_DEPTH {
+        return Err(format!(
+            "Directory recursion limit ({MAX_RECURSION_DEPTH}) exceeded at {}.",
+            cur.display()
+        ));
+    }
+    for entry in fs::read_dir(cur)
+        .map_err(|e| format!("Cannot read {}: {e}", cur.display()))?
+        .flatten()
+    {
+        let path = entry.path();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if meta.file_type().is_symlink() {
+            continue;
+        }
+        if meta.file_type().is_dir() {
+            collect_stage_rel_files(root, &path, depth + 1, out)?;
+        } else if meta.file_type().is_file() {
+            let rel = path
+                .strip_prefix(root)
+                .map_err(|e| format!("strip_prefix failed for {}: {e}", path.display()))?;
+            let rel_str = rel.to_string_lossy().replace('\\', "/");
+            if rel_str.chars().any(|c| c.is_control()) {
+                return Err(format!("Refusing control character in RPM path: {rel_str}"));
+            }
+            out.push(rel_str);
+        }
+    }
+    Ok(())
+}
+
+pub fn render_rpm_spec_for_stage(
+    version: &str,
+    rpm_arch: &str,
+    stage_root: &Path,
+) -> Result<String, String> {
+    let (rpm_ver, rpm_rel) = semver_to_rpm_version_release(version);
+    let mut rel_files = Vec::new();
+    collect_stage_rel_files(stage_root, stage_root, 0, &mut rel_files)?;
+    rel_files.sort();
+    let mut files_lines = String::new();
+    for rel in rel_files {
+        if rel.starts_with("usr/share/doc/") {
+            files_lines.push_str(&format!("%doc /{rel}\n"));
+        } else {
+            files_lines.push_str(&format!("/{rel}\n"));
+        }
+    }
+    Ok(format!(
+        "Name: sharbh\n\
+         Version: {rpm_ver}\n\
+         Release: {rpm_rel}\n\
+         Summary: Modular pure-Rust Agentic Development Environment\n\
+         License: MIT\n\
+         URL: https://sharbh.dev\n\
+         BuildArch: {rpm_arch}\n\
+         AutoReqProv: no\n\
+         %global __strip /bin/true\n\
+         %global debug_package %{{nil}}\n\n\
+         %description\n\
+         Pure-Rust daemon, sandbox, PTY, CLI, TUI, and agent workspace binaries.\n\n\
+         %install\n\
+         mkdir -p %{{buildroot}}\n\
+         cp -a %{{_sourcedir}}/root/* %{{buildroot}}/\n\n\
+         %files\n\
+         {files_lines}"
+    ))
+}
+
 pub fn build_rpm(
     stage_root: &Path,
     out_rpm: &Path,
@@ -309,8 +387,8 @@ pub fn build_rpm(
     copy_dir_recursive(stage_root, &topdir.join("SOURCES/root"), 0)?;
 
     let spec_path = topdir.join("SPECS/sharbh.spec");
-    fs::write(&spec_path, render_rpm_spec(version, rpm_arch, bin_names))
-        .map_err(|e| format!("Cannot write sharbh.spec: {e}"))?;
+    let spec_content = render_rpm_spec_for_stage(version, rpm_arch, stage_root)?;
+    fs::write(&spec_path, spec_content).map_err(|e| format!("Cannot write sharbh.spec: {e}"))?;
 
     let mut cmd = Command::new("rpmbuild");
     cmd.arg("-bb")

@@ -34,6 +34,18 @@ fn dl_url(version: &str, filename: &str) -> String {
     format!("{REPO_URL}/releases/download/v{version}/{filename}")
 }
 
+pub fn channel_for_version(version: &str) -> &'static str {
+    if version.contains("-alpha.") {
+        "alpha"
+    } else if version.contains("-beta.") {
+        "beta"
+    } else if version.contains("-rc.") {
+        "rc"
+    } else {
+        "stable"
+    }
+}
+
 pub fn generate_all(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), String> {
     let _ = repo_root;
     assemble_dir(version, &opts.out_dir, opts.dry_run)
@@ -70,9 +82,14 @@ pub fn assemble_dir_with_published_at(
             "manifests/nix/sharbh.nix",
             "manifests/nix/flake.nix",
             "manifests/homebrew/Casks/font-sharbh-nerd-font.rb (when sharbh-fonts archive is present)",
+            "manifests/homebrew/sharbh-alpha.rb (when prerelease)",
+            "manifests/homebrew/Casks/sharbh-alpha.rb (when prerelease)",
+            "manifests/scoop/sharbh-alpha.json (when prerelease)",
             "release-manifest.yaml",
             "release-v<VERSION>.json",
             "releases/v<VERSION>.json",
+            "channel-<CHANNEL>.json",
+            "releases/channel-<CHANNEL>.json",
             "SHA256SUMS",
         ] {
             println!("  - Emit {}/{rel}", out_dir.display());
@@ -125,6 +142,25 @@ pub fn assemble_dir_with_published_at(
     }
 
     let mut manifest_paths: Vec<&str> = manifest_files.iter().map(|(rel, _)| *rel).collect();
+    let channel = channel_for_version(version);
+    if channel != "stable" {
+        let alpha_brew = render_homebrew_formula_named("SharbhAlpha", version, &artifacts);
+        let alpha_cask = render_homebrew_cask_named("sharbh-alpha", version, &artifacts);
+        let alpha_files: &[(&str, &str)] = &[
+            ("manifests/homebrew/sharbh-alpha.rb", &alpha_brew),
+            ("manifests/homebrew/Casks/sharbh-alpha.rb", &alpha_cask),
+            ("manifests/scoop/sharbh-alpha.json", &scoop),
+        ];
+        for (rel, content) in alpha_files {
+            let dst = out_dir.join(rel);
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
+            }
+            fs::write(&dst, content).map_err(|e| format!("Cannot write {}: {e}", dst.display()))?;
+            manifest_paths.push(*rel);
+        }
+    }
     let fonts_tarball = format!("sharbh-fonts-v{version}.tar.gz");
     if artifacts.contains_key(&fonts_tarball) {
         let font_cask = render_homebrew_font_cask(version, &artifacts);
@@ -168,6 +204,16 @@ pub fn assemble_dir_with_published_at(
         &release_json,
     )
     .map_err(|e| format!("Cannot write release-v{version}.json: {e}"))?;
+    fs::write(
+        releases_dir.join(format!("channel-{channel}.json")),
+        &release_json,
+    )
+    .map_err(|e| format!("Cannot write releases/channel-{channel}.json: {e}"))?;
+    fs::write(
+        out_dir.join(format!("channel-{channel}.json")),
+        &release_json,
+    )
+    .map_err(|e| format!("Cannot write channel-{channel}.json: {e}"))?;
 
     write_sha256sums(out_dir)?;
     Ok(())
@@ -243,6 +289,7 @@ pub fn scan_artifacts(out_dir: &Path) -> Result<BTreeMap<String, ArtifactEntry>,
                 | "sharbh.json"
                 | "dev.sharbh.srx.yaml"
         ) || (name.starts_with("release-v") && name.ends_with(".json"))
+            || (name.starts_with("channel-") && name.ends_with(".json"))
         {
             continue;
         }
@@ -271,6 +318,10 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
         "aarch64-apple-darwin"
     } else if name.contains("x86_64-apple-darwin") {
         "x86_64-apple-darwin"
+    } else if name.contains("aarch64-unknown-linux-musl") {
+        "aarch64-unknown-linux-musl"
+    } else if name.contains("x86_64-unknown-linux-musl") {
+        "x86_64-unknown-linux-musl"
     } else if name.contains("aarch64-unknown-linux-gnu")
         || name.contains("arm64.deb")
         || name.contains("aarch64.rpm")
@@ -324,18 +375,21 @@ fn classify_artifact(name: &str) -> (&'static str, &'static str) {
 }
 
 pub fn render_homebrew_formula(version: &str, hashes: &BTreeMap<String, ArtifactEntry>) -> String {
+    render_homebrew_formula_named("Sharbh", version, hashes)
+}
+
+pub fn render_homebrew_formula_named(
+    class_name: &str,
+    version: &str,
+    hashes: &BTreeMap<String, ArtifactEntry>,
+) -> String {
     let mac_arm = format!("sharbh-cli-v{version}-aarch64-apple-darwin.tar.gz");
     let mac_x64 = format!("sharbh-cli-v{version}-x86_64-apple-darwin.tar.gz");
     let lin_arm = format!("sharbh-cli-v{version}-aarch64-unknown-linux-gnu.tar.gz");
     let lin_x64 = format!("sharbh-cli-v{version}-x86_64-unknown-linux-gnu.tar.gz");
-    let bins = V01_CLI_BINS
-        .iter()
-        .map(|b| format!("\"{b}\""))
-        .collect::<Vec<_>>()
-        .join(", ");
 
     format!(
-        r##"class Sharbh < Formula
+        r##"class {class_name} < Formula
   desc "Modular pure-Rust Agentic Development Environment (CLI and TUI)"
   homepage "https://sharbh.dev"
   version "{version}"
@@ -364,11 +418,14 @@ pub fn render_homebrew_formula(version: &str, hashes: &BTreeMap<String, Artifact
   end
 
   def install
-    bin.install {bins}
+    bin.install "bin/srx"
+    (libexec/"sharbh").install Dir["libexec/sharbh/*"]
+    doc.install "LICENSE", "NOTICE", "README.md"
   end
 
   test do
     assert_match version.to_s, shell_output("#{{bin}}/srx --version")
+    assert_predicate libexec/"sharbh/srxd", :executable?
   end
 end
 "##,
@@ -384,12 +441,20 @@ end
 }
 
 pub fn render_homebrew_cask(version: &str, hashes: &BTreeMap<String, ArtifactEntry>) -> String {
+    render_homebrew_cask_named("sharbh", version, hashes)
+}
+
+pub fn render_homebrew_cask_named(
+    token: &str,
+    version: &str,
+    hashes: &BTreeMap<String, ArtifactEntry>,
+) -> String {
     let dmg = format!("sharbh-v{version}-macos-universal.dmg");
     let dmg_url = dl_url(version, &dmg);
     let dmg_sha = hash_or_pending(hashes, &dmg);
 
     format!(
-        r##"cask "sharbh" do
+        r##"cask "{token}" do
   version "{version}"
   sha256 "{dmg_sha}"
 
@@ -402,8 +467,16 @@ pub fn render_homebrew_cask(version: &str, hashes: &BTreeMap<String, ArtifactEnt
   depends_on macos: ">= :sonoma"
 
   app "Sharbh.app"
-  binary "#{{appdir}}/Sharbh.app/Contents/MacOS/srx"
-  binary "#{{appdir}}/Sharbh.app/Contents/MacOS/srxd"
+
+  caveats <<~EOS
+    This free-tier desktop build is unsigned until Developer ID signing is provisioned.
+    Verify SHA256SUMS.sig or run:
+      gh attestation verify <download> --owner SharbhDev
+    If macOS Gatekeeper warns on first launch, run:
+      xattr -dr com.apple.quarantine /Applications/Sharbh.app
+    For CLI tools (srx), install the formula:
+      brew install SharbhDev/tap/sharbh
+  EOS
 
   zap trash: [
     "~/.srx",
@@ -566,7 +639,12 @@ pub fn render_aur_pkgbuild(version: &str, hashes: &BTreeMap<String, ArtifactEntr
     let pkgver = deb::semver_to_arch_pkgver(version);
     let x64_tar = format!("sharbh-cli-v{version}-x86_64-unknown-linux-gnu.tar.gz");
     let arm_tar = format!("sharbh-cli-v{version}-aarch64-unknown-linux-gnu.tar.gz");
-    let bins = V01_CLI_BINS.join(" ");
+    let helpers = V01_CLI_BINS
+        .iter()
+        .copied()
+        .filter(|b| *b != "srx")
+        .collect::<Vec<_>>()
+        .join(" ");
 
     format!(
         r#"# Maintainer: Sarvex Jatasra <sarvex.jatasra@gmail.com>
@@ -586,8 +664,9 @@ sha256sums_x86_64=('{x64_sha}')
 sha256sums_aarch64=('{arm_sha}')
 
 package() {{
-  for bin in {bins}; do
-    install -Dm755 "$srcdir/$bin" "$pkgdir/usr/bin/$bin"
+  install -Dm755 "$srcdir/bin/srx" "$pkgdir/usr/bin/srx"
+  for bin in {helpers}; do
+    install -Dm755 "$srcdir/libexec/sharbh/$bin" "$pkgdir/usr/libexec/sharbh/$bin"
   done
   install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
   install -Dm644 "$srcdir/NOTICE" "$pkgdir/usr/share/licenses/$pkgname/NOTICE"
@@ -714,8 +793,9 @@ stdenvNoCC.mkDerivation {{
   src = fetchurl srcInfo;
   sourceRoot = ".";
   installPhase = ''
-    mkdir -p $out/bin $out/share/doc/sharbh
-    install -m755 srx* $out/bin/
+    mkdir -p $out/bin $out/libexec/sharbh $out/share/doc/sharbh
+    install -m755 bin/srx $out/bin/srx
+    install -m755 libexec/sharbh/* $out/libexec/sharbh/
     install -m644 LICENSE NOTICE README.md $out/share/doc/sharbh/
   '';
   meta = with lib; {{
@@ -842,6 +922,8 @@ fn map_target_os_arch(target: &str) -> Option<(&'static str, &'static str)> {
         "x86_64-apple-darwin" => Some(("macOS", "x86_64")),
         "x86_64-unknown-linux-gnu" => Some(("Linux", "x86_64")),
         "aarch64-unknown-linux-gnu" => Some(("Linux", "aarch64")),
+        "x86_64-unknown-linux-musl" => Some(("Linux (musl)", "x86_64")),
+        "aarch64-unknown-linux-musl" => Some(("Linux (musl)", "aarch64")),
         "x86_64-pc-windows-msvc" => Some(("Windows", "x86_64")),
         "aarch64-pc-windows-msvc" => Some(("Windows", "aarch64")),
         _ => None,
@@ -853,6 +935,7 @@ pub fn render_release_manifest_json(
     artifacts: &BTreeMap<String, ArtifactEntry>,
     published_at: &str,
 ) -> String {
+    let channel = channel_for_version(version);
     let mut items = Vec::new();
     for entry in artifacts.values() {
         let (os, arch) = if let Some(pair) = map_target_os_arch(&entry.target) {
@@ -864,9 +947,11 @@ pub fn render_release_manifest_json(
         };
         let url = dl_url(version, &entry.name);
         items.push(format!(
-            "    {{\"os\":\"{}\",\"arch\":\"{}\",\"filename\":\"{}\",\"bytes\":{},\"sha256\":\"{}\",\"url\":\"{}\"}}",
+            "    {{\"os\":\"{}\",\"arch\":\"{}\",\"kind\":\"{}\",\"target\":\"{}\",\"filename\":\"{}\",\"bytes\":{},\"sha256\":\"{}\",\"url\":\"{}\"}}",
             json_escape(os),
             json_escape(arch),
+            json_escape(&entry.kind),
+            json_escape(&entry.target),
             json_escape(&entry.name),
             entry.bytes,
             json_escape(&entry.sha256),
@@ -874,9 +959,10 @@ pub fn render_release_manifest_json(
         ));
     }
     format!(
-        "{{\n  \"schema_version\": 1,\n  \"version\": \"{}\",\n  \"tag\": \"v{}\",\n  \"published_at\": \"{}\",\n  \"artifacts\": [\n{}\n  ]\n}}\n",
+        "{{\n  \"schema_version\": 1,\n  \"version\": \"{}\",\n  \"tag\": \"v{}\",\n  \"channel\": \"{}\",\n  \"published_at\": \"{}\",\n  \"artifacts\": [\n{}\n  ]\n}}\n",
         json_escape(version),
         json_escape(version),
+        json_escape(channel),
         json_escape(published_at),
         items.join(",\n")
     )

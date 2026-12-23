@@ -1117,6 +1117,7 @@ fn print_usage() {
     println!(
         "  verify [--out <dir>] [--strict-all] [--require-attest] [--signers <path> --principal <id>]"
     );
+    println!("  smoke --archive <path> [--desktop]");
     println!("  publish [--out <dir>] [--draft] [--dry-run]");
     println!("  readiness [--version <semver>] [--skip-tests]");
     println!("  notes [--version <semver>]");
@@ -1141,6 +1142,7 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "assemble" => cmd_assemble(repo_root, rest),
         "attest" => crate::attest::run_attest(repo_root, rest),
         "verify" => cmd_verify(repo_root, rest),
+        "smoke" => cmd_smoke(repo_root, rest),
         "publish" => cmd_publish(repo_root, rest),
         "readiness" => cmd_readiness(repo_root, rest),
         "notes" => cmd_notes(repo_root, rest),
@@ -1157,6 +1159,14 @@ fn cmd_doctor(repo_root: &Path) -> Result<(), String> {
     println!();
     println!("Targets:");
     for triple in package::SUPPORTED_TRIPLES {
+        match package::select_cargo_builder(triple, &host, &installed) {
+            Ok(builder) => println!("  [READY]   {triple:<28} ({})", builder.display_label()),
+            Err(reason) => println!("  [MISSING] {triple:<28} {reason}"),
+        }
+    }
+    println!();
+    println!("Optional Static Linux musl Targets:");
+    for triple in package::MUSL_CLI_TRIPLES {
         match package::select_cargo_builder(triple, &host, &installed) {
             Ok(builder) => println!("  [READY]   {triple:<28} ({})", builder.display_label()),
             Err(reason) => println!("  [MISSING] {triple:<28} {reason}"),
@@ -1314,6 +1324,18 @@ fn cmd_dist(repo_root: &Path, args: &[String]) -> Result<(), String> {
             builder.display_label(),
             opts.profile
         );
+        if package::is_musl_triple(target) {
+            package::run_three_pass_build(
+                repo_root,
+                *builder,
+                &opts.profile,
+                target,
+                package::BuildScope::CliOnly,
+                false,
+            )?;
+            package::cli::package_triple(repo_root, &version, &opts, target, *builder, true)?;
+            continue;
+        }
         package::run_three_pass_cli_build(
             repo_root,
             *builder,
@@ -1860,7 +1882,6 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
             );
         } else {
             package::manifests::stage_release_bundle(&version, &out_dir)?;
-            package::sign_sha256sums_if_configured(&out_dir)?;
             println!(
                 "==> Assembled release bundle and SHA256SUMS in {}",
                 out_dir.display()
@@ -1877,6 +1898,280 @@ fn cmd_assemble(repo_root: &Path, args: &[String]) -> Result<(), String> {
             out_dir.display()
         );
     }
+    Ok(())
+}
+
+fn find_smoke_binary(extract_dir: &Path, name: &str) -> Option<PathBuf> {
+    let bin_name = if cfg!(windows) && !name.ends_with(".exe") {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    };
+    for rel in ["bin", "libexec/sharbh", "usr/bin", "usr/libexec/sharbh", ""] {
+        let cand = if rel.is_empty() {
+            extract_dir.join(&bin_name)
+        } else {
+            extract_dir.join(rel).join(&bin_name)
+        };
+        if fs::symlink_metadata(&cand)
+            .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+        {
+            return Some(cand);
+        }
+    }
+    None
+}
+
+fn run_smoke_cmd(bin: &Path, args: &[&str], home: &Path, label: &str) -> Result<(), String> {
+    let mut cmd = Command::new(bin);
+    cmd.args(args).env("HOME", home);
+    #[cfg(unix)]
+    cmd.env("PATH", "/usr/bin:/bin");
+    package::run_cmd(cmd, label)
+}
+
+fn smoke_extract_archive(archive: &Path, extract_dir: &Path) -> Result<(), String> {
+    let name = archive
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default();
+    if name.ends_with(".tar.gz") || name.ends_with(".tgz") {
+        let list = Command::new("tar")
+            .args(["-tzf"])
+            .arg(archive)
+            .output()
+            .map_err(|e| format!("Failed to list tar archive {}: {e}", archive.display()))?;
+        if !list.status.success() {
+            return Err(format!(
+                "tar -tzf failed for {}: {}",
+                archive.display(),
+                String::from_utf8_lossy(&list.stderr).trim()
+            ));
+        }
+        package::macos::validate_tar_listing(&String::from_utf8_lossy(&list.stdout))?;
+        let mut extract = Command::new("tar");
+        extract
+            .args(["-xzf"])
+            .arg(archive)
+            .arg("-C")
+            .arg(extract_dir);
+        package::run_cmd(extract, "tar -xzf")?;
+        Ok(())
+    } else if name.ends_with(".tar.zst") {
+        let list = Command::new("tar")
+            .args(["--zstd", "-tf"])
+            .arg(archive)
+            .output()
+            .map_err(|e| format!("Failed to list tar.zst archive {}: {e}", archive.display()))?;
+        if !list.status.success() {
+            return Err(format!(
+                "tar --zstd -tf failed for {}: {}",
+                archive.display(),
+                String::from_utf8_lossy(&list.stderr).trim()
+            ));
+        }
+        package::macos::validate_tar_listing(&String::from_utf8_lossy(&list.stdout))?;
+        let mut extract = Command::new("tar");
+        extract
+            .args(["--zstd", "-xf"])
+            .arg(archive)
+            .arg("-C")
+            .arg(extract_dir);
+        package::run_cmd(extract, "tar --zstd -xf")?;
+        Ok(())
+    } else if name.ends_with(".zip") {
+        #[cfg(unix)]
+        {
+            let mut unzip = Command::new("unzip");
+            unzip.args(["-q"]).arg(archive).arg("-d").arg(extract_dir);
+            package::run_cmd(unzip, "unzip")?;
+        }
+        #[cfg(windows)]
+        {
+            let src = archive.to_string_lossy().replace('\'', "''");
+            let dst = extract_dir.to_string_lossy().replace('\'', "''");
+            let script =
+                format!("Expand-Archive -LiteralPath '{src}' -DestinationPath '{dst}' -Force");
+            let mut ps = Command::new("powershell");
+            ps.args(["-NoProfile", "-Command", &script]);
+            package::run_cmd(ps, "Expand-Archive")?;
+        }
+        Ok(())
+    } else {
+        Err(format!(
+            "Unsupported smoke archive format '{}'. Use .tar.gz, .tar.zst, or .zip.",
+            archive.display()
+        ))
+    }
+}
+
+pub fn smoke_test_archive(archive: &Path, desktop: bool) -> Result<(), String> {
+    let meta = fs::symlink_metadata(archive)
+        .map_err(|e| format!("Cannot inspect smoke archive {}: {e}", archive.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "Smoke archive '{}' must be a regular non-symlink file.",
+            archive.display()
+        ));
+    }
+
+    let pid = std::process::id();
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dir = std::env::temp_dir().join(format!("srx-release-smoke-{pid}-{stamp}"));
+    let extract_dir = tmp_dir.join("extract");
+    let home_dir = tmp_dir.join("home");
+    fs::create_dir_all(&extract_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", extract_dir.display()))?;
+    fs::create_dir_all(&home_dir)
+        .map_err(|e| format!("Cannot create {}: {e}", home_dir.display()))?;
+
+    let result = (|| -> Result<(), String> {
+        smoke_extract_archive(archive, &extract_dir)?;
+
+        let srx_in_bin = extract_dir.join("bin/srx").is_file();
+        if !cfg!(windows) && srx_in_bin {
+            for bin in package::V01_CLI_BINS {
+                if *bin == "srx" {
+                    continue;
+                }
+                let helper = extract_dir.join("libexec/sharbh").join(bin);
+                if !fs::symlink_metadata(&helper)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                {
+                    return Err(format!(
+                        "Smoke archive missing helper binary 'libexec/sharbh/{bin}'."
+                    ));
+                }
+            }
+        } else if cfg!(windows) {
+            let expected = if desktop {
+                package::V01_DESKTOP_BINS
+            } else {
+                package::V01_CLI_BINS
+            };
+            for bin in expected {
+                let exe = extract_dir.join(format!("{bin}.exe"));
+                if !fs::symlink_metadata(&exe)
+                    .is_ok_and(|m| !m.file_type().is_symlink() && m.file_type().is_file())
+                {
+                    return Err(format!("Smoke archive missing binary '{bin}.exe'."));
+                }
+            }
+        }
+
+        let srx_bin = find_smoke_binary(&extract_dir, "srx")
+            .ok_or_else(|| "Smoke archive missing 'srx' binary.".to_owned())?;
+        let srxd_bin = find_smoke_binary(&extract_dir, "srxd")
+            .ok_or_else(|| "Smoke archive missing 'srxd' binary.".to_owned())?;
+
+        run_smoke_cmd(&srx_bin, &["--version"], &home_dir, "smoke srx --version")?;
+        run_smoke_cmd(
+            &srx_bin,
+            &["doctor", "--json"],
+            &home_dir,
+            "smoke srx doctor --json",
+        )?;
+        run_smoke_cmd(
+            &srx_bin,
+            &["--smoke-render"],
+            &home_dir,
+            "smoke srx --smoke-render",
+        )?;
+        run_smoke_cmd(
+            &srxd_bin,
+            &["--once-ready-print"],
+            &home_dir,
+            "smoke srxd --once-ready-print",
+        )?;
+
+        #[cfg(unix)]
+        if srx_in_bin {
+            let brew_bin_dir = tmp_dir.join("brew-bin");
+            fs::create_dir_all(&brew_bin_dir)
+                .map_err(|e| format!("Cannot create {}: {e}", brew_bin_dir.display()))?;
+            let brew_srx = brew_bin_dir.join("srx");
+            std::os::unix::fs::symlink(extract_dir.join("bin/srx"), &brew_srx)
+                .map_err(|e| format!("Cannot create smoke symlink {}: {e}", brew_srx.display()))?;
+            run_smoke_cmd(
+                &brew_srx,
+                &[
+                    "llm",
+                    "recommend",
+                    "--budget-mib",
+                    "4096",
+                    "--limit",
+                    "1",
+                    "--json",
+                ],
+                &home_dir,
+                "smoke symlinked srx llm recommend",
+            )?;
+        }
+
+        if desktop {
+            for (name, args, label) in [
+                (
+                    "srx-ui",
+                    &["--smoke-render"][..],
+                    "smoke srx-ui --smoke-render",
+                ),
+                (
+                    "srx-verify",
+                    &["--self-test"][..],
+                    "smoke srx-verify --self-test",
+                ),
+                (
+                    "srx-oracle",
+                    &["--self-test"][..],
+                    "smoke srx-oracle --self-test",
+                ),
+                (
+                    "srx-webview",
+                    &["--self-test"][..],
+                    "smoke srx-webview --self-test",
+                ),
+            ] {
+                let bin = find_smoke_binary(&extract_dir, name)
+                    .ok_or_else(|| format!("Smoke desktop archive missing '{name}' binary."))?;
+                run_smoke_cmd(&bin, args, &home_dir, label)?;
+            }
+        }
+        Ok(())
+    })();
+
+    let _ = fs::remove_dir_all(&tmp_dir);
+    result
+}
+
+fn cmd_smoke(_repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let mut archive: Option<PathBuf> = None;
+    let mut desktop = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--archive" => {
+                let raw = next_val(args, &mut i, "--archive")?;
+                archive = Some(package::resolve_abs_path(Path::new(raw))?);
+            }
+            "--desktop" => desktop = true,
+            other => return Err(format!("Unknown release smoke argument '{other}'.")),
+        }
+        i += 1;
+    }
+
+    let archive_path = archive.ok_or_else(|| {
+        "Usage: cargo xtask release smoke --archive <path> [--desktop]".to_owned()
+    })?;
+    smoke_test_archive(&archive_path, desktop)?;
+    println!(
+        "OK: release smoke passed for {}{}",
+        archive_path.display(),
+        if desktop { " (desktop)" } else { " (cli)" }
+    );
     Ok(())
 }
 

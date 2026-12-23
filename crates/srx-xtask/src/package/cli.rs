@@ -1,12 +1,13 @@
 use super::{
-    CargoBuilder, PackageOpts, SUPPORTED_TRIPLES, V01_CLI_BINS, copy_file, create_tar_gz,
-    create_tar_zst, create_zip, ensure_runtime_crate, host_triple, installed_rustup_targets,
-    manifests, reset_dir, run_three_pass_cli_build, select_cargo_builder, set_executable_if_unix,
-    target_bin_dir,
+    BuildScope, CargoBuilder, PackageOpts, SUPPORTED_TRIPLES, V01_CLI_BINS, copy_file,
+    create_tar_gz, create_tar_zst, create_zip, ensure_runtime_crate, host_triple,
+    installed_rustup_targets, is_musl_triple, manifests, reset_dir, run_three_pass_build,
+    select_cargo_builder, set_executable_if_unix, target_bin_dir,
 };
 use crate::dispatch::command_exists;
 use std::fs;
 use std::path::Path;
+use std::process::Command;
 
 pub fn resolve_triples(opts: &PackageOpts) -> Result<Vec<(String, CargoBuilder)>, String> {
     let host = host_triple();
@@ -63,7 +64,14 @@ pub fn package_triple(
     let stage = opts.out_dir.join(format!("stage-cli-{triple}"));
     reset_dir(&stage)?;
     if !already_built {
-        run_three_pass_cli_build(repo_root, builder, &opts.profile, triple, false)?;
+        run_three_pass_build(
+            repo_root,
+            builder,
+            &opts.profile,
+            triple,
+            BuildScope::CliOnly,
+            false,
+        )?;
     }
 
     for doc in ["LICENSE", "NOTICE", "README.md"] {
@@ -77,10 +85,44 @@ pub fn package_triple(
         } else {
             (*bin).to_owned()
         };
-        let dst = stage.join(&name);
+        let dst = if is_win {
+            stage.join(&name)
+        } else if *bin == "srx" {
+            stage.join("bin").join(&name)
+        } else {
+            stage.join("libexec/sharbh").join(&name)
+        };
         copy_file(&bin_dir.join(&name), &dst)?;
         if !is_win {
             set_executable_if_unix(&dst)?;
+        }
+    }
+
+    let target_arch = triple.split('-').next().unwrap_or("");
+    if is_musl_triple(triple)
+        && std::env::consts::OS == "linux"
+        && target_arch == std::env::consts::ARCH
+        && command_exists("ldd")
+    {
+        let check_bin = stage.join("bin/srx");
+        let out = Command::new("ldd")
+            .arg(&check_bin)
+            .output()
+            .map_err(|e| format!("Failed to run ldd on {}: {e}", check_bin.display()))?;
+        let combined = format!(
+            "{}\n{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let lower = combined.to_ascii_lowercase();
+        let is_static =
+            lower.contains("not a dynamic executable") || lower.contains("statically linked");
+        if !is_static || lower.contains(".so.") || lower.contains(" => ") {
+            return Err(format!(
+                "Expected static musl binary for {}, got ldd output:\n{}",
+                check_bin.display(),
+                combined.trim()
+            ));
         }
     }
 

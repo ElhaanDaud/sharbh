@@ -786,7 +786,14 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
     assert!(brew.contains("    on_arm do\n"));
     assert!(brew.contains("aarch64-apple-darwin.tar.gz"));
     assert!(brew.contains("x86_64-unknown-linux-gnu.tar.gz"));
-    assert!(brew.contains("bin.install"));
+    assert!(brew.contains("bin.install \"bin/srx\""));
+    assert!(brew.contains("(libexec/\"sharbh\").install Dir[\"libexec/sharbh/*\"]"));
+    assert!(brew.contains("assert_predicate libexec/\"sharbh/srxd\", :executable?"));
+
+    let alpha_brew =
+        fs::read_to_string(dir.join("manifests/homebrew/sharbh-alpha.rb")).unwrap_or_default();
+    assert!(alpha_brew.contains("class SharbhAlpha < Formula"));
+    assert!(alpha_brew.contains("bin.install \"bin/srx\""));
 
     let cask = fs::read_to_string(dir.join("sharbh-cask.rb")).unwrap_or_default();
     let cask_nested =
@@ -796,7 +803,22 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
     assert!(cask.contains("cask \"sharbh\""));
     assert!(cask.contains("Sharbh.app"));
     assert!(cask.contains("github.com/SharbhDev/sharbh/"));
-    assert!(cask.contains("#{appdir}/Sharbh.app/Contents/MacOS/srx"));
+    assert!(cask.contains("caveats <<~EOS"));
+    assert!(!cask.contains("binary \"#{appdir}/Sharbh.app/Contents/MacOS/srx\""));
+    assert!(!cask.contains("binary \"#{appdir}/Sharbh.app/Contents/MacOS/srxd\""));
+
+    let alpha_cask = fs::read_to_string(dir.join("manifests/homebrew/Casks/sharbh-alpha.rb"))
+        .unwrap_or_default();
+    assert!(alpha_cask.contains("cask \"sharbh-alpha\""));
+    let alpha_scoop =
+        fs::read_to_string(dir.join("manifests/scoop/sharbh-alpha.json")).unwrap_or_default();
+    assert!(alpha_scoop.contains("\"version\": \"0.1.0-alpha.2\""));
+
+    let channel_json = fs::read_to_string(dir.join("channel-alpha.json")).unwrap_or_default();
+    assert!(channel_json.contains("\"channel\": \"alpha\""));
+    assert!(channel_json.contains("\"kind\":\"cli-archive\""));
+    assert!(channel_json.contains("\"target\":\"aarch64-apple-darwin\""));
+    assert!(!channel_json.contains("\"filename\":\"channel-alpha.json\""));
 
     let scoop = fs::read_to_string(dir.join("sharbh.json")).unwrap_or_default();
     assert!(!scoop.contains("<SHA256_PENDING>"));
@@ -813,6 +835,8 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
     assert!(!pkgbuild.contains("<SHA256_PENDING>"));
     assert!(pkgbuild.contains("pkgname=sharbh-bin"));
     assert!(pkgbuild.contains("pkgver=0.1.0_alpha.2"));
+    assert!(pkgbuild.contains("install -Dm755 \"$srcdir/bin/srx\" \"$pkgdir/usr/bin/srx\""));
+    assert!(pkgbuild.contains("$pkgdir/usr/libexec/sharbh/$bin"));
 
     let srcinfo = fs::read_to_string(dir.join("manifests/aur/.SRCINFO")).unwrap_or_default();
     assert!(srcinfo.contains("pkgbase = sharbh-bin"));
@@ -830,6 +854,8 @@ fn manifests_assemble_generates_all_ecosystems_and_sha256sums() {
     let nix = fs::read_to_string(dir.join("manifests/nix/sharbh.nix")).unwrap_or_default();
     assert!(!nix.contains("<SHA256_PENDING>"));
     assert!(nix.contains("stdenvNoCC.mkDerivation"));
+    assert!(nix.contains("install -m755 bin/srx $out/bin/srx"));
+    assert!(nix.contains("install -m755 libexec/sharbh/* $out/libexec/sharbh/"));
     let flake = fs::read_to_string(dir.join("manifests/nix/flake.nix")).unwrap_or_default();
     assert!(flake.contains("callPackage ./sharbh.nix"));
 
@@ -2226,4 +2252,143 @@ fn release_workflow_crates_io_publish_order_and_provenance_are_valid() {
             }
         }
     }
+}
+
+#[test]
+fn rpm_spec_for_stage_lists_all_desktop_bins_libexec_icons_desktop_and_fonts() {
+    use srx_xtask::package::deb;
+
+    let dir = temp_dir("rpm-spec-stage");
+    for rel in [
+        "usr/bin/srx",
+        "usr/bin/srx-ui",
+        "usr/libexec/sharbh/srxd",
+        "usr/share/applications/sharbh.desktop",
+        "usr/share/icons/hicolor/scalable/apps/sharbh.svg",
+        "usr/share/fonts/sharbh/MANIFEST.toml",
+        "usr/share/doc/sharbh/LICENSE",
+    ] {
+        let p = dir.join(rel);
+        if let Some(parent) = p.parent() {
+            fs::create_dir_all(parent).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        }
+        fs::write(&p, b"data").unwrap_or_else(|e| panic!("write: {e}"));
+    }
+
+    let spec = deb::render_rpm_spec_for_stage("0.1.0-alpha.1", "x86_64", &dir)
+        .unwrap_or_else(|e| panic!("render_rpm_spec_for_stage: {e}"));
+    for expected in [
+        "/usr/bin/srx",
+        "/usr/bin/srx-ui",
+        "/usr/libexec/sharbh/srxd",
+        "/usr/share/applications/sharbh.desktop",
+        "/usr/share/icons/hicolor/scalable/apps/sharbh.svg",
+        "/usr/share/fonts/sharbh/MANIFEST.toml",
+        "%doc /usr/share/doc/sharbh/LICENSE",
+    ] {
+        assert!(
+            spec.contains(expected),
+            "missing {expected} in spec:\n{spec}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn musl_target_selection_and_manifest_classification_work() {
+    use srx_xtask::package::{
+        CargoBuilder, MUSL_CLI_TRIPLES, is_musl_triple, manifests, select_cargo_builder,
+    };
+    use std::collections::BTreeMap;
+
+    for triple in MUSL_CLI_TRIPLES {
+        assert!(is_musl_triple(triple));
+    }
+    assert!(!is_musl_triple("x86_64-unknown-linux-gnu"));
+
+    // Without rustup musl target installed, select_cargo_builder reports a helpful missing hint.
+    let err = select_cargo_builder("x86_64-unknown-linux-musl", "aarch64-apple-darwin", &[])
+        .err()
+        .unwrap_or_else(|| panic!("expected missing musl target error"));
+    assert!(err.contains("rustup target add x86_64-unknown-linux-musl"));
+
+    // On matching Linux host with target installed and without zig, Native is accepted.
+    let installed = vec!["x86_64-unknown-linux-musl".to_owned()];
+    if let Ok(builder) = select_cargo_builder(
+        "x86_64-unknown-linux-musl",
+        "x86_64-unknown-linux-gnu",
+        &installed,
+    ) {
+        assert!(matches!(
+            builder,
+            CargoBuilder::Native | CargoBuilder::Zigbuild { .. }
+        ));
+    }
+
+    let mut artifacts = BTreeMap::new();
+    artifacts.insert(
+        "sharbh-cli-v0.1.0-alpha.1-x86_64-unknown-linux-musl.tar.gz".to_owned(),
+        manifests::ArtifactEntry {
+            name: "sharbh-cli-v0.1.0-alpha.1-x86_64-unknown-linux-musl.tar.gz".to_owned(),
+            kind: "cli-archive".to_owned(),
+            target: "x86_64-unknown-linux-musl".to_owned(),
+            bytes: 123,
+            sha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_owned(),
+        },
+    );
+    let json = manifests::render_release_manifest_json("0.1.0-alpha.1", &artifacts, "2026-12-23");
+    assert!(json.contains("\"channel\": \"alpha\""));
+    assert!(json.contains("\"os\":\"Linux (musl)\""));
+    assert!(json.contains("\"target\":\"x86_64-unknown-linux-musl\""));
+    assert!(json.contains("\"kind\":\"cli-archive\""));
+}
+
+#[cfg(unix)]
+#[test]
+fn release_smoke_verifies_unix_libexec_and_symlink_layout() {
+    use srx_xtask::package::{V01_CLI_BINS, create_tar_gz};
+    use srx_xtask::release::smoke_test_archive;
+    use std::os::unix::fs::PermissionsExt;
+
+    let dir = temp_dir("release-smoke-unix");
+    let stage = dir.join("stage");
+    fs::create_dir_all(stage.join("bin")).unwrap_or_else(|e| panic!("mkdir bin: {e}"));
+    fs::create_dir_all(stage.join("libexec/sharbh"))
+        .unwrap_or_else(|e| panic!("mkdir libexec: {e}"));
+
+    for bin in V01_CLI_BINS {
+        let p = if *bin == "srx" {
+            stage.join("bin/srx")
+        } else {
+            stage.join("libexec/sharbh").join(bin)
+        };
+        let body = if *bin == "srx" {
+            "#!/bin/sh\nif [ \"$1\" = \"llm\" ]; then\n  TARGET=\"$(readlink \"$0\" || printf '%s' \"$0\")\"\n  DIR=\"$(CDPATH= cd -- \"$(dirname -- \"$TARGET\")\" && pwd)\"\n  test -x \"$DIR/../libexec/sharbh/srx-llm\"\n  exit 0\nfi\nexit 0\n"
+        } else {
+            "#!/bin/sh\nexit 0\n"
+        };
+        fs::write(&p, body).unwrap_or_else(|e| panic!("write mock bin: {e}"));
+        fs::set_permissions(&p, fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod mock bin: {e}"));
+    }
+
+    let ok_tar = dir.join("sharbh-cli-v0.1.0-alpha.1-aarch64-apple-darwin.tar.gz");
+    create_tar_gz(&stage, &ok_tar).unwrap_or_else(|e| panic!("create ok_tar: {e}"));
+    smoke_test_archive(&ok_tar, false).unwrap_or_else(|e| panic!("smoke_test_archive ok: {e}"));
+
+    // Removing a required helper must fail smoke verification.
+    fs::remove_file(stage.join("libexec/sharbh/srx-llm"))
+        .unwrap_or_else(|e| panic!("remove helper: {e}"));
+    let bad_tar = dir.join("sharbh-cli-v0.1.0-alpha.1-missing-helper.tar.gz");
+    create_tar_gz(&stage, &bad_tar).unwrap_or_else(|e| panic!("create bad_tar: {e}"));
+    let err = smoke_test_archive(&bad_tar, false)
+        .err()
+        .unwrap_or_else(|| panic!("expected missing helper error"));
+    assert!(
+        err.contains("libexec/sharbh/srx-llm"),
+        "unexpected error: {err}"
+    );
+
+    let _ = fs::remove_dir_all(&dir);
 }

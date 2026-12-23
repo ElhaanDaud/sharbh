@@ -185,12 +185,23 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
     fs::create_dir_all(&payload_doc)
         .map_err(|e| format!("Cannot create {}: {e}", payload_doc.display()))?;
 
+    let find_arch_bin = |root: &Path, bin: &str| -> std::path::PathBuf {
+        let direct = root.join(bin);
+        if direct.is_file() {
+            return direct;
+        }
+        let in_bin = root.join("bin").join(bin);
+        if in_bin.is_file() {
+            return in_bin;
+        }
+        root.join("libexec/sharbh").join(bin)
+    };
     for bin in bins {
         let out_bin = payload_bin.join(bin);
         let mut cmd = Command::new("lipo");
         cmd.arg("-create")
-            .arg(arm_bins.join(bin))
-            .arg(x64_bins.join(bin))
+            .arg(find_arch_bin(&arm_bins, bin))
+            .arg(find_arch_bin(&x64_bins, bin))
             .arg("-output")
             .arg(&out_bin);
         run_cmd(cmd, "lipo")?;
@@ -202,8 +213,13 @@ pub fn merge_universal(repo_root: &Path, version: &str, opts: &PackageOpts) -> R
     for bin in cli_bins {
         let src = payload_bin.join(bin);
         if src.is_file() {
-            copy_file(&src, &uni_cli_stage.join(bin))?;
-            set_executable_if_unix(&uni_cli_stage.join(bin))?;
+            let dst = if *bin == "srx" {
+                uni_cli_stage.join("bin").join(bin)
+            } else {
+                uni_cli_stage.join("libexec/sharbh").join(bin)
+            };
+            copy_file(&src, &dst)?;
+            set_executable_if_unix(&dst)?;
         }
     }
     for doc in ["LICENSE", "NOTICE", "README.md"] {

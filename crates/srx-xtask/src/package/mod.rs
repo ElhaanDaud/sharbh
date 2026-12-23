@@ -27,6 +27,18 @@ pub const SUPPORTED_TRIPLES: &[&str] = &[
     "aarch64-pc-windows-msvc",
 ];
 
+pub const MUSL_CLI_TRIPLES: &[&str] = &["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BuildScope {
+    CliOnly,
+    Desktop,
+}
+
+pub fn is_musl_triple(triple: &str) -> bool {
+    triple.contains("-linux-musl")
+}
+
 pub const V01_CLI_BINS: &[&str] = &[
     "srxd",
     "srx-proxy",
@@ -416,6 +428,30 @@ pub fn select_cargo_builder(
             missing.join(", ")
         ));
     }
+    if triple.contains("-linux-musl") {
+        if has_target && command_exists("cargo-zigbuild") && command_exists("zig") {
+            return Ok(CargoBuilder::Zigbuild { glibc_floor: "" });
+        }
+        let host_arch = host.split('-').next().unwrap_or("");
+        let target_arch = triple.split('-').next().unwrap_or("");
+        if host.contains("-linux-") && has_target && host_arch == target_arch {
+            return Ok(CargoBuilder::Native);
+        }
+        let mut missing = Vec::new();
+        if !has_target {
+            missing.push(format!("rustup target add {triple}"));
+        }
+        if !command_exists("zig") {
+            missing.push("install zig".to_owned());
+        }
+        if !command_exists("cargo-zigbuild") {
+            missing.push("cargo install cargo-zigbuild".to_owned());
+        }
+        return Err(format!(
+            "Cannot build {triple} on {host}. Needed: {}",
+            missing.join(", ")
+        ));
+    }
     if triple.contains("-windows-msvc") {
         if host.contains("-windows-msvc") && has_target {
             return Ok(CargoBuilder::Native);
@@ -756,7 +792,9 @@ pub fn run_cargo_build_profile(
     let zig_target;
     if let Some(t) = target {
         match builder {
-            CargoBuilder::Zigbuild { glibc_floor } if t.contains("-linux-gnu") => {
+            CargoBuilder::Zigbuild { glibc_floor }
+                if t.contains("-linux-gnu") && !glibc_floor.is_empty() =>
+            {
                 zig_target = format!("{t}.{glibc_floor}");
                 cmd.args(["--target", &zig_target]);
             }
@@ -779,11 +817,12 @@ pub fn should_build_gpui_native(builder: CargoBuilder, has_desktop: bool) -> boo
     has_desktop && builder == CargoBuilder::Native
 }
 
-pub fn run_three_pass_cli_build(
+pub fn run_three_pass_build(
     repo_root: &Path,
     builder: CargoBuilder,
     profile: &str,
     triple: &str,
+    scope: BuildScope,
     include_relay: bool,
 ) -> Result<(), String> {
     // Pass 1: srxd without optional proxy/jail crates (K-INV-15).
@@ -804,20 +843,23 @@ pub fn run_three_pass_cli_build(
         &["-p", "srx-sandbox", "--bins", "--features", "proxy,jail"],
     )?;
 
-    // Pass 3: remaining CLI/TUI (and desktop if present) binaries.
-    let build_native_ui = should_build_gpui_native(builder, has_desktop_crates(repo_root));
+    // Pass 3: remaining CLI/TUI (and desktop if scope == Desktop) binaries.
+    let desktop_build = scope == BuildScope::Desktop && has_desktop_crates(repo_root);
+    let build_native_ui = should_build_gpui_native(builder, desktop_build);
     let mut pass3: Vec<&str> = Vec::new();
-    for pkg in available_pass3_crates(repo_root) {
+    let pass3_crates = if desktop_build {
+        PASS3_DESKTOP_CRATES
+    } else {
+        PASS3_CLI_CRATES
+    };
+    for pkg in pass3_crates {
         if build_native_ui && *pkg == "srx-ui" {
             continue;
         }
         pass3.push("-p");
         pass3.push(pkg);
     }
-    if include_relay
-        && !has_desktop_crates(repo_root)
-        && repo_root.join("crates/srx-relay").is_dir()
-    {
+    if include_relay && !desktop_build && repo_root.join("crates/srx-relay").is_dir() {
         pass3.push("-p");
         pass3.push("srx-relay");
     }
@@ -832,6 +874,21 @@ pub fn run_three_pass_cli_build(
         )?;
     }
     Ok(())
+}
+
+pub fn run_three_pass_cli_build(
+    repo_root: &Path,
+    builder: CargoBuilder,
+    profile: &str,
+    triple: &str,
+    include_relay: bool,
+) -> Result<(), String> {
+    let scope = if has_desktop_crates(repo_root) && !is_musl_triple(triple) {
+        BuildScope::Desktop
+    } else {
+        BuildScope::CliOnly
+    };
+    run_three_pass_build(repo_root, builder, profile, triple, scope, include_relay)
 }
 
 pub fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {

@@ -71,13 +71,21 @@ pub fn package_triple(
 
     let appdir = opts.out_dir.join(format!("Sharbh-{triple}.AppDir"));
     let usr_bin = appdir.join("usr/bin");
+    let usr_libexec = appdir.join("usr/libexec/sharbh");
     let usr_doc = appdir.join("usr/share/doc/sharbh");
     reset_dir(&usr_bin)?;
+    fs::create_dir_all(&usr_libexec)
+        .map_err(|e| format!("Cannot create {}: {e}", usr_libexec.display()))?;
     fs::create_dir_all(&usr_doc)
         .map_err(|e| format!("Cannot create {}: {e}", usr_doc.display()))?;
 
     for bin in bins {
-        let dst = usr_bin.join(bin);
+        let is_public_bin = *bin == "srx" || (desktop && *bin == "srx-ui");
+        let dst = if is_public_bin {
+            usr_bin.join(bin)
+        } else {
+            usr_libexec.join(bin)
+        };
         copy_file(&bin_src_dir.join(bin), &dst)?;
         set_executable_if_unix(&dst)?;
     }
@@ -139,13 +147,15 @@ pub fn package_triple(
 
     if desktop {
         let icon_dir = appdir.join("usr/share/icons/hicolor/scalable/apps");
+        let apps_dir = appdir.join("usr/share/applications");
         fs::create_dir_all(&icon_dir)
             .map_err(|e| format!("Cannot create {}: {e}", icon_dir.display()))?;
+        fs::create_dir_all(&apps_dir)
+            .map_err(|e| format!("Cannot create {}: {e}", apps_dir.display()))?;
         let mark = repo_root.join("brand/assets/mark.svg");
         copy_file(&mark, &icon_dir.join("sharbh.svg"))?;
-        copy_file(&mark, &appdir.join("sharbh.svg"))?;
         fs::write(
-            appdir.join("sharbh.desktop"),
+            apps_dir.join("sharbh.desktop"),
             "[Desktop Entry]\nName=Sharbh\nComment=Modular pure-Rust Agentic Development Environment\nExec=srx-ui\nIcon=sharbh\nType=Application\nCategories=Development;IDE;\n",
         )
         .map_err(|e| format!("Cannot write sharbh.desktop: {e}"))?;
@@ -174,7 +184,7 @@ pub fn package_triple(
             rpm_arch,
         )?;
         create_tar_zst(
-            &usr_bin,
+            &appdir.join("usr"),
             &opts
                 .out_dir
                 .join(format!("sharbh-v{version}-{triple}.tar.zst")),
@@ -189,7 +199,25 @@ pub fn package_triple(
         rpm::build_rpm_pure_rust(&appdir, &rpm_out, version, rpm_arch)?;
     }
 
+    // Stage AppImage-only root entries after .deb/.pkg.tar.zst/.rpm are finalized.
     if desktop && command_exists("appimagetool") {
+        copy_file(
+            &appdir.join("usr/share/icons/hicolor/scalable/apps/sharbh.svg"),
+            &appdir.join("sharbh.svg"),
+        )?;
+        copy_file(
+            &appdir.join("usr/share/applications/sharbh.desktop"),
+            &appdir.join("sharbh.desktop"),
+        )?;
+        #[cfg(unix)]
+        {
+            let apprun = appdir.join("AppRun");
+            if apprun.exists() || fs::symlink_metadata(&apprun).is_ok() {
+                let _ = fs::remove_file(&apprun);
+            }
+            std::os::unix::fs::symlink("usr/bin/srx-ui", &apprun)
+                .map_err(|e| format!("Cannot create AppRun symlink: {e}"))?;
+        }
         let mut cmd = Command::new("appimagetool");
         cmd.arg(&appdir).arg(
             opts.out_dir
