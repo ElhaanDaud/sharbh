@@ -465,6 +465,12 @@ fn cmd_inspect(path: &Path) -> Result<(), String> {
         report.gsub_lookup_count,
         report.gsub_scripts.join(",")
     );
+    println!(
+        "gpos:        {} (lookups={}, features={})",
+        report.has_gpos,
+        report.gpos_lookup_count,
+        report.gpos_features.join(",")
+    );
     let safe_tags: Vec<String> = report
         .table_tags
         .iter()

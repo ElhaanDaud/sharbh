@@ -1723,3 +1723,278 @@ pub fn build_devanagari_conjuncts(
 
     out
 }
+
+/// Combining Devanagari marks positioned above the Shirorekha headline bar (`GPOS` class `0`).
+pub const DEVA_ABOVE_MARKS: &[(u32, i16, i16)] = &[
+    (0x0901, -580, 1220),
+    (0x0902, -580, 1220),
+    (0x0945, -520, 1220),
+    (0x0947, -420, 1220),
+    (0x0948, -420, 1220),
+];
+
+/// Combining Devanagari marks positioned below the baseline (`GPOS` class `1`).
+pub const DEVA_BELOW_MARKS: &[(u32, i16, i16)] = &[
+    (0x093C, -580, 80),
+    (0x0941, -560, 80),
+    (0x0942, -560, 80),
+    (0x0943, -560, 80),
+    (0x0944, -560, 80),
+    (0x094D, -520, 80),
+];
+
+/// Builds 16 canonical Devanagari half-forms (`GSUB` `half` feature, `C + Virama`)
+/// with unified Shirorekha headline bar at `y = 1220` and right vertical stem omitted.
+#[must_use]
+pub fn build_devanagari_half_forms(
+    weight: FontWeight,
+    style: FontStyle,
+    metric_mode: GlyphMetricMode,
+) -> Vec<DevanagariLigature> {
+    let s = weight.stroke();
+    let mid = (SHIRO_Y + BASE_Y) * 0.5;
+    let pivot_y = f64::from(X_HEIGHT) * 0.35;
+
+    let mut out = Vec::with_capacity(16);
+    let mut push = |seq: &'static [u32], name: &str, prop_adv: u16, mut o: GlyphOutline| {
+        if style.is_italic() {
+            o.shear_italic(ITALIC_SLANT_TAN * 0.65, pivot_y);
+        }
+        let advance = match metric_mode {
+            GlyphMetricMode::Mono => MONO_ADVANCE,
+            GlyphMetricMode::Proportional => prop_adv,
+        };
+        out.push(DevanagariLigature {
+            sequence: seq,
+            glyph: GeneratedGlyph {
+                name: name.to_owned(),
+                codepoints: Vec::new(),
+                advance,
+                outline: o,
+            },
+        });
+    };
+
+    // 1. क् (ka half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 840.0, s);
+        add_stem(&mut o, 580.0, BASE_Y, SHIRO_Y, s);
+        add_loop(&mut o, 360.0, mid, 200.0, s * 0.84);
+        o.add_stroke_segment(580.0, mid, 820.0, mid, s * 0.80);
+        push(&[0x0915, 0x094D], "deva_ka_half", 840, o);
+    }
+    // 2. ख् (kha half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 820.0, s);
+        o.add_stroke_arc(
+            360.0,
+            mid + 200.0,
+            190.0,
+            190.0,
+            -PI * 0.35,
+            PI * 0.85,
+            s * 0.82,
+            12,
+        );
+        o.add_stroke_polyline(
+            &[(230.0, mid - 20.0), (490.0, BASE_Y + 60.0), (780.0, mid)],
+            s * 0.82,
+            false,
+        );
+        push(&[0x0916, 0x094D], "deva_kha_half", 820, o);
+    }
+    // 3. ग् (ga half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 760.0, s);
+        add_stem(&mut o, 420.0, BASE_Y + 140.0, SHIRO_Y, s);
+        add_loop(&mut o, 290.0, BASE_Y + 190.0, 140.0, s * 0.80);
+        push(&[0x0917, 0x094D], "deva_ga_half", 760, o);
+    }
+    // 4. च् (ca half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 800.0, s);
+        o.add_stroke_segment(180.0, mid + 120.0, 560.0, mid + 120.0, s * 0.82);
+        o.add_stroke_arc(
+            480.0,
+            mid - 90.0,
+            210.0,
+            210.0,
+            PI * 0.7,
+            PI * 1.95,
+            s * 0.82,
+            12,
+        );
+        push(&[0x091A, 0x094D], "deva_ca_half", 800, o);
+    }
+    // 5. ज् (ja half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 800.0, s);
+        o.add_stroke_segment(460.0, mid + 120.0, 780.0, mid + 120.0, s * 0.82);
+        o.add_stroke_arc(
+            360.0,
+            mid - 40.0,
+            220.0,
+            220.0,
+            -PI * 0.9,
+            PI * 0.35,
+            s * 0.82,
+            12,
+        );
+        push(&[0x091C, 0x094D], "deva_ja_half", 800, o);
+    }
+    // 6. त् (ta half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 780.0, s);
+        o.add_stroke_segment(360.0, mid + 140.0, 760.0, mid + 140.0, s * 0.84);
+        o.add_stroke_arc(
+            410.0,
+            BASE_Y + 210.0,
+            200.0,
+            280.0,
+            PI * 0.45,
+            PI * 1.45,
+            s * 0.82,
+            12,
+        );
+        push(&[0x0924, 0x094D], "deva_ta_half", 780, o);
+    }
+    // 7. थ् (tha half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 240.0, 800.0, s);
+        add_loop(&mut o, 310.0, mid + 210.0, 130.0, s * 0.80);
+        o.add_stroke_arc(
+            460.0,
+            mid - 60.0,
+            200.0,
+            220.0,
+            PI * 0.35,
+            PI * 1.75,
+            s * 0.82,
+            12,
+        );
+        push(&[0x0925, 0x094D], "deva_tha_half", 800, o);
+    }
+    // 8. न् (na half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 760.0, s);
+        add_loop(&mut o, 290.0, mid, 140.0, s * 0.80);
+        o.add_stroke_segment(420.0, mid, 760.0, mid, s * 0.84);
+        push(&[0x0928, 0x094D], "deva_na_half", 760, o);
+    }
+    // 9. प् (pa half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 760.0, s);
+        o.add_stroke_polyline(
+            &[(260.0, SHIRO_Y), (260.0, mid - 120.0), (740.0, mid - 120.0)],
+            s * 0.84,
+            false,
+        );
+        push(&[0x092A, 0x094D], "deva_pa_half", 760, o);
+    }
+    // 10. ब् (ba half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 780.0, s);
+        add_loop(&mut o, 420.0, mid, 240.0, s * 0.84);
+        o.add_stroke_segment(250.0, mid + 170.0, 590.0, mid - 170.0, s * 0.78);
+        push(&[0x092C, 0x094D], "deva_ba_half", 780, o);
+    }
+    // 11. भ् (bha half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 240.0, 800.0, s);
+        add_loop(&mut o, 280.0, mid + 200.0, 120.0, s * 0.80);
+        add_stem(&mut o, 400.0, BASE_Y + 120.0, mid + 160.0, s * 0.82);
+        o.add_stroke_segment(260.0, mid - 40.0, 780.0, mid - 40.0, s * 0.82);
+        push(&[0x092D, 0x094D], "deva_bha_half", 800, o);
+    }
+    // 12. म् (ma half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 780.0, s);
+        add_stem(&mut o, 360.0, BASE_Y + 120.0, SHIRO_Y, s * 0.84);
+        add_loop(&mut o, 280.0, mid - 100.0, 120.0, s * 0.80);
+        o.add_stroke_segment(360.0, mid - 100.0, 760.0, mid - 100.0, s * 0.82);
+        push(&[0x092E, 0x094D], "deva_ma_half", 780, o);
+    }
+    // 13. ल् (la half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 820.0, s);
+        o.add_stroke_arc(
+            310.0,
+            mid - 80.0,
+            190.0,
+            210.0,
+            PI * 0.3,
+            PI * 1.45,
+            s * 0.82,
+            12,
+        );
+        o.add_stroke_arc(
+            590.0,
+            mid - 30.0,
+            180.0,
+            190.0,
+            -PI * 0.1,
+            PI * 1.05,
+            s * 0.82,
+            12,
+        );
+        push(&[0x0932, 0x094D], "deva_la_half", 820, o);
+    }
+    // 14. व् (va half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 740.0, s);
+        add_loop(&mut o, 410.0, mid, 230.0, s * 0.84);
+        push(&[0x0935, 0x094D], "deva_va_half", 740, o);
+    }
+    // 15. श् (sha half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 800.0, s);
+        add_loop(&mut o, 320.0, mid + 210.0, 140.0, s * 0.80);
+        o.add_stroke_arc(
+            440.0,
+            mid + 20.0,
+            210.0,
+            220.0,
+            -PI * 0.5,
+            PI * 0.65,
+            s * 0.82,
+            12,
+        );
+        o.add_stroke_segment(260.0, mid - 120.0, 620.0, BASE_Y + 40.0, s * 0.80);
+        push(&[0x0936, 0x094D], "deva_sha_half", 800, o);
+    }
+    // 16. स् (sa half)
+    {
+        let mut o = GlyphOutline::empty();
+        add_shirorekha(&mut o, 0.0, 800.0, s);
+        o.add_stroke_arc(
+            320.0,
+            mid + 120.0,
+            180.0,
+            200.0,
+            -PI * 0.45,
+            PI * 0.65,
+            s * 0.82,
+            12,
+        );
+        o.add_stroke_segment(220.0, mid - 40.0, 440.0, BASE_Y + 60.0, s * 0.80);
+        o.add_stroke_segment(420.0, mid + 40.0, 780.0, mid + 40.0, s * 0.82);
+        push(&[0x0938, 0x094D], "deva_sa_half", 800, o);
+    }
+
+    out
+}

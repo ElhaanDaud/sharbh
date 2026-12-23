@@ -16,7 +16,10 @@ pub mod specimen;
 pub mod svg;
 pub mod variants;
 
-pub use devanagari::{DevanagariLigature, build_devanagari, build_devanagari_conjuncts};
+pub use devanagari::{
+    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DevanagariLigature, build_devanagari,
+    build_devanagari_conjuncts, build_devanagari_half_forms,
+};
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
 pub use outline::{
@@ -28,7 +31,8 @@ pub use patch::{
 };
 pub use scripts::build_extended_scripts;
 pub use sfnt::{
-    FontAuditReport, FontMetadata, KernPair, build_ttf, build_ttf_with_gsub, verify_ttf,
+    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubTables, KernPair, MarkAnchorSpec, build_ttf,
+    build_ttf_full, build_ttf_with_gsub, verify_ttf,
 };
 pub use specimen::render_specimen_html;
 pub use svg::IconWidthMode;

@@ -81,11 +81,20 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
                 a.audit.gsub_scripts
             );
             if a.spec.include_ligatures {
-                assert_eq!(a.audit.gsub_lookup_count, 2);
+                assert_eq!(a.audit.gsub_lookup_count, 3);
                 assert!(a.audit.gsub_scripts.iter().any(|s| s == "latn"));
             } else {
-                assert_eq!(a.audit.gsub_lookup_count, 1);
+                assert_eq!(a.audit.gsub_lookup_count, 2);
                 assert!(!a.audit.gsub_scripts.iter().any(|s| s == "latn"));
+            }
+            assert!(a.audit.has_gpos, "{}: missing GPOS", a.spec.filename);
+            assert!(a.audit.gpos_features.iter().any(|f| f == "mark"));
+            if a.spec.include_kern {
+                assert_eq!(a.audit.gpos_lookup_count, 2);
+                assert!(a.audit.gpos_features.iter().any(|f| f == "kern"));
+            } else {
+                assert_eq!(a.audit.gpos_lookup_count, 1);
+                assert!(!a.audit.gpos_features.iter().any(|f| f == "kern"));
             }
             assert!(
                 a.audit.latin_ext_present >= 120,
@@ -108,6 +117,8 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
         } else {
             assert!(!a.audit.has_gsub);
             assert_eq!(a.audit.gsub_lookup_count, 0);
+            assert!(!a.audit.has_gpos);
+            assert_eq!(a.audit.gpos_lookup_count, 0);
         }
         assert!(
             a.audit
@@ -223,8 +234,9 @@ fn normal_proportional_and_mono_metrics_are_distinct_and_accurate() {
         .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
     assert!(!normal.audit.is_fixed_pitch);
     assert!(normal.audit.has_gsub);
-    assert_eq!(normal.audit.gsub_lookup_count, 1);
+    assert_eq!(normal.audit.gsub_lookup_count, 2);
     assert!(!normal.audit.gsub_scripts.iter().any(|s| s == "latn"));
+    assert!(normal.audit.has_gpos && normal.audit.gpos_lookup_count == 2);
     assert!(normal.audit.has_kern && normal.audit.kern_pair_count >= 40);
     let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let cmap = parse_cmap_map(table_slice(&normal.bytes, &tables, b"cmap").unwrap_or(&[]))
@@ -743,7 +755,64 @@ fn stage4_per_glyph_bytecode_hinting_and_devanagari_conjuncts_verify_cleanly() {
         assert_eq!(c.glyph.advance, MONO_ADVANCE);
         assert!(!c.glyph.outline.contours.is_empty());
     }
-    assert_eq!(normal.audit.glyph_count, 1188);
-    assert_eq!(strict.audit.glyph_count, 1207);
+    assert_eq!(normal.audit.glyph_count, 1204);
+    assert_eq!(strict.audit.glyph_count, 1223);
     assert_eq!(normal.audit.pua_total_present, 516);
+}
+
+#[test]
+fn stage5_gpos_kern_mark_and_devanagari_half_forms_verify_cleanly() {
+    use srx_font::build_devanagari_half_forms;
+
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build failed: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let strict = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFontMono-Regular.ttf"));
+    let symbols = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhSymbolsNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhSymbolsNerdFont-Regular.ttf"));
+
+    // Normal carries GPOS PairPos (kern, type 2) + MarkBasePos (mark, type 4).
+    assert!(normal.audit.has_gpos);
+    assert_eq!(normal.audit.gpos_lookup_count, 2);
+    assert_eq!(normal.audit.gpos_features, vec!["kern", "mark"]);
+    let nt = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+    let ng = table_slice(&normal.bytes, &nt, b"GPOS").unwrap_or(&[]);
+    let n_ll = read_u16(ng, 8).unwrap_or(0) as usize;
+    let n_l0 = n_ll + read_u16(ng, n_ll + 2).unwrap_or(0) as usize;
+    let n_l1 = n_ll + read_u16(ng, n_ll + 4).unwrap_or(0) as usize;
+    assert_eq!(read_u16(ng, n_l0).unwrap_or(0), 2); // PairPos
+    assert_eq!(read_u16(ng, n_l1).unwrap_or(0), 4); // MarkBasePos
+
+    // Strict Mono carries GPOS MarkBasePos (mark, type 4) only (no kern).
+    assert!(strict.audit.has_gpos);
+    assert_eq!(strict.audit.gpos_lookup_count, 1);
+    assert_eq!(strict.audit.gpos_features, vec!["mark"]);
+    let st = parse_sfnt_tables(&strict.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+    let sg = table_slice(&strict.bytes, &st, b"GPOS").unwrap_or(&[]);
+    let s_ll = read_u16(sg, 8).unwrap_or(0) as usize;
+    let s_l0 = s_ll + read_u16(sg, s_ll + 2).unwrap_or(0) as usize;
+    assert_eq!(read_u16(sg, s_l0).unwrap_or(0), 4); // MarkBasePos
+
+    // Symbols-only fallback has neither GSUB nor GPOS.
+    assert!(!symbols.audit.has_gsub);
+    assert!(!symbols.audit.has_gpos);
+
+    // All 16 Devanagari half-forms build cleanly and stay single-cell in Strict Mono.
+    let halves_mono = build_devanagari_half_forms(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+    );
+    assert_eq!(halves_mono.len(), 16);
+    for h in &halves_mono {
+        assert_eq!(h.glyph.advance, MONO_ADVANCE);
+        assert!(!h.glyph.outline.contours.is_empty());
+    }
 }

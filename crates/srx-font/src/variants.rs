@@ -1,6 +1,9 @@
 //! Canonical 14-variant Sharbh MIT Nerd Font suite builder and manifest verifier.
 
-use crate::devanagari::{build_devanagari, build_devanagari_conjuncts};
+use crate::devanagari::{
+    DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, build_devanagari, build_devanagari_conjuncts,
+    build_devanagari_half_forms,
+};
 use crate::latin::{
     FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
 };
@@ -8,7 +11,8 @@ use crate::ligatures::build_coding_ligatures;
 use crate::nerd::build_nerd_font_glyphs;
 use crate::scripts::build_extended_scripts;
 use crate::sfnt::{
-    FontAuditReport, FontMetadata, GsubLigatureRule, KernPair, build_ttf_with_gsub, verify_ttf,
+    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubLigatureRule, GsubTables, KernPair,
+    MarkAnchorSpec, build_ttf_full, verify_ttf,
 };
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
@@ -347,7 +351,11 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
     }
 
     let mut deva_rules = Vec::new();
+    let mut deva_half_rules = Vec::new();
+    let mut mark_anchors: Vec<MarkAnchorSpec> = Vec::new();
+    let mut base_anchors: Vec<BaseAnchorSpec> = Vec::new();
     if spec.include_latin {
+        let mut conj_gids: Vec<(u16, u16)> = Vec::new();
         for conj in build_devanagari_conjuncts(spec.weight, spec.style, spec.metric_mode) {
             let mut inputs = Vec::with_capacity(conj.sequence.len());
             let mut ok = true;
@@ -361,12 +369,74 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             }
             if ok && inputs.len() >= 2 {
                 let out_gid = glyphs.len() as u16;
+                let adv = conj.glyph.advance;
                 glyphs.push(conj.glyph);
+                conj_gids.push((out_gid, adv));
                 deva_rules.push(GsubLigatureRule {
                     inputs,
                     output: out_gid,
                 });
             }
+        }
+        for half in build_devanagari_half_forms(spec.weight, spec.style, spec.metric_mode) {
+            let mut inputs = Vec::with_capacity(half.sequence.len());
+            let mut ok = true;
+            for &cp in half.sequence {
+                if let Some(&gid) = cp_to_gid.get(&cp) {
+                    inputs.push(gid);
+                } else {
+                    ok = false;
+                    break;
+                }
+            }
+            if ok && inputs.len() >= 2 {
+                let out_gid = glyphs.len() as u16;
+                glyphs.push(half.glyph);
+                deva_half_rules.push(GsubLigatureRule {
+                    inputs,
+                    output: out_gid,
+                });
+            }
+        }
+        for &(cp, x, y) in DEVA_ABOVE_MARKS {
+            if let Some(&gid) = cp_to_gid.get(&cp) {
+                mark_anchors.push(MarkAnchorSpec {
+                    gid,
+                    class: 0,
+                    x,
+                    y,
+                });
+            }
+        }
+        for &(cp, x, y) in DEVA_BELOW_MARKS {
+            if let Some(&gid) = cp_to_gid.get(&cp) {
+                mark_anchors.push(MarkAnchorSpec {
+                    gid,
+                    class: 1,
+                    x,
+                    y,
+                });
+            }
+        }
+        for cp in (0x0905u32..=0x0939)
+            .chain(0x0958u32..=0x095F)
+            .chain(std::iter::once(0x0972))
+        {
+            if let Some(&gid) = cp_to_gid.get(&cp) {
+                let adv = glyphs[usize::from(gid)].advance;
+                let cx = (adv / 2) as i16;
+                base_anchors.push(BaseAnchorSpec {
+                    gid,
+                    anchors: [Some((cx, 1220)), Some((cx, 80))],
+                });
+            }
+        }
+        for (gid, adv) in conj_gids {
+            let cx = (adv / 2) as i16;
+            base_anchors.push(BaseAnchorSpec {
+                gid,
+                anchors: [Some((cx, 1220)), Some((cx, 80))],
+            });
         }
     }
 
@@ -411,7 +481,18 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         license_url: "https://opensource.org/license/mit".to_owned(),
     };
 
-    let bytes = build_ttf_with_gsub(&meta, &glyphs, &lig_rules, &deva_rules, &kern_pairs)?;
+    let bytes = build_ttf_full(
+        &meta,
+        &glyphs,
+        GsubTables {
+            coding: &lig_rules,
+            deva_conjuncts: &deva_rules,
+            deva_half: &deva_half_rules,
+        },
+        &kern_pairs,
+        &mark_anchors,
+        &base_anchors,
+    )?;
     let audit = verify_ttf(&bytes, true)?;
 
     if audit.sharbh_pua_present != 55 {
@@ -456,13 +537,34 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
                 spec.filename, audit.gsub_scripts
             ));
         }
+        let expected_min_gsub = if spec.include_ligatures { 3 } else { 2 };
+        if audit.gsub_lookup_count < expected_min_gsub {
+            return Err(format!(
+                "{}: expected >= {expected_min_gsub} GSUB lookups, found {}",
+                spec.filename, audit.gsub_lookup_count
+            ));
+        }
+        if !audit.has_gpos || !audit.gpos_features.iter().any(|f| f == "mark") {
+            return Err(format!(
+                "{}: expected GPOS mark positioning table, found {:?}",
+                spec.filename, audit.gpos_features
+            ));
+        }
     }
     if spec.include_ligatures
-        && (audit.gsub_lookup_count < 2 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
+        && (audit.gsub_lookup_count < 3 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
     {
         return Err(format!(
-            "{}: expected coding + Devanagari GSUB lookups (>= 2, latn), found {} ({:?})",
+            "{}: expected coding + Devanagari GSUB lookups (>= 3, latn), found {} ({:?})",
             spec.filename, audit.gsub_lookup_count, audit.gsub_scripts
+        ));
+    }
+    if spec.include_kern
+        && (audit.gpos_lookup_count < 2 || !audit.gpos_features.iter().any(|f| f == "kern"))
+    {
+        return Err(format!(
+            "{}: expected GPOS kern + mark lookups (>= 2), found {} ({:?})",
+            spec.filename, audit.gpos_lookup_count, audit.gpos_features
         ));
     }
     if !audit.has_hinting {
@@ -547,6 +649,8 @@ pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
         let _ = writeln!(out, "hinted_glyphs = {}", v.audit.hinted_glyph_count);
         let _ = writeln!(out, "has_gsub = {}", v.audit.has_gsub);
         let _ = writeln!(out, "gsub_lookups = {}", v.audit.gsub_lookup_count);
+        let _ = writeln!(out, "has_gpos = {}", v.audit.has_gpos);
+        let _ = writeln!(out, "gpos_lookups = {}", v.audit.gpos_lookup_count);
         let _ = writeln!(out, "has_kern = {}", v.audit.has_kern);
         let _ = writeln!(out, "kern_pairs = {}", v.audit.kern_pair_count);
         let _ = writeln!(out, "spdx = \"MIT\"");
