@@ -10,6 +10,7 @@ pub mod bencode;
 pub mod bt;
 pub mod cob;
 pub mod crdt;
+pub mod crl;
 #[cfg(feature = "proximity-ble")]
 pub mod dtn;
 #[cfg(feature = "blob-iroh")]
@@ -36,6 +37,12 @@ pub use cob::{
 pub use crdt::{
     CrdtDeltaFrame, CrdtOp, IDLE_RSS_COMPACT_BYTES, LocalCrdtStore, MAX_DELTA_FRAME_BYTES,
     MAX_DELTA_OPS, MAX_EXPANSION_RATIO, MAX_PINS, PINS_DOC_ID,
+};
+pub use crl::{
+    CRL_GOSSIP_DOMAIN, MAX_CRL_FUTURE_SKEW_NS, MAX_CRL_GOSSIP_DIGESTS, MAX_CRL_GOSSIP_REVOKED_IDS,
+    MAX_CRL_GOSSIP_SIGNER_PINS, MAX_CRL_GOSSIP_TAPS, MAX_CRL_TTL_NS, PluginCrlGossipCache,
+    PluginCrlGossipEnvelope, plugin_crl_signing_digest, sign_plugin_crl_gossip,
+    verify_plugin_crl_gossip,
 };
 pub use live::{
     AudioCallParticipant, AudioCallRoom, ChannelChatMessage, CollabChannel, CollabChannelTree,

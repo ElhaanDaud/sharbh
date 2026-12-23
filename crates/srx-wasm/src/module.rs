@@ -250,6 +250,14 @@ pub fn map_import_to_capability(module: &str, name: &str) -> Result<WitCapabilit
             tool_name: tool.to_owned(),
         }),
         ("sharbh:core/event-stream@1.0.0", "emit-event") => Ok(WitCapability::EventEmit),
+        ("sharbh:core/cas-store@2.0.0", "open-handle" | "read-chunk" | "digest" | "byte-len") => {
+            Ok(WitCapability::BlobRead)
+        }
+        ("sharbh:core/cas-store@2.0.0", "create-handle") => Ok(WitCapability::BlobWrite),
+        ("sharbh:core/tool-host@2.0.0", tool) => Ok(WitCapability::ToolInvoke {
+            tool_name: tool.to_owned(),
+        }),
+        ("sharbh:core/event-stream@2.0.0", "emit-event") => Ok(WitCapability::EventEmit),
         ("wasi:clocks/monotonic-clock@0.3.0", "now") => Ok(WitCapability::ClockRead),
         (mod_name, _) => {
             if let Ok(id) = WitInterfaceId::parse(mod_name) {
@@ -263,9 +271,34 @@ pub fn map_import_to_capability(module: &str, name: &str) -> Result<WitCapabilit
     }
 }
 
+fn is_native_or_precompiled_header(bytes: &[u8]) -> bool {
+    if bytes.starts_with(b"\x7fELF") || bytes.starts_with(b"MZ") {
+        return true;
+    }
+    if bytes.len() >= 4 {
+        let hdr = [bytes[0], bytes[1], bytes[2], bytes[3]];
+        if matches!(
+            hdr,
+            [0xFE, 0xED, 0xFA, 0xCE]
+                | [0xFE, 0xED, 0xFA, 0xCF]
+                | [0xCE, 0xFA, 0xED, 0xFE]
+                | [0xCF, 0xFA, 0xED, 0xFE]
+                | [0xCA, 0xFE, 0xBA, 0xBE]
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
 impl ParsedWasmModule {
     /// Parses a binary `.wasm` module and checks basic structural validity.
     pub fn parse(bytes: &[u8]) -> Result<Self, WasmError> {
+        if is_native_or_precompiled_header(bytes) {
+            return Err(WasmError::InvalidModule(
+                "precompiled native or .cwasm binary rejected; only portable WebAssembly v1 modules are permitted".to_owned(),
+            ));
+        }
         if bytes.len() < WASM_MAGIC.len() || bytes[..8] != WASM_MAGIC {
             return Err(WasmError::InvalidModule(
                 "missing WebAssembly v1 magic header".to_owned(),
@@ -1246,5 +1279,67 @@ pub mod asm_fixture {
         code.extend_from_slice(&body);
         push_section(&mut out, 10, &code);
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_native_and_precompiled_binary_headers() {
+        let headers: &[&[u8]] = &[
+            b"\x7fELF\x02\x01\x01\x00extra",
+            &[0xFE, 0xED, 0xFA, 0xCE, 0, 0, 0, 0],
+            &[0xFE, 0xED, 0xFA, 0xCF, 0, 0, 0, 0],
+            &[0xCE, 0xFA, 0xED, 0xFE, 0, 0, 0, 0],
+            &[0xCF, 0xFA, 0xED, 0xFE, 0, 0, 0, 0],
+            &[0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 0],
+            b"MZ\x90\x00\x03\x00\x00\x00",
+        ];
+        for hdr in headers {
+            let err = ParsedWasmModule::parse(hdr);
+            assert!(
+                matches!(
+                    err,
+                    Err(WasmError::InvalidModule(ref msg))
+                        if msg.contains("precompiled native or .cwasm binary rejected")
+                ),
+                "expected precompiled rejection for {hdr:?}, got {err:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn maps_sharbh_core_v2_imports_to_capabilities() -> Result<(), WasmError> {
+        for op in ["open-handle", "read-chunk", "digest", "byte-len"] {
+            assert_eq!(
+                map_import_to_capability("sharbh:core/cas-store@2.0.0", op)?,
+                WitCapability::BlobRead
+            );
+        }
+        assert_eq!(
+            map_import_to_capability("sharbh:core/cas-store@2.0.0", "create-handle")?,
+            WitCapability::BlobWrite
+        );
+        assert_eq!(
+            map_import_to_capability("sharbh:core/tool-host@2.0.0", "read_file")?,
+            WitCapability::ToolInvoke {
+                tool_name: "read_file".to_owned(),
+            }
+        );
+        assert_eq!(
+            map_import_to_capability("sharbh:core/event-stream@2.0.0", "emit-event")?,
+            WitCapability::EventEmit
+        );
+        assert!(matches!(
+            map_import_to_capability("sharbh:core/policy-gate@2.0.0", "check-action")?,
+            WitCapability::Custom(id) if id.as_str() == "sharbh:core/policy-gate@2.0.0"
+        ));
+        assert!(matches!(
+            map_import_to_capability("sharbh:core/ui-slot-host@2.0.0", "patch-slot")?,
+            WitCapability::Custom(id) if id.as_str() == "sharbh:core/ui-slot-host@2.0.0"
+        ));
+        Ok(())
     }
 }

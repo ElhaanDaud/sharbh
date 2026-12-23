@@ -1511,6 +1511,155 @@ pub fn safe_git_fetch_args(url: &str, commit_oid: &str) -> Result<Vec<String>, M
     ])
 }
 
+/// Hard maximum byte length for a digest-pinned OCI plugin reference (`FF-172`).
+pub const MAX_OCI_REF_BYTES: usize = 512;
+
+/// Strictly validated, digest-pinned `oci://<registry>/<repository>@sha256:<hex>` reference.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OciPluginRef {
+    pub registry: String,
+    pub repository: String,
+    pub digest_sha256: String,
+}
+
+impl OciPluginRef {
+    /// Formats the canonical digest-pinned `oci://` URI.
+    pub fn canonical_uri(&self) -> String {
+        format!(
+            "oci://{}/{}@sha256:{}",
+            self.registry, self.repository, self.digest_sha256
+        )
+    }
+}
+
+fn validate_oci_registry(registry: &str) -> Result<(), McpError> {
+    if registry.is_empty() || registry.len() > 253 {
+        return Err(deny("OCI registry host must be 1..=253 bytes"));
+    }
+    if registry.contains('@') {
+        return Err(deny("OCI registry cannot include userinfo"));
+    }
+    let (host, port_opt) = match registry.split_once(':') {
+        Some((h, port_str)) => {
+            if port_str.contains(':')
+                || port_str.is_empty()
+                || port_str.starts_with('0')
+                || !port_str.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err(deny("OCI registry port is invalid"));
+            }
+            let port = port_str
+                .parse::<u16>()
+                .map_err(|_| deny("OCI registry port out of range"))?;
+            if port == 0 {
+                return Err(deny("OCI registry port must be >= 1"));
+            }
+            (h, Some(port))
+        }
+        None => (registry, None),
+    };
+    let _ = port_opt;
+    if host.is_empty() || host.starts_with('.') || host.ends_with('.') {
+        return Err(deny("OCI registry host is invalid"));
+    }
+    if host != "localhost" && !host.contains('.') {
+        return Err(deny(
+            "OCI registry host must be a qualified domain name or localhost",
+        ));
+    }
+    for label in host.split('.') {
+        if label.is_empty()
+            || label.len() > 63
+            || label.starts_with('-')
+            || label.ends_with('-')
+            || !label
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+        {
+            return Err(deny(format!("invalid OCI registry host label '{label}'")));
+        }
+    }
+    Ok(())
+}
+
+fn validate_oci_repository(repository: &str) -> Result<(), McpError> {
+    if repository.is_empty() || repository.contains(':') {
+        return Err(deny(
+            "OCI repository must be non-empty and must not contain mutable tags",
+        ));
+    }
+    let segments: Vec<&str> = repository.split('/').collect();
+    if segments.is_empty() || segments.len() > 8 {
+        return Err(deny("OCI repository must have 1..=8 path segments"));
+    }
+    for seg in segments {
+        if seg.is_empty()
+            || seg.len() > 128
+            || seg == "."
+            || seg == ".."
+            || seg.starts_with(['.', '-', '_'])
+            || seg.ends_with(['.', '-', '_'])
+            || !seg.bytes().all(|b| {
+                b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_' | b'.')
+            })
+        {
+            return Err(deny(format!("invalid OCI repository segment '{seg}'")));
+        }
+    }
+    Ok(())
+}
+
+/// Parses and validates a strict digest-pinned `oci://<registry>/<repository>@sha256:<64hex>` URI.
+///
+/// Mutable tags (`:latest`), non-`oci://` schemes, uppercase hex, traversal segments, and
+/// invisible/control characters are rejected.
+pub fn parse_oci_plugin_ref(raw: &str) -> Result<OciPluginRef, McpError> {
+    if raw.is_empty() || raw.len() > MAX_OCI_REF_BYTES {
+        return Err(deny("OCI plugin reference must be 1..=512 bytes"));
+    }
+    if raw
+        .chars()
+        .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(deny(
+            "OCI plugin reference contains whitespace, control, or invisible characters",
+        ));
+    }
+    let Some(without_scheme) = raw.strip_prefix("oci://") else {
+        return Err(deny("OCI plugin reference must use the oci:// scheme"));
+    };
+    let Some((target, digest)) = without_scheme.split_once("@sha256:") else {
+        return Err(deny(
+            "OCI plugin reference must be pinned with @sha256:<64 lowercase hex>",
+        ));
+    };
+    if target.contains('@') || digest.contains('@') {
+        return Err(deny("OCI plugin reference cannot contain multiple '@'"));
+    }
+    if digest.len() != 64
+        || !digest
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(deny(
+            "OCI plugin digest must be 64 lowercase hexadecimal characters",
+        ));
+    }
+    let Some((registry, repository)) = target.split_once('/') else {
+        return Err(deny(
+            "OCI plugin reference must include <registry>/<repository>",
+        ));
+    };
+    validate_oci_registry(registry)?;
+    validate_oci_repository(repository)?;
+    Ok(OciPluginRef {
+        registry: registry.to_owned(),
+        repository: repository.to_owned(),
+        digest_sha256: digest.to_owned(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2038,5 +2187,41 @@ skills = ["SKILL.md"]
         assert!(safe_git_fetch_args("http://insecure.example/r.git", &oid).is_err());
         assert!(safe_git_fetch_args("https://github.com/a/b.git", "main").is_err());
         assert!(safe_git_fetch_args("https://github.com/a/b.git\u{202E}", &oid).is_err());
+    }
+
+    #[test]
+    fn parse_oci_plugin_ref_enforces_digest_pin_and_rejects_mutable_tags() {
+        let digest = "ab".repeat(32);
+        let ok_uri = format!("oci://ghcr.io/sharbhdev/plugins/lint@sha256:{digest}");
+        let parsed = match parse_oci_plugin_ref(&ok_uri) {
+            Ok(p) => p,
+            Err(e) => panic!("expected valid oci ref: {e}"),
+        };
+        assert_eq!(parsed.registry, "ghcr.io");
+        assert_eq!(parsed.repository, "sharbhdev/plugins/lint");
+        assert_eq!(parsed.digest_sha256, digest);
+        assert_eq!(parsed.canonical_uri(), ok_uri);
+
+        let local_uri = format!("oci://localhost:5000/acme/plugin_1@sha256:{digest}");
+        assert!(parse_oci_plugin_ref(&local_uri).is_ok());
+
+        for bad in [
+            format!("https://ghcr.io/acme/p@sha256:{digest}"),
+            format!("http://ghcr.io/acme/p@sha256:{digest}"),
+            "oci://ghcr.io/acme/p:latest".to_owned(),
+            format!("oci://ghcr.io/acme/p:v1@sha256:{digest}"),
+            format!("oci://ghcr.io/acme/p@sha256:{}", "AB".repeat(32)),
+            "oci://ghcr.io/acme/p@sha256:abcd".to_owned(),
+            format!("oci://ghcr.io/acme/../p@sha256:{digest}"),
+            format!("oci://ghcr.io/acme//p@sha256:{digest}"),
+            format!("oci://ghcr.io/acme/p\u{202E}@sha256:{digest}"),
+            format!("oci://barehost/acme/p@sha256:{digest}"),
+            format!("oci://user@ghcr.io/acme/p@sha256:{digest}"),
+        ] {
+            assert!(
+                parse_oci_plugin_ref(&bad).is_err(),
+                "expected rejection for '{bad}'"
+            );
+        }
     }
 }

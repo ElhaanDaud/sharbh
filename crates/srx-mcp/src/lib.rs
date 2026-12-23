@@ -37,15 +37,15 @@ pub use manager::{
 };
 pub use plugin::{
     DEFAULT_AGE_GATE_SECS, ForeignImportBucket, ForeignImportItem, ForeignImportReport,
-    ForeignVendor, MAX_BUNDLE_DEPTH, MAX_BUNDLE_FILES, MAX_BUNDLE_TOTAL_BYTES,
-    MAX_PLUGIN_JCS_DEPTH, MAX_PLUGIN_MANIFEST_BYTES, PLUGIN_MANIFEST_SCHEMA_VERSION,
+    ForeignVendor, MAX_BUNDLE_DEPTH, MAX_BUNDLE_FILES, MAX_BUNDLE_TOTAL_BYTES, MAX_OCI_REF_BYTES,
+    MAX_PLUGIN_JCS_DEPTH, MAX_PLUGIN_MANIFEST_BYTES, OciPluginRef, PLUGIN_MANIFEST_SCHEMA_VERSION,
     ParsedPluginManifest, PluginLockEntry, PluginLockfile, PluginManifestToml, RepoPluginPin,
     RepoPluginsConfig, TranspilerLockTuple, WitnessAgeGateInput, WitnessAgeGateOutcome,
     WitnessSource, build_plugin_lock_entry, canonical_jcs_json, compute_bundle_merkle_blake3,
-    evaluate_witness_age_gate, from_legacy_plugin_json, import_foreign_bundle, parse_plugin_toml,
-    parse_plugins_lock, parse_repo_plugins_toml, repo_plugin_forbids_theme_activation,
-    safe_git_fetch_args, serialize_plugins_lock, validate_plugin_id, validate_plugins_lock,
-    validate_theme_plugin_manifest,
+    evaluate_witness_age_gate, from_legacy_plugin_json, import_foreign_bundle,
+    parse_oci_plugin_ref, parse_plugin_toml, parse_plugins_lock, parse_repo_plugins_toml,
+    repo_plugin_forbids_theme_activation, safe_git_fetch_args, serialize_plugins_lock,
+    validate_plugin_id, validate_plugins_lock, validate_theme_plugin_manifest,
 };
 pub use policy::{
     MAX_TOOL_STUB_TOKENS, McpAppManifest, McpCallAuthRequest, McpError, McpLinearPermit,

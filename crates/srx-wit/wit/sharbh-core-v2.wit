@@ -1,0 +1,72 @@
+package sharbh:core@2.0.0;
+
+interface cas-store {
+    resource cas-handle {
+        digest: func() -> list<u8>;
+        byte-len: func() -> u64;
+        read-chunk: func(offset: u64, max-bytes: u32) -> result<list<u8>, string>;
+    }
+
+    open-handle: func(digest: list<u8>) -> result<cas-handle, string>;
+    create-handle: func(bytes: list<u8>) -> result<cas-handle, string>;
+}
+
+interface policy-gate {
+    enum policy-verdict {
+        permit,
+        require-approval,
+        require-declassification,
+        forbid,
+    }
+
+    check-action: func(action: string, resource: string) -> result<policy-verdict, string>;
+}
+
+interface ui-slot-host {
+    patch-slot: func(slot-id: string, tree-json: string) -> result<_, string>;
+}
+
+interface tool-host {
+    invoke-tool: func(tool-name: string, args-json: string) -> result<string, string>;
+}
+
+interface event-stream {
+    emit-event: func(topic: string, payload-json: string) -> result<_, string>;
+}
+
+interface codemode {
+    record step-outcome {
+        step-id: string,
+        output-json: string,
+    }
+
+    run-plan: func(plan-json: string) -> result<list<step-outcome>, string>;
+    resume-checkpoint: func(checkpoint: list<u8>, reply-json: string) -> result<list<step-outcome>, string>;
+}
+
+world ui-slot-provider {
+    import cas-store;
+    import policy-gate;
+    import ui-slot-host;
+    export render-slot: func(slot-id: string, state-json: string) -> result<string, string>;
+}
+
+world tool-provider {
+    import cas-store;
+    import policy-gate;
+    import tool-host;
+    import event-stream;
+    export invoke: func(export-name: string, payload: list<u8>) -> result<list<u8>, string>;
+}
+
+world hook-observer {
+    import policy-gate;
+    import event-stream;
+    export on-event: func(topic: string, payload-json: string) -> result<string, string>;
+}
+
+world codemode-runner {
+    import policy-gate;
+    import tool-host;
+    export codemode;
+}

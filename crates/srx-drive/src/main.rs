@@ -1,7 +1,9 @@
 #![forbid(unsafe_code)]
 #![deny(rust_2018_idioms)]
 
-use srx_drive::{DriveRunner, HardwareTier, HardwareTierMetadata};
+use srx_drive::{
+    DriveRunner, HardwareTier, HardwareTierMetadata, run_ver_plug_01_plugin_ecosystem,
+};
 use srx_icons::theme::ThemeId;
 use srx_ui::{DesktopShell, HeadlessDesktopBackend};
 use std::process::ExitCode;
@@ -92,8 +94,9 @@ fn print_help() {
     println!("  srx-drive swatches [--cvd-safe]");
     println!("  srx-drive bench [--frames <N>]");
     println!("  srx-drive def005 [--json] [--hardware-tier <low|mid|high|ci-software>] [--4k]");
+    println!("  srx-drive ver-plug-01 [--json]");
     println!(
-        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-05|ver-surf-06|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-10|ver-surf-11|ver-surf-12|ver-surf-13|ver-surf-14|ver-surf-15|ver-surf-16|ver-surf-17|ver-surf-18|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-24|ver-surf-25|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-35|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-42|ver-surf-43|ver-surf-44|ver-surf-45|ver-surf-46|ver-surf-47|ver-surf-48|ver-surf-49|ver-surf-50|ver-surf-51|ver-surf-52|ver-surf-53|ver-surf-54|ver-surf-55|ver-surf-56|ver-surf-57|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-61|ver-surf-62|ver-surf-63|ver-surf-64|ver-surf-65|ver-surf-66|ver-surf-67|all] [--json]"
+        "  srx-drive workloads [--workload w1|w2|w3|w4|ver-plug-01|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-05|ver-surf-06|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-10|ver-surf-11|ver-surf-12|ver-surf-13|ver-surf-14|ver-surf-15|ver-surf-16|ver-surf-17|ver-surf-18|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-24|ver-surf-25|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-35|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-42|ver-surf-43|ver-surf-44|ver-surf-45|ver-surf-46|ver-surf-47|ver-surf-48|ver-surf-49|ver-surf-50|ver-surf-51|ver-surf-52|ver-surf-53|ver-surf-54|ver-surf-55|ver-surf-56|ver-surf-57|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-61|ver-surf-62|ver-surf-63|ver-surf-64|ver-surf-65|ver-surf-66|ver-surf-67|all] [--json]"
     );
     println!(
         "  srx-drive send --sock <path> <ping|render|morph|swatches|bench|workloads|telemetry>"
@@ -1658,6 +1661,7 @@ fn run() -> Result<(), String> {
                         Err("workload ver-surf-64 failed".to_owned())
                     }
                 }
+                "ver-plug-01" => run_ver_plug_01_cli(json),
                 "all" => {
                     let r = runner.run_workloads_all().map_err(|e| e.to_string())?;
                     if json {
@@ -1746,9 +1750,20 @@ fn run() -> Result<(), String> {
                     }
                 }
                 other => Err(format!(
-                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-05|ver-surf-06|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-10|ver-surf-11|ver-surf-12|ver-surf-13|ver-surf-14|ver-surf-15|ver-surf-16|ver-surf-17|ver-surf-18|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-24|ver-surf-25|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-35|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-42|ver-surf-43|ver-surf-44|ver-surf-45|ver-surf-46|ver-surf-47|ver-surf-48|ver-surf-49|ver-surf-50|ver-surf-51|ver-surf-52|ver-surf-53|ver-surf-54|ver-surf-55|ver-surf-56|ver-surf-57|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-61|ver-surf-62|ver-surf-63|ver-surf-64|ver-surf-65|ver-surf-66|ver-surf-67|all)"
+                    "unknown workload: {other} (expected w1|w2|w3|w4|ver-plug-01|ver-surf-01|ver-surf-02|ver-surf-03|ver-surf-04|ver-surf-05|ver-surf-06|ver-surf-07|ver-surf-08|ver-surf-09|ver-surf-10|ver-surf-11|ver-surf-12|ver-surf-13|ver-surf-14|ver-surf-15|ver-surf-16|ver-surf-17|ver-surf-18|ver-surf-19|ver-surf-20|ver-surf-21|ver-surf-22|ver-surf-23|ver-surf-24|ver-surf-25|ver-surf-26|ver-surf-27|ver-surf-28|ver-surf-29|ver-surf-30|ver-surf-31|ver-surf-32|ver-surf-33|ver-surf-34|ver-surf-35|ver-surf-36|ver-surf-37|ver-surf-38|ver-surf-39|ver-surf-40|ver-surf-41|ver-surf-42|ver-surf-43|ver-surf-44|ver-surf-45|ver-surf-46|ver-surf-47|ver-surf-48|ver-surf-49|ver-surf-50|ver-surf-51|ver-surf-52|ver-surf-53|ver-surf-54|ver-surf-55|ver-surf-56|ver-surf-57|ver-surf-58|ver-surf-59|ver-surf-60|ver-surf-61|ver-surf-62|ver-surf-63|ver-surf-64|ver-surf-65|ver-surf-66|ver-surf-67|all)"
                 )),
             }
+        }
+        "ver-plug-01" => {
+            let mut json = false;
+            for arg in &args[1..] {
+                if arg == "--json" {
+                    json = true;
+                } else {
+                    return Err(format!("unknown ver-plug-01 option: {arg}"));
+                }
+            }
+            run_ver_plug_01_cli(json)
         }
         "def005" => {
             let mut json = false;
@@ -1952,6 +1967,29 @@ fn run_serve(args: &[String]) -> Result<(), String> {
 #[cfg(not(unix))]
 fn run_serve(_args: &[String]) -> Result<(), String> {
     Err("srx-drive serve over UDS requires Unix".to_owned())
+}
+
+fn run_ver_plug_01_cli(json: bool) -> Result<(), String> {
+    let r = run_ver_plug_01_plugin_ecosystem();
+    if json {
+        println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
+    } else {
+        println!(
+            "srx-drive ver-plug-01: cap_rpc={} ui_xss={} surfaces={} cedar={} fsm_mirror={} push={} passed={}",
+            r.cap_and_rpc_ok,
+            r.ui_slot_and_web_xss_ok,
+            r.six_surface_approval_ok,
+            r.cedar_policy_ok,
+            r.kernel_fsm_and_mirror_ok,
+            r.mobile_push_ok,
+            r.passed
+        );
+    }
+    if r.passed {
+        Ok(())
+    } else {
+        Err("VER-PLUG-01 plugin ecosystem audit failed".to_owned())
+    }
 }
 
 fn main() -> ExitCode {
