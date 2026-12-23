@@ -2486,16 +2486,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             if write && drifted {
                 entry.transpiler_tuple = Some(report.transpiler.clone());
                 let rendered = serialize_plugins_lock(&lock).map_err(|e| format!("{e}"))?;
-                let meta = fs::symlink_metadata(&lockfile)
-                    .map_err(|e| format!("stat plugins.lock failed: {e}"))?;
-                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-                    return Err(format!(
-                        "plugins.lock target {} must be a regular non-symlink file",
-                        lockfile.display()
-                    ));
-                }
-                fs::write(&lockfile, rendered.as_bytes())
-                    .map_err(|e| format!("write plugins.lock failed: {e}"))?;
+                crate::diag::write_bundle_nofollow(&lockfile, rendered.as_bytes())?;
                 updated = true;
             }
             if json {
@@ -2620,6 +2611,10 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                 {
                     return Err("crl gossip epoch rollback rejected".to_owned());
                 }
+                let trust_root_sha256 = resolve_crl_tap_trust_root(
+                    existing.as_ref().map(|t| t.trust_root_sha256.as_str()),
+                    &pubkey_hex,
+                )?;
                 let (root_v, snap_v, ts_v) = match existing {
                     Some(t) => (t.root_version, t.snapshot_version, t.timestamp_version),
                     None => (1, 1, 1),
@@ -2633,7 +2628,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                         crl_epoch: env.epoch,
                         last_verified_ns: ts,
                         crl_expires_ns: env.expires_ns,
-                        trust_root_sha256: pubkey_hex.to_ascii_lowercase(),
+                        trust_root_sha256,
                     })
                     .map_err(|e| e.to_string())?;
                 let mut revocations_recorded = 0u64;
@@ -2999,6 +2994,25 @@ fn resolve_proxy_bin(explicit: Option<PathBuf>) -> PathBuf {
     PathBuf::from("srx-proxy")
 }
 
+fn resolve_crl_tap_trust_root(
+    existing_trust_root: Option<&str>,
+    pubkey_hex: &str,
+) -> Result<String, String> {
+    let pk = pubkey_hex.to_ascii_lowercase();
+    if let Some(existing) = existing_trust_root
+        && !existing.is_empty()
+    {
+        if existing.starts_with("sha256:") {
+            return Ok(existing.to_owned());
+        }
+        if existing != pk {
+            return Err("crl gossip pubkey does not match pinned tap trust_root_sha256".to_owned());
+        }
+        return Ok(existing.to_owned());
+    }
+    Ok(pk)
+}
+
 fn decode_hex_32(raw: &str) -> Result<[u8; 32], String> {
     if raw.len() != 64 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("pubkey_hex must be 64 hexadecimal characters".to_owned());
@@ -3010,4 +3024,28 @@ fn decode_hex_32(raw: &str) -> Result<[u8; 32], String> {
             .map_err(|_| "pubkey_hex contains invalid hex".to_owned())?;
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_crl_tap_trust_root;
+
+    #[test]
+    fn crl_tap_trust_root_pin_enforces_tofu_and_preserves_tuf_digest() {
+        let pk1 = "a".repeat(64);
+        let pk2 = "b".repeat(64);
+        let tuf_pin = format!("sha256:{}", "c".repeat(64));
+
+        assert_eq!(resolve_crl_tap_trust_root(None, &pk1), Ok(pk1.clone()));
+        assert_eq!(resolve_crl_tap_trust_root(Some(""), &pk1), Ok(pk1.clone()));
+        assert_eq!(
+            resolve_crl_tap_trust_root(Some(&pk1), &pk1.to_ascii_uppercase()),
+            Ok(pk1.clone())
+        );
+        assert_eq!(
+            resolve_crl_tap_trust_root(Some(&tuf_pin), &pk1),
+            Ok(tuf_pin)
+        );
+        assert!(resolve_crl_tap_trust_root(Some(&pk1), &pk2).is_err());
+    }
 }
