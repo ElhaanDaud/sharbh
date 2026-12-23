@@ -65,7 +65,10 @@ pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
         render_context_overlay(frame, area, app);
     } else if app.leader_hud.active {
         render_leader_hud(frame, area, app);
+    } else if app.overlay != crate::app::TuiOverlay::None {
+        render_antigravity_overlay(frame, area, app);
     }
+    render_typeahead_popup(frame, area, app);
 }
 
 fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
@@ -331,11 +334,110 @@ fn render_mcp_app(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
 
 fn render_footer(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
     let text = format!(
-        "Prompt> {}  [Enter=Queue Alt+Enter=Steer Shift+Tab=Mode Esc-Esc=Cancel]",
+        "[{}] Prompt> {}  [Enter=Queue Tab=Complete/Pane Alt+Enter=Steer Ctrl+K=Leader]",
+        app.active_mode,
         app.scrub_text(&app.composer.buffer)
     );
     let widget = Paragraph::new(text).block(Block::default().borders(Borders::ALL));
     frame.render_widget(widget, area);
+}
+
+fn render_typeahead_popup(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let buf = app.composer.buffer.as_str();
+    let label = if buf.starts_with('/') && !buf.contains(' ') {
+        let hits = crate::antigravity::slash_completions(buf);
+        if hits.is_empty() {
+            return;
+        }
+        hits.iter()
+            .take(5)
+            .map(|h| format!("{} ({})", h.command, h.summary))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    } else if let Some(at_pos) = buf.rfind('@')
+        && !buf[at_pos..].contains(' ')
+    {
+        let hits = crate::antigravity::mention_completions(
+            &buf[at_pos + 1..],
+            &[],
+            &app.sessions,
+            &["AGENTS.md".to_owned()],
+            &[],
+        );
+        if hits.is_empty() {
+            return;
+        }
+        hits.iter()
+            .take(5)
+            .map(|h| h.insert_text.clone())
+            .collect::<Vec<_>>()
+            .join(" | ")
+    } else {
+        return;
+    };
+    if area.height < 6 {
+        return;
+    }
+    let popup_area = Rect {
+        x: area.x,
+        y: area.y.saturating_add(area.height.saturating_sub(5)),
+        width: area.width,
+        height: 2,
+    };
+    frame.render_widget(Clear, popup_area);
+    let widget = Paragraph::new(app.scrub_text(&label))
+        .block(Block::default().title("Tab to complete").borders(Borders::TOP));
+    frame.render_widget(widget, popup_area);
+}
+
+fn render_antigravity_overlay(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
+    let popup = centered_rect(64, 52, area);
+    frame.render_widget(Clear, popup);
+    let (title, body) = match app.overlay {
+        crate::app::TuiOverlay::Agents => (
+            "Agents & Swarm Monitor (Esc to close)",
+            vec![
+                Line::from(format!("Active Mode: {}", app.active_mode)),
+                Line::from(format!("Sessions: {}", app.sessions.len())),
+                Line::from(format!("Swarm Events: {}", app.swarm_events.len())),
+            ],
+        ),
+        crate::app::TuiOverlay::Settings => (
+            "Settings (Esc to close)",
+            vec![
+                Line::from(format!("Mode: {}", app.active_mode)),
+                Line::from(format!("Theme: {}", theme_header_label(app))),
+                Line::from(format!(
+                    "Sandbox Override (--sandbox): {}",
+                    app.cli_sandbox_override
+                )),
+                Line::from(format!("Extra Dirs (--add-dir): {}", app.extra_dirs.len())),
+            ],
+        ),
+        crate::app::TuiOverlay::Plugins => (
+            "Plugins & Customizations (Esc to close)",
+            vec![
+                Line::from("Workspace root: .agents/{rules,skills,plugins,hooks}"),
+                Line::from("Use `srx plugin list` or `srx plugin search <q>` for details."),
+            ],
+        ),
+        crate::app::TuiOverlay::BtwDrawer => {
+            let mut lines = Vec::new();
+            if app.btw_lines.is_empty() {
+                lines.push(Line::from("No /btw side questions yet."));
+            } else {
+                for l in app.btw_lines.iter().rev().take(8).rev() {
+                    lines.push(Line::from(app.scrub_text(l)));
+                }
+            }
+            ("Side Questions (/btw read-only, Esc to close)", lines)
+        }
+        crate::app::TuiOverlay::None => return,
+    };
+    let widget = Paragraph::new(body)
+        .block(Block::default().title(title).borders(Borders::ALL))
+        .wrap(Wrap { trim: true });
+    frame.render_widget(widget, popup);
 }
 
 fn render_approval_modal(

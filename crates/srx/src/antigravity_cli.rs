@@ -3,13 +3,14 @@
 use crate::client;
 use clap::Subcommand;
 use srx_proto::{
-    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserNavigateReq, BrowserOpenReq,
-    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, CMD_BROWSER_ACT,
-    CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
-    CMD_CUSTOMIZATION_LIST, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_USAGE_SUMMARY,
-    CustomizationListResp, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
-    SessionForkReq, SessionForkResp, SocketPlane, UsageSummaryResp,
+    BrowserActReq, BrowserAddToChatReq, BrowserElementRefDto, BrowserLogsPayload, BrowserLogsReq,
+    BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
+    BrowserSnapshotReq, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS,
+    CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST,
+    CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
+    CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_USAGE_SUMMARY, CustomizationListResp,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
+    SessionForkResp, SocketPlane, UsageSummaryResp,
 };
 use std::path::PathBuf;
 
@@ -111,6 +112,13 @@ pub enum BrowserAction {
         handle: String,
         #[arg(long)]
         frame_epoch: u64,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Inspect bounded console and network logs for a browser profile.
+    Logs {
         #[arg(long, default_value = "default")]
         profile: String,
         #[arg(long)]
@@ -374,6 +382,17 @@ pub fn cmd_browser(action: BrowserAction) -> Result<(), String> {
             println!(
                 "{}",
                 serde_json::to_string_pretty(&sel).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        BrowserAction::Logs { profile, state_dir } => {
+            let dir = resolve_state_dir(state_dir);
+            let req = BrowserLogsReq { profile };
+            let logs: BrowserLogsPayload =
+                client::rpc_call(&dir, SocketPlane::Client, CMD_BROWSER_LOGS, &req)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&logs).map_err(|e| e.to_string())?
             );
             Ok(())
         }

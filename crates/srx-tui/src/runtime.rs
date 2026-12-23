@@ -238,6 +238,10 @@ pub fn handle_key_event(
         }
         return TuiLoopAction::Continue;
     }
+    if app.overlay != crate::app::TuiOverlay::None && key.code == KeyCode::Esc {
+        app.overlay = crate::app::TuiOverlay::None;
+        return TuiLoopAction::Continue;
+    }
 
     match (key.code, key.modifiers) {
         (KeyCode::Char('q'), mods) if mods.contains(KeyModifiers::CONTROL) => {
@@ -247,21 +251,43 @@ pub fn handle_key_event(
             app.open_leader();
         }
         (KeyCode::Tab, KeyModifiers::NONE) => {
+            let buf = app.composer.buffer.clone();
+            if buf.starts_with('/') && !buf.contains(' ') {
+                let hits = crate::antigravity::slash_completions(&buf);
+                if let Some(first) = hits.first() {
+                    app.composer.buffer = format!("{} ", first.command);
+                    return TuiLoopAction::Continue;
+                }
+            } else if let Some(at_pos) = buf.rfind('@')
+                && !buf[at_pos..].contains(' ')
+            {
+                let q = &buf[at_pos + 1..];
+                let mentions = crate::antigravity::mention_completions(
+                    q,
+                    &[],
+                    &app.sessions,
+                    &["AGENTS.md".to_owned()],
+                    &[],
+                );
+                if let Some(first) = mentions.first() {
+                    app.composer.buffer = format!("{}{} ", &buf[..at_pos], first.insert_text);
+                    return TuiLoopAction::Continue;
+                }
+            }
             app.active_pane = app.active_pane.next();
         }
         (KeyCode::BackTab, _) => app.composer.shift_tab(),
         (KeyCode::Enter, mods) if mods.contains(KeyModifiers::ALT) => {
             if let Some(SubmitAction::Steer(text)) = app.composer.submit_steer() {
                 if text.starts_with('/') {
-                    dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
-                } else {
-                    app.push_chat_line(&format!("[steer] {text}"));
+                    return dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
                 }
+                app.push_chat_line(&format!("[steer] {text}"));
             }
         }
         (KeyCode::Enter, _) => {
             if let Some(SubmitAction::Queue(text)) = app.composer.submit_queue() {
-                dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
+                return dispatch_submitted_line(app, &text, ctx, workspace_root, bridge);
             }
         }
         (KeyCode::Esc, _) => {
@@ -293,14 +319,14 @@ pub fn dispatch_submitted_line(
     ctx: &PathRedactionContext,
     workspace_root: Option<&Path>,
     bridge: Option<&DaemonBridge>,
-) {
+) -> TuiLoopAction {
     let trimmed = text.trim();
     if trimmed.is_empty() {
-        return;
+        return TuiLoopAction::Continue;
     }
     if !trimmed.starts_with('/') {
         app.push_chat_line(&format!("> {trimmed}"));
-        return;
+        return TuiLoopAction::Continue;
     }
     let (cmd, rest) = match trimmed.split_once(char::is_whitespace) {
         Some((c, r)) => (c, r.trim()),
@@ -311,7 +337,7 @@ pub fn dispatch_submitted_line(
         "/search" => {
             let Some(root) = workspace_root else {
                 app.push_chat_line("[search] No workspace directory configured.");
-                return;
+                return TuiLoopAction::Continue;
             };
             let (case_sensitive, query) = if let Some(after) = rest.strip_prefix("-c") {
                 if after.is_empty() {
@@ -326,7 +352,7 @@ pub fn dispatch_submitted_line(
             };
             if query.is_empty() {
                 app.push_chat_line("[search] Usage: /search [-c] <query>");
-                return;
+                return TuiLoopAction::Continue;
             }
             match search_tui_workspace(root, query, case_sensitive) {
                 Ok((hits, files_scanned, truncated)) => {
@@ -356,19 +382,19 @@ pub fn dispatch_submitted_line(
         "/open" => {
             let Some(root) = workspace_root else {
                 app.push_chat_line("[open] No workspace directory configured.");
-                return;
+                return TuiLoopAction::Continue;
             };
             let mut parts = rest.split_whitespace();
             let Some(rel_path) = parts.next() else {
                 app.push_chat_line("[open] Usage: /open <rel_path> [line]");
-                return;
+                return TuiLoopAction::Continue;
             };
             let start_line = match parts.next() {
                 Some(raw) => match raw.parse::<usize>() {
                     Ok(n) if n >= 1 => n,
                     _ => {
                         app.push_chat_line("[open] Line number must be a positive integer.");
-                        return;
+                        return TuiLoopAction::Continue;
                     }
                 },
                 None => 1,
@@ -494,10 +520,11 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::OpenedPlugins(_)
             | SlashCommandResult::AddedDir(_)
             | SlashCommandResult::ClearedTranscript
-            | SlashCommandResult::RequestedExit
             | SlashCommandResult::ShowHelp => {}
-            SlashCommandResult::UsageCmd =>
-            {
+            SlashCommandResult::RequestedExit => {
+                return TuiLoopAction::Quit;
+            }
+            SlashCommandResult::UsageCmd => {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     match b.usage_summary() {
@@ -517,16 +544,47 @@ pub fn dispatch_submitted_line(
                 }
             }
             SlashCommandResult::ScheduleCmd(arg) => {
-                app.push_chat_line(&format!("[schedule] {arg}"));
                 #[cfg(unix)]
                 if let Some(b) = bridge {
-                    match b.schedule_list() {
-                        Ok(rows) => app.push_chat_line(&format!(
-                            "[schedule] {} task(s) registered.",
-                            rows.len()
-                        )),
-                        Err(e) => app.push_chat_line(&format!("[schedule] {e}")),
+                    if let Some(rest) = arg.strip_prefix("create ") {
+                        let parts: Vec<&str> = rest.splitn(6, ' ').collect();
+                        if parts.len() == 6 {
+                            let cron = parts[..5].join(" ");
+                            let prompt = parts[5].trim().to_owned();
+                            let repo_root = workspace_root
+                                .map(|p| p.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            match b.schedule_create(&srx_proto::ScheduleCreateReq {
+                                repo_root,
+                                cron_expr: Some(cron),
+                                one_shot_delay_secs: None,
+                                prompt_text: prompt,
+                                autonomy_mode: Some(0),
+                                egress_tier: Some(0),
+                                enabled: true,
+                            }) {
+                                Ok(rec) => app.push_chat_line(&format!(
+                                    "[schedule] created {} ({})",
+                                    rec.automation_id, rec.cron_expr
+                                )),
+                                Err(e) => app.push_chat_line(&format!("[schedule] {e}")),
+                            }
+                        } else {
+                            app.push_chat_line(
+                                "[schedule] usage: /schedule create <m h dom mon dow> <prompt>",
+                            );
+                        }
+                    } else {
+                        match b.schedule_list() {
+                            Ok(rows) => app.push_chat_line(&format!(
+                                "[schedule] {} task(s) registered.",
+                                rows.len()
+                            )),
+                            Err(e) => app.push_chat_line(&format!("[schedule] {e}")),
+                        }
                     }
+                } else {
+                    app.push_chat_line("[schedule] Standalone mode (no --state-dir configured).");
                 }
             }
             SlashCommandResult::ForkCmd(arg) => {
@@ -574,6 +632,7 @@ pub fn dispatch_submitted_line(
             }
         },
     }
+    TuiLoopAction::Continue
 }
 
 /// Runs the interactive full-screen Ratatui session on the attached terminal.

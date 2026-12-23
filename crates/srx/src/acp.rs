@@ -226,6 +226,47 @@ impl AcpServer {
                             "text": format!("Planning mode active for: {trimmed}"),
                         }
                     }));
+                } else if trimmed.starts_with("/fast") {
+                    sess.mode = "Build".to_owned();
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "mode_change",
+                            "mode": "Build",
+                        }
+                    }));
+                } else if trimmed.starts_with("/btw") {
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "side_question",
+                            "readOnly": true,
+                            "text": trimmed.strip_prefix("/btw").unwrap_or("").trim(),
+                        }
+                    }));
+                } else if trimmed.starts_with("/compact") {
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "compaction_requested",
+                        }
+                    }));
+                } else if trimmed.starts_with("/learn") {
+                    frames.push(json!({
+                        "jsonrpc": "2.0",
+                        "method": "session/update",
+                        "params": {
+                            "sessionId": sid,
+                            "update": "learn_proposal_ready",
+                            "text": trimmed.strip_prefix("/learn").unwrap_or("").trim(),
+                        }
+                    }));
                 } else {
                     frames.push(json!({
                         "jsonrpc": "2.0",
@@ -290,6 +331,74 @@ impl AcpServer {
                     }),
                     Self::ok_response(id, json!({ "sessionId": sid, "mode": mode })),
                 ]
+            }
+            "session/list" => {
+                let list: Vec<&AcpSessionState> = self.sessions.values().collect();
+                vec![Self::ok_response(id, json!({ "sessions": list }))]
+            }
+            "usage/get" => {
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call_empty::<srx_proto::UsageSummaryResp>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_USAGE_SUMMARY,
+                    )
+                    .ok()
+                    .and_then(|u| serde_json::to_value(u).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| {
+                    json!({
+                        "active_model": "offline",
+                        "prompt_tokens": 0,
+                        "completion_tokens": 0,
+                        "active_sessions": self.sessions.len(),
+                        "active_schedules": 0,
+                        "circuit_breaker_state": "offline",
+                    })
+                });
+                vec![Self::ok_response(id, val)]
+            }
+            "schedule/list" => {
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call_empty::<Vec<srx_proto::ScheduleRecord>>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_SCHEDULE_LIST,
+                    )
+                    .ok()
+                    .and_then(|rows| serde_json::to_value(rows).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| json!([]));
+                vec![Self::ok_response(id, json!({ "schedules": val }))]
+            }
+            "browser/snapshot" => {
+                let profile = req
+                    .params
+                    .get("profile")
+                    .and_then(Value::as_str)
+                    .unwrap_or("default")
+                    .to_owned();
+                let val = if let Some(ref dir) = self.config.state_dir {
+                    crate::client::rpc_call::<_, srx_proto::BrowserSnapshotPayload>(
+                        dir,
+                        srx_proto::SocketPlane::Client,
+                        srx_proto::CMD_BROWSER_SNAPSHOT,
+                        &srx_proto::BrowserSnapshotReq {
+                            profile: profile.clone(),
+                            max_tokens: 1500,
+                        },
+                    )
+                    .ok()
+                    .and_then(|s| serde_json::to_value(s).ok())
+                } else {
+                    None
+                }
+                .unwrap_or_else(|| json!({ "profile": profile, "frame_epoch": 1, "elements": [] }));
+                vec![Self::ok_response(id, val)]
             }
             "session/fork" => {
                 let Some(sid) = req.params.get("sessionId").and_then(Value::as_str) else {
@@ -401,6 +510,11 @@ mod tests {
             r#"{"jsonrpc":"2.0","id":4,"method":"session/prompt","params":{"sessionId":"acp-1","prompt":"/plan refactor module"}}"#,
             r#"{"jsonrpc":"2.0","id":5,"method":"session/fork","params":{"sessionId":"acp-1","turnIndex":1}}"#,
             r#"{"jsonrpc":"2.0","id":6,"method":"unknown/op","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":7,"method":"session/list","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":8,"method":"usage/get","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":9,"method":"schedule/list","params":{}}"#,
+            r#"{"jsonrpc":"2.0","id":10,"method":"browser/snapshot","params":{"profile":"default"}}"#,
+            r#"{"jsonrpc":"2.0","id":11,"method":"session/prompt","params":{"sessionId":"acp-1","prompt":"/btw check lock"}}"#,
             r#"not-json"#,
         ]
         .join("\n")
@@ -449,6 +563,27 @@ mod tests {
                 .iter()
                 .any(|v| v["id"] == 6 && v["error"]["code"] == JSONRPC_METHOD_NOT_FOUND)
         );
+        assert!(lines.iter().any(|v| {
+            v["id"] == 7 && v["result"]["sessions"].as_array().is_some_and(|a| a.len() == 2)
+        }));
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 8 && v["result"]["circuit_breaker_state"] == "offline")
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 9 && v["result"]["schedules"].is_array())
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|v| v["id"] == 10 && v["result"]["profile"] == "default")
+        );
+        assert!(lines.iter().any(|v| {
+            v["method"] == "session/update" && v["params"]["update"] == "side_question"
+        }));
         assert!(
             lines
                 .iter()

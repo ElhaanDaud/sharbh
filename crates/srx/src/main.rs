@@ -1032,6 +1032,38 @@ fn theme_telemetry_json(ctx: &CliThemeContext) -> serde_json::Value {
 fn run(cli: Cli) -> Result<ExitCode, String> {
     let Some(command) = cli.command else {
         if let Some(prompt_text) = cli.prompt {
+            let trimmed = prompt_text.trim();
+            if trimmed == "/usage" {
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_usage(cli.state_dir, use_json)?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if trimmed == "/schedule list" {
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_schedule(antigravity_cli::ScheduleAction::List {
+                    state_dir: cli.state_dir,
+                    json: use_json,
+                })?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            if let Some(rest) = trimmed.strip_prefix("/fork") {
+                let sid = rest.trim().to_owned();
+                let target_sid = if sid.is_empty() {
+                    "active".to_owned()
+                } else {
+                    sid
+                };
+                let use_json = cli.output_format.eq_ignore_ascii_case("json");
+                antigravity_cli::cmd_fork(target_sid, None, None, cli.state_dir, use_json)?;
+                return Ok(ExitCode::SUCCESS);
+            }
+            let mode = if trimmed.starts_with("/plan") {
+                "Plan"
+            } else if trimmed.starts_with("/btw") {
+                "BtwReadOnly"
+            } else {
+                "Build"
+            };
             let fmt = cli.output_format.to_ascii_lowercase();
             match fmt.as_str() {
                 "json" => {
@@ -1039,6 +1071,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         "{}",
                         serde_json::json!({
                             "prompt": prompt_text,
+                            "mode": mode,
                             "sandbox": cli.sandbox,
                             "add_dirs": cli.add_dirs,
                             "status": "accepted"
@@ -1050,6 +1083,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         "{}",
                         serde_json::json!({
                             "event": "prompt_accepted",
+                            "mode": mode,
                             "sandbox": cli.sandbox,
                             "chars": prompt_text.len()
                         })
@@ -1057,7 +1091,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                 }
                 _ => {
                     println!(
-                        "Accepted prompt ({} chars, sandbox={}, extra_dirs={}).",
+                        "Accepted prompt (mode={mode}, chars={}, sandbox={}, extra_dirs={}).",
                         prompt_text.len(),
                         cli.sandbox,
                         cli.add_dirs.len()

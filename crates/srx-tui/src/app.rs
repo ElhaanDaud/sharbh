@@ -647,12 +647,28 @@ impl WorkerDiagState {
     }
 }
 
+/// Active modal overlay rendered above panes inside `srx-tui`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TuiOverlay {
+    #[default]
+    None,
+    Agents,
+    Settings,
+    Plugins,
+    BtwDrawer,
+}
+
 /// Complete state container for the `srx-tui` application.
 pub struct TuiApp {
     pub active_pane: TuiPane,
     pub layout_mode: LayoutMode,
     pub plan_view_mode: PlanViewMode,
     pub leader_hud: LeaderHud,
+    pub overlay: TuiOverlay,
+    pub active_mode: String,
+    pub cli_sandbox_override: bool,
+    pub extra_dirs: Vec<String>,
+    pub btw_lines: Vec<String>,
     pub sessions: Vec<String>,
     pub chat_lines: Vec<String>,
     pub dag_lines: Vec<String>,
@@ -696,6 +712,11 @@ impl TuiApp {
             layout_mode: LayoutMode::Full,
             plan_view_mode: PlanViewMode::DagTree,
             leader_hud: LeaderHud::default(),
+            overlay: TuiOverlay::None,
+            active_mode: "Build".to_owned(),
+            cli_sandbox_override: false,
+            extra_dirs: Vec::new(),
+            btw_lines: Vec::new(),
             sessions: vec!["session-main (PairXp)".to_owned()],
             chat_lines: vec!["Sharbh ready. Press Tab to switch panes.".to_owned()],
             dag_lines: vec!["[done] 0A  [done] 0B  [active] 0C".to_owned()],
@@ -968,10 +989,12 @@ impl TuiApp {
                 SlashCommandResult::ThemeChanged(self.theme.selection.id.slug().to_owned())
             }
             "/plan" => {
+                self.active_mode = "Plan".to_owned();
                 self.push_chat_line("[mode] Two-model Plan mode active.");
                 SlashCommandResult::EnteredPlanMode
             }
             "/fast" => {
+                self.active_mode = "Fast".to_owned();
                 self.push_chat_line("[mode] Fast direct execution mode active.");
                 SlashCommandResult::EnteredFastMode
             }
@@ -980,27 +1003,37 @@ impl TuiApp {
                 SlashCommandResult::TriggeredCompaction
             }
             "/btw" => {
-                self.push_chat_line(&format!("[btw read-only] {rest}"));
+                let clean = self.scrub_single_line(&format!("[btw read-only] {rest}"));
+                self.btw_lines.push(clean);
+                if self.btw_lines.len() > 64 {
+                    let drop_n = self.btw_lines.len() - 64;
+                    self.btw_lines.drain(0..drop_n);
+                }
+                self.overlay = TuiOverlay::BtwDrawer;
                 SlashCommandResult::SideQuestion(rest.to_owned())
             }
             "/diff" => {
+                self.overlay = TuiOverlay::None;
                 self.active_pane = TuiPane::DiffReview;
                 SlashCommandResult::OpenedDiff
             }
             "/agents" => {
-                self.push_chat_line("[agents] Subagents & swarm monitor.");
+                self.overlay = TuiOverlay::Agents;
                 SlashCommandResult::OpenedAgents
             }
             "/config" | "/settings" => {
-                self.push_chat_line("[settings] Preferences | Agent | System.");
+                self.overlay = TuiOverlay::Settings;
                 SlashCommandResult::OpenedSettings
             }
             "/plugin" => {
                 let q = (!rest.is_empty()).then(|| rest.to_owned());
-                self.push_chat_line("[plugins] Rules, skills, plugins, hooks, MCP.");
+                self.overlay = TuiOverlay::Plugins;
                 SlashCommandResult::OpenedPlugins(q)
             }
             "/add-dir" if !rest.is_empty() => {
+                if !self.extra_dirs.iter().any(|d| d == rest) {
+                    self.extra_dirs.push(rest.to_owned());
+                }
                 self.push_chat_line(&format!("[workspace] Added directory: {rest}"));
                 SlashCommandResult::AddedDir(rest.to_owned())
             }

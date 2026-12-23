@@ -261,4 +261,73 @@ mod tests {
             SlashCommandResult::RequestedExit
         );
     }
+
+    #[test]
+    fn runtime_exit_tab_completion_and_overlay_render() {
+        use crate::app::{TuiApp, TuiOverlay};
+        use crate::render::render_app;
+        use crate::runtime::{TuiLoopAction, dispatch_submitted_line, handle_key_event};
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+        use srx_kernel::PathRedactionContext;
+
+        let mut app = TuiApp::new();
+        let ctx = PathRedactionContext::default();
+
+        assert_eq!(
+            dispatch_submitted_line(&mut app, "/exit", &ctx, None, None),
+            TuiLoopAction::Quit
+        );
+        assert_eq!(
+            dispatch_submitted_line(&mut app, "/quit", &ctx, None, None),
+            TuiLoopAction::Quit
+        );
+
+        app.composer.buffer = "/sc".to_owned();
+        let action = handle_key_event(
+            &mut app,
+            KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
+            &ctx,
+            None,
+            None,
+        );
+        assert_eq!(action, TuiLoopAction::Continue);
+        assert_eq!(app.composer.buffer, "/schedule ");
+
+        let chat_len_before = app.chat_lines.len();
+        let _ = dispatch_submitted_line(&mut app, "/btw quick check", &ctx, None, None);
+        assert_eq!(app.chat_lines.len(), chat_len_before);
+        assert_eq!(app.overlay, TuiOverlay::BtwDrawer);
+        assert!(!app.btw_lines.is_empty());
+
+        for overlay in [
+            TuiOverlay::Agents,
+            TuiOverlay::Settings,
+            TuiOverlay::Plugins,
+            TuiOverlay::BtwDrawer,
+        ] {
+            app.overlay = overlay;
+            let backend = TestBackend::new(120, 40);
+            let mut terminal = match Terminal::new(backend) {
+                Ok(t) => t,
+                Err(e) => match e {},
+            };
+            match terminal.draw(|f| render_app(f, &app)) {
+                Ok(_) => {}
+                Err(e) => match e {},
+            }
+            assert_eq!(
+                handle_key_event(
+                    &mut app,
+                    KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
+                    &ctx,
+                    None,
+                    None,
+                ),
+                TuiLoopAction::Continue
+            );
+            assert_eq!(app.overlay, TuiOverlay::None);
+        }
+    }
 }
