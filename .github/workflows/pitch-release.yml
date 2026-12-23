@@ -1,0 +1,151 @@
+name: pitch-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: "Monotonic pitch release revision number (>= 1)"
+        required: true
+        default: "1"
+        type: string
+      voice:
+        description: "Kokoro-82M voice identifier (e.g. am_michael, af_heart, bm_george)"
+        required: true
+        default: "am_michael"
+        type: string
+      publish:
+        description: "Publish signed GitHub Release pitch-v<VERSION>-r<REV>"
+        required: true
+        default: true
+        type: boolean
+
+concurrency:
+  group: pitch-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+
+      - name: Install ffmpeg, ffprobe, and uv
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          python3 -m pip install --user uv
+          echo "${HOME}/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Download and verify pinned Kokoro-82M INT8 weights (Apache-2.0)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .srx/pitch-cache/kokoro
+          curl -fsSL -o .srx/pitch-cache/kokoro/kokoro-v1.0.int8.onnx \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx
+          curl -fsSL -o .srx/pitch-cache/kokoro/voices-v1.0.bin \
+            https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+          (
+            cd .srx/pitch-cache/kokoro
+            printf '%s  %s\n' \
+              '6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb' 'kokoro-v1.0.int8.onnx' \
+              'bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d' 'voices-v1.0.bin' \
+              | sha256sum -c -
+          )
+
+      - name: Validate revision input and synthesize neural narration
+        env:
+          PITCH_REV: ${{ inputs.revision }}
+          PITCH_VOICE: ${{ inputs.voice }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! [[ "$PITCH_REV" =~ ^[1-9][0-9]*$ ]]; then
+            echo "ERROR: revision must be a positive integer, got '${PITCH_REV}'." >&2
+            exit 1
+          fi
+          if ! [[ "$PITCH_VOICE" =~ ^[a-z0-9_]{2,40}$ ]]; then
+            echo "ERROR: invalid voice identifier '${PITCH_VOICE}'." >&2
+            exit 1
+          fi
+          SRX_NO_PREBUILT=1 cargo xtask pitch synth-audio \
+            --out-dir .srx/pitch-cache/audio \
+            --model .srx/pitch-cache/kokoro/kokoro-v1.0.int8.onnx \
+            --voices .srx/pitch-cache/kokoro/voices-v1.0.bin \
+            --voice "$PITCH_VOICE"
+
+      - name: Package, SSH-sign, and verify pitch release
+        env:
+          PITCH_REV: ${{ inputs.revision }}
+          SHARBH_RELEASE_SSH_KEY: ${{ secrets.SHARBH_RELEASE_SSH_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="$(tr -d '[:space:]' < VERSION)"
+          OUT="dist/pitch/release"
+          rm -rf "$OUT"
+          SRX_NO_PREBUILT=1 cargo xtask pitch package-release \
+            --version "$VER" \
+            --revision "$PITCH_REV" \
+            --audio-dir .srx/pitch-cache/audio \
+            --narration-source "Kokoro-82M INT8 (Apache-2.0) local neural narration" \
+            --out-dir "$OUT" \
+            --write-manifest "${OUT}/release.yaml"
+          if [ -z "$SHARBH_RELEASE_SSH_KEY" ]; then
+            echo "ERROR: SHARBH_RELEASE_SSH_KEY not configured; refusing unsigned pitch release." >&2
+            exit 1
+          fi
+          KEY_FILE="$(mktemp)"
+          trap 'rm -f "${KEY_FILE:-}"' EXIT
+          printf '%s\n' "$SHARBH_RELEASE_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          ssh-keygen -Y sign -f "$KEY_FILE" -n file "${OUT}/SHA256SUMS"
+          SRX_NO_PREBUILT=1 cargo xtask pitch verify-release --dir "$OUT"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload pitch release manifest artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pitch-release-manifest
+          path: dist/pitch/release/release.yaml
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish signed GitHub Release
+        if: inputs.publish == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PITCH_REV: ${{ inputs.revision }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VER="$(tr -d '[:space:]' < VERSION)"
+          TAG="pitch-v${VER}-r${PITCH_REV}"
+          OUT="dist/pitch/release"
+          gh release create "$TAG" \
+            "${OUT}/sharbh-pitch-${VER}.pptx" \
+            "${OUT}/sharbh-pitch-${VER}.pdf" \
+            "${OUT}"/*-sharbh-pitch.mp4 \
+            "${OUT}"/*-sharbh-pitch.m4a \
+            "${OUT}"/*-sharbh-pitch.opus \
+            "${OUT}"/*-captions.vtt \
+            "${OUT}"/*-poster.png \
+            "${OUT}/SHA256SUMS" \
+            "${OUT}/SHA256SUMS.sig" \
+            --title "Sharbh Trinity Pitch Deck v${VER} (r${PITCH_REV})" \
+            --notes "Informational thesis pitch deck package for version ${VER} (r${PITCH_REV}). Narration generated with open-weight Kokoro-82M INT8 (Apache-2.0). Verify SHA256SUMS with: ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS" \
+            --latest=false
