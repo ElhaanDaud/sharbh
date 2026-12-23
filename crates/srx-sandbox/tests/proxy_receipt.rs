@@ -208,7 +208,7 @@ fn proxy_verifies_digest_and_blocks_replay() {
 #[tokio::test]
 async fn proxy_outbound_tls_broker_injection_and_aggregator_guard() {
     use rcgen::{
-        BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256,
+        BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
     };
     use rustls::pki_types::PrivateKeyDer;
     use srx_sandbox::InMemoryBrokerResolver;
@@ -336,6 +336,7 @@ async fn proxy_outbound_tls_broker_injection_and_aggregator_guard() {
     let ca_cert = ca_params
         .self_signed(&ca_key)
         .unwrap_or_else(|e| panic!("ca self_signed: {e}"));
+    let ca_issuer = Issuer::new(ca_params, ca_key);
 
     let srv_params = CertificateParams::new(vec![
         "router.huggingface.co".to_owned(),
@@ -345,7 +346,7 @@ async fn proxy_outbound_tls_broker_injection_and_aggregator_guard() {
     let srv_key =
         KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap_or_else(|e| panic!("srv key: {e}"));
     let srv_cert = srv_params
-        .signed_by(&srv_key, &ca_cert, &ca_key)
+        .signed_by(&srv_key, &ca_issuer)
         .unwrap_or_else(|e| panic!("srv sign: {e}"));
 
     #[allow(deprecated)]

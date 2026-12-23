@@ -569,7 +569,7 @@ pub async fn pull_verified_oci_blob(
 mod tests {
     use super::*;
     use rcgen::{
-        BasicConstraints, CertificateParams, DnType, IsCa, KeyPair, PKCS_ECDSA_P256_SHA256,
+        BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair, PKCS_ECDSA_P256_SHA256,
     };
     use rustls::pki_types::PrivateKeyDer;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -586,13 +586,14 @@ mod tests {
         let ca_cert = ca_params
             .self_signed(&ca_key)
             .unwrap_or_else(|e| panic!("ca self_signed: {e}"));
+        let ca_issuer = Issuer::new(ca_params, ca_key);
 
         let srv_params =
             CertificateParams::new(hosts).unwrap_or_else(|e| panic!("srv params: {e}"));
         let srv_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)
             .unwrap_or_else(|e| panic!("srv key: {e}"));
         let srv_cert = srv_params
-            .signed_by(&srv_key, &ca_cert, &ca_key)
+            .signed_by(&srv_key, &ca_issuer)
             .unwrap_or_else(|e| panic!("srv sign: {e}"));
 
         #[allow(deprecated)]
