@@ -55,6 +55,17 @@ Sharbh may author a first-party pure-Rust typed `srx-ptc` bytecode interpreter b
 
 `Cedar` Invariant `9b` (`inv-9b-plan-explore-write-tools`, `FF-133`) uses `Long` `context.actionRisk` (`0..=5`) to block unpinned write MCP, tool, and A2A calls and non-LLM `InjectSecret` in `Plan` and `Explore` mode. Lane-C External Scouts receive zero private repository or `/map` symbols and use `PinnedAllowRule { max_redirects: 0, credential_slot: "" }`.
 
+## Addendum (`2026-12-23`, `ADR-0015` / `design/plugins.md`)
+
+[ADR-0015](./0015-plugin.md) reconciles `srx-wit` and `srx-wasm` (`0G` local RSCode/Zed parity; `v0.4.0` Hub/cluster burst) with the unified plugin ecosystem and [ADR-0014](./0014-platforms.md):
+
+* Pin `sharbh:core@1.0.0` (updating `specs/proto.md` from `0.3.0`) and `wasmtime >= 48.0.12` LTS.
+* Align `gate-decision` to four-state `PolicyVerdict` (`allow`, `require-approval`, `require-declassification`, `deny`).
+* Replace unscoped `cas-stream.read-span(digest, ...)` with opaque invocation-scoped `cas-handle` grants (`<= 4` open handles, `16 MiB` `put-blob` cap).
+* Export five modular `WASI 0.3` worlds (`verifier-plugin`, `tool-plugin`, `hook-plugin`, `ui-slot-plugin`, and optional async `syntax-plugin`).
+* Keep portable `.wasm` digests only in lockfiles (never `.cwasm`), compile `.wasm -> .cwasm` inside a disposable `SandboxTier 2` child, and verify an OS-keyring HMAC-SHA256 over the sealed immutable opened FD before `unsafe` `Component::deserialize_file`.
+* Pair `fuel` (`10M`) with `epoch_interruption` (`5 s` wall timeout), `StoreLimits` (`64 MiB` RAM), and `<= 8` concurrent async host calls.
+
 ## Exit Trigger
 
 Author `srx-ptc` or evaluate another `WASI` runtime if `wasmtime` LTS incurs an unpatched sandbox-escape CVE or misses startup budgets in CI.
@@ -72,5 +83,8 @@ Author `srx-ptc` or evaluate another `WASI` runtime if `wasmtime` LTS incurs an 
 
 * [ADR Index](./README.md)
 * [ADR-0009: Two-Track Architecture](./0009-shulini.md)
+* [ADR-0015: Unified Plugin Ecosystem](./0015-plugin.md)
+* [ADR-0014: Dedicated Platforms, Signed Hub, and Aggregator Interop](./0014-platforms.md)
+* [Sharbh Plugin Ecosystem Design](../design/plugins.md)
 * [Security Research Brief](../research/security.md)
 * [Sharbh Concept Brief](../design/sharbh.md)

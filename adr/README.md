@@ -3,13 +3,13 @@
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-19
 * **Version:** `0.0.1`
-* **Status:** All 14 Accepted
+* **Status:** All 15 Accepted
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These fourteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These fifteen records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 14 | **Version:** `0.0.1`
+* **Accepted Records:** 15 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -27,6 +27,7 @@ These fourteen records lock Sharbh's foundation crates and runtime boundaries. E
 | [ADR-0012](./0012-font.md) | First-Party Clean-Room MIT Nerd Font Suite | **Accepted** | Zero-dependency `crates/srx-font`, `Normal` and `Mono` `MIT` Nerd Font `.ttf` generation, pure-Rust `.ttf` patcher, and `U+E900..=U+E936` `PUA` allocation |
 | [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade (`srx-arcade`) | **Accepted** | — |
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | `Sharbh Hub`, `Sharbh Gateway`, sibling-repo topology, `DSSE`/`TUF` manifest trust, `ZdrAssurance`, and Hugging Face / OpenCode Zen & Go `Interop` |
+| [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem and Supply-Chain Boundary | **Accepted** | Staged unified `Plugin` ecosystem (`v0.1.0` through `v0.4.0`), `plugin.toml` + RFC 8785 `JCS` + `BLAKE3` Merkle lockfile, 44-crate reuse, non-rewindable SQLite trust tables (`KERNEL_SCHEMA_VERSION = 5`), `O(1)` `Cedar` templates, unified `UiSlotTree`, and `ADR-0014` `DSSE`/`TUF`/`Sharbh Hub` alignment. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -55,6 +56,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0012](./0012-font.md) | Clean-Room MIT Nerd Font Suite | **Accepted** | Zero-dep `srx-font` (`Normal` + `Mono` + `Symbols` TTFs, patcher, `U+E900..=U+E936` PUA) | `MIT` | [design/font.md](../design/font.md) |
 | [ADR-0013](./0013-arcade.md) | Procedural 3D Developer Arcade | **Accepted** | Excluded zero-dep `srx-arcade` + `srx-arcade-sys` (WebGL2, 6-export ABI, `/learn/play/cedar/*` SRI) | `MIT` | [design/arcade.md](../design/arcade.md) |
 | [ADR-0014](./0014-platforms.md) | Dedicated Platforms, Signed Hub, and Aggregator Interop | **Accepted** | Sibling-repo `Sharbh Hub` + `Sharbh Gateway` (`metered`/`pack`), `DSSE`+`TUF`, HF & OpenCode Zen/Go `Interop` | `MIT` | [design/platforms.md](../design/platforms.md) |
+| [ADR-0015](./0015-plugin.md) | Unified Plugin Ecosystem | **Accepted** | `plugin.toml` + `JCS` + `BLAKE3`, `srx-mcp`, `Cedar`, `UiSlotTree`, `ADR-0014` `DSSE`/`TUF`, `WASI 0.3` (`0G`/`v0.4.0`) | `MIT` / `Apache-2.0 WITH LLVM-exception` | [design/plugins.md](../design/plugins.md) |
 
 ## Trade-offs and Future Enhancements Matrix
 
@@ -74,6 +76,7 @@ Sharbh treats every `Foundation` crate as a replaceable dependency behind an int
 | [ADR-0012](./0012-font.md) | Geometric outlines lack hinting; subset NF v3 icons | Pure-Rust `srx-font` emits `Normal`, `Mono`, and `Symbols` + patcher | Keep `srx-font` zero-dep standalone tool; patch `Go` / `Go Mono` | TrueType hinting, full NF v3 coverage, Indic scripts |
 | [ADR-0013](./0013-arcade.md) | WebGL2 only; DOM HUD; no `#r=` replay in M1 and M2 | Classic normal-DOM pure-CSS fallback; `sha256` SRI airlock | Standalone `srx-arcade` (`forbid`) + `srx-arcade-sys` (`deny`) | Titles 2–4, WebGPU, `#r=` replay, submodule aggregation |
 | [ADR-0014](./0014-platforms.md) | External aggregators lack wire-verifiable `ZDR`; sibling repo sync | 3-tier `ZdrAssurance`, `srx-proxy` body checks, `UserPinned`, JCS golden vectors | Sibling repos (`sharbh-hub`, `gateway`); static Hub pre-GA | Outbound `tokio-rustls`, `4 MiB` chunk verify, quantization canaries, `WASI 0.3` manifests |
+| [ADR-0015](./0015-plugin.md) | No `v0.1.0` hosted store or compiled Tree-sitter; macOS/Windows strict hook floor | Static `Sharbh Hub` + custom `Tap`, `.scm` + `syntect`, hook lifting, `Tier 1` microVM | Reuse `srx-mcp`, `srx-kit`, `srx-policy`, `srx-store`, `srx-verify`, `ADR-0014` | `srx-ptc`, `toBytes` resume, `wasmCloud`, `M-of-N` taps |
 
 ## Dependency Map to `/egm-draft` Specs
 
@@ -93,6 +96,7 @@ flowchart LR
     ADR12["ADR-0012: MIT Nerd Font Suite"] --> S12["srx-font + Normal/Mono/Symbols TTFs + srx-icons PUA"]
     ADR13["ADR-0013: Procedural 3D Arcade"] --> S13["srx-arcade + srx-arcade-sys (WebGL2 airlock)"]
     ADR14["ADR-0014: Dedicated Platforms"] --> S14["Sharbh Hub + Gateway + HF/OpenCode Interop"]
+    ADR15["ADR-0015: Unified Plugin Ecosystem"] --> S15["plugin.toml + JCS + UiSlotTree + DSSE/TUF + WASI 0.3"]
 ```
 
 ## Cross-References
