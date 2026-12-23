@@ -345,6 +345,8 @@
 | Lima | [lima](./lima/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Colima | [colima](./colima/README.md) | Open-source, **MIT** | **Interop** |
 | Podman | [podman](./podman/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| nerdctl | [nerdctl](./nerdctl/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Podman Desktop | [podman-desktop](./podman-desktop/README.md) | Open-source, **Apache-2.0** | **Supersede** |
 | Finch | [finch](./finch/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 6. Security, Vulnerability & Code-Review Agentic Harnesses
@@ -382,6 +384,7 @@
 | Syft | [syft](./syft/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Grype | [grype](./grype/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Kyverno | [kyverno](./kyverno/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Vault | [vault](./vault/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -707,6 +710,7 @@
 | Task | [task](./task/README.md) | Open-source, **MIT** | **Supersede** |
 | dive | [dive](./dive/README.md) | Open-source, **MIT** | **Supersede** |
 | BuildKit | [buildkit](./buildkit/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Packer | [packer](./packer/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -863,3 +867,7 @@
 | Linkerd | [linkerd2](./linkerd2/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | minikube | [minikube](./minikube/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Velero | [velero](./velero/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Consul | [consul](./consul/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
+| Nomad | [nomad](./nomad/README.md) | Source-available, **`BSL-1.1`** *(IBM Corp.)* | **Disqualified** |
+| Harbor | [harbor](./harbor/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| KEDA | [keda](./keda/README.md) | Open-source, **Apache-2.0** | **Interop** |

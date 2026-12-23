@@ -165,6 +165,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `runconduit/conduit` | [linkerd2](./linkerd2/README.md) | Transferred to `linkerd/linkerd2` (verified 2026-12-23) |
 | `vmware-tanzu/velero` | [velero](./velero/README.md) | Transferred to `velero-io/velero` (verified 2026-12-23) |
 | `heptio/velero` | [velero](./velero/README.md) | Transferred to `velero-io/velero` (verified 2026-12-23) |
+| `containers/podman-desktop` | [podman-desktop](./podman-desktop/README.md) | Transferred to `podman-desktop/podman-desktop` (verified 2026-12-24) |
+| `vmware/harbor` | [harbor](./harbor/README.md) | Transferred to `goharbor/harbor` (verified 2026-12-24) |
 
 ---
 

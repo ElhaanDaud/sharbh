@@ -1632,6 +1632,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: consul
+    name: Consul
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Disqualified
+    license: "Source-available, BSL-1.1 *(IBM Corp. Business Source License with competitive-offering restriction; GitHub API repor..."
+    dossier_path: dossiers/consul/README.md
+    local_checkout: null
+    upstream_repo: hashicorp/consul
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: container-use
     name: dagger/container-use
     track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
@@ -3264,6 +3276,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: harbor
+    name: Harbor
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/harbor/README.md
+    local_checkout: null
+    upstream_repo: goharbor/harbor
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: harbor-terminal-bench
     name: Harbor & Terminal-Bench
     track: "Section 8C. Memory, QA/Browser, SRE & Evaluation Harnesses"
@@ -3732,6 +3756,18 @@ sources:
     last_checked_ref: null
     last_release_tag: kani-0.68.0
     last_polled_at: 2026-12-20
+  - slug: keda
+    name: KEDA
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/keda/README.md
+    local_checkout: null
+    upstream_repo: kedacore/keda
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: kgateway
     name: kgateway
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -4932,6 +4968,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: nerdctl
+    name: nerdctl
+    track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/nerdctl/README.md
+    local_checkout: null
+    upstream_repo: containerd/nerdctl
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: nightmail
     name: Nightmail
     track: "Section 16A. Collaboration, Native VCS/Git 3.0, Indexing & Open Protocols"
@@ -4953,6 +5001,18 @@ sources:
     local_checkout: null
     upstream_repo: nimbalyst/nimbalyst
     poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: nomad
+    name: Nomad
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Disqualified
+    license: "Source-available, BSL-1.1 *(IBM Corp. Business Source License with competitive-offering restriction; GitHub API repor..."
+    dossier_path: dossiers/nomad/README.md
+    local_checkout: null
+    upstream_repo: hashicorp/nomad
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -5664,6 +5724,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: packer
+    name: Packer
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Disqualified
+    license: "Source-available, BSL-1.1 *(IBM Corp. Business Source License with competitive-offering restriction; GitHub API repor..."
+    dossier_path: dossiers/packer/README.md
+    local_checkout: null
+    upstream_repo: hashicorp/packer
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: parakeet-tdt-0-6b-onnx
     name: Parakeet TDT 0.6B ONNX
     track: "Section 13. Voice-First Coding, Dictation & Accessibility (Domain E)"
@@ -5853,6 +5925,18 @@ sources:
     local_checkout: null
     upstream_repo: podman-container-tools/podman
     poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: podman-desktop
+    name: Podman Desktop
+    track: "Section 5. Cloud ADEs, Sandboxes & Local OS Isolation Primitives"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 (package.json \"license\": \"apache-2.0\")"
+    dossier_path: dossiers/podman-desktop/README.md
+    local_checkout: null
+    upstream_repo: podman-desktop/podman-desktop
+    poll_tier: tier2-supersede
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -7352,6 +7436,18 @@ sources:
     dossier_path: dossiers/vanna/README.md
     local_checkout: null
     upstream_repo: vanna-ai/vanna
+    poll_tier: none
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: vault
+    name: Vault
+    track: "Section 6. Security, Vulnerability & Code-Review Agentic Harnesses"
+    verdict: Disqualified
+    license: "Source-available, BSL-1.1 *(IBM Corp. Business Source License with competitive-offering restriction; GitHub API repor..."
+    dossier_path: dossiers/vault/README.md
+    local_checkout: null
+    upstream_repo: hashicorp/vault
     poll_tier: none
     last_checked_ref: null
     last_release_tag: null
@@ -55389,6 +55485,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e894f348ad33b7c8
+  - id: FEAT-CONSUL-001
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Why Sharbh disqualifies Consul
+    summary: Source-available BSL-1.1 (IBM Corp.) violates the Sharbh Apache-2.0 clean-room allowlist (AGENTS.md Section 1).
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a61b84875585c64
+  - id: FEAT-CONSUL-002
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Serf gossip and Raft consensus (agent/)
+    summary: "Pairs SWIM-based gossip membership and health checking with Raft-replicated server state for catalog, ACL, and KV storage."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3f7494bc901ac5b4
+  - id: FEAT-CONSUL-003
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: DNS and HTTP service catalog (api/)
+    summary: Exposes service health endpoints over DNS and HTTP APIs for dynamic workload discovery across datacenters.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 58c0cffec7d18a4f
+  - id: FEAT-CONSUL-004
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Connect service mesh (connect/)
+    summary: Issues mTLS leaf certificates (tlsutil/) and programs Envoy sidecars via xDS and envoyextensions/.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3dadd002c3dbbb81
+  - id: FEAT-CONSUL-005
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Token Optimization
+    title: "ACL and Sentinel policy layers (acl/, sentinel/)"
+    summary: "Restricts catalog, KV, and service-intention mutations with bearer tokens and Enterprise Sentinel hooks."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ee697f0f3437556
+  - id: FEAT-CONSUL-006
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Snapshot backup and troubleshooting (snapshot/, troubleshoot/)"
+    summary: Exports Raft state snapshots and runs mesh diagnostics for multi-datacenter operators.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4f95452351d0f460
+  - id: FEAT-CONSUL-007
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: JOSE v4 security migration (v2.1.1)
+    summary: "Replaced github.com/go-jose/go-jose/v3 with v4 (v4.1.6) and updated github.com/hashicorp/cap to v0.16.0 (GH-24135, GH-24149) to fix GHSA-mgcc-cww5-fp2q, GHSA-vvm8-gf78-28g4, and..."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 521d497b3262531a
+  - id: FEAT-CONSUL-008
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Go network/crypto dependency patch (v2.1.1)
+    summary: "Updated golang.org/x/net to v0.62.0 (GO-2026-6860, GO-2026-6866), golang.org/x/crypto to v0.58.0, and golang.org/x/sys to v0.49.0."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 970833da6b94d11f
+  - id: FEAT-CONSUL-009
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: OpenTelemetry truncation fix (v2.1.1)
+    summary: Upgraded go.opentelemetry.io/otel to v1.47.0 (GH-24166) to close a bypass of AttributeValueLengthLimit using U+FFFD replacement runes.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6088abd19cdbab80
+  - id: FEAT-CONSUL-010
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Clean-room Apache-2.0 pattern in Sharbh
+    summary: "Keep local control-plane discovery and mTLS transport in pure Rust (srxd, srx-relay, srx-policy, ADR-0008), routing cluster mesh needs to CNCF Apache-2.0 tools."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L48
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3d2d10e2f9095d92
+  - id: FEAT-CONSUL-011
+    kind: feature
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Unified gossip health checking, Raft KV storage, DNS discovery, and Envoy Connect mTLS ..."
+    summary: "Unified gossip health checking, Raft KV storage, DNS discovery, and Envoy Connect mTLS across hybrid VM and container fleets (30,161 stars, 4,646 forks)."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L198
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3221b5ea536f696c
   - id: FEAT-CONTAINER-USE-001
     kind: feature
     source_slug: container-use
@@ -100309,6 +100625,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 039ae76d13b7f7c6
+  - id: FEAT-HARBOR-001
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: CNCF-graduated OCI registry (src/)
+    summary: "Stores container images, Helm charts, SBOMs, signatures, and OCI artifacts with project-scoped RBAC powered by casbin/v3 (v3.11.0)."
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2ca5a5fb4ea0da56
+  - id: FEAT-HARBOR-002
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Web framework stack (src/go.mod)
+    summary: Built on go 1.27.3 with github.com/beego/beego/v2 (v2.3.10) and github.com/Masterminds/semver/v3 (v3.5.0).
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19b196316c519565
+  - id: FEAT-HARBOR-003
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Valkey cache backend (v2.16.0, #23157)"
+    summary: Migrated internal session and job caching away from Redis to Valkey.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7cc4871b18ccf30a
+  - id: FEAT-HARBOR-004
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Full multi-architecture support (v2.16.0, #22311)"
+    summary: Enables native amd64 and arm64 builds across Harbor server components.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 54557de1ec289345
+  - id: FEAT-HARBOR-005
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "OCI ListReferrers API (v2.16.0, #23170, #23237)"
+    summary: "Lists and proxies OCI referrers (signatures, attestations, SBOMs) to upstream registries with paging and local merge."
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0be7ac61dc71202b"
+  - id: FEAT-HARBOR-006
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Proxy cache repository filters (v2.16.0, #23527, #23536)"
+    summary: Adds backend API and UI configuration for restricting cached upstream repositories.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d45b674dc4225753
+  - id: FEAT-HARBOR-007
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Custom project roles (v2.16.0, #23970)"
+    summary: Introduces custom project role definitions in the frontend UI alongside built-in roles.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55b9636f4b6315aa
+  - id: FEAT-HARBOR-008
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Task error aggregation (v2.16.0, #24028)"
+    summary: Aggregates execution error messages to surface clearer replication and scan failure details.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a96debd2ea5e315
+  - id: FEAT-HARBOR-009
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Accessory source tracking (v2.16.0, #23144)"
+    summary: Adds a source column on artifact_accessory to distinguish local vs. upstream accessories.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9d07e87c954ebe60
+  - id: FEAT-HARBOR-010
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps local caches and policy pure Rust (srxd, srx-verify, srx-policy, srx-sandbox, ADR-0008) and interacts with external Harbor (Apache-2.0) instances strictly via diges..."
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7efb1120371b0b57
+  - id: FEAT-HARBOR-011
+    kind: feature
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Serves as the leading self-hosted CNCF-graduated Apache-2.0 OCI registry (30,275 stars,..."
+    summary: "Serves as the leading self-hosted CNCF-graduated Apache-2.0 OCI registry (30,275 stars, v2.16.0) with Valkey caching, amd64/arm64 support, proxy cache filters, and ListReferrers."
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L199
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a431b622c26bd1c
   - id: FEAT-HARBOR-TERMINAL-BENCH-001
     kind: feature
     source_slug: harbor-terminal-bench
@@ -113049,6 +113585,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c09905df9868598e
+  - id: FEAT-KEDA-001
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Event-driven CRDs (apis/, config/)"
+    summary: "Extends Kubernetes with ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication, and CloudEventSource."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8d13e21476f2433
+  - id: FEAT-KEDA-002
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Scale-to-zero controller (controllers/)
+    summary: "Activates and deactivates Deployments, StatefulSets, or custom scale targets based on external queue, stream, or metric triggers."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9a23c6454d84308
+  - id: FEAT-KEDA-003
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External Metrics API server (cmd/)
+    summary: Serves HPA-compatible external metrics over an internal gRPC bridge connecting the operator and metrics server.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6490583c205d29f9
+  - id: FEAT-KEDA-004
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Event scalers (pkg/)
+    summary: "Ships dozens of integrations (including MySQL, Kafka, cloud queues, and HTTP/CloudEvents) behind a uniform scaler interface."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6ba3a29e54227387
+  - id: FEAT-KEDA-005
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Admission webhooks
+    summary: Validates CRD fields and prevents unsafe resource collisions before etcd persistence.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 29dfed85be1693a9
+  - id: FEAT-KEDA-006
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Token Optimization
+    title: "MySQL scaler file-read fix (v2.21.2, GHSA-g2j2-cwr8-7p65)"
+    summary: "Blocks allowAllFiles=true in MySQL connectionString values that let a rogue MySQL server read arbitrary operator files, including its ServiceAccount token."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1fb9d11d23bd0e32
+  - id: FEAT-KEDA-007
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Restricted secret access fix (v2.21.2, GHSA-cq2x-jhr2-mfr4)"
+    summary: "Closes a bypass where, even with KEDA_RESTRICT_SECRET_ACCESS=true, a TriggerAuthentication in any namespace could read Secrets from the KEDA operator namespace."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6bdd3ffc1720bcb7
+  - id: FEAT-KEDA-008
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Metrics Service gRPC mTLS fix (v2.21.2, GHSA-3873-j865-m24m)"
+    summary: Stops the internal gRPC channel between operator and metrics server from trusting certificates issued by any CA in the system certificate store.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 90f0562af5edc493
+  - id: FEAT-KEDA-009
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Related CRD isolation advisories
+    summary: "GHSA-2888-9c3p-wjq9 (cross-namespace CloudEventSource receipt), GHSA-gr7g-84gh-82fg (paused ScaledObject deleting unrelated HPA via horizontalPodAutoscalerConfig.name), and GHSA..."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d344dd2f57ff0267
+  - id: FEAT-KEDA-010
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh reviews and audits KEDA CRDs offline inside srx-sandbox (srx-verify, srx-policy, srxd, ADR-0008), requiring v2.21.2+ and flagging dangerous scaler strings or cross-namesp..."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d1ed9d3b0126712e
+  - id: FEAT-KEDA-011
+    kind: feature
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads CNCF-graduated Kubernetes event-driven autoscaling (10,795 stars, Apache-2.0, v2...."
+    summary: "Leads CNCF-graduated Kubernetes event-driven autoscaling (10,795 stars, Apache-2.0, v2.21.2) with scale-to-zero controllers, dozens of scalers, and schema/ validation manifests."
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L200
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7948915a44806ef7
   - id: FEAT-KGATEWAY-001
     kind: feature
     source_slug: kgateway
@@ -145009,6 +145765,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 03884f4544f24c41
+  - id: FEAT-NERDCTL-001
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Docker-compatible containerd CLI (cmd/)
+    summary: Maps familiar container flags directly onto containerd/v2 (v2.4.4) and runc (1.6.1) without running a Docker daemon.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a69fdd831e7319e
+  - id: FEAT-NERDCTL-002
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Native namespace isolation (--namespace)
+    summary: "Separates Kubernetes pods (k8s.io), local dev containers (default), and agent sandboxes cleanly inside one runtime."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c940ce28a01fc4c
+  - id: FEAT-NERDCTL-003
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Built-in Compose orchestration (nerdctl compose)
+    summary: Parses Compose files for multi-container local stacks without requiring a separate Python or Docker plugin.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 31ec29fad0ea8b45
+  - id: FEAT-NERDCTL-004
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Rootless execution scripts (extras/)
+    summary: containerd-rootless-setuptool.sh and containerd-rootless.sh run containerd inside unprivileged Linux user namespaces.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9a366c182452424f
+  - id: FEAT-NERDCTL-005
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Lazy pulling (eStargz / SOCI)
+    summary: "Streams image layers on demand via accelerated-container-image (v1.4.5), reducing cold-start pull times for large images."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d14158132e0a74c0
+  - id: FEAT-NERDCTL-006
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Encrypted images (OCIcrypt)
+    summary: Supports decrypting OCI image layers at pull time for regulated workloads.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b4389a9ebf948214
+  - id: FEAT-NERDCTL-007
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: P2P image distribution (IPFS)
+    summary: Allows pulling and pushing OCI images over IPFS content addressing for decentralized or local caching.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0df536ee81d55776
+  - id: FEAT-NERDCTL-008
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "BuildKit integration (buildctl, buildg)"
+    summary: Delegates nerdctl build to external buildctl and pairs with buildg in full release tarballs for interactive Dockerfile debugging.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 72e9bf0d4aebb75b
+  - id: FEAT-NERDCTL-009
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Module confinement metadata (go.mod)
+    summary: Marks root module //gomodjail:confined while tagging external OS/runtime dependencies explicitly with //gomodjail:unconfined.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 50c91515e0898602
+  - id: FEAT-NERDCTL-010
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh defaults to native Rust srx-sandbox (Landlock, seccomp, microVMs) inside srxd, invoking rootless nerdctl (Apache-2.0) only as an optional external SandboxProvider target ..."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5afcfa869eff54cf
+  - id: FEAT-NERDCTL-011
+    kind: feature
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: "Offers official containerd CLI compatibility (10,517 stars, Apache-2.0, v2.4.5) with Co..."
+    summary: "Offers official containerd CLI compatibility (10,517 stars, Apache-2.0, v2.4.5) with Compose, rootless scripts, eStargz, OCIcrypt, IPFS, and gomodjail checks."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L197
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25781f3873b13bba
   - id: FEAT-NIGHTMAIL-001
     kind: feature
     source_slug: nightmail
@@ -145649,6 +146625,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 652cfd6312166f9a
+  - id: FEAT-NOMAD-001
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Why Sharbh disqualifies Nomad
+    summary: Source-available BSL-1.1 (IBM Corp.) violates the Sharbh Apache-2.0 clean-room allowlist (AGENTS.md Section 1).
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 545f656ed82f090e
+  - id: FEAT-NOMAD-002
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Single-binary server and client (nomad/, client/)"
+    summary: Combines Raft-backed server state and task-running client agents inside one Go binary.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c330aeda7ec7f2c4
+  - id: FEAT-NOMAD-003
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: HCL2 job specification (jobspec2/)
+    summary: "Declares service, batch, and system jobs across task groups, constraints, volumes, and scaling policies."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6e194ab64a8cf6f
+  - id: FEAT-NOMAD-004
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Pluggable task drivers (drivers/, plugins/)"
+    summary: "Schedules containerized and non-containerized workloads (docker, exec, raw_exec, java) on shared hosts."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4cd4156a939707c4
+  - id: FEAT-NOMAD-005
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Optimistic concurrency scheduler (scheduler/)
+    summary: Runs parallel evaluation workers against immutable plan queues to reduce head-of-line scheduling contention.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dcb2f8b2b8d82990
+  - id: FEAT-NOMAD-006
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Namespace and ACL isolation (acl/)
+    summary: "Enforces namespace-scoped policies across jobs, deployments, allocations, evaluations, scaling policies, and host volumes."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ebb545411b02e2cc
+  - id: FEAT-NOMAD-007
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Log and dispatch file hardening (v2.1.1, GH-28605)"
+    summary: Hardened file creation for task log files and dispatch payloads on Nomad clients.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "0bd43e9464cba05f"
+  - id: FEAT-NOMAD-008
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Symlink migration guard (v2.1.1, GH-28605)"
+    summary: "Refuses to migrate task directories that contain symlinks, preventing host path traversal during allocation migration."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9a17f6fb2188834
+  - id: FEAT-NOMAD-009
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Namespace enumeration fixes (v2.1.1, GH-28597)"
+    summary: "Closed cross-namespace ID and metadata leaks in Prefix Search, Read Dynamic Host Volume, and Read Scaling Policy APIs."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0d506888c40ea4d3
+  - id: FEAT-NOMAD-010
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Clean-room Apache-2.0 pattern in Sharbh
+    summary: "Keep local worker scheduling and confinement inside pure-Rust srxd, srx-sandbox, and srx-policy (ADR-0008), routing cluster orchestration to K3s, kind, or Podman."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 66eac5c0c3af029b
+  - id: FEAT-NOMAD-011
+    kind: feature
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Provides an approachable single-binary Raft scheduler (17,184 stars, 2,189 forks) spann..."
+    summary: "Provides an approachable single-binary Raft scheduler (17,184 stars, 2,189 forks) spanning containers, batch jobs, and non-container executables."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L198
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4846620f61fac4c9
   - id: FEAT-NUSHELL-001
     kind: feature
     source_slug: nushell
@@ -166709,6 +167905,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: c1be68eed6dd84e4
+  - id: FEAT-PACKER-001
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Why Sharbh disqualifies Packer
+    summary: Source-available BSL-1.1 (IBM Corp.) violates the Sharbh Apache-2.0 clean-room allowlist (AGENTS.md Section 1).
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 480109378a75b270
+  - id: FEAT-PACKER-002
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: HCL2 image template graph (hcl2template/)
+    summary: "Parses source, build, datasource, provisioner, and post-processor blocks into reproducible golden-image pipelines."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ec488130cc33ea82
+  - id: FEAT-PACKER-003
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Builder stage (builder/)
+    summary: Spawns ephemeral VMs or containers (for example builder/null) to install OS packages and capture artifacts.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dd2ab371bac08ef3
+  - id: FEAT-PACKER-004
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Provisioner stage (provisioner/)
+    summary: Runs setup scripts (including provisioner/powershell and shell provisioners) inside target guests before snapshot capture.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 606451fff64dd5e7
+  - id: FEAT-PACKER-005
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Post-processor stage (post-processor/)
+    summary: "Packages, tags, compresses, or registers finished images and manifests for downstream deployment."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1e56fd60b06c4efb
+  - id: FEAT-PACKER-006
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: External plugin SDK (packer-plugin-sdk)
+    summary: Out-of-process gRPC plugins decouple cloud providers from the core CLI; v1.16.3 aligns with packer-plugin-sdk v0.6.14.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e8d5f956d54790c2
+  - id: FEAT-PACKER-007
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "DSA SSH key removal (v1.16.3, GH-13748, GH-13754)"
+    summary: "Dropped ssh-dss (temporary_key_pair_type = \"dsa\") after updating golang.org/x/crypto to v0.59.0; requires ed25519, ecdsa, or rsa."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d53f943bac1d0138
+  - id: FEAT-PACKER-008
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "SBOM parser crash fix (v1.16.3, GO-2026-6905, GH-13755)"
+    summary: Fixed a crash when scanning Debian archives containing negative member sizes.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 138dfeb777d62f4e
+  - id: FEAT-PACKER-009
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "PowerShell retry and JOSE hardening (v1.16.3, GH-13735)"
+    summary: Re-uploads full environment_vars files on retry after transient upload failures and bumps github.com/go-jose/go-jose/v4 to v4.1.9.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a307b3fcc989233
+  - id: FEAT-PACKER-010
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Clean-room Apache-2.0 pattern in Sharbh
+    summary: "Build immutable OCI artifacts externally via BuildKit or Podman, while keeping Sharbh verification and confinement inside srxd, srx-verify, srx-sandbox, and srx-policy (ADR-0008)."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 983a4dad622d0418
+  - id: FEAT-PACKER-011
+    kind: feature
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Standardized declarative multi-platform golden VM image pipelines (15,859 stars, 3,363 ..."
+    summary: "Standardized declarative multi-platform golden VM image pipelines (15,859 stars, 3,363 forks) using HCL2 templates and external plugins."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L198
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 25663dc161a123d6
   - id: FEAT-PARAKEET-TDT-0-6B-ONNX-001
     kind: feature
     source_slug: parakeet-tdt-0-6b-onnx
@@ -172589,6 +174005,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 654b2f0b3b8bccd9
+  - id: FEAT-PODMAN-DESKTOP-001
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Electron multi-process architecture (packages/)
+    summary: "Splits UI state across packages/main (Node.js host), packages/renderer (Svelte 5.57.1), packages/ui, and packages/api."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L39
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2b975cc521d1eb6b
+  - id: FEAT-PODMAN-DESKTOP-002
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Extension API runtime (packages/extension-api)
+    summary: "Loads built-in and third-party extensions controlling container engines, Kubernetes contexts, and registries."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L40
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fce853a6fc4b3fba
+  - id: FEAT-PODMAN-DESKTOP-003
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Multi-context preload bridges
+    summary: "Isolates IPC surfaces across preload, preload-docker-extension, and preload-webview for core UI, Docker Desktop extensions, and embedded webviews."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L41
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0315c16486ec5a4e
+  - id: FEAT-PODMAN-DESKTOP-004
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Container engine abstraction
+    summary: "Connects simultaneously to podman (rootless/machine), docker sockets, and podman-docker-context compatibility layers."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L42
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4619500e6b4eca56
+  - id: FEAT-PODMAN-DESKTOP-005
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Kubernetes and kind workflows
+    summary: "Bundles kube-context, kind, and kubectl-cli extensions to bootstrap local clusters and inspect pods or logs."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L43
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a7da87197125c88
+  - id: FEAT-PODMAN-DESKTOP-006
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Registry and Compose helpers
+    summary: Manages image registry auth (extensions/registries) and multi-container Compose lifecycles (extensions/compose).
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L44
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 92155ac747a4423e
+  - id: FEAT-PODMAN-DESKTOP-007
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Electron and Svelte upgrades (v1.31.0)
+    summary: "Updated electron to 44.4.3, svelte to 5.57.1, and eslint to 10.11.0, while refactoring renderer stores (VolumeInfoUI)."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L45
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 971c1dd25aba4131
+  - id: FEAT-PODMAN-DESKTOP-008
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: WebView server security lesson (CVE-2026-34045)
+    summary: High-severity advisory GHSA-2q88-39rh-gxvv (2026-04-07) highlights risk in local embedded WebView servers inside Electron shells.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L46
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dc24d5d4b817003f
+  - id: FEAT-PODMAN-DESKTOP-009
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Extension auth bypass lesson (CVE-2026-24835)
+    summary: Advisory GHSA-v3fx-qg34-6g9m (2026-01-28) flags authentication boundary pitfalls inside extension IPC systems.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L47
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 43e5f5aa8bd58fb8
+  - id: FEAT-PODMAN-DESKTOP-010
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes Podman Desktop
+    summary: "Sharbh replaces heavy Electron/Chromium/Node.js container and cluster dashboards with a pure-Rust srx-ui panel backed by srxd, srx-sandbox, and srx-policy (ADR-0008)."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d460bf82e89ff8ef
+  - id: FEAT-PODMAN-DESKTOP-011
+    kind: feature
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: "Provides an accessible Apache-2.0 GUI (8,293 stars, v1.31.0) unifying podman, docker, c..."
+    summary: "Provides an accessible Apache-2.0 GUI (8,293 stars, v1.31.0) unifying podman, docker, compose, kind, registries, and kubectl-cli for teams leaving Docker Desktop."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L196
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 42fe2ffa66f8b5d2
   - id: FEAT-PORTKEY-GATEWAY-001
     kind: feature
     source_slug: portkey-gateway
@@ -214009,6 +215645,226 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: b1f918af5d648252
+  - id: FEAT-VAULT-001
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Why Sharbh disqualifies Vault
+    summary: Source-available BSL-1.1 (IBM Corp.) violates the Sharbh Apache-2.0 clean-room allowlist (AGENTS.md Section 1).
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa227ac093f83dea
+  - id: FEAT-VAULT-002
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Shamir seal and unseal barrier
+    summary: Splits the root encryption key via shamir/ shares so storage backends (physical/) keep ciphertext only while sealed.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4c852b80c2c1f868
+  - id: FEAT-VAULT-003
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Secret engines architecture (builtin/)
+    summary: "Modular backends serve KV versions, dynamic database credentials (database/redis, database/snowflake, database/couchbase), PKI, and Transit encryption."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 51dd0c4a77f74ef8
+  - id: FEAT-VAULT-004
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: "Auth and plugin isolation (plugins/, sdk/)"
+    summary: "External authentication plugins (auth/jwt, auth/kerberos, auth/oci, auth/alicloud, auth/cf) and secret plugins run across versioned plugin boundaries."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 21c22bfc0eac485b
+  - id: FEAT-VAULT-005
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Namespace ACL policy engine (vault/)
+    summary: "Evaluates path-based capabilities (create, read, update, delete, list, deny) with explicit deny precedence."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 197928e9a18aa05e
+  - id: FEAT-VAULT-006
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Case-insensitive deny hardening (v2.2.2)
+    summary: "Matches explicit deny rules case-insensitively on requested paths, blocking variants such as secret/data/EXAMPLE against a deny on secret/data/example."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2509191a85a0a9ee
+  - id: FEAT-VAULT-007
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Agent and proxy browser hardening (v2.2.2)
+    summary: Stops custom plugins or integrations returning interactive HTML through Agent or Proxy from rendering interactively in a browser.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5e42e219ad8f4259
+  - id: FEAT-VAULT-008
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Audit sink chunking (audit/)
+    summary: Splits oversized audit payloads for Unix datagram syslog sockets (EMSGSIZE / ENOBUFS) and retries transiently full socket buffers instead of returning HTTP 500.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8da2df1be524ba83
+  - id: FEAT-VAULT-009
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Cryptographic dependency hygiene (v2.2.2)
+    summary: Upgraded github.com/go-jose/go-jose/v4 to v4.1.6 and golang.org/x/net to v0.62.0.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 53e908702bb42784
+  - id: FEAT-VAULT-010
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Clean-room Apache-2.0 pattern in Sharbh
+    summary: "Keep credentials out of agent context via srx-policy, srx-sandbox, and srxd (ADR-0008), delegating enterprise secret stores to external OpenBao or SOPS."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L48
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c3ee47441e991b4c
+  - id: FEAT-VAULT-011
+    kind: feature
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: "Defined modern dynamic secrets, Shamir unseal barriers, and pluginized PKI/Transit work..."
+    summary: "Defined modern dynamic secrets, Shamir unseal barriers, and pluginized PKI/Transit workflows (36,705 stars, 4,863 forks)."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L199
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c36ac85b639c55db
   - id: FEAT-VECTOR-001
     kind: feature
     source_slug: vector
@@ -258649,6 +260505,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 80981b7897bf2900
+  - id: PAIN-CONSUL-001
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: All-in-one discovery + KV + mesh vs. composable CNCF stack
+    summary: "Consul bundles gossip, Raft KV, DNS, and Envoy Connect control planes, increasing operational blast radius compared to focused Apache-2.0 tools (etcd, Linkerd, Cilium)."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L104
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4746ef6f72d73690
+  - id: PAIN-CONSUL-002
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available license restriction
+    summary: BSL-1.1 prevents Sharbh from linking or embedding Consul protocols or code.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L105
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a7fdca7691f8c09
+  - id: PAIN-CONSUL-003
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Heavy sidecar model
+    summary: Running Envoy proxies per workload adds memory and upgrade overhead relative to pure-Rust in-process rustls/quinn transport inside srx-relay.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L106
+    sharbh_owner: srx-relay
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7401493c500fc2f7
+  - id: PAIN-CONSUL-004
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available BSL-1.1 restrictions limiting competitive hosting or embedding.
+    summary: Source-available BSL-1.1 restrictions limiting competitive hosting or embedding.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 18c2da82ccf6fc3c
+  - id: PAIN-CONSUL-005
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Heavy gossip, Raft, and Envoy sidecar stacks on developer workstations."
+    summary: "Heavy gossip, Raft, and Envoy sidecar stacks on developer workstations."
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L209
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7c87a4ba8417f324
+  - id: PAIN-CONSUL-006
+    kind: pain-point
+    source_slug: consul
+    source_name: Consul
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Go JOSE/OTel transitive dependency churn inside local ADE components.
+    summary: Go JOSE/OTel transitive dependency churn inside local ADE components.
+    origin: dossier
+    origin_ref: dossiers/consul/README.md#L210
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7aae5fd9412ee908
   - id: PAIN-CONTAINER-USE-001
     kind: pain-point
     source_slug: container-use
@@ -283749,6 +285725,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: e6f78e51eb0b61e1
+  - id: PAIN-HARBOR-001
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Self-hosted enterprise registry vs. hosted OCI
+    summary: "Harbor provides full air-gap sovereignty, scanning, and ListReferrers proxy control, at the cost of running PostgreSQL, Valkey, and multiple Go microservices."
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a5fd326f0ba57aa4
+  - id: PAIN-HARBOR-002
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Header-based policy risk
+    summary: Relying on client User-Agent strings to enforce pull policies breaks security invariants (GHSA-wrw5-gmvj-gf23).
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 49da79d328752f1f
+  - id: PAIN-HARBOR-003
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External service role
+    summary: Sharbh never embeds an enterprise container registry inside its local ADE daemon; Harbor remains strictly external Interop.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ac08014590e9f710
+  - id: PAIN-HARBOR-004
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Overbroad robot-account privilege escalation or cross-project wildcard scopes.
+    summary: Overbroad robot-account privilege escalation or cross-project wildcard scopes.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 688799f49a8238fa
+  - id: PAIN-HARBOR-005
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Trusting spoofable User-Agent headers to enforce supply-chain pull policies.
+    summary: Trusting spoofable User-Agent headers to enforce supply-chain pull policies.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bc8336b669788a6d
+  - id: PAIN-HARBOR-006
+    kind: pain-point
+    source_slug: harbor
+    source_name: Harbor
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Unrestricted outbound webhook targets reachable by non-admin roles.
+    summary: Unrestricted outbound webhook targets reachable by non-admin roles.
+    origin: dossier
+    origin_ref: dossiers/harbor/README.md#L211
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f9985e1db0efdc52
   - id: PAIN-HARBOR-TERMINAL-BENCH-001
     kind: pain-point
     source_slug: harbor-terminal-bench
@@ -290929,6 +293025,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 9fa48f2b4384c4c2
+  - id: PAIN-KEDA-001
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Centralized scaler operator vs. tenant blast radius
+    summary: Running dozens of database/queue client drivers inside one privileged operator concentrates attack surface (for example MySQL allowAllFiles=true reading the operator ServiceAcco...
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 27e397ddb5cb57a1
+  - id: PAIN-KEDA-002
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: System CA trust pitfall
+    summary: Merging internal gRPC mTLS trust roots with the OS CA store breaks mutual TLS authentication invariants (GHSA-3873-j865-m24m).
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ccf2ccff12bc5de4
+  - id: PAIN-KEDA-003
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: External cluster scope
+    summary: Sharbh treats KEDA strictly as optional Kubernetes Interop and does not embed autoscaling operators inside srxd.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L107
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 242542f639c89f7a
+  - id: PAIN-KEDA-004
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Token Optimization
+    title: Mixing external database/queue drivers and ServiceAccount tokens inside one multi-tenan...
+    summary: Mixing external database/queue drivers and ServiceAccount tokens inside one multi-tenant operator trust domain.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2f171bb9dafafa11
+  - id: PAIN-KEDA-005
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Merging internal mTLS verification roots with broad OS system CA stores (GHSA-3873-j865...
+    summary: Merging internal mTLS verification roots with broad OS system CA stores (GHSA-3873-j865-m24m).
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L211
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c0335b1cbf36f085
+  - id: PAIN-KEDA-006
+    kind: pain-point
+    source_slug: keda
+    source_name: KEDA
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Allowing unreviewed cross-namespace TriggerAuthentication or CloudEventSource bindings.
+    summary: Allowing unreviewed cross-namespace TriggerAuthentication or CloudEventSource bindings.
+    origin: dossier
+    origin_ref: dossiers/keda/README.md#L212
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 718dfa1c7968ff2e
   - id: PAIN-KGATEWAY-001
     kind: pain-point
     source_slug: kgateway
@@ -308369,6 +310585,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a45cd8eb9360c2c2
+  - id: PAIN-NERDCTL-001
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Linux daemon dependency vs. daemonless Rust confinement
+    summary: "nerdctl still needs a running containerd daemon (and buildkitd for builds), whereas srx-sandbox isolates local subprocesses directly with zero background container daemon."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L103
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9cbc12bb27fe2a3d
+  - id: PAIN-NERDCTL-002
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Docker-CLI parity vs. Podman daemonless model
+    summary: "nerdctl matches Kubernetes containerd internals directly, while Podman eliminates the daemon via fork/exec."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0138ce50a1bf7f7b
+  - id: PAIN-NERDCTL-003
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Full tarball footprint
+    summary: "Bundling containerd, runc, buildctl, buildg, and CNI exceeds Sharbh core size budgets; keep it strictly optional external Interop."
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a8917916ae1b5422
+  - id: PAIN-NERDCTL-004
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Requiring a persistent containerd and buildkitd daemon for local subprocess confinement.
+    summary: Requiring a persistent containerd and buildkitd daemon for local subprocess confinement.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L207
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6599f3ac4eeb6285
+  - id: PAIN-NERDCTL-005
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Exposing --privileged or k8s.io namespace mutation to autonomous coding agents.
+    summary: Exposing --privileged or k8s.io namespace mutation to autonomous coding agents.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 94a920d3bff8a046
+  - id: PAIN-NERDCTL-006
+    kind: pain-point
+    source_slug: nerdctl
+    source_name: nerdctl
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Bundling 32–95+ MB of Go container binaries inside the core ADE distribution.
+    summary: Bundling 32–95+ MB of Go container binaries inside the core ADE distribution.
+    origin: dossier
+    origin_ref: dossiers/nerdctl/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 669f9325c0d8744e
   - id: PAIN-NIGHTMAIL-001
     kind: pain-point
     source_slug: nightmail
@@ -308849,6 +311185,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 426a35ccda955ccc
+  - id: PAIN-NOMAD-001
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Simplicity vs. ecosystem breadth
+    summary: "Nomad offers a simpler single-binary scheduler than full Kubernetes, but loses ecosystem tooling, CRDs, and CNCF governance."
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 19e7dbf825ea041f
+  - id: PAIN-NOMAD-002
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: License barrier
+    summary: BSL-1.1 bars Sharbh from reusing Nomad scheduler concepts via code or embedding Nomad binaries.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bd22d7454fb9592d
+  - id: PAIN-NOMAD-003
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Host-level driver trust
+    summary: Supporting non-containerized exec/raw_exec jobs enlarges client privilege risk compared to pure Landlock/seccomp/microVM confinement in srx-sandbox.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bdddfe2fe477f75d
+  - id: PAIN-NOMAD-004
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available BSL-1.1 restrictions from IBM Corp.
+    summary: Source-available BSL-1.1 restrictions from IBM Corp.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b9ad28e24b1aefb1
+  - id: PAIN-NOMAD-005
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Cross-namespace prefix/volume/policy enumeration gaps (GH-28597).
+    summary: Cross-namespace prefix/volume/policy enumeration gaps (GH-28597).
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 79c7f7617e9ab1ec
+  - id: PAIN-NOMAD-006
+    kind: pain-point
+    source_slug: nomad
+    source_name: Nomad
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Unsandboxed raw_exec execution defaults on shared developer hosts.
+    summary: Unsandboxed raw_exec execution defaults on shared developer hosts.
+    origin: dossier
+    origin_ref: dossiers/nomad/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 978af6add7571688
   - id: PAIN-NUSHELL-001
     kind: pain-point
     source_slug: nushell
@@ -321149,6 +323605,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 4b69bbd62fc7b131
+  - id: PAIN-PACKER-001
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: VM golden images vs. content-addressed OCI layers
+    summary: "Packer excels at full VM snapshots (AMI, VHD, qcow2), yet VM baking is slower and less cacheable than BuildKit LLB DAG OCI builds."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a869fefa17aa764
+  - id: PAIN-PACKER-002
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available license restriction
+    summary: "BSL-1.1 blocks Sharbh from embedding Packer templates, plugin SDKs, or binaries."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7ea6498f77a293b
+  - id: PAIN-PACKER-003
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Provisioner script fragility
+    summary: "Imperative shell/PowerShell provisioners drift over time unless paired with strict SBOM, hash pinning, and immutable base images."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 64750fc62da401bc
+  - id: PAIN-PACKER-004
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Source-available BSL-1.1 restrictions from IBM Corp.
+    summary: Source-available BSL-1.1 restrictions from IBM Corp.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L208
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1991ff22bf8c2ca8
+  - id: PAIN-PACKER-005
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: Weak ssh-dss (DSA) key defaults or unguarded provisioner retry scripts.
+    summary: Weak ssh-dss (DSA) key defaults or unguarded provisioner retry scripts.
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9ae13836bec0fff
+  - id: PAIN-PACKER-006
+    kind: pain-point
+    source_slug: packer
+    source_name: Packer
+    verdict: Disqualified
+    domain: Ecosystem and Interop
+    title: "Slow, mutable VM baking loops where content-addressed OCI builds suffice."
+    summary: "Slow, mutable VM baking loops where content-addressed OCI builds suffice."
+    origin: dossier
+    origin_ref: dossiers/packer/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eeae001b99d9cb2b
   - id: PAIN-PARAKEET-TDT-0-6B-ONNX-001
     kind: pain-point
     source_slug: parakeet-tdt-0-6b-onnx
@@ -324649,6 +327225,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 616cb0adc127c734
+  - id: PAIN-PODMAN-DESKTOP-001
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Electron convenience vs. native Rust efficiency
+    summary: "Electron + Svelte speeds up cross-platform web-UI contribution, but carries a full Chromium/Node.js runtime, multi-preload IPC complexity, and WebView CVEs."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L102
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 95646f5323d0b1f6
+  - id: PAIN-PODMAN-DESKTOP-002
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: GUI wrapper vs. integrated ADE
+    summary: "Running a dedicated container GUI forces window switching away from terminal, diff review, and agent orchestration workflows."
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L103
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7adf11af4602e22a
+  - id: PAIN-PODMAN-DESKTOP-003
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Extension compatibility risk
+    summary: Supporting external Docker Desktop extensions requires preload-docker-extension and preload-webview bridges that expand the trusted computing base.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L104
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c60259c480217efa
+  - id: PAIN-PODMAN-DESKTOP-004
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Shipping Electron (44.4.3) and Node.js (>=24) just to display container lists and logs.
+    summary: Shipping Electron (44.4.3) and Node.js (>=24) just to display container lists and logs.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L206
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a169540a1a26b076
+  - id: PAIN-PODMAN-DESKTOP-005
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Running embedded WebView extension servers vulnerable to auth bypass or local exposure.
+    summary: Running embedded WebView extension servers vulnerable to auth bypass or local exposure.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L207
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bdf2c890989f4d87
+  - id: PAIN-PODMAN-DESKTOP-006
+    kind: pain-point
+    source_slug: podman-desktop
+    source_name: Podman Desktop
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Mixing UI framework migrations (Svelte 5) directly with SSH/engine control paths.
+    summary: Mixing UI framework migrations (Svelte 5) directly with SSH/engine control paths.
+    origin: dossier
+    origin_ref: dossiers/podman-desktop/README.md#L208
+    sharbh_owner: srx-policy
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 828f953bbe44f5b4
   - id: PAIN-PORTKEY-GATEWAY-001
     kind: pain-point
     source_slug: portkey-gateway
@@ -348249,6 +350945,126 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: d88a0214bffffa07
+  - id: PAIN-VAULT-001
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Centralized secret broker vs. local ADE runtime
+    summary: "Vault excels as an enterprise multi-tenant secrets server, but adds heavy operational state (seal keys, Raft/storage, HA failover) that does not belong inside a local developer ..."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L104
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f1dce837e5e2b32c
+  - id: PAIN-VAULT-002
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Source-available license barrier
+    summary: "BSL-1.1 prevents permissive OSS embedding, redistribution, or derived pure-Rust schema copying inside Apache-2.0 Sharbh."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L105
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a38fb4d675201b84
+  - id: PAIN-VAULT-003
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Plugin explosion
+    summary: "Independent versioned plugin binaries (auth/*, database/*, secrets/*) increase upgrade matrix complexity across releases."
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L106
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 869303f7dbd621ae
+  - id: PAIN-VAULT-004
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Source-available BSL-1.1 competitive-offering restrictions from IBM Corp.
+    summary: Source-available BSL-1.1 competitive-offering restrictions from IBM Corp.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L209
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1138dbdc4494ee15
+  - id: PAIN-VAULT-005
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Token Optimization
+    title: Passing static root tokens or raw secret files into autonomous agent sessions.
+    summary: Passing static root tokens or raw secret files into autonomous agent sessions.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L210
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 88df89304c9b7047
+  - id: PAIN-VAULT-006
+    kind: pain-point
+    source_slug: vault
+    source_name: Vault
+    verdict: Disqualified
+    domain: Security and Sandboxing
+    title: Case-sensitive ACL deny gaps or unchunked audit-sink failures returning HTTP 500.
+    summary: Case-sensitive ACL deny gaps or unchunked audit-sink failures returning HTTP 500.
+    origin: dossier
+    origin_ref: dossiers/vault/README.md#L211
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c4247f66a19d3a1f
   - id: PAIN-VECTOR-001
     kind: pain-point
     source_slug: vector
