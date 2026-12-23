@@ -119,6 +119,43 @@ fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
 }
 
 #[test]
+fn t3code_parity_website_routes_and_schema_stay_zero_js() {
+    let root = repo_root();
+    let out = temp_dir("t3-web-routes");
+    let manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        attack_proof: None,
+        arcade_dir: None,
+        pitch_media_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("build website failed: {e}"));
+    assert_eq!(manifest.js_file_count, 0);
+    assert_eq!(manifest.broken_link_count, 0);
+
+    let mig = fs::read_to_string(out.join("migrate/t3code/index.html"))
+        .unwrap_or_else(|e| panic!("read migrate/t3code/index.html: {e}"));
+    assert!(!mig.to_ascii_lowercase().contains("<script"));
+    assert!(mig.contains("srx import-t3"));
+    assert!(mig.contains("3773"));
+    assert!(mig.contains("AirgapLocal"));
+
+    let schema = fs::read_to_string(out.join("schema/t3code.json"))
+        .unwrap_or_else(|e| panic!("read schema/t3code.json: {e}"));
+    assert!(schema.contains("t3_untrusted_hooks_blocked"));
+    assert!(schema.contains("require_approval_for_new_devices"));
+    assert!(schema.contains("3773"));
+
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
 fn website_build_is_deterministic_bit_for_bit() {
     let root = repo_root();
     let dir_a = temp_dir("det-a");

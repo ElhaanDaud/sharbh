@@ -1239,6 +1239,7 @@ fn build_llms_txt(data: &SiteData, p: &DocPrefix, resolver: &UrlResolver) -> Str
         ("/workflows/", "Multi-Surface Workflows"),
         ("/config/", "Settings & DX Reference"),
         ("/migrate/opencode/", "OpenCode Migration Guide"),
+        ("/migrate/t3code/", "T3 Code Migration Guide"),
         ("/enterprise/", "Enterprise Security & Policy"),
     ] {
         llms.push_str(&format!("- [{label}]({})\n", resolver.canonical(route)));
@@ -2211,9 +2212,12 @@ fn build_website(
 <article class=\"card\"><h3>Hash-Anchored Diff Comments</h3><p>Attach line-range review notes bound to content digests across Desktop, Web, and Mobile.</p></article>\n\
 <article class=\"card\"><h3>Multi-Machine Switcher</h3><p>Switch cleanly between local <code>srxd</code>, SSH, WSL, and Iroh P2P remote hosts.</p></article>\n\
 <article class=\"card\"><h3>Biometric Mobile Approvals &amp; Voice Gate</h3><p>Approve Tier-3 actions with P-256 hardware assertions. Destructive voice phrases always pause for confirmation.</p></article>\n\
+<article class=\"card\"><h3>Multi-Agent Thread Hub (T3 Code Parity)</h3><p>Run <code>srx up --yes</code>, swap providers mid-thread, steer or queue prompts, save guarded turn checkpoints, hand off with secret scrubbing, and draft offline PRs across Desktop, TUI, Web, iOS, and Android.</p></article>\n\
 </div>\n\
-<p><a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+<p><a class=\"btn\" href=\"{}\">OpenCode Migration {}</a> <a class=\"btn\" href=\"{}\">T3 Code Migration {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
         resolver.href("/migrate/opencode/"),
+        icon("arrow-right"),
+        resolver.href("/migrate/t3code/"),
         icon("arrow-right"),
         resolver.href("/downloads/"),
         icon("arrow-right"),
@@ -2245,12 +2249,13 @@ fn build_website(
 <tr><td><strong>Secrets</strong></td><td>OS keyring only; zero plaintext SQLite secrets or browser storage.</td></tr>\
 <tr><td><strong>About</strong></td><td>Version, automated test suites, and privacy-safe offline diagnostics.</td></tr>\
 </tbody></table></div>\n\
-<h2>16 Slash Commands</h2>\n\
-<p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code></p>\n\
+<h2>16 Slash Commands &amp; T3 Code Thread Hub Commands</h2>\n\
+<p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code> <code>/thread</code> <code>/model</code> <code>/handoff</code> <code>/checkpoint</code> <code>/revert</code> <code>/commit</code> <code>/pr</code> <code>/connect</code></p>\n\
 <h2>Static JSON Schemas</h2>\n\
-<p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a></p>\n",
+<p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a> &middot; <a href=\"{}\"><code>/schema/t3code.json</code></a></p>\n",
         resolver.href("/schema/sharbh.json"),
         resolver.href("/schema/cli.json"),
+        resolver.href("/schema/t3code.json"),
     );
     insert(
         "/config/",
@@ -2285,6 +2290,41 @@ fn build_website(
         &migrate_body,
     );
 
+    let migrate_t3_body = format!(
+        "<h1>Migrate from T3 Code (t3.codes)</h1>\n\
+<p class=\"lead\">Keep your multi-agent Thread Hub workflows while moving from Electron and Node.js to pure Rust under <code>Apache-2.0</code>.</p>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Area</th><th>T3 Code Stack</th><th>Sharbh Pure Rust (Checkpoint 0J)</th></tr></thead><tbody>\
+<tr><td>Runtime &amp; Shell</td><td>Electron + Chromium + Node.js (<code>t3</code>)</td><td>Native GPUI desktop, Ratatui SSH TUI, <code>0 B JS</code> web, iOS, and Android</td></tr>\
+<tr><td>Lifecycle CLI</td><td><code>t3 up</code>, <code>serve</code>, <code>status</code>, <code>connect</code></td><td><code>srx up --yes</code>, <code>serve</code>, <code>status</code>, <code>connect --qr</code>, <code>thread inspect</code>, <code>thread steer</code></td></tr>\
+<tr><td>Env Overrides</td><td><code>T3CODE_PORT=3773</code>, <code>HOST</code>, <code>OFFSET</code>, <code>DEV_INSTANCE</code></td><td><code>SRX_PORT=3773</code>, <code>SRX_HOST</code>, <code>SRX_PORT_OFFSET</code>, <code>SRX_INSTANCE</code></td></tr>\
+<tr><td>Repo Config</td><td>Unsandboxed <code>t3.json</code> lifecycle hooks</td><td>Fail-closed <code>srx import-t3 t3.json</code> (hooks blocked on untrusted repos)</td></tr>\
+<tr><td>Remote Pairing</td><td>Hosted <code>T3 Connect</code> relay</td><td><code>AirgapLocal</code> default plus opt-in self-hosted <code>srx-relay</code> and mandatory device approval</td></tr>\
+<tr><td>License</td><td><code>MIT</code></td><td>Clean-room <code>Apache-2.0</code> core (<code>ADR-0019</code>)</td></tr>\
+</tbody></table></div>\n\
+<h2>Quick Migration Checklist</h2>\n\
+<ol class=\"prose\">\
+<li>Preview your repo config safely: <code>srx import-t3 t3.json</code></li>\
+<li>Start the loopback control plane: <code>srx up --yes --no-browser</code></li>\
+<li>Inspect health, threads, and hints: <code>srx status</code></li>\
+<li>Issue a pairing card and approve explicitly: <code>srx connect --qr</code> then <code>srx pair approve &lt;device_id&gt;</code></li>\
+</ol>\n\
+<p><a class=\"btn\" href=\"{}\">T3 Code Guide {}</a> <a class=\"btn\" href=\"{}\">Workflows {}</a> <a class=\"btn\" href=\"{}\">Settings &amp; Schema {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a></p>\n",
+        resolver.href("/docs/guides/t3code/"),
+        icon("arrow-right"),
+        resolver.href("/workflows/"),
+        icon("arrow-right"),
+        resolver.href("/config/"),
+        icon("arrow-right"),
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/migrate/t3code/",
+        "T3 Code Migration",
+        "Side-by-side parity, CLI mapping, fail-closed import, and security upgrade guide from T3 Code to Sharbh.",
+        &migrate_t3_body,
+    );
+
     let enterprise_body = format!(
         "<h1>Enterprise Security &amp; Governance</h1>\n\
 <p class=\"lead\">Enforce fail-closed rules across every agent, tool, MCP server, and companion device.</p>\n\
@@ -2316,6 +2356,10 @@ fn build_website(
     static_files.insert(
         "schema/cli.json".to_owned(),
         "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh CLI Configuration\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"keymap_mode\": { \"enum\": [\"cua\", \"vim\", \"helix\", \"sublime\", \"vscode\"] },\n    \"diff_mode\": { \"enum\": [\"unified\", \"split\"] },\n    \"show_thinking\": { \"type\": \"boolean\", \"default\": false },\n    \"cvd_safe\": { \"type\": \"boolean\", \"default\": false }\n  }\n}\n".to_owned(),
+    );
+    static_files.insert(
+        "schema/t3code.json".to_owned(),
+        "{\n  \"$schema\": \"https://json-schema.org/draft/2020-12/schema\",\n  \"title\": \"Sharbh T3 Code Parity Settings\",\n  \"type\": \"object\",\n  \"properties\": {\n    \"default_thread_provider\": { \"type\": \"string\", \"default\": \"claude\" },\n    \"default_thread_env_mode\": { \"enum\": [\"worktree\", \"local\"], \"default\": \"worktree\" },\n    \"default_prompt_delivery\": { \"enum\": [\"steer\", \"queue\"], \"default\": \"steer\" },\n    \"auto_checkpoint_per_turn\": { \"type\": \"boolean\", \"default\": true },\n    \"default_pr_base_branch\": { \"type\": \"string\", \"default\": \"main\" },\n    \"control_plane_port\": { \"type\": \"integer\", \"minimum\": 1, \"maximum\": 65535, \"default\": 3773 },\n    \"control_plane_port_offset\": { \"type\": \"integer\", \"minimum\": 0, \"maximum\": 1000, \"default\": 0 },\n    \"t3_untrusted_hooks_blocked\": { \"type\": \"boolean\", \"default\": true },\n    \"require_approval_for_new_devices\": { \"type\": \"boolean\", \"default\": true },\n    \"show_byo_quota_telemetry\": { \"type\": \"boolean\", \"default\": true }\n  }\n}\n".to_owned(),
     );
 
     let tools_body = render_tool_explorer(
