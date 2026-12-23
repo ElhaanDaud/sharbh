@@ -432,6 +432,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: argocd
+    name: Argo CD
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/argocd/README.md
+    local_checkout: null
+    upstream_repo: argoproj/argo-cd
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: arize-phoenix
     name: Arize Phoenix
     track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
@@ -908,6 +920,18 @@ sources:
     dossier_path: dossiers/buildkite/README.md
     local_checkout: null
     upstream_repo: buildkite/agent
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: bun
+    name: Bun
+    track: "Section 12. CI/CD, Build, Monorepo & Release Automation (Domain D)"
+    verdict: Interop
+    license: "Mixed — MIT core (LICENSE.md), statically links LGPL-2 WebKit/JavaScriptCore and LGPL-2.1 tinycc *(external CLI only;..."
+    dossier_path: dossiers/bun/README.md
+    local_checkout: null
+    upstream_repo: oven-sh/bun
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -3396,6 +3420,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.40.4
     last_polled_at: 2026-12-20
+  - slug: jaeger
+    name: Jaeger
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE, NOTICE)"
+    dossier_path: dossiers/jaeger/README.md
+    local_checkout: null
+    upstream_repo: jaegertracing/jaeger
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: jan
     name: Jan
     track: "Section 15. Local Model Fine-Tuning, Distillation & On-Device Routing (Domain G)"
@@ -3480,6 +3516,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: k3s
+    name: K3s
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/k3s/README.md
+    local_checkout: null
+    upstream_repo: k3s-io/k3s
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: k3s-kind-cilium-tetragon-prometheus
     name: k3s / kind / Cilium / Tetragon / Prometheus
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -3504,6 +3552,18 @@ sources:
     last_checked_ref: null
     last_release_tag: v0.4.41
     last_polled_at: 2026-12-20
+  - slug: k9s
+    name: K9s
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Supersede
+    license: "Open-source, Apache-2.0 (LICENSE, COPYING)"
+    dossier_path: dossiers/k9s/README.md
+    local_checkout: null
+    upstream_repo: derailed/k9s
+    poll_tier: tier2-supersede
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: kagent
     name: kagent
     track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
@@ -4113,6 +4173,18 @@ sources:
     local_checkout: null
     upstream_repo: quickwit-oss/tantivy
     poll_tier: tier3-foundation
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: loki
+    name: Grafana Loki
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Disqualified
+    license: "Strong network copyleft, AGPL-3.0 *(excluded from source, template, schema, and runtime linkage; LICENSE)"
+    dossier_path: dossiers/loki/README.md
+    local_checkout: null
+    upstream_repo: grafana/loki
+    poll_tier: none
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
@@ -5360,6 +5432,18 @@ sources:
     dossier_path: dossiers/osworld/README.md
     local_checkout: null
     upstream_repo: xlang-ai/OSWorld
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
+  - slug: otel-collector
+    name: OpenTelemetry Collector
+    track: "Section 9. Observability, Tracing, Evals & MCP/LLM Gateways (Domain A)"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE)"
+    dossier_path: dossiers/otel-collector/README.md
+    local_checkout: null
+    upstream_repo: open-telemetry/opentelemetry-collector
     poll_tier: tier4-interop
     last_checked_ref: null
     last_release_tag: null
@@ -6696,6 +6780,18 @@ sources:
     last_checked_ref: null
     last_release_tag: null
     last_polled_at: null
+  - slug: tilt
+    name: Tilt
+    track: "Section 16B. CNCF, Kubernetes & Open-Source Cloud-Native Infrastructure Continuum"
+    verdict: Interop
+    license: "Open-source, Apache-2.0 (LICENSE, NOTICE)"
+    dossier_path: dossiers/tilt/README.md
+    local_checkout: null
+    upstream_repo: tilt-dev/tilt
+    poll_tier: tier4-interop
+    last_checked_ref: null
+    last_release_tag: null
+    last_polled_at: null
   - slug: tmux-mux
     name: Terminal Multiplexers and Session Daemons
     track: "Section 1. Agentic Terminals, Multiplexers and Persistent Session Daemons"
@@ -7494,9 +7590,9 @@ sources:
     verdict: Foundation
     license: "Split: standalone gpui Apache-2.0; editor/rope/sum_tree GPL-3.0-or-later; server/collab (crates/collab) AGPL-3.0-or-l..."
     dossier_path: dossiers/zed/README.md
-    local_checkout: null
+    local_checkout: zed
     upstream_repo: zed-industries/zed
-    poll_tier: tier3-foundation
+    poll_tier: tier1-submodule
     last_checked_ref: null
     last_release_tag: v1.34.0-pre
     last_polled_at: 2026-12-20
@@ -20605,6 +20701,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: f952b46f6d4f5635
+  - id: FEAT-ARGOCD-001
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Pull-based GitOps reconciliation
+    summary: Continuously compares declared Git/Helm/Kustomize state against live Kubernetes cluster state and flags or heals drift.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3053559d7b0c4986
+  - id: FEAT-ARGOCD-002
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: ApplicationSet controller (applicationset/)
+    summary: "Generates multi-cluster, multi-environment Application specs declaratively from Git directories, generators, and matrices."
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5572c2e5c60bf0fb
+  - id: FEAT-ARGOCD-003
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Resource customization via Lua
+    summary: Ships 478 KB of Lua health/action scripts allowing operators to extend custom resource readiness checks.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ef0f450908ee1440
+  - id: FEAT-ARGOCD-004
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Separated commitserver/ and cmpserver/
+    summary: Isolates manifest generation and commit write-back surfaces from the main application controller.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: aaa75e7e2940cafe
+  - id: FEAT-ARGOCD-005
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rich supply-chain metadata
+    summary: "Provides SECURITY-INSIGHTS.yml, SECURITY_CONTACTS, .snyk, cosign signatures, and SLSA Level 3 provenance."
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1012697a77312a6a
+  - id: FEAT-ARGOCD-006
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh focuses on local pure-Rust ADE execution and invokes external argocd (Apache-2.0) strictly as optional read-only/human-gated Interop for Kubernetes GitOps repos.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fcb3b270b19a2dcb
+  - id: FEAT-ARGOCD-007
+    kind: feature
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Leads Kubernetes GitOps CD (24,908 stars, Apache-2.0, v3.6.7) with rich topology visibi..."
+    summary: "Leads Kubernetes GitOps CD (24,908 stars, Apache-2.0, v3.6.7) with rich topology visibility, ApplicationSet scaling, Lua extensibility, and SLSA Level 3 provenance."
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3eebba71b447570a
   - id: FEAT-ARIZE-PHOENIX-001
     kind: feature
     source_slug: arize-phoenix
@@ -35565,6 +35801,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 155a9dabfda50e64
+  - id: FEAT-BUN-001
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: All-in-one JS/TS single binary
+    summary: "Combines Node-compatible runtime, bundler, package manager (bun.lock), test runner, and linter into one executable."
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: db2632d276957bb3
+  - id: FEAT-BUN-002
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Rust core + JavaScriptCore engine
+    summary: "Pairs Rust workspace crates (src/bundler, src/resolver, src/http, src/parsers) with patched oven-sh/webkit JavaScriptCore over C++ bindings."
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 84167fbb4a74ffab
+  - id: FEAT-BUN-003
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Fast startup and low memory focus
+    summary: Targets lower cold-start latency and RSS than Node.js V8 stacks for CLI scripts and tooling.
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7decfe3eeca39c0f
+  - id: FEAT-BUN-004
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Strict LGPL isolation in Sharbh
+    summary: "Sharbh must never copy code from Bun's binary bundle or statically link Bun/JavaScriptCore/tinycc crates into Sharbh's MIT core (AGENTS.md Section 1)."
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9bd7a6952eb2059d
+  - id: FEAT-BUN-005
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Out-of-process project toolchain
+    summary: User JavaScript/TypeScript repositories invoking bun run strictly as external subprocesses inside srx-sandbox.
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 44255f5892008d26
+  - id: FEAT-BUN-006
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh executes its own plugins on WASI 0.3 and invokes bun (bun-v1.5.0) only as an optional external CLI inside srx-sandbox for user JS/TS builds and tests.
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: dbb9667e4efbc412
+  - id: FEAT-BUN-007
+    kind: feature
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Sets the speed and consolidation bar for JS/TS tooling (97,595 stars, bun-v1.5.0), now ..."
+    summary: "Sets the speed and consolidation bar for JS/TS tooling (97,595 stars, bun-v1.5.0), now rebuilt in Rust while uniting runtime, bundler, linter, test runner, and package manager."
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L176
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1d264060d1622b89
   - id: FEAT-BUTTERCUP-001
     kind: feature
     source_slug: buttercup
@@ -75192,7 +75568,7 @@ items:
     verdict: Interop
     domain: Ecosystem and Interop
     title: First-class observability
-    summary: "Exports rich Prometheus stats, OpenTelemetry traces, and structured access logs natively."
+    summary: "Exports rich Prometheus stats, OpenTelemetry (OTLP) traces, and structured access logs natively."
     origin: dossier
     origin_ref: dossiers/envoy/README.md#L41
     sharbh_owner: srx-sandbox
@@ -75232,7 +75608,7 @@ items:
     verdict: Interop
     domain: Ecosystem and Interop
     title: Supply-chain CA hygiene (v1.40.2)
-    summary: Demonstrates that container base-image trust stores (ca-certificates) are as critical as proxy code patches.
+    summary: Demonstrates that container base-image trust stores (ca-certificates) are as critical as proxy code patches (envoy.yaml).
     origin: dossier
     origin_ref: dossiers/envoy/README.md#L43
     sharbh_owner: srx-sandbox
@@ -75252,7 +75628,7 @@ items:
     verdict: Interop
     domain: Ecosystem and Interop
     title: Why Sharbh uses it as Interop
-    summary: Sharbh uses pure-Rust rustls/quinn for its own srxd HTTP/3 and WebTransport edge and invokes external envoy (Apache-2.0) strictly as optional Interop for offline config validati...
+    summary: Sharbh uses pure-Rust rustls/quinn for its own srxd HTTP/3 and WebTransport edge and invokes external envoy (Apache-2.0) strictly as optional Interop for offline --mode validate...
     origin: dossier
     origin_ref: dossiers/envoy/README.md#L44
     sharbh_owner: srxd
@@ -95452,7 +95828,7 @@ items:
     verdict: Disqualified
     domain: Verification and Oracle
     title: Unified multi-backend visualization
-    summary: "Queries Prometheus, ClickHouse, Loki, Tempo, SQL, and dozens of data-source plugins through one browser dashboard canvas."
+    summary: "Queries Prometheus, ClickHouse, Loki, Tempo, SQL, and dozens of data-source plugins through one browser Explore and dashboard canvas."
     origin: dossier
     origin_ref: dossiers/grafana/README.md#L40
     sharbh_owner: srx-tui
@@ -95472,7 +95848,7 @@ items:
     verdict: Disqualified
     domain: Verification and Oracle
     title: Alerting & annotation engine
-    summary: Evaluates alert rules across heterogeneous sources with notification routing and incident annotations.
+    summary: Evaluates apps/alerting rules across heterogeneous sources with notification routing and apps/annotation incident markers.
     origin: dossier
     origin_ref: dossiers/grafana/README.md#L41
     sharbh_owner: srx-tui
@@ -95512,7 +95888,7 @@ items:
     verdict: Disqualified
     domain: Verification and Oracle
     title: Heavy Go + React monorepo
-    summary: "Combines go 1.27.5 microservices/modules with a massive TypeScript/Node frontend, far beyond local ADE budgets."
+    summary: "Combines go 1.27.5 microservices (apps/advisor, apps/alerting) with a massive TypeScript/Node frontend, far beyond local ADE budgets."
     origin: dossier
     origin_ref: dossiers/grafana/README.md#L43
     sharbh_owner: srx-tui
@@ -95532,7 +95908,7 @@ items:
     verdict: Disqualified
     domain: Verification and Oracle
     title: Clean-room MIT alternative in Sharbh
-    summary: Build native pure-Rust observability panes inside srx-ui/srx-tui (srx diag top) fed by open OTLP and Prometheus wire standards — zero AGPL-3.0 code.
+    summary: Build native pure-Rust observability panes inside srx-ui/srx-tui (srx diag top) fed by open OTLP and Prometheus /metrics wire standards — zero AGPL-3.0 code.
     origin: dossier
     origin_ref: dossiers/grafana/README.md#L44
     sharbh_owner: srx-tui
@@ -97232,7 +97608,7 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Decoupled SBOM-to-CVE matching
-    summary: "Separates inventory discovery (syft) from vulnerability correlation (grype), letting CI pipelines cache SBOMs and re-evaluate against fresh advisory DBs offline."
+    summary: "Separates inventory discovery (syft) from vulnerability correlation (grype), letting CI pipelines cache SPDX/CycloneDX SBOM files and re-evaluate against fresh advisory DBs offl..."
     origin: dossier
     origin_ref: dossiers/grype/README.md#L39
     sharbh_owner: srx-sandbox
@@ -97252,7 +97628,7 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Data-driven distro rules (v0.124.0)
-    summary: "Matches OS packages using customizable distro lookup rules and CPU architecture tags (#3751, #3917), reducing false positives on multi-arch images."
+    summary: "Matches OS packages using customizable distro lookup rules and CPU architecture tags (#3751, #3917), reducing false positives on multi-arch OCI images."
     origin: dossier
     origin_ref: dossiers/grype/README.md#L40
     sharbh_owner: srx-sandbox
@@ -102494,7 +102870,7 @@ items:
     title: One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero p...
     summary: One OpenAI-compatible router URL unlocks many serverless open-weight partners at zero platform markup.
     origin: dossier
-    origin_ref: dossiers/huggingface/README.md#L189
+    origin_ref: dossiers/huggingface/README.md#L209
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -102514,7 +102890,7 @@ items:
     title: "Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases."
     summary: "Hub hosts the broadest catalog of open-weight GGUF, safetensors, and ONNX model releases."
     origin: dossier
-    origin_ref: dossiers/huggingface/README.md#L190
+    origin_ref: dossiers/huggingface/README.md#L210
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -105565,6 +105941,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: dcf5abd73e232218
+  - id: FEAT-JAEGER-001
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Jaeger v2 on OTel Collector
+    summary: "Uses OpenTelemetry Collector components natively (components/) so ingest, sampling, and storage share one OTLP pipeline."
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ce3fe25b53b804b1
+  - id: FEAT-JAEGER-002
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Pluggable storage backends
+    summary: "Supports Badger (v4.9.6), Elasticsearch (v9.5.3), Cassandra (gocql-driver/v2), ClickHouse (clickhouse-go/v2), and in-memory modes."
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b3e2072103edf20a
+  - id: FEAT-JAEGER-003
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Structured api_v3 search surface
+    summary: v2.23.0 exposes storage search capabilities over both HTTP (#9804) and gRPC (#9803) plus SQL-to-RFC-0005 compilation (#9922).
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7cdef88337db6bbe
+  - id: FEAT-JAEGER-004
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Deterministic auth resolution (#9772)
+    summary: Storage auth extension references resolve deterministically instead of racing map iteration order.
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40ef72bdb20acd98
+  - id: FEAT-JAEGER-005
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Built-in MCP inspection tool
+    summary: Lets external coding agents query trace spans using SQL through a typed MCP endpoint (search_traces).
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 131f10e959e2440c
+  - id: FEAT-JAEGER-006
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh stores local agent traces in pure-Rust srx-audit.db and treats external Jaeger (Apache-2.0) strictly as an optional OTLP trace viewer/backend.
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: edab516539a4e323
+  - id: FEAT-JAEGER-007
+    kind: feature
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Sets the open-source CNCF tracing standard (23,582 stars, Apache-2.0, v2.23.0), unifyin..."
+    summary: "Sets the open-source CNCF tracing standard (23,582 stars, Apache-2.0, v2.23.0), unifying OTel Collector pipelines, strong security docs, and SQL-backed MCP trace search."
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L175
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 841992c827a9cb7d
   - id: FEAT-JAN-001
     kind: feature
     source_slug: jan
@@ -107152,7 +107668,7 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: C memory-managed jv value runtime
-    summary: "Implements reference-counted JSON values in C — the exact root cause of repeated heap overflow, stack overflow, and UAF CVEs (jq-1.8.1–jq-1.8.2)."
+    summary: "Implements reference-counted JSON values in C — the exact root cause of repeated heap overflow, stack overflow, and UAF CVEs (jq-1.8.1 to jq-1.8.2)."
     origin: dossier
     origin_ref: dossiers/jq/README.md#L40
     sharbh_owner: unassigned
@@ -107192,9 +107708,9 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Embedded libjq ABI
-    summary: "Exposes libjq.pc.in for C/C++ and foreign-function bindings, pulling C build/security maintenance into host apps."
+    summary: "Exposes libjq.pc.in for C/C++ and foreign-function bindings, pulling C build and security maintenance into host applications."
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L42
+    origin_ref: dossiers/jq/README.md#L44
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -107232,9 +107748,9 @@ items:
     verdict: Supersede
     domain: Ecosystem and Interop
     title: Why Sharbh supersedes jq
-    summary: "Sharbh parses, validates, and transforms JSON, YAML, and TOML natively in memory-safe pure Rust (serde_json, srx-xtask, bounded recursion depth) with zero C libjq memory-safety ..."
+    summary: "Sharbh parses, validates, and transforms JSON, YAML, and TOML natively in memory-safe pure Rust (serde_json, srx-xtask, bounded recursion depth) with zero C libjq exposure and z..."
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L44
+    origin_ref: dossiers/jq/README.md#L48
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -107254,7 +107770,7 @@ items:
     title: "Sets the universal standard for expressive CLI JSON querying (36,663 stars, MIT code, j..."
     summary: "Sets the universal standard for expressive CLI JSON querying (36,663 stars, MIT code, jq-1.8.2) with active jqlang security maintenance across Linux, macOS, and Windows arm64."
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L176
+    origin_ref: dossiers/jq/README.md#L180
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -107265,6 +107781,126 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 87de159bdc8b75b3
+  - id: FEAT-JQ-008
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Path-depth and mutation primitives
+    summary: "Implements jv_setpath, jv_getpath, and jv_delpaths for nested document traversal and updates (CVE-2026-33947 added path-depth caps)."
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 70d6eb4b2e4da09e
+  - id: FEAT-JQ-009
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: String repair and parser bounds
+    summary: Fixes NUL byte truncation (CVE-2026-33948) and heap buffer overflows inside jvp_string_append and jvp_string_copy_replace_bad (CVE-2026-32316).
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9c1b2ef0b462059
+  - id: FEAT-JQ-010
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Builtin type validation
+    summary: Guards _strindices against missing type checks (CVE-2026-39956) and patches f_strftime / f_strflocaltime heap UAF paths (CVE-2025-49014).
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5fb062b9ff4783b6
+  - id: FEAT-JQ-011
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Autotools and vendored build
+    summary: "Uses configure.ac, Makefile.am, vendor/, and .gitmodules, adding supply-chain review overhead across releases."
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L45
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fa260a9bbe13b998
+  - id: FEAT-JQ-012
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Cross-platform release matrix
+    summary: "Ships src/ C binaries across Linux, macOS, and Windows (including windows/arm64 and Docker arm/v7 in jq-1.8.2) plus compile-ios.sh."
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L46
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abb100455be84521
+  - id: FEAT-JQ-013
+    kind: feature
+    source_slug: jq
+    source_name: jq
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Mixed licensing layout (COPYING)
+    summary: "Licenses code under MIT and docs/ under CC-BY-3.0, causing GitHub SPDX detection to emit NOASSERTION."
+    origin: dossier
+    origin_ref: dossiers/jq/README.md#L47
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 62589cbf12163f32
   - id: FEAT-JUJUTSU-001
     kind: feature
     source_slug: jujutsu
@@ -107805,6 +108441,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 961f7572e4c555a8
+  - id: FEAT-K3S-001
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Single-binary Kubernetes distribution
+    summary: "Packages API server, controller manager, scheduler, kubelet, kube-proxy, containerd, Flannel/kube-router, and CoreDNS into one binary."
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8583caa242af867d
+  - id: FEAT-K3S-002
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: SQLite or embedded etcd backing
+    summary: Uses lightweight SQLite (via Kine) for single-node edge/dev clusters and optional embedded etcd for HA clusters.
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 76b9e73c2db867b2
+  - id: FEAT-K3S-003
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Auto-deploying manifests directory
+    summary: Applies YAML and Helm charts placed in /var/lib/rancher/k3s/server/manifests/ automatically during reconciliation.
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L41
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 904891e3649a367d
+  - id: FEAT-K3S-004
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Edge, IoT, CI, and dev footprint"
+    summary: Cuts legacy cloud-provider code paths to fit constrained ARM/x86 nodes and fast ephemeral CI runners.
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7648cd34dc3a9d8
+  - id: FEAT-K3S-005
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Checksum-verified installer
+    summary: "Publishes install.sh.sha256sum plus channel.yaml release tracks (GOVERNANCE.md, ROADMAP.md, DCO)."
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c24679f5539d5a1f
+  - id: FEAT-K3S-006
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh executes pure-Rust builds and WASI 0.3 sandboxes natively, invoking external k3s (Apache-2.0) strictly as optional Interop when projects require a real local Kubernetes c..."
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e25a07f8cd384e7c
+  - id: FEAT-K3S-007
+    kind: feature
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Makes certified Kubernetes portable (34,793 stars, Apache-2.0, v1.37.4+k3s1) with singl..."
+    summary: "Makes certified Kubernetes portable (34,793 stars, Apache-2.0, v1.37.4+k3s1) with single-binary packaging, SQLite mode, rootless systemd support, and rapid Kubernetes tracking."
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L175
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8a6bb508263f566c
   - id: FEAT-K3S-KIND-CILIUM-TETRAGON-PROMETHEUS-001
     kind: feature
     source_slug: k3s-kind-cilium-tetragon-prometheus
@@ -108825,6 +109601,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 31124b94b896d34c
+  - id: FEAT-K9S-001
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Keyboard-driven K8s watch loop
+    summary: "Streams Kubernetes API resource changes into tabular tview screens with Vim-style navigation, :alias jumps (jumps/), and instant filtering over KUBECONFIG contexts."
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L39
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1613b5b8ff8f3c70
+  - id: FEAT-K9S-002
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: One-keystroke operational actions
+    summary: "Supports pod logs, shell exec, port-forward, YAML edit, drain, scale, and delete inside one standalone terminal app (go 1.26.10)."
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L40
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c0778a637e6dd5e0
+  - id: FEAT-K9S-003
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Inline image vulnerability scanning
+    summary: Embeds grype and syft directly to score running container images without shelling out separately.
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L41
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9882149772dc02a9
+  - id: FEAT-K9S-004
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Skin and plugin customization
+    summary: Ships built-in YAML color themes (SKINS.md) and user-defined shell command bindings (plugins/).
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L42
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2a208e17a08ca852
+  - id: FEAT-K9S-005
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Heavy Go dependency footprint
+    summary: "Embedding Kubernetes client libraries, grype, and syft pushes binary size and update churn far above lightweight TUIs."
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L43
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: abd07ad4364ae967
+  - id: FEAT-K9S-006
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Security and Sandboxing
+    title: Why Sharbh supersedes it
+    summary: "Sharbh's native pure-Rust srx-tui and srx-ui workspace inspectors supersede standalone Go tview TUIs with <30 MB RSS, srx-policy (Cedar) gated mutations, srx-sandbox isolation, ..."
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L44
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: "75e6823831276286"
+  - id: FEAT-K9S-007
+    kind: feature
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: "Defines the gold standard for keyboard-first Kubernetes terminal ergonomics (35,318 sta..."
+    summary: "Defines the gold standard for keyboard-first Kubernetes terminal ergonomics (35,318 stars, Apache-2.0, v0.60.0) with instant resource navigation, logs, and skins."
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L175
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9922a9fa9f02a2e6
   - id: FEAT-KAGENT-001
     kind: feature
     source_slug: kagent
@@ -125945,6 +126861,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a2f2dac8a2e9aa48
+  - id: FEAT-LOKI-001
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Why Sharbh disqualifies Loki
+    summary: "Strong network copyleft AGPL-3.0 prohibits copying source code, schemas, templates, or runtime linkage inside Sharbh's MIT core (AGENTS.md)."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L39
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d03d26bf9e065d26
+  - id: FEAT-LOKI-002
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Label-indexed log chunks
+    summary: "Indexes only stream metadata labels rather than full log text, keeping object-store costs low at cluster scale (go 1.27.5)."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L40
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 454be2025f5e552b
+  - id: FEAT-LOKI-003
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Object-store persistence
+    summary: "Stores compressed log chunks in S3, GCS, Azure Blob, or IBM COS instead of heavy inverted-index clusters."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2146f1db89aaba4b
+  - id: FEAT-LOKI-004
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Single-binary and microservices modes
+    summary: "Runs as one process for small clusters or separates ingester, distributor, querier, scheduler, and compactor roles."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 56165f68a9bdd312
+  - id: FEAT-LOKI-005
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Query frontend and scheduler
+    summary: Splits LogQL range queries across parallel workers; v3.7.11 fixed encoder failures from closing scheduler streams (#26770).
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2c36784a2b076a52
+  - id: FEAT-LOKI-006
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Token Optimization
+    title: Clean-room MIT alternative in Sharbh
+    summary: "Store local agent/daemon logs inside Sharbh's pure-Rust SQLite FTS5 (srx-audit.db) and export optional open OTLP logs over HTTP/gRPC for external stacks."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L44
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d50a721f1f0fad7c
+  - id: FEAT-LOKI-007
+    kind: feature
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: "Proves that label-indexed object storage slashes log-aggregation bills (29,670 stars, v..."
+    summary: "Proves that label-indexed object storage slashes log-aggregation bills (29,670 stars, v3.7.11) for Prometheus-centric Kubernetes teams."
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L174
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a98d8e9dda8d4141
   - id: FEAT-LONGHORIZON-HARNESS-001
     kind: feature
     source_slug: longhorizon-harness
@@ -152832,9 +153888,9 @@ items:
     verdict: Interop
     domain: Token Optimization
     title: Single-key billing consolidation
-    summary: Replaces separate vendor accounts with one Console credential billed per token (Zen) or monthly (Go).
+    summary: Replaces separate vendor accounts with one Console credential classified as BillingClass::MeteredPayg (Zen) or BillingClass::QuotaPack (Go).
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L43
+    origin_ref: dossiers/opencode-zen/README.md#L44
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -152872,9 +153928,9 @@ items:
     verdict: Interop
     domain: Verification and Oracle
     title: Zero local inference
-    summary: Both services operate strictly as cloud HTTPS endpoints and fail offline.
+    summary: Both opencode-zen and opencode-go operate strictly as cloud HTTPS endpoints and fail offline under AirgapLocal.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L45
+    origin_ref: dossiers/opencode-zen/README.md#L50
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -152894,7 +153950,7 @@ items:
     title: Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go...
     summary: Combines pay-as-you-go frontier access (Zen) and flat-rate open-weight daily coding (Go) under one Console API key.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L185
+    origin_ref: dossiers/opencode-zen/README.md#L210
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -152914,7 +153970,7 @@ items:
     title: Lowers onboarding friction for developers who prefer one consolidated bill and select f...
     summary: Lowers onboarding friction for developers who prefer one consolidated bill and select free models for smoke tests.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L186
+    origin_ref: dossiers/opencode-zen/README.md#L211
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -152925,6 +153981,166 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: a116e30f0b1204a6
+  - id: FEAT-OPENCODE-ZEN-008
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OpenCode Zen (opencode.ai/zen/v1)
+    summary: "Pay-as-you-go curated model gateway serving frontier families (Claude, GPT, Gemini) plus select open-weight and free models under one Console API key."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L41
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6789be04a45d21bb
+  - id: FEAT-OPENCODE-ZEN-009
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: OpenCode Go (opencode.ai/zen/go/v1)
+    summary: "Flat-rate monthly subscription targeting daily open-weight coding traffic (DeepSeek, Qwen) with rolling usage caps (~$10/mo Go, ~$40/mo Go Plus, ~$20/member/mo Go Teams)."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L42
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4364c33f8774ef60
+  - id: FEAT-OPENCODE-ZEN-010
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-dialect API routing
+    summary: "Routes Anthropic models on /zen/v1/messages, reasoning/Codex models on /zen/v1/responses, and other models on /zen/v1/chat/completions."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L43
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 45d8ff2d7bee98ef
+  - id: FEAT-OPENCODE-ZEN-011
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Rolling-window quota model
+    summary: "Tracks QuotaWindowKind caps (Burst, Rolling5h, Rolling7d, Rolling30d); hitting a cap returns 429 cooldown responses until reset instead of revoking credentials."
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L45
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c67d03fefd0b8244
+  - id: FEAT-OPENCODE-ZEN-012
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Fail-closed spillover protection
+    summary: Keeps allow_paid_spillover = false inside LlmRouter so an exhausted Go window falls back to LocalFree rather than burning Zen credits silently.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L46
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 24775e86086f1d9d
+  - id: FEAT-OPENCODE-ZEN-013
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Keyring-scoped UserGlobal auth
+    summary: Stores Console keys inside the OS keyring via srx-proxy and blocks untrusted repository .srx/config.toml overrides with ConfigWeakenDenied.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L47
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 858193e3b42a1f27
+  - id: FEAT-OPENCODE-ZEN-014
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Honest User-Agent policy
+    summary: Sends an honest Sharbh User-Agent without spoofing and surfaces upstream 403 PermissionDenied responses clearly under third-party ToS constraints.
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L48
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6736beaa063b8789
+  - id: FEAT-OPENCODE-ZEN-015
+    kind: feature
+    source_slug: opencode-zen
+    source_name: OpenCode Zen / Go
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Verdict-homogeneity separation
+    summary: Keeps the MIT OpenCode CLI/ADE audited in dossiers/opencode/README.md (Supersede) separate from this proprietary hosted gateway (Interop).
+    origin: dossier
+    origin_ref: dossiers/opencode-zen/README.md#L49
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e5e1638741f8a0f9
   - id: FEAT-OPENCOMPASS-001
     kind: feature
     source_slug: opencompass
@@ -162425,6 +163641,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 631508dfca1c1d97
+  - id: FEAT-OTEL-COLLECTOR-001
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Vendor-neutral OTLP pipeline
+    summary: Connects typed receiver -> processor -> exporter pipelines plus connector and extension components via pdata.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L39
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1829320f309b6377
+  - id: FEAT-OTEL-COLLECTOR-002
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Single wire contract
+    summary: Accepts OTLP over gRPC and HTTP/protobuf so Sharbh emits one open format to any downstream backend.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L40
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9eb442af1bf329e0
+  - id: FEAT-OTEL-COLLECTOR-003
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Decoupled builder distributions
+    summary: Core repo (go.opentelemetry.io/collector) builds no official binary directly; opentelemetry-collector-releases compiles distributions from manifests.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L41
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cd926065927fa9e6
+  - id: FEAT-OTEL-COLLECTOR-004
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Published security baseline
+    summary: "Maintains THREAT_MODEL.md, VERSIONING.md, .checkapi.yaml, and CHANGELOG-API.md inside the repository."
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L42
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c7d1a373cd281940
+  - id: FEAT-OTEL-COLLECTOR-005
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Strict TLS validation shift
+    summary: v0.167.0 catches misconfigured server TLS blocks early via pkg.configtls.ValidateServerCAFile.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L43
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f604f20250b20174
+  - id: FEAT-OTEL-COLLECTOR-006
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Why Sharbh uses it as Interop
+    summary: Sharbh keeps its local telemetry emitter (srx-telemetry) pure Rust and treats otelcol strictly as an optional external Apache-2.0 collector sink.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L44
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fe0b5b294ada8a29
+  - id: FEAT-OTEL-COLLECTOR-007
+    kind: feature
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Establishes the CNCF vendor-neutral telemetry router (7,920 stars, Apache-2.0, v1.73.0/..."
+    summary: "Establishes the CNCF vendor-neutral telemetry router (7,920 stars, Apache-2.0, v1.73.0/v0.167.0) with published THREAT_MODEL.md, modular pdata pipelines, and server TLS hardening."
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L174
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 2bcedb43c02287ec
   - id: FEAT-OUTLINES-001
     kind: feature
     source_slug: outlines
@@ -170172,7 +171528,7 @@ items:
     verdict: Interop
     domain: Verification and Oracle
     title: Local block TSDB
-    summary: Compacts high-throughput float/native-histogram samples into immutable time-partitioned blocks on disk.
+    summary: Compacts float and native-histogram samples into immutable time-partitioned blocks on disk with head-block memory buffering.
     origin: dossier
     origin_ref: dossiers/prometheus/README.md#L41
     sharbh_owner: srx-sandbox
@@ -170192,9 +171548,9 @@ items:
     verdict: Interop
     domain: Verification and Oracle
     title: Multi-cloud service discovery
-    summary: "Bundles discovery adapters (azure-sdk-for-go, Kubernetes, EC2, Consul, DNS, static configs) — driving a large Go dependency tree (go.mod)."
+    summary: "Bundles discovery adapters (azure-sdk-for-go, Kubernetes, EC2, Consul, DNS, and static configs) inside a large go.mod dependency tree (go 1.26.10)."
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L42
+    origin_ref: dossiers/prometheus/README.md#L43
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -170232,9 +171588,9 @@ items:
     verdict: Interop
     domain: Verification and Oracle
     title: Why Sharbh uses it as Interop
-    summary: Sharbh collects local worker/daemon metrics natively in pure Rust (srx diag top and OTLP emitters) and exposes optional Prometheus-compatible scrape/PromQL Interop (Apache-2.0) ...
+    summary: Sharbh collects local worker and daemon metrics natively in pure Rust (srx diag top and OTLP emitters) and exposes optional Prometheus-compatible /metrics Interop (Apache-2.0) r...
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L44
+    origin_ref: dossiers/prometheus/README.md#L48
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -170254,7 +171610,7 @@ items:
     title: "Sets the CNCF standard for metrics and alerting (68,537 stars, Apache-2.0, v3.17.0) wit..."
     summary: "Sets the CNCF standard for metrics and alerting (68,537 stars, Apache-2.0, v3.17.0) with PromQL, promtool, Dockerfile.distroless, SECURITY-INSIGHTS.yml, and AGENTS.md/CLAUDE.md."
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L176
+    origin_ref: dossiers/prometheus/README.md#L180
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -170265,6 +171621,146 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: d2311cc24c07821a
+  - id: FEAT-PROMETHEUS-008
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Pull-based scrape and OTLP ingestion
+    summary: Scrapes HTTP /metrics endpoints and accepts OpenTelemetry and remote-write payloads for Kubernetes and cloud telemetry.
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L39
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 9dba78f90558551f
+  - id: FEAT-PROMETHEUS-009
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: PromQL query and alerting engine
+    summary: "Evaluates vectorized time-series expressions, recording rules, and alert rules routed to Alertmanager over the :9090 HTTP API."
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L40
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 692775b3eee07deb
+  - id: FEAT-PROMETHEUS-010
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Offline config validator (promtool)
+    summary: Runs promtool check config and promtool test rules from cmd/ against prometheus.yml without starting the TSDB daemon.
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f2c6cb0d2c8ebcc4
+  - id: FEAT-PROMETHEUS-011
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Container memory auto-tuning
+    summary: Integrates github.com/KimMachineGun/automemlimit (v1.0.2) to align Go garbage-collection limits with container cgroups.
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: d63ebe59558ec333
+  - id: FEAT-PROMETHEUS-012
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Multi-arch container builds
+    summary: Fixes --platform Docker image publishing (#19437 in v3.13.7) so non-amd64 architectures ship cleanly.
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L45
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cecac02d73ac9bd6
+  - id: FEAT-PROMETHEUS-013
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Distroless and security metadata
+    summary: "Publishes Dockerfile.distroless, SECURITY-INSIGHTS.yml, Makefile.common, LICENSE (Apache-2.0), and NOTICE."
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4a1949c8234f8b1d
+  - id: FEAT-PROMETHEUS-014
+    kind: feature
+    source_slug: prometheus
+    source_name: Prometheus
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Built-in web UI and agent guidance
+    summary: "Serves a browser console for targets, rules, and alerts while tracking repository guidance under .agents, AGENTS.md, and CLAUDE.md."
+    origin: dossier
+    origin_ref: dossiers/prometheus/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a9d3852db466218c
   - id: FEAT-PROMPTFOO-001
     kind: feature
     source_slug: promptfoo
@@ -191052,7 +192548,7 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Value-only structural encryption
-    summary: Encrypts leaf secret values in YAML/JSON/ENV/INI while leaving keys and structure readable in Git diffs.
+    summary: "Encrypts leaf secret values inside YAML, JSON, ENV, INI, and binary files while keeping keys readable in Git diffs."
     origin: dossier
     origin_ref: dossiers/sops/README.md#L39
     sharbh_owner: srx-sandbox
@@ -191072,7 +192568,7 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Integrity MAC verification
-    summary: Stores a SHA-512 MAC over all plaintext values inside the sops metadata block to detect tampering or partial edits.
+    summary: Stores a SHA-512 MAC over plaintext values inside the sops metadata block to detect tampering or partial edits.
     origin: dossier
     origin_ref: dossiers/sops/README.md#L40
     sharbh_owner: srx-sandbox
@@ -191092,7 +192588,7 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Multi-KMS envelope encryption
-    summary: "Wraps one data encryption key (DEK) with multiple recipients (age v1.4.0, AWS KMS, GCP KMS, Azure Key Vault, OpenBao/Vault, PGP)."
+    summary: "Wraps one data encryption key (DEK) with multiple recipients including filippo.io/age v1.4.0, AWS KMS, GCP KMS (cloud.google.com/go/kms v1.38.0), Azure Key Vault (azkeys v1.6.0)..."
     origin: dossier
     origin_ref: dossiers/sops/README.md#L41
     sharbh_owner: srx-sandbox
@@ -191132,9 +192628,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Decrypted-temp-file editor flow
-    summary: "Standard sops <file> decrypts into a temporary file for $EDITOR, which requires strict temp-dir permissions and cleanup hygiene."
+    summary: "Standard sops edit spawns $EDITOR on a temporary decrypted file, requiring strict temp-dir permissions and cleanup after crashes."
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L43
+    origin_ref: dossiers/sops/README.md#L45
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -191152,9 +192648,9 @@ items:
     verdict: Interop
     domain: Security and Sandboxing
     title: Why Sharbh uses it as Interop
-    summary: "Sharbh keeps core licensing strictly MIT and pure Rust, invoking external sops (MPL-2.0) strictly out-of-process as an optional Interop CLI when user repositories commit .sops.y..."
+    summary: "Sharbh keeps core licensing strictly MIT and pure Rust, invoking external sops (MPL-2.0) out-of-process inside srx-sandbox when repositories commit .sops.yaml secrets."
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L44
+    origin_ref: dossiers/sops/README.md#L48
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -191174,7 +192670,7 @@ items:
     title: "Combines MPL-2.0 community stewardship (24,128 stars, v3.13.3), key-level Git diffs, SH..."
     summary: "Combines MPL-2.0 community stewardship (24,128 stars, v3.13.3), key-level Git diffs, SHA-512 MAC integrity, multi-KMS envelopes, and filippo.io/age v1.4.0."
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L177
+    origin_ref: dossiers/sops/README.md#L181
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -191185,6 +192681,106 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: ca18e150b655a362
+  - id: FEAT-SOPS-008
+    kind: feature
+    source_slug: sops
+    source_name: SOPS
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Declarative .sops.yaml policy rules
+    summary: "Matches target files with creation_rules, path_regex, and encrypted_regex keys alongside recipient URIs (age, kms, gcp_kms, azure_kv, hc_vault_transit_uri, pgp)."
+    origin: dossier
+    origin_ref: dossiers/sops/README.md#L42
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 90fb7731e305de4b
+  - id: FEAT-SOPS-009
+    kind: feature
+    source_slug: sops
+    source_name: SOPS
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Format examples and regression tests
+    summary: "Ships example.{ini,json,txt,yaml} fixtures and functional-tests/ inside github.com/getsops/sops/v3 (go 1.26.0)."
+    origin: dossier
+    origin_ref: dossiers/sops/README.md#L43
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: eee5704e05539105
+  - id: FEAT-SOPS-010
+    kind: feature
+    source_slug: sops
+    source_name: SOPS
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: GitOps-native workflow
+    summary: Pairs cleanly with Flux and Argo repositories where encrypted secret manifests live beside application configs.
+    origin: dossier
+    origin_ref: dossiers/sops/README.md#L44
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 8c06c3d8ca7f9030
+  - id: FEAT-SOPS-011
+    kind: feature
+    source_slug: sops
+    source_name: SOPS
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Read-only pipe decryption
+    summary: Supports sops -d stdout decryption so callers can read secret values into memory without writing plaintext files to disk.
+    origin: dossier
+    origin_ref: dossiers/sops/README.md#L46
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: cb8883ae325b2dcb
+  - id: FEAT-SOPS-012
+    kind: feature
+    source_slug: sops
+    source_name: SOPS
+    verdict: Interop
+    domain: Security and Sandboxing
+    title: Strict MPL-2.0 external boundary
+    summary: Keeps getsops/sops (mozilla/sops redirect) strictly out-of-process with zero source or Go-module linkage into Sharbh core (MIT).
+    origin: dossier
+    origin_ref: dossiers/sops/README.md#L47
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 59e101171db16f93
   - id: FEAT-SPIFFE-SPIRE-001
     kind: feature
     source_slug: spiffe-spire
@@ -201625,6 +203221,146 @@ items:
     approved_at: 2026-12-20
     decision_note: Deferred optional Interop capability; Sharbh invokes external targets out-of-process.
     fingerprint: d0ca46e5268873a8
+  - id: FEAT-TILT-001
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Code-defined dev environment (Tiltfile)
+    summary: "Uses Starlark scripts to declare Docker builds, Compose stacks, Helm/Kustomize manifests, live-update sync rules, and dependencies."
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L39
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98147c1724594f4b
+  - id: FEAT-TILT-002
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Kubernetes inner-loop automation
+    summary: "Watches filesystem changes, rebuilds or hot-syncs container files, reapplies manifests, and streams unified logs in one browser pane."
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L40
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 431f1b65a933fc09
+  - id: FEAT-TILT-003
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Manual & CI modes (tilt ci)
+    summary: Supports both continuous local development and one-shot readiness checks in CI pipelines.
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L41
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 146d91600205a713
+  - id: FEAT-TILT-004
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Type-safe Go/TS bridge (tygo.yaml)
+    summary: Generates TypeScript API definitions directly from Go structs for web/.
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L42
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 89def56898cda0df
+  - id: FEAT-TILT-005
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Host exec risk in Tiltfile
+    summary: local_resource and Starlark extensions can run arbitrary commands with developer credentials if opened on an untrusted repo.
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L43
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: ab880a291fad3296
+  - id: FEAT-TILT-006
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Why Sharbh uses it as Interop
+    summary: "Sharbh keeps its own task DAGs pure Rust (srx-xtask, srxd) and invokes external tilt (Apache-2.0) strictly as optional Interop for repos that already ship a Tiltfile."
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L44
+    sharbh_owner: srxd
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 36bac58cd053d4b2
+  - id: FEAT-TILT-007
+    kind: feature
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Simplifies multi-service Kubernetes inner loops (10,172 stars, Apache-2.0, v0.38.0) wit..."
+    summary: "Simplifies multi-service Kubernetes inner loops (10,172 stars, Apache-2.0, v0.38.0) with Starlark Tiltfile graphs, live container sync, Light mode, and analytics removal."
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L175
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 75a8466786db735f
   - id: FEAT-TMUX-MUX-001
     kind: feature
     source_slug: tmux-mux
@@ -221772,7 +223508,7 @@ items:
     verdict: Interop
     domain: Local LLM and Compute
     title: Compact Rust core
-    summary: "Keeps core request scheduling and attention dispatch under 5,000 lines of Rust."
+    summary: "Keeps core request scheduling and attention dispatch under 5,000 lines of Rust using the Candle tensor backend (--m model path or Hugging Face ID)."
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L41
     sharbh_owner: srx-llm
@@ -221792,7 +223528,7 @@ items:
     verdict: Interop
     domain: Local LLM and Compute
     title: Multi-backend execution
-    summary: "Targets CUDA on Linux/Windows (with FlashAttention, FlashInfer, and CUDA Graphs) and Metal on macOS."
+    summary: "Targets CUDA (--d 0,1 with NCCL TP, FlashAttention, FlashInfer, and CUDA Graphs) on Linux/Windows and Metal on macOS."
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L42
     sharbh_owner: srx-llm
@@ -221812,7 +223548,7 @@ items:
     verdict: Interop
     domain: Local LLM and Compute
     title: TurboQuant KV cache
-    summary: "Compresses KV cache tensors with fp8 (2x), turbo8 (2.6x), turbo4 (3.7x), and turbo3 (4.7x)."
+    summary: "Compresses KV cache tensors via --kvcache-dtype using fp8 (2x), turbo8 (2.6x), turbo4 (3.7x), and turbo3 (4.7x)."
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L43
     sharbh_owner: srx-llm
@@ -221832,7 +223568,7 @@ items:
     verdict: Interop
     domain: Local LLM and Compute
     title: Legacy GPU NVFP4 path
-    summary: Runs NVFP4 weights and low-bit KV cache on NVIDIA V100 GPUs without hardware FP4 units.
+    summary: Runs NVFP4 weights and low-bit KV cache on NVIDIA V100 (SM70+) GPUs without hardware FP4 units.
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L44
     sharbh_owner: srx-llm
@@ -221872,7 +223608,7 @@ items:
     verdict: Interop
     domain: Local LLM and Compute
     title: CUDA MoE expert offload
-    summary: Keeps a configured fraction of experts on GPU while host RAM stores remaining experts (XINFER_MOE_OFFLOAD).
+    summary: Keeps a configured fraction of experts on GPU while host RAM stores remaining experts (XINFER_MOE_OFFLOAD=0.2 or auto).
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L46
     sharbh_owner: srx-llm
@@ -221892,7 +223628,7 @@ items:
     verdict: Interop
     domain: Token Optimization
     title: Multi-token prediction (MTP)
-    summary: Supports built-in MTP heads and external DFlash2 draft models for speculative acceleration.
+    summary: Supports built-in MTP heads (--num-speculative-tokens) and external DFlash2 draft models (--draft-model).
     origin: dossier
     origin_ref: dossiers/xinfer/README.md#L47
     sharbh_owner: srx-llm
@@ -221985,6 +223721,26 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 81d8df29d954a57f
+  - id: FEAT-XINFER-012
+    kind: feature
+    source_slug: xinfer
+    source_name: xInfer
+    verdict: Interop
+    domain: Local LLM and Compute
+    title: Optional Python and npm wrappers
+    summary: "Provides a PyO3 wheel (xinfer.server, xinfer.chat) and xinfer-ai npm package without requiring PyTorch in the hot path."
+    origin: dossier
+    origin_ref: dossiers/xinfer/README.md#L50
+    sharbh_owner: srx-llm
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: fffb8683df89b5bb
   - id: FEAT-YAZI-001
     kind: feature
     source_slug: yazi
@@ -233065,6 +234821,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 71d81ad1d0a1f488
+  - id: PAIN-ARGOCD-001
+    kind: pain-point
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Token Optimization
+    title: Exposing cluster-admin GitOps tokens to autonomous agent loops.
+    summary: Exposing cluster-admin GitOps tokens to autonomous agent loops.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 5684f6e89fb8e4cd
+  - id: PAIN-ARGOCD-002
+    kind: pain-point
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Allowing arbitrary unreviewed cmpserver plugins to run with privileged credentials.
+    summary: Allowing arbitrary unreviewed cmpserver plugins to run with privileged credentials.
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f63ab9b4b10942c1
+  - id: PAIN-ARGOCD-003
+    kind: pain-point
+    source_slug: argocd
+    source_name: Argo CD
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling Go + React control-plane dependencies inside Sharbh's pure-Rust workspace."
+    summary: "Bundling Go + React control-plane dependencies inside Sharbh's pure-Rust workspace."
+    origin: dossier
+    origin_ref: dossiers/argocd/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: b4cda41adf2b6d9e
   - id: PAIN-ARIZE-PHOENIX-001
     kind: pain-point
     source_slug: arize-phoenix
@@ -241705,6 +243521,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 095d9c6a8bb9c876
+  - id: PAIN-BUN-001
+    kind: pain-point
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Statically linking LGPL-2 WebKit/JavaScriptCore or LGPL-2.1 tinycc inside a permissive ...
+    summary: Statically linking LGPL-2 WebKit/JavaScriptCore or LGPL-2.1 tinycc inside a permissive MIT binary.
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 60abedfc9a84630d
+  - id: PAIN-BUN-002
+    kind: pain-point
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Default ambient filesystem, env, and network access for arbitrary package scripts."
+    summary: "Default ambient filesystem, env, and network access for arbitrary package scripts."
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 1ab4187e964cd070
+  - id: PAIN-BUN-003
+    kind: pain-point
+    source_slug: bun
+    source_name: Bun
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Silent curl / bash or unpinned auto-upgrades inside reproducible builds.
+    summary: Silent curl / bash or unpinned auto-upgrades inside reproducible builds.
+    origin: dossier
+    origin_ref: dossiers/bun/README.md#L188
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: bddb7412fbdbe96b
   - id: PAIN-BUTTERCUP-001
     kind: pain-point
     source_slug: buttercup
@@ -279994,7 +281870,7 @@ items:
     title: Never link hf-hub or Python SDKs inside the core ADE runtime.
     summary: Never link hf-hub or Python SDKs inside the core ADE runtime.
     origin: dossier
-    origin_ref: dossiers/huggingface/README.md#L200
+    origin_ref: dossiers/huggingface/README.md#L220
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -280014,7 +281890,7 @@ items:
     title: Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overr...
     summary: Never allow ambient HF_TOKEN reads inside worker processes or repo-level base_url overrides.
     origin: dossier
-    origin_ref: dossiers/huggingface/README.md#L201
+    origin_ref: dossiers/huggingface/README.md#L221
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -280034,7 +281910,7 @@ items:
     title: "Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapes..."
     summary: "Never accept pickle .bin weights, floating unpinned URLs, or silent :fastest / :cheapest host switching."
     origin: dossier
-    origin_ref: dossiers/huggingface/README.md#L202
+    origin_ref: dossiers/huggingface/README.md#L222
     sharbh_owner: srx-llm
     sharbh_spec: ""
     status: pending-approval
@@ -281905,6 +283781,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 16a2776b43585f03
+  - id: PAIN-JAEGER-001
+    kind: pain-point
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: "Bundling multi-database Go drivers inside Sharbh's core workspace."
+    summary: "Bundling multi-database Go drivers inside Sharbh's core workspace."
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L185
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: c731dc6035eb76f7
+  - id: PAIN-JAEGER-002
+    kind: pain-point
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Token Optimization
+    title: Sending raw unredacted prompts or tokens inside trace span attributes.
+    summary: Sending raw unredacted prompts or tokens inside trace span attributes.
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L186
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 7852fbe8067eac4f
+  - id: PAIN-JAEGER-003
+    kind: pain-point
+    source_slug: jaeger
+    source_name: Jaeger
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Exposing unrestricted SQL trace search endpoints to untrusted agent loops.
+    summary: Exposing unrestricted SQL trace search endpoints to untrusted agent loops.
+    origin: dossier
+    origin_ref: dossiers/jaeger/README.md#L187
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 35b85e3b7db95621
   - id: PAIN-JAN-001
     kind: pain-point
     source_slug: jan
@@ -282774,7 +284710,7 @@ items:
     title: Linking manual-memory C libjq into security-critical ADE pipelines.
     summary: Linking manual-memory C libjq into security-critical ADE pipelines.
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L186
+    origin_ref: dossiers/jq/README.md#L190
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -282794,7 +284730,7 @@ items:
     title: Accepting unbounded JSON nesting depth or NUL-truncated object keys.
     summary: Accepting unbounded JSON nesting depth or NUL-truncated object keys.
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L187
+    origin_ref: dossiers/jq/README.md#L191
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -282814,7 +284750,7 @@ items:
     title: Spawning external shell-quoted jq pipelines for internal automation.
     summary: Spawning external shell-quoted jq pipelines for internal automation.
     origin: dossier
-    origin_ref: dossiers/jq/README.md#L188
+    origin_ref: dossiers/jq/README.md#L192
     sharbh_owner: unassigned
     sharbh_spec: ""
     status: pending-approval
@@ -283165,6 +285101,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: fdbb2d0aee805b39
+  - id: PAIN-K3S-001
+    kind: pain-point
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Requiring a privileged root Linux daemon for ordinary developer tasks.
+    summary: Requiring a privileged root Linux daemon for ordinary developer tasks.
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L185
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: f6abf064bc37f188
+  - id: PAIN-K3S-002
+    kind: pain-point
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Piping unverified remote install scripts inside automated setups.
+    summary: Piping unverified remote install scripts inside automated setups.
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L186
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 0a327b57649c2950
+  - id: PAIN-K3S-003
+    kind: pain-point
+    source_slug: k3s
+    source_name: K3s
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Carrying forked kubernetes/containerd Go dependencies inside Sharbh's core workspace."
+    summary: "Carrying forked kubernetes/containerd Go dependencies inside Sharbh's core workspace."
+    origin: dossier
+    origin_ref: dossiers/k3s/README.md#L187
+    sharbh_owner: srx-sandbox
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: e1bad4f58ef5c410
   - id: PAIN-K3S-KIND-CILIUM-TETRAGON-PROMETHEUS-001
     kind: pain-point
     source_slug: k3s-kind-cilium-tetragon-prometheus
@@ -283625,6 +285621,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 39628fd20b624324
+  - id: PAIN-K9S-001
+    kind: pain-point
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Single-key destructive edits and deletes against ambient production KUBECONFIG contexts.
+    summary: Single-key destructive edits and deletes against ambient production KUBECONFIG contexts.
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L185
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 55e7b6c7e95cd549
+  - id: PAIN-K9S-002
+    kind: pain-point
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Shell-interpolated YAML plugin hooks executing against untrusted cluster metadata.
+    summary: Shell-interpolated YAML plugin hooks executing against untrusted cluster metadata.
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L186
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3a8ba0f80ec0ecdc
+  - id: PAIN-K9S-003
+    kind: pain-point
+    source_slug: k9s
+    source_name: K9s
+    verdict: Supersede
+    domain: Ecosystem and Interop
+    title: Bundling lagging grype/syft dependencies inside the terminal UI binary.
+    summary: Bundling lagging grype/syft dependencies inside the terminal UI binary.
+    origin: dossier
+    origin_ref: dossiers/k9s/README.md#L187
+    sharbh_owner: srx-tui
+    sharbh_spec: ""
+    status: pending-approval
+    priority: high
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: df8cba4d5bfc4333
   - id: PAIN-KAGENT-001
     kind: pain-point
     source_slug: kagent
@@ -293565,6 +295621,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: b14adcb98482e4b8
+  - id: PAIN-LOKI-001
+    kind: pain-point
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: AGPL-3.0 copyleft licensing inside a permissive MIT ADE core.
+    summary: AGPL-3.0 copyleft licensing inside a permissive MIT ADE core.
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L184
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 043e24ffe2f2f833
+  - id: PAIN-LOKI-002
+    kind: pain-point
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: Heavy Go cloud-SDK and distributed compactor/scheduler complexity for local development.
+    summary: Heavy Go cloud-SDK and distributed compactor/scheduler complexity for local development.
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L185
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 6181c99a61f94f3f
+  - id: PAIN-LOKI-003
+    kind: pain-point
+    source_slug: loki
+    source_name: Grafana Loki
+    verdict: Disqualified
+    domain: Verification and Oracle
+    title: High-cardinality label traps that crash ingest pipelines.
+    summary: High-cardinality label traps that crash ingest pipelines.
+    origin: dossier
+    origin_ref: dossiers/loki/README.md#L186
+    sharbh_owner: srx-verify
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 48776e1243182ebe
   - id: PAIN-LONGHORIZON-HARNESS-001
     kind: pain-point
     source_slug: longhorizon-harness
@@ -308254,7 +310370,7 @@ items:
     title: Closed hosted service
     summary: No self-hostable server binary or open routing weights ship for Console Zen or Go.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L108
+    origin_ref: dossiers/opencode-zen/README.md#L113
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308274,7 +310390,7 @@ items:
     title: Opaque rolling caps
     summary: Undisclosed rolling-window formulas complicate exact pre-flight capacity planning for parallel agent waves.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L109
+    origin_ref: dossiers/opencode-zen/README.md#L114
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308294,7 +310410,7 @@ items:
     title: No local/offline mode
     summary: Both endpoints fail completely under AirgapLocal.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L110
+    origin_ref: dossiers/opencode-zen/README.md#L115
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308314,7 +310430,7 @@ items:
     title: Multi-dialect complexity
     summary: "Callers must match model families across /chat/completions, /messages, and /responses."
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L111
+    origin_ref: dossiers/opencode-zen/README.md#L116
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308334,7 +310450,7 @@ items:
     title: Adverse-selection pressure
     summary: Heavy parallel fleets can trigger upstream throttling or tighter limits on flat-rate tiers.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L112
+    origin_ref: dossiers/opencode-zen/README.md#L117
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308354,7 +310470,7 @@ items:
     title: "Never spoof another client's User-Agent to bypass subscription terms of service."
     summary: "Never spoof another client's User-Agent to bypass subscription terms of service."
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L196
+    origin_ref: dossiers/opencode-zen/README.md#L221
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308374,7 +310490,7 @@ items:
     title: Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits sile...
     summary: Never spill exhausted monthly subscription windows onto paid pay-as-you-go credits silently.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L197
+    origin_ref: dossiers/opencode-zen/README.md#L222
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -308394,7 +310510,7 @@ items:
     title: Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows.
     summary: Never depend on a closed proprietary SaaS gateway for default or offline ADE workflows.
     origin: dossier
-    origin_ref: dossiers/opencode-zen/README.md#L198
+    origin_ref: dossiers/opencode-zen/README.md#L223
     sharbh_owner: srx-verify
     sharbh_spec: ""
     status: pending-approval
@@ -314065,6 +316181,66 @@ items:
     approved_at: null
     decision_note: null
     fingerprint: 8d05793ea577b82e
+  - id: PAIN-OTEL-COLLECTOR-001
+    kind: pain-point
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Requiring a Go collector sidecar for local developer diagnostics.
+    summary: Requiring a Go collector sidecar for local developer diagnostics.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L184
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 40ac2231f91e5363
+  - id: PAIN-OTEL-COLLECTOR-002
+    kind: pain-point
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Broad dependency sprawl from monolithic contrib collector builds.
+    summary: Broad dependency sprawl from monolithic contrib collector builds.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L185
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 98d22c9912241e53
+  - id: PAIN-OTEL-COLLECTOR-003
+    kind: pain-point
+    source_slug: otel-collector
+    source_name: OpenTelemetry Collector
+    verdict: Interop
+    domain: Verification and Oracle
+    title: Unbounded 0.0.0.0:4317 listeners without explicit authentication and TLS.
+    summary: Unbounded 0.0.0.0:4317 listeners without explicit authentication and TLS.
+    origin: dossier
+    origin_ref: dossiers/otel-collector/README.md#L186
+    sharbh_owner: srx-telemetry
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 4753ea945944931e
   - id: PAIN-OUTLINES-001
     kind: pain-point
     source_slug: outlines
@@ -318654,7 +320830,7 @@ items:
     title: Requiring a Go TSDB daemon and cloud SDKs for single-workstation diagnostics.
     summary: Requiring a Go TSDB daemon and cloud SDKs for single-workstation diagnostics.
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L186
+    origin_ref: dossiers/prometheus/README.md#L190
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -318674,7 +320850,7 @@ items:
     title: "Allowing unbounded dynamic label values (prompts, paths) inside metrics."
     summary: "Allowing unbounded dynamic label values (prompts, paths) inside metrics."
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L187
+    origin_ref: dossiers/prometheus/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -318694,7 +320870,7 @@ items:
     title: Exposing unauthenticated :9090 or admin-delete APIs to shared networks.
     summary: Exposing unauthenticated :9090 or admin-delete APIs to shared networks.
     origin: dossier
-    origin_ref: dossiers/prometheus/README.md#L188
+    origin_ref: dossiers/prometheus/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -330014,7 +332190,7 @@ items:
     title: Writing decrypted secret payloads to temporary disk files during editing.
     summary: Writing decrypted secret payloads to temporary disk files during editing.
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L187
+    origin_ref: dossiers/sops/README.md#L191
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -330034,7 +332210,7 @@ items:
     title: Embedding MPL-2.0 code or giant cloud SDK trees inside MIT core crates.
     summary: Embedding MPL-2.0 code or giant cloud SDK trees inside MIT core crates.
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L188
+    origin_ref: dossiers/sops/README.md#L192
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -330054,7 +332230,7 @@ items:
     title: Letting agents consume ambient KMS or age credentials silently.
     summary: Letting agents consume ambient KMS or age credentials silently.
     origin: dossier
-    origin_ref: dossiers/sops/README.md#L189
+    origin_ref: dossiers/sops/README.md#L193
     sharbh_owner: srx-sandbox
     sharbh_spec: ""
     status: pending-approval
@@ -336545,6 +338721,66 @@ items:
     approved_at: 2026-12-20
     decision_note: Tracked as structural weakness that Sharbh avoids.
     fingerprint: 2f2a939c87407cab
+  - id: PAIN-TILT-001
+    kind: pain-point
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Executing unreviewed Starlark local_resource hooks with ambient developer credentials.
+    summary: Executing unreviewed Starlark local_resource hooks with ambient developer credentials.
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L185
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: a7e1ca0dd2125500
+  - id: PAIN-TILT-002
+    kind: pain-point
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: "Bundling Go, Docker CLI, and React web dashboards inside Sharbh's core workspace."
+    summary: "Bundling Go, Docker CLI, and React web dashboards inside Sharbh's core workspace."
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L186
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 3dd6242f41d4ea9c
+  - id: PAIN-TILT-003
+    kind: pain-point
+    source_slug: tilt
+    source_name: Tilt
+    verdict: Interop
+    domain: Ecosystem and Interop
+    title: Allowing unpinned remote extension scripts inside repeatable dev environments.
+    summary: Allowing unpinned remote extension scripts inside repeatable dev environments.
+    origin: dossier
+    origin_ref: dossiers/tilt/README.md#L187
+    sharbh_owner: unassigned
+    sharbh_spec: ""
+    status: pending-approval
+    priority: low
+    first_seen: 2026-12-23
+    last_seen: 2026-12-23
+    approved_by: null
+    approved_at: null
+    decision_note: null
+    fingerprint: 16aa76cb3392dcb6
   - id: PAIN-TMUX-MUX-001
     kind: pain-point
     source_slug: tmux-mux

@@ -158,6 +158,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `yandex/ClickHouse` | [clickhouse](./clickhouse/README.md) | Transferred to `ClickHouse/ClickHouse` (verified 2026-12-23) |
 | `timberio/vector` | [vector](./vector/README.md) | Transferred to `vectordotdev/vector` (verified 2026-12-23) |
 | `kubernetes/helm` | [helm](./helm/README.md) | Transferred to `helm/helm` (verified 2026-12-23) |
+| `windmilleng/tilt` | [tilt](./tilt/README.md) | Transferred to `tilt-dev/tilt` (verified 2026-12-23) |
+| `rancher/k3s` | [k3s](./k3s/README.md) | Transferred to `k3s-io/k3s` (verified 2026-12-23) |
 
 ---
 

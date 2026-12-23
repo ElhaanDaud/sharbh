@@ -7,8 +7,8 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **Canonical Verdict Taxonomy (`AGENTS.md`):** `Supersede` | `Foundation` | `Interop` | `Disqualified`
 <!-- srx:sync:start:design_index_stats -->
-* **Total Tool Dossiers:** 636 (7 manual source-level audits + 629 track dossiers)
-* **Verdict Breakdown:** `Supersede`: 257 | `Foundation`: 65 | `Interop`: 242 | `Disqualified`: 72
+* **Total Tool Dossiers:** 640 (7 manual source-level audits + 633 track dossiers)
+* **Verdict Breakdown:** `Supersede`: 258 | `Foundation`: 65 | `Interop`: 245 | `Disqualified`: 72
 * **Roadmap Partition:** `36 + 3 + 1 + 4 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 16 ADRs | 20 feature docs (16 subsystem) | 211 papers
 <!-- srx:sync:end:design_index_stats -->
@@ -594,6 +594,9 @@
 | Prometheus | [prometheus](./prometheus/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Vector | [vector](./vector/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI/agent only)* | **Interop** |
 | Grafana | [grafana](./grafana/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
+| Grafana Loki | [loki](./loki/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
+| OpenTelemetry Collector | [otel-collector](./otel-collector/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Jaeger | [jaeger](./jaeger/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -694,6 +697,7 @@
 | jq | [jq](./jq/README.md) | Open-source, **MIT** code *(docs `CC-BY-3.0`)* | **Supersede** |
 | yq | [yq](./yq/README.md) | Open-source, **MIT** | **Supersede** |
 | Deno | [deno](./deno/README.md) | Open-source, **MIT** | **Interop** |
+| Bun | [bun](./bun/README.md) | Mixed **`MIT` core** + static **`LGPL-2` WebKit/JSC** & **`LGPL-2.1` `tinycc`** *(external CLI only)* | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -831,3 +835,7 @@
 | Helm | [helm](./helm/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Envoy | [envoy](./envoy/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Flux | [flux](./flux/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Argo CD | [argocd](./argocd/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| K9s | [k9s](./k9s/README.md) | Open-source, **Apache-2.0** | **Supersede** |
+| Tilt | [tilt](./tilt/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| K3s | [k3s](./k3s/README.md) | Open-source, **Apache-2.0** | **Interop** |
