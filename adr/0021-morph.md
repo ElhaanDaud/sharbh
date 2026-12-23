@@ -1,0 +1,68 @@
+# ADR-0021: Adaptive Fidelity and Morphing UI Architecture
+
+* **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
+* **Version:** `0.0.1`
+* **Status:** Proposed
+* **Standard:** ASD-STE100 Issue 9
+* **Date:** `2026-12-24`
+* **Amends:** [ADR-0001](./0001-ui.md)
+* **Scope:** Canonical `F0`–`F4` adaptive fidelity profiles (`FF-213`–`FF-216`), uncapped display-native VRR pacing, dual `UiCore` and `UiEffects` resource leases, Three-Zone Optical Render Graph, `INV-SURF-02` `[surface]` lockdown, desktop/TUI/web Morph Sliders, and Stage-2 `Prangri` reuse.
+
+## Context
+
+Sharbh runs on constrained SSH terminals, embedded boards, integrated-GPU laptops, and high-refresh desktop monitors above `120 Hz`. A single fixed visual budget either slows down low-resource devices or wastes available headroom on high-refresh systems.
+
+At the same time, visual effects must never lower security contrast, starve active LLM inference leases, or allow untrusted repository configs to change global presentation rules. This record proposes a deterministic, pure-data policy layer inside Track A (`srx-kit::morph`) that scales fidelity safely and prepares clean reuse by `SharbhDev/prangri` in Stage 2.
+
+## Decision
+
+1. **Pure-data `F0`–`F4` taxonomy (`FF-213`):** Keep canonical fidelity policy in `crates/srx-kit/src/morph.rs` with integer basis-point arithmetic (`u16`), zero `#[repr(C)]`, zero GPU crate dependencies, and zero ADE-domain imports. Re-export `srx_proto::FidelityProfile` (`Terminal`, `Embedded`, `Flat`, `Balanced`, `Full`) alongside `TierRange`, `BackdropMode`, `ProbeHealth`, `HostCapabilitySnapshot`, `MorphSliderState`, `EffectIntent`, and `MorphPolicyEngine`.
+2. **Uncapped display-native VRR pacing (`FF-214`):** Replace fixed `120 Hz` pacing ceilings with `PacingTier::InteractiveNative { refresh_mhz }`, defaulting `0 mHz` to `60_000 mHz`. Pace macOS frames through `CADisplayLink` `CAFrameRateRange` and pause at `Dormant0Hz` when idle. Keep `AccessKit` streaming throttled to `10–15 Hz` with immediate flush on focus and typing.
+3. **Dual UI resource leases and push IPC (`FF-215`):** Split UI resource leases into `UiCore` (`Interactive = 3`) and preemptible `UiEffects` (`Batch = 1`, exempt from `30 s` batch promotion, with `single_gpu_cap = 0`). Negotiate `CapFlags::MORPH_FIDELITY_V1` (`1 << 23`) during daemon handshake. Stream advisory pressure updates over `CMD_UI_PRESSURE_SUBSCRIBE` (`0x0329`) and `CMD_UI_PRESSURE_PUSH` (`0x032A`) with local-probe fallback when offline.
+4. **Three-Zone Optical Render Graph and `INV-SURF-02` (`FF-216`):** Draw Zone 0 safety overlays (`SafetyCapsule`, approval beacons, `UndoToast`) last with opaque foregrounds (`alpha == 255`), zero blur, and zero shader readback. Compute Zone-1 scrim floors in linear-light sRGB (`>= 0.92` snaps to `1.0`). Latch `BackdropMode::{Auto, Vibrancy, Opaque}` at window creation only. Reject repository `.srx/config.toml` `[surface]` and `[ui]` overrides with `ConfigWeakenDenied`.
+5. **User controls across surfaces:** Expose stepped Morph Sliders (`Auto`, `F0`–`F4`) in desktop `srx-ui` (`OverlayKind::MorphPopover`, `Cmd+K`, and `Settings`), `srx-tui`, `srx` CLI flags (`--fidelity-profile`, `--backdrop-mode`), and `srx-site` Layer A FX popover (`0 B` JS/WASM, `script-src 'none'`).
+6. **Clean Stage-2 `Prangri` boundary:** Keep zero Cargo dependency on `./prangri/` per [ADR-0009](./0009-shulini.md). Replicate `srx-kit::morph` into `SharbhDev/prangri` only after `G14` and `M4` proof gates pass.
+
+## Consequences
+
+* **Positive:** Low-resource systems stay responsive with zero effect overhead. High-refresh systems scale smoothly above `120 Hz` without hard ceilings. Safety chrome remains opaque and legible across all 22 themes.
+* **Trade-off:** Unprobed OS APIs report `ProbeHealth::Unsupported` and fail closed to `<= Balanced`. `BackdropMode` changes take effect on the next window creation instead of flipping mid-session.
+* **Deferred:** Phase-B shader catalog (`ShaderPassId`), Windows DXGI `ALLOW_TEARING`, Wayland tearing protocols, `shulni.dev` and `prangri.dev` parity, and Stage-2 `Prangri` migration stay deferred until Phase-0 measurements finish.
+
+## Alternatives Rejected
+
+* **Fixed `60 Hz` or `120 Hz` cap:** Rejected because gaming and workstation monitors run at `144 Hz` to `540 Hz`.
+* **Runtime `wgpu` probing in `srx-sys` or `srxd`:** Rejected because it violates `K-INV-15` compile-time isolation and adds GPU driver failure risk.
+* **Mid-session `setOpaque()` backdrop toggling:** Rejected because dynamic window-opacity switches break Direct-to-Display fast paths and cause frame glitches.
+* **JavaScript-driven website Morph Slider on standard routes:** Rejected because standard `srx-site` routes enforce `0 B` JS/WASM and `script-src 'none'`.
+* **Repository-level shader or fidelity overrides:** Rejected because untrusted repositories must not weaken `INV-SURF-02` safety contrast or power posture.
+
+## Exit Trigger
+
+Promote this record from `Proposed` to `Accepted` and update `P-07`, `P-12`, `P-13`, and `P-14` only after Phase-0 measurements finish on macOS Metal, Linux Vulkan, and Windows DX11:
+
+* Stock-`gpui` `Balanced` versus `Full` RSS and VRAM deltas measured at `1440p` and `4K`.
+* Windows 11 `Mica` frame pacing measured at `144 Hz` versus `240 Hz`.
+* Automated `VER-SURF-72` through `VER-SURF-77` gates verified across CI platforms.
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This ADR |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) | `adopt` | [editor](../research/editor.md) | Response-time thresholds ground sub-10 ms interaction budgets and pacing tiers. |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | Loop-Blinn curve rendering supports crisp GPU glyphs and vector chrome. |
+| [`10.1145/344949.344959`](https://doi.org/10.1145/344949.344959) | `counterpoint` | [editor](../research/editor.md) | UI toolkit survey grounds domain-free `srx-kit::morph` and staged shaders. |
+| [`10.1109/TVCG.2009.113`](https://doi.org/10.1109/TVCG.2009.113) | `adopt` | [editor](../research/editor.md) | Machado CVD simulation validates contrast margins across scrim-locked themes. |
+| [`10.1518/001872097778543886`](https://doi.org/10.1518/001872097778543886) | `threat` | [agents](../research/agents.md) | Automation complacency justifies static, opaque Zone 0 `SafetyCapsule` gates. |
+| [`10.1145/224056.224075`](https://doi.org/10.1145/224056.224075) | `adopt` | [orchestration](../research/orchestration.md) | Microkernel minimality justifies keeping `srxd` small and `UiEffects` preemptible. |
+
+## Cross-References
+
+* [ADR Index](./README.md)
+* [ADR-0001: GPU UI Framework](./0001-ui.md)
+* [ADR-0009: Two-Track Architecture](./0009-shulini.md)
+* [ADR-0013: Procedural 3D Developer Arcade](./0013-arcade.md)
+* [Adaptive Fidelity Design](../design/morph.md)
+* [Surfaces Specification](../specs/surfaces.md)
+* [Kernel Specification](../specs/kernel.md)
+* [Feature Freeze Ledger](../features/freeze.md)

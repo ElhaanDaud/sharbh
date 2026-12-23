@@ -1,15 +1,15 @@
 # Sharbh Architecture Decision Records (`adr/`)
 
 * **Author:** Sarvex (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-23
+* **Date:** 2026-12-24
 * **Version:** `0.0.1`
-* **Status:** All 20 Accepted
+* **Status:** 20 Accepted, 1 Proposed
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 
-These twenty records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
+These records lock Sharbh's foundation crates and runtime boundaries. Each record documents trade-offs, a first-party library or fork path, future enhancements, rejected options, and an exit trigger.
 
 <!-- srx:sync:start:adr_index_summary -->
-* **Accepted Records:** 20 | **Version:** `0.0.1`
+* **Accepted Records:** 21 | **Version:** `0.0.1`
 
 | ID | Title | Status | Scope |
 | :--- | :--- | :--- | :--- |
@@ -33,6 +33,7 @@ These twenty records lock Sharbh's foundation crates and runtime boundaries. Eac
 | [ADR-0018](./0018-proximity.md) | Orthogonal BLE 5 Proximity Mesh | **Accepted** | Default-off desktop GATT-only BLE 5 sync (`srx-proximity` inside `crates/srx-collab`), `ForegroundManual` session-TTL pairing, `WanFrame`/`x25519`/`SSHSIG` reuse, `bao-tree` `1–4 KiB` leaves, zero-GPL `zbus` Linux adapter, `deny.toml` bans, frozen `SRX_MOBILE_ABI_VERSION = 1`, and `Shulni`/`Prangri` Trinity boundaries. |
 | [ADR-0019](./0019-licensing.md) | Sole Apache-2.0 Licensing, DCO, and Sovereignty Boundary | **Accepted** | Sole `Apache-2.0` licensing across all `SharbhDev` OSS repositories (`44` workspace crates + `11` excluded crates), `sn-base` `LLVM-exception`, DCO-only contributions, explicit `REUSE.toml`, `4`-submodule HTTPS allowlist, and provenance notes. |
 | [ADR-0020](./0020-commercial.md) | Commercial Boundary, Zero-Entitlement Open Core, and Act-2 Trinity Gating | **Accepted** | Zero-entitlement `Apache-2.0` workspace boundary, one-way `SharbhDev/sharbh-enterprise` separation, Phase-1 headless seams (`AuditExporter`, `CMD_AUDIT_EXPORT`/`CMD_DIAG_BUNDLE`, `OrgMdm` ACLs, `V-INV-21` DSSE), Act-2 `Shulni`/`Prangri` proof-gate stop-loss, and `cargo xtask validate` enforcement. |
+| [ADR-0021](./0021-morph.md) | Adaptive Fidelity and Morphing UI Architecture | **Proposed** | Canonical `F0`–`F4` adaptive fidelity profiles (`FF-213`–`FF-216`), uncapped display-native VRR pacing, dual `UiCore` and `UiEffects` resource leases, Three-Zone Optical Render Graph, `INV-SURF-02` `[surface]` lockdown, desktop/TUI/web Morph Sliders, and Stage-2 `Prangri` reuse. |
 <!-- srx:sync:end:adr_index_summary -->
 
 ## First-Party Library and Fork Policy
@@ -117,6 +118,7 @@ flowchart LR
     ADR18["ADR-0018: BLE 5 Proximity Mesh"] --> S18["srx-proximity GATT + zbus + WanFrame + Shulni/Prangri walls"]
     ADR19["ADR-0019: Sole Apache-2.0 Licensing"] --> S19["LICENSE + DCO + REUSE + 4-repo submodules"]
     ADR20["ADR-0020: Commercial Boundary"] --> S20["Zero-entitlement gate + Phase-1 seams + Act-2 stop-loss"]
+    ADR21["ADR-0021: Adaptive Fidelity (Proposed)"] --> S21["srx-kit::morph + VRR + Zone 0-2 + FF-213..216"]
 ```
 
 ## Cross-References
