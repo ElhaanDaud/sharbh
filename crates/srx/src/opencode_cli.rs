@@ -1,4 +1,4 @@
-//! OpenCode CLI parity subcommands wired to `srxd` (`0x0070..=0x0086`) and local crates.
+//! OpenCode CLI parity subcommands wired to `srxd` (`0x0080..=0x0096`) and local crates.
 //!
 //! Zero `--yolo` or `--dangerously-skip-permissions` bypass flags exist in Sharbh.
 
@@ -434,7 +434,7 @@ pub fn run_stats(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> {
     Ok(())
 }
 
-/// Dispatches `srx models` (reads offline curated 39-provider catalog).
+/// Dispatches `srx models` (reads offline curated 42-provider catalog).
 pub fn run_models(provider: Option<String>, json: bool) -> Result<(), String> {
     let providers = [
         "anthropic",
@@ -476,6 +476,9 @@ pub fn run_models(provider: Option<String>, json: bool) -> Result<(), String> {
         "mlx-lm",
         "lm-studio",
         "vllm",
+        "opencode-zen",
+        "opencode-go",
+        "gateway",
     ];
     let filtered: Vec<&str> = providers
         .into_iter()

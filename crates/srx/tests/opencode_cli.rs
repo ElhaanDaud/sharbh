@@ -1,0 +1,284 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Live `srxd` OpenCode CLI parity integration tests and Section 12 refusal checks.
+
+#[cfg(unix)]
+mod unix_opencode_cli_tests {
+    use serde_json::Value;
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Output};
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    struct ChildGuard(Child);
+
+    impl Drop for ChildGuard {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!("srx-oc-cli-{tag}-{nanos}"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir {tag}: {e}"));
+        dir
+    }
+
+    fn srx_bin() -> &'static Path {
+        Path::new(env!("CARGO_BIN_EXE_srx"))
+    }
+
+    fn find_srxd() -> PathBuf {
+        if let Some(dir) = srx_bin().parent() {
+            for cand in [
+                dir.join("srxd"),
+                dir.parent().map(|p| p.join("srxd")).unwrap_or_default(),
+            ] {
+                if cand.is_file() {
+                    return cand;
+                }
+            }
+        }
+        panic!("missing sibling srxd binary (run `cargo build -p srxd --no-default-features`)");
+    }
+
+    fn run_srx(args: &[&str]) -> Output {
+        Command::new(srx_bin())
+            .args(args)
+            .output()
+            .unwrap_or_else(|e| panic!("run srx {args:?}: {e}"))
+    }
+
+    #[test]
+    fn live_opencode_cli_parity_and_section12_refusals() {
+        // Section 12 refusals: bypass flags do not exist.
+        let yolo = run_srx(&["--yolo"]);
+        assert!(!yolo.status.success(), "--yolo must be rejected");
+        let skip = run_srx(&["--dangerously-skip-permissions"]);
+        assert!(
+            !skip.status.success(),
+            "--dangerously-skip-permissions must be rejected"
+        );
+
+        // Offline curated model catalog (42 providers, 43 entries).
+        let models_out = run_srx(&["models", "--json"]);
+        assert!(
+            models_out.status.success(),
+            "srx models --json stderr: {}",
+            String::from_utf8_lossy(&models_out.stderr)
+        );
+        let models_json: Value = serde_json::from_slice(&models_out.stdout)
+            .unwrap_or_else(|e| panic!("parse models json: {e}"));
+        let model_rows = models_json
+            .as_array()
+            .unwrap_or_else(|| panic!("expected models JSON array"));
+        assert!(
+            model_rows.len() >= 42,
+            "expected >= 42 model entries, got {}",
+            model_rows.len()
+        );
+
+        // Start real srxd daemon.
+        let srxd_bin = find_srxd();
+        let state_dir = temp_dir("state");
+        let work_dir = temp_dir("work");
+        let state_str = state_dir.to_string_lossy().into_owned();
+        let work_str = work_dir.to_string_lossy().into_owned();
+
+        let _srxd = ChildGuard(
+            Command::new(&srxd_bin)
+                .args(["--state-dir", &state_str, "--workspace", &work_str])
+                .spawn()
+                .unwrap_or_else(|e| panic!("spawn srxd: {e}")),
+        );
+
+        let sock = state_dir.join("client.sock");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && !sock.exists() {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        assert!(sock.exists(), "srxd client.sock did not appear");
+
+        // `srx chat` creates a session and records a turn.
+        let chat = run_srx(&[
+            "chat",
+            "hello",
+            "opencode",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            chat.status.success(),
+            "srx chat failed: {}",
+            String::from_utf8_lossy(&chat.stderr)
+        );
+        let chat_json: Value =
+            serde_json::from_slice(&chat.stdout).unwrap_or_else(|e| panic!("parse chat json: {e}"));
+        let sid = chat_json["session_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(!sid.is_empty(), "missing session_id in {chat_json}");
+
+        let show_before = run_srx(&[
+            "sessions",
+            "show",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(show_before.status.success());
+        let before_json: Value = serde_json::from_slice(&show_before.stdout)
+            .unwrap_or_else(|e| panic!("parse show json: {e}"));
+        let nodes_before = before_json["nodes"].as_array().map_or(0, Vec::len);
+
+        // `srx ask --btw` stays read-only without mutating transcript nodes.
+        let btw = run_srx(&[
+            "ask",
+            "side",
+            "question",
+            "--session",
+            &sid,
+            "--btw",
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        assert!(
+            btw.status.success(),
+            "srx ask --btw failed: {}",
+            String::from_utf8_lossy(&btw.stderr)
+        );
+        let show_after = run_srx(&[
+            "sessions",
+            "show",
+            &sid,
+            "--state-dir",
+            &state_str,
+            "--json",
+        ]);
+        let after_json: Value = serde_json::from_slice(&show_after.stdout)
+            .unwrap_or_else(|e| panic!("parse show json after btw: {e}"));
+        let nodes_after = after_json["nodes"].as_array().map_or(0, Vec::len);
+        assert_eq!(nodes_after, nodes_before, "/btw must not mutate transcript");
+
+        // `sessions list`, `export`, `compact`, `revert`.
+        let list_out = run_srx(&["sessions", "list", "--state-dir", &state_str, "--json"]);
+        assert!(list_out.status.success());
+        assert!(String::from_utf8_lossy(&list_out.stdout).contains(&sid));
+
+        let export_path = work_dir.join("export.json");
+        let export_str = export_path.to_string_lossy().into_owned();
+        let export_out = run_srx(&[
+            "sessions",
+            "export",
+            &sid,
+            "--out",
+            &export_str,
+            "--state-dir",
+            &state_str,
+        ]);
+        assert!(
+            export_out.status.success(),
+            "export failed: {}",
+            String::from_utf8_lossy(&export_out.stderr)
+        );
+        assert!(export_path.is_file());
+
+        let compact_out = run_srx(&["sessions", "compact", &sid, "--state-dir", &state_str]);
+        assert!(compact_out.status.success());
+
+        let revert_out = run_srx(&[
+            "sessions",
+            "revert",
+            &sid,
+            "--phase",
+            "undo",
+            "--state-dir",
+            &state_str,
+        ]);
+        assert!(revert_out.status.success());
+
+        // `srx stats --json`.
+        let stats_out = run_srx(&["stats", "--state-dir", &state_str, "--json"]);
+        assert!(stats_out.status.success());
+
+        // `srx auth login` rejects raw secret, accepts OS-keychain reference.
+        let bad_auth = run_srx(&[
+            "auth",
+            "login",
+            "openai",
+            "--keyring-ref",
+            "sk-1234567890abcdefghijklmnop",
+            "--state-dir",
+            &state_str,
+        ]);
+        assert!(!bad_auth.status.success(), "raw API key must be rejected");
+
+        let ok_auth = run_srx(&[
+            "auth",
+            "login",
+            "openai",
+            "--label",
+            "work",
+            "--keyring-ref",
+            "keychain://openai/work",
+            "--state-dir",
+            &state_str,
+        ]);
+        assert!(
+            ok_auth.status.success(),
+            "keychain ref auth failed: {}",
+            String::from_utf8_lossy(&ok_auth.stderr)
+        );
+        let auth_list = run_srx(&["auth", "list", "--state-dir", &state_str, "--json"]);
+        assert!(auth_list.status.success());
+        assert!(String::from_utf8_lossy(&auth_list.stdout).contains("openai"));
+
+        // `srx machine add` / `list` / `remove`.
+        let m_add = run_srx(&[
+            "machine",
+            "add",
+            "buildbox",
+            "--transport",
+            "ssh",
+            "--host",
+            "buildbox.internal",
+            "--state-dir",
+            &state_str,
+        ]);
+        assert!(m_add.status.success());
+        let m_list = run_srx(&["machine", "list", "--state-dir", &state_str, "--json"]);
+        assert!(m_list.status.success());
+        assert!(String::from_utf8_lossy(&m_list.stdout).contains("buildbox"));
+        let m_rm = run_srx(&["machine", "remove", "buildbox", "--state-dir", &state_str]);
+        assert!(m_rm.status.success());
+
+        // `srx pair-qr`, `srx uninstall --dry-run`, `srx upgrade` (fail-closed without manifest).
+        let qr = run_srx(&["pair-qr", "--surface", "ios", "--state-dir", &state_str]);
+        assert!(qr.status.success());
+        let uninstall = run_srx(&["uninstall", "--dry-run", "--state-dir", &state_str]);
+        assert!(uninstall.status.success());
+        let upgrade = run_srx(&["upgrade"]);
+        assert!(upgrade.status.success());
+        assert!(
+            String::from_utf8_lossy(&upgrade.stdout).contains("disabled by default"),
+            "unexpected upgrade output: {}",
+            String::from_utf8_lossy(&upgrade.stdout)
+        );
+        let bad_upgrade = run_srx(&["upgrade", "--manifest", "/nonexistent/ocpatch.bin"]);
+        assert!(!bad_upgrade.status.success(), "missing manifest must fail");
+
+        drop(_srxd);
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
+}
