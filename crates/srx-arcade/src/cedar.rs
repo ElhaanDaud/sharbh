@@ -41,6 +41,11 @@ pub struct TitleSpec {
     pub bg_rgb: [f32; 3],
     pub arch_rgba: [f32; 4],
     pub shield_rgba: [f32; 4],
+    pub speed_mul: f32,
+    pub drift_amp: f32,
+    pub burst_chance: u8,
+    pub rewind_on_hit: bool,
+    pub gate_pulse_hz: f32,
 }
 
 pub const SPEC_CEDAR: TitleSpec = TitleSpec {
@@ -83,6 +88,11 @@ pub const SPEC_CEDAR: TitleSpec = TitleSpec {
     bg_rgb: [0.05, 0.07, 0.11],
     arch_rgba: [0.10, 0.13, 0.19, 1.0],
     shield_rgba: [0.96, 0.62, 0.04, 1.0],
+    speed_mul: 1.00,
+    drift_amp: 0.00,
+    burst_chance: 1,
+    rewind_on_hit: false,
+    gate_pulse_hz: 2.0,
 };
 
 pub const SPEC_UNDO: TitleSpec = TitleSpec {
@@ -125,6 +135,11 @@ pub const SPEC_UNDO: TitleSpec = TitleSpec {
     bg_rgb: [0.04, 0.09, 0.12],
     arch_rgba: [0.06, 0.16, 0.21, 1.0],
     shield_rgba: [0.22, 0.74, 0.97, 1.0],
+    speed_mul: 0.96,
+    drift_amp: 0.14,
+    burst_chance: 2,
+    rewind_on_hit: true,
+    gate_pulse_hz: 1.4,
 };
 
 pub const SPEC_TOKENS: TitleSpec = TitleSpec {
@@ -167,6 +182,11 @@ pub const SPEC_TOKENS: TitleSpec = TitleSpec {
     bg_rgb: [0.03, 0.10, 0.09],
     arch_rgba: [0.05, 0.17, 0.15, 1.0],
     shield_rgba: [0.18, 0.83, 0.75, 1.0],
+    speed_mul: 1.22,
+    drift_amp: 0.08,
+    burst_chance: 4,
+    rewind_on_hit: false,
+    gate_pulse_hz: 3.2,
 };
 
 pub const SPEC_LATTICE: TitleSpec = TitleSpec {
@@ -209,6 +229,11 @@ pub const SPEC_LATTICE: TitleSpec = TitleSpec {
     bg_rgb: [0.06, 0.05, 0.14],
     arch_rgba: [0.11, 0.09, 0.24, 1.0],
     shield_rgba: [0.65, 0.55, 0.98, 1.0],
+    speed_mul: 1.08,
+    drift_amp: 0.24,
+    burst_chance: 3,
+    rewind_on_hit: false,
+    gate_pulse_hz: 2.6,
 };
 
 impl GameKind {
@@ -454,7 +479,10 @@ pub struct CedarGame {
     pub fastest_ms: u32,
     pub caption: &'static str,
     rng: SplitMix64,
-    payloads: Vec<Payload>,
+    pub(crate) shake_timer: f32,
+    cam_x: f32,
+    recoil: f32,
+    pub(crate) payloads: Vec<Payload>,
     shards: Vec<Shard>,
     last_actions: u8,
 }
@@ -507,6 +535,9 @@ impl CedarGame {
             fastest_ms: 999,
             caption,
             rng,
+            shake_timer: 0.0,
+            cam_x: 0.0,
+            recoil: 0.0,
             payloads: vec![first],
             shards: Vec::with_capacity(48),
             last_actions: 0,
@@ -606,6 +637,14 @@ impl CedarGame {
             self.caption = p.kind.caption_for(self.kind);
             self.hitstop_timer = 0.04;
             self.ripple = 0.02;
+            self.recoil = 1.0;
+            if self.kind.spec().rewind_on_hit {
+                for other in &mut self.payloads {
+                    if other.active && other.z > SPAWN_Z + 4.0 {
+                        other.z = (other.z - 2.4).max(SPAWN_Z);
+                    }
+                }
+            }
             self.trigger_flash(0.16);
             self.spawn_shards(lane, p.z, color);
             audio.push(match action {
@@ -622,6 +661,9 @@ impl CedarGame {
             } else {
                 self.hp = (self.hp - p.kind.miss_damage()).max(0);
                 self.caption = self.kind.spec().wrong_caption;
+            }
+            if !self.reduced_motion {
+                self.shake_timer = 0.14;
             }
             self.trigger_flash(0.18);
             audio.push(AudioCue::PenaltyBuzz as u8);
@@ -714,7 +756,7 @@ impl CedarGame {
                 _ => PayloadKind::ApprovalPush,
             },
         };
-        let speed = 4.2 + f32::from(self.wave) * 1.15;
+        let speed = (4.2 + f32::from(self.wave) * 1.15) * self.kind.spec().speed_mul;
         self.payloads.push(Payload {
             kind,
             lane,
@@ -723,6 +765,19 @@ impl CedarGame {
             mutated: false,
             active: true,
         });
+        if self.wave >= 2
+            && self.payloads.iter().filter(|p| p.active).count() < 4
+            && self.rng.next_u32_range(8) < u32::from(self.kind.spec().burst_chance)
+        {
+            self.payloads.push(Payload {
+                kind,
+                lane: (lane + 1) % 3,
+                z: SPAWN_Z - 4.5,
+                speed,
+                mutated: false,
+                active: true,
+            });
+        }
     }
 
     pub fn tick(&mut self, dt_s: f32, input: InputState, audio: &mut Vec<u8>) {
@@ -777,6 +832,10 @@ impl CedarGame {
             self.hitstop_timer = (self.hitstop_timer - dt_s).max(0.0);
             return;
         }
+        let target_cx = LANE_X[usize::from(self.player_lane.min(2))] * 0.30;
+        self.cam_x += (target_cx - self.cam_x) * (dt_s * 12.0).min(1.0);
+        self.shake_timer = (self.shake_timer - dt_s).max(0.0);
+        self.recoil = (self.recoil - dt_s * 6.0).max(0.0);
         self.flash_timer = (self.flash_timer - dt_s).max(0.0);
         self.flash_cooldown = (self.flash_cooldown - dt_s).max(0.0);
         if self.ripple > 0.0 {
@@ -851,6 +910,9 @@ impl CedarGame {
                 } else {
                     self.hp = (self.hp - kind.miss_damage()).max(0);
                     self.streak = 0;
+                    if !self.reduced_motion {
+                        self.shake_timer = 0.14;
+                    }
                     self.trigger_flash(0.18);
                     audio.push(AudioCue::BreachWarn as u8);
                     self.caption = self.kind.spec().breach_caption;
@@ -879,15 +941,26 @@ impl CedarGame {
             push_f32(out, c);
         }
 
-        let eye = Vec3::new(
-            LANE_X[usize::from(self.player_lane.min(2))] * 0.25,
-            3.6,
-            7.6,
-        );
+        let (shx, shy) = if self.reduced_motion || self.shake_timer <= 0.0 {
+            (0.0, 0.0)
+        } else {
+            let amp = self.shake_timer / 0.14;
+            (
+                (self.time_s * 65.0).sin() * 0.16 * amp,
+                (self.time_s * 52.0).cos() * 0.10 * amp,
+            )
+        };
+        let roll = if self.reduced_motion {
+            0.0
+        } else {
+            (LANE_X[usize::from(self.player_lane.min(2))] * 0.30 - self.cam_x) * 0.08
+        };
+        let (rs, rc) = roll.sin_cos();
+        let eye = Vec3::new(self.cam_x + shx, 3.6 + shy, 7.6);
         let vp = Mat4::perspective(0.92, aspect, 0.2, 80.0).combine(Mat4::look_at(
             eye,
             Vec3::new(0.0, 0.8, -12.0),
-            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(rs, rc, 0.0),
         ));
         out.push(CmdOp::SetCamera as u8);
         for v in vp.0 {
@@ -923,13 +996,18 @@ impl CedarGame {
         );
         // Vault arches scrolling subtly down the corridor.
         let arch_col = spec.arch_rgba;
+        let arch_em = if self.xray {
+            0.3
+        } else {
+            0.04 + (self.time_s * spec.gate_pulse_hz).sin().abs() * 0.08
+        };
         for i in 0..5 {
             let z = -34.0 + i as f32 * 8.5 + (self.time_s * 1.4) % 8.5;
             draw(
                 MeshId::CorridorArch,
                 Mat4::translation(0.0, 0.0, z),
                 arch_col,
-                [0.65, 0.35, if self.xray { 0.3 } else { 0.04 }, 0.0],
+                [0.65, 0.35, arch_em, 0.0],
             );
         }
         // Guide rails between lanes.
@@ -950,9 +1028,10 @@ impl CedarGame {
             } else {
                 [0.22, 0.30, 0.42, 1.0]
             };
+            let z_off = if sel { self.recoil * 0.22 } else { 0.0 };
             draw(
                 MeshId::ShieldWall,
-                Mat4::translation(lx, 0.0, INTERCEPT_Z).combine(Mat4::scale(
+                Mat4::translation(lx, 0.0, INTERCEPT_Z + z_off).combine(Mat4::scale(
                     1.0,
                     if sel { 1.0 } else { 0.28 },
                     1.0,
@@ -960,6 +1039,19 @@ impl CedarGame {
                 col,
                 [0.8, 0.25, if sel { 0.35 } else { 0.06 }, flash],
             );
+            if sel {
+                for b in 0..self.streak.min(4) {
+                    let bx = lx + (b as f32 - 1.5) * 0.42;
+                    let by = 2.15 + (self.time_s * 3.2 + b as f32).sin() * 0.08;
+                    draw(
+                        MeshId::HexPrism,
+                        Mat4::translation(bx, by, INTERCEPT_Z + z_off)
+                            .combine(Mat4::scale(0.18, 0.18, 0.18)),
+                        spec.shield_rgba,
+                        [0.8, 0.2, 0.65, flash],
+                    );
+                }
+            }
         }
         // Incoming payloads.
         for p in &self.payloads {
@@ -967,13 +1059,18 @@ impl CedarGame {
                 continue;
             }
             let x = LANE_X[usize::from(p.lane.min(2))];
+            let weave = if self.reduced_motion {
+                0.0
+            } else {
+                (self.time_s * 2.4 + p.z * 0.28).sin() * spec.drift_amp
+            };
             let bob = (self.time_s * 3.0 + p.z * 0.2).sin() * 0.14;
             let rot = Mat4::rotate_y(self.time_s * 1.6 + p.z * 0.15)
                 .combine(Mat4::rotate_x(self.time_s * 0.6));
             let col = p.kind.color(self.cvd_safe, self.high_contrast);
             draw(
                 p.kind.mesh(),
-                Mat4::translation(x, 0.95 + bob, p.z).combine(rot),
+                Mat4::translation(x + weave, 0.95 + bob, p.z).combine(rot),
                 col,
                 [0.55, 0.28, 0.22, self.flash_timer * 4.0],
             );

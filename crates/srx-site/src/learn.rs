@@ -393,7 +393,7 @@ pub fn render_games_arcade(
 <div class=\"grid grid-3\">\n\
 <a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>4 Dedicated 3D Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, and LATTICE: TRISHULA inside one scoped WebGL2 engine.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
 <a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>4 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, and CAS: LEASE across the Shulni arcade hub.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/ {}</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pg</div><h3>4 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, and SEAM: FAILOVER across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pn</div><h3>4 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, and SEAM: FAILOVER across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
 </div>\n\
 </section>\n",
         icon("gamepad-2"),
@@ -765,7 +765,7 @@ pub fn render_drill(
                     "Preset: BlockPrivateIp",
                     "Preset: DenySecretRead",
                     "Preset: RequireApprovalTaint",
-                    "Shulni .sn Policy Mirror &amp; Arcade Telemetry (pg-sbc ABI v1 Schema)",
+                    "Shulni .sn Policy Mirror &amp; Arcade Telemetry (pn-sbc ABI v1 Schema)",
                     "Active gate checks Cedar invariants (<code>specs/sandbox.md</code>), static <code>SN-IR-01</code> to <code>SN-IR-05</code> policy summary, and frame telemetry. Press Esc to close or release focus.",
                 ),
             };

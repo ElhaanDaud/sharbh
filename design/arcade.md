@@ -1,9 +1,9 @@
 # Sharbh Procedural 3D Developer Arcade (`srx-arcade`)
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
-* **Date:** 2026-12-22
+* **Date:** 2026-12-23
 * **Version:** `0.0.1`
-* **Status:** Proposed
+* **Status:** Implemented
 * **Standard:** ASD-STE100 Issue 9
 * **References:** [Concept Brief](./sharbh.md) | [Web Platform Design](./portal.md) | [Master Architecture](./architecture.md) | [Brand System](./brand.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Sandbox Spec](../specs/sandbox.md) | [Kernel Spec](../specs/kernel.md) | [Collab Spec](../specs/collab.md) | [Surfaces Spec](../specs/surfaces.md) | [Workspace Rules](../AGENTS.md)
 
@@ -11,14 +11,14 @@
 
 ## Overview
 
-`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/cedar/` into a short procedural 3D WebGL2 game. Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `30 + 4 + 2 + 8 = 44` core runtime crate partition.
+`srx-arcade` evolves the static quiz on `sharbh.dev/learn/play/` into four procedural 3D WebGL2 games (`cedar`, `undo`, `tokens`, `lattice`) powered by a declarative `TitleSpec` table. Each run lasts 2 to 4 minutes inside a standalone pure-Rust WebAssembly engine (`crates/srx-arcade` and `crates/srx-arcade-sys`). Both crates stay outside the frozen `30 + 4 + 2 + 8 = 44` core runtime crate partition.
 
 The arcade targets two outcomes:
 
 1. **Tactile systems pedagogy:** Teach real Cedar policy, containment, and taint invariants under real-time pressure.
-2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh (`sr`), Shulni (`sn`), and Prangri (`pg`).
+2. **Organic developer growth:** Turn systems engineers and Rust builders from Show HN, Reddit, and X into visitors of Sharbh (`sr`), Shulni (`sn`), and Prangri (`pn`).
 
-WASM and JavaScript ship only on `sharbh.dev/learn/play/cedar/` in M2. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`.
+WASM and JavaScript ship only on `sharbh.dev/learn/play/{cedar,undo,tokens,lattice}/` via one `boot.js` (`data-game-id="1|2|3|4"`) and one `srx_arcade.wasm`. Every other route on `sharbh.dev` and all of `sharbhdev.github.io/sharbh` stay at `0 B` JS and `0 B` WASM with `script-src 'none'`. The M3 upgrade adds dual-light Cook-Torrance GGX shading, a procedural scrolling floor grid, gate-centered shockwaves, ACES filmic tone mapping, damped camera banking, micro-shake (`reduced_motion` safe), combo beacons, and per-title mechanics (`speed_mul`, `drift_amp`, `burst_chance`, `rewind_on_hit`, `gate_pulse_hz`).
 
 ### Key Terms
 
@@ -28,7 +28,7 @@ WASM and JavaScript ship only on `sharbh.dev/learn/play/cedar/` in M2. Every oth
 * **M0, M1, M2:** Implementation milestones. M0 sets governance, stub crates, site airlock, and CI. M1 builds the engine. M2 builds Title 1 (`CEDAR: BREACH`).
 * **Title 1 to Title 4:** Catalog release slots (`cedar`, `undo`, `tokens`, `lattice`). Distinct from in-game `Wave 1` to `Wave 4` attack phases and `Shulni Wave-0`.
 * **Shulni Wave-0:** Initial `.sn` language grammar and static check suite in `shulni/crates/srx-sn`.
-* **`pg-sbc`:** Prangri zero-dependency display-list and telemetry crate in `prangri/crates/pg-sbc`.
+* **`pn-sbc`:** Prangri zero-dependency display-list and telemetry crate in `prangri/crates/pn-sbc`.
 * **Safety Capsule:** High-contrast sealed alert frame (`#070A0F` background, `#FDE68A` border, `2 px` `#FFFFFF` halo per `brand/tokens.toml`).
 * **`Inv 3` and `Inv 4`:** Sandbox invariants. `Inv 3` blocks taint amplification from untrusted inputs. `Inv 4` blocks voice-only approval of destructive actions.
 * **`SN-IR-01` to `SN-IR-05`:** Shulni static intermediate-representation policy checks for pure rules.
@@ -42,8 +42,8 @@ WASM and JavaScript ship only on `sharbh.dev/learn/play/cedar/` in M2. Every oth
 Game artifacts follow Trinity repository boundaries:
 
 * **`sharbh`:** Owns `crates/srx-arcade`, `crates/srx-arcade-sys`, and Sharbh ADE games (`cedar`, `undo`, `tokens`, `lattice`) under `sharbh.dev/learn/play/*`.
-* **Active Pointer — Shulni:** [SharbhDev/shulni](https://github.com/SharbhDev/shulni) owns future Shulni language games (`srx-sn-arcade`) under `shulni/design/arcade.md`.
-* **Active Pointer — Prangri:** [SharbhDev/prangri](https://github.com/SharbhDev/prangri) owns future Prangri GUI games (`srx-pg-arcade`) under `prangri/design/arcade.md`.
+* **Active Pointer — Shulni:** [SharbhDev/shulni](https://github.com/SharbhDev/shulni) owns `crates/sn-arcade`, `crates/sn-arcade-sys`, and four compiler games (`effects`, `arena`, `secrets`, `cas`) under `shulni.sharbh.dev/learn/*` (`shulni/design/arcade.md`).
+* **Active Pointer — Prangri:** [SharbhDev/prangri](https://github.com/SharbhDev/prangri) owns `crates/pn-arcade`, `crates/pn-arcade-sys`, the zero-JS `/play/` hub, and four toolkit games (`capsule`, `tile`, `contrast`, `seam`) under `prangri.sharbh.dev/play/*` (`prangri/design/arcade.md`).
 
 Track A core runtime crates hold zero build or runtime dependencies on `./shulni` or `./prangri`.
 
@@ -89,7 +89,7 @@ Note: SLOC counts non-blank, non-comment Rust lines outside `#[cfg(test)]` modul
 * Emit simple WebAudio synth cues (`OscillatorNode`, `GainNode`, `BiquadFilterNode`) in `boot.js` from 1-byte cue IDs. Initialize `AudioContext` only after a user gesture.
 * Support keyboard, mouse, and optional standard Gamepad API input. Bind X-Ray Blueprint to `X` or backtick `` ` `` (release with `Esc`).
 * Provide stateless organic growth: `SplitMix64` UTC daily seed and clipboard Foundry Rank Summary text with zero cookies or Web Storage.
-* Label Phase-1 Trinity inspection panels clearly as `"Shulni .sn Policy Mirror"` and `"Arcade Telemetry (pg-sbc ABI v1 Schema)"`.
+* Label Phase-1 Trinity inspection panels clearly as `"Shulni .sn Policy Mirror"` and `"Arcade Telemetry (pn-sbc ABI v1 Schema)"`.
 * Keep the classic pure-HTML/CSS drill in normal DOM (no `<noscript>`) and hide it via class `arcade-active` only after WebGL2 starts.
 
 ---
