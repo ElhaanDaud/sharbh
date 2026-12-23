@@ -240,3 +240,179 @@ async fn iroh_blob_node_transfers_file_over_loopback_quic() {
     let _ = node_a.shutdown().await;
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn phase3_deep_hardening_bencode_manifest_rate_limiter_and_store() {
+    use srx_collab::bencode::{MAX_BENCODE_ITEMS, MAX_TORRENT_PATH_DEPTH};
+    use srx_collab::{HaveBlobRateLimiter, MAX_HAVE_BLOB_PEERS};
+
+    // 1. Bencode signed `+` integer and item-count cap.
+    assert!(decode_bencode(b"i+1e").is_err());
+    let mut many = Vec::with_capacity(MAX_BENCODE_ITEMS + 10);
+    many.push(b'l');
+    for _ in 0..=MAX_BENCODE_ITEMS {
+        many.extend_from_slice(b"i1e");
+    }
+    many.push(b'e');
+    assert!(decode_bencode(&many).is_err());
+
+    // 2. BEP 52 piece length u32 truncation, multi-segment name, non-binary private,
+    // hybrid leaf+dir dict, symlink path, attr=h, missing pieces root, orphan piece layers.
+    let truncated_pl = format!(
+        "d4:infod9:file treed4:file.bin{}ee12:meta versioni2e4:name4:demo12:piece lengthi{}eee",
+        "d0:d6:lengthi1e11:pieces root32:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaee",
+        (1i64 << 32) + 16_384
+    );
+    assert!(parse_bep52_torrent(truncated_pl.as_bytes()).is_err());
+    assert!(encode_bep52_torrent_v2("a/b", false, 16_384, &[], &BTreeMap::new()).is_err());
+    assert!(validate_torrent_rel_path(".git/config").is_err());
+    let deep = format!("{}/f.bin", vec!["d"; MAX_TORRENT_PATH_DEPTH].join("/"));
+    assert!(validate_torrent_rel_path(&deep).is_err());
+
+    let non_binary_priv = b"d4:infod9:file treed1:ad0:d6:lengthi1e11:pieces root32:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeee12:meta versioni2e4:name4:demo12:piece lengthi16384e7:privatei2eee";
+    assert!(parse_bep52_torrent(non_binary_priv).is_err());
+
+    let missing_root = b"d4:infod9:file treed1:ad0:d6:lengthi1eee12:meta versioni2e4:name4:demo12:piece lengthi16384eee";
+    assert!(parse_bep52_torrent(missing_root).is_err());
+
+    let hybrid_leaf_dir = b"d4:infod9:file treed1:ad0:d6:lengthi0ee1:bd0:d6:lengthi0eeee12:meta versioni2e4:name4:demo12:piece lengthi16384eee";
+    assert!(parse_bep52_torrent(hybrid_leaf_dir).is_err());
+
+    let symlink_path_key = b"d4:infod9:file treed1:ad0:d6:lengthi0e12:symlink pathl3:etceeee12:meta versioni2e4:name4:demo12:piece lengthi16384eee";
+    assert!(parse_bep52_torrent(symlink_path_key).is_err());
+
+    let attr_hidden = b"d4:infod9:file treed1:ad0:d4:attr1:h6:lengthi0eeee12:meta versioni2e4:name4:demo12:piece lengthi16384eee";
+    assert!(parse_bep52_torrent(attr_hidden).is_err());
+
+    let orphan_layers = b"d4:infod9:file treed1:ad0:d6:lengthi1e11:pieces root32:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaeee12:meta versioni2e4:name4:demo12:piece lengthi16384ee12:piece layersd32:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb32:ccccccccccccccccccccccccccccccccee";
+    assert!(parse_bep52_torrent(orphan_layers).is_err());
+
+    // 3. Blob pointer rejects zero digests, non-https hints, invisible hint chars; truncates audit URL.
+    let mut zero_digest = sample_manifest();
+    zero_digest.digests.iroh_blake3 = "0".repeat(64);
+    assert!(encode_blob_pointer_toml(&zero_digest).is_err());
+
+    let mut bad_hint = sample_manifest();
+    bad_hint
+        .hints
+        .trackers
+        .push("http://tracker.example/ann".to_owned());
+    assert!(encode_blob_pointer_toml(&bad_hint).is_err());
+
+    let mut invis_hint = sample_manifest();
+    invis_hint
+        .hints
+        .webseeds
+        .push("https://cdn.example/\u{200B}x".to_owned());
+    assert!(encode_blob_pointer_toml(&invis_hint).is_err());
+
+    let long_url = format!("https://cdn.example/{}", "a".repeat(1_000));
+    assert!(sanitize_url_for_audit(&long_url).len() <= 512);
+
+    // 4. HaveBlobRateLimiter rejects zero peer and enforces bounded peer table.
+    let limiter = HaveBlobRateLimiter::new();
+    assert!(!limiter.check_and_record([0u8; 32], 1_000).unwrap_or(true));
+    for i in 1..=MAX_HAVE_BLOB_PEERS {
+        let mut id = [0u8; 32];
+        let v = i as u32;
+        id[..4].copy_from_slice(&v.to_le_bytes());
+        assert!(
+            limiter
+                .check_and_record(id, 100_000_000_000)
+                .unwrap_or(false)
+        );
+    }
+    assert!(
+        !limiter
+            .check_and_record([0xfeu8; 32], 100_000_000_001)
+            .unwrap_or(true)
+    );
+
+    // 5. CollabDb::put_blob_manifest_files rejects zero root, zero digest, dup & colliding paths.
+    let db = CollabDb::open_in_memory().unwrap_or_else(|e| panic!("open db: {e}"));
+    let zero_root_row = BlobManifestFileRow {
+        manifest_root: [0u8; 32],
+        file_idx: 0,
+        rel_path: "a.bin".to_owned(),
+        byte_len: 1,
+        cas_digest: [0x11u8; 32],
+        torrent_meta_blake3: None,
+    };
+    assert!(db.put_blob_manifest_files(&[zero_root_row]).is_err());
+
+    let zero_cas_row = BlobManifestFileRow {
+        manifest_root: [0x11u8; 32],
+        file_idx: 0,
+        rel_path: "a.bin".to_owned(),
+        byte_len: 1,
+        cas_digest: [0u8; 32],
+        torrent_meta_blake3: None,
+    };
+    assert!(db.put_blob_manifest_files(&[zero_cas_row]).is_err());
+
+    let dup_case = vec![
+        BlobManifestFileRow {
+            manifest_root: [0x22u8; 32],
+            file_idx: 0,
+            rel_path: "Dir/File.bin".to_owned(),
+            byte_len: 1,
+            cas_digest: [0x11u8; 32],
+            torrent_meta_blake3: None,
+        },
+        BlobManifestFileRow {
+            manifest_root: [0x22u8; 32],
+            file_idx: 1,
+            rel_path: "dir/file.bin".to_owned(),
+            byte_len: 1,
+            cas_digest: [0x22u8; 32],
+            torrent_meta_blake3: None,
+        },
+    ];
+    assert!(db.put_blob_manifest_files(&dup_case).is_err());
+
+    let dir_file_clash = vec![
+        BlobManifestFileRow {
+            manifest_root: [0x33u8; 32],
+            file_idx: 0,
+            rel_path: "a/b".to_owned(),
+            byte_len: 1,
+            cas_digest: [0x11u8; 32],
+            torrent_meta_blake3: None,
+        },
+        BlobManifestFileRow {
+            manifest_root: [0x33u8; 32],
+            file_idx: 1,
+            rel_path: "a/b/c".to_owned(),
+            byte_len: 1,
+            cas_digest: [0x22u8; 32],
+            torrent_meta_blake3: None,
+        },
+    ];
+    assert!(db.put_blob_manifest_files(&dir_file_clash).is_err());
+}
+
+#[cfg(all(feature = "blob-iroh", unix))]
+#[tokio::test]
+async fn iroh_blob_node_rejects_symlink_store_dir_and_import_file() {
+    use srx_collab::iroh::IrohBlobNode;
+    use std::os::unix::fs::symlink;
+
+    let base = std::env::temp_dir().join(format!("srx-iroh-sym-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    let real_dir = base.join("real");
+    let link_dir = base.join("link");
+    std::fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+    symlink(&real_dir, &link_dir).unwrap_or_else(|e| panic!("symlink dir: {e}"));
+    assert!(IrohBlobNode::start(&link_dir).await.is_err());
+
+    let src = base.join("src.bin");
+    let src_link = base.join("src_link.bin");
+    std::fs::write(&src, b"hello").unwrap_or_else(|e| panic!("write src: {e}"));
+    symlink(&src, &src_link).unwrap_or_else(|e| panic!("symlink file: {e}"));
+    let node = IrohBlobNode::start(&real_dir)
+        .await
+        .unwrap_or_else(|e| panic!("start real: {e}"));
+    assert!(node.import_file(&src_link).await.is_err());
+    let _ = node.shutdown().await;
+    let _ = std::fs::remove_dir_all(&base);
+}

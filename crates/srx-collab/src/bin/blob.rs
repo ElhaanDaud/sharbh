@@ -14,8 +14,57 @@ use srx_proto::{
     StreamSeqTracker, decode_worker_frame, encode_worker_frame,
 };
 use std::io::{self, Read, Write};
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
+
+const MAX_BLOB_WORKER_FRAME_BYTES: usize = 1_048_576;
+const MAX_IDLE_TIMEOUT_SECS: u64 = 86_400;
+
+const fn is_invisible_cli_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_cli_arg(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !is_invisible_cli_char(*c))
+        .collect();
+    if cleaned.len() <= 128 {
+        return cleaned;
+    }
+    let mut end = 128;
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_owned()
+}
+
+fn validate_cli_dir(raw: &str, flag: &str) -> Result<PathBuf, String> {
+    let path = Path::new(raw);
+    if raw.is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || raw
+            .chars()
+            .any(|c| c.is_control() || is_invisible_cli_char(c))
+    {
+        return Err(format!("invalid {flag} directory path"));
+    }
+    Ok(path.to_path_buf())
+}
 
 struct BlobCli {
     mode: String,
@@ -62,16 +111,25 @@ fn parse_args() -> Result<Option<BlobCli>, String> {
             }
             "--staging-dir" => {
                 let val = args.get(i + 1).ok_or("missing value for --staging-dir")?;
-                staging_dir = Some(PathBuf::from(val));
+                staging_dir = Some(validate_cli_dir(val, "--staging-dir")?);
                 i += 2;
             }
             "--cas-dir" => {
                 let val = args.get(i + 1).ok_or("missing value for --cas-dir")?;
-                cas_dir = Some(PathBuf::from(val));
+                cas_dir = Some(validate_cli_dir(val, "--cas-dir")?);
                 i += 2;
             }
             "--seed-oneshot" => {
                 let val = args.get(i + 1).ok_or("missing value for --seed-oneshot")?;
+                if val.len() != 64
+                    || !val.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                    || !val.bytes().any(|b| b != b'0')
+                {
+                    return Err(
+                        "invalid --seed-oneshot digest: expected 64-char non-zero lowercase hex"
+                            .to_owned(),
+                    );
+                }
                 seed_oneshot = Some(val.clone());
                 i += 2;
             }
@@ -81,10 +139,15 @@ fn parse_args() -> Result<Option<BlobCli>, String> {
                     .ok_or("missing value for --idle-timeout-s")?;
                 idle_timeout_s = val
                     .parse()
-                    .map_err(|_| format!("invalid --idle-timeout-s '{val}'"))?;
+                    .map_err(|_| format!("invalid --idle-timeout-s '{}'", sanitize_cli_arg(val)))?;
+                if idle_timeout_s == 0 || idle_timeout_s > MAX_IDLE_TIMEOUT_SECS {
+                    return Err(format!(
+                        "--idle-timeout-s must be 1..={MAX_IDLE_TIMEOUT_SECS}"
+                    ));
+                }
                 i += 2;
             }
-            other => return Err(format!("unknown flag '{other}'")),
+            other => return Err(format!("unknown flag '{}'", sanitize_cli_arg(other))),
         }
     }
     let staging_dir = staging_dir.ok_or("missing required --staging-dir")?;
@@ -116,10 +179,15 @@ fn emit_frame(seq: u64, kind: u16, body: Vec<u8>) -> Result<(), String> {
 
 fn run_worker_pipe_loop() -> Result<(), String> {
     let mut buf = Vec::new();
-    let mut stdin = io::stdin().lock();
+    let mut stdin = io::stdin()
+        .lock()
+        .take((MAX_BLOB_WORKER_FRAME_BYTES as u64).saturating_add(1));
     stdin
         .read_to_end(&mut buf)
         .map_err(|e| format!("read stdin pipe: {e}"))?;
+    if buf.len() > MAX_BLOB_WORKER_FRAME_BYTES {
+        return Err("stdin worker frame exceeds 1 MiB limit".to_owned());
+    }
     if buf.is_empty() {
         return Ok(());
     }
@@ -160,7 +228,7 @@ async fn main() -> ExitCode {
         return ExitCode::from(3);
     }
     if cli.mode != "iroh-private" {
-        eprintln!("ERROR: unsupported mode '{}'", cli.mode);
+        eprintln!("ERROR: unsupported mode '{}'", sanitize_cli_arg(&cli.mode));
         return ExitCode::from(2);
     }
 

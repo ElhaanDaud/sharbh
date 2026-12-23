@@ -15,6 +15,10 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_BENCODE_METADATA_BYTES: usize = 16 * 1024 * 1024;
 /// Maximum permitted bencode container nesting depth (`32`).
 pub const MAX_BENCODE_DEPTH: usize = 32;
+/// Maximum permitted AST items decoded from one bencode payload (`65_536`).
+pub const MAX_BENCODE_ITEMS: usize = 65_536;
+/// Maximum directory depth allowed for any `BEP 52` torrent path (`32`).
+pub const MAX_TORRENT_PATH_DEPTH: usize = 32;
 const MAX_REL_PATH_BYTES: usize = 4096;
 
 const WINDOWS_RESERVED_NAMES: &[&str] = &[
@@ -55,6 +59,7 @@ pub struct ParsedBep52Torrent {
 struct Decoder<'a> {
     bytes: &'a [u8],
     pos: usize,
+    items_seen: usize,
 }
 
 impl<'a> Decoder<'a> {
@@ -74,6 +79,12 @@ impl<'a> Decoder<'a> {
         if depth > MAX_BENCODE_DEPTH {
             return Err(CollabError::Transport(format!(
                 "bencode nesting depth exceeds {MAX_BENCODE_DEPTH}"
+            )));
+        }
+        self.items_seen = self.items_seen.saturating_add(1);
+        if self.items_seen > MAX_BENCODE_ITEMS {
+            return Err(CollabError::Transport(format!(
+                "bencode item count exceeds {MAX_BENCODE_ITEMS}"
             )));
         }
         match self.peek() {
@@ -98,10 +109,12 @@ impl<'a> Decoder<'a> {
                 if raw.is_empty() {
                     return Err(CollabError::Transport("empty bencode integer".to_owned()));
                 }
-                if raw == b"-0"
-                    || (raw.len() > 1 && raw[0] == b'0')
-                    || (raw.len() > 2 && raw[0] == b'-' && raw[1] == b'0')
-                {
+                let valid_digits = if raw[0] == b'-' {
+                    raw.len() >= 2 && raw[1] != b'0' && raw[1..].iter().all(u8::is_ascii_digit)
+                } else {
+                    (raw.len() == 1 || raw[0] != b'0') && raw.iter().all(u8::is_ascii_digit)
+                };
+                if !valid_digits {
                     return Err(CollabError::Transport(
                         "non-canonical bencode integer".to_owned(),
                     ));
@@ -214,6 +227,7 @@ pub fn decode_bencode(input: &[u8]) -> Result<BencodeValue, CollabError> {
     let mut dec = Decoder {
         bytes: input,
         pos: 0,
+        items_seen: 0,
     };
     let val = dec.parse_value(0)?;
     if dec.pos != input.len() {
@@ -279,7 +293,13 @@ pub fn validate_torrent_rel_path(rel_path: &str) -> Result<String, CollabError> 
     }
     let mut normalized = Vec::new();
     for seg in rel_path.split('/') {
-        if seg.is_empty() || seg == "." || seg == ".." || seg.ends_with('.') || seg.ends_with(' ') {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.eq_ignore_ascii_case(".git")
+            || seg.ends_with('.')
+            || seg.ends_with(' ')
+        {
             return Err(CollabError::Transport(format!(
                 "invalid torrent path segment '{seg}'"
             )));
@@ -292,7 +312,21 @@ pub fn validate_torrent_rel_path(rel_path: &str) -> Result<String, CollabError> 
         }
         normalized.push(seg);
     }
+    if normalized.len() > MAX_TORRENT_PATH_DEPTH {
+        return Err(CollabError::Transport(format!(
+            "torrent path depth exceeds {MAX_TORRENT_PATH_DEPTH}"
+        )));
+    }
     Ok(normalized.join("/"))
+}
+
+fn validate_torrent_name(name: &str) -> Result<String, CollabError> {
+    if name.contains('/') {
+        return Err(CollabError::Transport(
+            "BEP 52 info.name must be a single path segment".to_owned(),
+        ));
+    }
+    validate_torrent_rel_path(name)
 }
 
 /// Checks file-list bounds, case-insensitive collisions (APFS/NTFS), and file/dir prefix clashes.
@@ -339,18 +373,45 @@ fn walk_file_tree(
     for (k, v) in node {
         let name = std::str::from_utf8(k)
             .map_err(|_| CollabError::Transport("non-UTF-8 file tree key".to_owned()))?;
+        if name.is_empty() || name.contains('/') {
+            return Err(CollabError::Transport(
+                "invalid file tree key segment".to_owned(),
+            ));
+        }
         let BencodeValue::Dict(child) = v else {
             return Err(CollabError::Transport(
                 "file tree entry must be a bencode dict".to_owned(),
             ));
         };
-        if let Some(BencodeValue::Dict(meta)) = dict_get(child, b"") {
-            if let Some(BencodeValue::Bytes(attr)) = dict_get(meta, b"attr")
-                && (attr.contains(&b'l') || attr.contains(&b'x'))
-            {
+        if let Some(leaf_val) = dict_get(child, b"") {
+            let BencodeValue::Dict(meta) = leaf_val else {
+                return Err(CollabError::Transport(
+                    "file tree leaf metadata must be a dict".to_owned(),
+                ));
+            };
+            if child.len() != 1 {
                 return Err(CollabError::Transport(format!(
-                    "BEP 47 symlink/exec attribute rejected for '{name}'"
+                    "hybrid leaf and directory dict rejected for '{name}'"
                 )));
+            }
+            if dict_get(meta, b"symlink path").is_some() {
+                return Err(CollabError::Transport(format!(
+                    "BEP 47 symlink path rejected for '{name}'"
+                )));
+            }
+            if let Some(attr_val) = dict_get(meta, b"attr") {
+                let BencodeValue::Bytes(attr) = attr_val else {
+                    return Err(CollabError::Transport(format!(
+                        "BEP 47 attr must be byte string for '{name}'"
+                    )));
+                };
+                if attr.iter().any(|&b| {
+                    matches!(b, b'l' | b'x' | b'h') || !b.is_ascii() || b.is_ascii_control()
+                }) {
+                    return Err(CollabError::Transport(format!(
+                        "BEP 47 symlink/exec/hidden attribute rejected for '{name}'"
+                    )));
+                }
             }
             let length_i = match dict_get(meta, b"length") {
                 Some(BencodeValue::Int(n)) if *n >= 0 => *n as u64,
@@ -364,6 +425,11 @@ fn walk_file_tree(
                 Some(BencodeValue::Bytes(b)) if b.len() == 32 => {
                     let mut arr = [0u8; 32];
                     arr.copy_from_slice(b);
+                    if arr == [0u8; 32] {
+                        return Err(CollabError::Transport(
+                            "BEP 52 pieces root must not be all zeros".to_owned(),
+                        ));
+                    }
                     Some(arr)
                 }
                 Some(_) => {
@@ -373,6 +439,16 @@ fn walk_file_tree(
                 }
                 None => None,
             };
+            if length_i > 0 && pieces_root.is_none() {
+                return Err(CollabError::Transport(format!(
+                    "non-empty BEP 52 file '{name}' missing pieces root"
+                )));
+            }
+            if length_i == 0 && pieces_root.is_some() {
+                return Err(CollabError::Transport(format!(
+                    "empty BEP 52 file '{name}' must not carry pieces root"
+                )));
+            }
             let mut segs = prefix.to_vec();
             segs.push(name.to_owned());
             let rel_path = validate_torrent_rel_path(&segs.join("/"))?;
@@ -387,6 +463,11 @@ fn walk_file_tree(
                 pieces_root,
             });
         } else {
+            if child.is_empty() {
+                return Err(CollabError::Transport(format!(
+                    "empty directory node '{name}' rejected in file tree"
+                )));
+            }
             let mut segs = prefix.to_vec();
             segs.push(name.to_owned());
             walk_file_tree(child, &segs, out)?;
@@ -431,9 +512,10 @@ pub fn parse_bep52_torrent(raw: &[u8]) -> Result<ParsedBep52Torrent, CollabError
     let name = std::str::from_utf8(name_bytes)
         .map_err(|_| CollabError::Transport("non-UTF-8 info.name".to_owned()))?
         .to_owned();
-    let _ = validate_torrent_rel_path(&name)?;
+    let _ = validate_torrent_name(&name)?;
     let piece_length_i = match dict_get(info, b"piece length") {
-        Some(BencodeValue::Int(v)) if *v > 0 => *v as u32,
+        Some(BencodeValue::Int(v)) => u32::try_from(*v)
+            .map_err(|_| CollabError::Transport("info.piece length out of u32 range".to_owned()))?,
         _ => {
             return Err(CollabError::Transport(
                 "torrent missing valid info.piece length".to_owned(),
@@ -447,7 +529,15 @@ pub fn parse_bep52_torrent(raw: &[u8]) -> Result<ParsedBep52Torrent, CollabError
             "BEP 52 piece length {piece_length_i} outside 16 KiB..=16 MiB power of 2"
         )));
     }
-    let private = matches!(dict_get(info, b"private"), Some(BencodeValue::Int(1)));
+    let private = match dict_get(info, b"private") {
+        None | Some(BencodeValue::Int(0)) => false,
+        Some(BencodeValue::Int(1)) => true,
+        Some(_) => {
+            return Err(CollabError::Transport(
+                "BEP 52 info.private must be 0 or 1".to_owned(),
+            ));
+        }
+    };
     let Some(BencodeValue::Dict(file_tree)) = dict_get(info, b"file tree") else {
         return Err(CollabError::Transport(
             "torrent missing BEP 52 file tree".to_owned(),
@@ -476,8 +566,15 @@ pub fn parse_bep52_torrent(raw: &[u8]) -> Result<ParsedBep52Torrent, CollabError
         [0u8; 20]
     });
 
+    let expected_roots: BTreeSet<[u8; 32]> = files.iter().filter_map(|f| f.pieces_root).collect();
     let mut piece_layers = BTreeMap::new();
-    if let Some(BencodeValue::Dict(layers)) = dict_get(&root, b"piece layers") {
+    let mut total_layer_hashes = 0usize;
+    if let Some(layers_val) = dict_get(&root, b"piece layers") {
+        let BencodeValue::Dict(layers) = layers_val else {
+            return Err(CollabError::Transport(
+                "piece layers must be a bencode dict".to_owned(),
+            ));
+        };
         for (k, v) in layers {
             if k.len() != 32 {
                 return Err(CollabError::Transport(
@@ -496,7 +593,18 @@ pub fn parse_bep52_torrent(raw: &[u8]) -> Result<ParsedBep52Torrent, CollabError
             }
             let mut key = [0u8; 32];
             key.copy_from_slice(k);
+            if !expected_roots.contains(&key) {
+                return Err(CollabError::Transport(
+                    "piece layers key does not match any file pieces root".to_owned(),
+                ));
+            }
             let hashes = concat.as_chunks::<32>().0.to_vec();
+            total_layer_hashes = total_layer_hashes.saturating_add(hashes.len());
+            if total_layer_hashes > MAX_BLOB_PIECE_COUNT as usize {
+                return Err(CollabError::Transport(format!(
+                    "piece layers total hashes exceed {MAX_BLOB_PIECE_COUNT}"
+                )));
+            }
             piece_layers.insert(key, hashes);
         }
     }
@@ -521,7 +629,7 @@ pub fn encode_bep52_torrent_v2(
     files: &[Bep52FileEntry],
     piece_layers: &BTreeMap<[u8; 32], Vec<[u8; 32]>>,
 ) -> Result<Vec<u8>, CollabError> {
-    let clean_name = validate_torrent_rel_path(name)?;
+    let clean_name = validate_torrent_name(name)?;
     if !(MIN_BLOB_PIECE_LENGTH..=MAX_BLOB_PIECE_LENGTH).contains(&piece_length)
         || !piece_length.is_power_of_two()
     {

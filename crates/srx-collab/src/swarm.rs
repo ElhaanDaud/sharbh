@@ -347,6 +347,9 @@ impl BlobSwarm for LocalBlobSwarm {
 }
 
 const BLOB_POINTER_SIGN_DOMAIN: &[u8] = b"SRX-BLOB-POINTER-SSHSIG-V1\0";
+const MAX_HINT_URLS: usize = 32;
+const MAX_HINT_URL_BYTES: usize = 512;
+const MAX_AUDIT_URL_BYTES: usize = 512;
 
 fn reject_toml_floats_or_dates(val: &toml::Value) -> Result<(), CollabError> {
     match val {
@@ -373,20 +376,36 @@ fn is_lower_hex_len(s: &str, expected_len: usize) -> bool {
     s.len() == expected_len && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Parses and validates a canonical `.srx/blobs/<name>.toml` pointer manifest (`<= 4 KiB`).
-pub fn parse_blob_pointer_toml(raw: &str) -> Result<srx_proto::BlobPointerManifest, CollabError> {
-    if raw.len() > srx_proto::MAX_BLOB_POINTER_BYTES {
-        return Err(CollabError::PointerTooLarge {
-            bytes: raw.len(),
-            max_bytes: srx_proto::MAX_BLOB_POINTER_BYTES,
-        });
+fn is_nonzero_lower_hex(s: &str, expected_len: usize) -> bool {
+    is_lower_hex_len(s, expected_len) && s.bytes().any(|b| b != b'0')
+}
+
+fn validate_hint_urls(urls: &[String], label: &str) -> Result<(), CollabError> {
+    if urls.len() > MAX_HINT_URLS {
+        return Err(CollabError::Transport(format!(
+            "blob pointer {label} hints exceed {MAX_HINT_URLS}"
+        )));
     }
-    let val: toml::Value = toml::from_str(raw)
-        .map_err(|e| CollabError::Transport(format!("malformed blob pointer TOML: {e}")))?;
-    reject_toml_floats_or_dates(&val)?;
-    let manifest: srx_proto::BlobPointerManifest = val
-        .try_into()
-        .map_err(|e| CollabError::Transport(format!("invalid blob pointer fields: {e}")))?;
+    for u in urls {
+        if u.is_empty()
+            || u.len() > MAX_HINT_URL_BYTES
+            || u.chars()
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_invisible_format(c))
+            || !u
+                .get(..8)
+                .is_some_and(|p| p.eq_ignore_ascii_case("https://"))
+        {
+            return Err(CollabError::Transport(format!(
+                "invalid blob pointer {label} hint URL"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn validate_blob_pointer_manifest(
+    manifest: &srx_proto::BlobPointerManifest,
+) -> Result<(), CollabError> {
     if manifest.schema_version != srx_proto::BLOB_POINTER_SCHEMA_VERSION {
         return Err(CollabError::Transport(format!(
             "unsupported blob pointer schema_version {}",
@@ -418,34 +437,54 @@ pub fn parse_blob_pointer_toml(raw: &str) -> Result<srx_proto::BlobPointerManife
             srx_proto::MAX_BLOB_PIECE_COUNT
         )));
     }
-    if !is_lower_hex_len(&manifest.digests.btmh_sha256, 64)
-        || !is_lower_hex_len(&manifest.digests.iroh_blake3, 64)
+    if !is_nonzero_lower_hex(&manifest.digests.btmh_sha256, 64)
+        || !is_nonzero_lower_hex(&manifest.digests.iroh_blake3, 64)
     {
         return Err(CollabError::Transport(
-            "btmh_sha256 and iroh_blake3 must be lowercase 64-hex digests".to_owned(),
+            "btmh_sha256 and iroh_blake3 must be non-zero lowercase 64-hex digests".to_owned(),
         ));
     }
     if let Some(btih) = &manifest.digests.btih_sha1
-        && !is_lower_hex_len(btih, 40)
+        && !is_nonzero_lower_hex(btih, 40)
     {
         return Err(CollabError::Transport(
-            "btih_sha1 must be lowercase 40-hex digest".to_owned(),
+            "btih_sha1 must be non-zero lowercase 40-hex digest".to_owned(),
         ));
     }
     if let Some(file_sha) = &manifest.digests.file_sha256
-        && !is_lower_hex_len(file_sha, 64)
+        && !is_nonzero_lower_hex(file_sha, 64)
     {
         return Err(CollabError::Transport(
-            "file_sha256 must be lowercase 64-hex digest".to_owned(),
+            "file_sha256 must be non-zero lowercase 64-hex digest".to_owned(),
         ));
     }
     if let Some(meta_b3) = &manifest.torrent_meta_blake3
-        && !is_lower_hex_len(meta_b3, 64)
+        && !is_nonzero_lower_hex(meta_b3, 64)
     {
         return Err(CollabError::Transport(
-            "torrent_meta_blake3 must be lowercase 64-hex digest".to_owned(),
+            "torrent_meta_blake3 must be non-zero lowercase 64-hex digest".to_owned(),
         ));
     }
+    validate_hint_urls(&manifest.hints.trackers, "tracker")?;
+    validate_hint_urls(&manifest.hints.webseeds, "webseed")?;
+    Ok(())
+}
+
+/// Parses and validates a canonical `.srx/blobs/<name>.toml` pointer manifest (`<= 4 KiB`).
+pub fn parse_blob_pointer_toml(raw: &str) -> Result<srx_proto::BlobPointerManifest, CollabError> {
+    if raw.len() > srx_proto::MAX_BLOB_POINTER_BYTES {
+        return Err(CollabError::PointerTooLarge {
+            bytes: raw.len(),
+            max_bytes: srx_proto::MAX_BLOB_POINTER_BYTES,
+        });
+    }
+    let val: toml::Value = toml::from_str(raw)
+        .map_err(|e| CollabError::Transport(format!("malformed blob pointer TOML: {e}")))?;
+    reject_toml_floats_or_dates(&val)?;
+    let manifest: srx_proto::BlobPointerManifest = val
+        .try_into()
+        .map_err(|e| CollabError::Transport(format!("invalid blob pointer fields: {e}")))?;
+    validate_blob_pointer_manifest(&manifest)?;
     Ok(manifest)
 }
 
@@ -453,6 +492,7 @@ pub fn parse_blob_pointer_toml(raw: &str) -> Result<srx_proto::BlobPointerManife
 pub fn encode_blob_pointer_toml(
     manifest: &srx_proto::BlobPointerManifest,
 ) -> Result<String, CollabError> {
+    validate_blob_pointer_manifest(manifest)?;
     let encoded = toml::to_string(manifest)
         .map_err(|e| CollabError::Transport(format!("encode blob pointer TOML: {e}")))?;
     if encoded.len() > srx_proto::MAX_BLOB_POINTER_BYTES {
@@ -510,6 +550,7 @@ pub fn sign_blob_pointer_manifest(
     signing_key: &ed25519_dalek::SigningKey,
 ) -> Result<(), CollabError> {
     use ed25519_dalek::Signer;
+    validate_blob_pointer_manifest(manifest)?;
     let jcs = blob_manifest_signing_jcs(manifest)?;
     let mut payload = Vec::with_capacity(BLOB_POINTER_SIGN_DOMAIN.len() + jcs.len());
     payload.extend_from_slice(BLOB_POINTER_SIGN_DOMAIN);
@@ -524,11 +565,15 @@ pub fn verify_blob_pointer_manifest(
     manifest: &srx_proto::BlobPointerManifest,
     allowed_keys: &[ed25519_dalek::VerifyingKey],
 ) -> Result<(), CollabError> {
+    validate_blob_pointer_manifest(manifest)?;
     let op_id_hex = manifest.digests.iroh_blake3.clone();
     let Some(armor) = manifest.sshsig.as_deref() else {
         return Err(CollabError::SignatureInvalid { op_id_hex });
     };
     let sig_bytes = crate::decode_sshsig_armor(armor, &op_id_hex)?;
+    if sig_bytes == [0u8; 64] {
+        return Err(CollabError::SignatureInvalid { op_id_hex });
+    }
     let sig = ed25519_dalek::Signature::from_bytes(&sig_bytes);
     let jcs = blob_manifest_signing_jcs(manifest)?;
     let mut payload = Vec::with_capacity(BLOB_POINTER_SIGN_DOMAIN.len() + jcs.len());
@@ -568,7 +613,7 @@ pub fn sanitize_url_for_audit(raw: &str) -> String {
         .collect();
     let without_frag = cleaned.split('#').next().unwrap_or("");
     let without_query = without_frag.split('?').next().unwrap_or("");
-    if let Some((scheme, rest)) = without_query.split_once("://") {
+    let result = if let Some((scheme, rest)) = without_query.split_once("://") {
         let (authority, path) = match rest.find('/') {
             Some(idx) => rest.split_at(idx),
             None => (rest, ""),
@@ -580,5 +625,13 @@ pub fn sanitize_url_for_audit(raw: &str) -> String {
         format!("{scheme}://{host_only}{path}")
     } else {
         without_query.to_owned()
+    };
+    if result.len() <= MAX_AUDIT_URL_BYTES {
+        return result;
     }
+    let mut end = MAX_AUDIT_URL_BYTES;
+    while !result.is_char_boundary(end) {
+        end -= 1;
+    }
+    result[..end].to_owned()
 }

@@ -423,15 +423,45 @@ impl CollabDb {
                 "blob manifest file list must not be empty".to_owned(),
             ));
         };
+        if rows.len() > srx_proto::MAX_BLOB_FILE_COUNT as usize {
+            return Err(CollabError::Storage(format!(
+                "blob manifest file count exceeds {}",
+                srx_proto::MAX_BLOB_FILE_COUNT
+            )));
+        }
         let root = first.manifest_root;
+        if root == [0u8; 32] {
+            return Err(CollabError::Storage(
+                "blob manifest_root must not be all zeros".to_owned(),
+            ));
+        }
+        let mut seen_idx = std::collections::BTreeSet::new();
+        let mut entries = Vec::with_capacity(rows.len());
         for row in rows {
             if row.manifest_root != root {
                 return Err(CollabError::Storage(
                     "all blob manifest rows must share one manifest_root".to_owned(),
                 ));
             }
-            let _ = crate::bencode::validate_torrent_rel_path(&row.rel_path)?;
+            if row.cas_digest == [0u8; 32] {
+                return Err(CollabError::Storage(
+                    "blob cas_digest must not be all zeros".to_owned(),
+                ));
+            }
+            if !seen_idx.insert(row.file_idx) {
+                return Err(CollabError::Storage(format!(
+                    "duplicate blob file_idx {}",
+                    row.file_idx
+                )));
+            }
+            let clean = crate::bencode::validate_torrent_rel_path(&row.rel_path)?;
+            entries.push(crate::bencode::Bep52FileEntry {
+                rel_path: clean,
+                byte_len: row.byte_len,
+                pieces_root: row.torrent_meta_blake3,
+            });
         }
+        crate::bencode::validate_file_list_collisions(&entries)?;
         let mut conn = self.lock()?;
         let tx = conn
             .transaction()

@@ -8,8 +8,40 @@ use iroh::{Endpoint, EndpointAddr, EndpointId};
 use iroh_blobs::store::fs::FsStore;
 use iroh_blobs::{ALPN, BlobsProtocol, Hash};
 use srx_sandbox_sys::{apply_nocache_hint, flush_and_drop_page_cache};
-use std::fs::OpenOptions;
-use std::path::Path;
+use std::fs::{self, OpenOptions};
+use std::path::{Component, Path};
+
+fn validate_clean_path(path: &Path, label: &str) -> Result<(), CollabError> {
+    if path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Io(format!("invalid {label} path")));
+    }
+    Ok(())
+}
+
+fn ensure_non_symlink_dir(path: &Path, label: &str) -> Result<(), CollabError> {
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+    {
+        return Err(CollabError::Io(format!(
+            "{label} is a symlink or non-directory"
+        )));
+    }
+    fs::create_dir_all(path).map_err(|e| CollabError::Io(format!("create {label} dir: {e}")))?;
+    let post = fs::symlink_metadata(path)
+        .map_err(|e| CollabError::Io(format!("stat {label} dir: {e}")))?;
+    if post.file_type().is_symlink() || !post.file_type().is_dir() {
+        return Err(CollabError::Io(format!(
+            "{label} is a symlink or non-directory"
+        )));
+    }
+    Ok(())
+}
 
 /// Single host `iroh` endpoint and `FsStore` wrapper for `blob-iroh` private swarms.
 pub struct IrohBlobNode {
@@ -23,8 +55,8 @@ impl IrohBlobNode {
     /// Starts an isolated `iroh` endpoint (`presets::Minimal`, zero public relay/DNS leak)
     /// backed by a persistent `FsStore` at `store_dir`.
     pub async fn start(store_dir: &Path) -> Result<Self, CollabError> {
-        std::fs::create_dir_all(store_dir)
-            .map_err(|e| CollabError::Io(format!("create iroh store dir: {e}")))?;
+        validate_clean_path(store_dir, "store_dir")?;
+        ensure_non_symlink_dir(store_dir, "iroh store_dir")?;
         let store = FsStore::load(store_dir)
             .await
             .map_err(|e| CollabError::Storage(format!("load iroh FsStore: {e}")))?;
@@ -58,6 +90,14 @@ impl IrohBlobNode {
 
     /// Imports a local regular file into `FsStore` and returns its 32-byte `BLAKE3` hash.
     pub async fn import_file(&self, path: &Path) -> Result<[u8; 32], CollabError> {
+        validate_clean_path(path, "import_file")?;
+        let meta = fs::symlink_metadata(path)
+            .map_err(|e| CollabError::Io(format!("stat import_file: {e}")))?;
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(CollabError::Io(
+                "import_file must be a non-symlink regular file".to_owned(),
+            ));
+        }
         let tag = self
             .store
             .blobs()
@@ -75,6 +115,25 @@ impl IrohBlobNode {
         remote: EndpointAddr,
         staging_slot: &Path,
     ) -> Result<u64, CollabError> {
+        if hash == [0u8; 32] {
+            return Err(CollabError::Io(
+                "blob hash must not be all zeros".to_owned(),
+            ));
+        }
+        validate_clean_path(staging_slot, "staging_slot")?;
+        if let Ok(meta) = fs::symlink_metadata(staging_slot)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err(CollabError::Io(
+                "staging_slot is a symlink or non-regular file".to_owned(),
+            ));
+        }
+        if let Some(parent) = staging_slot.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            ensure_non_symlink_dir(parent, "staging parent")?;
+        }
+
         let remote_id = remote.id;
         self.mem_lookup.add_endpoint_info(remote);
         self.store
@@ -83,10 +142,6 @@ impl IrohBlobNode {
             .await
             .map_err(|e| CollabError::Transport(format!("iroh download: {e}")))?;
 
-        if let Some(parent) = staging_slot.parent() {
-            std::fs::create_dir_all(parent)
-                .map_err(|e| CollabError::Io(format!("create staging parent: {e}")))?;
-        }
         let bytes_written = self
             .store
             .blobs()
@@ -94,7 +149,11 @@ impl IrohBlobNode {
             .await
             .map_err(|e| CollabError::Io(format!("iroh export staging slot: {e}")))?;
 
-        if let Ok(file) = OpenOptions::new().read(true).open(staging_slot) {
+        if let Ok(meta) = fs::symlink_metadata(staging_slot)
+            && !meta.file_type().is_symlink()
+            && meta.file_type().is_file()
+            && let Ok(file) = OpenOptions::new().read(true).open(staging_slot)
+        {
             let _ = apply_nocache_hint(&file);
             let _ = flush_and_drop_page_cache(&file, 0, bytes_written);
         }

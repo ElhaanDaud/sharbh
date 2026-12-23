@@ -639,6 +639,8 @@ impl AvRoomTransport for LocalAvRoomTransport {
 
 /// Maximum `HaveBlob(root)` control messages accepted per peer per 60-second window (`ADR-0016`).
 pub const MAX_HAVE_BLOB_PER_MIN: usize = 4;
+/// Maximum distinct peers tracked simultaneously by [`HaveBlobRateLimiter`].
+pub const MAX_HAVE_BLOB_PEERS: usize = 4_096;
 const HAVE_BLOB_WINDOW_NS: i64 = 60 * 1_000_000_000;
 
 /// Direct pinned `HashSeq` root advertisement exchanged on active `srx-collab` room streams.
@@ -670,12 +672,24 @@ impl HaveBlobRateLimiter {
         peer_node_id: [u8; 32],
         now_ns: i64,
     ) -> Result<bool, CollabError> {
+        if peer_node_id == [0u8; 32] {
+            return Ok(false);
+        }
         let mut map = self
             .windows
             .lock()
             .map_err(|_| CollabError::Storage("have_blob limiter poisoned".to_owned()))?;
-        let history = map.entry(peer_node_id).or_default();
         let cutoff = now_ns.saturating_sub(HAVE_BLOB_WINDOW_NS);
+        if !map.contains_key(&peer_node_id) && map.len() >= MAX_HAVE_BLOB_PEERS {
+            map.retain(|_, v| {
+                v.retain(|ts| *ts > cutoff);
+                !v.is_empty()
+            });
+            if map.len() >= MAX_HAVE_BLOB_PEERS {
+                return Ok(false);
+            }
+        }
+        let history = map.entry(peer_node_id).or_default();
         history.retain(|ts| *ts > cutoff);
         if history.len() >= MAX_HAVE_BLOB_PER_MIN {
             return Ok(false);
