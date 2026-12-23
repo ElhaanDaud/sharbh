@@ -13,6 +13,7 @@ pub mod security;
 pub mod shell;
 pub mod shm;
 pub mod state;
+pub mod terminal;
 pub mod workspace;
 
 pub use backend::{
@@ -52,6 +53,11 @@ pub use srx_kit::{
 pub use state::{
     SrxCapWriteReport, UiStateLoadOutcome, flush_srxcap_to_dir, load_or_rotate_ui_state_file,
     save_ui_state_file,
+};
+pub use terminal::{
+    CellStyle, DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS, MAX_CSI_PARAM_BYTES, MAX_OSC_TITLE_BYTES,
+    MAX_TERM_COLS, MAX_TERM_ROWS, MAX_TERM_SCROLLBACK_LINES, TerminalColor, TerminalRenderRow,
+    TerminalScreen, TerminalSpan, encode_keystroke,
 };
 pub use workspace::{
     DEFAULT_EDITOR_PAGE_LINES, EditorDocument, FilePreviewKind, MAX_EDITOR_FILE_BYTES,

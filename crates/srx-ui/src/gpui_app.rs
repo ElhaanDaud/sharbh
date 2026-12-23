@@ -13,13 +13,14 @@ use crate::fonts::{
 use crate::security::PreviewRenderOutput;
 use crate::shell::DesktopShell;
 use crate::state::SrxCapWriteReport;
+use crate::terminal::{DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS, TerminalScreen, encode_keystroke};
 use crate::workspace::{DEFAULT_EDITOR_PAGE_LINES, FilePreviewKind, WorkspaceWorkbenchState};
 use gpui::{
     App, AsyncApp, Bounds, Context, FocusHandle, KeyDownEvent, Rgba, SharedString, WeakEntity,
     Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
 use sha2::{Digest, Sha256};
-use srx_icons::theme::{Rgba8, ThemeId};
+use srx_icons::theme::{Rgba8, ThemeId, ThemePolarity};
 use srx_kit::{
     DiffReviewController, DiffScopeMode, PlanDagLayout, ReviewHunkEntry, SurfaceError,
     SwarmSlashCommand, UiIntent, WorkspaceMode, parse_mermaid_flowchart_to_board,
@@ -65,6 +66,7 @@ pub enum InputTarget {
     EditorFind,
     EditorLine,
     SessionCommand,
+    TerminalLive,
 }
 
 /// Active center workspace tab inside [`SharbhDesktopView`].
@@ -318,6 +320,10 @@ pub struct SharbhDesktopView {
     pub session_output: String,
     pub session_cursors: BTreeMap<String, u64>,
     pub session_scrollbacks: BTreeMap<String, String>,
+    pub terminal_emulators: BTreeMap<String, TerminalScreen>,
+    pub terminal_drawer_open: bool,
+    pub terminal_drawer_expanded: bool,
+    pub sidebar_collapsed: bool,
     pub streaming_enabled: bool,
     pub stream_poll_count: u64,
     pub selected_hunk_index: usize,
@@ -423,6 +429,10 @@ impl SharbhDesktopView {
             session_output: String::new(),
             session_cursors: BTreeMap::new(),
             session_scrollbacks: BTreeMap::new(),
+            terminal_emulators: BTreeMap::new(),
+            terminal_drawer_open: !kiosk_tv,
+            terminal_drawer_expanded: false,
+            sidebar_collapsed: false,
             streaming_enabled: has_state_dir,
             stream_poll_count: 0,
             selected_hunk_index: 0,
@@ -777,6 +787,10 @@ impl SharbhDesktopView {
                 .or_default();
             append_bounded_utf8(entry, &resp.data_utf8, MAX_TERMINAL_SCROLLBACK_BYTES);
             self.session_output = entry.clone();
+            self.terminal_emulators
+                .entry(session_id.clone())
+                .or_insert_with(|| TerminalScreen::new(DEFAULT_TERM_COLS, DEFAULT_TERM_ROWS))
+                .feed(&resp.data_utf8);
             self.stream_poll_count = self.stream_poll_count.saturating_add(1);
             changed = true;
         }
@@ -844,9 +858,12 @@ impl SharbhDesktopView {
     pub fn clear_selected_session_output(&mut self) {
         if let Some(sid) = &self.selected_session {
             self.session_scrollbacks.remove(sid);
+            if let Some(term) = self.terminal_emulators.get_mut(sid) {
+                term.clear();
+            }
         }
         self.session_output.clear();
-        self.status_message = "Cleared session output.".to_owned();
+        self.status_message = "Cleared terminal output.".to_owned();
     }
 
     /// Toggles automatic background PTY streaming on or off.
@@ -865,10 +882,76 @@ impl SharbhDesktopView {
         if !self.streaming_enabled || !self.shell.live_state().connected {
             return None;
         }
-        if self.active_tab == DesktopTab::Sessions && self.selected_session.is_some() {
+        if (self.active_tab == DesktopTab::Sessions || self.terminal_drawer_open)
+            && self.selected_session.is_some()
+        {
             Some(50)
         } else {
             Some(500)
+        }
+    }
+
+    /// Prepares a live interactive desktop window by opening a default file and spawning a shell.
+    pub fn bootstrap_interactive_window(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            return;
+        }
+        if self.workspace.active_doc.is_none() && !self.workspace.files.is_empty() {
+            let candidate = self
+                .workspace
+                .files
+                .iter()
+                .find(|f| f.rel_path == "README.md")
+                .or_else(|| {
+                    self.workspace
+                        .files
+                        .iter()
+                        .find(|f| f.rel_path == "Cargo.toml")
+                })
+                .or_else(|| {
+                    self.workspace.files.iter().find(|f| {
+                        matches!(
+                            f.preview_kind,
+                            FilePreviewKind::Code | FilePreviewKind::Markdown
+                        )
+                    })
+                })
+                .map(|f| f.rel_path.clone());
+            if let Some(rel) = candidate {
+                let _ = self.open_workspace_file(&rel);
+            }
+        }
+        if self.shell.live_state().connected && self.shell.live_state().sessions.is_empty() {
+            let _ = self.spawn_shell_session();
+            let _ = self.poll_selected_session_incremental();
+        }
+        self.terminal_drawer_open = true;
+        if self.selected_session.is_some() {
+            self.active_input = InputTarget::TerminalLive;
+            self.status_message = "Terminal ready. Type directly in the shell.".to_owned();
+        }
+    }
+
+    /// Toggles or focuses the docked interactive terminal drawer.
+    pub fn toggle_terminal_drawer(&mut self) {
+        if self.shell.is_kiosk_tv() {
+            self.status_message = "Read-only TV kiosk blocks interactive terminal.".to_owned();
+            return;
+        }
+        if !self.terminal_drawer_open {
+            self.terminal_drawer_open = true;
+            if self.shell.live_state().connected && self.selected_session.is_none() {
+                let _ = self.spawn_shell_session();
+            }
+            self.active_input = InputTarget::TerminalLive;
+            self.status_message = "Terminal focused.".to_owned();
+        } else if self.active_input != InputTarget::TerminalLive {
+            self.active_input = InputTarget::TerminalLive;
+            self.status_message = "Terminal focused.".to_owned();
+        } else {
+            self.terminal_drawer_open = false;
+            self.active_input = InputTarget::None;
+            self.status_message = "Terminal hidden.".to_owned();
         }
     }
 
@@ -1862,7 +1945,7 @@ impl SharbhDesktopView {
         if self.shell.is_kiosk_tv()
             && matches!(
                 target,
-                InputTarget::EditorLine | InputTarget::SessionCommand
+                InputTarget::EditorLine | InputTarget::SessionCommand | InputTarget::TerminalLive
             )
         {
             return Err(SurfaceError::TvKioskReadOnly);
@@ -2061,7 +2144,7 @@ impl SharbhDesktopView {
 
     fn active_input_buf_mut(&mut self) -> Option<&mut String> {
         match self.active_input {
-            InputTarget::None => None,
+            InputTarget::None | InputTarget::TerminalLive => None,
             InputTarget::QuickOpen => Some(&mut self.workspace.quick_open_query),
             InputTarget::WorkspaceSearch => Some(&mut self.workspace.workspace_search_query),
             InputTarget::EditorFind => Some(&mut self.editor_find_buf),
@@ -2097,6 +2180,21 @@ impl SharbhDesktopView {
         let lower_key = key.to_ascii_lowercase();
         let mod_primary = ctrl || platform;
 
+        if mod_primary
+            && (lower_key == "`" || lower_key == "backquote" || (!shift && lower_key == "j"))
+        {
+            self.toggle_terminal_drawer();
+            return true;
+        }
+        if mod_primary && !shift && lower_key == "b" {
+            self.sidebar_collapsed = !self.sidebar_collapsed;
+            self.status_message = if self.sidebar_collapsed {
+                "Sidebar hidden.".to_owned()
+            } else {
+                "Sidebar visible.".to_owned()
+            };
+            return true;
+        }
         if mod_primary && shift && lower_key == "f" {
             self.active_tab = DesktopTab::Editor;
             self.active_input = InputTarget::WorkspaceSearch;
@@ -2120,6 +2218,46 @@ impl SharbhDesktopView {
             self.apply_action_status(res);
             return true;
         }
+        if self.active_input == InputTarget::TerminalLive {
+            if self.shell.is_kiosk_tv() {
+                self.active_input = InputTarget::None;
+                self.status_message = "Action failed: TV kiosk is read-only.".to_owned();
+                return true;
+            }
+            if platform && !ctrl {
+                return false;
+            }
+            if shift && lower_key == "pageup" {
+                if let Some(sid) = &self.selected_session
+                    && let Some(term) = self.terminal_emulators.get_mut(sid)
+                {
+                    term.scroll_up(10);
+                }
+                return true;
+            }
+            if shift && lower_key == "pagedown" {
+                if let Some(sid) = &self.selected_session
+                    && let Some(term) = self.terminal_emulators.get_mut(sid)
+                {
+                    term.scroll_down(10);
+                }
+                return true;
+            }
+            if let Some(bytes) = encode_keystroke(key, key_char, ctrl, shift) {
+                if self.selected_session.is_none() && self.shell.live_state().connected {
+                    let _ = self.spawn_shell_session();
+                }
+                if let Some(sid) = &self.selected_session
+                    && let Some(term) = self.terminal_emulators.get_mut(sid)
+                {
+                    term.snap_to_bottom();
+                }
+                let res = self.send_session_input(bytes);
+                self.apply_action_status(res);
+                return true;
+            }
+            return false;
+        }
         if ctrl && lower_key == "c" && self.active_input == InputTarget::SessionCommand {
             let res = self.send_session_input("\x03".to_owned());
             self.apply_action_status(res);
@@ -2138,7 +2276,7 @@ impl SharbhDesktopView {
         if self.shell.is_kiosk_tv()
             && matches!(
                 self.active_input,
-                InputTarget::EditorLine | InputTarget::SessionCommand
+                InputTarget::EditorLine | InputTarget::SessionCommand | InputTarget::TerminalLive
             )
         {
             self.active_input = InputTarget::None;
@@ -2165,7 +2303,7 @@ impl SharbhDesktopView {
                     InputTarget::EditorFind => self.submit_editor_find().map(|_| ()),
                     InputTarget::EditorLine => self.commit_editor_line(),
                     InputTarget::SessionCommand => self.submit_session_command(),
-                    InputTarget::None => Ok(()),
+                    InputTarget::None | InputTarget::TerminalLive => Ok(()),
                 };
                 self.apply_action_status(res);
                 return true;
@@ -2313,21 +2451,39 @@ impl SharbhDesktopView {
         } else {
             rgba8_to_gpui(chrome.status_warn)
         };
-        let conn_label = if connected { "Connected" } else { "Offline" };
+        let conn_label = if connected { "srxd live" } else { "offline" };
         let mode_label = match self.shell.layout.mode {
             WorkspaceMode::ThreadFirst => "Thread",
             WorkspaceMode::IdeFull => "IDE",
         };
-        let theme_label = format!("Theme: {}", self.shell.theme_id().slug());
+        let ws_label = self
+            .workspace
+            .root
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("workspace");
+        let theme_label = self.shell.theme_id().slug();
         let kiosk = self.shell.is_kiosk_tv();
+        let term_bg = if self.terminal_drawer_open {
+            rgba8_to_gpui(chrome.accent_primary)
+        } else {
+            rgba8_to_gpui(chrome.bg_elevated)
+        };
+        let term_fg = if self.terminal_drawer_open {
+            rgba8_to_gpui(chrome.accent_on_primary)
+        } else {
+            rgba8_to_gpui(chrome.fg_primary)
+        };
 
         div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_4()
-            .py_2()
+            .gap_3()
+            .h(px(44.0))
+            .px_3()
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_b_1()
             .border_color(rgba8_to_gpui(chrome.border_subtle))
@@ -2336,10 +2492,20 @@ impl SharbhDesktopView {
                     .flex()
                     .flex_row()
                     .items_center()
-                    .gap_3()
+                    .gap_2()
                     .child(
                         div()
-                            .text_base()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .child("SRX"),
+                    )
+                    .child(
+                        div()
+                            .text_sm()
                             .text_color(rgba8_to_gpui(chrome.fg_primary))
                             .child("Sharbh"),
                     )
@@ -2349,8 +2515,23 @@ impl SharbhDesktopView {
                             .py_1()
                             .rounded_sm()
                             .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                            .child(ws_label.to_owned()),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1()
+                            .px_2()
+                            .py_1()
                             .text_xs()
                             .text_color(conn_color)
+                            .child(div().w(px(7.0)).h(px(7.0)).rounded_sm().bg(conn_color))
                             .child(conn_label),
                     )
                     .when(kiosk, |el| {
@@ -2368,14 +2549,100 @@ impl SharbhDesktopView {
             )
             .child(
                 div()
+                    .id("topbar-quick-open")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .w(px(300.0))
+                    .px_3()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(rgba8_to_gpui(chrome.bg_elevated))
+                    .border_1()
+                    .border_color(rgba8_to_gpui(chrome.border_subtle))
+                    .text_xs()
+                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.active_tab = DesktopTab::Editor;
+                        let _ = this.focus_input(InputTarget::QuickOpen);
+                        cx.notify();
+                    }))
+                    .child("Search files...")
+                    .child("Cmd+P"),
+            )
+            .child(
+                div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap_2()
+                    .when(!kiosk, |el| {
+                        el.child(
+                            div()
+                                .id("btn-top-new-terminal")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.terminal_drawer_open = true;
+                                    let res = this.spawn_shell_session();
+                                    this.apply_action_status(res);
+                                    let _ = this.focus_input(InputTarget::TerminalLive);
+                                    cx.notify();
+                                }))
+                                .child("+ Terminal"),
+                        )
+                        .child(
+                            div()
+                                .id("btn-top-toggle-terminal")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(term_bg)
+                                .text_xs()
+                                .text_color(term_fg)
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.toggle_terminal_drawer();
+                                    cx.notify();
+                                }))
+                                .child("Terminal"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("btn-top-toggle-sidebar")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.sidebar_collapsed = !this.sidebar_collapsed;
+                                cx.notify();
+                            }))
+                            .child(if self.sidebar_collapsed {
+                                "Sidebar"
+                            } else {
+                                "Hide Nav"
+                            }),
+                    )
                     .child(
                         div()
                             .id("btn-theme")
-                            .px_3()
+                            .px_2()
                             .py_1()
                             .rounded_sm()
                             .bg(rgba8_to_gpui(chrome.bg_elevated))
@@ -2393,14 +2660,14 @@ impl SharbhDesktopView {
                     .child(
                         div()
                             .id("btn-font")
-                            .px_3()
+                            .px_2()
                             .py_1()
                             .rounded_sm()
                             .bg(rgba8_to_gpui(chrome.bg_elevated))
                             .border_1()
                             .border_color(rgba8_to_gpui(chrome.border_subtle))
                             .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let dirs = default_sidecar_font_dirs(
@@ -2419,10 +2686,7 @@ impl SharbhDesktopView {
                                 }
                                 cx.notify();
                             }))
-                            .child(format!(
-                                "Font: {}",
-                                self.shell.font_profile().effective.as_str()
-                            )),
+                            .child(self.shell.font_profile().effective.as_str()),
                     )
                     .child({
                         let cvd_on = self.shell.is_cvd_safe();
@@ -2434,12 +2698,11 @@ impl SharbhDesktopView {
                         let fg = if cvd_on {
                             rgba8_to_gpui(chrome.accent_on_primary)
                         } else {
-                            rgba8_to_gpui(chrome.fg_primary)
+                            rgba8_to_gpui(chrome.fg_secondary)
                         };
-                        let label = if cvd_on { "CVD: On" } else { "CVD: Off" };
                         let el = div()
                             .id("btn-cvd")
-                            .px_3()
+                            .px_2()
                             .py_1()
                             .rounded_sm()
                             .bg(bg)
@@ -2450,7 +2713,7 @@ impl SharbhDesktopView {
                                 this.toggle_cvd_safe();
                                 cx.notify();
                             }))
-                            .child(label);
+                            .child(if cvd_on { "CVD+" } else { "CVD" });
                         if cvd_on {
                             el
                         } else {
@@ -2462,14 +2725,14 @@ impl SharbhDesktopView {
                         el.child(
                             div()
                                 .id("btn-mode")
-                                .px_3()
+                                .px_2()
                                 .py_1()
                                 .rounded_sm()
                                 .bg(rgba8_to_gpui(chrome.bg_elevated))
                                 .border_1()
                                 .border_color(rgba8_to_gpui(chrome.border_subtle))
                                 .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.toggle_workspace_mode();
@@ -2481,20 +2744,108 @@ impl SharbhDesktopView {
                     .child(
                         div()
                             .id("btn-refresh")
-                            .px_3()
+                            .px_2()
                             .py_1()
                             .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
                             .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.refresh_daemon();
                                 cx.notify();
                             }))
-                            .child("Refresh"),
+                            .child("Sync"),
                     ),
             )
+    }
+
+    fn render_activity_rail(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let live = self.shell.live_state();
+        let gates_badge = live
+            .pending_approval_count
+            .saturating_add(live.open_gate_count);
+        let items: [(DesktopTab, &str, &str); 10] = [
+            (DesktopTab::Editor, "</>", "Code"),
+            (DesktopTab::Board, "[]", "Board"),
+            (DesktopTab::Diff, "+/-", "Diff"),
+            (DesktopTab::Sessions, ">_", "Term"),
+            (DesktopTab::Roadmap, "DAG", "Plan"),
+            (DesktopTab::Approvals, "(!)", "Gates"),
+            (DesktopTab::Preview, "MD", "View"),
+            (DesktopTab::Proposals, "PR", "Props"),
+            (DesktopTab::Pairing, "KEY", "Pair"),
+            (DesktopTab::Report, "DOC", "Info"),
+        ];
+
+        let mut rail = div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .w(px(52.0))
+            .py_2()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_r_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle));
+
+        for (tab, glyph, short_label) in items {
+            let active = self.active_tab == tab;
+            let row_bg = if active {
+                rgba8_to_gpui(chrome.bg_selection)
+            } else {
+                rgba8_to_gpui(chrome.bg_recessed)
+            };
+            let fg = if active {
+                rgba8_to_gpui(chrome.accent_primary)
+            } else {
+                rgba8_to_gpui(chrome.fg_muted)
+            };
+            let show_badge = tab == DesktopTab::Approvals && gates_badge > 0;
+            let label = if show_badge {
+                format!("{short_label} {gates_badge}")
+            } else {
+                short_label.to_owned()
+            };
+            rail = rail.child(
+                div()
+                    .id(SharedString::from(format!("rail-{}", tab.label())))
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .w(px(44.0))
+                    .h(px(42.0))
+                    .rounded_sm()
+                    .bg(row_bg)
+                    .when(active, |el| {
+                        el.border_1()
+                            .border_color(rgba8_to_gpui(chrome.accent_primary))
+                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.select_tab(tab);
+                        cx.notify();
+                    }))
+                    .child(div().text_xs().text_color(fg).child(glyph))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(if show_badge {
+                                rgba8_to_gpui(chrome.status_warn)
+                            } else if active {
+                                rgba8_to_gpui(chrome.fg_primary)
+                            } else {
+                                rgba8_to_gpui(chrome.fg_muted)
+                            })
+                            .child(label),
+                    ),
+            );
+        }
+        rail
     }
 
     fn render_sidebar(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -2720,8 +3071,8 @@ impl SharbhDesktopView {
         div()
             .flex()
             .flex_col()
-            .gap_4()
-            .w(px(260.0))
+            .gap_3()
+            .w(px(244.0))
             .p_3()
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_r_1()
@@ -2739,9 +3090,9 @@ impl SharbhDesktopView {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_sm()
-                                    .text_color(rgba8_to_gpui(chrome.fg_primary))
-                                    .child("Worktrees"),
+                                    .text_xs()
+                                    .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                    .child("WORKTREES"),
                             )
                             .when(!kiosk, |el| {
                                 el.child(
@@ -3102,7 +3453,7 @@ impl SharbhDesktopView {
                 toolbar = toolbar.child(actions);
 
                 let line_edit_focused = self.active_input == InputTarget::EditorLine;
-                let line_edit_bar = if kiosk {
+                let line_edit_bar = if kiosk || !line_edit_focused {
                     div().into_any_element()
                 } else {
                     let border_col = if line_edit_focused {
@@ -3190,6 +3541,7 @@ impl SharbhDesktopView {
                 };
 
                 let find_focused = self.active_input == InputTarget::EditorFind;
+                let show_find_bar = find_focused || !self.editor_find_buf.is_empty();
                 let find_border = if find_focused {
                     rgba8_to_gpui(chrome.accent_primary)
                 } else {
@@ -3202,55 +3554,60 @@ impl SharbhDesktopView {
                     format!("Find: {}{find_caret}", self.editor_find_buf)
                 };
                 let find_count_label = format!("{} hits", doc.search_matches.len());
-                let find_bar = div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .id("input-editor-find")
-                            .flex_1()
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(find_border)
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let _ = this.focus_input(InputTarget::EditorFind);
-                                cx.notify();
-                            }))
-                            .child(find_prompt),
-                    )
-                    .child(
-                        div()
-                            .id("btn-editor-find-next")
-                            .px_2()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let res = this.submit_editor_find().map(|_| ());
-                                this.apply_action_status(res);
-                                cx.notify();
-                            }))
-                            .child("Find/Next"),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_muted))
-                            .child(find_count_label),
-                    );
+                let find_bar = if show_find_bar {
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            div()
+                                .id("input-editor-find")
+                                .flex_1()
+                                .px_3()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(find_border)
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let _ = this.focus_input(InputTarget::EditorFind);
+                                    cx.notify();
+                                }))
+                                .child(find_prompt),
+                        )
+                        .child(
+                            div()
+                                .id("btn-editor-find-next")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.submit_editor_find().map(|_| ());
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Find/Next"),
+                        )
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .child(find_count_label),
+                        )
+                        .into_any_element()
+                } else {
+                    div().into_any_element()
+                };
 
                 div()
                     .flex()
@@ -3361,12 +3718,15 @@ impl SharbhDesktopView {
             ws_results = ws_results.child(list);
         }
 
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .gap_3()
-            .child(
+        let show_quick_bar = self.active_input == InputTarget::QuickOpen
+            || !self.workspace.quick_open_query.is_empty();
+        let show_ws_bar = self.active_input == InputTarget::WorkspaceSearch
+            || !self.workspace.workspace_search_query.is_empty()
+            || total_ws_hits > 0;
+
+        let mut pane = div().flex().flex_col().flex_1().gap_2();
+        if show_quick_bar {
+            pane = pane.child(
                 div()
                     .flex()
                     .flex_col()
@@ -3390,8 +3750,10 @@ impl SharbhDesktopView {
                             .child(quick_text),
                     )
                     .child(quick_strip),
-            )
-            .child(
+            );
+        }
+        if show_ws_bar {
+            pane = pane.child(
                 div()
                     .flex()
                     .flex_col()
@@ -3458,8 +3820,9 @@ impl SharbhDesktopView {
                             ),
                     )
                     .child(ws_results),
-            )
-            .child(body)
+            );
+        }
+        pane.child(body)
     }
 
     fn render_preview_tab(&self, cx: &mut Context<'_, Self>) -> impl IntoElement {
@@ -3793,7 +4156,6 @@ impl SharbhDesktopView {
         let chrome = self.shell.active_theme().chrome();
         let sessions = &self.shell.live_state().sessions;
         let selected = self.selected_session.clone();
-        let kiosk = self.shell.is_kiosk_tv();
 
         let mut list = div().flex().flex_col().gap_1();
         if sessions.is_empty() {
@@ -3812,15 +4174,29 @@ impl SharbhDesktopView {
                 } else {
                     rgba8_to_gpui(chrome.bg_elevated)
                 };
+                let state_col = if sess.alive {
+                    rgba8_to_gpui(chrome.status_pass)
+                } else {
+                    rgba8_to_gpui(chrome.fg_muted)
+                };
                 let state_text = if sess.alive { "alive" } else { "exited" };
                 list = list.child(
                     div()
                         .id(SharedString::from(format!("sess-{}", sess.session_id)))
-                        .p_2()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .px_3()
+                        .py_1()
                         .rounded_sm()
                         .bg(bg)
                         .border_1()
-                        .border_color(rgba8_to_gpui(chrome.border_subtle))
+                        .border_color(if is_sel {
+                            rgba8_to_gpui(chrome.accent_primary)
+                        } else {
+                            rgba8_to_gpui(chrome.border_subtle)
+                        })
                         .text_xs()
                         .text_color(rgba8_to_gpui(chrome.fg_primary))
                         .cursor_pointer()
@@ -3831,55 +4207,390 @@ impl SharbhDesktopView {
                                 .cloned()
                                 .unwrap_or_default();
                             this.selected_session = Some(sid.clone());
+                            if !this.shell.is_kiosk_tv() {
+                                this.active_input = InputTarget::TerminalLive;
+                            }
                             cx.notify();
                         }))
-                        .child(format!(
-                            "{} | {} | pid {} | {}",
-                            sess.session_id, sess.program, sess.pid, state_text
-                        )),
+                        .child(format!("{} | pid {}", sess.program, sess.pid))
+                        .child(div().text_color(state_col).child(state_text)),
                 );
             }
         }
-
-        let output_lines: Vec<&str> = self.session_output.lines().collect();
-        let tail_start = output_lines.len().saturating_sub(40);
-        let display_output = if self.session_output.is_empty() {
-            "Select a session and click Read Output or wait for stream.".to_owned()
-        } else {
-            output_lines[tail_start..].join("\n")
-        };
-        let active_seq = self
-            .selected_session
-            .as_deref()
-            .and_then(|sid| self.session_cursors.get(sid))
-            .copied()
-            .unwrap_or(0);
-        let stream_btn_label = if self.streaming_enabled {
-            "Pause Stream"
-        } else {
-            "Resume Stream"
-        };
-        let stream_badge = if self.streaming_enabled {
-            format!("seq={active_seq} | stream=on")
-        } else {
-            format!("seq={active_seq} | stream=off")
-        };
 
         div()
             .flex()
             .flex_col()
             .flex_1()
             .gap_3()
+            .child(list)
+            .child(self.render_terminal_canvas(None, cx))
+    }
+
+    fn render_terminal_canvas(
+        &self,
+        fixed_height_px: Option<f32>,
+        cx: &mut Context<'_, Self>,
+    ) -> impl IntoElement {
+        let chrome = self.shell.active_theme().chrome();
+        let dark_surface = self.shell.theme_id().polarity() == ThemePolarity::Dark;
+        let term_bg_token = if dark_surface {
+            Rgba8 {
+                r: 10,
+                g: 12,
+                b: 16,
+                a: 255,
+            }
+        } else {
+            chrome.bg_recessed
+        };
+        let term_fg_token = if dark_surface {
+            Rgba8 {
+                r: 229,
+                g: 231,
+                b: 235,
+                a: 255,
+            }
+        } else {
+            chrome.fg_primary
+        };
+        let sessions = &self.shell.live_state().sessions;
+        let selected = self.selected_session.clone();
+        let kiosk = self.shell.is_kiosk_tv();
+        let is_focused = self.active_input == InputTarget::TerminalLive;
+        let max_rows = match fixed_height_px {
+            Some(h) => ((h - 60.0) / 16.0).floor().clamp(8.0, 48.0) as usize,
+            None => 30,
+        };
+
+        let mut tab_strip = div().flex().flex_row().items_center().gap_1();
+        for (idx, sess) in sessions.iter().enumerate() {
+            let sid = sess.session_id.clone();
+            let is_sel = selected.as_deref() == Some(sess.session_id.as_str());
+            let title = self
+                .terminal_emulators
+                .get(&sess.session_id)
+                .map(TerminalScreen::title)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    let short = Path::new(&sess.program)
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .unwrap_or("sh");
+                    format!("{short} #{}", idx + 1)
+                });
+            let dot_col = if sess.alive {
+                rgba8_to_gpui(chrome.status_pass)
+            } else {
+                rgba8_to_gpui(chrome.fg_muted)
+            };
+            tab_strip = tab_strip.child(
+                div()
+                    .id(SharedString::from(format!("term-tab-{}", sess.session_id)))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .px_2()
+                    .py_1()
+                    .rounded_sm()
+                    .bg(if is_sel {
+                        rgba8_to_gpui(chrome.bg_elevated)
+                    } else {
+                        rgba8_to_gpui(chrome.bg_recessed)
+                    })
+                    .border_1()
+                    .border_color(if is_sel {
+                        rgba8_to_gpui(chrome.accent_primary)
+                    } else {
+                        rgba8_to_gpui(chrome.border_subtle)
+                    })
+                    .text_xs()
+                    .text_color(if is_sel {
+                        rgba8_to_gpui(chrome.fg_primary)
+                    } else {
+                        rgba8_to_gpui(chrome.fg_muted)
+                    })
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.session_output = this
+                            .session_scrollbacks
+                            .get(&sid)
+                            .cloned()
+                            .unwrap_or_default();
+                        this.selected_session = Some(sid.clone());
+                        if !this.shell.is_kiosk_tv() {
+                            this.active_input = InputTarget::TerminalLive;
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().w(px(6.0)).h(px(6.0)).rounded_sm().bg(dot_col))
+                    .child(title),
+            );
+        }
+
+        let focus_badge_text = if is_focused {
+            "LIVE - Type directly"
+        } else if kiosk {
+            "Read-only"
+        } else {
+            "Click to focus"
+        };
+        let header = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_2()
+            .px_3()
+            .py_1()
+            .bg(rgba8_to_gpui(chrome.bg_recessed))
+            .border_b_1()
+            .border_color(rgba8_to_gpui(chrome.border_subtle))
             .child(
                 div()
                     .flex()
                     .flex_row()
                     .items_center()
                     .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_primary))
+                            .child("TERMINAL"),
+                    )
+                    .child(tab_strip)
                     .when(!kiosk, |el| {
                         el.child(
                             div()
-                                .id("btn-spawn-session")
+                                .id("btn-term-new")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.accent_primary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.spawn_shell_session();
+                                    this.apply_action_status(res);
+                                    let _ = this.focus_input(InputTarget::TerminalLive);
+                                    cx.notify();
+                                }))
+                                .child("+"),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(if is_focused {
+                                rgba8_to_gpui(chrome.accent_primary)
+                            } else {
+                                rgba8_to_gpui(chrome.bg_elevated)
+                            })
+                            .text_xs()
+                            .text_color(if is_focused {
+                                rgba8_to_gpui(chrome.accent_on_primary)
+                            } else {
+                                rgba8_to_gpui(chrome.fg_muted)
+                            })
+                            .child(focus_badge_text),
+                    )
+                    .child(
+                        div()
+                            .id("btn-term-clear")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.clear_selected_session_output();
+                                cx.notify();
+                            }))
+                            .child("Clear"),
+                    )
+                    .when(!kiosk && selected.is_some(), |el| {
+                        el.child(
+                            div()
+                                .id("btn-term-kill")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.status_fail))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let res = this.kill_selected_session();
+                                    this.apply_action_status(res);
+                                    cx.notify();
+                                }))
+                                .child("Kill"),
+                        )
+                    })
+                    .when(fixed_height_px.is_some(), |el| {
+                        el.child(
+                            div()
+                                .id("btn-term-expand")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.terminal_drawer_expanded = !this.terminal_drawer_expanded;
+                                    cx.notify();
+                                }))
+                                .child(if self.terminal_drawer_expanded {
+                                    "Compact"
+                                } else {
+                                    "Expand"
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id("btn-term-hide")
+                                .px_2()
+                                .py_1()
+                                .rounded_sm()
+                                .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                .border_1()
+                                .border_color(rgba8_to_gpui(chrome.border_subtle))
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.terminal_drawer_open = false;
+                                    if this.active_input == InputTarget::TerminalLive {
+                                        this.active_input = InputTarget::None;
+                                    }
+                                    cx.notify();
+                                }))
+                                .child("Hide"),
+                        )
+                    }),
+            );
+
+        let mut viewport = div()
+            .id("terminal-live-viewport")
+            .flex()
+            .flex_col()
+            .flex_1()
+            .p_3()
+            .bg(rgba8_to_gpui(term_bg_token))
+            .text_xs()
+            .text_color(rgba8_to_gpui(term_fg_token))
+            .when(
+                self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
+                |el| el.font_family(SharedString::from(self.shell.font_profile().mono_family)),
+            )
+            .cursor_pointer()
+            .on_click(cx.listener(|this, _, _, cx| {
+                if !this.shell.is_kiosk_tv() {
+                    if this.selected_session.is_none() && this.shell.live_state().connected {
+                        let res = this.spawn_shell_session();
+                        this.apply_action_status(res);
+                    }
+                    let _ = this.focus_input(InputTarget::TerminalLive);
+                    cx.notify();
+                }
+            }));
+
+        if let Some(sid) = &self.selected_session {
+            if let Some(term) = self.terminal_emulators.get(sid) {
+                let rows = term.visible_rows(max_rows);
+                for row in rows {
+                    if row.spans.is_empty() {
+                        viewport = viewport.child(div().h(px(15.0)).child(" "));
+                        continue;
+                    }
+                    let mut line = div().flex().flex_row().h(px(15.0));
+                    for span in row.spans {
+                        let (raw_fg, raw_bg) = if span.inverse {
+                            (
+                                span.bg.to_bg_rgba8(term_bg_token, dark_surface),
+                                span.fg.to_rgba8(term_fg_token, term_bg_token, dark_surface),
+                            )
+                        } else {
+                            (
+                                span.fg.to_rgba8(term_fg_token, term_bg_token, dark_surface),
+                                span.bg.to_bg_rgba8(term_bg_token, dark_surface),
+                            )
+                        };
+                        let (fg, bg) = if span.is_cursor {
+                            if is_focused {
+                                (chrome.accent_on_primary, chrome.accent_primary)
+                            } else {
+                                (raw_fg, chrome.bg_selection)
+                            }
+                        } else {
+                            (raw_fg, raw_bg)
+                        };
+                        let mut seg = div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(fg))
+                            .child(span.text);
+                        if span.is_cursor || span.inverse || bg != term_bg_token {
+                            seg = seg.bg(rgba8_to_gpui(bg));
+                        }
+                        line = line.child(seg);
+                    }
+                    viewport = viewport.child(line);
+                }
+            } else {
+                viewport = viewport.child(
+                    div()
+                        .text_xs()
+                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                        .child("Shell connected. Press Enter or type a command..."),
+                );
+            }
+        } else {
+            viewport = viewport.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .justify_center()
+                    .flex_1()
+                    .gap_2()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_muted))
+                            .child(if self.shell.live_state().connected {
+                                "No active shell session."
+                            } else {
+                                "Daemon offline. Start srxd and click Sync."
+                            }),
+                    )
+                    .when(!kiosk && self.shell.live_state().connected, |el| {
+                        el.child(
+                            div()
+                                .id("btn-term-empty-spawn")
                                 .px_3()
                                 .py_1()
                                 .rounded_sm()
@@ -3890,242 +4601,33 @@ impl SharbhDesktopView {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     let res = this.spawn_shell_session();
                                     this.apply_action_status(res);
+                                    let _ = this.focus_input(InputTarget::TerminalLive);
                                     cx.notify();
                                 }))
-                                .child("Spawn Shell"),
+                                .child("Spawn Interactive Shell"),
                         )
-                    })
-                    .child(
-                        div()
-                            .id("btn-toggle-stream")
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.toggle_streaming();
-                                cx.notify();
-                            }))
-                            .child(stream_btn_label),
-                    )
-                    .child(
-                        div()
-                            .id("btn-read-session")
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let res = this.read_selected_session();
-                                this.apply_action_status(res);
-                                cx.notify();
-                            }))
-                            .child("Read Output"),
-                    )
-                    .child(
-                        div()
-                            .id("btn-clear-session")
-                            .px_3()
-                            .py_1()
-                            .rounded_sm()
-                            .bg(rgba8_to_gpui(chrome.bg_elevated))
-                            .border_1()
-                            .border_color(rgba8_to_gpui(chrome.border_subtle))
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_primary))
-                            .cursor_pointer()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.clear_selected_session_output();
-                                cx.notify();
-                            }))
-                            .child("Clear"),
-                    )
-                    .when(!kiosk, |el| {
-                        el.child(
-                            div()
-                                .id("btn-kill-session")
-                                .px_3()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.status_fail))
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_inverse))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.kill_selected_session();
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child("Kill Session"),
-                        )
-                    })
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgba8_to_gpui(chrome.fg_muted))
-                            .child(stream_badge),
-                    ),
-            )
-            .when(!kiosk, |el| {
-                el.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .gap_2()
-                        .child(
-                            div()
-                                .id("btn-send-pwd")
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8_to_gpui(chrome.border_subtle))
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.send_session_input("pwd\n".to_owned());
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child("pwd"),
-                        )
-                        .child(
-                            div()
-                                .id("btn-send-status")
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8_to_gpui(chrome.border_subtle))
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_secondary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.send_session_input("git status\n".to_owned());
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child("git status"),
-                        )
-                        .child(
-                            div()
-                                .id("btn-send-sigint")
-                                .px_2()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(rgba8_to_gpui(chrome.border_subtle))
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.status_warn))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.send_session_input("\x03".to_owned());
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child("Ctrl+C"),
-                        ),
-                )
+                    }),
+            );
+        }
+
+        let shell_box = div()
+            .flex()
+            .flex_col()
+            .rounded_sm()
+            .bg(rgba8_to_gpui(term_bg_token))
+            .border_1()
+            .border_color(if is_focused {
+                rgba8_to_gpui(chrome.accent_primary)
+            } else {
+                rgba8_to_gpui(chrome.border_subtle)
             })
-            .child(list)
-            .child(
-                div()
-                    .id("session-output-pane")
-                    .flex_1()
-                    .p_3()
-                    .rounded_sm()
-                    .bg(rgba8_to_gpui(chrome.bg_recessed))
-                    .border_1()
-                    .border_color(rgba8_to_gpui(chrome.border_subtle))
-                    .text_xs()
-                    .text_color(rgba8_to_gpui(chrome.fg_primary))
-                    .when(
-                        self.shell.font_profile().effective != DesktopFontProfile::SystemNative,
-                        |el| {
-                            el.font_family(SharedString::from(
-                                self.shell.font_profile().mono_family,
-                            ))
-                        },
-                    )
-                    .cursor_pointer()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        let _ = this.focus_input(InputTarget::SessionCommand);
-                        cx.notify();
-                    }))
-                    .child(display_output),
-            )
-            .when(!kiosk, |el| {
-                let cmd_focused = self.active_input == InputTarget::SessionCommand;
-                let border_col = if cmd_focused {
-                    rgba8_to_gpui(chrome.accent_primary)
-                } else {
-                    rgba8_to_gpui(chrome.border_subtle)
-                };
-                let caret = if cmd_focused { "|" } else { "" };
-                let display_cmd = if self.session_input_buf.is_empty() && !cmd_focused {
-                    "> Click to type command (Enter sends, Ctrl+C interrupts)...".to_owned()
-                } else {
-                    format!("> {}{caret}", self.session_input_buf)
-                };
-                el.child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            div()
-                                .id("input-session-cmd")
-                                .flex_1()
-                                .px_3()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.bg_elevated))
-                                .border_1()
-                                .border_color(border_col)
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.fg_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.focus_input(InputTarget::SessionCommand);
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child(display_cmd),
-                        )
-                        .child(
-                            div()
-                                .id("btn-send-session-cmd")
-                                .px_3()
-                                .py_1()
-                                .rounded_sm()
-                                .bg(rgba8_to_gpui(chrome.accent_primary))
-                                .text_xs()
-                                .text_color(rgba8_to_gpui(chrome.accent_on_primary))
-                                .cursor_pointer()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let res = this.submit_session_command();
-                                    this.apply_action_status(res);
-                                    cx.notify();
-                                }))
-                                .child("Send"),
-                        ),
-                )
-            })
+            .child(header)
+            .child(viewport);
+
+        match fixed_height_px {
+            Some(h) => shell_box.h(px(h)),
+            None => shell_box.flex_1(),
+        }
     }
 
     /// Loads the live Mermaid `plan/` dependency graph from `srxd` (`CMD_PLAN_GRAPH`).
@@ -6429,79 +6931,59 @@ impl SharbhDesktopView {
     fn render_footer(&self) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
         let live = self.shell.live_state();
+        let branch = self
+            .selected_worktree
+            .as_deref()
+            .and_then(|id| live.worktrees.iter().find(|w| w.id == id))
+            .map(|w| w.branch.as_str())
+            .unwrap_or("main");
+        let shell_info = self
+            .selected_session
+            .as_deref()
+            .and_then(|id| live.sessions.iter().find(|s| s.session_id == id))
+            .map(|s| {
+                let short = Path::new(&s.program)
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("sh");
+                format!("{short} (pid {})", s.pid)
+            })
+            .unwrap_or_else(|| "no shell".to_owned());
         div()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .px_4()
-            .py_1()
+            .h(px(24.0))
+            .px_3()
             .bg(rgba8_to_gpui(chrome.bg_recessed))
             .border_t_1()
             .border_color(rgba8_to_gpui(chrome.border_subtle))
             .text_xs()
             .text_color(rgba8_to_gpui(chrome.fg_muted))
             .child(format!(
-                "{} | wt={} sess={} appr={} | font={} | 0 WebViews",
+                "{} | {} | {} | wt={} sess={}",
                 native_backend_label(),
+                branch,
+                shell_info,
                 live.worktrees.len(),
                 live.sessions.len(),
-                live.pending_approval_count,
-                self.shell.font_profile().effective.as_str()
             ))
-            .child(self.status_message.clone())
+            .child(
+                div()
+                    .text_color(rgba8_to_gpui(chrome.fg_secondary))
+                    .child(self.status_message.clone()),
+            )
+            .child(format!(
+                "{} | Ctrl+` Terminal | Cmd+P Files",
+                self.shell.theme_id().slug()
+            ))
     }
 }
 
 impl Render for SharbhDesktopView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<'_, Self>) -> impl IntoElement {
         let chrome = self.shell.active_theme().chrome();
-        let tabs = [
-            DesktopTab::Board,
-            DesktopTab::Editor,
-            DesktopTab::Preview,
-            DesktopTab::Sessions,
-            DesktopTab::Diff,
-            DesktopTab::Roadmap,
-            DesktopTab::Proposals,
-            DesktopTab::Approvals,
-            DesktopTab::Pairing,
-            DesktopTab::Report,
-        ];
-
-        let mut tab_bar = div().flex().flex_row().gap_2();
-        for tab in tabs {
-            let active = self.active_tab == tab;
-            let bg = if active {
-                rgba8_to_gpui(chrome.accent_primary)
-            } else {
-                rgba8_to_gpui(chrome.bg_elevated)
-            };
-            let fg = if active {
-                rgba8_to_gpui(chrome.accent_on_primary)
-            } else {
-                rgba8_to_gpui(chrome.fg_primary)
-            };
-            tab_bar = tab_bar.child(
-                div()
-                    .id(SharedString::from(format!("tab-{}", tab.label())))
-                    .px_3()
-                    .py_1()
-                    .rounded_sm()
-                    .bg(bg)
-                    .border_1()
-                    .border_color(rgba8_to_gpui(chrome.border_subtle))
-                    .text_xs()
-                    .text_color(fg)
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.select_tab(tab);
-                        cx.notify();
-                    }))
-                    .child(tab.label()),
-            );
-        }
-
         let body = match self.active_tab {
             DesktopTab::Board => self.render_board_tab(cx).into_any_element(),
             DesktopTab::Editor => self.render_editor_tab(cx).into_any_element(),
@@ -6513,6 +6995,13 @@ impl Render for SharbhDesktopView {
             DesktopTab::Approvals => self.render_approvals_tab(cx).into_any_element(),
             DesktopTab::Pairing => self.render_pairing_tab(cx).into_any_element(),
             DesktopTab::Report => self.render_report_tab(cx).into_any_element(),
+        };
+
+        let show_drawer = self.terminal_drawer_open && self.active_tab != DesktopTab::Sessions;
+        let drawer_height = if self.terminal_drawer_expanded {
+            460.0
+        } else {
+            280.0
         };
 
         let root = div()
@@ -6542,24 +7031,26 @@ impl Render for SharbhDesktopView {
             Some(handle) => root.track_focus(handle),
             None => root,
         };
+        let mut middle = div()
+            .flex()
+            .flex_row()
+            .flex_1()
+            .child(self.render_activity_rail(cx));
+        if !self.sidebar_collapsed {
+            middle = middle.child(self.render_sidebar(cx));
+        }
+        let mut main_col = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .gap_2()
+            .p_3()
+            .child(div().flex().flex_col().flex_1().child(body));
+        if show_drawer {
+            main_col = main_col.child(self.render_terminal_canvas(Some(drawer_height), cx));
+        }
         root.child(self.render_top_bar(cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_1()
-                    .child(self.render_sidebar(cx))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .gap_3()
-                            .p_4()
-                            .child(tab_bar)
-                            .child(body),
-                    ),
-            )
+            .child(middle.child(main_col))
             .child(self.render_footer())
     }
 }
@@ -6645,6 +7136,7 @@ pub fn run_native_window_with_fonts(
                             &font_dirs,
                         );
                         view.set_focus_handle(handle.clone());
+                        view.bootstrap_interactive_window();
                         window.focus(&handle, cx);
                         view.start_live_stream_loop(cx);
                         view
@@ -7262,5 +7754,45 @@ diff --git a/src/main.rs b/src/main.rs
             DesktopFontProfile::SystemNative
         );
         assert!(view.status_message.contains("Font: system-native"));
+    }
+
+    #[test]
+    fn desktop_view_live_terminal_drawer_shortcuts_and_kiosk_guard() {
+        let mut view = SharbhDesktopView::new(None, false, ThemeId::SharbhDark, false);
+        assert!(view.terminal_drawer_open);
+        assert!(!view.sidebar_collapsed);
+
+        // Cmd/Ctrl+B toggles the sidebar cleanly.
+        assert!(view.handle_key_input_with_modifiers("b", Some("b"), true, false, false));
+        assert!(view.sidebar_collapsed);
+        assert!(view.handle_key_input_with_modifiers("b", Some("b"), true, false, false));
+        assert!(!view.sidebar_collapsed);
+
+        // Ctrl+` focuses TerminalLive when open & unfocused, then hides on second press.
+        assert!(view.handle_key_input_with_modifiers("`", Some("`"), true, false, false));
+        assert_eq!(view.active_input, InputTarget::TerminalLive);
+        assert!(view.terminal_drawer_open);
+        assert!(view.handle_key_input_with_modifiers("`", Some("`"), true, false, false));
+        assert!(!view.terminal_drawer_open);
+        assert_eq!(view.active_input, InputTarget::None);
+        assert!(view.handle_key_input_with_modifiers("j", Some("j"), true, false, false));
+        assert!(view.terminal_drawer_open);
+        assert_eq!(view.active_input, InputTarget::TerminalLive);
+
+        // Stream polling stays fast (50 ms) while drawer is open with a selected session.
+        view.streaming_enabled = true;
+        view.selected_session = Some("s-1".to_owned());
+        view.active_tab = DesktopTab::Editor;
+        assert_eq!(view.stream_interval_ms(), None);
+
+        // TV kiosk blocks TerminalLive focus and drawer mutations.
+        let mut kiosk = SharbhDesktopView::new(None, true, ThemeId::SharbhDark, false);
+        assert!(!kiosk.terminal_drawer_open);
+        assert_eq!(
+            kiosk.focus_input(InputTarget::TerminalLive),
+            Err(SurfaceError::TvKioskReadOnly)
+        );
+        kiosk.bootstrap_interactive_window();
+        assert!(!kiosk.terminal_drawer_open);
     }
 }
