@@ -174,7 +174,7 @@ Generated tokens inside `srx-kit::theme` would create a Cargo cycle (`srx-kit` d
 | Feature | Payload | Static Size |
 | :--- | :--- | :--- |
 | Default (unconditional) | All 7 polarity themes materialized with `cvd_safe` (`THEMES[7][2]`), `SafetyCapsuleStyle`, `ColorToken` map, 20 syntax roles, and headless `ThemeResolver` | `< 20 KiB` (`< 16 KiB` themes + `< 4 KiB` syntax) |
-| `svg-assets` (optional) | `Lucide` (`ISC`) plus custom first-party Sharbh SVGs (never fonts) | `< 350 KiB` |
+| `svg-assets` (optional) | First-party `MIT` vector IR renderer and brand SVG marks (never fonts) | `< 350 KiB` |
 
 `srx-docgen` materializes all `7 x 2 = 14` `&'static ThemeSpec` states at build time. Unchanged sub-structs share static references. Runtime code executes zero `[cvd_overlay]` delta math.
 

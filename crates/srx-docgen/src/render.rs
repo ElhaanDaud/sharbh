@@ -37,7 +37,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/business.md](./design/business.md) — Business model, two-pillar commercial boundary, unit economics, and permanent MIT pledge.\n\
              * [design/platforms.md](./design/platforms.md) — Dedicated platforms (`hub.sharbh.dev`, `api.sharbh.dev`, `ADR-0014`), manifest trust, and aggregator interop.\n\
              * [brand/DESIGN.md](./brand/DESIGN.md) — Visual design system, OKLCH themes, typography, and Safety Capsule rules.\n\
-             * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, `Lucide` UI icons, and TUI glyph fallbacks.\n\
+             * [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) — Brand rules, color tokens, first-party `MIT` vector IR icons, and TUI glyph fallbacks.\n\
              * [brand/fonts/README.md](./brand/fonts/README.md) — Clean-room `MIT` Sharbh Nerd Font suite (14 Normal, Mono, and Symbols variants).\n\
              * [scripts/README.md](./scripts/README.md) — pure-Rust `cargo xtask` automation and cross-platform packager ({scnt} manifests/tools, dry-run ready ahead of `v0.1.0`).",
             p_count = facts.principles.len(),

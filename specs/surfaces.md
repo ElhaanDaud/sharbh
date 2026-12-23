@@ -34,7 +34,7 @@ Every surface client attaches to one immutable `srxd` daemon through the framed 
 | `srx-webview` | Binary (`0F` workbench; `v0.2.0` plugin `ui://`) | OS WebView helper (separate process, zero `libwebkit` in `srx-ui`) | macOS, Linux, Windows | Lazy (`0 MiB` idle) | Out-of-process embedded browser, visual PDF rendering (`0F`, `FF-095`/`FF-154`), `srx-design` host (`v0.2.0`), and optional third-party plugin `ui://` frames (`v0.2.0`, `ADR-0015`). |
 | `srx-design` | Library (`v0.2.0`) | `srx-icons`, `srx-kit` (drives `srx-webview` over IPC) | Desktop (`srx-ui` only; excluded from `srx-web`) | Lazy (`0 MB` idle) | Design Mode click-to-select DOM picker, CSS token editor, device emulation. |
 | `srx-computer` | Binary (`v0.4.0`) | Pure-Rust AX (`macOS`), UIAutomation (`Windows`), AT-SPI (`Linux`) | macOS, Linux, Windows | Lazy (`0 MB` idle) | 3-OS Computer Use accessibility automation and iOS/Android emulator pane (replaces Swift/Python/PowerShell). |
-| `srx-icons` | Library | Zero-dep packed `0.25 px` vector IR (`MIT`), shared via `#[path]` with `srx-font` | All six surfaces | `14.5 KiB` IR (`0 B` fonts) | `305` semantic icons (`55` Trinity, `150` UI, `100` File) + `421` Nerd v3, `OpticalSize`, `IconStyle`, `FileIconResolver`, `AccessKit` names. |
+| `srx-icons` | Library | Zero-dep packed `0.25 px` vector IR (`MIT`), shared via `#[path]` with `srx-font` and `srx-site` | All six surfaces | `14.8 KiB` IR (`0 B` fonts) | `313` semantic icons (`55` Trinity, `158` UI, `100` File) + `421` Nerd v3, `OpticalSize`, `IconStyle`, `FileIconResolver`, `AccessKit` names. |
 
 ### 1.2 Shared Client Topology
 
@@ -43,7 +43,7 @@ Every surface consumes one `srx-proto` contract, one `ICONOGRAPHY` token registr
 ```mermaid
 flowchart TD
     Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar Policy)"]
-    Icons["srx-icons (MIT Vector IR, 726 Icons, BMP, ASCII)"]
+    Icons["srx-icons (MIT Vector IR, 734 Icons, BMP, ASCII)"]
     Editor["srx-editor (TextBuffer over ropey 1.6.x, Typed Offsets)"]
     Kit["srx-kit (Headless Models, LayoutTree, OverlayDispatcher, wasm32)"]
     Drive["srx-drive (Dev/CI UDS Harness, Excluded From Release)"]
@@ -163,7 +163,7 @@ flowchart LR
 
 ### 1.8 `srx-icons` Token and Accessibility Pipeline
 
-`srx-icons` enforces the canonical visual grammar in [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) and [Icon Spec](../design/icons.md). Every icon compiles from one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`MIT`) on a `24×24 px` grid with `round` caps and `OpticalSize` stroke compensation. The registry ships `305` semantic icons (`55` Trinity, `150` UI, `100` File/Folder) plus `421` Nerd v3 compatibility glyphs. Every semantic icon carries `IconStyle` modes, dark/light color tokens, a BMP Unicode fallback, an ASCII fallback, and an ASD-STE100 `AccessKit` name. `FileIconResolver` enforces zero-allocation BiDi demotion (`INV-SURF-24`) and non-alarm `SyntaxTokens` tinting (`INV-SURF-13`). Status never relies on color alone.
+`srx-icons` enforces the canonical visual grammar in [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) and [Icon Spec](../design/icons.md). Every icon compiles from one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`MIT`) on a `24×24 px` grid with `round` caps and `OpticalSize` stroke compensation. The registry ships `313` semantic icons (`55` Trinity, `158` UI, `100` File/Folder) plus `421` Nerd v3 compatibility glyphs. Every semantic icon carries `IconStyle` modes, dark/light color tokens, a BMP Unicode fallback, an ASCII fallback, and an ASD-STE100 `AccessKit` name. `FileIconResolver` enforces zero-allocation BiDi demotion (`INV-SURF-24`) and non-alarm `SyntaxTokens` tinting (`INV-SURF-13`). Status never relies on color alone.
 
 ---
 

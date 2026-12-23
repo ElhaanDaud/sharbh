@@ -123,14 +123,14 @@ Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 
 ### Standard UI Library
 
-Sharbh supersedes third-party **`Lucide`** (`ISC`) with a first-party, clean-room `MIT` icon system inside `crates/srx-icons`. All `726` glyphs share one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`crates/srx-icons/src/ir.rs`) across UI surfaces and `crates/srx-font` (see [Icon Spec](../design/icons.md)).
+Sharbh supersedes third-party **`Lucide`** (`ISC`) with a first-party, clean-room `MIT` icon system inside `crates/srx-icons`. All `734` glyphs share one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`crates/srx-icons/src/ir.rs`) across UI surfaces, `srx-site`, and `crates/srx-font` (see [Icon Spec](../design/icons.md)).
 
 * `55` Trinity icons (`1,430` B, `U+E900..=U+E936`): Brand, lifecycle, orthogonal axes, verification, voice, and plan task states.
-* `150` ADE UI icons (`3,436` B): Navigation, editor, Git, terminal, search, debug, and layout controls.
+* `158` ADE UI icons (`3,724` B): Navigation, editor, Git, terminal, search, debug, theme, docs, arcade, and layout controls.
 * `100` File and Folder icons (`2,471` B): Clean-room geometric file-tree glyphs resolved by a zero-allocation, BiDi-demoting `FileIconResolver`.
 * `421` Nerd v3 compatibility glyphs (`7,530` unique B across `310` slices): Shared with `srx-font` for exact PUA parity.
 
-Do not mix third-party icon sets with different stroke weights, corner radii, or non-allowlisted licenses. `NOTICE` keeps a temporary `Lucide v0.511.0` entry strictly for `crates/srx-site` until portal cutover finishes.
+Do not mix third-party icon sets with different stroke weights, corner radii, or non-allowlisted licenses. `NOTICE` contains zero third-party UI icon attributions.
 
 ### Optical Grid
 
@@ -146,7 +146,7 @@ Do not mix third-party icon sets with different stroke weights, corner radii, or
 
 ### Custom First-Party Sharbh Domain Icons
 
-All custom domain glyphs live natively in the same `24×24 px` quarter-pixel IR (`55` Trinity entries; `305` globally unique semantic IDs including UI and File icons):
+All custom domain glyphs live natively in the same `24×24 px` quarter-pixel IR (`55` Trinity entries; `313` globally unique semantic IDs including UI and File icons):
 
 * `sharbh-trishula`: Represents `srxd` and the three-axis kernel posture.
 * `sharbh-change-id`: Represents a Git 3.0 or `jj` `ChangeId` node in history views.
@@ -266,8 +266,8 @@ flowchart LR
     Ir --> Font["srx-font (14 MIT TTF Variants)"]
     Crate --> Gpu["gpui Desktop Client (srx-ui Cache)"]
     Crate --> Tui["Ratatui TUI (srx-tui)"]
-    Crate --> Mobile["CLI, Web Sprite (305), Mobile Export, and srx-kit::tv"]
+    Crate --> Mobile["CLI, Web Sprite (313), Site Inline, Mobile Export, and srx-kit::tv"]
     Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
 ```
 
-Build and check steps verify all `726` packed vector entries with `cargo xtask icons check`. CI checks that every semantic icon holds a dark/light color token, a BMP fallback, an ASCII fallback, and an `AccessKit` label.
+Build and check steps verify all `734` packed vector entries with `cargo xtask icons check`. CI checks that every semantic icon holds a dark/light color token, a BMP fallback, an ASCII fallback, and an `AccessKit` label.

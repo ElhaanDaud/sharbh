@@ -474,7 +474,7 @@ All items in Sections 2–9 are `(Create)` unless marked `(Existing)` or `(Modif
 
 #### 9. Six Client Surfaces, Editor, Design Host, and Icons ([specs/surfaces.md](../specs/surfaces.md))
 
-* `crates/srx-icons/Cargo.toml`, `build.rs`, `assets/*.svg`, and `src/lib.rs` — `Lucide` (`ISC`), SVG marks, ASCII/BMP fallbacks.
+* `crates/srx-icons/Cargo.toml` and `src/{ir,trinity_vectors,ui_icons,file_icons,nerd_vectors,lib}.rs` — First-party `MIT` `0.25 px` vector IR (`734` icons), SVG marks, ASCII/BMP fallbacks.
 * `crates/srx-editor/Cargo.toml` and `src/{lib,buffer,height,cursor,modal,which_key,goto,syntax,diff,tab_policy}.rs` — `ropey` (`u64`), ported `rscode/diff`, native `tree-sitter` `TokenStore` (zero `wasmtime`), optional `syntect` (zero `onig`), `CUA`/`Vim`/`Helix`, `TabArbitrationPolicy` (`U-03`).
 * `crates/srx-tui/Cargo.toml` and `src/{main,lib,sparkline,context_view}.rs` — `Ratatui`, `ResourceSparkline` (`U-10`), `/context` (`U-07`).
 * `crates/srx-webview/Cargo.toml` and `src/{main,lib,ipc,preview}.rs` — Lazy `v0.2.0` out-of-process OS WebView worker (visual PDF, embedded browser, zero `libwebkit`/`libgtk`/`WebView2` in `srx-ui`).

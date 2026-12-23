@@ -750,7 +750,7 @@ CI generates Apache-2.0 `NOTICE` bundles via `cargo-about`. It also emits a Cycl
 | `ring` | C / asm under `rustls` | Crate-scoped `[[licenses.clarify]]`; default TLS crypto provider; ban `openssl-sys` and `aws-lc-rs` |
 | `libduckdb-sys` | DuckDB C++ | Cut from default workspace; opt-in external `duckdb` CLI (`Interop`) only |
 | `whisper.cpp` / GGML | C++ static lib | `Unlicense` / `MIT` attribution check |
-| `Lucide` + web assets | Static SVGs | `ISC` license tag + `AccessKit` label + SRI digest in SBOM |
+| `srx-icons` + web assets | Packed IR & SVGs | `MIT` license tag + `AccessKit` label + SRI digest in SBOM |
 | `rustls-platform-verifier` AAR | Android Java/Kotlin | Vendored AAR digest + ProGuard keep rule in SBOM |
 | `libghostty-vt` | Zig `0.17+` + C ABI | Deferred optional; audit bundled `simdutf`, Highway, Wuffs |
 | `webrtc-sys-build` | `libwebrtc` + BoringSSL | Isolated `srx-av-livekit` binary (`v0.4.0`); `LK_CUSTOM_WEBRTC` with `proprietary_codecs=false` (zero static `LGPL-2.1` FFmpeg) |
