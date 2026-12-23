@@ -12,6 +12,7 @@ mod bots;
 mod client;
 mod diag;
 mod drill;
+mod drill_card;
 mod gateway;
 mod hub;
 mod icons;
@@ -5537,6 +5538,8 @@ mod tests {
             "/tmp/proof.json",
             "--keep-evidence",
             "/tmp/ev",
+            "--card",
+            "/tmp/card.png",
             "--json",
         ])
         .unwrap_or_else(|e| panic!("parse srx demo failed: {e}"));
@@ -5550,6 +5553,8 @@ mod tests {
             "/tmp/proof.json",
             "--keep-evidence",
             "/tmp/ev",
+            "--card",
+            "/tmp/card.png",
             "--json",
         ])
         .unwrap_or_else(|e| panic!("parse srx verify drill failed: {e}"));
@@ -5569,6 +5574,7 @@ mod tests {
         assert_eq!(demo_args.bin_dir, drill_args.bin_dir);
         assert_eq!(demo_args.out, drill_args.out);
         assert_eq!(demo_args.keep_evidence, drill_args.keep_evidence);
+        assert_eq!(demo_args.card, drill_args.card);
         assert_eq!(demo_args.json, drill_args.json);
     }
 

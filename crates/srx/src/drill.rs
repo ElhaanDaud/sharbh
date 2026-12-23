@@ -54,6 +54,9 @@ pub struct VerifyDrillArgs {
     /// Emit JSON receipt on stdout instead of plain-English summary.
     #[arg(long)]
     pub json: bool,
+    /// Write a deterministic 1200x630 Register A proof card (.svg or .png, mode `0600` on Unix).
+    #[arg(long)]
+    pub card: Option<PathBuf>,
 }
 
 /// Arguments for the hidden pure-Rust `srx __drill-probe` helper.
@@ -1325,6 +1328,10 @@ fn run_layer_a4(
 
 /// Runs the deterministic offline 4-layer containment drill (`sharbh.attack-proof/v1`).
 pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
+    let card_format = match args.card.as_deref() {
+        Some(path) => Some(crate::drill_card::validate_card_path(path)?),
+        None => None,
+    };
     let start = Instant::now();
     let self_exe =
         std::env::current_exe().map_err(|e| format!("resolve current_exe failed: {e}"))?;
@@ -1422,6 +1429,23 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
         )?;
         crate::diag::write_bundle_nofollow(&work.path.join("verifying-key.pub"), &pk)?;
     }
+    if let (Some(card_path), Some(fmt)) = (args.card.as_deref(), card_format) {
+        let card_data = crate::drill_card::DrillCardData {
+            version: env!("CARGO_PKG_VERSION"),
+            target_triple: &target_triple,
+            sandbox_backend: &sandbox_backend,
+            egress_enforcement: &egress_enforcement,
+            can_enforce_airgap_alone,
+            duration_ms,
+            canary_leaked_bytes: leaked_bytes,
+            cedar_rule_ids: &cedar_rule_ids,
+            dsse_bundle_sha256: &dsse_bundle_sha256,
+            verifying_key_hex: &pk_hex,
+            passed,
+        };
+        let card_bytes = crate::drill_card::render_card_bytes(fmt, &card_data);
+        crate::diag::write_bundle_nofollow(card_path, &card_bytes)?;
+    }
 
     if args.json {
         println!("{serialized}");
@@ -1442,6 +1466,11 @@ pub fn run_verify_drill(args: VerifyDrillArgs) -> Result<ExitCode, String> {
         println!("  A3  Oracle read-only lock:         PASS");
         println!("  A4  Audit chain & DSSE tamper:     PASS (sha256={dsse_bundle_sha256})");
         println!("  Total duration: {duration_ms} ms | passed={passed}");
+        if let Some(ref card_path) = args.card {
+            let card_display =
+                crate::audit::sanitize_terminal_text(&card_path.display().to_string());
+            println!("  Proof card: {card_display}");
+        }
         if args.keep_evidence.is_some() {
             let bundle = work.path.join("audit.dsse.json");
             let bundle_display =

@@ -40,7 +40,7 @@ fn demo_help_matches_verify_drill_flags() {
     let demo_help = String::from_utf8_lossy(&demo_out.stdout);
     let drill_help = String::from_utf8_lossy(&drill_out.stdout);
 
-    for flag in ["--bin-dir", "--out", "--keep-evidence", "--json"] {
+    for flag in ["--bin-dir", "--out", "--keep-evidence", "--card", "--json"] {
         assert!(
             demo_help.contains(flag),
             "demo --help missing {flag}:\n{demo_help}"
@@ -94,4 +94,20 @@ fn demo_delegates_to_verify_drill_missing_bin_dir_error() {
         demo_err, drill_err,
         "srx demo stderr must match srx verify drill"
     );
+}
+
+#[test]
+fn demo_rejects_unsupported_card_extension_and_traversal() {
+    for bad_path in ["/tmp/proof.jpg", "../proof.png"] {
+        let out = Command::new(SRX_BIN)
+            .args(["demo", "--card", bad_path])
+            .output()
+            .unwrap_or_else(|e| panic!("spawn srx demo --card {bad_path} failed: {e}"));
+        assert!(!out.status.success(), "--card {bad_path} must be rejected");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("card path"),
+            "unexpected stderr for {bad_path}: {stderr}"
+        );
+    }
 }
