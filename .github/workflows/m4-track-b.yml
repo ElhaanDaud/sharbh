@@ -1,0 +1,87 @@
+name: M4 Track B Wave 0
+
+on:
+  schedule:
+    - cron: '0 6 1 1,4,7,10 *'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Gate enforcement mode (strict-m4 requires hardware and local models)'
+        required: true
+        default: 'tri-state'
+        type: choice
+        options:
+          - tri-state
+          - strict-m4
+      runner_profile:
+        description: 'Target runner label (self-hosted-m4 uses label srx-m4)'
+        required: true
+        default: 'ubuntu-24.04'
+        type: choice
+        options:
+          - ubuntu-24.04
+          - self-hosted-m4
+
+concurrency:
+  group: m4-track-b
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  m4-wave0:
+    name: M4 Wave 0 (${{ github.event_name == 'schedule' && 'strict-m4' || inputs.mode }})
+    runs-on: ${{ github.event_name == 'schedule' && 'srx-m4' || (inputs.runner_profile == 'self-hosted-m4' && 'srx-m4' || 'ubuntu-24.04') }}
+    timeout-minutes: 120
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Initialize shulni and prangri submodules
+        run: git -c url."https://github.com/".insteadOf="git@github.com:" submodule update --init shulni prangri
+
+      - name: Install stable Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - name: Cache Cargo dependencies and build artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: shulni
+
+      - name: Run M4 Wave 0 G0/G14 hardware probes and G2 benchmark
+        shell: bash
+        run: |
+          set -o pipefail
+          STRICT=false
+          if [[ "${GITHUB_EVENT_NAME}" == "schedule" || "${{ inputs.mode }}" == "strict-m4" ]]; then
+            STRICT=true
+          fi
+
+          PROBE_ARGS=(sn probe)
+          BENCH_ARGS=(sn bench)
+          if [[ "${STRICT}" == "true" ]]; then
+            PROBE_ARGS+=(--require-hardware)
+            BENCH_ARGS+=(--require-models)
+          fi
+
+          set +e
+          cargo xtask "${PROBE_ARGS[@]}" 2>&1 | tee m4-probe.log
+          PROBE_RC=$?
+          cargo xtask "${BENCH_ARGS[@]}" 2>&1 | tee m4-bench.log
+          BENCH_RC=$?
+          set -e
+
+          echo "m4-wave0 strict=${STRICT} probe_rc=${PROBE_RC} bench_rc=${BENCH_RC}"
+          if [[ "${PROBE_RC}" -ne 0 || "${BENCH_RC}" -ne 0 ]]; then
+            exit 1
+          fi
+
+      - name: Upload M4 Wave 0 evidence logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: m4-track-b-logs
+          path: m4-*.log
+          retention-days: 90
+          if-no-files-found: warn

@@ -175,7 +175,7 @@ Only doc-level and CI-gate changes belong in this plan. Commercial runtime seams
 
 #### Phase C — `M1`–`M4` Proof Drops (Owned by Linked Docs)
 
-5. **[crates/srx-xtask/src/sn.rs](../crates/srx-xtask/src/sn.rs)** (Modify): Add tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`), `--require-hardware`, and `--require-models` for the dedicated `M4` runner. Update `print_usage()`.
+5. **[crates/srx-xtask/src/sn.rs](../crates/srx-xtask/src/sn.rs)** (Implemented): Tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`), `--require-hardware`, and `--require-models` are wired with quarterly/manual workflow [m4-track-b.yml](../.github/workflows/m4-track-b.yml).
 6. **[crates/srx-site/src/routes.rs](../crates/srx-site/src/routes.rs) and [design/portal.md](./portal.md)** (Implemented): Non-arcade `/benchmarks/` and `/labs/` routes, `bench hooks --out --bin-dir`, `release assemble --bench-receipt`, and `release.yml`/`website.yml` signed receipt verification are wired. Plain-text `pilots@sharbh.dev` stays wrapped in `<!--email_off-->`.
 
 ### Verification Plan
