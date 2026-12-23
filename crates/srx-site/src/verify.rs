@@ -255,6 +255,11 @@ pub fn verify_site(
                     "{rel_out}: forbidden legacy prefix 'prx' detected in visible text."
                 )));
             }
+            if contains_standalone_consumer_srx(&visible) {
+                return Err(SiteError::SecurityViolation(format!(
+                    "{rel_out}: standalone consumer token 'SRX' detected in visible text."
+                )));
+            }
         }
     }
 
@@ -718,4 +723,64 @@ fn check_unguarded_sharbh_email(rel_out: &str, html: &str) -> Result<(), SiteErr
         )));
     }
     Ok(())
+}
+
+fn contains_standalone_consumer_srx(html: &str) -> bool {
+    let mut text = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for ch in html.chars() {
+        match ch {
+            '<' => {
+                in_tag = true;
+                text.push(' ');
+            }
+            '>' => {
+                in_tag = false;
+                text.push(' ');
+            }
+            _ if !in_tag => text.push(ch),
+            _ => {}
+        }
+    }
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while let Some(pos) = text[i..].find("SRX") {
+        let abs = i + pos;
+        let prev_ok = abs == 0
+            || !matches!(
+                bytes[abs - 1],
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-' | b'/' | b'.'
+            );
+        let next_idx = abs + 3;
+        let next_ok = next_idx >= bytes.len()
+            || !matches!(
+                bytes[next_idx],
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'_' | b'-'
+            );
+        if prev_ok && next_ok {
+            return true;
+        }
+        i = abs + 3;
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::contains_standalone_consumer_srx;
+
+    #[test]
+    fn standalone_consumer_srx_guard_matches_expected_tokens() {
+        assert!(contains_standalone_consumer_srx("Sharbh (SRX) runtime"));
+        assert!(contains_standalone_consumer_srx("<p>Use SRX today</p>"));
+        assert!(contains_standalone_consumer_srx("<code>SRX</code>"));
+        assert!(!contains_standalone_consumer_srx("srx"));
+        assert!(!contains_standalone_consumer_srx("srxd"));
+        assert!(!contains_standalone_consumer_srx("srx-policy"));
+        assert!(!contains_standalone_consumer_srx(".srx/config.toml"));
+        assert!(!contains_standalone_consumer_srx("SRX_MOBILE_ABI_VERSION"));
+        assert!(!contains_standalone_consumer_srx(
+            "<div data-id=\"SRX\">ok</div>"
+        ));
+    }
 }

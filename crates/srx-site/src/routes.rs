@@ -323,9 +323,7 @@ fn page_shell_compact(
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
     if target == SiteTarget::Website {
-        mobile_links.push_str(
-            "<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Launch Workspace</a>",
-        );
+        // Keep app.sharbh.dev unlinked until v0.3.0 Access-Gated launch.
     }
     mobile_links.push_str(
         "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
@@ -495,9 +493,6 @@ fn page_shell(
         nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
-    mobile_links.push_str(
-        "<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">Launch Workspace</a>",
-    );
     mobile_links.push_str(
         "<a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
 <a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
@@ -1614,9 +1609,9 @@ fn build_website(
 <h1 class=\"clip-title\"><span class=\"gradient-text\">One Rust runtime for isolated code agents.</span></h1>\
 <p class=\"lead\">Memory-safe terminal multiplexer, GPU editor, OS sandbox, and Cedar policy gate in one workspace across six native surfaces.</p>\
 <div class=\"btn-row\">\
-<a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch Workspace {}</a>\
-<a class=\"btn\" href=\"#live-playground\">{} Try Containment Demos</a>\
+<a class=\"btn btn-primary\" href=\"#live-playground\">{} Try Containment Demos</a>\
 <a class=\"btn\" href=\"{}\">{} Read Architecture Docs</a>\
+<a class=\"btn\" href=\"#verify-locally\">{} Verify Locally</a>\
 </div>\
 <div class=\"apple-hero-stage forge-beam\"><div class=\"ade-stage\">\
 <input class=\"wb-radio\" type=\"radio\" name=\"wb\" id=\"wb-1\" checked>\
@@ -1690,7 +1685,7 @@ fn build_website(
 <tr><td>Clean-room audit &amp; docs SSG</td><td><span class=\"status-pill status-pill--ok\">Built Today</span></td><td>{} tool dossiers, {} verified papers, {ledger_portal_desc}</td></tr>\
 <tr><td>Tier 1 microVM sandbox</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.1.0</code> exit gate (Linux/macOS microVM driver)</td></tr>\
 <tr><td>Signed multi-OS binaries</td><td><span class=\"status-pill status-pill--warn\">Pre-GA</span></td><td><code>v0.1.0</code> signed installers with <code>SHA256SUMS.sig</code></td></tr>\
-<tr><td>Live web workspace (<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\"><code>app.sharbh.dev</code></a>)</td><td><span class=\"status-pill status-pill--ok\">Live Preview</span></td><td>Pure-Rust <code>srx-web</code> and <code>srxd</code> behind Cloudflare Zero Trust Access (blind relay in <code>v0.3.0</code>)</td></tr>\
+<tr><td>Web workspace (<code>app.sharbh.dev</code>)</td><td><span class=\"status-pill status-pill--info\">Planned</span></td><td><code>v0.3.0</code> staged &mdash; Access-Gated (pure-Rust <code>srx-web</code> and blind E2EE relay)</td></tr>\
 </tbody></table></div>\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">{} SYMMETRIC IPC &amp; BLIND-RELAY BUS</div><h2>Hover Any Surface to Trace Its Conduit</h2></div><a class=\"btn\" href=\"{}\">Security Boundary {}</a></div>\
 <div class=\"topo-wrap reveal-item\">{}</div>\n\
@@ -1703,13 +1698,13 @@ fn build_website(
 </section>\n\
 <section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY</div><h2>Three Repositories, Clear Boundaries</h2></div><a class=\"btn\" href=\"{}\">Brand &amp; Tokens {}</a></div>\n\
-<div class=\"grid grid-3 reveal-item\">\
+<div class=\"trinity-90-10 reveal-item\">\
 <div class=\"card card--active\"><div><div class=\"eyebrow\">ACT-1 PRODUCT &middot; sr / srx (Primary Focus)</div><h3>Sharbh</h3><p class=\"muted\">Local-first pure-Rust runtime, PTY multiplexer, OS sandbox, and Cedar policy gate. Track A stays permanently in stable Rust.</p></div><span class=\"card-foot\">sharbh.dev</span></div>\
 <a class=\"card-link\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; pn</div><h3>Prangri</h3><p class=\"muted\">Gated Shulni-exclusive (.sn) UI toolkit and 512 MiB SBC framebuffer engine (ADR-0003); zero Track A Cargo edges.</p></div><span class=\"card-foot\">prangri.sharbh.dev {}</span></a>\
 <a class=\"card-link\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHARBH LABS &middot; ACT-2 R&amp;D &middot; sn / .sn</div><h3>Shulni</h3><p class=\"muted\">Gated edge/SBC systems language and strict ISO C11 bootstrap compiler (ADR-0009); zero Track A Cargo edges.</p></div><span class=\"card-foot\">shulni.sharbh.dev {}</span></a>\
 </div>\n\
 </section>\n\
-<section class=\"reveal-card\">\n\
+<section id=\"verify-locally\" class=\"reveal-card\">\n\
 <div class=\"card span-12 reveal-item px-fast\">\
 <div class=\"section-head\"><div><div class=\"eyebrow\">VERIFY LOCALLY &amp; CONTRIBUTE</div><h2>Reproduce Checks on Your Own Machine</h2><p class=\"muted\">Clone the repository and run the policy tests and documentation checks with zero Node/npm toolchain.</p></div><a class=\"btn btn-primary\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source {}</a></div>\
 <div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
@@ -1718,11 +1713,10 @@ fn build_website(
 </div>\n\
 </section>\n",
         resolver.asset("brand/mark.svg"),
-        icon("terminal"),
-        icon("external-link"),
         icon("zap"),
         resolver.href("/docs/"),
         icon("book-open"),
+        icon("terminal"),
         render_workspace_verify_panel(),
         themed_svg_pair(
             resolver,
@@ -1863,17 +1857,15 @@ fn build_website(
 <p class=\"lead\">Every surface speaks to user-owned <code>srxd</code> over typed IPC. Unauthenticated static websites never connect to <code>srxd</code> or mount <code>/r/</code>.</p>\n\
 <div class=\"topo-wrap\">{}</div>\n\
 <p class=\"muted topo-scroll-hint\">Scroll horizontally to trace all six surface conduits.</p>\n\
-<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\">{} Launch app.sharbh.dev {}</a><a class=\"btn\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
+<div class=\"btn-row\"><a class=\"btn btn-primary\" href=\"{}\">Read Surfaces Spec {}</a></div>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Surface</th><th>Transport</th><th>Isolation</th></tr></thead><tbody>\n\
 <tr><td>CLI and TUI</td><td>Local UDS / Named Pipe</td><td>OS user boundary</td></tr>\n\
 <tr><td>Desktop GUI</td><td>Local IPC</td><td>Sandbox Tier 1–3</td></tr>\n\
-<tr><td>Web (<a href=\"https://app.sharbh.dev/\" rel=\"noopener noreferrer\"><code>app.sharbh.dev</code></a>)</td><td>Pure-Rust <code>srx-web</code> via Zero Trust Tunnel (blind relay in v0.3.0)</td><td>Isolated origin, same-origin CSRF, zero stored secrets</td></tr>\n\
+<tr><td>Web (<code>app.sharbh.dev</code> &mdash; <code>v0.3.0</code> staged &mdash; Access-Gated)</td><td>Pure-Rust <code>srx-web</code> via Zero Trust Tunnel (blind relay in v0.3.0)</td><td>Isolated origin, same-origin CSRF, zero stored secrets</td></tr>\n\
 <tr><td>Mobile and Tablet</td><td>iroh QUIC / blind relay</td><td>Single-use QR pairing</td></tr>\n\
 <tr><td>TV Kiosk</td><td>Read-only LAN stream</td><td>Zero write authority</td></tr>\n\
 </tbody></table></div>\n",
         render_ipc_topology_svg(),
-        icon("terminal"),
-        icon("external-link"),
         resolver.href(&format!("{}/surfaces/", p.specs)),
         icon("arrow-right")
     );

@@ -463,11 +463,11 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         "Workspace Verify",
         "v0.1.0 CI Exit Budgets",
         "Built Today vs. Spec",
-        "https://app.sharbh.dev/",
+        "trinity-90-10",
+        "Access-Gated",
         "https://prangri.sharbh.dev/",
         "https://shulni.sharbh.dev/",
         "Sharbh Trinity",
-        "Live Preview",
         "hero-mark",
         "hero-badge",
         "6</span><span class=\"rail-lbl\">Native Surfaces",
@@ -478,6 +478,20 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
     ] {
         assert!(web_home.contains(needle), "web home missing '{needle}'");
     }
+    assert!(
+        !web_home.contains("href=\"https://app.sharbh.dev/\""),
+        "web home must not link to Access-Gated app.sharbh.dev before v0.3.0"
+    );
+    let web_surfaces = fs::read_to_string(web_out.join("surfaces/index.html"))
+        .unwrap_or_else(|e| panic!("read web surfaces failed: {e}"));
+    assert!(
+        !web_surfaces.contains("href=\"https://app.sharbh.dev/\""),
+        "surfaces page must not link to Access-Gated app.sharbh.dev before v0.3.0"
+    );
+    assert!(
+        web_surfaces.contains("Access-Gated"),
+        "surfaces page must label app.sharbh.dev Access-Gated"
+    );
     assert!(web_home.contains("og:image"));
     assert!(web_home.contains("social-banner.jpg?v="));
     let web_main = web_home
