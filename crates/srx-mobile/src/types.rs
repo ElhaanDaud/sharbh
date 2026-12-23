@@ -156,6 +156,32 @@ pub enum MobileRequest {
     SurfaceInfo {
         surface: SurfaceKind,
     },
+    DecryptPushBox {
+        sealed_box: Vec<u8>,
+        recipient_secret_key: [u8; 32],
+        expected_sender_node_id: [u8; 32],
+        expected_device_id: [u8; 16],
+        now_ns: i64,
+    },
+    TerminalKeyInput {
+        utf8: String,
+        ctrl: bool,
+        alt: bool,
+        meta: bool,
+    },
+    TerminalDaemonSync {
+        confirmed_utf8: String,
+    },
+    ToggleModifier {
+        modifier: u8,
+    },
+    ReplayOfflineDrafts,
+    BuildApprovalPayload {
+        approval_id: String,
+        allow: bool,
+        device_id: String,
+        nonce: String,
+    },
 }
 
 /// Coarse response envelope returned by `srx_mobile_send_frame`.
@@ -167,6 +193,19 @@ pub enum MobileResponse {
     ApprovalCardAccepted { request_id: [u8; 16] },
     DraftQueued { count: usize },
     SurfaceAck { surface: SurfaceKind },
+    DecryptedPushSummary {
+        kind: u8,
+        bytes: usize,
+        safe_preview: String,
+    },
+    TerminalOverlayState {
+        speculative_utf8: String,
+        ctrl_latched: bool,
+        alt_latched: bool,
+        meta_latched: bool,
+    },
+    OfflineDraftCount { count: usize },
+    CanonicalApprovalPayload { bytes_to_sign: Vec<u8> },
 }
 
 /// Event emitted to host UIs via `srx_mobile_poll_event`.

@@ -255,6 +255,57 @@ struct BoardScreen: View {
                         .buttonStyle(.bordered)
                     }
                 }
+                Section("Chat Sessions (\(store.chatSessions.count)) · Pinned (\(store.pinnedIds.count))") {
+                    ForEach(store.chatSessions) { chat in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(chat.sessionId).font(.caption.monospaced()).lineLimit(1)
+                                Text("\(chat.agentMode) · \(chat.egressTier)")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if !store.client.tvKiosk {
+                                let pinned = store.pinnedIds.contains(chat.sessionId)
+                                Button(pinned ? "Unpin" : "Pin") {
+                                    Task { await store.togglePin(sessionId: chat.sessionId) }
+                                }
+                                .buttonStyle(.bordered)
+                            }
+                        }
+                    }
+                    if !store.client.tvKiosk {
+                        Button("New Chat Session") {
+                            Task {
+                                _ = try? await store.client.createChatSession()
+                                await store.refresh()
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+                Section("Diff Comments (\(store.diffComments.count))") {
+                    ForEach(store.diffComments) { comment in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(comment.filePath):\(comment.lineStart)-\(comment.lineEnd)")
+                                .font(.caption.bold())
+                            Text(comment.body)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                Section("Remote Machines (\(store.machines.count))") {
+                    ForEach(store.machines) { machine in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(machine.label) (\(machine.transport))")
+                                .font(.caption.bold())
+                            Text(machine.host)
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
             }
             .navigationTitle("Board")
             .task { await loadMcp() }

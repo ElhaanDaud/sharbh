@@ -666,3 +666,194 @@ public struct McpCallResp: Codable, Equatable, Sendable {
         case stderrTail = "stderr_tail"
     }
 }
+
+/// Persisted OpenCode chat session summary.
+public struct ChatSessionRecord: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { sessionId }
+    public let sessionId: String
+    public let parentSessionId: String?
+    public let repoId: String
+    public let agentMode: String
+    public let autonomyMode: String
+    public let sandboxTier: String
+    public let egressTier: String
+    public let tainted: Bool
+    public let archived: Bool
+    public let createdNs: Int64
+    public let updatedNs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case tainted, archived
+        case sessionId = "session_id"
+        case parentSessionId = "parent_session_id"
+        case repoId = "repo_id"
+        case agentMode = "agent_mode"
+        case autonomyMode = "autonomy_mode"
+        case sandboxTier = "sandbox_tier"
+        case egressTier = "egress_tier"
+        case createdNs = "created_ns"
+        case updatedNs = "updated_ns"
+    }
+}
+
+/// One persisted chat turn node.
+public struct ChatNodeRecord: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { nodeId }
+    public let nodeId: String
+    public let sessionId: String
+    public let turnIndex: Int
+    public let role: String
+    public let content: String
+    public let modelId: String?
+    public let reasoning: String?
+    public let trustRank: Int
+    public let tainted: Bool
+    public let payloadCasHex: String
+    public let createdNs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case role, content, reasoning, tainted
+        case nodeId = "node_id"
+        case sessionId = "session_id"
+        case turnIndex = "turn_index"
+        case modelId = "model_id"
+        case trustRank = "trust_rank"
+        case payloadCasHex = "payload_cas_hex"
+        case createdNs = "created_ns"
+    }
+}
+
+/// Response from `POST /api/v1/chat/prompt`.
+public struct ChatPromptResp: Codable, Equatable, Sendable {
+    public let sessionId: String
+    public let inboxId: Int64?
+    public let delivery: String
+    public let btw: Bool
+    public let assistantText: String
+    public let turnIndex: Int?
+    public let modelId: String
+    public let tainted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case delivery, btw, tainted
+        case sessionId = "session_id"
+        case inboxId = "inbox_id"
+        case assistantText = "assistant_text"
+        case turnIndex = "turn_index"
+        case modelId = "model_id"
+    }
+}
+
+/// Response from `GET` / `POST /api/v1/pins`.
+public struct PinSyncResp: Codable, Equatable, Sendable {
+    public let pinnedIds: [String]
+    public let revision: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case revision
+        case pinnedIds = "pinned_ids"
+    }
+}
+
+/// Persisted hash-anchored diff comment.
+public struct DiffCommentRecord: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { annotationId }
+    public let annotationId: String
+    public let filePath: String
+    public let baseOidHex: String
+    public let lineStart: Int
+    public let lineEnd: Int
+    public let lineBlake3PrefixHex: String
+    public let trustRank: Int
+    public let author: String
+    public let body: String
+    public let createdNs: Int64
+
+    enum CodingKeys: String, CodingKey {
+        case author, body
+        case annotationId = "annotation_id"
+        case filePath = "file_path"
+        case baseOidHex = "base_oid_hex"
+        case lineStart = "line_start"
+        case lineEnd = "line_end"
+        case lineBlake3PrefixHex = "line_blake3_prefix_hex"
+        case trustRank = "trust_rank"
+        case createdNs = "created_ns"
+    }
+}
+
+/// Response from `POST /api/v1/pairs/exchange`.
+public struct PairExchangeResp: Codable, Equatable, Sendable {
+    public let deviceId: String
+    public let sessionToken: String
+    public let expiresAtUnix: Int64
+    public let qrUri: String
+
+    enum CodingKeys: String, CodingKey {
+        case deviceId = "device_id"
+        case sessionToken = "session_token"
+        case expiresAtUnix = "expires_at_unix"
+        case qrUri = "qr_uri"
+    }
+}
+
+/// Remote machine record from `GET` / `POST /api/v1/machines`.
+public struct MachineRecord: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { machineId }
+    public let machineId: String
+    public let label: String
+    public let transport: String
+    public let host: String
+    public let user: String?
+    public let verified: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case label, transport, host, user, verified
+        case machineId = "machine_id"
+    }
+}
+
+/// Response from `POST /api/v1/voice/session`.
+public struct VoiceSessionResp: Codable, Equatable, Sendable {
+    public let status: String
+    public let requiresConfirmation: Bool
+    public let sanitizedTranscript: String
+    public let blockedReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case status
+        case requiresConfirmation = "requires_confirmation"
+        case sanitizedTranscript = "sanitized_transcript"
+        case blockedReason = "blocked_reason"
+    }
+}
+
+/// Response from `POST /api/v1/approvals/decide-signed`.
+public struct ApprovalDecideResp: Codable, Equatable, Sendable {
+    public let approval: PendingApprovalRecord
+    public let verifiedSignature: Bool
+    public let keyAlg: String
+    public let biometricVerified: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case approval
+        case verifiedSignature = "verified_signature"
+        case keyAlg = "key_alg"
+        case biometricVerified = "biometric_verified"
+    }
+}
+
+/// Multi-host gateway profile stored locally (token remains in Keychain).
+public struct HostProfile: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let label: String
+    public let baseUrl: String
+    public let deviceId: String?
+
+    public init(id: String = UUID().uuidString, label: String, baseUrl: String, deviceId: String? = nil) {
+        self.id = id
+        self.label = label
+        self.baseUrl = baseUrl
+        self.deviceId = deviceId
+    }
+}

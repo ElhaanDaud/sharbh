@@ -17,11 +17,15 @@ import dev.sharbh.app.net.GatewayClient
 import dev.sharbh.app.net.LiveSessionInfo
 import dev.sharbh.app.net.PairedDeviceRecord
 import dev.sharbh.app.net.PendingApprovalRecord
+import dev.sharbh.app.net.PlanListItem
 import dev.sharbh.app.net.RunRecord
+import dev.sharbh.app.net.SwarmEventRecord
 import dev.sharbh.app.net.WorktreeRecord
 import dev.sharbh.app.security.HardwareSecurity
 import dev.sharbh.app.ui.SharbhApp
 import okhttp3.Call
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val PREFS_NAME = "sharbh_prefs"
 private const val PREF_GATEWAY_URL = "gateway_url"
@@ -32,12 +36,17 @@ class MainActivity : FragmentActivity() {
     private var bridge: SrxMobileBridge? = null
     private lateinit var client: GatewayClient
     private var sseCall: Call? = null
+    private val sseStopped = AtomicBoolean(false)
+    private var sseGeneration = 0
 
     private var worktrees by mutableStateOf<List<WorktreeRecord>>(emptyList())
     private var runs by mutableStateOf<List<RunRecord>>(emptyList())
     private var sessions by mutableStateOf<List<LiveSessionInfo>>(emptyList())
     private var approvals by mutableStateOf<List<PendingApprovalRecord>>(emptyList())
     private var pairs by mutableStateOf<List<PairedDeviceRecord>>(emptyList())
+    private var planItems by mutableStateOf<List<PlanListItem>>(emptyList())
+    private var planMermaid by mutableStateOf("")
+    private var swarmEvents by mutableStateOf<List<SwarmEventRecord>>(emptyList())
     private var daemonConnected by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,13 +86,45 @@ class MainActivity : FragmentActivity() {
                 sessions = sessions,
                 approvals = approvals,
                 pairs = pairs,
+                planItems = planItems,
+                planMermaid = planMermaid,
+                swarmEvents = swarmEvents,
                 daemonConnected = daemonConnected,
                 onApproveBiometric = { approvalId, allow ->
                     if (allow) {
                         HardwareSecurity.promptBiometric(this) { ok, _ ->
                             if (ok) {
                                 Thread {
-                                    runCatching { client.decideApproval(approvalId, true) }
+                                    val deviceId = pairs.firstOrNull { !it.revoked && it.surface != "tv" }?.id
+                                    val signedOk = if (deviceId != null) {
+                                        runCatching {
+                                            val nonce = UUID.randomUUID().toString()
+                                            val payload = HardwareSecurity.canonicalApprovalPayload(
+                                                approvalId = approvalId,
+                                                allow = true,
+                                                deviceId = deviceId,
+                                                nonce = nonce,
+                                            )
+                                            val sigHex = HardwareSecurity.signChallenge(payload)
+                                                .joinToString("") { "%02x".format(it) }
+                                            val pubHex = HardwareSecurity.publicKeyHex()
+                                            client.decideApprovalSigned(
+                                                approvalId = approvalId,
+                                                allow = true,
+                                                deviceId = deviceId,
+                                                nonce = nonce,
+                                                keyAlg = "p256",
+                                                pubkeyHex = pubHex,
+                                                signatureHex = sigHex,
+                                                biometricVerified = true,
+                                            )
+                                        }.isSuccess
+                                    } else {
+                                        false
+                                    }
+                                    if (!signedOk) {
+                                        runCatching { client.decideApproval(approvalId, true) }
+                                    }
                                     refreshSnapshot()
                                 }.start()
                             }
@@ -135,23 +176,45 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun restartLiveStream() {
+        sseGeneration += 1
+        val myGen = sseGeneration
+        sseStopped.set(false)
         sseCall?.cancel()
         sseCall = null
         refreshSnapshot()
         if (client.token.isEmpty()) return
-        val call = runCatching { client.openSseCall() }.getOrNull() ?: return
-        sseCall = call
         Thread {
-            runCatching {
-                client.readSse(call) { snap ->
-                    mainHandler.post {
-                        worktrees = snap.worktrees
-                        runs = snap.runs
-                        sessions = snap.sessions
-                        approvals = snap.approvals
-                        daemonConnected = true
+            var backoffMs = 1_000L
+            while (!sseStopped.get() && sseGeneration == myGen) {
+                val call = runCatching { client.openSseCall() }.getOrNull() ?: break
+                sseCall = call
+                val ok = runCatching {
+                    client.readSse(call) { snap ->
+                        backoffMs = 1_000L
+                        mainHandler.post {
+                            worktrees = snap.worktrees
+                            runs = snap.runs
+                            sessions = snap.sessions
+                            approvals = snap.approvals
+                            if (snap.planItems.isNotEmpty() || planItems.isNotEmpty()) {
+                                planItems = snap.planItems
+                            }
+                            if (snap.planMermaid.isNotEmpty()) {
+                                planMermaid = snap.planMermaid
+                            }
+                            if (snap.swarmEvents.isNotEmpty()) {
+                                swarmEvents = snap.swarmEvents
+                            }
+                            daemonConnected = true
+                        }
                     }
+                }.isSuccess
+                if (sseStopped.get() || sseGeneration != myGen) break
+                if (!ok) {
+                    mainHandler.post { daemonConnected = false }
                 }
+                runCatching { Thread.sleep(backoffMs) }.onFailure { break }
+                backoffMs = (backoffMs * 2L).coerceAtMost(30_000L)
             }
         }.apply {
             isDaemon = true
@@ -160,6 +223,7 @@ class MainActivity : FragmentActivity() {
     }
 
     override fun onDestroy() {
+        sseStopped.set(true)
         sseCall?.cancel()
         sseCall = null
         client.close()

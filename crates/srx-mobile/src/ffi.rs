@@ -51,6 +51,8 @@ fn push_event_bounded(events: &mut VecDeque<MobileEvent>, ev: MobileEvent) {
 
 struct MobileSession {
     drafts: OfflineDraftQueue,
+    terminal: crate::PredictiveTerminalState,
+    push_decryptor: crate::PushBoxDecryptor,
     events: VecDeque<MobileEvent>,
     last_error: Option<String>,
     lifecycle: LifecyclePhase,
@@ -68,6 +70,8 @@ impl MobileSession {
     fn new() -> Self {
         Self {
             drafts: OfflineDraftQueue::new(),
+            terminal: crate::PredictiveTerminalState::default(),
+            push_decryptor: crate::PushBoxDecryptor::new(),
             events: VecDeque::new(),
             last_error: None,
             lifecycle: LifecyclePhase::Foreground,
@@ -277,6 +281,95 @@ pub unsafe extern "C" fn srx_mobile_send_frame(
                 }
             }
             MobileRequest::SurfaceInfo { surface } => Ok(MobileResponse::SurfaceAck { surface }),
+            MobileRequest::DecryptPushBox {
+                sealed_box,
+                recipient_secret_key,
+                expected_sender_node_id,
+                expected_device_id,
+                now_ns,
+            } => {
+                let mut sk = recipient_secret_key;
+                let res = (|| -> Result<MobileResponse, MobileError> {
+                    if sealed_box.is_empty() || sealed_box.len() > crate::MAX_PUSH_BOX_BYTES {
+                        return Err(MobileError::PushBoxTooLarge {
+                            bytes: sealed_box.len(),
+                        });
+                    }
+                    let push_box: crate::EncryptedPushBox = postcard::from_bytes(&sealed_box)
+                        .map_err(|e| MobileError::Codec(e.to_string()))?;
+                    let device_key = crate::StaticX25519Key::from_secret_bytes(sk);
+                    let (kind, payload) = session.push_decryptor.decrypt_x25519(
+                        &push_box,
+                        &device_key,
+                        &expected_sender_node_id,
+                        expected_device_id,
+                        now_ns,
+                    )?;
+                    let raw_text = String::from_utf8_lossy(&payload);
+                    let safe_preview = sanitize_last_error(raw_text.into_owned());
+                    Ok(MobileResponse::DecryptedPushSummary {
+                        kind: kind as u8,
+                        bytes: payload.len(),
+                        safe_preview,
+                    })
+                })();
+                sk.zeroize();
+                res
+            }
+            MobileRequest::TerminalKeyInput {
+                utf8,
+                ctrl,
+                alt,
+                meta,
+            } => {
+                session.terminal.ctrl_latched = ctrl;
+                session.terminal.alt_latched = alt;
+                session.terminal.meta_latched = meta;
+                session.terminal.push_speculative(&utf8);
+                Ok(MobileResponse::TerminalOverlayState {
+                    speculative_utf8: session.terminal.speculative.clone(),
+                    ctrl_latched: session.terminal.ctrl_latched,
+                    alt_latched: session.terminal.alt_latched,
+                    meta_latched: session.terminal.meta_latched,
+                })
+            }
+            MobileRequest::TerminalDaemonSync { confirmed_utf8 } => {
+                let _ = session.terminal.reconcile_daemon_echo(&confirmed_utf8);
+                Ok(MobileResponse::TerminalOverlayState {
+                    speculative_utf8: session.terminal.speculative.clone(),
+                    ctrl_latched: session.terminal.ctrl_latched,
+                    alt_latched: session.terminal.alt_latched,
+                    meta_latched: session.terminal.meta_latched,
+                })
+            }
+            MobileRequest::ToggleModifier { modifier } => {
+                match modifier {
+                    0 => session.terminal.ctrl_latched = !session.terminal.ctrl_latched,
+                    1 => session.terminal.alt_latched = !session.terminal.alt_latched,
+                    2 => session.terminal.meta_latched = !session.terminal.meta_latched,
+                    _ => {}
+                }
+                Ok(MobileResponse::TerminalOverlayState {
+                    speculative_utf8: session.terminal.speculative.clone(),
+                    ctrl_latched: session.terminal.ctrl_latched,
+                    alt_latched: session.terminal.alt_latched,
+                    meta_latched: session.terminal.meta_latched,
+                })
+            }
+            MobileRequest::ReplayOfflineDrafts => Ok(MobileResponse::OfflineDraftCount {
+                count: session.drafts.len(),
+            }),
+            MobileRequest::BuildApprovalPayload {
+                approval_id,
+                allow,
+                device_id,
+                nonce,
+            } => Ok(MobileResponse::CanonicalApprovalPayload {
+                bytes_to_sign: format!(
+                    "srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}"
+                )
+                .into_bytes(),
+            }),
         };
 
         match resp_res {
@@ -371,7 +464,7 @@ pub extern "C" fn srx_mobile_lifecycle(handle: u64, phase: u8) -> i32 {
         session.lifecycle = parsed;
         match parsed {
             LifecyclePhase::SuspendNow => {
-                session.drafts.clear();
+                // Preserve queued offline drafts across suspension; clear transient UI events only.
                 session.events.clear();
                 session.set_last_error(None);
                 push_event_bounded(&mut session.events, MobileEvent::SuspendedCleanly);
@@ -459,7 +552,11 @@ pub unsafe extern "C" fn srx_mobile_free_buf(ptr: *mut u8, len: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::MobileApprovalCard;
+    use crate::{DeviceX25519Key, EncryptedPushBox, MobileApprovalCard, PushEventKind, StaticX25519Key};
+    use ed25519_dalek::{Signer, SigningKey};
+    use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
+    use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
+    use srx_proto::{PUSH_V2_AEAD_INFO, PUSH_V2_SALT_DOMAIN, push_box_aad, push_box_signing_bytes};
 
     #[test]
     fn ffi_rejects_present_approval_card_while_suspended() {
@@ -518,5 +615,223 @@ mod tests {
             assert_eq!(ev, MobileEvent::SuspendedCleanly);
         }
         assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+    }
+
+    struct TestKeyLen(usize);
+    impl KeyType for TestKeyLen {
+        fn len(&self) -> usize {
+            self.0
+        }
+    }
+
+    #[allow(unsafe_code)]
+    fn call_frame(handle: u64, req: &MobileRequest) -> Result<MobileResponse, i32> {
+        let encoded = postcard::to_allocvec(req).map_err(|_| SRX_MOBILE_ERR_INTERNAL)?;
+        let mut out_ptr: *mut u8 = ptr::null_mut();
+        let mut out_len: usize = 0;
+        // SAFETY: `encoded` is a valid slice and `out_ptr`/`out_len` are valid non-null stack pointers.
+        let status = unsafe {
+            srx_mobile_send_frame(
+                handle,
+                encoded.as_ptr(),
+                encoded.len(),
+                &mut out_ptr,
+                &mut out_len,
+            )
+        };
+        if status != SRX_MOBILE_OK {
+            return Err(status);
+        }
+        // SAFETY: `srx_mobile_send_frame` returned OK with an allocated `(out_ptr, out_len)` buffer.
+        let slice = unsafe { std::slice::from_raw_parts(out_ptr, out_len) };
+        let resp: MobileResponse = postcard::from_bytes(slice).map_err(|_| SRX_MOBILE_ERR_DECODE)?;
+        // SAFETY: `(out_ptr, out_len)` was returned by `srx_mobile_send_frame` and is freed once here.
+        unsafe { srx_mobile_free_buf(out_ptr, out_len) };
+        Ok(resp)
+    }
+
+    #[test]
+    fn ffi_terminal_drafts_approval_and_push_decrypt() -> Result<(), Box<dyn std::error::Error>> {
+        let handle = srx_mobile_create();
+        assert_ne!(handle, 0);
+
+        // Terminal speculative input + modifier latch + daemon sync
+        let r1 = call_frame(
+            handle,
+            &MobileRequest::TerminalKeyInput {
+                utf8: "ls".to_owned(),
+                ctrl: true,
+                alt: false,
+                meta: false,
+            },
+        )
+        .map_err(|c| format!("terminal input err {c}"))?;
+        assert!(matches!(
+            r1,
+            MobileResponse::TerminalOverlayState {
+                ref speculative_utf8,
+                ctrl_latched: true,
+                ..
+            } if speculative_utf8 == "ls"
+        ));
+
+        let r2 = call_frame(handle, &MobileRequest::ToggleModifier { modifier: 1 })
+            .map_err(|c| format!("toggle err {c}"))?;
+        assert!(matches!(
+            r2,
+            MobileResponse::TerminalOverlayState {
+                alt_latched: true,
+                ..
+            }
+        ));
+
+        let r3 = call_frame(
+            handle,
+            &MobileRequest::TerminalDaemonSync {
+                confirmed_utf8: "ls".to_owned(),
+            },
+        )
+        .map_err(|c| format!("sync err {c}"))?;
+        assert!(matches!(
+            r3,
+            MobileResponse::TerminalOverlayState {
+                ref speculative_utf8,
+                ..
+            } if speculative_utf8.is_empty()
+        ));
+
+        // Offline drafts survive SuspendNow
+        let _ = call_frame(
+            handle,
+            &MobileRequest::QueueOfflineDraft {
+                idempotency_key: srx_proto::IdempotencyKey([0x11; 16]),
+                body: "queued prompt".to_owned(),
+                requires_approval: false,
+            },
+        )
+        .map_err(|c| format!("draft err {c}"))?;
+        assert_eq!(
+            srx_mobile_lifecycle(handle, LifecyclePhase::SuspendNow as u8),
+            SRX_MOBILE_OK
+        );
+        let count_resp = call_frame(handle, &MobileRequest::ReplayOfflineDrafts)
+            .map_err(|c| format!("replay err {c}"))?;
+        assert!(matches!(
+            count_resp,
+            MobileResponse::OfflineDraftCount { count: 1 }
+        ));
+
+        // Canonical approval payload matches srxd format
+        let payload_resp = call_frame(
+            handle,
+            &MobileRequest::BuildApprovalPayload {
+                approval_id: "a-1".to_owned(),
+                allow: true,
+                device_id: "d-1".to_owned(),
+                nonce: "n-1".to_owned(),
+            },
+        )
+        .map_err(|c| format!("approval payload err {c}"))?;
+        assert!(matches!(
+            payload_resp,
+            MobileResponse::CanonicalApprovalPayload { ref bytes_to_sign }
+            if bytes_to_sign == b"srx-approve-v1|a-1|true|d-1|n-1"
+        ));
+
+        // Real v2 X25519 + HKDF-SHA256 + ChaCha20-Poly1305 push box decryption over FFI
+        let sender_sign = SigningKey::from_bytes(&[0x33; 32]);
+        let sender_node_id = sender_sign.verifying_key().to_bytes();
+        let recipient_sk = [0x55; 32];
+        let recipient = StaticX25519Key::from_secret_bytes(recipient_sk);
+        let ephem_sk = [0x77; 32];
+        let ephem = StaticX25519Key::from_secret_bytes(ephem_sk);
+        let box_id = [0x01; 16];
+        let device_id = [0x02; 16];
+        let nonce = [0x03; 12];
+        let now_ns = 1_000_000_000_i64;
+        let expires_ns = now_ns + 60_000_000_000_i64;
+
+        let shared = ephem.agree_x25519(&recipient.public_key())?;
+        let mut salt_in = Vec::new();
+        salt_in.extend_from_slice(PUSH_V2_SALT_DOMAIN);
+        salt_in.extend_from_slice(&sender_node_id);
+        salt_in.extend_from_slice(&device_id);
+        salt_in.extend_from_slice(&ephem.public_key());
+        salt_in.extend_from_slice(&box_id);
+        salt_in.extend_from_slice(&nonce);
+        let salt = Salt::new(HKDF_SHA256, &salt_in);
+        let prk = salt.extract(shared.as_ref());
+        let mut aead_key = [0u8; 32];
+        prk.expand(&[PUSH_V2_AEAD_INFO], TestKeyLen(32))
+            .map_err(|_| "hkdf expand failed")?
+            .fill(&mut aead_key)
+            .map_err(|_| "hkdf fill failed")?;
+
+        let mut push_box = EncryptedPushBox {
+            version: 2,
+            box_id,
+            device_id,
+            sender_node_id,
+            sender_ephemeral_x25519: ephem.public_key(),
+            nonce,
+            expires_ns,
+            ciphertext: Vec::new(),
+            ed25519_sig: [0u8; 64],
+        };
+        let mut buf = Vec::new();
+        buf.push(PushEventKind::Permission as u8);
+        buf.extend_from_slice(b"Approve build?");
+        let unbound =
+            UnboundKey::new(&CHACHA20_POLY1305, &aead_key).map_err(|_| "unbound key failed")?;
+        let key = LessSafeKey::new(unbound);
+        let aad = push_box_aad(&push_box);
+        key.seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce),
+            Aad::from(&aad),
+            &mut buf,
+        )
+        .map_err(|_| "seal failed")?;
+        push_box.ciphertext = buf;
+        let signed = push_box_signing_bytes(&push_box);
+        push_box.ed25519_sig = sender_sign.sign(&signed).to_bytes();
+        let sealed_bytes = postcard::to_allocvec(&push_box)?;
+
+        let dec = call_frame(
+            handle,
+            &MobileRequest::DecryptPushBox {
+                sealed_box: sealed_bytes.clone(),
+                recipient_secret_key: recipient_sk,
+                expected_sender_node_id: sender_node_id,
+                expected_device_id: device_id,
+                now_ns,
+            },
+        )
+        .map_err(|c| format!("decrypt err {c}"))?;
+        assert!(matches!(
+            dec,
+            MobileResponse::DecryptedPushSummary {
+                kind: 1,
+                ref safe_preview,
+                ..
+            } if safe_preview == "Approve build?"
+        ));
+
+        // Replay must fail closed.
+        assert!(
+            call_frame(
+                handle,
+                &MobileRequest::DecryptPushBox {
+                    sealed_box: sealed_bytes,
+                    recipient_secret_key: recipient_sk,
+                    expected_sender_node_id: sender_node_id,
+                    expected_device_id: device_id,
+                    now_ns,
+                },
+            )
+            .is_err()
+        );
+
+        assert_eq!(srx_mobile_destroy(handle), SRX_MOBILE_OK);
+        Ok(())
     }
 }

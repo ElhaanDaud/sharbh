@@ -2,26 +2,33 @@
 
 use crate::RelayError;
 use ring::digest::{SHA1_FOR_LEGACY_USE_ONLY, SHA256, digest};
+use ring::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
 use srx_proto::{
-    CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE,
-    CMD_INDEX_STATUS, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT,
-    CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    ApprovalDecideReq, ApprovalDecideSignedReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_DECIDE_SIGNED,
+    CMD_APPROVAL_LIST, CMD_AUTH_PROVIDER, CMD_CHAT_COMPACT, CMD_CHAT_INBOX_CANCEL,
+    CMD_CHAT_INTERRUPT, CMD_CHAT_PROMPT, CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE,
+    CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT, CMD_CHAT_SESSION_GET,
+    CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE, CMD_DIFF_COMMENT_ADD,
+    CMD_DIFF_COMMENT_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
+    CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL,
+    CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
+    CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PIN_SYNC,
+    CMD_PLAN_GRAPH, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
     CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
     CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE,
-    CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, GateListReq,
-    McpGrantsListReq, PairedDeviceRecord, PlanGetRequest, SessionReadReq, SessionReadResp,
-    SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, rpc_kind,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_VOICE_SESSION,
+    CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiffCommentListReq,
+    GateListReq, McpGrantsListReq, PairedDeviceRecord, PinSyncReq, PlanGetRequest, SessionReadReq,
+    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::net::SocketAddr;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -437,7 +444,20 @@ async fn handle_client(
     };
 
     if req.method == "GET" && req.path == "/api/v1/events/sse" {
-        return handle_sse(stream, config, shutdown, origin.as_deref(), token).await;
+        let last_event_id = req
+            .headers
+            .get("last-event-id")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        return handle_sse(
+            stream,
+            config,
+            shutdown,
+            origin.as_deref(),
+            token,
+            last_event_id,
+        )
+        .await;
     }
 
     if req.method == "GET" && req.path == "/api/v1/sessions/ws" {
@@ -529,6 +549,72 @@ async fn handle_client(
         .await;
     }
 
+    if req.method == "POST" && req.path == "/api/v1/approvals/decide-signed" {
+        let signed_req: ApprovalDecideSignedReq = match serde_json::from_slice(&req.body) {
+            Ok(v) => v,
+            Err(e) => {
+                let err = serde_json::json!({ "error": format!("invalid signed approval payload: {e}") });
+                return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
+            }
+        };
+        if signed_req.key_alg.eq_ignore_ascii_case("p256") {
+            let pair_bytes = match daemon_rpc(
+                config.state_dir.clone(),
+                CMD_PAIR_LIST,
+                Vec::new(),
+            )
+            .await
+            {
+                Ok(b) => b,
+                Err(err) => {
+                    let payload =
+                        serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
+                    return write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref())
+                        .await;
+                }
+            };
+            let pairs: Vec<PairedDeviceRecord> = serde_json::from_slice(&pair_bytes)
+                .unwrap_or_default();
+            let paired_ok = pairs.iter().any(|p| {
+                let surf = p.surface.to_ascii_lowercase();
+                p.id == signed_req.device_id
+                    && !p.revoked
+                    && surf != "tv"
+                    && surf != "tv_kiosk"
+            });
+            if !paired_ok {
+                let err = serde_json::json!({ "error": "device is not an active non-kiosk paired device" });
+                return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
+            }
+            if let Err(msg) = verify_p256_approval(&signed_req) {
+                let err = serde_json::json!({ "error": msg });
+                return write_json(&mut stream, 403, "Forbidden", &err, origin.as_deref()).await;
+            }
+            let forward = ApprovalDecideReq {
+                approval_id: signed_req.approval_id,
+                allow: signed_req.allow,
+                actor: format!("p256-verified:{}", signed_req.device_id),
+                note: Some(format!("signed:p256:bio={}", signed_req.biometric_verified)),
+            };
+            let forward_bytes = match serde_json::to_vec(&forward) {
+                Ok(b) => b,
+                Err(e) => {
+                    let err = serde_json::json!({ "error": e.to_string() });
+                    return write_json(&mut stream, 500, "Internal Server Error", &err, origin.as_deref()).await;
+                }
+            };
+            return match daemon_rpc(config.state_dir.clone(), CMD_APPROVAL_DECIDE, forward_bytes).await {
+                Ok(resp_bytes) => {
+                    write_raw_json(&mut stream, 200, "OK", &resp_bytes, origin.as_deref()).await
+                }
+                Err(err) => {
+                    let payload = serde_json::json!({ "error": sanitize_gateway_error(&err.to_string()) });
+                    write_json(&mut stream, 502, "Bad Gateway", &payload, origin.as_deref()).await
+                }
+            };
+        }
+    }
+
     let (cmd, payload) = match route_rest(&req) {
         Some(pair) => pair,
         None => {
@@ -617,9 +703,50 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("POST", "/api/v1/sessions/kill") => Some((CMD_SESSION_KILL, req.body.clone())),
         ("GET", "/api/v1/approvals") => Some((CMD_APPROVAL_LIST, Vec::new())),
         ("POST", "/api/v1/approvals/decide") => Some((CMD_APPROVAL_DECIDE, req.body.clone())),
+        ("POST", "/api/v1/approvals/decide-signed") => {
+            Some((CMD_APPROVAL_DECIDE_SIGNED, req.body.clone()))
+        }
+        ("GET", "/api/v1/chat/sessions") => Some((CMD_CHAT_SESSION_LIST, Vec::new())),
+        ("POST", "/api/v1/chat/sessions") => Some((CMD_CHAT_SESSION_CREATE, req.body.clone())),
+        ("POST", "/api/v1/chat/sessions/get") => Some((CMD_CHAT_SESSION_GET, req.body.clone())),
+        ("POST", "/api/v1/chat/sessions/delete") => {
+            Some((CMD_CHAT_SESSION_DELETE, req.body.clone()))
+        }
+        ("POST", "/api/v1/chat/sessions/move") => Some((CMD_CHAT_SESSION_MOVE, req.body.clone())),
+        ("POST", "/api/v1/chat/sessions/export") => {
+            Some((CMD_CHAT_SESSION_EXPORT, req.body.clone()))
+        }
+        ("POST", "/api/v1/chat/sessions/import") => {
+            Some((CMD_CHAT_SESSION_IMPORT, req.body.clone()))
+        }
+        ("POST", "/api/v1/chat/prompt") => Some((CMD_CHAT_PROMPT, req.body.clone())),
+        ("POST", "/api/v1/chat/inbox/cancel") => Some((CMD_CHAT_INBOX_CANCEL, req.body.clone())),
+        ("POST", "/api/v1/chat/interrupt") => Some((CMD_CHAT_INTERRUPT, req.body.clone())),
+        ("POST", "/api/v1/chat/revert") => Some((CMD_CHAT_REVERT, req.body.clone())),
+        ("POST", "/api/v1/chat/compact") => Some((CMD_CHAT_COMPACT, req.body.clone())),
+        ("GET", "/api/v1/pins") => {
+            let bytes = serde_json::to_vec(&PinSyncReq::default()).ok()?;
+            Some((CMD_PIN_SYNC, bytes))
+        }
+        ("POST", "/api/v1/pins") => Some((CMD_PIN_SYNC, req.body.clone())),
+        ("GET", "/api/v1/diffs/comments") => {
+            let bytes = serde_json::to_vec(&DiffCommentListReq {
+                file_path: req.query.get("file_path").cloned(),
+            })
+            .ok()?;
+            Some((CMD_DIFF_COMMENT_LIST, bytes))
+        }
+        ("POST", "/api/v1/diffs/comments") => Some((CMD_DIFF_COMMENT_ADD, req.body.clone())),
         ("GET", "/api/v1/pairs") => Some((CMD_PAIR_LIST, Vec::new())),
         ("POST", "/api/v1/pairs") => Some((CMD_PAIR_CREATE, req.body.clone())),
+        ("POST", "/api/v1/pairs/exchange") => Some((CMD_PAIR_EXCHANGE, req.body.clone())),
         ("POST", "/api/v1/pairs/revoke") => Some((CMD_PAIR_REVOKE, req.body.clone())),
+        ("POST", "/api/v1/push/register") => Some((CMD_PUSH_REGISTER, req.body.clone())),
+        ("POST", "/api/v1/push/clear") => Some((CMD_PUSH_CLEAR, req.body.clone())),
+        ("POST", "/api/v1/voice/session") => Some((CMD_VOICE_SESSION, req.body.clone())),
+        ("POST", "/api/v1/auth/provider") => Some((CMD_AUTH_PROVIDER, req.body.clone())),
+        ("GET", "/api/v1/machines") => Some((CMD_MACHINE_LIST, Vec::new())),
+        ("POST", "/api/v1/machines") => Some((CMD_MACHINE_MANAGE, req.body.clone())),
         ("GET", "/api/v1/mcp/status") => Some((CMD_MCP_STATUS, Vec::new())),
         ("POST", "/api/v1/mcp/probe") => Some((CMD_MCP_PROBE, req.body.clone())),
         ("GET", "/api/v1/mcp/grants") => {
@@ -839,12 +966,89 @@ fn cap_utf8_bytes(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+fn p256_seen_nonces() -> &'static Mutex<BTreeSet<[u8; 32]>> {
+    static NONCES: OnceLock<Mutex<BTreeSet<[u8; 32]>>> = OnceLock::new();
+    NONCES.get_or_init(|| Mutex::new(BTreeSet::new()))
+}
+
+fn p256_pinned_keys() -> &'static Mutex<BTreeMap<String, Vec<u8>>> {
+    static KEYS: OnceLock<Mutex<BTreeMap<String, Vec<u8>>>> = OnceLock::new();
+    KEYS.get_or_init(|| Mutex::new(BTreeMap::new()))
+}
+
+fn hex_decode_exact(raw: &str) -> Result<Vec<u8>, &'static str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || !trimmed.len().is_multiple_of(2) {
+        return Err("invalid hex length");
+    }
+    let bytes = trimmed.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() / 2);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let hi = hex_val(bytes[i]).ok_or("invalid hex character")?;
+        let lo = hex_val(bytes[i + 1]).ok_or("invalid hex character")?;
+        out.push((hi << 4) | lo);
+        i += 2;
+    }
+    Ok(out)
+}
+
+fn verify_p256_approval(req: &ApprovalDecideSignedReq) -> Result<(), &'static str> {
+    if req.nonce.trim().is_empty() || req.device_id.trim().is_empty() {
+        return Err("nonce and device_id are required");
+    }
+    if req.allow && !req.biometric_verified {
+        return Err("biometric verification is required for P-256 approvals");
+    }
+    let pubkey = hex_decode_exact(&req.pubkey_hex)?;
+    if pubkey.len() != 65 || pubkey[0] != 0x04 {
+        return Err("P-256 public key must be 65-byte uncompressed SEC1");
+    }
+    let sig = hex_decode_exact(&req.signature_hex)?;
+    let msg = format!(
+        "srx-approve-v1|{}|{}|{}|{}",
+        req.approval_id, req.allow, req.device_id, req.nonce
+    );
+    UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, &pubkey)
+        .verify(msg.as_bytes(), &sig)
+        .map_err(|_| "invalid P-256 ECDSA signature")?;
+    {
+        let mut pins = p256_pinned_keys()
+            .lock()
+            .map_err(|_| "device key pin store unavailable")?;
+        if let Some(existing) = pins.get(&req.device_id) {
+            if !bool::from(existing.as_slice().ct_eq(pubkey.as_slice())) {
+                return Err("P-256 public key does not match pinned device key");
+            }
+        } else {
+            if pins.len() >= 4_096 {
+                return Err("device key pin store full");
+            }
+            pins.insert(req.device_id.clone(), pubkey);
+        }
+    }
+    let nonce_digest = digest(&SHA256, format!("{}|{}", req.device_id, req.nonce).as_bytes());
+    let mut key = [0u8; 32];
+    key.copy_from_slice(nonce_digest.as_ref());
+    let mut seen = p256_seen_nonces()
+        .lock()
+        .map_err(|_| "nonce store unavailable")?;
+    if seen.len() >= 16_384 {
+        seen.clear();
+    }
+    if !seen.insert(key) {
+        return Err("replayed P-256 approval nonce");
+    }
+    Ok(())
+}
+
 async fn handle_sse(
     mut stream: TcpStream,
     config: Arc<GatewayConfig>,
     shutdown: Arc<Notify>,
     origin: Option<&str>,
     token: Zeroizing<String>,
+    last_event_id: u64,
 ) -> Result<(), RelayError> {
     let cors_hdr = origin
         .map(|o| format!("Access-Control-Allow-Origin: {o}\r\nVary: Origin\r\n"))
@@ -858,7 +1062,7 @@ async fn handle_sse(
     let _stop_guard = StopFlagGuard(Arc::clone(&stop));
     let mut swarm_rx = Some(spawn_swarm_event_bridge(config.state_dir.clone(), stop));
     let mut swarm_ring: VecDeque<SwarmPushEvent> = VecDeque::new();
-    let mut max_seq = 0u64;
+    let mut max_seq = last_event_id;
 
     if let Some(rx) = swarm_rx.as_mut()
         && let Ok(opt_ev) = tokio::time::timeout(Duration::from_millis(80), rx.recv()).await
@@ -910,7 +1114,10 @@ async fn handle_sse(
                             if push_bounded_swarm_event(&mut swarm_ring, &mut max_seq, ev.clone()) {
                                 saw_new = true;
                                 if let Ok(json_ev) = serde_json::to_string(&ev) {
-                                    let frame = format!("event: swarm\ndata: {json_ev}\n\n");
+                                    let frame = format!(
+                                        "id: {}\nevent: swarm\ndata: {json_ev}\n\n",
+                                        ev.seq
+                                    );
                                     if write_all_timeout(&mut stream, frame.as_bytes()).await.is_err() {
                                         return Ok(());
                                     }
@@ -1479,4 +1686,145 @@ fn base64_encode(bytes: &[u8]) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod opencode_tests {
+    use super::*;
+    use ring::rand::SystemRandom;
+    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
+
+    fn to_hex(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            use std::fmt::Write;
+            let _ = write!(&mut out, "{b:02x}");
+        }
+        out
+    }
+
+    fn make_req(method: &str, path: &str, body: Vec<u8>) -> HttpRequest {
+        HttpRequest {
+            method: method.to_owned(),
+            path: path.to_owned(),
+            query: BTreeMap::new(),
+            headers: BTreeMap::new(),
+            body,
+        }
+    }
+
+    #[test]
+    fn route_rest_maps_opencode_routes() {
+        let cases = [
+            ("GET", "/api/v1/chat/sessions", CMD_CHAT_SESSION_LIST),
+            ("POST", "/api/v1/chat/sessions", CMD_CHAT_SESSION_CREATE),
+            ("POST", "/api/v1/chat/sessions/get", CMD_CHAT_SESSION_GET),
+            ("POST", "/api/v1/chat/prompt", CMD_CHAT_PROMPT),
+            ("POST", "/api/v1/chat/inbox/cancel", CMD_CHAT_INBOX_CANCEL),
+            ("POST", "/api/v1/chat/interrupt", CMD_CHAT_INTERRUPT),
+            ("POST", "/api/v1/chat/revert", CMD_CHAT_REVERT),
+            ("POST", "/api/v1/chat/compact", CMD_CHAT_COMPACT),
+            ("GET", "/api/v1/pins", CMD_PIN_SYNC),
+            ("POST", "/api/v1/pins", CMD_PIN_SYNC),
+            ("GET", "/api/v1/diffs/comments", CMD_DIFF_COMMENT_LIST),
+            ("POST", "/api/v1/diffs/comments", CMD_DIFF_COMMENT_ADD),
+            ("POST", "/api/v1/pairs/exchange", CMD_PAIR_EXCHANGE),
+            ("POST", "/api/v1/approvals/decide-signed", CMD_APPROVAL_DECIDE_SIGNED),
+            ("POST", "/api/v1/push/register", CMD_PUSH_REGISTER),
+            ("POST", "/api/v1/push/clear", CMD_PUSH_CLEAR),
+            ("POST", "/api/v1/voice/session", CMD_VOICE_SESSION),
+            ("POST", "/api/v1/auth/provider", CMD_AUTH_PROVIDER),
+            ("GET", "/api/v1/machines", CMD_MACHINE_LIST),
+            ("POST", "/api/v1/machines", CMD_MACHINE_MANAGE),
+        ];
+        for (method, path, expected_cmd) in cases {
+            let mapped = route_rest(&make_req(method, path, Vec::new()));
+            assert_eq!(mapped.map(|(c, _)| c), Some(expected_cmd), "{method} {path}");
+        }
+    }
+
+    #[test]
+    fn verify_p256_approval_enforces_sig_bio_pin_and_replay()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let rng = SystemRandom::new();
+        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+            .map_err(|_| "generate pkcs8 failed")?;
+        let kp = EcdsaKeyPair::from_pkcs8(
+            &ECDSA_P256_SHA256_ASN1_SIGNING,
+            pkcs8.as_ref(),
+            &rng,
+        )
+        .map_err(|_| "from_pkcs8 failed")?;
+        let pk_hex = to_hex(kp.public_key().as_ref());
+
+        let pkcs8_other = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+            .map_err(|_| "generate other pkcs8 failed")?;
+        let kp_other = EcdsaKeyPair::from_pkcs8(
+            &ECDSA_P256_SHA256_ASN1_SIGNING,
+            pkcs8_other.as_ref(),
+            &rng,
+        )
+        .map_err(|_| "from_pkcs8 other failed")?;
+        let other_pk_hex = to_hex(kp_other.public_key().as_ref());
+
+        let device_id = format!("test-dev-{}", std::process::id());
+        let sign = |pair: &EcdsaKeyPair, approval_id: &str, allow: bool, nonce: &str| {
+            let msg = format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}");
+            pair.sign(&rng, msg.as_bytes())
+                .map(|s| to_hex(s.as_ref()))
+        };
+
+        // Missing biometric verification must fail on allow.
+        let sig_bio = sign(&kp, "a-1", true, "n-bio").map_err(|_| "sign failed")?;
+        assert!(
+            verify_p256_approval(&ApprovalDecideSignedReq {
+                approval_id: "a-1".to_owned(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id: device_id.clone(),
+                nonce: "n-bio".to_owned(),
+                key_alg: "p256".to_owned(),
+                pubkey_hex: pk_hex.clone(),
+                signature_hex: sig_bio,
+                biometric_verified: false,
+            })
+            .is_err()
+        );
+
+        // First valid signed biometric approval succeeds and pins pubkey.
+        let sig_ok = sign(&kp, "a-1", true, "n-ok").map_err(|_| "sign failed")?;
+        let ok_req = ApprovalDecideSignedReq {
+            approval_id: "a-1".to_owned(),
+            allow: true,
+            actor: "ios".to_owned(),
+            device_id: device_id.clone(),
+            nonce: "n-ok".to_owned(),
+            key_alg: "p256".to_owned(),
+            pubkey_hex: pk_hex,
+            signature_hex: sig_ok,
+            biometric_verified: true,
+        };
+        assert!(verify_p256_approval(&ok_req).is_ok());
+
+        // Replay of the same nonce must fail.
+        assert!(verify_p256_approval(&ok_req).is_err());
+
+        // Different P-256 key claiming the same device_id must fail.
+        let sig_spoof = sign(&kp_other, "a-2", true, "n-spoof").map_err(|_| "sign failed")?;
+        assert!(
+            verify_p256_approval(&ApprovalDecideSignedReq {
+                approval_id: "a-2".to_owned(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id,
+                nonce: "n-spoof".to_owned(),
+                key_alg: "p256".to_owned(),
+                pubkey_hex: other_pk_hex,
+                signature_hex: sig_spoof,
+                biometric_verified: true,
+            })
+            .is_err()
+        );
+        Ok(())
+    }
 }

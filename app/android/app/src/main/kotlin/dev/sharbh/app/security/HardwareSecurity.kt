@@ -11,6 +11,7 @@ import androidx.fragment.app.FragmentActivity
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.Signature
+import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -33,6 +34,37 @@ object HardwareSecurity {
         sig.initSign(entry.privateKey)
         sig.update(challenge)
         return sig.sign()
+    }
+
+    /** Returns the canonical approval bytes expected by `srx-relay` and `srxd`. */
+    fun canonicalApprovalPayload(
+        approvalId: String,
+        allow: Boolean,
+        deviceId: String,
+        nonce: String,
+    ): ByteArray = "srx-approve-v1|$approvalId|$allow|$deviceId|$nonce".toByteArray(Charsets.UTF_8)
+
+    /** Exports the uncompressed 65-byte SEC1 P-256 device public key as lowercase hex. */
+    fun publicKeyHex(): String {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val entry = (ks.getEntry(DEVICE_KEY_ALIAS, null) as? KeyStore.PrivateKeyEntry)
+            ?: generateDeviceKey()
+        val ecKey = entry.certificate.publicKey as ECPublicKey
+        val x = ecKey.w.affineX.toByteArray().let { fixed32(it) }
+        val y = ecKey.w.affineY.toByteArray().let { fixed32(it) }
+        val sec1 = ByteArray(65)
+        sec1[0] = 0x04
+        System.arraycopy(x, 0, sec1, 1, 32)
+        System.arraycopy(y, 0, sec1, 33, 32)
+        return sec1.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun fixed32(raw: ByteArray): ByteArray {
+        val out = ByteArray(32)
+        val srcStart = maxOf(0, raw.size - 32)
+        val len = minOf(raw.size, 32)
+        System.arraycopy(raw, srcStart, out, 32 - len, len)
+        return out
     }
 
     /** Encrypts a gateway bearer token using a hardware-protected AES-GCM Keystore key. */

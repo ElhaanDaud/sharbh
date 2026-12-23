@@ -361,10 +361,177 @@ class GatewayClient(
         postRaw("/api/v1/pairs/revoke", JSONObject().put("device_id", deviceId))
     }
 
-    fun openSseCall(): okhttp3.Call {
+    fun listChatSessions(): JSONArray = JSONArray(getRaw("/api/v1/chat/sessions"))
+
+    fun createChatSession(
+        repoId: String? = null,
+        agentMode: String? = null,
+        parentSessionId: String? = null,
+    ): JSONObject {
+        val payload = JSONObject()
+        if (repoId != null) payload.put("repo_id", repoId)
+        if (agentMode != null) payload.put("agent_mode", agentMode)
+        if (parentSessionId != null) payload.put("parent_session_id", parentSessionId)
+        return JSONObject(postRaw("/api/v1/chat/sessions", payload))
+    }
+
+    fun sendChatPrompt(
+        sessionId: String,
+        prompt: String,
+        delivery: Int = 0,
+        agentMode: String = "Build",
+        modelId: String? = null,
+        btw: Boolean = false,
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("session_id", sessionId)
+            .put("prompt", prompt)
+            .put("delivery", delivery)
+            .put("agent_mode", agentMode)
+            .put("btw", btw)
+        if (modelId != null) payload.put("model_id", modelId)
+        return JSONObject(postRaw("/api/v1/chat/prompt", payload))
+    }
+
+    fun getPins(): JSONObject = JSONObject(getRaw("/api/v1/pins"))
+
+    fun syncPins(action: Int, sessionIds: List<String>): JSONObject = JSONObject(
+        postRaw("/api/v1/pins", JSONObject().put("action", action).put("session_ids", JSONArray(sessionIds))),
+    )
+
+    fun listDiffComments(filePath: String? = null): JSONArray {
+        val query = if (filePath != null) mapOf("file_path" to filePath) else emptyMap()
+        return JSONArray(getRaw("/api/v1/diffs/comments", query))
+    }
+
+    fun addDiffComment(
+        filePath: String,
+        contentHash: String,
+        lineStart: Int,
+        lineEnd: Int,
+        author: String = "android-reviewer",
+        body: String,
+    ): JSONObject = JSONObject(
+        postRaw(
+            "/api/v1/diffs/comments",
+            JSONObject()
+                .put("file_path", filePath)
+                .put("content_hash", contentHash)
+                .put("line_start", lineStart)
+                .put("line_end", lineEnd)
+                .put("author", author)
+                .put("body", body),
+        ),
+    )
+
+    fun exchangePair(
+        ticketCode: String,
+        deviceName: String,
+        devicePubkeyHex: String,
+        pushToken: String? = null,
+        platform: String = "android",
+    ): JSONObject {
+        val payload = JSONObject()
+            .put("ticket_code", ticketCode)
+            .put("device_name", deviceName)
+            .put("device_pubkey_hex", devicePubkeyHex)
+            .put("platform", platform)
+        if (pushToken != null) payload.put("push_token", pushToken)
+        return JSONObject(postRaw("/api/v1/pairs/exchange", payload))
+    }
+
+    fun decideApprovalSigned(
+        approvalId: String,
+        allow: Boolean,
+        actor: String = "android-operator",
+        deviceId: String,
+        nonce: String,
+        keyAlg: String = "p256",
+        pubkeyHex: String,
+        signatureHex: String,
+        biometricVerified: Boolean,
+    ): JSONObject = JSONObject(
+        postRaw(
+            "/api/v1/approvals/decide-signed",
+            JSONObject()
+                .put("approval_id", approvalId)
+                .put("allow", allow)
+                .put("actor", actor)
+                .put("device_id", deviceId)
+                .put("nonce", nonce)
+                .put("key_alg", keyAlg)
+                .put("pubkey_hex", pubkeyHex)
+                .put("signature_hex", signatureHex)
+                .put("biometric_verified", biometricVerified),
+        ),
+    )
+
+    fun registerPush(
+        deviceId: String,
+        platform: String = "android",
+        pushToken: String,
+        x25519PubkeyHex: String,
+        muted: Boolean = false,
+    ) {
+        postRaw(
+            "/api/v1/push/register",
+            JSONObject()
+                .put("device_id", deviceId)
+                .put("platform", platform)
+                .put("push_token", pushToken)
+                .put("x25519_pubkey_hex", x25519PubkeyHex)
+                .put("muted", muted),
+        )
+    }
+
+    fun clearPush(eventIds: List<String>, actorDeviceId: String) {
+        postRaw(
+            "/api/v1/push/clear",
+            JSONObject()
+                .put("event_ids", JSONArray(eventIds))
+                .put("actor_device_id", actorDeviceId),
+        )
+    }
+
+    fun voiceSession(
+        sessionId: String? = null,
+        action: String,
+        transcriptUtf8: String? = null,
+        confidenceBps: Int = 9_500,
+    ): JSONObject {
+        val payload = JSONObject().put("action", action).put("confidence_bps", confidenceBps)
+        if (sessionId != null) payload.put("session_id", sessionId)
+        if (transcriptUtf8 != null) payload.put("transcript_utf8", transcriptUtf8)
+        return JSONObject(postRaw("/api/v1/voice/session", payload))
+    }
+
+    fun listMachines(): JSONArray = JSONArray(getRaw("/api/v1/machines"))
+
+    fun manageMachine(
+        action: String,
+        label: String = "",
+        transport: String = "ssh",
+        host: String = "",
+        user: String? = null,
+        machineId: String? = null,
+    ): JSONArray {
+        val payload = JSONObject()
+            .put("action", action)
+            .put("label", label)
+            .put("transport", transport)
+            .put("host", host)
+        if (user != null) payload.put("user", user)
+        if (machineId != null) payload.put("machine_id", machineId)
+        return JSONArray(postRaw("/api/v1/machines", payload))
+    }
+
+    fun openSseCall(lastEventId: String? = null): okhttp3.Call {
         val query = if (token.isNotEmpty()) mapOf("token" to token) else emptyMap()
-        val req = Request.Builder().url(buildUrl("/api/v1/events/sse", query)).build()
-        return httpClient.newCall(req)
+        val builder = Request.Builder().url(buildUrl("/api/v1/events/sse", query))
+        if (!lastEventId.isNullOrEmpty()) {
+            builder.addHeader("Last-Event-ID", lastEventId)
+        }
+        return httpClient.newCall(builder.build())
     }
 
     fun readSse(call: okhttp3.Call, onSnapshot: (GatewaySnapshot) -> Unit): Response {

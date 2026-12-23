@@ -468,6 +468,205 @@ public final class GatewayClient: @unchecked Sendable {
         _ = try await postData("/api/v1/pairs/revoke", body: ["device_id": deviceId])
     }
 
+    public func listChatSessions() async throws -> [ChatSessionRecord] {
+        try decoder.decode([ChatSessionRecord].self, from: await getData("/api/v1/chat/sessions"))
+    }
+
+    public func createChatSession(
+        repoId: String? = nil,
+        agentMode: String? = nil,
+        parentSessionId: String? = nil
+    ) async throws -> ChatSessionRecord {
+        var body: [String: Any] = [:]
+        if let repoId { body["repo_id"] = repoId }
+        if let agentMode { body["agent_mode"] = agentMode }
+        if let parentSessionId { body["parent_session_id"] = parentSessionId }
+        return try decoder.decode(ChatSessionRecord.self, from: await postData("/api/v1/chat/sessions", body: body))
+    }
+
+    public func sendChatPrompt(
+        sessionId: String,
+        prompt: String,
+        delivery: Int = 0,
+        agentMode: String = "Build",
+        modelId: String? = nil,
+        btw: Bool = false
+    ) async throws -> ChatPromptResp {
+        var body: [String: Any] = [
+            "session_id": sessionId,
+            "prompt": prompt,
+            "delivery": delivery,
+            "agent_mode": agentMode,
+            "btw": btw,
+        ]
+        if let modelId { body["model_id"] = modelId }
+        return try decoder.decode(ChatPromptResp.self, from: await postData("/api/v1/chat/prompt", body: body))
+    }
+
+    public func cancelChatInbox(sessionId: String, inboxId: Int64) async throws {
+        _ = try await postData("/api/v1/chat/inbox/cancel", body: ["session_id": sessionId, "inbox_id": inboxId])
+    }
+
+    public func interruptChat(sessionId: String) async throws {
+        _ = try await postData("/api/v1/chat/interrupt", body: ["session_id": sessionId])
+    }
+
+    public func revertChat(sessionId: String, phase: Int = 0) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/chat/revert", body: ["session_id": sessionId, "phase": phase]))
+    }
+
+    public func compactChat(sessionId: String) async throws -> [String: Any] {
+        try decodeJsonObject(await postData("/api/v1/chat/compact", body: ["session_id": sessionId]))
+    }
+
+    public func getPins() async throws -> PinSyncResp {
+        try decoder.decode(PinSyncResp.self, from: await getData("/api/v1/pins"))
+    }
+
+    public func syncPins(action: Int, sessionIds: [String]) async throws -> PinSyncResp {
+        try decoder.decode(
+            PinSyncResp.self,
+            from: await postData("/api/v1/pins", body: ["action": action, "session_ids": sessionIds])
+        )
+    }
+
+    public func listDiffComments(filePath: String? = nil) async throws -> [DiffCommentRecord] {
+        var query: [String: String] = [:]
+        if let filePath { query["file_path"] = filePath }
+        return try decoder.decode([DiffCommentRecord].self, from: await getData("/api/v1/diffs/comments", query: query))
+    }
+
+    public func addDiffComment(
+        filePath: String,
+        contentHash: String,
+        lineStart: Int,
+        lineEnd: Int,
+        author: String = "apple-reviewer",
+        body: String
+    ) async throws -> DiffCommentRecord {
+        let payload: [String: Any] = [
+            "file_path": filePath,
+            "content_hash": contentHash,
+            "line_start": lineStart,
+            "line_end": lineEnd,
+            "author": author,
+            "body": body,
+        ]
+        return try decoder.decode(DiffCommentRecord.self, from: await postData("/api/v1/diffs/comments", body: payload))
+    }
+
+    public func exchangePair(
+        ticketCode: String,
+        deviceName: String,
+        devicePubkeyHex: String,
+        pushToken: String? = nil,
+        platform: String = "ios"
+    ) async throws -> PairExchangeResp {
+        var body: [String: Any] = [
+            "ticket_code": ticketCode,
+            "device_name": deviceName,
+            "device_pubkey_hex": devicePubkeyHex,
+            "platform": platform,
+        ]
+        if let pushToken { body["push_token"] = pushToken }
+        return try decoder.decode(PairExchangeResp.self, from: await postData("/api/v1/pairs/exchange", body: body))
+    }
+
+    public func decideApprovalSigned(
+        approvalId: String,
+        allow: Bool,
+        actor: String = "apple-operator",
+        deviceId: String,
+        nonce: String,
+        keyAlg: String = "p256",
+        pubkeyHex: String,
+        signatureHex: String,
+        biometricVerified: Bool
+    ) async throws -> ApprovalDecideResp {
+        let body: [String: Any] = [
+            "approval_id": approvalId,
+            "allow": allow,
+            "actor": actor,
+            "device_id": deviceId,
+            "nonce": nonce,
+            "key_alg": keyAlg,
+            "pubkey_hex": pubkeyHex,
+            "signature_hex": signatureHex,
+            "biometric_verified": biometricVerified,
+        ]
+        return try decoder.decode(ApprovalDecideResp.self, from: await postData("/api/v1/approvals/decide-signed", body: body))
+    }
+
+    public func registerPush(
+        deviceId: String,
+        platform: String = "ios",
+        pushToken: String,
+        x25519PubkeyHex: String,
+        muted: Bool = false
+    ) async throws {
+        _ = try await postData("/api/v1/push/register", body: [
+            "device_id": deviceId,
+            "platform": platform,
+            "push_token": pushToken,
+            "x25519_pubkey_hex": x25519PubkeyHex,
+            "muted": muted,
+        ])
+    }
+
+    public func clearPush(eventIds: [String], actorDeviceId: String) async throws {
+        _ = try await postData("/api/v1/push/clear", body: [
+            "event_ids": eventIds,
+            "actor_device_id": actorDeviceId,
+        ])
+    }
+
+    public func voiceSession(
+        sessionId: String? = nil,
+        action: String,
+        transcriptUtf8: String? = nil,
+        confidenceBps: Int = 9_500
+    ) async throws -> VoiceSessionResp {
+        var body: [String: Any] = ["action": action, "confidence_bps": confidenceBps]
+        if let sessionId { body["session_id"] = sessionId }
+        if let transcriptUtf8 { body["transcript_utf8"] = transcriptUtf8 }
+        return try decoder.decode(VoiceSessionResp.self, from: await postData("/api/v1/voice/session", body: body))
+    }
+
+    public func listMachines() async throws -> [MachineRecord] {
+        try decoder.decode([MachineRecord].self, from: await getData("/api/v1/machines"))
+    }
+
+    public func manageMachine(
+        action: String,
+        label: String = "",
+        transport: String = "ssh",
+        host: String = "",
+        user: String? = nil,
+        machineId: String? = nil
+    ) async throws -> [MachineRecord] {
+        var body: [String: Any] = [
+            "action": action,
+            "label": label,
+            "transport": transport,
+            "host": host,
+        ]
+        if let user { body["user"] = user }
+        if let machineId { body["machine_id"] = machineId }
+        return try decoder.decode([MachineRecord].self, from: await postData("/api/v1/machines", body: body))
+    }
+
+    /// Extracts an SSE `id:` field from one raw SSE event block.
+    public static func parseSseEventId(_ block: String) -> String? {
+        for rawLine in block.split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = rawLine.trimmingCharacters(in: CharacterSet(charactersIn: "\r"))
+            if line.hasPrefix("id:") {
+                let value = line.dropFirst(3).trimmingCharacters(in: .whitespaces)
+                return value.isEmpty ? nil : value
+            }
+        }
+        return nil
+    }
+
     /// Parses one raw SSE block into a `GatewaySnapshot` when `event: snapshot`.
     public static func parseSseSnapshotBlock(_ block: String) -> GatewaySnapshot? {
         var eventName: String?
@@ -487,14 +686,18 @@ public final class GatewayClient: @unchecked Sendable {
         return try? JSONDecoder().decode(GatewaySnapshot.self, from: Data(json.utf8))
     }
 
-    /// Streams live daemon snapshots from `/api/v1/events/sse`.
-    public func connectSse() -> AsyncThrowingStream<GatewaySnapshot, Error> {
+    /// Streams live daemon snapshots from `/api/v1/events/sse` with optional `Last-Event-ID`.
+    public func connectSse(lastEventId: String? = nil) -> AsyncThrowingStream<GatewaySnapshot, Error> {
         AsyncThrowingStream { continuation in
             Task {
                 do {
                     let query = token.isEmpty ? [:] : ["token": token]
                     let url = try makeUrl("/api/v1/events/sse", query: query)
-                    let (bytes, response) = try await session.bytes(from: url)
+                    var request = URLRequest(url: url)
+                    if let lastEventId, !lastEventId.isEmpty {
+                        request.setValue(lastEventId, forHTTPHeaderField: "Last-Event-ID")
+                    }
+                    let (bytes, response) = try await session.bytes(for: request)
                     guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
                         let code = (response as? HTTPURLResponse)?.statusCode ?? -1
                         throw GatewayError.httpStatus(code, "SSE connect failed")

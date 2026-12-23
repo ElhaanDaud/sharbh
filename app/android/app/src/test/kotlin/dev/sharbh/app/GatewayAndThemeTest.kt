@@ -444,4 +444,21 @@ class GatewayAndThemeTest {
             kiosk.close()
         }
     }
+
+    @Test
+    fun openCodeMobileKioskGuardsRejectMutations() {
+        val client = GatewayClient(baseUrl = "http://127.0.0.1:7840", token = "tok", tvKiosk = true)
+        assertThrows(IllegalStateException::class.java) { client.createChatSession() }
+        assertThrows(IllegalStateException::class.java) { client.sendChatPrompt("s1", "hello") }
+        assertThrows(IllegalStateException::class.java) { client.syncPins(2, listOf("s1")) }
+        assertThrows(IllegalStateException::class.java) {
+            client.addDiffComment("src/lib.rs", "abc", 1, 2, body = "Check")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.manageMachine("add", label = "devbox", host = "dev.local")
+        }
+        assertThrows(IllegalStateException::class.java) {
+            client.voiceSession(action = "dictate", transcriptUtf8 = "status")
+        }
+    }
 }

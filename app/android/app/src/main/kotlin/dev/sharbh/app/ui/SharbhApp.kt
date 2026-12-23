@@ -76,8 +76,8 @@ private fun appendBoundedTerminal(prev: String, chunk: String): String {
 
 private fun nextWorktreeState(current: String): String = when (current) {
     "todo" -> "in-progress"
-    "in-progress" -> "review"
-    "review" -> "done"
+    "in-progress" -> "in-review"
+    "in-review" -> "completed"
     else -> "todo"
 }
 
@@ -91,6 +91,9 @@ fun SharbhApp(
     daemonConnected: Boolean,
     onApproveBiometric: (String, Boolean) -> Unit,
     pairs: List<PairedDeviceRecord> = emptyList(),
+    planItems: List<PlanListItem> = emptyList(),
+    planMermaid: String = "",
+    swarmEvents: List<SwarmEventRecord> = emptyList(),
     onConnectionSaved: (String, String) -> Unit = { _, _ -> },
     onRefresh: () -> Unit = {},
 ) {
@@ -111,7 +114,7 @@ fun SharbhApp(
                     0 -> BoardScreen(mod, client, worktrees, runs, onRefresh)
                     1 -> TerminalScreen(mod, client, sessions, onRefresh)
                     2 -> DiffScreen(mod, client, worktrees)
-                    3 -> RoadmapScreen(mod, client)
+                    3 -> RoadmapScreen(mod, client, planItems, planMermaid, swarmEvents)
                     4 -> ApprovalsScreen(mod, client, approvals, runs, onApproveBiometric, onRefresh)
                     else -> PairScreen(
                         modifier = mod,
@@ -817,11 +820,17 @@ private fun DiffScreen(
 }
 
 @Composable
-private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
+private fun RoadmapScreen(
+    modifier: Modifier,
+    client: GatewayClient,
+    livePlanItems: List<PlanListItem> = emptyList(),
+    livePlanMermaid: String = "",
+    liveSwarmEvents: List<SwarmEventRecord> = emptyList(),
+) {
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var items by remember { mutableStateOf<List<PlanListItem>>(emptyList()) }
+    var items by remember { mutableStateOf(livePlanItems) }
     var cycleEdges by remember { mutableIntStateOf(0) }
-    var swarmEvents by remember { mutableStateOf<List<SwarmEventRecord>>(emptyList()) }
+    var swarmEvents by remember { mutableStateOf(liveSwarmEvents) }
     var newKey by remember { mutableStateOf("") }
     var newTitle by remember { mutableStateOf("") }
     var newPriority by remember { mutableStateOf("p2") }
@@ -846,40 +855,15 @@ private fun RoadmapScreen(modifier: Modifier, client: GatewayClient) {
         refreshRoadmap()
     }
 
-    DisposableEffect(client.baseUrl, client.token) {
-        if (client.token.isEmpty()) {
-            onDispose {}
-        } else {
-            val sseCall = client.openSseCall()
-            val sseThread = Thread {
-                runCatching {
-                    client.readSse(sseCall) { snap ->
-                        val parsedCycles = if (snap.planMermaid.isNotEmpty()) {
-                            PlanGraphResp(mermaid = snap.planMermaid).parseDag().cycleEdges
-                        } else {
-                            null
-                        }
-                        mainHandler.post {
-                            if (snap.planItems.isNotEmpty() || items.isNotEmpty()) {
-                                items = snap.planItems
-                            }
-                            if (parsedCycles != null) {
-                                cycleEdges = parsedCycles
-                            }
-                            if (snap.swarmEvents.isNotEmpty()) {
-                                swarmEvents = snap.swarmEvents.takeLast(6)
-                            }
-                        }
-                    }
-                }
-            }.apply {
-                isDaemon = true
-                start()
-            }
-            onDispose {
-                sseCall.cancel()
-                sseThread.interrupt()
-            }
+    LaunchedEffect(livePlanItems, livePlanMermaid, liveSwarmEvents) {
+        if (livePlanItems.isNotEmpty()) {
+            items = livePlanItems
+        }
+        if (livePlanMermaid.isNotEmpty()) {
+            cycleEdges = PlanGraphResp(mermaid = livePlanMermaid).parseDag().cycleEdges
+        }
+        if (liveSwarmEvents.isNotEmpty()) {
+            swarmEvents = liveSwarmEvents.takeLast(6)
         }
     }
 

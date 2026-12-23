@@ -23,6 +23,14 @@ public final class SharbhStore: ObservableObject {
     @Published public var planItems: [PlanListItem] = []
     @Published public var planMermaid: String = ""
     @Published public var swarmEvents: [SwarmEventRecord] = []
+    @Published public var chatSessions: [ChatSessionRecord] = []
+    @Published public var pinnedIds: [String] = []
+    @Published public var diffComments: [DiffCommentRecord] = []
+    @Published public var machines: [MachineRecord] = []
+    @Published public var hostProfiles: [HostProfile] = []
+    @Published public var lastSseEventId: String?
+    @Published public var lastVoiceStatus: String?
+    @Published public var pairedDeviceId: String?
 
     private var sseTask: Task<Void, Never>?
 
@@ -106,6 +114,18 @@ public final class SharbhStore: ObservableObject {
             if let graphResp = try? await client.planGraph() {
                 planMermaid = graphResp.mermaid
             }
+            if let chats = try? await client.listChatSessions() {
+                chatSessions = chats
+            }
+            if let pinResp = try? await client.getPins() {
+                pinnedIds = pinResp.pinnedIds
+            }
+            if let comments = try? await client.listDiffComments() {
+                diffComments = comments
+            }
+            if let hostList = try? await client.listMachines() {
+                machines = hostList
+            }
             lastErrorMessage = nil
         } catch {
             daemonConnected = false
@@ -118,30 +138,78 @@ public final class SharbhStore: ObservableObject {
         guard !client.token.isEmpty else { return }
         sseTask = Task { [weak self] in
             guard let self else { return }
-            do {
-                for try await snapshot in self.client.connectSse() {
-                    if Task.isCancelled { break }
-                    self.daemonConnected = true
-                    self.worktrees = snapshot.worktrees
-                    self.runs = snapshot.runs
-                    self.sessions = snapshot.sessions
-                    self.approvals = snapshot.approvals
-                    if !snapshot.planItems.isEmpty || !self.planItems.isEmpty {
-                        self.planItems = snapshot.planItems
+            var backoffNs: UInt64 = 1_000_000_000
+            let maxBackoffNs: UInt64 = 30_000_000_000
+            while !Task.isCancelled {
+                do {
+                    for try await snapshot in self.client.connectSse(lastEventId: self.lastSseEventId) {
+                        if Task.isCancelled { break }
+                        backoffNs = 1_000_000_000
+                        self.daemonConnected = true
+                        self.worktrees = snapshot.worktrees
+                        self.runs = snapshot.runs
+                        self.sessions = snapshot.sessions
+                        self.approvals = snapshot.approvals
+                        if !snapshot.planItems.isEmpty || !self.planItems.isEmpty {
+                            self.planItems = snapshot.planItems
+                        }
+                        if !snapshot.planMermaid.isEmpty {
+                            self.planMermaid = snapshot.planMermaid
+                        }
+                        if !snapshot.swarmEvents.isEmpty {
+                            self.swarmEvents = snapshot.swarmEvents
+                        }
                     }
-                    if !snapshot.planMermaid.isEmpty {
-                        self.planMermaid = snapshot.planMermaid
-                    }
-                    if !snapshot.swarmEvents.isEmpty {
-                        self.swarmEvents = snapshot.swarmEvents
+                } catch {
+                    if !Task.isCancelled {
+                        self.daemonConnected = false
                     }
                 }
-            } catch {
-                if !Task.isCancelled {
-                    self.daemonConnected = false
-                }
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: backoffNs)
+                backoffNs = min(backoffNs * 2, maxBackoffNs)
             }
         }
+    }
+
+    public func sendChatPrompt(sessionId: String, prompt: String, btw: Bool = false) async {
+        do {
+            _ = try await client.sendChatPrompt(sessionId: sessionId, prompt: prompt, btw: btw)
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func togglePin(sessionId: String) async {
+        do {
+            let resp = try await client.syncPins(action: 2, sessionIds: [sessionId])
+            pinnedIds = resp.pinnedIds
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func addDiffComment(filePath: String, contentHash: String, lineStart: Int, lineEnd: Int, body: String) async {
+        do {
+            _ = try await client.addDiffComment(
+                filePath: filePath,
+                contentHash: contentHash,
+                lineStart: lineStart,
+                lineEnd: lineEnd,
+                body: body
+            )
+            if let comments = try? await client.listDiffComments() {
+                diffComments = comments
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func addHostProfile(label: String, baseUrl: String, deviceId: String? = nil) {
+        let profile = HostProfile(label: label, baseUrl: baseUrl, deviceId: deviceId)
+        hostProfiles.append(profile)
     }
 
     public func decideApproval(id: String, allow: Bool, requireBiometric: Bool = true) async {
@@ -149,7 +217,26 @@ public final class SharbhStore: ObservableObject {
             if allow && requireBiometric {
                 try await keychain.authenticateBiometric(reason: "Approve protected Sharbh agent action")
             }
-            _ = try await client.decideApproval(approvalId: id, allow: allow)
+            if let deviceId = pairedDeviceId, !deviceId.isEmpty,
+               let pubHex = try? keychain.publicKeyHex()
+            {
+                let nonce = UUID().uuidString
+                let msg = Data("srx-approve-v1|\(id)|\(allow)|\(deviceId)|\(nonce)".utf8)
+                let sig = try keychain.signWithSecureEnclave(msg)
+                let sigHex = sig.map { String(format: "%02x", $0) }.joined()
+                _ = try await client.decideApprovalSigned(
+                    approvalId: id,
+                    allow: allow,
+                    deviceId: deviceId,
+                    nonce: nonce,
+                    keyAlg: "p256",
+                    pubkeyHex: pubHex,
+                    signatureHex: sigHex,
+                    biometricVerified: allow && requireBiometric
+                )
+            } else {
+                _ = try await client.decideApproval(approvalId: id, allow: allow)
+            }
             await refresh()
         } catch {
             lastErrorMessage = error.localizedDescription

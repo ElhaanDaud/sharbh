@@ -103,6 +103,20 @@ public final class SrxKeychainStore: Sendable {
         return sig
     }
 
+    /// Exports the uncompressed 65-byte SEC1 P-256 public key as lowercase hex.
+    public func publicKeyHex() throws -> String {
+        let key = try fetchOrCreateEnclaveKey()
+        guard let pubKey = SecKeyCopyPublicKey(key) else {
+            throw SrxSecurityError.signingFailed("failed to extract public key")
+        }
+        var error: Unmanaged<CFError>?
+        guard let external = SecKeyCopyExternalRepresentation(pubKey, &error) as Data? else {
+            let reason = error?.takeRetainedValue().localizedDescription ?? "unknown"
+            throw SrxSecurityError.signingFailed(reason)
+        }
+        return external.map { String(format: "%02x", $0) }.joined()
+    }
+
     /// Prompts for Face ID / Touch ID before authorizing `Non-Reversible` actions.
     public func authenticateBiometric(reason: String) async throws {
         let context = LAContext()

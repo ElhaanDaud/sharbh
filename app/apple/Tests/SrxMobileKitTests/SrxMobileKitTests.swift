@@ -555,4 +555,73 @@ final class SrxMobileKitTests: XCTestCase {
             }
         }
     }
+
+    func testOpenCodeMobileModelsKioskGuardsSseEventIdAndPushHelper() async throws {
+        let client = GatewayClient(baseUrl: "http://127.0.0.1:7840", token: "tok", tvKiosk: true)
+        do {
+            _ = try await client.createChatSession()
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+        do {
+            _ = try await client.sendChatPrompt(sessionId: "s1", prompt: "hi")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+        do {
+            _ = try await client.syncPins(action: 2, sessionIds: ["s1"])
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+        do {
+            _ = try await client.addDiffComment(
+                filePath: "src/lib.rs",
+                contentHash: "abc",
+                lineStart: 1,
+                lineEnd: 2,
+                body: "Check"
+            )
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+        do {
+            _ = try await client.manageMachine(action: "add", label: "box", host: "box.local")
+            XCTFail("Expected readOnlyTvKiosk error")
+        } catch {
+            XCTAssertEqual(error as? GatewayError, .readOnlyTvKiosk)
+        }
+
+        XCTAssertEqual(GatewayClient.parseSseEventId("id: 42\nevent: swarm\ndata: {}"), "42")
+        XCTAssertNil(GatewayClient.parseSseEventId("event: heartbeat\ndata: {}"))
+
+        let chatJson = """
+        {"session_id":"c1","parent_session_id":null,"repo_id":"r1","agent_mode":"Build","autonomy_mode":"PairXp","sandbox_tier":"Tier0","egress_tier":"AirgapLocal","tainted":false,"archived":false,"created_ns":1,"updated_ns":2}
+        """
+        let chat = try JSONDecoder().decode(ChatSessionRecord.self, from: Data(chatJson.utf8))
+        XCTAssertEqual(chat.sessionId, "c1")
+        XCTAssertEqual(chat.agentMode, "Build")
+
+        let pinJson = #"{"pinned_ids":["c1"],"revision":3}"#
+        let pins = try JSONDecoder().decode(PinSyncResp.self, from: Data(pinJson.utf8))
+        XCTAssertEqual(pins.pinnedIds, ["c1"])
+        XCTAssertEqual(pins.revision, 3)
+
+        let voiceJson = #"{"status":"blocked","requires_confirmation":true,"sanitized_transcript":"force push","blocked_reason":"destructive"}"#
+        let voice = try JSONDecoder().decode(VoiceSessionResp.self, from: Data(voiceJson.utf8))
+        XCTAssertEqual(voice.status, "blocked")
+        XCTAssertTrue(voice.requiresConfirmation)
+
+        XCTAssertEqual(
+            SrxPushNotificationProcessor.prepareWakeSummary(sealedPayload: Data([1, 2, 3])),
+            "Protected Sharbh action awaiting review"
+        )
+        XCTAssertEqual(
+            SrxPushNotificationProcessor.prepareWakeSummary(sealedPayload: Data()),
+            "Sharbh update available"
+        )
+    }
 }

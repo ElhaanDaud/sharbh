@@ -529,6 +529,16 @@ impl OfflineDraftQueue {
         Self::default()
     }
 
+    /// Returns the number of queued offline drafts.
+    pub fn len(&self) -> usize {
+        self.queue.len()
+    }
+
+    /// Returns `true` when no offline drafts are queued.
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
     /// Checks raw and stripped draft text for secrets, then enqueues the draft (`K-INV-12`).
     pub fn enqueue(
         &mut self,
