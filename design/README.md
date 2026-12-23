@@ -40,6 +40,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [platforms.md](./platforms.md) | Opt-in sibling-repo `Sharbh Hub`, `Sharbh Gateway` (`metered`/`pack`), and Hugging Face / OpenCode Zen & Go `Interop`. |
 | [sovereignty.md](./sovereignty.md) | Hostile-takeover and copyright-claim defense (`Apache-2.0`, `sn-base` `LLVM-exception`, DCO-only, Zone 1/2 clean-room, custody, and CI). |
 | [airgap.md](./airgap.md) | Zero-RF `AirgapLocal` verification (`srx doctor --airgap`), Manifest-Over-Bao-BLAKE3 offline transfer bundles, pre-pack secret screening, and three-lane quarantine (`v0.2.0`, `ADR-0016`). |
+| [proximity.md](./proximity.md) | Orthogonal default-off BLE 5 GATT/L2CAP authenticated DTN (`srx-collab --bin srx-proximity`, `K_disc` rotating UUIDs, `CarrierPeer`, zero GPL `libdbus-1`, `v0.3.0+`, `ADR-0017`). |
 
 ## Related Directories
 
