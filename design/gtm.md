@@ -9,7 +9,7 @@
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 622 (7 manual source-level audits + 615 track dossiers)
 * **Verdict Breakdown:** `Supersede`: 256 | `Foundation`: 65 | `Interop`: 231 | `Disqualified`: 70
-* **Roadmap Partition:** `31 + 3 + 2 + 8 = 44` crates (`v0.1.0` through `v1.0.0`)
+* **Roadmap Partition:** `34 + 3 + 2 + 5 = 44` crates (`v0.1.0` through `v1.0.0`)
 * **Core Artifacts:** 15 principles | 10 crate specs | 13 ADRs | 20 feature docs (16 subsystem) | 206 papers
 <!-- srx:sync:end:design_index_stats -->
 
@@ -108,7 +108,7 @@ Sharbh gates public launch claims strictly to milestones verified in [roadmap.md
 | Release | Readiness Scope | Primary GTM Goal | Concrete Proof Artifact |
 | :--- | :--- | :--- | :--- |
 | **`v0.0.1` (Current)** | Specs, ADRs, principles, brand, fonts, arcade, and dossier catalog | Build architectural credibility and contributor alignment | Public `sharbhdev.github.io/sharbh`, `sharbh.dev`, and zero-violation CI gates |
-| **`v0.1.0`** | First usable multi-surface ADE (`30` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
+| **`v0.1.0`** | First usable multi-surface ADE (`34` crates: 3-OS Desktop, CLI/TUI, Mobile, Relay, Verify/Index, and full pure-Rust RSCode IDE parity) | Win early solo staff engineers and parallel worktree operators | Reproducible `ADEMark` RSS/cold-start numbers (`Checkpoint 0B`) and signed installers |
 | **`v0.2.0`** | Extended Web, P2P Collab, and optional Cluster burst crates | Expand into small teams replacing SaaS collaboration and cloud PR bots | Zero-SaaS `iroh` CRDT collaboration demos and cluster burst receipts |
 | **`v0.3.0`** | Hosted `app.sharbh.dev` handoff surface and broader surface parity | Remove friction for browser, tablet, and remote reviewers | E2E-encrypted browser pairing paired to self-hosted `srxd` |
 | **`v0.4.0`** | Local voice UX and taint-filtered distillation workflows | Capture hands-free and custom-model power users | On-device `SileroVAD` + `Whisper`/`Parakeet` privacy benchmarks |

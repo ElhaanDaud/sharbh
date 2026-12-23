@@ -13,8 +13,8 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 ## Summary
 
 <!-- srx:plan:start:summary -->
-* **Epics:** 16 | **Tasks:** 39 (`39` done, `0` in progress, `0` in review, `0` blocked, `0` todo, `0` backlog, `0` cancelled)
-* **Next Ready Feature:** none
+* **Epics:** 17 | **Tasks:** 45 (`39` done, `0` in progress, `0` in review, `0` blocked, `6` todo, `0` backlog, `0` cancelled)
+* **Next Ready Feature:** [`t-rscode-w1-editor-core`](./tasks/t-rscode-w1-editor-core.md) (`p0`, Implement srx-editor undo history, find/replace, folding, brackets, wrap, snippets, and 3-way merge)
 <!-- srx:plan:end:summary -->
 
 ## Epics
@@ -28,6 +28,7 @@ Run `cargo xtask backlog sync` after editing files under `plan/epics/` or `plan/
 | [`e-cp0d-desktop`](./epics/e-cp0d-desktop.md) | `done` | `p1` | `v0.1.0-alpha.1` | `2/2` | 3-OS Native Desktop Workbench |
 | [`e-cp0e-mobile`](./epics/e-cp0e-mobile.md) | `done` | `p1` | `v0.1.0-rc.1` | `1/1` | Mobile Companion and Self-Hosted Relay |
 | [`e-cp0f-verify`](./epics/e-cp0f-verify.md) | `done` | `p1` | `v0.1.0` | `1/1` | Verification, Oracle, and Semantic Index GA |
+| [`e-cp0g-rscode-parity`](./epics/e-cp0g-rscode-parity.md) | `todo` | `p0` | `v0.1.0` | `0/6` | RSCode Complete Pure-Rust IDE Parity for v0.1.0 |
 | [`e-def-gates`](./epics/e-def-gates.md) | `done` | `p1` | `v0.1.0` | `2/2` | Close Deferred Enforcement Register (DEF-004 and DEF-005) |
 | [`e-v01-antigravity`](./epics/e-v01-antigravity.md) | `done` | `p0` | `v0.1.0` | `1/1` | Antigravity ADE, IDE, and CLI Parity for v0.1.0 |
 | [`e-v02-bots-dream`](./epics/e-v02-bots-dream.md) | `done` | `p1` | `v0.2.0` | `2/2` | Self-Hosted Bots and Offline Self-Refine Dream (srx-bots, srx-dream) |
@@ -72,6 +73,12 @@ flowchart TD
     n_t_crate_srx_webview["[DONE] Implement out-of-process srx-webview browser, PDF view, vault, a"]
     n_t_def_004_cvc5_proofs["[DONE] Close DEF-004 with optional cvc5 Cedar formal policy proofs"]
     n_t_def_005_gpu_a11y_gates["[DONE] Close DEF-005 with real-GPU W1-W4, W5 Web, and AccessKit latency"]
+    n_t_rscode_w1_editor_core["[TODO] Implement srx-editor undo history, find/replace, folding, bracke"]
+    n_t_rscode_w2_lsp_client["[TODO] Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over De"]
+    n_t_rscode_w3_workbench_kit["[TODO] Implement srx-kit EditorGrid, QuickInput palette, panels, breadc"]
+    n_t_rscode_w4_tasks_i18n_trust["[TODO] Implement Tasks runner, Output channels, Process Explorer, multi"]
+    n_t_rscode_w5_ui_workbench_editor["[TODO] Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Repla"]
+    n_t_rscode_w6_ui_debug_test_nb_ext["[TODO] Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview"]
     n_t_v01_antigravity_parity["[DONE] Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 cra"]
     n_t_v02_editor_plan_ui["[DONE] Add interactive Plan DAG canvas, SCM swimlane, notebooks, and Te"]
     n_t_v02_forges_trackers["[DONE] Add GitLab, Bitbucket, Azure DevOps, Gitea, and bidirectional tr"]
@@ -79,11 +86,6 @@ flowchart TD
     n_t_v02_schema_v2_loop["[DONE] Migrate srx-kernel.db to user_version 2 with unified /loop and u"]
     n_t_v03_schema_v3_sync["[DONE] Migrate srx-kernel.db to user_version 3 with sync_queue table"]
     n_t_v03_web_tv_parity["[DONE] Complete srx-web wasm32 client and 10-foot TV focus parity"]
-    n_t_v04_schema_v4_mdm["[DONE] Migrate srx-kernel.db to user_version 4 with OrgMdm, tar archive"]
-    n_t_v10_fuzz_miri_suite["[DONE] Add fuzz harnesses for frame_codec, osc_parser, policy_eval, cas"]
-    n_t_v10_sbom_release_attest["[DONE] Wire CycloneDX 1.6 SBOM, cargo-about, and sigstore/DSSE release "]
-    n_t_v10_schema_wire_freeze["[DONE] Freeze wire protocol 1.0 golden frames and primary SQLite schema"]
-    n_t_v10_soak_rss_harness["[DONE] Build deterministic multi-surface soak and RSS leak-slope harnes"]
     n_t_cp0b_sandbox_pty --> n_t_cli_plan_sync
     n_t_cp0b_sandbox_pty --> n_t_cli_report_flow
     n_t_cp0a_foundation --> n_t_cp0b_sandbox_pty
@@ -93,8 +95,6 @@ flowchart TD
     n_t_v02_schema_v2_loop --> n_t_crate_srx_bots
     n_t_crate_srx_remote --> n_t_crate_srx_cluster_telemetry
     n_t_v03_schema_v3_sync --> n_t_crate_srx_collab
-    n_t_v04_schema_v4_mdm --> n_t_crate_srx_computer
-    n_t_v04_schema_v4_mdm --> n_t_crate_srx_debug
     n_t_crate_srx_webview --> n_t_crate_srx_design
     n_t_crate_srx_verify_index --> n_t_crate_srx_dream
     n_t_v02_schema_v2_loop --> n_t_crate_srx_dream
@@ -103,18 +103,28 @@ flowchart TD
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_llm
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_mcp
     n_t_crate_srx_ui --> n_t_crate_srx_mobile_relay
-    n_t_v04_schema_v4_mdm --> n_t_crate_srx_remote
     n_t_crate_srx_agent --> n_t_crate_srx_tui
     n_t_crate_srx_editor --> n_t_crate_srx_ui
     n_t_crate_srx_tui --> n_t_crate_srx_ui
     n_t_cp0b_sandbox_pty --> n_t_crate_srx_vcs
     n_t_crate_srx_agent --> n_t_crate_srx_verify_index
     n_t_crate_srx_vcs --> n_t_crate_srx_verify_index
-    n_t_v04_schema_v4_mdm --> n_t_crate_srx_voice
-    n_t_v04_schema_v4_mdm --> n_t_crate_srx_wasm_wit
     n_t_v02_schema_v2_loop --> n_t_crate_srx_webview
     n_t_crate_srx_verify_index --> n_t_def_004_cvc5_proofs
     n_t_crate_srx_ui --> n_t_def_005_gpu_a11y_gates
+    n_t_crate_srx_editor --> n_t_rscode_w1_editor_core
+    n_t_crate_srx_verify_index --> n_t_rscode_w2_lsp_client
+    n_t_rscode_w1_editor_core --> n_t_rscode_w2_lsp_client
+    n_t_crate_srx_ui --> n_t_rscode_w3_workbench_kit
+    n_t_rscode_w1_editor_core --> n_t_rscode_w3_workbench_kit
+    n_t_rscode_w3_workbench_kit --> n_t_rscode_w4_tasks_i18n_trust
+    n_t_rscode_w2_lsp_client --> n_t_rscode_w5_ui_workbench_editor
+    n_t_rscode_w3_workbench_kit --> n_t_rscode_w5_ui_workbench_editor
+    n_t_crate_srx_debug --> n_t_rscode_w6_ui_debug_test_nb_ext
+    n_t_crate_srx_wasm_wit --> n_t_rscode_w6_ui_debug_test_nb_ext
+    n_t_crate_srx_webview --> n_t_rscode_w6_ui_debug_test_nb_ext
+    n_t_rscode_w4_tasks_i18n_trust --> n_t_rscode_w6_ui_debug_test_nb_ext
+    n_t_rscode_w5_ui_workbench_editor --> n_t_rscode_w6_ui_debug_test_nb_ext
     n_t_crate_srx_verify_index --> n_t_v01_antigravity_parity
     n_t_v02_index_vault_graph --> n_t_v02_editor_plan_ui
     n_t_v02_schema_v2_loop --> n_t_v02_forges_trackers
@@ -123,18 +133,9 @@ flowchart TD
     n_t_v02_schema_v2_loop --> n_t_v03_schema_v3_sync
     n_t_v02_editor_plan_ui --> n_t_v03_web_tv_parity
     n_t_v03_schema_v3_sync --> n_t_v03_web_tv_parity
-    n_t_v03_schema_v3_sync --> n_t_v04_schema_v4_mdm
-    n_t_cp0a_foundation --> n_t_v10_fuzz_miri_suite
-    n_t_crate_srx_verify_index --> n_t_v10_fuzz_miri_suite
-    n_t_crate_srx_cluster_telemetry --> n_t_v10_sbom_release_attest
-    n_t_crate_srx_verify_index --> n_t_v10_sbom_release_attest
-    n_t_crate_srx_debug --> n_t_v10_schema_wire_freeze
-    n_t_v10_fuzz_miri_suite --> n_t_v10_schema_wire_freeze
-    n_t_v10_sbom_release_attest --> n_t_v10_schema_wire_freeze
-    n_t_v10_soak_rss_harness --> n_t_v10_schema_wire_freeze
-    n_t_crate_srx_cluster_telemetry --> n_t_v10_soak_rss_harness
-    n_t_crate_srx_collab --> n_t_v10_soak_rss_harness
 ```
+
+Note: Mermaid DAG truncated to stay within 40 nodes and 32 KiB.
 <!-- srx:plan:end:dag -->
 
 ## Feature Board
@@ -142,6 +143,10 @@ flowchart TD
 <!-- srx:plan:start:kanban -->
 | Key | Status | Priority | Epic | Milestone | Depends On | Title |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [`t-rscode-w1-editor-core`](./tasks/t-rscode-w1-editor-core.md) | `todo` (ready) | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-crate-srx-editor | Implement srx-editor undo history, find/replace, folding, brackets, wrap, snippets, and 3-way merge |
+| [`t-rscode-w2-lsp-client`](./tasks/t-rscode-w2-lsp-client.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-verify-index | Implement pure-Rust JSON-RPC 2.0 LSP client in srx-index over DefaultLspPool |
+| [`t-rscode-w3-workbench-kit`](./tasks/t-rscode-w3-workbench-kit.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w1-editor-core, t-crate-srx-ui | Implement srx-kit EditorGrid, QuickInput palette, panels, breadcrumbs, settings/keybindings, and VS Code importer |
+| [`t-rscode-w5-ui-workbench-editor`](./tasks/t-rscode-w5-ui-workbench-editor.md) | `todo` | `p0` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w2-lsp-client, t-rscode-w3-workbench-kit | Wire full RSCode workbench, EditorGrid, LSP overlays, Find/Replace, 3-way merge, and SCM graph into srx-ui |
 | [`t-cli-plan-sync`](./tasks/t-cli-plan-sync.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx plan check Tarjan cycle validation and srx plan sync |
 | [`t-cli-report-flow`](./tasks/t-cli-report-flow.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Wire srx report CLI to ReportEngine and AuditStore outbox |
 | [`t-cp0a-foundation`](./tasks/t-cp0a-foundation.md) | `done` | `p0` | `e-cp0a-kernel` | `v0.0.x` | - | Implement Checkpoint 0A kernel, proto, policy, sys, and store |
@@ -151,6 +156,8 @@ flowchart TD
 | [`t-crate-srx-tui`](./tasks/t-crate-srx-tui.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-crate-srx-agent | Implement srx-tui workspace, srx mini, themes, and report composer |
 | [`t-crate-srx-vcs`](./tasks/t-crate-srx-vcs.md) | `done` | `p0` | `e-cp0c-selfhost` | `v0.0.x` | t-cp0b-sandbox-pty | Implement srx-vcs with gix reads, CoW worktrees, and ghost commits |
 | [`t-v01-antigravity-parity`](./tasks/t-v01-antigravity-parity.md) | `done` | `p0` | `e-v01-antigravity` | `v0.1.0` | t-crate-srx-verify-index | Implement Antigravity ADE, IDE, and CLI parity across v0.1.0 crates |
+| [`t-rscode-w4-tasks-i18n-trust`](./tasks/t-rscode-w4-tasks-i18n-trust.md) | `todo` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w3-workbench-kit | Implement Tasks runner, Output channels, Process Explorer, multi-root workspaces, profiles, trust, and i18n |
+| [`t-rscode-w6-ui-debug-test-nb-ext`](./tasks/t-rscode-w6-ui-debug-test-nb-ext.md) | `todo` | `p1` | `e-cp0g-rscode-parity` | `v0.1.0` | t-rscode-w4-tasks-i18n-trust, t-rscode-w5-ui-workbench-editor, t-crate-srx-debug, t-crate-srx-webview, t-crate-srx-wasm-wit | Wire DAP debug, Test Explorer, Notebooks, out-of-process Webview, and WASI plugins into srx-ui |
 | [`t-crate-srx-bots`](./tasks/t-crate-srx-bots.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-v02-schema-v2-loop | Implement srx-bots runtime, SOUL/MEMORY upkeep, HMAC webhooks, and bridges |
 | [`t-crate-srx-design`](./tasks/t-crate-srx-design.md) | `done` | `p1` | `e-v02-browser-design` | `v0.2.0` | t-crate-srx-webview | Implement srx-design overlays, workspace source-map inspect, and DOM scrubbing |
 | [`t-crate-srx-dream`](./tasks/t-crate-srx-dream.md) | `done` | `p1` | `e-v02-bots-dream` | `v0.2.0` | t-crate-srx-verify-index, t-v02-schema-v2-loop | Implement srx-dream offline self-refine worker with Bucket D admission gates |

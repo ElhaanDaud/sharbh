@@ -9,7 +9,7 @@
 
 ## Overview
 
-This brief defines a minimal, zero-third-party-crate (`std`-only) workflow tool (`crates/srx-flow`) for developing Sharbh with 1 to 100 concurrent agents. It stays outside the `44`-crate runtime workspace (`30 + 4 + 2 + 8 = 44` across `v0.1.0` through `v0.4.0`) during `v0.0.1`. Its concepts graduate into existing `srxd`, `srx-kernel`, and `srx-vcs` traits at Checkpoints `0A` through `0F`.
+This brief defines a minimal, zero-third-party-crate (`std`-only) workflow tool (`crates/srx-flow`) for developing Sharbh with 1 to 100 concurrent agents. It stays outside the `44`-crate runtime workspace (`34 + 3 + 2 + 5 = 44` across `v0.1.0` through `v0.4.0`) during `v0.0.1`. Its concepts graduate into existing `srxd`, `srx-kernel`, and `srx-vcs` traits at Checkpoints `0A` through `0G`.
 
 Workers run in isolated, persistent worktrees under a configurable root (default `~/Knowledge/worktrees/sharbh-<slug>` on the maintainer host; never `/tmp`). Workers edit only scoped files and per-task fragments, produce unsigned local commits, and hold zero push rights or signing keys. One single-writer Refinery queue lands batches adaptively (`B = clamp(ready_queue_len, 1, max_batch)`), regenerates shared aggregates once per batch, and produces one verified tip ready for human SSH signing.
 

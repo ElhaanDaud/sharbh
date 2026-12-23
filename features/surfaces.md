@@ -51,7 +51,7 @@ flowchart TD
 * **Medium (`768–1023 px` foldable / portrait tablet):** Two-pane split pairing file/issue list with active editor, doc, or PTY.
 * **Expanded (`>= 1024 px` landscape tablet / desktop / web):** Full morphing multi-pane workspace matching desktop keybindings and palette commands.
 * **TV / 10-Foot (`>= 1920 px`, 3 m viewing):** High-contrast D-pad focus rings, `>= 24 sp` body text, `>= 40 sp` headers, voice remote briefings, and companion phone handoff.
-* **Live session handoff:** Switch an active terminal, review, doc, or call across all six surfaces via `TransferManifest`. `srx-mobile` and `srx-relay` ship in `v0.1.0` (`0E`); `loro` team sync and `srx-web` ship in `v0.3.0`. `v0.1.0` ships zero in-process OS WebViews inside `srx-ui`. Lazy out-of-process `srx-webview` and `srx-design` arrive in `v0.2.0`, and pure-Rust `srx-computer` arrives in `v0.4.0`.
+* **Live session handoff:** Switch an active terminal, review, doc, or call across all six surfaces via `TransferManifest`. `srx-mobile` and `srx-relay` ship in `v0.1.0` (`0E`); `loro` team sync and `srx-web` ship in `v0.3.0`. `v0.1.0` ships zero in-process OS WebViews inside `srx-ui`. Out-of-process `srx-webview` ships in `v0.1.0` (`0F`), and `srx-debug`, `srx-wasm`, and `srx-wit` ship in `v0.1.0` (`0G`). `srx-design` arrives in `v0.2.0`, and pure-Rust `srx-computer` arrives in `v0.4.0`.
 
 ---
 

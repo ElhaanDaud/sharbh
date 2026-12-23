@@ -14,13 +14,13 @@ The repository stays at the current `VERSION` until Checkpoint `0A` starts.
 
 ```mermaid
 flowchart LR
-    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-136)"]
+    O["ORCA (MIT, 1.4.214)"] --> F["features/freeze.md (FF-001..FF-154)"]
     R["RSCode (Apache-2.0, 1.151.0.4)"] --> F
     C["OpenCode v2.6.4 (MIT)"] --> F
-    F --> W1["v0.1.0: 30 crates (0A-0F)"]
-    F --> W2["v0.2.0: 4 crates"]
+    F --> W1["v0.1.0: 34 crates (0A-0G)"]
+    F --> W2["v0.2.0: 3 crates"]
     F --> W3["v0.3.0: 2 crates"]
-    F --> W4["v0.4.0: 8 crates"]
+    F --> W4["v0.4.0: 5 crates"]
     F --> X["Section 12: Cut Anti-Features"]
 ```
 
@@ -88,18 +88,18 @@ flowchart LR
 | `FF-042` | Native `tree-sitter` `TokenStore` (`min_quality`, `MirrorText`, `1 ms` slice) | RSCode `docs/tree-sitter.md` | `srx-editor` | `v0.1.0` | Foundation (`tree-sitter`) + Apache-2.0 design port. Native compiled grammars only; zero `wasmtime` in editor path. |
 | `FF-043` | Two-pass `!`-exclude `WorkspaceSearch` with bounded concurrency | RSCode `docs/files-and-search.md`; ORCA `src/main/ripgrep` | `srx-editor`, `srx-sys` | `v0.1.0` | Supersede + Apache-2.0 pattern port. Respect `.gitignore`, skip binaries, and enforce byte caps. |
 | `FF-044` | `75 ms` file-event coalescer (`EventCoalescer`) and glob matcher | RSCode `docs/files-and-search.md` | `srx-sys`, `srx-editor` | `v0.1.0` | Supersede + Apache-2.0 pattern port. Collapse burst build events before UI notify. |
-| `FF-045` | Pure-Rust JSONC comment-preserving editor (`json_edit`) | RSCode `docs/settings-and-storage.md` | `srx-editor`, `srx-store` | `v0.2.0` | Supersede + Apache-2.0 pattern port. Validate edits against strict schema before atomic write (use `toml_edit` for `.srx/config.toml`). |
-| `FF-046` | SCM swimlane history graph and interactive `3`-way merge view | RSCode `docs/scm.md`; ORCA `src/main/source-control` | `srx-editor`, `srx-vcs`, `srx-ui` | `v0.2.0` | Supersede + Foundation (`gix`). `v0.1.0` ships status, diff, stage, commit, and branch switch. Never run untrusted Git hooks. |
+| `FF-045` | Pure-Rust JSONC comment-preserving editor (`json_edit`) | RSCode `docs/settings-and-storage.md` | `srx-editor`, `srx-store` | `v0.1.0` | Supersede + Apache-2.0 pattern port. Validate edits against strict schema before atomic write (use `toml_edit` for `.srx/config.toml`). |
+| `FF-046` | SCM swimlane history graph and interactive `3`-way merge view | RSCode `docs/scm.md`; ORCA `src/main/source-control` | `srx-editor`, `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede + Foundation (`gix`). Never run untrusted Git hooks. |
 | `FF-047` | Diff review, side-by-side image diff (`v0.1.0`; swipe/onion-skin `v0.2.0`), and `HashAnchoredAnnotation` | ORCA `src/main/editor`, `src/main/source-control` | `srx-editor`, `srx-store`, `srx-ui` | `v0.1.0` | Supersede. Anchor comments to content hashes in `diff_annotations`. Cap image pixel dimensions. |
 | `FF-048` | AI blame spans linked to run and dispatch provenance | Sharbh `specs/kernel.md` | `srx-store`, `srx-editor`, `srx-vcs` | `v0.1.0` | Supersede. Persist `ai_blame_spans` tied to verified commit and run IDs. |
-| `FF-049` | CSV and TSV tabular previewer | ORCA `src/main/editor` | `srx-editor`, `srx-ui` | `v0.2.0` | Supersede. Stream rows lazily with bounded memory and disable formula eval. |
+| `FF-049` | CSV and TSV tabular previewer | ORCA `src/main/editor` | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Stream rows lazily with bounded memory and disable formula eval. |
 | `FF-050` | Sandboxed auto-formatter runner (`5` core presets `v0.1.0`; `26` in `v0.2.0`) | OpenCode `packages/core` | `srx-editor`, `srx-sandbox` | `v0.1.0` | Supersede + Interop. Run via stdin/stdout in `SandboxTier 2` (zero net, RO repo). Block repo-local JS plugins unless `TrustedRepoHead`. |
-| `FF-051` | Read-only Markdown (`600 KB` guard) + basic Mermaid (`v0.1.0`); WYSIWYG/LaTeX (`v0.2.0`) | ORCA `src/main/editor`; OpenCode `packages/merman`, `packages/latex` | `srx-editor`, `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Drop to raw editor above `600 KB`. Block raw HTML and JS eval. |
-| `FF-052` | Capability-grant `srx-media://` byte-range stream protocol | ORCA `src/main/media` | `srx-ui`, `srx-kit`, `srx-policy` | `v0.2.0` | Supersede. Require scoped per-file capability tokens. Block arbitrary paths and validate byte ranges. |
+| `FF-051` | Rich Markdown (`600 KB` guard), Mermaid, WYSIWYG, and LaTeX preview | ORCA `src/main/editor`; OpenCode `packages/merman`, `packages/latex` | `srx-editor`, `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Drop to raw editor above `600 KB`. Block raw HTML and JS eval. |
+| `FF-052` | Capability-grant `srx-media://` byte-range stream protocol | ORCA `src/main/media` | `srx-ui`, `srx-kit`, `srx-policy` | `v0.1.0` | Supersede. Require scoped per-file capability tokens. Block arbitrary paths and validate byte ranges. |
 | `FF-053` | Visual pixel-diff engine for headless UI checks | RSCode `port/tools` (`pixeldiff`) | `srx-drive` | `v0.1.0` | Apache-2.0 clean-room port into dev/CI crate `srx-drive` only. Exclude from release binaries. |
-| `FF-054` | Jupyter Python notebook viewer and runner with trust gate | RSCode `docs/notebooks.md`; ORCA `src/main/notebook` | `srx-editor`, `srx-sandbox`, `srx-ui` | `v0.2.0` | Supersede. Open untrusted notebooks read-only with sanitized outputs. Require trust grant before kernel spawn. |
-| `FF-055` | Test Explorer with coverage prefix tree | RSCode `docs/test-explorer.md` | `srx-editor`, `srx-ui`, `srx-kernel` | `v0.2.0` | Supersede + Apache-2.0 prefix-tree design. Parse `lcov` or LLVM JSON without script exec. |
-| `FF-056` | DAP debugger, disassembly view, and ANSI debug console | RSCode `docs/debug.md`; Sharbh `specs/kernel.md` | `srx-debug`, `srx-editor`, `srx-ui` | `v0.4.0` | Foundation (DAP) + Supersede. Store `debug_hypotheses` and `debug_probes`. Sandbox local adapters. |
+| `FF-054` | Jupyter Python notebook viewer and runner with trust gate | RSCode `docs/notebooks.md`; ORCA `src/main/notebook` | `srx-editor`, `srx-sandbox`, `srx-ui` | `v0.1.0` | Supersede. Open untrusted notebooks read-only with sanitized outputs. Require trust grant before kernel spawn. |
+| `FF-055` | Test Explorer with coverage prefix tree | RSCode `docs/test-explorer.md` | `srx-editor`, `srx-ui`, `srx-kernel` | `v0.1.0` | Supersede + Apache-2.0 prefix-tree design. Parse `lcov` or LLVM JSON without script exec. |
+| `FF-056` | DAP debugger, disassembly view, and ANSI debug console | RSCode `docs/debug.md`; Sharbh `specs/kernel.md` | `srx-debug`, `srx-editor`, `srx-ui` | `v0.1.0` | Foundation (DAP) + Supersede. Store `debug_hypotheses` and `debug_probes`. Sandbox local adapters. |
 | `FF-057` | ASD-STE100 Issue 9 linter and term checker | Sharbh `AGENTS.md` | `srx-lint` | `v0.1.0` | Supersede (`harper-core` optional). Load user-supplied ASD dictionary at runtime only. |
 | `FF-058` | `PartView` isolated workbench region render | RSCode `docs/workbench.md` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede + Apache-2.0 pattern. Guarantee `0` uninvolved part redraws during editor or PTY updates. |
 
@@ -114,7 +114,7 @@ flowchart LR
 | `FF-061` | Windows ConPTY, Job Objects, and `CVE-2024-24576` arg checks | ORCA `native/windows-agent-hook`, `windows-cli-launcher`; Sharbh `specs/pty.md` | `srx-pty-sys`, `srx-sandbox-sys` | `v0.1.0` | Supersede. Spawn executables directly with typed arg arrays. Never pass untrusted input to `cmd.exe /c`. |
 | `FF-062` | `srx` CLI subcommands for active milestone crates only | ORCA `src/cli/*`; OpenCode `packages/cli`, `packages/cli-rs` | `srx` | `v0.1.0` | Supersede. Expose JSON and human outputs. Ship `bots`/`browser`/`computer`/`emulator`/`hosts` subcommands when their crates ship. |
 | `FF-063` | Compact `srx mini` TUI mode and full TUI workspace | OpenCode `packages/tui` | `srx-tui` | `v0.1.0` | Supersede. Stay responsive over SSH and `80x24` terminals. Share daemon protocol with desktop and mobile. |
-| `FF-064` | JSON theme schema (`4` WCAG themes `v0.1.0`; `33+` in `v0.2.0`) and `<leader>` key | OpenCode `packages/theme`, `packages/tui`; ORCA `src/main/theme`, `keybindings` | `srx-kit`, `srx-tui`, `srx-ui` | `v0.1.0` | Supersede. Validate themes as strict data JSON with zero script exec. |
+| `FF-064` | JSON theme schema (`33+` themes) and `<leader>` key | OpenCode `packages/theme`, `packages/tui`; ORCA `src/main/theme`, `keybindings` | `srx-kit`, `srx-tui`, `srx-ui` | `v0.1.0` | Supersede. Validate themes as strict data JSON with zero script exec. |
 | `FF-065` | `Single-Encode SSE` fanout with byte-bounded backpressure | OpenCode `packages/server` | `srx-relay` | `v0.1.0` | Supersede. Keep HTTP/SSE fanout outside `srxd`. Drop slow clients by exact byte ceiling. |
 | `FF-066` | Optional `ghostty-vt` feature flag (non-default) | RSCode `docs/terminal.md`; ORCA `src/main/ghostty` | `srx-pty` | `v0.2.0` | Foundation default is `alacritty_terminal`. Defer Zig `0.17` optional `--features ghostty-vt` CI build to `v0.2.0`. |
 | `FF-121` | Two-layer PTY hibernation (idle suspend + compressed scrollback) | ORCA `src/main/pty` | `srx-pty` | `v0.1.0` | Supersede. Keep base RSS below `15 MB` across multi-worktree loads. |
@@ -129,12 +129,12 @@ flowchart LR
 | `FF-067` | Latency gates (`<8 ms` scroll, `<16 ms` `50k`-line type/echo, `<150 ms` `100k` quick-open, `0` extra redraws) | RSCode `docs/performance.md`, `port/budgets.json` | `srx-editor`, `srx-pty`, `srx-ui`, `srx-drive` | `v0.1.0` | Supersede. Run isolated CI benchmarks with recorded hardware tier metadata. |
 | `FF-068` | `AccessKit` tree, `38` signals, `F6` nav, roving tabindex, live-region counter, HC border | RSCode `docs/accessibility.md` | `srx-kit`, `srx-ui` | `v0.1.0` | Foundation (`accesskit`) + Apache-2.0 patterns. Zero `NSApplication` Objective-C swizzles. |
 | `FF-069` | `Os`-as-value deterministic test harness | RSCode `docs/testing.md` | `srx-sys`, `srx-drive` | `v0.1.0` | Supersede + Apache-2.0 pattern. Inject fake clock, filesystem, clipboard, and alert backends in tests. |
-| `FF-070` | Narrow `<768 px` drawer layout + `en` i18n seam (`v0.1.0`); `64` locales + RTL (`v0.2.0`) | OpenCode `packages/locale`, `packages/desktop`; ORCA `src/main/i18n` | `srx-kit`, `srx-ui`, `srx-mobile` | `v0.1.0` | Supersede. Share breakpoint tokens across desktop, web, and mobile. Load non-active locales outside `srx-kit` core. |
+| `FF-070` | Narrow `<768 px` drawer layout + i18n display language lookup and packs | OpenCode `packages/locale`, `packages/desktop`; ORCA `src/main/i18n` | `srx-kit`, `srx-ui`, `srx-mobile` | `v0.1.0` | Supersede. Share breakpoint tokens across desktop, web, and mobile. Load non-active locales outside `srx-kit` core. |
 | `FF-071` | Tray, macOS menu bar, dock/launcher badges, dynamic menus | ORCA `src/main/tray`, `menu`, `dock`, `native/menu-bar-macos`, `native/linux-launcher-badge` | `srx-ui`, `srx-sys` (`desktop`) | `v0.1.0` | Supersede. Gate OS shell APIs behind `srx-sys/desktop`. Zero AppKit swizzles or private symbols. |
 | `FF-072` | DND-aware alerts and keep-awake power assertions | ORCA `src/main/notifications`, `power`, `native/notification-status-macos`, `windows-*` | `srx-sys` (`desktop`), `srx-ui` | `v0.1.0` | Supersede. Release sleep assertions on cancel, exit, or timeout. Scrub secrets from alert bodies. |
 | `FF-073` | Hang watchdog, GPU crash circuit breaker, and disk-space notices | ORCA `src/main/hang-watchdog`, `crash-reporting`, `perf-notices` | `srx-ui`, `srxd`, `srx-sys` | `v0.1.0` | Supersede. Fall back to CPU-boot render tier after repeated GPU crashes. Keep crash dumps local. |
 | `FF-074` | Guided uninstall with `UnverifiedTerminalDaemonError` guard | ORCA `src/main/uninstall` | `srx`, `srx-sys`, `srx-ui` | `v0.1.0` | Supersede. Verify daemon ownership via `SocketOwnershipProbe` before stop or delete actions. |
-| `FF-075` | External editor launch (`v0.1.0`); `4` terminal config importers (`v0.2.0`) | ORCA `src/main/terminal-config-import`, `warp-themes`, `kitty`, `external-editors` | `srx-kit`, `srx-ui`, `srx` | `v0.2.0` | Supersede. Parse imported configs (`Ghostty`, `Kitty`, `Warp`, `Conductor`, `orca.yaml`) as passive data only. |
+| `FF-075` | External editor launch plus one-way VS Code and `4` terminal config importers | ORCA `src/main/terminal-config-import`, `warp-themes`, `kitty`, `external-editors`; RSCode `settings_import` | `srx-kit`, `srx-ui`, `srx` | `v0.1.0` | Supersede. Parse imported configs (`VS Code`, `Ghostty`, `Kitty`, `Warp`, `Conductor`, `orca.yaml`) as passive data only. |
 | `FF-076` | Windows thin-exe plus DLL split (`MADV_NOHUGEPAGE` on Linux in `v0.1.0`) | OpenCode `packages/desktop` (`rune`) | `srx-ui`, `srx-sys` | `v0.2.0` | Supersede. Ship one signed `srx-ui.exe` in `v0.1.0`; defer DLL split until profiles prove a cold-start gap. |
 | `FF-077` | Declarative `rune-parts` cards unified into `srx-kit` card AST | OpenCode `packages/desktop` (`rune`), `packages/ui` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Unify with `TuiFallbackNode`. Zero embedded arbitrary JS exec. |
 | `FF-078` | `ocpatch-v1` Zstd delta auto-updater (opt-in, signed) | OpenCode `packages/desktop`; ORCA `src/main/updater` | `srx-sandbox`, `srx-ui` | `v0.4.0` | Supersede. Fetch via `srx-proxy` and check Ed25519 signatures over base and target hashes. Stay disabled until opt-in. |
@@ -179,7 +179,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 
 | ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `FF-095` | Out-of-process browser engine with isolated profiles and UA switch | ORCA `src/main/browser`, `src/cli/browser`; RSCode `docs/webviews.md` | `srx-webview` | `v0.1.0` | Supersede. Partition cookies, cache, and storage per profile. Route loopback through `PreviewProxy` (`INV-GUI-07`). |
+| `FF-095` | Out-of-process browser engine, Simple Browser, visual PDF, and Webview Panels | ORCA `src/main/browser`, `src/cli/browser`; RSCode `docs/webviews.md` | `srx-webview` | `v0.1.0` | Supersede. Partition cookies, cache, and storage per profile. Route loopback through `PreviewProxy` (`INV-GUI-07`). |
 | `FF-096` | Fail-closed browser password vault (trusted UI chrome only) | ORCA `src/main/browser-passwords` | `srx-webview`, `srx-ui` | `v0.1.0` | Supersede. Autofill only on verified top-frame origin + human gesture + `Zeroizing<String>`. Zero agent-reachable vault API. |
 | `FF-097` | `agent-browser` `@eN` accessibility-ref CLI protocol | ORCA `src/cli/browser`, `src/main/browser` | `srx-webview`, `srx` | `v0.1.0` | Supersede. Bind `@eN` handles to `frame_epoch`. Require user approval for cross-origin submit or file upload. |
 | `FF-098` | Design Mode overlays (`A`/`G`/`D`) and source-map inspect | ORCA `src/main/browser` | `srx-design`, `srx-webview`, `srx-editor` | `v0.2.0` | Supersede. Check source-map paths inside workspace root. Strip raw DOM secrets before prompt return. |
@@ -209,7 +209,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-113` | Remote layout snapshot and cross-host session restore | ORCA `src/main/remote-layout-snapshot`, `host-repo-catalog-snapshot` | `srx-remote`, `srx-ui` | `v0.4.0` | Supersede. Restore declarative pane layouts only; strip commands and secrets. |
 | `FF-114` | Multi-node cluster scheduler and worker pool (`K8sJobTarget`) | Sharbh `specs/compute.md` | `srx-cluster` | `v0.4.0` | Supersede + Interop (Kubernetes). Pin SPIFFE exact IDs and isolate tenant caches. |
 | `FF-115` | OTLP local telemetry and SARIF diagnostics | Sharbh `specs/compute.md` | `srx-telemetry` | `v0.4.0` | Foundation (OTLP, SARIF). Local-first pure-Rust rollups. Zero phone-home telemetry by default. |
-| `FF-116` | Sandboxed WASM plugin host and WIT contracts (`WASI 0.3`) | OpenCode `packages/plugin`, `packages/plugins`; ORCA `src/main/plugins` | `srx-wasm`, `srx-wit` | `v0.4.0` | Foundation (`wasmtime`) + Supersede. Enforce capability imports, fuel caps, and signed manifests. |
+| `FF-116` | Sandboxed WASM plugin host and WIT contracts (`WASI 0.3`) | OpenCode `packages/plugin`, `packages/plugins`; ORCA `src/main/plugins` | `srx-wasm`, `srx-wit` | `v0.1.0` | Foundation (`wasmtime`) + Supersede. Enforce capability imports, fuel caps, and signed manifests. |
 | `FF-118` | Cross-host `host-oauth` PKCE broker | ORCA `src/main/host-oauth` | `srx-sandbox`, `srx-remote` | `v0.4.0` | Supersede. Run PKCE `S256` inside `srx-proxy --broker` loopback listener (zero HTTP in `srx-store`). |
 | `FF-120` | `cache_ledger` (`user_version = 4`) | Sharbh `specs/kernel.md` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Track cache digests in `srx-kernel.db` (`user_version = 4`). |
 | `FF-122` | Federated `--on <server>` dispatch execution (`task_leases.target_host_id`) | ORCA `src/cli/dispatch` | `srx-store`, `srx-remote` | `v0.4.0` | Supersede. Reserve nullable `target_host_id` column in `user_version = 1`; activate execution in `v0.4.0`. |
@@ -240,6 +240,21 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `FF-143` | Two-model plan-execute orchestrator, dynamic subagents, and session fork | Google Antigravity App & CLI | `srx-agent`, `srxd`, `srx` | `v0.1.0` | Supersede. Enforces read-only tools in `Planning`, caps active subagents at `16`, and scrubs secrets on fork. |
 | `FF-144` | Browser Add-to-Chat selection, console/network rings, and vault domain auto-block | Google Antigravity Browser | `srx-webview`, `srxd`, `srx-ui` | `v0.1.0` | Supersede. Blocks default vault domains on navigate; scrubs Add-to-Chat snippets and keeps zero `libwebkit` in `srx-ui`. |
 
+### 10.1 RSCode Complete Pure-Rust IDE Parity (`v0.1.0` Checkpoint `0G`)
+
+| ID | Capability | Source Lineage (ORCA / RSCode / OpenCode) | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `FF-145` | Undo/redo transaction stack, local history snapshots, auto-save, save-conflict guard, and read-only lock | RSCode `docs/editor.md`, `app/src/undo_redo.rs`, `app/src/local_history.rs` | `srx-editor`, `srx-store`, `srx-ui` | `v0.1.0` | Supersede. Bound undo depth and bytes; verify BLAKE3 digests before save overwrite. |
+| `FF-146` | In-buffer Find/Replace, Code Folding, Bracket Matching/Colorization, Word Wrap, Minimap, Sticky Scroll, Snippets, and Unicode highlight | RSCode `docs/editor.md`, `app/src/brackets.rs`, `app/src/snippets.rs`, `app/src/workbench/minimap_view.rs` | `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Keep all scans byte-bounded and grapheme-safe; flag BiDi and control chars. |
+| `FF-147` | Native pure-Rust JSON-RPC 2.0 LSP client over `DefaultLspPool` and `srx-sandbox` | RSCode `docs/extension-host.md`, `app/src/language_features.rs` | `srx-index`, `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Cover diagnostics, hover, completion, signature help, go-to/peek/hierarchy, symbols, actions, rename, inlay hints, lens, semantic tokens, and formatting. |
+| `FF-148` | Workbench `EditorGrid`, tabs, Secondary Side Bar, Bottom Panel, Breadcrumbs, Zen Mode, Centered/Named Layouts, and Menus | RSCode `docs/workbench.md`, `app/src/editor_grid.rs` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Isolate redraws with `PartViewHost` and `RovingTabIndex`. |
+| `FF-149` | Unified Command Palette and Quick Open (`>`, `@`, `#`, `:`, `term`, `view`, `debug`, `ext` prefixes) | RSCode `app/src/quick_input.rs`, `app/src/anything_quick_access.rs` | `srx-kit`, `srx-ui` | `v0.1.0` | Supersede. Keep quick-open under `150 ms` on `100k`-file trees with bounded fuzzy scores. |
+| `FF-150` | GUI Settings Editor, GUI Keybindings Editor, Multi-Root Workspaces, Profile Templates, and Workspace Trust Editor | RSCode `docs/settings-and-storage.md`, `app/src/settings_editor.rs`, `app/src/keybindings_editor.rs` | `srx-kit`, `srx-kernel`, `srx-ui` | `v0.1.0` | Supersede. Enforce tighten-only `ConfigLayer`; untrusted repos stay restricted. |
+| `FF-151` | Interactive 3-Way Merge Editor, Multi-Diff Editor, inline/side-by-side diff toggle, Quick Diff gutter, SCM Graph, and Timeline view | RSCode `docs/scm.md`, `app/src/merge_editor.rs`, `app/src/multi_diff_editor.rs` | `srx-editor`, `srx-vcs`, `srx-ui` | `v0.1.0` | Supersede. Emit diff3 conflict markers for unresolved hunks; never run untrusted Git hooks. |
+| `FF-152` | Tasks Runner (`.srx/tasks.toml` and one-way `.vscode/tasks.json` import), Output Channels, and Process Explorer | RSCode `app/src/tasks.rs`, `app/src/output.rs`, `app/src/workbench/process_explorer.rs` | `srx-kernel`, `srx-pty`, `srx-ui` | `v0.1.0` | Supersede. Execute tasks through `srx-sandbox` and `srx-pty`; never auto-run repo tasks. |
+| `FF-153` | Interactive `srx-ui` views for DAP Debug, Test Explorer, and Jupyter Notebooks | RSCode `docs/debug.md`, `docs/test-explorer.md`, `docs/notebooks.md` | `srx-debug`, `srx-editor`, `srx-ui` | `v0.1.0` | Supersede. Gate notebook kernels behind trust grants and sandbox debug adapters. |
+| `FF-154` | Interactive `srx-ui` Webview Panels/Views, Simple Browser, Markdown scroll sync, Media Carousel, and `WASI 0.3` Plugins view | RSCode `docs/webviews.md`, `docs/extensions.md` | `srx-webview`, `srx-wasm`, `srx-ui` | `v0.1.0` | Supersede. Keep WebViews out of process and verify signed plugin manifests before load. |
+
 ---
 
 ## 11. Canonical 44-Crate Multi-Binary Mapping
@@ -251,7 +266,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 | `srx-sys` | Core OS primitives (zero GUI/HTTP); optional `--features desktop` (`tray`, `notifications`, `power`, `clipboard`) | `v0.1.0` (`0A` / `0D`) |
 | `srx-collab` | Optional `--features collab-livekit` (isolated `livekit-webrtc`) | `v0.3.0` / `v0.4.0` |
 
-Full `44`-crate partition (`31 + 3 + 2 + 8 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
+Full `44`-crate partition (`34 + 3 + 2 + 5 = 44`) lives in [design/roadmap.md](../design/roadmap.md).
 
 ---
 
@@ -276,7 +291,7 @@ Sharbh refuses every item below for security, license, reliability, or architect
 | `treesitter` `wasmtime` fallback in editor loop | RSCode `docs/tree-sitter.md` | JIT adds latency in the edit loop. Native grammars only. |
 | Legacy `state.vscdb` and `.vscode` precedence | RSCode `docs/settings-and-storage.md` | `STRICT` SQLite (`srx-store`) and closed `ConfigLayer` replace it. |
 | Vendored `OFL-1.1` fonts in UI crate | RSCode `gpui-fast` | The Cargo allowlist excludes `OFL-1.1`. Load system fonts or external assets. |
-| In-process OS WebViews | RSCode `docs/webviews.md` | Weak isolation and Wayland faults. Use out-of-process `srx-webview` (`v0.2.0`). |
+| In-process OS WebViews | RSCode `docs/webviews.md` | Weak isolation and Wayland faults. Use out-of-process `srx-webview` (`v0.1.0` `0F`). |
 | Unpinned `sign.rs` and uncapped `zip.rs` | RSCode `port/tools` | Signature bypass and zip-bomb DoS risk. Enforce Ed25519 pins and caps. |
 | `ghostty_vt` as default VT backend | RSCode `docs/terminal.md`; ORCA `src/main/ghostty` | Keep `alacritty_terminal` default; `ghostty-vt` stays opt-in in `v0.2.0`. |
 | Plaintext SQLite secrets (`AccountTable`, `CredentialTable`, `EnvSecretTable`) | OpenCode `packages/core`, `packages/effect-drizzle-sqlite` | Security defect. Hold secrets in OS keychain/DPAPI via `srx-proxy --broker`. |
