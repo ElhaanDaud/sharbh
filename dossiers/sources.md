@@ -153,6 +153,9 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `tui-rs-revival/ratatui` | [ratatui](./ratatui/README.md) | Transferred to `ratatui/ratatui` (verified 2026-12-23) |
 | `extrawurst/gitui` | [gitui](./gitui/README.md) | Transferred to `gitui-org/gitui` (verified 2026-12-23) |
 | `coreos/etcd` | [etcd](./etcd/README.md) | Transferred to `etcd-io/etcd` (verified 2026-12-23) |
+| `mozilla/sops` | [sops](./sops/README.md) | Transferred to `getsops/sops` (verified 2026-12-23) |
+| `stedolan/jq` | [jq](./jq/README.md) | Transferred to `jqlang/jq` (verified 2026-12-23) |
+| `yandex/ClickHouse` | [clickhouse](./clickhouse/README.md) | Transferred to `ClickHouse/ClickHouse` (verified 2026-12-23) |
 
 ---
 

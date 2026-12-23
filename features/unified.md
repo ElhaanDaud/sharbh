@@ -30,33 +30,33 @@ The tables below summarize tracked sources, verdict tiers, and item lifecycle st
 
 | Metric | Count |
 | :--- | ---: |
-| Total `dossiers/` entries | 610 |
-| Sources with GitHub `owner/repo` | 556 |
-| Verdict `Supersede` | 254 |
+| Total `dossiers/` entries | 618 |
+| Sources with GitHub `owner/repo` | 564 |
+| Verdict `Supersede` | 256 |
 | Verdict `Foundation` | 65 |
-| Verdict `Interop` | 222 |
-| Verdict `Disqualified` | 69 |
+| Verdict `Interop` | 227 |
+| Verdict `Disqualified` | 70 |
 | Poll tier `tier1-submodule` | 3 |
-| Poll tier `tier2-supersede` | 219 |
+| Poll tier `tier2-supersede` | 221 |
 | Poll tier `tier3-foundation` | 59 |
-| Poll tier `tier4-interop` | 207 |
-| Poll tier `none` | 122 |
+| Poll tier `tier4-interop` | 212 |
+| Poll tier `none` | 123 |
 
 ### 1.2 Tracked Items by Kind and Status
 
 | Kind | Pending | Approved | In Progress | Implemented | Deferred | Rejected | Total |
 | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| `feature` | 3956 | 3587 | 0 | 0 | 1875 | 158 | 9576 |
-| `pain-point` | 1442 | 4821 | 0 | 0 | 1 | 39 | 6303 |
+| `feature` | 4012 | 3587 | 0 | 0 | 1875 | 158 | 9632 |
+| `pain-point` | 1466 | 4821 | 0 | 0 | 1 | 39 | 6327 |
 | `feature-request` | 0 | 160 | 0 | 0 | 85 | 18 | 263 |
 | `anti-feature` | 0 | 0 | 0 | 0 | 0 | 18 | 18 |
-| **Total** | **5398** | **8568** | **0** | **0** | **1961** | **233** | **16160** |
+| **Total** | **5478** | **8568** | **0** | **0** | **1961** | **233** | **16240** |
 
 ---
 
 ## 2. Pending Approval Queue
 
-5398 items wait for maintainer approval before implementation.
+5478 items wait for maintainer approval before implementation.
 Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track reject <ID> --note <reason>` to reject it.
 
 | ID | Kind | Source | Title | Origin | Approve Command |
@@ -610,6 +610,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-HERMES-AGENT-018` | `feature` | [hermes-agent](../dossiers/hermes-agent/README.md) | Admin-gated messaging gateways | `dossier` | `cargo xtask track approve FEAT-HERMES-AGENT-018` |
 | `FEAT-HERMES-AGENT-019` | `feature` | [hermes-agent](../dossiers/hermes-agent/README.md) | Comment-preserving config caveat | `dossier` | `cargo xtask track approve FEAT-HERMES-AGENT-019` |
 | `FEAT-HERMES-AGENT-020` | `feature` | [hermes-agent](../dossiers/hermes-agent/README.md) | Full CLI and slash ergonomics | `dossier` | `cargo xtask track approve FEAT-HERMES-AGENT-020` |
+| `FEAT-HYPERFINE-001` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Statistical multi-run harness | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-001` |
+| `FEAT-HYPERFINE-002` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Hardware counter integration (v2.0.0) | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-002` |
+| `FEAT-HYPERFINE-003` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Structured export formats | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-003` |
+| `FEAT-HYPERFINE-004` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Explicit shell-operator safety (v2.0.0) | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-004` |
+| `FEAT-HYPERFINE-005` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Older crate edition & high MSRV | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-005` |
+| `FEAT-HYPERFINE-006` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Why Sharbh supersedes hyperfine | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-006` |
+| `FEAT-HYPERFINE-007` | `feature` | [hyperfine](../dossiers/hyperfine/README.md) | Combines dual MIT OR Apache-2.0 licensing (29,541 stars, v2.0.0), clear statistical tab... | `dossier` | `cargo xtask track approve FEAT-HYPERFINE-007` |
 | `FEAT-IMPECCABLE-008` | `feature` | [impeccable](../dossiers/impeccable/README.md) | Zero-token deterministic detector | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-008` |
 | `FEAT-IMPECCABLE-009` | `feature` | [impeccable](../dossiers/impeccable/README.md) | impeccable-detect rule engine | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-009` |
 | `FEAT-IMPECCABLE-010` | `feature` | [impeccable](../dossiers/impeccable/README.md) | Non-circular evaluation | `dossier` | `cargo xtask track approve FEAT-IMPECCABLE-010` |
@@ -643,6 +650,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-JCODE-018` | `feature` | [jcode](../dossiers/jcode/README.md) | Proves one shared Rust daemon holds dozens of parallel agents at ~10–30 MB RSS and ~14 ... | `dossier` | `cargo xtask track approve FEAT-JCODE-018` |
 | `FEAT-JCODE-019` | `feature` | [jcode](../dossiers/jcode/README.md) | Tracks concurrent file touches to flag stale edits early across swarm sessions. | `dossier` | `cargo xtask track approve FEAT-JCODE-019` |
 | `FEAT-JCODE-020` | `feature` | [jcode](../dossiers/jcode/README.md) | Combines compact lexical+structural retrieval (agentgrep) with native swarm messaging a... | `dossier` | `cargo xtask track approve FEAT-JCODE-020` |
+| `FEAT-JQ-001` | `feature` | [jq](../dossiers/jq/README.md) | Streaming functional JSON filter DSL | `dossier` | `cargo xtask track approve FEAT-JQ-001` |
+| `FEAT-JQ-002` | `feature` | [jq](../dossiers/jq/README.md) | C memory-managed jv value runtime | `dossier` | `cargo xtask track approve FEAT-JQ-002` |
+| `FEAT-JQ-003` | `feature` | [jq](../dossiers/jq/README.md) | Hardened parser fixes (jq-1.8.2) | `dossier` | `cargo xtask track approve FEAT-JQ-003` |
+| `FEAT-JQ-004` | `feature` | [jq](../dossiers/jq/README.md) | Embedded libjq ABI | `dossier` | `cargo xtask track approve FEAT-JQ-004` |
+| `FEAT-JQ-005` | `feature` | [jq](../dossiers/jq/README.md) | Autotools & vendored build | `dossier` | `cargo xtask track approve FEAT-JQ-005` |
+| `FEAT-JQ-006` | `feature` | [jq](../dossiers/jq/README.md) | Why Sharbh supersedes jq | `dossier` | `cargo xtask track approve FEAT-JQ-006` |
+| `FEAT-JQ-007` | `feature` | [jq](../dossiers/jq/README.md) | Sets the universal standard for expressive CLI JSON querying (36,663 stars, MIT code, j... | `dossier` | `cargo xtask track approve FEAT-JQ-007` |
 | `FEAT-KAKU-012` | `feature` | [kaku](../dossiers/kaku/README.md) | Native splits & restore | `dossier` | `cargo xtask track approve FEAT-KAKU-012` |
 | `FEAT-KAKU-013` | `feature` | [kaku](../dossiers/kaku/README.md) | Integrated tool shortcuts | `dossier` | `cargo xtask track approve FEAT-KAKU-013` |
 | `FEAT-KAKU-014` | `feature` | [kaku](../dossiers/kaku/README.md) | Agent status & AI Tools Config | `dossier` | `cargo xtask track approve FEAT-KAKU-014` |
@@ -1611,6 +1625,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-HADRON-011` | `pain-point` | [hadron](../dossiers/hadron/README.md) | Small single-maintainer surface lacking signed attestations and crash-isolated PTY pers... | `dossier` | `cargo xtask track approve PAIN-HADRON-011` |
 | `PAIN-HADRON-012` | `pain-point` | [hadron](../dossiers/hadron/README.md) | Clean-room boundary | `dossier` | `cargo xtask track approve PAIN-HADRON-012` |
 | `PAIN-HAPPY-010` | `pain-point` | [happy](../dossiers/happy/README.md) | Split JS desktop, web, and mobile control planes lacking a code editor or worktree core. | `dossier` | `cargo xtask track approve PAIN-HAPPY-010` |
+| `PAIN-HYPERFINE-001` | `pain-point` | [hyperfine](../dossiers/hyperfine/README.md) | Executing shell-wrapped --setup/--prepare hooks for routine benchmarks. | `dossier` | `cargo xtask track approve PAIN-HYPERFINE-001` |
+| `PAIN-HYPERFINE-002` | `pain-point` | [hyperfine](../dossiers/hyperfine/README.md) | Requiring elevated host kernel counter permissions for basic CI runs. | `dossier` | `cargo xtask track approve PAIN-HYPERFINE-002` |
+| `PAIN-HYPERFINE-003` | `pain-point` | [hyperfine](../dossiers/hyperfine/README.md) | Decoupling benchmark output from commit SHAs and automated regression gates. | `dossier` | `cargo xtask track approve PAIN-HYPERFINE-003` |
 | `PAIN-IMPECCABLE-009` | `pain-point` | [impeccable](../dossiers/impeccable/README.md) | Hiding pure-Rust analyzers behind npm and npx launch wrappers. | `dossier` | `cargo xtask track approve PAIN-IMPECCABLE-009` |
 | `PAIN-IMPECCABLE-010` | `pain-point` | [impeccable](../dossiers/impeccable/README.md) | Standalone CLI linters isolated from inline editor diagnostics and rendered preview che... | `dossier` | `cargo xtask track approve PAIN-IMPECCABLE-010` |
 | `PAIN-INSTRUCTOR-001` | `pain-point` | [instructor](../dossiers/instructor/README.md) | Post-hoc retry vs constrained decoding | `dossier` | `cargo xtask track approve PAIN-INSTRUCTOR-001` |
@@ -1623,6 +1640,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-JCODE-010` | `pain-point` | [jcode](../dossiers/jcode/README.md) | Shared working-tree collision warnings in place of isolated CoW worktrees and OS sandbo... | `dossier` | `cargo xtask track approve PAIN-JCODE-010` |
 | `PAIN-JCODE-011` | `pain-point` | [jcode](../dossiers/jcode/README.md) | Terminal-only scope omitting graphical editors, Web, Mobile, Tablet, and TV clients. | `dossier` | `cargo xtask track approve PAIN-JCODE-011` |
 | `PAIN-JCODE-012` | `pain-point` | [jcode](../dossiers/jcode/README.md) | Clean-room boundary | `dossier` | `cargo xtask track approve PAIN-JCODE-012` |
+| `PAIN-JQ-001` | `pain-point` | [jq](../dossiers/jq/README.md) | Linking manual-memory C libjq into security-critical ADE pipelines. | `dossier` | `cargo xtask track approve PAIN-JQ-001` |
+| `PAIN-JQ-002` | `pain-point` | [jq](../dossiers/jq/README.md) | Accepting unbounded JSON nesting depth or NUL-truncated object keys. | `dossier` | `cargo xtask track approve PAIN-JQ-002` |
+| `PAIN-JQ-003` | `pain-point` | [jq](../dossiers/jq/README.md) | Spawning external shell-quoted jq pipelines for internal automation. | `dossier` | `cargo xtask track approve PAIN-JQ-003` |
 | `PAIN-KAKU-010` | `pain-point` | [kaku](../dossiers/kaku/README.md) | macOS-only binary distribution omitting Linux, Windows, SSH TUI, Mobile, Tablet, and TV. | `dossier` | `cargo xtask track approve PAIN-KAKU-010` |
 | `PAIN-KAKU-011` | `pain-point` | [kaku](../dossiers/kaku/README.md) | Window-bound PTY lifetimes terminating live agents on exit or crash. | `dossier` | `cargo xtask track approve PAIN-KAKU-011` |
 | `PAIN-KAKU-012` | `pain-point` | [kaku](../dossiers/kaku/README.md) | Unconfined external CLI wrappers lacking Cedar policy or INV-SURF-24 link guards. | `dossier` | `cargo xtask track approve PAIN-KAKU-012` |
@@ -2323,6 +2343,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ADEMARK-027` | `feature` | [ademark](../dossiers/ademark/README.md) | Cleanly isolates desktop ADE client overhead from underlying LLM capability via a Bare ... | `dossier` | `cargo xtask track approve FEAT-ADEMARK-027` |
 | `FEAT-ADEMARK-028` | `feature` | [ademark](../dossiers/ademark/README.md) | Quantifies real developer pain | `dossier` | `cargo xtask track approve FEAT-ADEMARK-028` |
 | `FEAT-ADEMARK-029` | `feature` | [ademark](../dossiers/ademark/README.md) | Open Apache-2.0 scripts plus CC-BY-4.0 raw data keep measurements auditable. | `dossier` | `cargo xtask track approve FEAT-ADEMARK-029` |
+| `FEAT-AGE-001` | `feature` | [age](../dossiers/age/README.md) | Zero-config explicit recipients | `dossier` | `cargo xtask track approve FEAT-AGE-001` |
+| `FEAT-AGE-002` | `feature` | [age](../dossiers/age/README.md) | Post-quantum hybrid transition (v1.4.0) | `dossier` | `cargo xtask track approve FEAT-AGE-002` |
+| `FEAT-AGE-003` | `feature` | [age](../dossiers/age/README.md) | ASCII armor & plugin extensibility | `dossier` | `cargo xtask track approve FEAT-AGE-003` |
+| `FEAT-AGE-004` | `feature` | [age](../dossiers/age/README.md) | Minimal Go crypto graph (go.mod) | `dossier` | `cargo xtask track approve FEAT-AGE-004` |
+| `FEAT-AGE-005` | `feature` | [age](../dossiers/age/README.md) | Strict header/DoS bounds (v1.3.2) | `dossier` | `cargo xtask track approve FEAT-AGE-005` |
+| `FEAT-AGE-006` | `feature` | [age](../dossiers/age/README.md) | Why Sharbh uses it as Interop | `dossier` | `cargo xtask track approve FEAT-AGE-006` |
+| `FEAT-AGE-007` | `feature` | [age](../dossiers/age/README.md) | Combines BSD-3-Clause clarity (25,035 stars, v1.4.0), zero-config UX, proactive post-qu... | `dossier` | `cargo xtask track approve FEAT-AGE-007` |
 | `FEAT-AGENT-SUBSTRATE-012` | `feature` | [agent-substrate](../dossiers/agent-substrate/README.md) | Sandbox CRD lifecycle | `dossier` | `cargo xtask track approve FEAT-AGENT-SUBSTRATE-012` |
 | `FEAT-AGENT-SUBSTRATE-013` | `feature` | [agent-substrate](../dossiers/agent-substrate/README.md) | SandboxTemplate reuse | `dossier` | `cargo xtask track approve FEAT-AGENT-SUBSTRATE-013` |
 | `FEAT-AGENT-SUBSTRATE-014` | `feature` | [agent-substrate](../dossiers/agent-substrate/README.md) | gVisor user-space kernel | `dossier` | `cargo xtask track approve FEAT-AGENT-SUBSTRATE-014` |
@@ -2610,6 +2637,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-006` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Solves long-term maintenance cleanly through immutable plugin slugs, displayName separa... | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-006` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-007` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Legacy external migration path | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-007` |
 | `FEAT-CLAUDE-PLUGINS-OFFICIAL-008` | `feature` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Built-in discovery command | `dossier` | `cargo xtask track approve FEAT-CLAUDE-PLUGINS-OFFICIAL-008` |
+| `FEAT-CLICKHOUSE-001` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Columnar MergeTree storage engine | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-001` |
+| `FEAT-CLICKHOUSE-002` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Real-time observability & log sink | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-002` |
+| `FEAT-CLICKHOUSE-003` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Open-format interoperability | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-003` |
+| `FEAT-CLICKHOUSE-004` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | High C++ build/memory footprint | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-004` |
+| `FEAT-CLICKHOUSE-005` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Rapid release cadence | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-005` |
+| `FEAT-CLICKHOUSE-006` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Why Sharbh uses it as Interop | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-006` |
+| `FEAT-CLICKHOUSE-007` | `feature` | [clickhouse](../dossiers/clickhouse/README.md) | Delivers Apache-2.0 real-time columnar OLAP (51,713 stars, v26.12.4.14-stable), MergeTr... | `dossier` | `cargo xtask track approve FEAT-CLICKHOUSE-007` |
 | `FEAT-CLOUDFLARE-OS-008` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Durable Objects (state & identity) | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-008` |
 | `FEAT-CLOUDFLARE-OS-009` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Dynamic Workers (lightweight app code) | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-009` |
 | `FEAT-CLOUDFLARE-OS-010` | `feature` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Cloudflare Containers / microVMs | `dossier` | `cargo xtask track approve FEAT-CLOUDFLARE-OS-010` |
@@ -3540,6 +3574,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-PRISMA-014` | `feature` | [prisma](../dossiers/prisma/README.md) | Archived local MCP (prisma/mcp) | `dossier` | `cargo xtask track approve FEAT-PRISMA-014` |
 | `FEAT-PRISMA-015` | `feature` | [prisma](../dossiers/prisma/README.md) | Local Prisma Studio | `dossier` | `cargo xtask track approve FEAT-PRISMA-015` |
 | `FEAT-PRISMA-016` | `feature` | [prisma](../dossiers/prisma/README.md) | Missing native DB branching | `dossier` | `cargo xtask track approve FEAT-PRISMA-016` |
+| `FEAT-PROMETHEUS-001` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Pull-based scrape & OTLP ingestion | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-001` |
+| `FEAT-PROMETHEUS-002` | `feature` | [prometheus](../dossiers/prometheus/README.md) | PromQL query & alerting engine | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-002` |
+| `FEAT-PROMETHEUS-003` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Local block TSDB | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-003` |
+| `FEAT-PROMETHEUS-004` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Multi-cloud service discovery | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-004` |
+| `FEAT-PROMETHEUS-005` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Distroless hardening | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-005` |
+| `FEAT-PROMETHEUS-006` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Why Sharbh uses it as Interop | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-006` |
+| `FEAT-PROMETHEUS-007` | `feature` | [prometheus](../dossiers/prometheus/README.md) | Sets the CNCF standard for metrics and alerting (68,537 stars, Apache-2.0, v3.17.0) wit... | `dossier` | `cargo xtask track approve FEAT-PROMETHEUS-007` |
 | `FEAT-PULUMI-001` | `feature` | [pulumi](../dossiers/pulumi/README.md) | General-purpose language IaC | `dossier` | `cargo xtask track approve FEAT-PULUMI-001` |
 | `FEAT-PULUMI-002` | `feature` | [pulumi](../dossiers/pulumi/README.md) | Go engine + gRPC language hosts | `dossier` | `cargo xtask track approve FEAT-PULUMI-002` |
 | `FEAT-PULUMI-003` | `feature` | [pulumi](../dossiers/pulumi/README.md) | Automation API for programmatic control | `dossier` | `cargo xtask track approve FEAT-PULUMI-003` |
@@ -3703,6 +3744,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SNYK-AGENTIC-SECURITY-016` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Cloud upload model | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-016` |
 | `FEAT-SNYK-AGENTIC-SECURITY-017` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Seat and credit pricing | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-017` |
 | `FEAT-SNYK-AGENTIC-SECURITY-018` | `feature` | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | Non-OSS NOASSERTION wall | `dossier` | `cargo xtask track approve FEAT-SNYK-AGENTIC-SECURITY-018` |
+| `FEAT-SOPS-001` | `feature` | [sops](../dossiers/sops/README.md) | Value-only structural encryption | `dossier` | `cargo xtask track approve FEAT-SOPS-001` |
+| `FEAT-SOPS-002` | `feature` | [sops](../dossiers/sops/README.md) | Integrity MAC verification | `dossier` | `cargo xtask track approve FEAT-SOPS-002` |
+| `FEAT-SOPS-003` | `feature` | [sops](../dossiers/sops/README.md) | Multi-KMS envelope encryption | `dossier` | `cargo xtask track approve FEAT-SOPS-003` |
+| `FEAT-SOPS-004` | `feature` | [sops](../dossiers/sops/README.md) | GitOps-native secret workflow | `dossier` | `cargo xtask track approve FEAT-SOPS-004` |
+| `FEAT-SOPS-005` | `feature` | [sops](../dossiers/sops/README.md) | Decrypted-temp-file editor flow | `dossier` | `cargo xtask track approve FEAT-SOPS-005` |
+| `FEAT-SOPS-006` | `feature` | [sops](../dossiers/sops/README.md) | Why Sharbh uses it as Interop | `dossier` | `cargo xtask track approve FEAT-SOPS-006` |
+| `FEAT-SOPS-007` | `feature` | [sops](../dossiers/sops/README.md) | Combines MPL-2.0 community stewardship (24,128 stars, v3.13.3), key-level Git diffs, SH... | `dossier` | `cargo xtask track approve FEAT-SOPS-007` |
 | `FEAT-SPIFFE-SPIRE-006` | `feature` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | SPIFFE ID URI | `dossier` | `cargo xtask track approve FEAT-SPIFFE-SPIRE-006` |
 | `FEAT-SPIFFE-SPIRE-007` | `feature` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Short-lived X509-SVID and JWT-SVID | `dossier` | `cargo xtask track approve FEAT-SPIFFE-SPIRE-007` |
 | `FEAT-SPIFFE-SPIRE-008` | `feature` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Local gRPC Workload API | `dossier` | `cargo xtask track approve FEAT-SPIFFE-SPIRE-008` |
@@ -3798,6 +3846,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-SWE-SMITH-021` | `feature` | [swe-smith](../dossiers/swe-smith/README.md) | Open MIT toolkit | `dossier` | `cargo xtask track approve FEAT-SWE-SMITH-021` |
 | `FEAT-SWE-SMITH-022` | `feature` | [swe-smith](../dossiers/swe-smith/README.md) | Batch CI focus | `dossier` | `cargo xtask track approve FEAT-SWE-SMITH-022` |
 | `FEAT-SWE-SMITH-023` | `feature` | [swe-smith](../dossiers/swe-smith/README.md) | Proven MIT source of 52,000+ verifiable, test-filtered bug-fix tasks enabling open-weig... | `dossier` | `cargo xtask track approve FEAT-SWE-SMITH-023` |
+| `FEAT-SYFT-001` | `feature` | [syft](../dossiers/syft/README.md) | Multi-ecosystem catalogers | `dossier` | `cargo xtask track approve FEAT-SYFT-001` |
+| `FEAT-SYFT-002` | `feature` | [syft](../dossiers/syft/README.md) | OCI image & directory abstraction | `dossier` | `cargo xtask track approve FEAT-SYFT-002` |
+| `FEAT-SYFT-003` | `feature` | [syft](../dossiers/syft/README.md) | Standard SBOM emission | `dossier` | `cargo xtask track approve FEAT-SYFT-003` |
+| `FEAT-SYFT-004` | `feature` | [syft](../dossiers/syft/README.md) | Explicit non-root hardening | `dossier` | `cargo xtask track approve FEAT-SYFT-004` |
+| `FEAT-SYFT-005` | `feature` | [syft](../dossiers/syft/README.md) | Heavy Go dependency graph (go.mod) | `dossier` | `cargo xtask track approve FEAT-SYFT-005` |
+| `FEAT-SYFT-006` | `feature` | [syft](../dossiers/syft/README.md) | Why Sharbh uses it as Interop | `dossier` | `cargo xtask track approve FEAT-SYFT-006` |
+| `FEAT-SYFT-007` | `feature` | [syft](../dossiers/syft/README.md) | Offers Apache-2.0 accuracy (10,112 stars, v1.58.0), broad ecosystem catalogers, SPDX/Cy... | `dossier` | `cargo xtask track approve FEAT-SYFT-007` |
 | `FEAT-SYFT-GRYPE-014` | `feature` | [syft-grype](../dossiers/syft-grype/README.md) | Syft deep cataloging | `dossier` | `cargo xtask track approve FEAT-SYFT-GRYPE-014` |
 | `FEAT-SYFT-GRYPE-015` | `feature` | [syft-grype](../dossiers/syft-grype/README.md) | Standard SBOM outputs | `dossier` | `cargo xtask track approve FEAT-SYFT-GRYPE-015` |
 | `FEAT-SYFT-GRYPE-016` | `feature` | [syft-grype](../dossiers/syft-grype/README.md) | Grype separated matching | `dossier` | `cargo xtask track approve FEAT-SYFT-GRYPE-016` |
@@ -4032,6 +4087,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-ADEMARK-011` | `pain-point` | [ademark](../dossiers/ademark/README.md) | No 700 MB–2.4 GB Electron RAM footprints inside native Rust clients. | `dossier` | `cargo xtask track approve PAIN-ADEMARK-011` |
 | `PAIN-ADEMARK-012` | `pain-point` | [ademark](../dossiers/ademark/README.md) | No hidden wrapper token burn unexposed in AdeSpanEvent. | `dossier` | `cargo xtask track approve PAIN-ADEMARK-012` |
 | `PAIN-ADEMARK-013` | `pain-point` | [ademark](../dossiers/ademark/README.md) | No macOS-only blind spot; Sharbh tracks benchmark gates on both macOS and Linux. | `dossier` | `cargo xtask track approve PAIN-ADEMARK-013` |
+| `PAIN-AGE-001` | `pain-point` | [age](../dossiers/age/README.md) | Executing arbitrary age-plugin-* binaries resolved from untrusted PATH directories. | `dossier` | `cargo xtask track approve PAIN-AGE-001` |
+| `PAIN-AGE-002` | `pain-point` | [age](../dossiers/age/README.md) | Allowing agents ambient read access to developer private identity files. | `dossier` | `cargo xtask track approve PAIN-AGE-002` |
+| `PAIN-AGE-003` | `pain-point` | [age](../dossiers/age/README.md) | Leaving long-lived archives on legacy non-PQ keys without warnings. | `dossier` | `cargo xtask track approve PAIN-AGE-003` |
 | `PAIN-AGENTGATEWAY-009` | `pain-point` | [agentgateway](../dossiers/agentgateway/README.md) | Not on crates.io | `dossier` | `cargo xtask track approve PAIN-AGENTGATEWAY-009` |
 | `PAIN-AGENTGATEWAY-010` | `pain-point` | [agentgateway](../dossiers/agentgateway/README.md) | Double-masking / double-counting risk | `dossier` | `cargo xtask track approve PAIN-AGENTGATEWAY-010` |
 | `PAIN-AGENTGATEWAY-011` | `pain-point` | [agentgateway](../dossiers/agentgateway/README.md) | CEL vs Cedar policy divergence | `dossier` | `cargo xtask track approve PAIN-AGENTGATEWAY-011` |
@@ -4141,6 +4199,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-CLAUDE-PLUGINS-OFFICIAL-004` | `pain-point` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Closing third-party submission transparency inside a proprietary hosted portal. | `dossier` | `cargo xtask track approve PAIN-CLAUDE-PLUGINS-OFFICIAL-004` |
 | `PAIN-CLAUDE-PLUGINS-OFFICIAL-005` | `pain-point` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Installing rolling, untagged main plugin branches without cryptographic verification. | `dossier` | `cargo xtask track approve PAIN-CLAUDE-PLUGINS-OFFICIAL-005` |
 | `PAIN-CLAUDE-PLUGINS-OFFICIAL-006` | `pain-point` | [claude-plugins-official](../dossiers/claude-plugins-official/README.md) | Treating .mcp.json subprocess commands as trusted by default. | `dossier` | `cargo xtask track approve PAIN-CLAUDE-PLUGINS-OFFICIAL-006` |
+| `PAIN-CLICKHOUSE-001` | `pain-point` | [clickhouse](../dossiers/clickhouse/README.md) | Linking a massive C++ OLAP server and contrib/ tree into local developer tooling. | `dossier` | `cargo xtask track approve PAIN-CLICKHOUSE-001` |
+| `PAIN-CLICKHOUSE-002` | `pain-point` | [clickhouse](../dossiers/clickhouse/README.md) | Allowing unbounded SELECT * scans or destructive DDL without human sign-off. | `dossier` | `cargo xtask track approve PAIN-CLICKHOUSE-002` |
+| `PAIN-CLICKHOUSE-003` | `pain-point` | [clickhouse](../dossiers/clickhouse/README.md) | Exposing default unauthenticated HTTP database endpoints. | `dossier` | `cargo xtask track approve PAIN-CLICKHOUSE-003` |
 | `PAIN-CLOUDFLARE-OS-008` | `pain-point` | [cloudflare-os](../dossiers/cloudflare-os/README.md) | Requiring a single cloud vendor platform for everyday local coding. | `dossier` | `cargo xtask track approve PAIN-CLOUDFLARE-OS-008` |
 | `PAIN-CODER-007` | `pain-point` | [coder](../dossiers/coder/README.md) | AGPL-3.0 strong network copyleft | `dossier` | `cargo xtask track approve PAIN-CODER-007` |
 | `PAIN-CODER-008` | `pain-point` | [coder](../dossiers/coder/README.md) | Linux/cloud host anchor | `dossier` | `cargo xtask track approve PAIN-CODER-008` |
@@ -4513,6 +4574,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-PREFECT-001` | `pain-point` | [prefect](../dossiers/prefect/README.md) | Requiring Python 3.11+, alembic, and Docker workers to orchestrate local coding agents. | `dossier` | `cargo xtask track approve PAIN-PREFECT-001` |
 | `PAIN-PREFECT-002` | `pain-point` | [prefect](../dossiers/prefect/README.md) | Exposing host Docker sockets to unvetted workflow scripts. | `dossier` | `cargo xtask track approve PAIN-PREFECT-002` |
 | `PAIN-PREFECT-003` | `pain-point` | [prefect](../dossiers/prefect/README.md) | Carrying dual legacy/new web UI trees (ui/ + ui-v2/) inside the core runtime. | `dossier` | `cargo xtask track approve PAIN-PREFECT-003` |
+| `PAIN-PROMETHEUS-001` | `pain-point` | [prometheus](../dossiers/prometheus/README.md) | Requiring a Go TSDB daemon and cloud SDKs for single-workstation diagnostics. | `dossier` | `cargo xtask track approve PAIN-PROMETHEUS-001` |
+| `PAIN-PROMETHEUS-002` | `pain-point` | [prometheus](../dossiers/prometheus/README.md) | Allowing unbounded dynamic label values (prompts, paths) inside metrics. | `dossier` | `cargo xtask track approve PAIN-PROMETHEUS-002` |
+| `PAIN-PROMETHEUS-003` | `pain-point` | [prometheus](../dossiers/prometheus/README.md) | Exposing unauthenticated :9090 or admin-delete APIs to shared networks. | `dossier` | `cargo xtask track approve PAIN-PROMETHEUS-003` |
 | `PAIN-PULUMI-001` | `pain-point` | [pulumi](../dossiers/pulumi/README.md) | Coupling local coding-agent orchestration to a vendor SaaS (Pulumi Cloud). | `dossier` | `cargo xtask track approve PAIN-PULUMI-001` |
 | `PAIN-PULUMI-002` | `pain-point` | [pulumi](../dossiers/pulumi/README.md) | Executing untrusted TypeScript, Python, or Go preview scripts with ambient host cloud c... | `dossier` | `cargo xtask track approve PAIN-PULUMI-002` |
 | `PAIN-PULUMI-003` | `pain-point` | [pulumi](../dossiers/pulumi/README.md) | Importing raw cloud secrets into version-controlled state or source files. | `dossier` | `cargo xtask track approve PAIN-PULUMI-003` |
@@ -4574,6 +4638,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-SGLANG-001` | `pain-point` | [sglang](../dossiers/sglang/README.md) | Multi-gigabyte CUDA/PyTorch container overhead on developer laptops. | `dossier` | `cargo xtask track approve PAIN-SGLANG-001` |
 | `PAIN-SGLANG-002` | `pain-point` | [sglang](../dossiers/sglang/README.md) | CUDA 13.2 vs 13.4 wheel skew and 9,489-issue churn inside the core ADE runtime. | `dossier` | `cargo xtask track approve PAIN-SGLANG-002` |
 | `PAIN-SGLANG-003` | `pain-point` | [sglang](../dossiers/sglang/README.md) | Unauthenticated or unencrypted LAN inference traffic. | `dossier` | `cargo xtask track approve PAIN-SGLANG-003` |
+| `PAIN-SOPS-001` | `pain-point` | [sops](../dossiers/sops/README.md) | Writing decrypted secret payloads to temporary disk files during editing. | `dossier` | `cargo xtask track approve PAIN-SOPS-001` |
+| `PAIN-SOPS-002` | `pain-point` | [sops](../dossiers/sops/README.md) | Embedding MPL-2.0 code or giant cloud SDK trees inside MIT core crates. | `dossier` | `cargo xtask track approve PAIN-SOPS-002` |
+| `PAIN-SOPS-003` | `pain-point` | [sops](../dossiers/sops/README.md) | Letting agents consume ambient KMS or age credentials silently. | `dossier` | `cargo xtask track approve PAIN-SOPS-003` |
 | `PAIN-SPIFFE-SPIRE-008` | `pain-point` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Out-of-process Go control plane | `dossier` | `cargo xtask track approve PAIN-SPIFFE-SPIRE-008` |
 | `PAIN-SPIFFE-SPIRE-009` | `pain-point` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Solo-laptop complexity | `dossier` | `cargo xtask track approve PAIN-SPIFFE-SPIRE-009` |
 | `PAIN-SPIFFE-SPIRE-010` | `pain-point` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Attestation misconfiguration risk | `dossier` | `cargo xtask track approve PAIN-SPIFFE-SPIRE-010` |
@@ -4604,6 +4671,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-SWE-BENCH-005` | `pain-point` | [swe-bench](../dossiers/swe-bench/README.md) | Un-isolated or secret-bearing containers executing untrusted LLM-generated patches. | `dossier` | `cargo xtask track approve PAIN-SWE-BENCH-005` |
 | `PAIN-SWE-BENCH-006` | `pain-point` | [swe-bench](../dossiers/swe-bench/README.md) | Heavy Python and Docker dependencies bundled into the primary developer IDE runtime. | `dossier` | `cargo xtask track approve PAIN-SWE-BENCH-006` |
 | `PAIN-SWE-SMITH-010` | `pain-point` | [swe-smith](../dossiers/swe-smith/README.md) | Treating synthetic bug mutations as a replacement for blind holdout acceptance suites o... | `dossier` | `cargo xtask track approve PAIN-SWE-SMITH-010` |
+| `PAIN-SYFT-001` | `pain-point` | [syft](../dossiers/syft/README.md) | Running untrusted container-archive parsers outside strict non-root sandboxes. | `dossier` | `cargo xtask track approve PAIN-SYFT-001` |
+| `PAIN-SYFT-002` | `pain-point` | [syft](../dossiers/syft/README.md) | Bundling heavy Go multi-ecosystem parser trees into Sharbh core binaries. | `dossier` | `cargo xtask track approve PAIN-SYFT-002` |
+| `PAIN-SYFT-003` | `pain-point` | [syft](../dossiers/syft/README.md) | Relying on ambient Docker credentials during automated scans. | `dossier` | `cargo xtask track approve PAIN-SYFT-003` |
 | `PAIN-SYFT-GRYPE-012` | `pain-point` | [syft-grype](../dossiers/syft-grype/README.md) | Never replaces native Rust cargo-about and CycloneDX 1.6 Gate 2 checks with Go binaries. | `dossier` | `cargo xtask track approve PAIN-SYFT-GRYPE-012` |
 | `PAIN-SYFT-GRYPE-013` | `pain-point` | [syft-grype](../dossiers/syft-grype/README.md) | Never bundles Anchore binaries or redistributes Grype vulnerability database feeds. | `dossier` | `cargo xtask track approve PAIN-SYFT-GRYPE-013` |
 | `PAIN-SYFT-GRYPE-014` | `pain-point` | [syft-grype](../dossiers/syft-grype/README.md) | Never permits automatic online DB downloads inside AirgapLocal workspaces. | `dossier` | `cargo xtask track approve PAIN-SYFT-GRYPE-014` |
@@ -4968,6 +5038,13 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-015` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Untrusted external taint | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-015` |
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-016` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Mandatory SaaS egress | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-016` |
 | `FEAT-ENTERPRISE-APPSEC-CNAPP-017` | `feature` | [enterprise-appsec-cnapp](../dossiers/enterprise-appsec-cnapp/README.md) | Proprietary lock-in boundary | `dossier` | `cargo xtask track approve FEAT-ENTERPRISE-APPSEC-CNAPP-017` |
+| `FEAT-EZA-001` | `feature` | [eza](../dossiers/eza/README.md) | Why Sharbh disqualifies eza | `dossier` | `cargo xtask track approve FEAT-EZA-001` |
+| `FEAT-EZA-002` | `feature` | [eza](../dossiers/eza/README.md) | Observable UX reference only | `dossier` | `cargo xtask track approve FEAT-EZA-002` |
+| `FEAT-EZA-003` | `feature` | [eza](../dossiers/eza/README.md) | Rust Edition 2024 baseline | `dossier` | `cargo xtask track approve FEAT-EZA-003` |
+| `FEAT-EZA-004` | `feature` | [eza](../dossiers/eza/README.md) | Maintained successor to exa | `dossier` | `cargo xtask track approve FEAT-EZA-004` |
+| `FEAT-EZA-005` | `feature` | [eza](../dossiers/eza/README.md) | Extended metadata display | `dossier` | `cargo xtask track approve FEAT-EZA-005` |
+| `FEAT-EZA-006` | `feature` | [eza](../dossiers/eza/README.md) | Clean-room MIT alternative in Sharbh | `dossier` | `cargo xtask track approve FEAT-EZA-006` |
+| `FEAT-EZA-007` | `feature` | [eza](../dossiers/eza/README.md) | Offers a clean, beloved ls replacement UX (24,404 stars, v0.23.5) combining tree views,... | `dossier` | `cargo xtask track approve FEAT-EZA-007` |
 | `FEAT-FACTORY-DROID-009` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | User and local settings | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-009` |
 | `FEAT-FACTORY-DROID-010` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | MCP server helper | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-010` |
 | `FEAT-FACTORY-DROID-011` | `feature` | [factory-droid](../dossiers/factory-droid/README.md) | Reusable repo rules | `dossier` | `cargo xtask track approve FEAT-FACTORY-DROID-011` |
@@ -5381,6 +5458,9 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 | `PAIN-DYAD-004` | `pain-point` | [dyad](../dossiers/dyad/README.md) | Mixed Apache-2.0 and excluded FSL-1.1-Apache-2.0 licensing inside one repository. | `dossier` | `cargo xtask track approve PAIN-DYAD-004` |
 | `PAIN-DYAD-005` | `pain-point` | [dyad](../dossiers/dyad/README.md) | Contributor license agreement (CLA.md) friction for open-source contributors. | `dossier` | `cargo xtask track approve PAIN-DYAD-005` |
 | `PAIN-DYAD-006` | `pain-point` | [dyad](../dossiers/dyad/README.md) | macOS/Windows-centric TypeScript desktop shell lacking native multi-agent CoW worktrees. | `dossier` | `cargo xtask track approve PAIN-DYAD-006` |
+| `PAIN-EZA-001` | `pain-point` | [eza](../dossiers/eza/README.md) | EUPL-1.2 copyleft contamination inside a permissive MIT codebase. | `dossier` | `cargo xtask track approve PAIN-EZA-001` |
+| `PAIN-EZA-002` | `pain-point` | [eza](../dossiers/eza/README.md) | Single-maintainer release gaps delaying dependency and security updates. | `dossier` | `cargo xtask track approve PAIN-EZA-002` |
+| `PAIN-EZA-003` | `pain-point` | [eza](../dossiers/eza/README.md) | Nerd Font requirements for readable baseline file listings. | `dossier` | `cargo xtask track approve PAIN-EZA-003` |
 | `PAIN-FIRECRAWL-001` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | AGPL-3.0 barrier vs clean-room MIT | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-001` |
 | `PAIN-FIRECRAWL-002` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Node/TypeScript/Docker vs pure Rust | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-002` |
 | `PAIN-FIRECRAWL-003` | `pain-point` | [firecrawl](../dossiers/firecrawl/README.md) | Cloud data lock-in | `dossier` | `cargo xtask track approve PAIN-FIRECRAWL-003` |
@@ -5466,7 +5546,7 @@ Run `cargo xtask track approve <ID>` to approve an item or `cargo xtask track re
 
 Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
-### 3.1 Terminal and Multiplexer (1301 features)
+### 3.1 Terminal and Multiplexer (1309 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -5672,6 +5752,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CLAW-CODE-004` | [claw-code](../dossiers/claw-code/README.md) | Agent-maintained repository experiment | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-CLAW-CODE-005` | [claw-code](../dossiers/claw-code/README.md) | Proves massive demand for a pure-Rust, MIT-licensed terminal coding agent with rich bui... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-CLAW-CODE-006` | [claw-code](../dossiers/claw-code/README.md) | Supports local OpenAI-compatible backends cleanly via API keys. | `Supersede` | `approved` | `srx-sandbox` |
+| `FEAT-CLICKHOUSE-005` | [clickhouse](../dossiers/clickhouse/README.md) | Rapid release cadence | `Interop` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CMUX-001` | [cmux](../dossiers/cmux/README.md) | Vertical Workspace Telemetry Sidebar | `Supersede` | `approved` | `srx-vcs` |
 | `FEAT-CMUX-002` | [cmux](../dossiers/cmux/README.md) | Blocked-Agent Notification Rings | `Supersede` | `approved` | `srx-vcs` |
 | `FEAT-CMUX-003` | [cmux](../dossiers/cmux/README.md) | Embedded Scriptable WebKit Pane | `Supersede` | `approved` | `srx-vcs` |
@@ -5845,6 +5926,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-EXTRATERM-014` | [extraterm](../dossiers/extraterm/README.md) | Proved early that structured, collapsible, copyable command frames plus inline file/ima... | `Disqualified` | `approved` | `srx-pty` |
 | `FEAT-EXTRATERM-015` | [extraterm](../dossiers/extraterm/README.md) | Bundles useful built-in SSH, file transfer, mini-map, and keyboard-cursor workflows und... | `Disqualified` | `approved` | `srx-pty` |
 | `FEAT-EXTRATERM-016` | [extraterm](../dossiers/extraterm/README.md) | Migrated away from Electron toward Qt 6 (NodeGui) to trim Chromium weight. | `Disqualified` | `approved` | `srx-pty` |
+| `FEAT-EZA-001` | [eza](../dossiers/eza/README.md) | Why Sharbh disqualifies eza | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-002` | [eza](../dossiers/eza/README.md) | Observable UX reference only | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-003` | [eza](../dossiers/eza/README.md) | Rust Edition 2024 baseline | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-004` | [eza](../dossiers/eza/README.md) | Maintained successor to exa | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-005` | [eza](../dossiers/eza/README.md) | Extended metadata display | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-006` | [eza](../dossiers/eza/README.md) | Clean-room MIT alternative in Sharbh | `Disqualified` | `pending-approval` | `srx-pty` |
+| `FEAT-EZA-007` | [eza](../dossiers/eza/README.md) | Offers a clean, beloved ls replacement UX (24,404 stars, v0.23.5) combining tree views,... | `Disqualified` | `pending-approval` | `srx-pty` |
 | `FEAT-FACTORY-DROID-001` | [factory-droid](../dossiers/factory-droid/README.md) | Tiered autonomy flags (--auto) | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FACTORY-DROID-002` | [factory-droid](../dossiers/factory-droid/README.md) | MCP scoping, Custom Droids, hooks & ACP | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-FACTORY-DROID-003` | [factory-droid](../dossiers/factory-droid/README.md) | Clear, scriptable --auto low/medium/high autonomy tiers paired with --only-tools headle... | `Interop` | `deferred` | `srx-sandbox` |
@@ -8484,7 +8572,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-OPENCODE-AUTH-PLUGINS-016` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Keeps multi-agent runs alive across HTTP 429 and 5xx outages via cooldown quarantine an... | `Supersede` | `approved` | `srx-llm` |
 | `FEAT-OPENCODE-AUTH-PLUGINS-023` | [opencode-auth-plugins](../dossiers/opencode-auth-plugins/README.md) | Concurrent OAuth refresh race | `Supersede` | `pending-approval` | `srx-sandbox` |
 
-### 3.6 Security and Sandboxing (1413 features)
+### 3.6 Security and Sandboxing (1434 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -8492,6 +8580,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ACP-017` | [acp](../dossiers/acp/README.md) | Protocol-only trust boundary | `Foundation` | `pending-approval` | `srx-sandbox` |
 | `FEAT-ADE-BENCH-001` | [ade-bench](../dossiers/ade-bench/README.md) | Isolated container environments | `Interop` | `deferred` | `srx-verify` |
 | `FEAT-ADEMARK-026` | [ademark](../dossiers/ademark/README.md) | Wrapper-only scope | `Interop` | `pending-approval` | `srx-pty` |
+| `FEAT-AGE-001` | [age](../dossiers/age/README.md) | Zero-config explicit recipients | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-002` | [age](../dossiers/age/README.md) | Post-quantum hybrid transition (v1.4.0) | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-003` | [age](../dossiers/age/README.md) | ASCII armor & plugin extensibility | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-004` | [age](../dossiers/age/README.md) | Minimal Go crypto graph (go.mod) | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-005` | [age](../dossiers/age/README.md) | Strict header/DoS bounds (v1.3.2) | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-006` | [age](../dossiers/age/README.md) | Why Sharbh uses it as Interop | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-AGE-007` | [age](../dossiers/age/README.md) | Combines BSD-3-Clause clarity (25,035 stars, v1.4.0), zero-config UX, proactive post-qu... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-AGENT-GUARDRAILS-001` | [agent-guardrails](../dossiers/agent-guardrails/README.md) | This cluster groups four runtime guardrails that block unsafe tool calls before execution. | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AGENT-GUARDRAILS-002` | [agent-guardrails](../dossiers/agent-guardrails/README.md) | Pre-execution denial (cc-safety-net, superagent) stops destructive Git resets, force pu... | `Supersede` | `approved` | `srx-sandbox` |
 | `FEAT-AGENT-GUARDRAILS-003` | [agent-guardrails](../dossiers/agent-guardrails/README.md) | Process invariants (tdd-guard) enforce test-first discipline automatically instead of p... | `Supersede` | `approved` | `srx-sandbox` |
@@ -9746,6 +9841,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-SONARQUBE-015` | [sonarqube](../dossiers/sonarqube/README.md) | Dual license split | `Supersede` | `pending-approval` | `srx-verify` |
 | `FEAT-SONARQUBE-016` | [sonarqube](../dossiers/sonarqube/README.md) | Exclusion-glob blind spot | `Supersede` | `pending-approval` | `srx-verify` |
 | `FEAT-SONARQUBE-017` | [sonarqube](../dossiers/sonarqube/README.md) | Unified quality gates across CLI, CI, and IDE create one shared release contract for te... | `Supersede` | `pending-approval` | `srx-verify` |
+| `FEAT-SOPS-001` | [sops](../dossiers/sops/README.md) | Value-only structural encryption | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-002` | [sops](../dossiers/sops/README.md) | Integrity MAC verification | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-003` | [sops](../dossiers/sops/README.md) | Multi-KMS envelope encryption | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-004` | [sops](../dossiers/sops/README.md) | GitOps-native secret workflow | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-005` | [sops](../dossiers/sops/README.md) | Decrypted-temp-file editor flow | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-006` | [sops](../dossiers/sops/README.md) | Why Sharbh uses it as Interop | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SOPS-007` | [sops](../dossiers/sops/README.md) | Combines MPL-2.0 community stewardship (24,128 stars, v3.13.3), key-level Git diffs, SH... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-SPIFFE-SPIRE-005` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Integrates cleanly with kube-rs, async-nats, kgateway/agentgateway, and OPA/Cedar polic... | `Interop` | `deferred` | `srx-cluster` |
 | `FEAT-SPIFFE-SPIRE-016` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Integrates cleanly with kube-rs, async-nats, kgateway/agentgateway, and Cedar policy au... | `Interop` | `pending-approval` | `srx-cluster` |
 | `FEAT-STEEL-BROWSER-004` | [steel-browser](../dossiers/steel-browser/README.md) | Session file exchange | `Interop` | `deferred` | `srx-policy` |
@@ -9764,6 +9866,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-STRIX-018` | [strix](../dossiers/strix/README.md) | Report export suite | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-STRIX-019` | [strix](../dossiers/strix/README.md) | Native Rust PoC alternative | `Interop` | `pending-approval` | `srxd` |
 | `FEAT-SWE-SMITH-010` | [swe-smith](../dossiers/swe-smith/README.md) | Reproducible container isolation | `Interop` | `deferred` | `srx-oracle` |
+| `FEAT-SYFT-001` | [syft](../dossiers/syft/README.md) | Multi-ecosystem catalogers | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-002` | [syft](../dossiers/syft/README.md) | OCI image & directory abstraction | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-003` | [syft](../dossiers/syft/README.md) | Standard SBOM emission | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-004` | [syft](../dossiers/syft/README.md) | Explicit non-root hardening | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-005` | [syft](../dossiers/syft/README.md) | Heavy Go dependency graph (go.mod) | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-006` | [syft](../dossiers/syft/README.md) | Why Sharbh uses it as Interop | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-SYFT-007` | [syft](../dossiers/syft/README.md) | Offers Apache-2.0 accuracy (10,112 stars, v1.58.0), broad ecosystem catalogers, SPDX/Cy... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-SYFT-GRYPE-001` | [syft-grype](../dossiers/syft-grype/README.md) | Syft SBOM generation | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SYFT-GRYPE-002` | [syft-grype](../dossiers/syft-grype/README.md) | Grype vulnerability checks | `Interop` | `deferred` | `srx-sandbox` |
 | `FEAT-SYFT-GRYPE-003` | [syft-grype](../dossiers/syft-grype/README.md) | SARIF 2.1.0 output | `Interop` | `deferred` | `srx-sandbox` |
@@ -9902,7 +10011,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZELLIJ-009` | [zellij](../dossiers/zellij/README.md) | Pioneers sandboxed WASI UI plugins (zellij-tile) with declarative workspace layouts, fl... | `Supersede` | `approved` | `srx-collab` |
 | `FEAT-ZELLIJ-013` | [zellij](../dossiers/zellij/README.md) | WASM-first UI architecture (zellij-tile) | `Supersede` | `approved` | `srx-oracle` |
 
-### 3.7 Verification and Oracle (1185 features)
+### 3.7 Verification and Oracle (1192 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -10805,6 +10914,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-PORTKEY-GATEWAY-022` | [portkey-gateway](../dossiers/portkey-gateway/README.md) | Clean MIT reference architecture for weighted routing, fallback chains, circuit breakin... | `Interop` | `deferred` | `srx-llm` |
 | `FEAT-PORTKEY-GATEWAY-023` | [portkey-gateway](../dossiers/portkey-gateway/README.md) | Strong fit for teams deploying edge LLM proxies on Cloudflare Workers, Bun, Node.js, or... | `Interop` | `deferred` | `srx-llm` |
 | `FEAT-PORTKEY-GATEWAY-024` | [portkey-gateway](../dossiers/portkey-gateway/README.md) | Lightweight bundle size minimizes container and Worker cold starts. | `Interop` | `deferred` | `srx-llm` |
+| `FEAT-PROMETHEUS-001` | [prometheus](../dossiers/prometheus/README.md) | Pull-based scrape & OTLP ingestion | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-002` | [prometheus](../dossiers/prometheus/README.md) | PromQL query & alerting engine | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-003` | [prometheus](../dossiers/prometheus/README.md) | Local block TSDB | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-004` | [prometheus](../dossiers/prometheus/README.md) | Multi-cloud service discovery | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-005` | [prometheus](../dossiers/prometheus/README.md) | Distroless hardening | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-006` | [prometheus](../dossiers/prometheus/README.md) | Why Sharbh uses it as Interop | `Interop` | `pending-approval` | `srx-sandbox` |
+| `FEAT-PROMETHEUS-007` | [prometheus](../dossiers/prometheus/README.md) | Sets the CNCF standard for metrics and alerting (68,537 stars, Apache-2.0, v3.17.0) wit... | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-PROMPTFOO-001` | [promptfoo](../dossiers/promptfoo/README.md) | Comparative eval matrices | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-PROMPTFOO-002` | [promptfoo](../dossiers/promptfoo/README.md) | Automated red-teaming | `Interop` | `deferred` | `srx-oracle` |
 | `FEAT-PROMPTFOO-003` | [promptfoo](../dossiers/promptfoo/README.md) | Governance shift (March 9, 2026) | `Interop` | `deferred` | `srx-oracle` |
@@ -13083,7 +13199,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-ZEROLANG-012` | [zerolang](../dossiers/zerolang/README.md) | Keeps capabilities and side effects visible inside function signatures for automated ag... | `Interop` | `pending-approval` | `srx-oracle` |
 | `FEAT-ZEROLANG-013` | [zerolang](../dossiers/zerolang/README.md) | Ships under the permissive Apache-2.0 license with strong community momentum (5,894 sta... | `Interop` | `pending-approval` | `srx-oracle` |
 
-### 3.13 Database and Telemetry (362 features)
+### 3.13 Database and Telemetry (368 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -13119,6 +13235,12 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-CHROMA-004` | [chroma](../dossiers/chroma/README.md) | Auth-tested container topology | `Interop` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CHROMA-005` | [chroma](../dossiers/chroma/README.md) | Agent-aware repo layout | `Interop` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CHROMA-007` | [chroma](../dossiers/chroma/README.md) | Popularized effortless developer-first vector search (29,927 stars, Apache-2.0, 1.5.9) ... | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-001` | [clickhouse](../dossiers/clickhouse/README.md) | Columnar MergeTree storage engine | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-002` | [clickhouse](../dossiers/clickhouse/README.md) | Real-time observability & log sink | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-003` | [clickhouse](../dossiers/clickhouse/README.md) | Open-format interoperability | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-004` | [clickhouse](../dossiers/clickhouse/README.md) | High C++ build/memory footprint | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-006` | [clickhouse](../dossiers/clickhouse/README.md) | Why Sharbh uses it as Interop | `Interop` | `pending-approval` | `srx-telemetry` |
+| `FEAT-CLICKHOUSE-007` | [clickhouse](../dossiers/clickhouse/README.md) | Delivers Apache-2.0 real-time columnar OLAP (51,713 stars, v26.12.4.14-stable), MergeTr... | `Interop` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CONVEX-BACKEND-001` | [convex-backend](../dossiers/convex-backend/README.md) | Reactive strongly consistent database | `Disqualified` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CONVEX-BACKEND-002` | [convex-backend](../dossiers/convex-backend/README.md) | Large Rust workspace (Cargo.toml) | `Disqualified` | `pending-approval` | `srx-telemetry` |
 | `FEAT-CONVEX-BACKEND-003` | [convex-backend](../dossiers/convex-backend/README.md) | TLS and crypto baseline | `Disqualified` | `pending-approval` | `srx-telemetry` |
@@ -13848,7 +13970,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-XCODE-MCPBRIDGE-017` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Strict macOS + Apple Silicon boundary | `Interop` | `pending-approval` | `srx-ui` |
 | `FEAT-XCODE-MCPBRIDGE-018` | [xcode-mcpbridge](../dossiers/xcode-mcpbridge/README.md) | Closed EULA license boundary | `Interop` | `pending-approval` | `srx-ui` |
 
-### 3.15 Ecosystem and Interop (1264 features)
+### 3.15 Ecosystem and Interop (1278 features)
 
 | ID | Source | Feature | Verdict | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -14436,6 +14558,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-HEX-008` | [hex](../dossiers/hex/README.md) | [v3.9.1] windows: transcribe on the CPU when the Vulkan loader lists no GPU, instead of... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-HEX-010` | [hex](../dossiers/hex/README.md) | [v3.9.1] mac: hide a stranded dictation HUD once its dictation ends (#4159) | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-HEX-011` | [hex](../dossiers/hex/README.md) | [v3.9.1] annotate: accept tiny screenshots and text selections and snap recording bound... | `Supersede` | `approved` | `srx-agent` |
+| `FEAT-HYPERFINE-001` | [hyperfine](../dossiers/hyperfine/README.md) | Statistical multi-run harness | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-002` | [hyperfine](../dossiers/hyperfine/README.md) | Hardware counter integration (v2.0.0) | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-003` | [hyperfine](../dossiers/hyperfine/README.md) | Structured export formats | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-004` | [hyperfine](../dossiers/hyperfine/README.md) | Explicit shell-operator safety (v2.0.0) | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-005` | [hyperfine](../dossiers/hyperfine/README.md) | Older crate edition & high MSRV | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-006` | [hyperfine](../dossiers/hyperfine/README.md) | Why Sharbh supersedes hyperfine | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-HYPERFINE-007` | [hyperfine](../dossiers/hyperfine/README.md) | Combines dual MIT OR Apache-2.0 licensing (29,541 stars, v2.0.0), clear statistical tab... | `Supersede` | `pending-approval` | `unassigned` |
 | `FEAT-INSTRUCTOR-001` | [instructor](../dossiers/instructor/README.md) | Schema-first structured extraction | `Supersede` | `pending-approval` | `srx-llm` |
 | `FEAT-INSTRUCTOR-002` | [instructor](../dossiers/instructor/README.md) | Automatic validation retries | `Supersede` | `pending-approval` | `srx-llm` |
 | `FEAT-INSTRUCTOR-005` | [instructor](../dossiers/instructor/README.md) | Popularized clean schema-first LLM extraction (14,205 stars, MIT, v1.18.0) with Pydanti... | `Supersede` | `pending-approval` | `srx-llm` |
@@ -14462,6 +14591,13 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 | `FEAT-JAN-011` | [jan](../dossiers/jan/README.md) | [v0.8.8] The Claude Code integration writes your shell profile safely. Values are quote... | `Supersede` | `approved` | `srx-agent` |
 | `FEAT-JCODE-017` | [jcode](../dossiers/jcode/README.md) | Terminal-only & sandbox gaps | `Supersede` | `pending-approval` | `unassigned` |
 | `FEAT-JETBRAINS-JUNIE-006` | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | Semantic Bridge | `Interop` | `approved` | `srx-agent` |
+| `FEAT-JQ-001` | [jq](../dossiers/jq/README.md) | Streaming functional JSON filter DSL | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-002` | [jq](../dossiers/jq/README.md) | C memory-managed jv value runtime | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-003` | [jq](../dossiers/jq/README.md) | Hardened parser fixes (jq-1.8.2) | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-004` | [jq](../dossiers/jq/README.md) | Embedded libjq ABI | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-005` | [jq](../dossiers/jq/README.md) | Autotools & vendored build | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-006` | [jq](../dossiers/jq/README.md) | Why Sharbh supersedes jq | `Supersede` | `pending-approval` | `unassigned` |
+| `FEAT-JQ-007` | [jq](../dossiers/jq/README.md) | Sets the universal standard for expressive CLI JSON querying (36,663 stars, MIT code, j... | `Supersede` | `pending-approval` | `unassigned` |
 | `FEAT-JUST-001` | [just](../dossiers/just/README.md) | Command runner, not a build system | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-JUST-002` | [just](../dossiers/just/README.md) | Custom recursive-descent dotenv parser | `Interop` | `pending-approval` | `srx-sandbox` |
 | `FEAT-JUST-003` | [just](../dossiers/just/README.md) | Unicode path enforcement | `Interop` | `pending-approval` | `srx-sandbox` |
@@ -15121,7 +15257,7 @@ Features are grouped by canonical Sharbh domain across every analyzed dossier.
 
 ## 4. Unified ADE Pain-Points Register
 
-This register lists 6303 pain points across analyzed ADEs, community reports, and upstream bug issues.
+This register lists 6327 pain points across analyzed ADEs, community reports, and upstream bug issues.
 
 | ID | Source | Pain Point | Status | Sharbh Owner |
 | :--- | :--- | :--- | :--- | :--- |
@@ -15232,6 +15368,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-ADK-RUST-007` | [adk-rust](../dossiers/adk-rust/README.md) | Never pull optional crates with non-permissive SAM License terms into Sharbh's workspace. | `approved` | `srx-sandbox` |
 | `PAIN-ADK-RUST-008` | [adk-rust](../dossiers/adk-rust/README.md) | Never adopt a generic backend agent SDK lacking OS sandboxing, worktrees, or ChangeId p... | `approved` | `srx-sandbox` |
 | `PAIN-ADK-RUST-009` | [adk-rust](../dossiers/adk-rust/README.md) | Never accept external major-version API churn inside core agent orchestration traits. | `approved` | `srx-sandbox` |
+| `PAIN-AGE-001` | [age](../dossiers/age/README.md) | Executing arbitrary age-plugin-* binaries resolved from untrusted PATH directories. | `pending-approval` | `srx-sandbox` |
+| `PAIN-AGE-002` | [age](../dossiers/age/README.md) | Allowing agents ambient read access to developer private identity files. | `pending-approval` | `srx-sandbox` |
+| `PAIN-AGE-003` | [age](../dossiers/age/README.md) | Leaving long-lived archives on legacy non-PQ keys without warnings. | `pending-approval` | `srx-sandbox` |
 | `PAIN-AGENT-DUEL-001` | [agent-duel](../dossiers/agent-duel/README.md) | AGPL-3.0-or-later copyleft license | `approved` | `srx-sandbox` |
 | `PAIN-AGENT-DUEL-002` | [agent-duel](../dossiers/agent-duel/README.md) | Single-engine coupling | `approved` | `srx-sandbox` |
 | `PAIN-AGENT-DUEL-003` | [agent-duel](../dossiers/agent-duel/README.md) | Cloud telemetry assumption | `approved` | `srx-sandbox` |
@@ -16219,6 +16358,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-CLAWITH-004` | [clawith](../dossiers/clawith/README.md) | Heavy Python plus Vite plus Docker Compose/Helm deployment baseline for local agent work. | `pending-approval` | `srxd` |
 | `PAIN-CLAWITH-005` | [clawith](../dossiers/clawith/README.md) | Shell-script lifecycle helpers (setup.sh, restart.sh) instead of a single native binary. | `pending-approval` | `srxd` |
 | `PAIN-CLAWITH-006` | [clawith](../dossiers/clawith/README.md) | Unbounded self-adaptive HTTP polling and cross-agent message triggers without OS sandbo... | `pending-approval` | `srxd` |
+| `PAIN-CLICKHOUSE-001` | [clickhouse](../dossiers/clickhouse/README.md) | Linking a massive C++ OLAP server and contrib/ tree into local developer tooling. | `pending-approval` | `srx-telemetry` |
+| `PAIN-CLICKHOUSE-002` | [clickhouse](../dossiers/clickhouse/README.md) | Allowing unbounded SELECT * scans or destructive DDL without human sign-off. | `pending-approval` | `srx-telemetry` |
+| `PAIN-CLICKHOUSE-003` | [clickhouse](../dossiers/clickhouse/README.md) | Exposing default unauthenticated HTTP database endpoints. | `pending-approval` | `srx-telemetry` |
 | `PAIN-CLINE-001` | [cline](../dossiers/cline/README.md) | Node.js / TypeScript runtime weight | `approved` | `srx-oracle` |
 | `PAIN-CLINE-002` | [cline](../dossiers/cline/README.md) | Coarse binary mode split | `approved` | `srx-oracle` |
 | `PAIN-CLINE-003` | [cline](../dossiers/cline/README.md) | Context growth and approval fatigue | `approved` | `srx-oracle` |
@@ -17114,6 +17256,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-EXTRATERM-012` | [extraterm](../dossiers/extraterm/README.md) | No Qt 6/NodeGui + Node.js + Python multi-runtime packaging bloat. | `approved` | `srx-pty` |
 | `PAIN-EXTRATERM-013` | [extraterm](../dossiers/extraterm/README.md) | No bespoke proprietary frame protocol replacing standard OSC 133 / 7501 / 7577 sequences. | `approved` | `srx-pty` |
 | `PAIN-EXTRATERM-014` | [extraterm](../dossiers/extraterm/README.md) | No GUI-coupled terminal state lacking crash-isolated daemon persistence. | `approved` | `srx-pty` |
+| `PAIN-EZA-001` | [eza](../dossiers/eza/README.md) | EUPL-1.2 copyleft contamination inside a permissive MIT codebase. | `pending-approval` | `srx-pty` |
+| `PAIN-EZA-002` | [eza](../dossiers/eza/README.md) | Single-maintainer release gaps delaying dependency and security updates. | `pending-approval` | `srx-pty` |
+| `PAIN-EZA-003` | [eza](../dossiers/eza/README.md) | Nerd Font requirements for readable baseline file listings. | `pending-approval` | `srx-pty` |
 | `PAIN-FACTORY-DROID-001` | [factory-droid](../dossiers/factory-droid/README.md) | Closed source & FACTORY_API_KEY headless auth | `approved` | `srx-sandbox` |
 | `PAIN-FACTORY-DROID-002` | [factory-droid](../dossiers/factory-droid/README.md) | Bun SEA glibc-only Linux binary | `approved` | `srx-sandbox` |
 | `PAIN-FACTORY-DROID-003` | [factory-droid](../dossiers/factory-droid/README.md) | Proprietary, glibc-only Bun SEA executables requiring vendor API keys for headless runs. | `approved` | `srx-sandbox` |
@@ -17806,6 +17951,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-HOLMESGPT-009` | [holmesgpt](../dossiers/holmesgpt/README.md) | No Python or LiteLLM dependency inside Sharbh release archives or Cargo graphs. | `approved` | `srx-mcp` |
 | `PAIN-HOLMESGPT-010` | [holmesgpt](../dossiers/holmesgpt/README.md) | No unrestricted Kubernetes RBAC or unredacted log egress to cloud models. | `approved` | `srx-mcp` |
 | `PAIN-HOLMESGPT-011` | [holmesgpt](../dossiers/holmesgpt/README.md) | No silent write-mode remediation without explicit policy and user approval. | `approved` | `srx-mcp` |
+| `PAIN-HYPERFINE-001` | [hyperfine](../dossiers/hyperfine/README.md) | Executing shell-wrapped --setup/--prepare hooks for routine benchmarks. | `pending-approval` | `unassigned` |
+| `PAIN-HYPERFINE-002` | [hyperfine](../dossiers/hyperfine/README.md) | Requiring elevated host kernel counter permissions for basic CI runs. | `pending-approval` | `unassigned` |
+| `PAIN-HYPERFINE-003` | [hyperfine](../dossiers/hyperfine/README.md) | Decoupling benchmark output from commit SHAs and automated regression gates. | `pending-approval` | `unassigned` |
 | `PAIN-IK-LLAMA-CPP-001` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Power-user complexity | `pending-approval` | `srx-llm` |
 | `PAIN-IK-LLAMA-CPP-002` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Ecosystem fragmentation | `pending-approval` | `srx-llm` |
 | `PAIN-IK-LLAMA-CPP-003` | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | Memory-unsafe runtime | `pending-approval` | `srx-llm` |
@@ -17933,6 +18081,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-JETBRAINS-JUNIE-009` | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | Never embed a JVM/IntelliJ runtime inside Sharbh's core MIT desktop or CLI binaries. | `approved` | `srx-sandbox` |
 | `PAIN-JETBRAINS-JUNIE-010` | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | Never require paid proprietary IDE plugins for open ACP or LSP workflows. | `approved` | `srx-sandbox` |
 | `PAIN-JETBRAINS-JUNIE-011` | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | Never bind local code refactoring to a closed GUI-only indexing server. | `approved` | `srx-sandbox` |
+| `PAIN-JQ-001` | [jq](../dossiers/jq/README.md) | Linking manual-memory C libjq into security-critical ADE pipelines. | `pending-approval` | `unassigned` |
+| `PAIN-JQ-002` | [jq](../dossiers/jq/README.md) | Accepting unbounded JSON nesting depth or NUL-truncated object keys. | `pending-approval` | `unassigned` |
+| `PAIN-JQ-003` | [jq](../dossiers/jq/README.md) | Spawning external shell-quoted jq pipelines for internal automation. | `pending-approval` | `unassigned` |
 | `PAIN-JUJUTSU-001` | [jujutsu](../dossiers/jujutsu/README.md) | Stack & runtime profile | `approved` | `srx-vcs` |
 | `PAIN-JUJUTSU-002` | [jujutsu](../dossiers/jujutsu/README.md) | Licensing & supply-chain posture | `approved` | `srx-vcs` |
 | `PAIN-JUJUTSU-003` | [jujutsu](../dossiers/jujutsu/README.md) | API instability trap | `approved` | `srx-vcs` |
@@ -19716,6 +19867,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-PRISMA-010` | [prisma](../dossiers/prisma/README.md) | Never enable or bundle proprietary https://mcp.prisma.io/mcp or archived prisma/mcp by ... | `approved` | `srx-verify` |
 | `PAIN-PRISMA-011` | [prisma](../dossiers/prisma/README.md) | Never require cloud OAuth accounts to validate or inspect local project schemas. | `approved` | `srx-verify` |
 | `PAIN-PRISMA-012` | [prisma](../dossiers/prisma/README.md) | Never embed Node.js or Prisma CLI inside Sharbh's core MIT runtime. | `approved` | `srx-verify` |
+| `PAIN-PROMETHEUS-001` | [prometheus](../dossiers/prometheus/README.md) | Requiring a Go TSDB daemon and cloud SDKs for single-workstation diagnostics. | `pending-approval` | `srx-sandbox` |
+| `PAIN-PROMETHEUS-002` | [prometheus](../dossiers/prometheus/README.md) | Allowing unbounded dynamic label values (prompts, paths) inside metrics. | `pending-approval` | `srx-sandbox` |
+| `PAIN-PROMETHEUS-003` | [prometheus](../dossiers/prometheus/README.md) | Exposing unauthenticated :9090 or admin-delete APIs to shared networks. | `pending-approval` | `srx-sandbox` |
 | `PAIN-PROMPTFOO-001` | [promptfoo](../dossiers/promptfoo/README.md) | Node.js/npm runtime overhead | `approved` | `srx-oracle` |
 | `PAIN-PROMPTFOO-002` | [promptfoo](../dossiers/promptfoo/README.md) | Post-acquisition neutrality risk | `approved` | `srx-oracle` |
 | `PAIN-PROMPTFOO-003` | [promptfoo](../dossiers/promptfoo/README.md) | CI/batch orientation | `approved` | `srx-oracle` |
@@ -20281,6 +20435,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-SONARQUBE-009` | [sonarqube](../dossiers/sonarqube/README.md) | Never let file exclusion globs produce a clean verification verdict without explicit Co... | `approved` | `srx-verify` |
 | `PAIN-SONARQUBE-010` | [sonarqube](../dossiers/sonarqube/README.md) | Never incorporate LGPL-3.0 SonarQube code or proprietary commercial analyzers into MIT ... | `pending-approval` | `srx-verify` |
 | `PAIN-SONARQUBE-011` | [sonarqube](../dossiers/sonarqube/README.md) | Never let file exclusion globs produce a clean verdict without explicit CoverageGap att... | `pending-approval` | `srx-verify` |
+| `PAIN-SOPS-001` | [sops](../dossiers/sops/README.md) | Writing decrypted secret payloads to temporary disk files during editing. | `pending-approval` | `srx-sandbox` |
+| `PAIN-SOPS-002` | [sops](../dossiers/sops/README.md) | Embedding MPL-2.0 code or giant cloud SDK trees inside MIT core crates. | `pending-approval` | `srx-sandbox` |
+| `PAIN-SOPS-003` | [sops](../dossiers/sops/README.md) | Letting agents consume ambient KMS or age credentials silently. | `pending-approval` | `srx-sandbox` |
 | `PAIN-SPIFFE-SPIRE-001` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Stack & runtime profile | `approved` | `srx-cluster` |
 | `PAIN-SPIFFE-SPIRE-002` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Licensing & supply-chain posture | `approved` | `srx-cluster` |
 | `PAIN-SPIFFE-SPIRE-003` | [spiffe-spire](../dossiers/spiffe-spire/README.md) | Offline revocation delay | `approved` | `srx-cluster` |
@@ -20484,6 +20641,9 @@ This register lists 6303 pain points across analyzed ADEs, community reports, an
 | `PAIN-SWE-SMITH-008` | [swe-smith](../dossiers/swe-smith/README.md) | Bundling Docker build farms or Python dataset generators inside desktop ADE installers. | `approved` | `srx-oracle` |
 | `PAIN-SWE-SMITH-009` | [swe-smith](../dossiers/swe-smith/README.md) | Treating synthetic bug mutations as a substitute for full blind holdout acceptance suit... | `approved` | `srx-oracle` |
 | `PAIN-SWE-SMITH-010` | [swe-smith](../dossiers/swe-smith/README.md) | Treating synthetic bug mutations as a replacement for blind holdout acceptance suites o... | `pending-approval` | `srx-oracle` |
+| `PAIN-SYFT-001` | [syft](../dossiers/syft/README.md) | Running untrusted container-archive parsers outside strict non-root sandboxes. | `pending-approval` | `srx-sandbox` |
+| `PAIN-SYFT-002` | [syft](../dossiers/syft/README.md) | Bundling heavy Go multi-ecosystem parser trees into Sharbh core binaries. | `pending-approval` | `srx-sandbox` |
+| `PAIN-SYFT-003` | [syft](../dossiers/syft/README.md) | Relying on ambient Docker credentials during automated scans. | `pending-approval` | `srx-sandbox` |
 | `PAIN-SYFT-GRYPE-001` | [syft-grype](../dossiers/syft-grype/README.md) | Separate feed terms | `approved` | `srx-sandbox` |
 | `PAIN-SYFT-GRYPE-002` | [syft-grype](../dossiers/syft-grype/README.md) | Go runtime duplication | `approved` | `srx-sandbox` |
 | `PAIN-SYFT-GRYPE-003` | [syft-grype](../dossiers/syft-grype/README.md) | Container focus | `approved` | `srx-sandbox` |
@@ -21730,7 +21890,7 @@ Sharbh rejects these 18 patterns based on developer feedback and security rules.
 
 ---
 
-## 7. Complete 610-Tool Design Coverage Matrix
+## 7. Complete 618-Tool Design Coverage Matrix
 
 Every analyzed dossier in `dossiers/` has one row below with live counts from `features/ledger.yaml`.
 
@@ -21746,6 +21906,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [adebench-memory](../dossiers/adebench-memory/README.md) | `Interop` | [adecubed/adebench](https://github.com/adecubed/adebench) | `tier4-interop` | 23 | 12 | 0 | 4 | 12 |
 | [ademark](../dossiers/ademark/README.md) | `Interop` | [zqkra/ademark](https://github.com/zqkra/ademark) | `tier4-interop` | 29 | 13 | 0 | 19 | 6 |
 | [adk-rust](../dossiers/adk-rust/README.md) | `Supersede` | [zavora-ai/adk-rust](https://github.com/zavora-ai/adk-rust) | `tier2-supersede` | 20 | 9 | 0 | 7 | 21 |
+| [age](../dossiers/age/README.md) | `Interop` | [FiloSottile/age](https://github.com/FiloSottile/age) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [agent-duel](../dossiers/agent-duel/README.md) | `Supersede` | [bottomless/agent-duel](https://github.com/bottomless/agent-duel) | `tier2-supersede` | 17 | 7 | 0 | 11 | 12 |
 | [agent-guardrails](../dossiers/agent-guardrails/README.md) | `Supersede` | [kenryu42/cc-safety-net](https://github.com/kenryu42/cc-safety-net) | `tier2-supersede` | 11 | 9 | 0 | 7 | 13 |
 | [agent-s](../dossiers/agent-s/README.md) | `Supersede` | [simular-ai/Agent-S](https://github.com/simular-ai/Agent-S) | `tier2-supersede` | 5 | 6 | 0 | 11 | 0 |
@@ -21840,6 +22001,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [claurst](../dossiers/claurst/README.md) | `Disqualified` | [Kuberwastaken/claurst](https://github.com/Kuberwastaken/claurst) | `none` | 8 | 6 | 0 | 14 | 0 |
 | [claw-code](../dossiers/claw-code/README.md) | `Supersede` | [ultraworkers/claw-code](https://github.com/ultraworkers/claw-code) | `tier2-supersede` | 6 | 6 | 0 | 0 | 12 |
 | [clawith](../dossiers/clawith/README.md) | `Supersede` | [dataelement/Clawith](https://github.com/dataelement/Clawith) | `tier2-supersede` | 6 | 6 | 0 | 12 | 0 |
+| [clickhouse](../dossiers/clickhouse/README.md) | `Interop` | [ClickHouse/ClickHouse](https://github.com/ClickHouse/ClickHouse) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [cline](../dossiers/cline/README.md) | `Supersede` | [cline/cline](https://github.com/cline/cline) | `tier2-supersede` | 24 | 14 | 0 | 3 | 35 |
 | [cliproxyapi](../dossiers/cliproxyapi/README.md) | `Disqualified` | [router-for-me/CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) | `none` | 16 | 14 | 0 | 0 | 30 |
 | [closed-pr-review-bots](../dossiers/closed-pr-review-bots/README.md) | `Supersede` | — | `none` | 17 | 13 | 0 | 6 | 24 |
@@ -21929,6 +22091,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [exo](../dossiers/exo/README.md) | `Interop` | [exo-explore/exo](https://github.com/exo-explore/exo) | `tier4-interop` | 23 | 15 | 5 | 0 | 15 |
 | [expo-mcp](../dossiers/expo-mcp/README.md) | `Interop` | [expo/expo-mcp](https://github.com/expo/expo-mcp) | `tier4-interop` | 18 | 13 | 0 | 8 | 13 |
 | [extraterm](../dossiers/extraterm/README.md) | `Disqualified` | [sedwards2009/extraterm](https://github.com/sedwards2009/extraterm) | `none` | 16 | 14 | 0 | 0 | 30 |
+| [eza](../dossiers/eza/README.md) | `Disqualified` | [eza-community/eza](https://github.com/eza-community/eza) | `none` | 7 | 3 | 0 | 10 | 0 |
 | [factory-droid](../dossiers/factory-droid/README.md) | `Interop` | — | `none` | 14 | 10 | 0 | 6 | 10 |
 | [factory-saas](../dossiers/factory-saas/README.md) | `Supersede` | — | `none` | 17 | 10 | 0 | 5 | 22 |
 | [falco](../dossiers/falco/README.md) | `Interop` | [falcosecurity/falco](https://github.com/falcosecurity/falco) | `tier4-interop` | 22 | 12 | 0 | 14 | 9 |
@@ -21998,6 +22161,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [hermes-agent](../dossiers/hermes-agent/README.md) | `Supersede` | [NousResearch/hermes-agent](https://github.com/NousResearch/hermes-agent) | `tier2-supersede` | 20 | 14 | 0 | 5 | 28 |
 | [hex](../dossiers/hex/README.md) | `Supersede` | [anomalyco/hex](https://github.com/anomalyco/hex) | `tier2-supersede` | 23 | 16 | 0 | 0 | 39 |
 | [holmesgpt](../dossiers/holmesgpt/README.md) | `Interop` | [HolmesGPT/holmesgpt](https://github.com/HolmesGPT/holmesgpt) | `tier4-interop` | 21 | 11 | 0 | 0 | 11 |
+| [hyperfine](../dossiers/hyperfine/README.md) | `Supersede` | [sharkdp/hyperfine](https://github.com/sharkdp/hyperfine) | `tier2-supersede` | 7 | 3 | 0 | 10 | 0 |
 | [ik-llama-cpp](../dossiers/ik-llama-cpp/README.md) | `Interop` | — | `none` | 11 | 6 | 0 | 17 | 0 |
 | [ilo](../dossiers/ilo/README.md) | `Interop` | [ilo-lang/ilo](https://github.com/ilo-lang/ilo) | `tier4-interop` | 9 | 6 | 0 | 15 | 0 |
 | [impeccable](../dossiers/impeccable/README.md) | `Supersede` | [pbakaus/impeccable](https://github.com/pbakaus/impeccable) | `tier2-supersede` | 17 | 10 | 0 | 12 | 15 |
@@ -22010,6 +22174,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [jcode](../dossiers/jcode/README.md) | `Supersede` | [1jehuang/jcode](https://github.com/1jehuang/jcode) | `tier2-supersede` | 20 | 12 | 0 | 15 | 17 |
 | [jetbrains-air](../dossiers/jetbrains-air/README.md) | `Supersede` | — | `none` | 13 | 6 | 0 | 5 | 14 |
 | [jetbrains-junie](../dossiers/jetbrains-junie/README.md) | `Interop` | — | `none` | 21 | 11 | 0 | 7 | 12 |
+| [jq](../dossiers/jq/README.md) | `Supersede` | [jqlang/jq](https://github.com/jqlang/jq) | `tier2-supersede` | 7 | 3 | 0 | 10 | 0 |
 | [jujutsu](../dossiers/jujutsu/README.md) | `Interop` | [jj-vcs/jj](https://github.com/jj-vcs/jj) | `tier4-interop` | 20 | 14 | 0 | 4 | 14 |
 | [just](../dossiers/just/README.md) | `Interop` | [casey/just](https://github.com/casey/just) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [k3s-kind-cilium-tetragon-prometheus](../dossiers/k3s-kind-cilium-tetragon-prometheus/README.md) | `Interop` | [k3s-io/k3s](https://github.com/k3s-io/k3s) | `tier4-interop` | 23 | 13 | 0 | 11 | 14 |
@@ -22190,6 +22355,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [pr-agent-qodo](../dossiers/pr-agent-qodo/README.md) | `Supersede` | [The-PR-Agent/pr-agent](https://github.com/The-PR-Agent/pr-agent) | `tier2-supersede` | 24 | 10 | 0 | 14 | 20 |
 | [prefect](../dossiers/prefect/README.md) | `Interop` | [PrefectHQ/prefect](https://github.com/PrefectHQ/prefect) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [prisma](../dossiers/prisma/README.md) | `Interop` | [prisma/orm](https://github.com/prisma/orm) | `tier4-interop` | 16 | 12 | 0 | 7 | 12 |
+| [prometheus](../dossiers/prometheus/README.md) | `Interop` | [prometheus/prometheus](https://github.com/prometheus/prometheus) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [promptfoo](../dossiers/promptfoo/README.md) | `Interop` | [promptfoo/promptfoo](https://github.com/promptfoo/promptfoo) | `tier4-interop` | 19 | 13 | 0 | 0 | 13 |
 | [proptest-cargo-fuzz](../dossiers/proptest-cargo-fuzz/README.md) | `Foundation` | [proptest-rs/proptest](https://github.com/proptest-rs/proptest) | `tier3-foundation` | 18 | 15 | 0 | 0 | 33 |
 | [psychoscript](../dossiers/psychoscript/README.md) | `Foundation` | [anomalyco/psychoscript](https://github.com/anomalyco/psychoscript) | `tier3-foundation` | 19 | 13 | 0 | 0 | 31 |
@@ -22248,6 +22414,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [snyk-agentic-security](../dossiers/snyk-agentic-security/README.md) | `Interop` | [snyk/cli](https://github.com/snyk/cli) | `tier4-interop` | 18 | 10 | 0 | 10 | 10 |
 | [socket-dev](../dossiers/socket-dev/README.md) | `Supersede` | — | `none` | 19 | 13 | 0 | 15 | 17 |
 | [sonarqube](../dossiers/sonarqube/README.md) | `Supersede` | — | `none` | 17 | 11 | 0 | 9 | 19 |
+| [sops](../dossiers/sops/README.md) | `Interop` | [getsops/sops](https://github.com/getsops/sops) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [spiffe-spire](../dossiers/spiffe-spire/README.md) | `Interop` | [spiffe/spire](https://github.com/spiffe/spire) | `tier4-interop` | 17 | 14 | 0 | 19 | 7 |
 | [sqlx](../dossiers/sqlx/README.md) | `Foundation` | [transact-rs/sqlx](https://github.com/transact-rs/sqlx) | `tier3-foundation` | 13 | 17 | 5 | 1 | 29 |
 | [sst](../dossiers/sst/README.md) | `Interop` | [anomalyco/sst](https://github.com/anomalyco/sst) | `tier4-interop` | 19 | 15 | 0 | 20 | 7 |
@@ -22265,6 +22432,7 @@ Every analyzed dossier in `dossiers/` has one row below with live counts from `f
 | [surrealdb](../dossiers/surrealdb/README.md) | `Disqualified` | [surrealdb/surrealdb](https://github.com/surrealdb/surrealdb) | `none` | 7 | 3 | 0 | 10 | 0 |
 | [swe-bench](../dossiers/swe-bench/README.md) | `Interop` | [SWE-bench/SWE-bench](https://github.com/SWE-bench/SWE-bench) | `tier4-interop` | 5 | 6 | 0 | 11 | 0 |
 | [swe-smith](../dossiers/swe-smith/README.md) | `Interop` | [SWE-bench/SWE-smith](https://github.com/SWE-bench/SWE-smith) | `tier4-interop` | 23 | 10 | 0 | 11 | 9 |
+| [syft](../dossiers/syft/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 7 | 3 | 0 | 10 | 0 |
 | [syft-grype](../dossiers/syft-grype/README.md) | `Interop` | [anchore/syft](https://github.com/anchore/syft) | `tier4-interop` | 23 | 14 | 5 | 13 | 11 |
 | [t3code](../dossiers/t3code/README.md) | `Supersede` | [pingdotgg/t3code](https://github.com/pingdotgg/t3code) | `tier2-supersede` | 9 | 9 | 0 | 0 | 17 |
 | [tabby](../dossiers/tabby/README.md) | `Disqualified` | [Eugeny/tabby](https://github.com/Eugeny/tabby) | `none` | 15 | 14 | 0 | 0 | 28 |

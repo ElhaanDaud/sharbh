@@ -149,6 +149,7 @@
 | Ratatui | [ratatui](./ratatui/README.md) | Open-source, **MIT** | **Foundation** |
 | Yazi | [yazi](./yazi/README.md) | Open-source, **MIT** | **Supersede** |
 | zoxide | [zoxide](./zoxide/README.md) | Open-source, **MIT** | **Supersede** |
+| eza | [eza](./eza/README.md) | Open-source copyleft, **`EUPL-1.2`** | **Disqualified** |
 
 ### 2. Multi-Agent Orchestrators & Worktree Control Planes
 
@@ -376,6 +377,9 @@
 | Wiz | [wiz](./wiz/README.md) | **Proprietary** SaaS *(Google Cloud acq. Mar 11, 2026)* | **Interop** |
 | Opengrep | [opengrep](./opengrep/README.md) | **`LGPL-2.1`** *(excludes `Semgrep Rules License v1.0`)* | **Interop** |
 | Trivy | [trivy](./trivy/README.md) | **`Apache-2.0`** *(separate DB terms)* | **Interop** |
+| age | [age](./age/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
+| SOPS | [sops](./sops/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI only)* | **Interop** |
+| Syft | [syft](./syft/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -582,6 +586,7 @@
 | MLflow | [mlflow](./mlflow/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | mcpo | [mcpo](./mcpo/README.md) | Open-source, **MIT** | **Supersede** |
 | bottom | [bottom](./bottom/README.md) | Open-source, **MIT** | **Supersede** |
+| Prometheus | [prometheus](./prometheus/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -615,6 +620,7 @@
 | Vespa | [vespa](./vespa/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Dragonfly | [dragonfly](./dragonfly/README.md) | Source-available, **`DSAL`** *(`100`-vCPU Production Use cap)* | **Disqualified** |
 | Valkey | [valkey](./valkey/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
+| ClickHouse | [clickhouse](./clickhouse/README.md) | Open-source, **Apache-2.0** | **Interop** |
 
 ### 11. Design-to-Code, Frontend, Mobile & Game-Engine Surfaces (Domain C)
 
@@ -677,6 +683,8 @@
 | Prefect | [prefect](./prefect/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Dagster | [dagster](./dagster/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Watchexec | [watchexec](./watchexec/README.md) | Open-source, **Apache-2.0** | **Foundation** |
+| Hyperfine | [hyperfine](./hyperfine/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
+| jq | [jq](./jq/README.md) | Open-source, **MIT** code *(docs `CC-BY-3.0`)* | **Supersede** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
