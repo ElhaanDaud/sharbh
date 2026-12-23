@@ -235,7 +235,7 @@ fn is_spdx_atom_allowed(component_name: &str, spdx_atom: &str) -> bool {
     match spdx_atom {
         "CC-BY-4.0" => is_doc_or_weight_component(component_name),
         "OpenSSL" => component_name == "ring",
-        "CDLA-Permissive-2.0" => component_name == "webpki-roots",
+        "CDLA-Permissive-2.0" => matches!(component_name, "webpki-roots" | "webpki-root-certs"),
         "Zlib" => matches!(component_name, "zlib-rs" | "foldhash" | "slotmap"),
         "Unicode-3.0" => is_unicode_exception_crate(component_name),
         _ => false,

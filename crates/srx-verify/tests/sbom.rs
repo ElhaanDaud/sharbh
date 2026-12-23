@@ -108,6 +108,7 @@ fn spdx_allowlist_dual_license_and_scoped_exceptions() {
         Err(SupplyChainError::ForbiddenLicense(_))
     ));
     assert!(audit_spdx_expression("webpki-roots", "CDLA-Permissive-2.0").is_ok());
+    assert!(audit_spdx_expression("webpki-root-certs", "CDLA-Permissive-2.0").is_ok());
     assert!(matches!(
         audit_spdx_expression("other-crate", "CDLA-Permissive-2.0"),
         Err(SupplyChainError::ForbiddenLicense(_))

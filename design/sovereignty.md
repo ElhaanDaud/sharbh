@@ -8,7 +8,7 @@
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Icon System](./icons.md) | [Two-Track Architecture](./shulini.md) | [Core Principles](../principles/README.md) | [P-01 Clean-Room](../principles/cleanroom.md) | [P-05 Provenance](../principles/provenance.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
-> **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). `deny.toml` `all-features = true` awaits CI/local `cargo-deny` verification.
+> **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). `deny.toml` enforces `all-features = true` across all five `SharbhDev` repositories.
 
 ---
 
