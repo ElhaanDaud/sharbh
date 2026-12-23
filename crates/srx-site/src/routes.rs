@@ -1094,6 +1094,24 @@ fn render_docs_hub(
         }
     }
     s.push_str("</div>\n");
+    if target == SiteTarget::Website {
+        s.push_str(&format!(
+            "<section class=\"card card-spacer\"><h2>Product &amp; Parity Hub</h2>\
+<p class=\"muted\">Explore offline provider catalogs, cross-surface workflows, settings schemas, migration guides, and enterprise security controls.</p>\
+<div class=\"btn-row\">\
+<a class=\"btn\" href=\"{}\">42-Provider Models</a>\
+<a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
+<a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
+<a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Enterprise Security</a>\
+</div></section>\n",
+            resolver.href("/models/"),
+            resolver.href("/workflows/"),
+            resolver.href("/config/"),
+            resolver.href("/migrate/opencode/"),
+            resolver.href("/enterprise/"),
+        ));
+    }
     s
 }
 
@@ -2022,6 +2040,17 @@ fn build_website(
 {}\
 </div>\n\
 </section>\n\
+<section id=\"parity-hub\" class=\"reveal-card\">\n\
+<div class=\"card span-12 reveal-item\">\
+<div class=\"section-head\"><div><div class=\"eyebrow\">PRODUCT &amp; PARITY HUB</div><h2>Full Feature Parity Across CLI, TUI, Desktop, Web, and Mobile</h2><p class=\"muted\">Inspect the 42-provider offline catalog, cross-surface workflows, 14-category settings schema, OpenCode migration guide, and enterprise security posture.</p></div></div>\
+<div class=\"btn-row\">\
+<a class=\"btn\" href=\"{}\">42-Provider Models</a>\
+<a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
+<a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
+<a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Enterprise Security</a>\
+</div></div>\n\
+</section>\n\
 <section class=\"reveal-card\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY &middot; 10% SECONDARY SECTION</div><h2>{}</h2><p class=\"muted\">{}</p></div><a class=\"btn\" href=\"{}\">Brand &amp; Tokens {}</a></div>\n\
 <div class=\"trinity-90-10 reveal-item\">\n{trinity_cards_html}</div>\n\
@@ -2094,6 +2123,11 @@ fn build_website(
         resolver.href("/learn/play/"),
         icon("arrow-right"),
         render_home_micro_playground(&|r| resolver.href(r)),
+        resolver.href("/models/"),
+        resolver.href("/workflows/"),
+        resolver.href("/config/"),
+        resolver.href("/migrate/opencode/"),
+        resolver.href("/enterprise/"),
         html_escape(&nar.trinity.section_heading),
         html_escape(&nar.trinity.decoupling_note),
         resolver.href("/brand/"),
@@ -2197,10 +2231,23 @@ fn build_website(
 <tr><td>Web (<code>app.sharbh.dev</code> &mdash; <code>v0.3.0</code> staged &mdash; Access-Gated)</td><td>Pure-Rust <code>srx-web</code> via Zero Trust Tunnel (blind relay in v0.3.0)</td><td>Isolated origin, same-origin CSRF, zero stored secrets</td></tr>\n\
 <tr><td>Mobile and Tablet</td><td>iroh QUIC / blind relay</td><td>Single-use QR pairing</td></tr>\n\
 <tr><td>TV Kiosk</td><td>Read-only LAN stream</td><td>Zero write authority</td></tr>\n\
-</tbody></table></div>\n",
+</tbody></table></div>\n\
+<section class=\"card card-spacer\"><h2>Product &amp; Parity Hub</h2>\
+<div class=\"btn-row\">\
+<a class=\"btn\" href=\"{}\">42-Provider Models</a>\
+<a class=\"btn\" href=\"{}\">Multi-Surface Workflows</a>\
+<a class=\"btn\" href=\"{}\">Settings &amp; DX</a>\
+<a class=\"btn\" href=\"{}\">Migrate from OpenCode</a>\
+<a class=\"btn\" href=\"{}\">Enterprise Security</a>\
+</div></section>\n",
         render_ipc_topology_svg(),
         resolver.href(&format!("{}/surfaces/", p.specs)),
-        icon("arrow-right")
+        icon("arrow-right"),
+        resolver.href("/models/"),
+        resolver.href("/workflows/"),
+        resolver.href("/config/"),
+        resolver.href("/migrate/opencode/"),
+        resolver.href("/enterprise/"),
     );
     insert(
         "/surfaces/",
@@ -2492,11 +2539,15 @@ fn build_website(
             };
             format!(
                 "<h1>Downloads</h1>\n<div class=\"alert alert-warning\"><strong>{stage_label}:</strong> Current repository version is <code>v{}</code> ({} workspace crates). Signed multi-OS installers activate when a verified release manifest publishes.</div>\n\
-<h2>Build From Source</h2>\n\
-<p class=\"prose\">Compile the CLI and daemon directly with stable Rust (no Node/npm toolchain):</p>\n\
-<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
-<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">git clone https://github.com/SharbhDev/sharbh.git &amp;&amp; cd sharbh</span></span>\n\
-<span class=\"cli-line\"><span class=\"cli-cmd\">cargo build --release -p srx -p srxd</span></span></code></pre></div>\n\
+<h2>Build From Source (All Surfaces)</h2>\n\
+<div class=\"grid grid-2\">\n\
+<article class=\"card\"><h3>CLI / TUI</h3><p class=\"muted\">Compile the local CLI, TUI, and daemon with stable Rust (no Node/npm toolchain):</p><pre><code>cargo build --release -p srx -p srxd</code></pre></article>\n\
+<article class=\"card\"><h3>Desktop GUI</h3><p class=\"muted\">Build the native GPUI workbench with live session sync and 14-category settings:</p><pre><code>cargo build --release -p srx-ui --features gpui-native</code></pre></article>\n\
+<article class=\"card\"><h3>Web Workbench</h3><p class=\"muted\">Serve the zero-JS SSR workspace with strict CSP over loopback or tunnel:</p><pre><code>srx web serve</code></pre></article>\n\
+<article class=\"card\"><h3>iOS &amp; Android Mobile</h3><p class=\"muted\">Build the frozen 8-symbol C-ABI shells under <code>app/apple</code> and <code>app/android</code> and pair with <code>srx pair-qr</code>.</p></article>\n\
+</div>\n\
+<h2>Opt-In <code>ocpatch-v1</code> Delta Updates</h2>\n\
+<p class=\"prose\">Auto-update is disabled by default. Verify an Ed25519-signed <code>ocpatch-v1</code> bundle explicitly with <code>srx upgrade --manifest &lt;path&gt;</code>.</p>\n\
 <h2>Planned Signed Release Targets (<code>v0.1.0</code>)</h2>\n\
 <div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Platform</th><th>Target Triple</th><th>Format</th><th>Verification</th></tr></thead><tbody>\
 <tr><td>macOS (Apple Silicon)</td><td><code>aarch64-apple-darwin</code></td><td><code>tar.gz</code> / DMG</td><td>SHA-256 + SSHSIG</td></tr>\

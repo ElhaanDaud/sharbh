@@ -115,6 +115,35 @@ fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
     assert!(models_html.contains("opencode-zen"));
     assert!(models_html.contains("opencode-go"));
     assert!(models_html.contains("gateway"));
+
+    for hub in ["index.html", "docs/index.html", "surfaces/index.html"] {
+        let html = fs::read_to_string(out.join(hub)).unwrap_or_default();
+        for link in [
+            "/models/",
+            "/workflows/",
+            "/config/",
+            "/migrate/opencode/",
+            "/enterprise/",
+        ] {
+            assert!(html.contains(link), "{hub} missing link to {link}");
+        }
+    }
+
+    let downloads_html = fs::read_to_string(out.join("downloads/index.html")).unwrap_or_default();
+    for marker in [
+        "CLI / TUI",
+        "Desktop GUI",
+        "gpui-native",
+        "Web Workbench",
+        "srx web serve",
+        "iOS &amp; Android Mobile",
+        "ocpatch-v1",
+    ] {
+        assert!(
+            downloads_html.contains(marker),
+            "downloads/index.html missing {marker}"
+        );
+    }
     let _ = fs::remove_dir_all(&out);
 }
 
