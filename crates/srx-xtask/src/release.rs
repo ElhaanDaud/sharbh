@@ -2340,6 +2340,8 @@ fn find_smoke_binary(extract_dir: &Path, name: &str) -> Option<PathBuf> {
 fn run_smoke_cmd(bin: &Path, args: &[&str], home: &Path, label: &str) -> Result<(), String> {
     let mut cmd = Command::new(bin);
     cmd.args(args).env("HOME", home);
+    #[cfg(windows)]
+    cmd.env("USERPROFILE", home);
     #[cfg(unix)]
     cmd.env("PATH", "/usr/bin:/bin");
     package::run_cmd(cmd, label)
