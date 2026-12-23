@@ -185,7 +185,7 @@ jobs:
             echo "ERROR: build-manifest.json did not match git_sha=${GITHUB_SHA}"
             exit 1
           fi
-          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/brand/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
+          for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/brand/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
             echo "${base}${path} -> HTTP ${code}"
             test "$code" -eq 200
@@ -195,8 +195,10 @@ jobs:
           test "$relay_code" -eq 404
           root_hdrs=$(curl -sSI "${base}/")
           echo "$root_hdrs" | grep -qi "script-src 'none'"
-          cedar_hdrs=$(curl -sSI "${base}/learn/play/cedar/")
-          echo "$cedar_hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"
+          for apath in "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/"; do
+            hdrs=$(curl -sSI "${base}${apath}")
+            echo "$hdrs" | grep -qi "script-src 'self' 'wasm-unsafe-eval'"
+          done
           arch_html=$(curl -fsSL "${base}/docs/guides/architecture/")
           if echo "$arch_html" | grep -qE 'cdn-cgi/l/email-protection|\[email protected\]|email-decode\.min\.js'; then
             echo "ERROR: Cloudflare email obfuscation leaked into /docs/guides/architecture/"

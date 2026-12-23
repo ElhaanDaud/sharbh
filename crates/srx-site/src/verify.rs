@@ -277,7 +277,13 @@ pub fn verify_site(
 }
 
 fn is_arcade_route(rel_out: &str) -> bool {
-    rel_out == "learn/play/cedar/index.html"
+    matches!(
+        rel_out,
+        "learn/play/cedar/index.html"
+            | "learn/play/undo/index.html"
+            | "learn/play/tokens/index.html"
+            | "learn/play/lattice/index.html"
+    )
 }
 
 fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteError> {
@@ -315,33 +321,37 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
         }
     }
     if allow_arcade {
-        let cedar = sections.get("/learn/play/cedar/*").ok_or_else(|| {
-            SiteError::SecurityViolation(
-                "_headers missing '/learn/play/cedar/*' arcade section.".to_owned(),
-            )
-        })?;
-        if !cedar.contains("! Content-Security-Policy") {
-            return Err(SiteError::SecurityViolation(
-                "_headers '/learn/play/cedar/*' missing '! Content-Security-Policy' detach."
-                    .to_owned(),
-            ));
-        }
-        if !cedar.contains("script-src 'self' 'wasm-unsafe-eval'") {
-            return Err(SiteError::SecurityViolation(
-                "_headers '/learn/play/cedar/*' missing scoped wasm-unsafe-eval CSP.".to_owned(),
-            ));
-        }
-        for forbidden in [
-            "X-Frame-Options:",
-            "X-Content-Type-Options:",
-            "Referrer-Policy:",
-            "blob:",
-            "data:",
+        for pat in [
+            "/learn/play/cedar/*",
+            "/learn/play/undo/*",
+            "/learn/play/tokens/*",
+            "/learn/play/lattice/*",
         ] {
-            if cedar.contains(forbidden) {
+            let sec = sections.get(pat).ok_or_else(|| {
+                SiteError::SecurityViolation(format!("_headers missing '{pat}' arcade section."))
+            })?;
+            if !sec.contains("! Content-Security-Policy") {
                 return Err(SiteError::SecurityViolation(format!(
-                    "_headers '/learn/play/cedar/*' must not contain '{forbidden}'."
+                    "_headers '{pat}' missing '! Content-Security-Policy' detach."
                 )));
+            }
+            if !sec.contains("script-src 'self' 'wasm-unsafe-eval'") {
+                return Err(SiteError::SecurityViolation(format!(
+                    "_headers '{pat}' missing scoped wasm-unsafe-eval CSP."
+                )));
+            }
+            for forbidden in [
+                "X-Frame-Options:",
+                "X-Content-Type-Options:",
+                "Referrer-Policy:",
+                "blob:",
+                "data:",
+            ] {
+                if sec.contains(forbidden) {
+                    return Err(SiteError::SecurityViolation(format!(
+                        "_headers '{pat}' must not contain '{forbidden}'."
+                    )));
+                }
             }
         }
     }
@@ -398,6 +408,17 @@ fn verify_arcade_script_tag(
                 "{rel_out}: srx_arcade.wasm SRI mismatch or missing."
             )));
         }
+    }
+    let expected_gid = match rel_out {
+        "learn/play/undo/index.html" => "data-game-id=\"2\"",
+        "learn/play/tokens/index.html" => "data-game-id=\"3\"",
+        "learn/play/lattice/index.html" => "data-game-id=\"4\"",
+        _ => "data-game-id=\"1\"",
+    };
+    if !tag.contains(expected_gid) {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing expected '{expected_gid}' attribute."
+        )));
     }
     Ok(())
 }

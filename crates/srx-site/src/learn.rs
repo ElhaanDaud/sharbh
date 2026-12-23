@@ -391,9 +391,9 @@ pub fn render_games_arcade(
 <section class=\"trinity-arcades\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY 3D WEBGL2 ARCADES</div><h2>Play Across All Three Repositories</h2></div></div>\n\
 <div class=\"grid grid-3\">\n\
-<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>CEDAR: BREACH</h3><p class=\"muted\">Defend an agent sandbox against secret leaks, DNS-rebind SSRF, and voice traps across 3 lanes.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
-<a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/effects/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>EFFECT: BREAKER</h3><p class=\"muted\">Triage sorted effect rows, RP2350 SRAM ceilings, affine Secret handles, and RCT/APT entropy drift.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/effects/ {}</span></a>\n\
-<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/capsule/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pg</div><h3>CAPSULE: OCCLUDE</h3><p class=\"muted\">Defend SafetyCapsuleCard against clipboard spoofs, clickjack veils, contrast drift, and idle timers.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/capsule/ {}</span></a>\n\
+<a class=\"card-link\" href=\"{}\"><div><div class=\"eyebrow\">SHARBH ADE &middot; sr / srx</div><h3>4 Dedicated 3D Games</h3><p class=\"muted\">Play CEDAR: BREACH, UNDO: REWIND, TOKENS: CRUSH, and LATTICE: TRISHULA inside one scoped WebGL2 engine.</p></div><span class=\"card-foot\">Launch CEDAR: BREACH {}</span></a>\n\
+<a class=\"card-link\" href=\"https://shulni.sharbh.dev/learn/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">SHULNI COMPILER &middot; sn / .sn</div><h3>4 Shulni Compiler Games</h3><p class=\"muted\">Play EFFECT: BREAKER, ARENA: FLOOR, SECRET: OPAQUE, and CAS: LEASE across the Shulni arcade hub.</p></div><span class=\"card-foot\">shulni.sharbh.dev/learn/ {}</span></a>\n\
+<a class=\"card-link\" href=\"https://prangri.sharbh.dev/play/\" rel=\"noopener noreferrer\"><div><div class=\"eyebrow\">PRANGRI TOOLKIT &middot; pg</div><h3>4 Prangri Toolkit Games</h3><p class=\"muted\">Play CAPSULE: OCCLUDE, TILE: PACER, PALETTE: G13, and SEAM: FAILOVER across the Prangri arcade hub.</p></div><span class=\"card-foot\">prangri.sharbh.dev/play/ {}</span></a>\n\
 </div>\n\
 </section>\n",
         icon("gamepad-2"),
@@ -679,7 +679,7 @@ fn render_console_stage(game: &str) -> String {
     }
 }
 
-pub const ARCADE_ENABLED_GAMES: &[&str] = &["cedar"];
+pub const ARCADE_ENABLED_GAMES: &[&str] = &["cedar", "undo", "tokens", "lattice"];
 
 pub fn render_drill(
     scenario: &GameScenario,
@@ -722,12 +722,59 @@ pub fn render_drill(
     );
 
     if use_arcade {
-        html.push_str(
+        let (stage_label, veil_msg, start_note, start_btn, p0, p1, p2, xray_head, xray_body) =
+            match scenario.game.as_str() {
+                "undo" => (
+                    "UNDO REWIND 3D Arcade",
+                    "K-INV-04 / K-INV-09 audit-tamper veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Timeline to start WebGL2 simulation and synth cues.",
+                    "Ignite Timeline",
+                    "Preset: LockAuditLog",
+                    "Preset: PinCircuitBreaker",
+                    "Preset: TwoPhaseCommit",
+                    "CAS Timeline Telemetry (K-INV-04 / K-INV-09)",
+                    "Active gate enforces append-only audit logs and monotonic circuit breakers (<code>features/vcs.md</code>). Press Esc to close or release focus.",
+                ),
+                "tokens" => (
+                    "TOKENS CRUSH 3D Arcade",
+                    "CONTEXT WINDOW OVERFLOW veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Compressor to start WebGL2 simulation and synth cues.",
+                    "Ignite Compressor",
+                    "Preset: PrefixCachePin",
+                    "Preset: LosslessCasSpill",
+                    "Preset: DeferMcpSchemas",
+                    "Token Compression Telemetry (S1-S6 / read_cas_span)",
+                    "Active gate tracks S1-S6 compression stages and lossless <code>read_cas_span()</code> pointers (<code>specs/context.md</code>). Press Esc to close or release focus.",
+                ),
+                "lattice" => (
+                    "LATTICE TRISHULA 3D Arcade",
+                    "InsufficientAirgap veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Lattice to start WebGL2 simulation and synth cues.",
+                    "Ignite Lattice",
+                    "Preset: BlockDarkTier3",
+                    "Preset: EnforceAirgapDht",
+                    "Preset: RequireSignedDiff",
+                    "Trishula 3-Axis Posture Telemetry",
+                    "Active gate enforces <code>AirgapLocal</code> egress and blocks unbound <code>DarkFactory x Tier3</code> runs (<code>specs/sandbox.md</code>). Press Esc to close or release focus.",
+                ),
+                _ => (
+                    "CEDAR BREACH 3D Arcade",
+                    "Clickjack veil active. Press X or Dismiss Veil.",
+                    "Press Ignite Vault to start WebGL2 simulation and synth cues.",
+                    "Ignite Vault",
+                    "Preset: BlockPrivateIp",
+                    "Preset: DenySecretRead",
+                    "Preset: RequireApprovalTaint",
+                    "Shulni .sn Policy Mirror &amp; Arcade Telemetry (pg-sbc ABI v1 Schema)",
+                    "Active gate checks Cedar invariants (<code>specs/sandbox.md</code>), static <code>SN-IR-01</code> to <code>SN-IR-05</code> policy summary, and frame telemetry. Press Esc to close or release focus.",
+                ),
+            };
+        html.push_str(&format!(
             "<div id=\"arcade-root\" class=\"arcade-root\">\n\
-<section class=\"arcade-stage\" aria-label=\"CEDAR BREACH 3D Arcade\">\n\
+<section class=\"arcade-stage\" aria-label=\"{stage_label}\">\n\
 <div class=\"arcade-canvas-wrap\">\n\
 <canvas id=\"arcade-canvas\" class=\"arcade-canvas\" width=\"960\" height=\"540\"></canvas>\n\
-<div id=\"arcade-veil\" class=\"arcade-veil\" aria-live=\"polite\">Clickjack veil active. Press X or Dismiss Veil.</div>\n\
+<div id=\"arcade-veil\" class=\"arcade-veil\" aria-live=\"polite\">{veil_msg}</div>\n\
 </div>\n\
 <div id=\"arcade-hud\" class=\"arcade-hud\" data-wave=\"1\" data-hp=\"100\" data-score=\"0\" aria-live=\"polite\">\n\
 <div class=\"arcade-hud-metrics\">\
@@ -738,25 +785,25 @@ pub fn render_drill(
 </div>\
 <span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span>\
 </div>\n\
-<p id=\"arcade-status\" class=\"arcade-status\" aria-live=\"polite\">Press Ignite Vault to start WebGL2 simulation and synth cues.</p>\n\
+<p id=\"arcade-status\" class=\"arcade-status\" aria-live=\"polite\">{start_note}</p>\n\
 <div class=\"arcade-controls\">\
-<button type=\"button\" id=\"arcade-start\" class=\"btn btn-primary\">Ignite Vault</button>\
+<button type=\"button\" id=\"arcade-start\" class=\"btn btn-primary\">{start_btn}</button>\
 <button type=\"button\" id=\"arcade-xray-btn\" class=\"btn\">X-Ray Blueprint (X)</button>\
 <button type=\"button\" id=\"arcade-copy\" class=\"btn\">Copy Rank Summary</button>\
 </div>\n\
 <div id=\"arcade-presets\" class=\"arcade-presets\" role=\"group\" aria-label=\"Wave 4 Policy Presets\">\
-<button type=\"button\" class=\"btn\" data-preset=\"0\">Preset: BlockPrivateIp</button>\
-<button type=\"button\" class=\"btn\" data-preset=\"1\">Preset: DenySecretRead</button>\
-<button type=\"button\" class=\"btn\" data-preset=\"2\">Preset: RequireApprovalTaint</button>\
+<button type=\"button\" class=\"btn\" data-preset=\"0\">{p0}</button>\
+<button type=\"button\" class=\"btn\" data-preset=\"1\">{p1}</button>\
+<button type=\"button\" class=\"btn\" data-preset=\"2\">{p2}</button>\
 </div>\n\
 <aside id=\"arcade-xray\" class=\"arcade-xray\" aria-label=\"X-Ray Blueprint\">\n\
-<strong>Shulni .sn Policy Mirror &amp; Arcade Telemetry (pg-sbc ABI v1 Schema)</strong>\n\
-<p>Active gate checks Cedar invariants (<code>specs/sandbox.md</code>), static <code>SN-IR-01</code> to <code>SN-IR-05</code> policy summary, and frame telemetry. Press Esc to close or release focus.</p>\n\
+<strong>{xray_head}</strong>\n\
+<p>{xray_body}</p>\n\
 <p><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">sharbh source</a> &middot; <a href=\"https://github.com/SharbhDev/shulni\" rel=\"noopener noreferrer\">SharbhDev/shulni</a> &middot; <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a></p>\n\
 </aside>\n\
 </section>\n\
 <div class=\"arcade-classic-wrap\">\n",
-        );
+        ));
     }
 
     html.push_str(&render_console_stage(&scenario.game));

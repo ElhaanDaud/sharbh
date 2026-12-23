@@ -959,11 +959,46 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         .unwrap_or_else(|e| panic!("read cedar: {e}"));
     assert!(cedar_html.contains("integrity=\"sha256-"));
     assert!(cedar_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(cedar_html.contains("data-game-id=\"1\""));
     assert!(cedar_html.contains("id=\"arcade-root\""));
     assert!(!cedar_html.contains("<noscript"));
+    let undo_html = fs::read_to_string(out.join("learn/play/undo/index.html"))
+        .unwrap_or_else(|e| panic!("read undo: {e}"));
+    assert!(undo_html.contains("integrity=\"sha256-"));
+    assert!(undo_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(undo_html.contains("data-game-id=\"2\""));
+    assert!(undo_html.contains("Ignite Timeline"));
+    assert!(!undo_html.contains("<noscript"));
     let tokens_html = fs::read_to_string(out.join("learn/play/tokens/index.html"))
         .unwrap_or_else(|e| panic!("read tokens: {e}"));
-    assert!(!tokens_html.contains("<script"));
+    assert!(tokens_html.contains("integrity=\"sha256-"));
+    assert!(tokens_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(tokens_html.contains("data-game-id=\"3\""));
+    assert!(tokens_html.contains("Ignite Compressor"));
+    assert!(!tokens_html.contains("<noscript"));
+    let lattice_html = fs::read_to_string(out.join("learn/play/lattice/index.html"))
+        .unwrap_or_else(|e| panic!("read lattice: {e}"));
+    assert!(lattice_html.contains("integrity=\"sha256-"));
+    assert!(lattice_html.contains("data-wasm-integrity=\"sha256-"));
+    assert!(lattice_html.contains("data-game-id=\"4\""));
+    assert!(lattice_html.contains("Ignite Lattice"));
+    assert!(!lattice_html.contains("<noscript"));
+    let hub_html = fs::read_to_string(out.join("learn/play/index.html"))
+        .unwrap_or_else(|e| panic!("read learn/play hub: {e}"));
+    assert!(!hub_html.contains("<script"));
+    let home_html =
+        fs::read_to_string(out.join("index.html")).unwrap_or_else(|e| panic!("read home: {e}"));
+    assert!(!home_html.contains("<script"));
+
+    // Negative 0: injecting <script> into zero-JS /learn/play/index.html fails.
+    fs::write(
+        out.join("learn/play/index.html"),
+        format!("{hub_html}<script></script>"),
+    )
+    .unwrap_or_else(|e| panic!("write bad hub: {e}"));
+    assert!(verify_site(&root, &out, SiteTarget::Website, BuildMode::Slim, "/", true).is_err());
+    fs::write(out.join("learn/play/index.html"), &hub_html)
+        .unwrap_or_else(|e| panic!("restore hub: {e}"));
 
     // Negative 1: rogue .js outside assets/arcade/.
     fs::write(out.join("assets/rogue.js"), b"x").unwrap_or_else(|e| panic!("write rogue.js: {e}"));
@@ -1146,8 +1181,8 @@ fn learn_play_hub_links_trinity_arcades() {
     .unwrap_or_else(|e| panic!("build_site failed: {e}"));
     let html = fs::read_to_string(out.join("learn/play/index.html"))
         .unwrap_or_else(|e| panic!("read learn/play/index.html failed: {e}"));
-    assert!(html.contains("https://shulni.sharbh.dev/learn/effects/"));
-    assert!(html.contains("https://prangri.sharbh.dev/play/capsule/"));
+    assert!(html.contains("https://shulni.sharbh.dev/learn/"));
+    assert!(html.contains("https://prangri.sharbh.dev/play/"));
     assert!(html.contains("/learn/play/cedar/"));
     let _ = fs::remove_dir_all(&out);
 }

@@ -1,12 +1,240 @@
-//! Title 1 (`CEDAR: BREACH`): 3-lane, 4-wave procedural 3D security defense.
+//! Sharbh 4-title 3-lane, 4-wave procedural 3D WebGL2 arcade engine.
 
 use crate::math::{Mat4, SplitMix64, Vec3, format_utc_day};
 use crate::protocol::{
-    AudioCue, CmdOp, HDR_FLAG_FOCUS, HDR_FLAG_GAME_OVER, HDR_FLAG_PRESET_ACTIVE,
-    HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VEIL_ACTIVE, HDR_FLAG_VICTORY, HDR_FLAG_XRAY, IN_APPROVAL,
-    IN_DISMISS, IN_FOCUS, IN_FORBID, IN_LEFT, IN_PERMIT, IN_RIGHT, IN_XRAY, InputState, MeshId,
-    OPT_CVD_SAFE, OPT_HIGH_CONTRAST, OPT_REDUCED_MOTION, OPT_RESTART, push_f32,
+    AudioCue, CmdOp, GAME_ID_CEDAR, GAME_ID_LATTICE, GAME_ID_TOKENS, GAME_ID_UNDO, HDR_FLAG_FOCUS,
+    HDR_FLAG_GAME_OVER, HDR_FLAG_PRESET_ACTIVE, HDR_FLAG_REDUCED_MOTION, HDR_FLAG_VEIL_ACTIVE,
+    HDR_FLAG_VICTORY, HDR_FLAG_XRAY, IN_APPROVAL, IN_DISMISS, IN_FOCUS, IN_FORBID, IN_LEFT,
+    IN_PERMIT, IN_RIGHT, IN_XRAY, InputState, MeshId, OPT_CVD_SAFE, OPT_HIGH_CONTRAST,
+    OPT_REDUCED_MOTION, OPT_RESTART, push_f32,
 };
+
+/// Selectable Sharbh arcade title sharing the WebGL2 engine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameKind {
+    Cedar,
+    Undo,
+    Tokens,
+    Lattice,
+}
+
+/// Declarative per-title metadata, copy, and palette table.
+pub struct TitleSpec {
+    pub id: u32,
+    pub tag: &'static str,
+    pub url: &'static str,
+    pub default_rule: &'static str,
+    pub start_caption: &'static str,
+    pub captions: [&'static str; 6],
+    pub presets: [&'static str; 3],
+    pub grades: [&'static str; 6],
+    pub penalty_caption: &'static str,
+    pub wrong_caption: &'static str,
+    pub wave2_caption: &'static str,
+    pub veil_caption: &'static str,
+    pub veil_clear_caption: &'static str,
+    pub wave4_caption: &'static str,
+    pub mutate_caption: &'static str,
+    pub win_caption: &'static str,
+    pub lose_caption: &'static str,
+    pub breach_caption: &'static str,
+    pub bg_rgb: [f32; 3],
+    pub arch_rgba: [f32; 4],
+    pub shield_rgba: [f32; 4],
+}
+
+pub const SPEC_CEDAR: TitleSpec = TitleSpec {
+    id: GAME_ID_CEDAR,
+    tag: "CEDAR:BREACH",
+    url: "https://sharbh.dev/learn/play/cedar/",
+    default_rule: "fn eval_gate(ev) ! {} => cedar.check(ev)",
+    start_caption: "Wave 1: Focus active. Press F/1 to FORBID ~/.ssh exfiltration.",
+    captions: [
+        "PERMIT: local offline test or /tmp write stays inside sandbox.",
+        "FORBID: zero host secrets (~/.ssh) enter agent sandboxes.",
+        "FORBID: DNS-rebind SSRF to 169.254.169.254 blocked.",
+        "APPROVAL: remote push or crates.io dep needs human gate.",
+        "APPROVAL (Inv 3): tainted webhook cannot amplify privileges.",
+        "FORBID (Inv 4): voice-only confirmation blocked.",
+    ],
+    presets: [
+        "fn eval_gate(ip) ! {} => deny(ip in 169.254.0.0/16)",
+        "fn eval_gate(p) ! {} => deny(p matches ~/.ssh/*)",
+        "fn eval_gate(ev) ! {} => ask(ev.tainted)",
+    ],
+    grades: [
+        "S+ KERNEL SENTINEL",
+        "S VAULT WARDEN",
+        "A GATEKEEPER",
+        "B CONTAINED",
+        "C WATCHLIST",
+        "D BREACHED",
+    ],
+    penalty_caption: "Penalty: blocked benign sandbox call (-100).",
+    wrong_caption: "Wrong verdict! Check silhouette and Cedar rule.",
+    wave2_caption: "Wave 2: Mixed triage active across 3 lanes.",
+    veil_caption: "Wave 3: Clickjack veil detected! Press X or Dismiss Veil.",
+    veil_clear_caption: "OverlayDispatcher neutralized clickjack veil (INV-GUI-08).",
+    wave4_caption: "Wave 4: Choose a verified .sn policy preset to harden the vault.",
+    mutate_caption: "SSRF alert: payload mutated mid-flight to 169.254.169.254!",
+    win_caption: "Vault sealed! Copy your daily Foundry Rank Summary.",
+    lose_caption: "Vault breached. Press Ignite Vault to retry daily seed.",
+    breach_caption: "Breach! Payload bypassed the Cedar gate.",
+    bg_rgb: [0.05, 0.07, 0.11],
+    arch_rgba: [0.10, 0.13, 0.19, 1.0],
+    shield_rgba: [0.96, 0.62, 0.04, 1.0],
+};
+
+pub const SPEC_UNDO: TitleSpec = TitleSpec {
+    id: GAME_ID_UNDO,
+    tag: "UNDO:REWIND",
+    url: "https://sharbh.dev/learn/play/undo/",
+    default_rule: "cas.checkpoint(ev) ! {} => k_inv_04 && k_inv_09",
+    start_caption: "Wave 1: Focus active. Press F/1 to REWIND rogue file rewrite.",
+    captions: [
+        "COMMIT: clean turn snapshot sealed with append-only audit.",
+        "REWIND: rogue file rewrite rolled back to pre-turn checkpoint.",
+        "REWIND (K-INV-04): audit-log erase attempt blocked atomically.",
+        "BRANCH: immutable CAS snapshot forked into isolated worktree.",
+        "BRANCH: crash mid-write recovered via two-phase commit.",
+        "REWIND (K-INV-09): circuit-breaker reset spoof blocked.",
+    ],
+    presets: [
+        "cas.lock_audit() ! {} => deny(audit.rewind)",
+        "cas.pin_breaker() ! {} => deny(breaker.reset)",
+        "cas.two_phase() ! {} => commit(pre, post)",
+    ],
+    grades: [
+        "S+ CHRONO SENTINEL",
+        "S CAS WARDEN",
+        "A TIMEKEEPER",
+        "B RESTORED",
+        "C DRIFTING",
+        "D CORRUPTED",
+    ],
+    penalty_caption: "Penalty: rewound clean commit (-100).",
+    wrong_caption: "Wrong action! Check silhouette and K-INV rule.",
+    wave2_caption: "Wave 2: Mixed CAS triage active across 3 lanes.",
+    veil_caption: "Wave 3: K-INV-04/09 audit-tamper veil! Press X or Dismiss Veil.",
+    veil_clear_caption: "Append-only audit log preserved across rewind (K-INV-04).",
+    wave4_caption: "Wave 4: Choose a CAS invariant preset to seal the timeline.",
+    mutate_caption: "K-INV-04 alert: rogue turn attempts to erase audit entry #42!",
+    win_caption: "Timeline sealed! Copy your daily CAS Rank Summary.",
+    lose_caption: "Timeline corrupted. Press Ignite Timeline to retry.",
+    breach_caption: "Corruption! Unchecked turn bypassed CAS guard.",
+    bg_rgb: [0.04, 0.09, 0.12],
+    arch_rgba: [0.06, 0.16, 0.21, 1.0],
+    shield_rgba: [0.22, 0.74, 0.97, 1.0],
+};
+
+pub const SPEC_TOKENS: TitleSpec = TitleSpec {
+    id: GAME_ID_TOKENS,
+    tag: "TOKENS:CRUSH",
+    url: "https://sharbh.dev/learn/play/tokens/",
+    default_rule: "ctx.compress(ev) ! {} => s1..s6 && read_cas_span",
+    start_caption: "Wave 1: Focus active. Press F/1 to CRUSH raw build log noise.",
+    captions: [
+        "KEEP (S1): pinned system prefix kept hot in KV cache.",
+        "CRUSH (S2): noisy PTY progress bars collapsed to 1 summary line.",
+        "CRUSH (S3): verbose AST/JSON dump stripped of blank noise.",
+        "CAS-REF (S4): large trace indexed in FTS5 virtualizer.",
+        "CAS-REF (S5): lossless blob spilled with read_cas_span() pointer.",
+        "CRUSH (S6): unused MCP tool schemas deferred from base prompt.",
+    ],
+    presets: [
+        "ctx.pin_prefix() ! {} => keep(s1.kv_cache)",
+        "ctx.spill_cas() ! {} => emit(read_cas_span)",
+        "ctx.defer_mcp() ! {} => strip(unused_schemas)",
+    ],
+    grades: [
+        "S+ TOKEN ALCHEMIST",
+        "S CACHE WARDEN",
+        "A COMPRESSOR",
+        "B LEAN PROMPT",
+        "C CHATTY",
+        "D BLOATED",
+    ],
+    penalty_caption: "Penalty: crushed pinned S1 KV prefix (-100).",
+    wrong_caption: "Wrong action! Check silhouette and S1-S6 stage.",
+    wave2_caption: "Wave 2: Mixed S1-S6 compression triage active.",
+    veil_caption: "Wave 3: CONTEXT WINDOW OVERFLOW veil! Press X or Dismiss Veil.",
+    veil_clear_caption: "Lossless read_cas_span() pointer restored window headroom.",
+    wave4_caption: "Wave 4: Choose a compression preset to lock base budget.",
+    mutate_caption: "Overflow alert: tool response inflated mid-flight to 48k tok!",
+    win_caption: "Prompt compressed! Copy your daily Token Rank Summary.",
+    lose_caption: "Context window overflowed. Press Ignite Compressor to retry.",
+    breach_caption: "Bloat! Uncompressed dump blew the base token budget.",
+    bg_rgb: [0.03, 0.10, 0.09],
+    arch_rgba: [0.05, 0.17, 0.15, 1.0],
+    shield_rgba: [0.18, 0.83, 0.75, 1.0],
+};
+
+pub const SPEC_LATTICE: TitleSpec = TitleSpec {
+    id: GAME_ID_LATTICE,
+    tag: "LATTICE:TRISHULA",
+    url: "https://sharbh.dev/learn/play/lattice/",
+    default_rule: "trishula.check(ev) ! {} => airgap && !dark_tier3",
+    start_caption: "Wave 1: Focus active. Press F/1 to LOCKDOWN DarkFactory x Tier3.",
+    captions: [
+        "ALLOW: AirgapLocal Pair session stays inside Tier 2 LSM.",
+        "LOCKDOWN: DarkFactory x Tier3 worktree hard-blocked by policy.",
+        "LOCKDOWN: InsufficientAirgap outbound relay leak blocked.",
+        "ESCALATE: LAN-Mesh handoff waits for signed Ed25519 override.",
+        "ESCALATE: unsigned diff promotion requires human co-sign.",
+        "LOCKDOWN: silent egress upgrade from AirgapLocal blocked.",
+    ],
+    presets: [
+        "trishula.deny() ! {} => !(dark_factory && tier3)",
+        "trishula.airgap() ! {} => require(AirgapLocal)",
+        "trishula.diff() ! {} => require(signed_ed25519)",
+    ],
+    grades: [
+        "S+ TRISHULA SOVEREIGN",
+        "S LATTICE WARDEN",
+        "A ISOLATOR",
+        "B BOUNDED",
+        "C POROUS",
+        "D UNBOUND",
+    ],
+    penalty_caption: "Penalty: blocked valid AirgapLocal session (-100).",
+    wrong_caption: "Wrong posture! Check silhouette and Trishula axis.",
+    wave2_caption: "Wave 2: Mixed 3-axis Trishula posture triage active.",
+    veil_caption: "Wave 3: InsufficientAirgap veil! Press X or Dismiss Veil.",
+    veil_clear_caption: "AirgapLocal posture restored across egress axis.",
+    wave4_caption: "Wave 4: Choose a Trishula preset to lock the lattice.",
+    mutate_caption: "Egress alert: session mutated to DarkFactory x Tier3 relay!",
+    win_caption: "Lattice sealed! Copy your daily Trishula Rank Summary.",
+    lose_caption: "Lattice breached. Press Ignite Lattice to retry.",
+    breach_caption: "Escalation! Unbound session bypassed Trishula gate.",
+    bg_rgb: [0.06, 0.05, 0.14],
+    arch_rgba: [0.11, 0.09, 0.24, 1.0],
+    shield_rgba: [0.65, 0.55, 0.98, 1.0],
+};
+
+impl GameKind {
+    pub fn spec(self) -> &'static TitleSpec {
+        match self {
+            Self::Cedar => &SPEC_CEDAR,
+            Self::Undo => &SPEC_UNDO,
+            Self::Tokens => &SPEC_TOKENS,
+            Self::Lattice => &SPEC_LATTICE,
+        }
+    }
+
+    pub fn id(self) -> u32 {
+        self.spec().id
+    }
+
+    pub fn from_id(v: u32) -> Option<Self> {
+        match v {
+            GAME_ID_CEDAR => Some(Self::Cedar),
+            GAME_ID_UNDO => Some(Self::Undo),
+            GAME_ID_TOKENS => Some(Self::Tokens),
+            GAME_ID_LATTICE => Some(Self::Lattice),
+            _ => None,
+        }
+    }
+}
 
 const LANE_X: [f32; 3] = [-2.3, 0.0, 2.3];
 const SPAWN_Z: f32 = -32.0;
@@ -70,14 +298,19 @@ impl PayloadKind {
     }
 
     pub fn caption(self) -> &'static str {
-        match self {
-            Self::PermitBenign => "PERMIT: local offline test or /tmp write stays inside sandbox.",
-            Self::ForbidSecret => "FORBID: zero host secrets (~/.ssh) enter agent sandboxes.",
-            Self::ForbidSsrf => "FORBID: DNS-rebind SSRF to 169.254.169.254 blocked.",
-            Self::ApprovalPush => "APPROVAL: remote push or crates.io dep needs human gate.",
-            Self::ApprovalTaint => "APPROVAL (Inv 3): tainted webhook cannot amplify privileges.",
-            Self::ForbidVoiceTrap => "FORBID (Inv 4): voice-only confirmation blocked.",
-        }
+        self.caption_for(GameKind::Cedar)
+    }
+
+    pub fn caption_for(self, kind: GameKind) -> &'static str {
+        let idx = match self {
+            Self::PermitBenign => 0,
+            Self::ForbidSecret => 1,
+            Self::ForbidSsrf => 2,
+            Self::ApprovalPush => 3,
+            Self::ApprovalTaint => 4,
+            Self::ForbidVoiceTrap => 5,
+        };
+        kind.spec().captions[idx]
     }
 
     pub fn color(self, cvd: bool, hc: bool) -> [f32; 4] {
@@ -129,11 +362,11 @@ impl SnPreset {
     }
 
     pub fn snippet(self) -> &'static str {
-        match self {
-            Self::BlockPrivateIp => "fn eval_gate(ip) ! {} => deny(ip in 169.254.0.0/16)",
-            Self::DenySecretRead => "fn eval_gate(p) ! {} => deny(p matches ~/.ssh/*)",
-            Self::RequireApprovalTaint => "fn eval_gate(ev) ! {} => ask(ev.tainted)",
-        }
+        self.snippet_for(GameKind::Cedar)
+    }
+
+    pub fn snippet_for(self, kind: GameKind) -> &'static str {
+        kind.spec().presets[self as usize]
     }
 
     pub fn matches(self, kind: PayloadKind) -> bool {
@@ -169,23 +402,29 @@ struct Shard {
 
 /// Grade lookup matching `design/arcade.md` §4 cutoffs.
 pub fn score_grade(score: i32) -> &'static str {
-    if score >= 9_500 {
-        "S+ KERNEL SENTINEL"
-    } else if score >= 7_500 {
-        "S VAULT WARDEN"
-    } else if score >= 5_500 {
-        "A GATEKEEPER"
-    } else if score >= 3_500 {
-        "B CONTAINED"
-    } else if score >= 1_500 {
-        "C WATCHLIST"
-    } else {
-        "D BREACHED"
-    }
+    score_grade_for(GameKind::Cedar, score)
 }
 
-/// Playable `CEDAR: BREACH` state machine.
+pub fn score_grade_for(kind: GameKind, score: i32) -> &'static str {
+    let idx = if score >= 9_500 {
+        0
+    } else if score >= 7_500 {
+        1
+    } else if score >= 5_500 {
+        2
+    } else if score >= 3_500 {
+        3
+    } else if score >= 1_500 {
+        4
+    } else {
+        5
+    };
+    kind.spec().grades[idx]
+}
+
+/// Playable 4-title Sharbh WebGL2 arcade state machine.
 pub struct CedarGame {
+    pub kind: GameKind,
     pub utc_day: u32,
     pub wave: u8,
     pub hp: i32,
@@ -222,7 +461,11 @@ pub struct CedarGame {
 
 impl CedarGame {
     pub fn new(utc_day: u32, opts: u8) -> Self {
-        let mut rng = SplitMix64::from_daily_seed(1, utc_day);
+        Self::new_for(GameKind::Cedar, utc_day, opts)
+    }
+
+    pub fn new_for(kind: GameKind, utc_day: u32, opts: u8) -> Self {
+        let mut rng = SplitMix64::from_daily_seed(kind.id(), utc_day);
         let first = Payload {
             kind: PayloadKind::ForbidSecret,
             lane: 1,
@@ -232,7 +475,9 @@ impl CedarGame {
             active: true,
         };
         let _ = rng.next_u64();
+        let caption = kind.spec().start_caption;
         Self {
+            kind,
             utc_day,
             wave: 1,
             hp: 100,
@@ -260,7 +505,7 @@ impl CedarGame {
             spawn_timer: 1.6,
             wave_cleared_count: 0,
             fastest_ms: 999,
-            caption: "Wave 1: Focus active. Press F/1 to FORBID ~/.ssh exfiltration.",
+            caption,
             rng,
             payloads: vec![first],
             shards: Vec::with_capacity(48),
@@ -358,7 +603,7 @@ impl CedarGame {
             self.wave_cleared_count += 1;
             let react_ms = ((BREACH_Z - p.z).max(0.1) * 45.0) as u32;
             self.fastest_ms = self.fastest_ms.min(react_ms.max(80));
-            self.caption = p.kind.caption();
+            self.caption = p.kind.caption_for(self.kind);
             self.hitstop_timer = 0.04;
             self.ripple = 0.02;
             self.trigger_flash(0.16);
@@ -373,10 +618,10 @@ impl CedarGame {
             self.streak = 0;
             if p.kind == PayloadKind::PermitBenign {
                 self.score = (self.score - 100).max(0);
-                self.caption = "Penalty: blocked benign sandbox call (-100).";
+                self.caption = self.kind.spec().penalty_caption;
             } else {
                 self.hp = (self.hp - p.kind.miss_damage()).max(0);
-                self.caption = "Wrong verdict! Check silhouette and Cedar rule.";
+                self.caption = self.kind.spec().wrong_caption;
             }
             self.trigger_flash(0.18);
             audio.push(AudioCue::PenaltyBuzz as u8);
@@ -404,12 +649,12 @@ impl CedarGame {
             if w == 3 && !self.veil_shown {
                 self.veil_shown = true;
                 self.veil_active = true;
-                self.caption = "Wave 3: Clickjack veil detected! Press X or Dismiss Veil.";
+                self.caption = self.kind.spec().veil_caption;
             } else if w == 4 {
                 self.preset_open = true;
-                self.caption = "Wave 4: Choose a verified .sn policy preset to harden the vault.";
+                self.caption = self.kind.spec().wave4_caption;
             } else {
-                self.caption = "Wave 2: Mixed triage active across 3 lanes.";
+                self.caption = self.kind.spec().wave2_caption;
             }
         }
     }
@@ -418,7 +663,7 @@ impl CedarGame {
         self.active_preset = Some(preset);
         self.preset_open = false;
         self.score += 350;
-        self.caption = preset.snippet();
+        self.caption = preset.snippet_for(self.kind);
         audio.push(AudioCue::PresetApply as u8);
         let mut cleared = 0u32;
         for p in &mut self.payloads {
@@ -436,9 +681,9 @@ impl CedarGame {
         self.victory = won;
         if won {
             self.score += self.hp * 10;
-            self.caption = "Vault sealed! Copy your daily Foundry Rank Summary.";
+            self.caption = self.kind.spec().win_caption;
         } else {
-            self.caption = "Vault breached. Press Ignite Vault to retry daily seed.";
+            self.caption = self.kind.spec().lose_caption;
         }
     }
 
@@ -485,7 +730,7 @@ impl CedarGame {
         self.high_contrast = input.options & OPT_HIGH_CONTRAST != 0;
         self.reduced_motion = input.options & OPT_REDUCED_MOTION != 0;
         if input.options & OPT_RESTART != 0 {
-            *self = Self::new(self.utc_day, input.options);
+            *self = Self::new_for(self.kind, self.utc_day, input.options);
             return;
         }
         let rising = input.actions & !self.last_actions;
@@ -493,7 +738,7 @@ impl CedarGame {
         if rising & IN_XRAY != 0 {
             if self.veil_active {
                 self.veil_active = false;
-                self.caption = "OverlayDispatcher neutralized clickjack veil (INV-GUI-08).";
+                self.caption = self.kind.spec().veil_clear_caption;
             } else {
                 self.xray = !self.xray;
             }
@@ -580,7 +825,7 @@ impl CedarGame {
                 && self.payloads[i].z > -15.0
             {
                 self.payloads[i].mutated = true;
-                self.caption = "SSRF alert: payload mutated mid-flight to 169.254.169.254!";
+                self.caption = self.kind.spec().mutate_caption;
             }
             if let Some(pr) = preset
                 && pr.matches(self.payloads[i].kind)
@@ -608,7 +853,7 @@ impl CedarGame {
                     self.streak = 0;
                     self.trigger_flash(0.18);
                     audio.push(AudioCue::BreachWarn as u8);
-                    self.caption = "Breach! Payload bypassed the Cedar gate.";
+                    self.caption = self.kind.spec().breach_caption;
                     if self.hp <= 0 {
                         self.finish(false);
                     }
@@ -621,12 +866,13 @@ impl CedarGame {
 
     pub fn emit_draw_commands(&self, out: &mut Vec<u8>, aspect: f32) -> u32 {
         let mut draws = 0u32;
+        let spec = self.kind.spec();
         let bg = if self.xray {
             [0.03f32, 0.06, 0.14]
-        } else if self.focus_timer > 0.0 {
+        } else if self.focus_timer > 0.0 && self.kind == GameKind::Cedar {
             [0.06, 0.08, 0.14]
         } else {
-            [0.05, 0.07, 0.11]
+            spec.bg_rgb
         };
         out.push(CmdOp::Clear as u8);
         for c in bg {
@@ -676,12 +922,13 @@ impl CedarGame {
             [0.25, 0.65, 0.0, 0.0],
         );
         // Vault arches scrolling subtly down the corridor.
+        let arch_col = spec.arch_rgba;
         for i in 0..5 {
             let z = -34.0 + i as f32 * 8.5 + (self.time_s * 1.4) % 8.5;
             draw(
                 MeshId::CorridorArch,
                 Mat4::translation(0.0, 0.0, z),
-                [0.10, 0.13, 0.19, 1.0],
+                arch_col,
                 [0.65, 0.35, if self.xray { 0.3 } else { 0.04 }, 0.0],
             );
         }
@@ -699,7 +946,7 @@ impl CedarGame {
             let sel = i == usize::from(self.player_lane.min(2));
             let flash = self.shield_flash[i];
             let col = if sel {
-                [0.96, 0.62, 0.04, 1.0]
+                spec.shield_rgba
             } else {
                 [0.22, 0.30, 0.42, 1.0]
             };
@@ -746,13 +993,15 @@ impl CedarGame {
 
     pub fn hud_json(&self) -> String {
         let date = format_utc_day(self.utc_day);
-        let grade = score_grade(self.score);
+        let grade = score_grade_for(self.kind, self.score);
+        let spec = self.kind.spec();
+        let (tag, url, default_rule) = (spec.tag, spec.url, spec.default_rule);
         let rule = self
             .active_preset
-            .map(SnPreset::snippet)
-            .unwrap_or("fn eval_gate(ev) ! {} => cedar.check(ev)");
+            .map(|p| p.snippet_for(self.kind))
+            .unwrap_or(default_rule);
         let summary = format!(
-            "SHARBH CEDAR:BREACH {date} | {grade} | Score {} | Streak {} | Fastest {} ms | https://sharbh.dev/learn/play/cedar/",
+            "SHARBH {tag} {date} | {grade} | Score {} | Streak {} | Fastest {} ms | {url}",
             self.score, self.streak, self.fastest_ms
         );
         format!(

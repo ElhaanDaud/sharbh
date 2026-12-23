@@ -16,6 +16,12 @@ pub const RC_OVERFLOW: u32 = 3;
 
 /// Supported game identifier for Title 1 (`CEDAR: BREACH`).
 pub const GAME_ID_CEDAR: u32 = 1;
+/// Supported game identifier for Title 2 (`UNDO: REWIND`).
+pub const GAME_ID_UNDO: u32 = 2;
+/// Supported game identifier for Title 3 (`TOKENS: CRUSH`).
+pub const GAME_ID_TOKENS: u32 = 3;
+/// Supported game identifier for Title 4 (`LATTICE: TRISHULA`).
+pub const GAME_ID_LATTICE: u32 = 4;
 
 /// Size of the fixed input buffer exposed by `arcade_input_ptr`.
 pub const INPUT_BUF_LEN: usize = 64;
