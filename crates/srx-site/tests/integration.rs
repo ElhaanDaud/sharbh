@@ -2059,6 +2059,11 @@ fn dual_targets_emit_latest_five_design_guides() {
             "Guide &middot; Sublime Parity",
             "Sharbh 0.1.0 Sublime Text Full Multi-Surface Parity",
         ),
+        (
+            "t3code",
+            "Guide &middot; T3 Code Parity",
+            "Sharbh 0.1.0 T3 Code Parity",
+        ),
     ];
 
     let gh_out = temp_dir("wave52-gh-pages");

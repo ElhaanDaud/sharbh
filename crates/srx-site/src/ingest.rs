@@ -1470,6 +1470,7 @@ fn load_guide_docs(root: &Path) -> Result<Vec<DocPage>, SiteError> {
         ("sublime", "design/sublime.md"),
         ("morph", "design/morph.md"),
         ("voice", "design/voice.md"),
+        ("t3code", "design/t3code.md"),
         ("architecture", "design/architecture.md"),
         ("renderer", "design/renderer.md"),
         ("workflows", "design/workflows.md"),

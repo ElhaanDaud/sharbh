@@ -1007,6 +1007,7 @@ fn render_docs_hub(
                 ("Guide", "sublime") => "Guide &middot; Sublime Parity",
                 ("Guide", "morph") => "Guide &middot; Morphing UI",
                 ("Guide", "voice") => "Guide &middot; Verbal Identity",
+                ("Guide", "t3code") => "Guide &middot; T3 Code Parity",
                 _ => badge,
             };
             s.push_str(&format!(

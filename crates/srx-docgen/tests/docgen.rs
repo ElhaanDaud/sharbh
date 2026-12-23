@@ -888,6 +888,7 @@ fn readme_and_support_sync_blocks_link_latest_design_guides() {
         "design/narrative.md",
         "design/pitch.md",
         "design/sublime.md",
+        "design/t3code.md",
     ] {
         let needle = format!("[{doc}](./{doc})");
         assert!(

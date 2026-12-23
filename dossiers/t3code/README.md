@@ -125,7 +125,7 @@ flowchart LR
 
 | Dimension | T3 Code (`v0.1.17`) | Sharbh `srxd` + `srx-net` Target |
 | --- | --- | --- |
-| Primary license | `MIT` | Clean-room `MIT` core |
+| Primary license | `MIT` | Clean-room `Apache-2.0` core (`ADR-0019`) |
 | Idle footprint | `Electron` + `Node.js` server (`unmeasured`) | Target `<15 MB` pure-Rust `srxd` |
 | Remote transport | LAN / Tailscale / hosted `T3 Connect` | Zero-SaaS `iroh` QUIC + passkeys |
 | Hook security | Unsandboxed `t3.json` scripts | Trust-gated `Cedar` + `srx-sandbox` (`ADR-0007`) |
@@ -185,7 +185,7 @@ flowchart LR
 
 * **Displacement wedge:** Target multi-CLI developers hitting `Electron`/`Node.js` memory bloat, broken upstream CLI flags, or missing SSH `TUI` and `IDE` surfaces on `t3code`.
 * **Migration & proof-of-value:** Move `t3.json` worktree workflows to trust-gated `srx-vcs` CoW clones, sub-15 MB `srxd`, `iroh` QUIC `srx-net` (`ADR-0006`), `Cedar` sandboxes (`ADR-0007`), and `gpui` `srx-ui` (`ADR-0001`).
-* **Counter-messaging:** Deliver the same BYO freedom and six-surface live sync under `MIT`. Add hard `srx-kernel` spend breakers without `T3 Connect` relay exposure or `Electron` overhead.
+* **Counter-messaging:** Deliver the same BYO freedom and six-surface live sync under `Apache-2.0`. Add hard `srx-kernel` spend breakers without `T3 Connect` relay exposure or `Electron` overhead. See [design/t3code.md](../../design/t3code.md).
 
 ---
 
