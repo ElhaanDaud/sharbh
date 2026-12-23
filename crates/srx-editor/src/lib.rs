@@ -18,12 +18,15 @@ pub mod height;
 pub mod history;
 pub mod ide;
 pub mod json_edit;
+pub mod macros;
 pub mod markdown;
 pub mod modal;
 pub mod modeline;
 pub mod multibuffer;
 pub mod notebook;
+pub mod paged;
 pub mod search;
+pub mod session;
 pub mod tabular;
 pub mod test_explorer;
 pub mod tokens;
@@ -31,7 +34,8 @@ pub mod undo_tree;
 
 pub use buffer::{
     BufferEncoding, BufferError, CursorSelection, DEFAULT_MULTI_CURSOR_LIMIT, FileTurnCheckpoint,
-    HostSyncState, ImePreedit, LineEnding, MultiCursorState, RopeBuffer, TextBuffer, TextEdit,
+    HostSyncState, ImePreedit, LineEnding, LinePermuteOp, MAX_MULTI_CURSOR_LIMIT, MultiCursorState,
+    RopeBuffer, TextBuffer, TextEdit, permute_lines_edits, reindent_edits, wrap_paragraph_edits,
 };
 pub use diff::{
     AnnotationAnchorStatus, DEFAULT_WORD_DIFF_MAX_CELLS, DEFAULT_WORD_DIFF_MAX_LINE_BYTES,
@@ -42,12 +46,15 @@ pub use diff::{
 };
 pub use editing::{
     BRACKET_PALETTE_DEPTH, BracketKind, BracketPairMatch, BracketSpan, BufferFindMatch,
-    BufferFindOptions, ExpandedSnippet, FoldKind, FoldRange, FoldState, MAX_BRACKET_SCAN_BYTES,
-    MAX_BUFFER_FIND_MATCHES, MAX_STICKY_HEADERS, MinimapRow, SnippetContext, SnippetSession,
-    SnippetTabstop, StickyHeader, SuspiciousCharKind, SuspiciousCharSpan, VisualLineSegment,
-    WrapMode, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
-    compute_minimap_slice, compute_sticky_headers, compute_wrapped_lines, expand_snippet,
-    find_in_buffer, match_bracket_at, preserve_case_replace, scan_suspicious_chars,
+    BufferFindOptions, ExpandedSnippet, FindError, FoldKind, FoldRange, FoldState,
+    MAX_BRACKET_SCAN_BYTES, MAX_BUFFER_FIND_MATCHES, MAX_REPLACE_EXPANDED_COMPACT_BYTES,
+    MAX_REPLACE_EXPANDED_DESKTOP_BYTES, MAX_STICKY_HEADERS, MinimapRow, REGEX_WINDOW_OVERLAP_BYTES,
+    SnippetContext, SnippetSession, SnippetTabstop, StickyHeader, SuspiciousCharKind,
+    SuspiciousCharSpan, VisualLineSegment, WrapMode, build_regex_replace_edits,
+    build_replace_edits, compile_safe_regex, compute_bracket_colorization, compute_indent_folds,
+    compute_minimap_slice, compute_sticky_headers, compute_wrapped_lines,
+    detect_unsupported_regex_syntax, expand_regex_replacement, expand_snippet, find_in_buffer,
+    find_regex_in_buffer, match_bracket_at, preserve_case_replace, scan_suspicious_chars,
 };
 pub use folding::{
     FoldIndex, FoldRegion, FoldRegionKind, MAX_FOLD_RANGES, MAX_PAIR_SCAN_BYTES, auto_close_pair,
@@ -76,35 +83,51 @@ pub use ide::{
 pub use json_edit::{
     JsonEditError, JsonFieldSchema, JsonValueKind, JsoncDocument, MAX_JSONC_BYTES, MAX_JSONC_DEPTH,
 };
+pub use macros::{
+    BookmarkAnchor, BookmarkSet, DeclarativeMacro, DeleteDir, EditorMacroOp, MAX_MACRO_FUEL_MS,
+    MAX_MACRO_STEPS, MAX_SOFT_UNDO_ENTRIES, MacroError, MacroRecorder, MacroReplayError,
+    MonotonicClock, MotionUnit, SoftUndoStack,
+};
 pub use markdown::{
     MAX_LATEX_NESTING_DEPTH, MAX_MARKDOWN_WYSIWYG_BYTES, MarkdownBlock, MarkdownError,
     ParsedMarkdownDoc, parse_safe_markdown, sanitize_latex_expr,
 };
 pub use modal::{
-    DefaultModalEngine, GhostPredictionState, GotoQuery, HelixSubMode, KeymapMode, LeaderHudEntry,
-    MAX_MODAL_COUNT, ModalEngine, ModalKey, ModalOutcome, ModalRegister, PartialAcceptKind,
-    TabArbitrationPolicy, TabDecision, VimSubMode, accept_prediction_partial, arbitrate_tab,
+    CompoundGotoQuery, DefaultModalEngine, GhostPredictionState, GotoQuery, HelixSubMode,
+    KeymapMode, LeaderHudEntry, MAX_MODAL_COUNT, ModalEngine, ModalKey, ModalOutcome,
+    ModalRegister, PartialAcceptKind, TabArbitrationPolicy, TabDecision, VimSubMode,
+    accept_prediction_partial, arbitrate_tab,
 };
 pub use modeline::{
     MAX_MODELINE_SCAN_LINES, MAX_MODELINE_TAB_SIZE, ModelineSettings, ZedExpandedSnippet,
     ZedSnippetTabstop, parse_and_expand_snippet, parse_modeline,
 };
 pub use multibuffer::{
-    BufferId, Excerpt, ExcerptId, MultiBuffer, ReplaceOptions, ReplaceReport, apply_preserve_case,
+    BufferId, Excerpt, ExcerptId, MultiBuffer, ReplaceOptions, ReplacePreview, ReplacePreviewItem,
+    ReplaceReport, StaleExcerptStatus, apply_preserve_case,
 };
 pub use notebook::{
     KernelSpawnPlan, MAX_CELL_OUTPUT_BYTES, MAX_NOTEBOOK_BYTES, MAX_NOTEBOOK_CELLS,
     MAX_OUTPUTS_PER_CELL, NotebookCell, NotebookCellKind, NotebookDocument, NotebookError,
     NotebookTrustGrant, SanitizedCellOutput,
 };
+pub use paged::{
+    FileFingerprint, MemoryPagedReader, PAGER_LRU_DESKTOP_BYTES, PAGER_LRU_TUI_BYTES,
+    PAGER_PAGE_BYTES, PAGER_SEARCH_OVERLAP_BYTES, PagedBuffer, PagedError, PagedReader,
+    PagedSearchMatch,
+};
 pub use search::{
-    BINARY_SNIFF_BYTES, FuzzyMatch, GitIgnoreRules, GlobFilterSet, GlobPattern,
-    InMemoryWorkspaceSource, MAX_GITIGNORE_BYTES, MAX_GITIGNORE_RULES_PER_FILE,
-    MAX_GITIGNORE_TOTAL_RULES, MAX_GLOB_PATTERN_BYTES, MAX_SEARCH_PREVIEW_BYTES, SearchMatch,
-    SearchQuery, WorkspaceCandidate, WorkspaceEntry, WorkspaceFileRead, WorkspaceSearchConfig,
-    WorkspaceSearchError, WorkspaceSearchMatch, WorkspaceSearchReport, WorkspaceSearchSource,
-    WorkspaceSearchStats, WorkspaceWalkResult, is_likely_binary, score_fuzzy, search_buffer,
-    search_workspace_entries, search_workspace_source,
+    BINARY_SNIFF_BYTES, DEFAULT_QUICK_OPEN_ARENA_BYTES, FuzzyMatch, GitIgnoreRules, GlobFilterSet,
+    GlobPattern, InMemoryWorkspaceSource, MAX_GITIGNORE_BYTES, MAX_GITIGNORE_RULES_PER_FILE,
+    MAX_GITIGNORE_TOTAL_RULES, MAX_GLOB_PATTERN_BYTES, MAX_SEARCH_PREVIEW_BYTES, QuickOpenHit,
+    QuickOpenPathArena, SearchMatch, SearchQuery, WorkspaceCandidate, WorkspaceEntry,
+    WorkspaceFileRead, WorkspaceSearchConfig, WorkspaceSearchError, WorkspaceSearchMatch,
+    WorkspaceSearchReport, WorkspaceSearchSource, WorkspaceSearchStats, WorkspaceWalkResult,
+    is_likely_binary, score_fuzzy, search_buffer, search_workspace_entries,
+    search_workspace_source,
+};
+pub use session::{
+    EditorSession, LARGE_FILE_FALLBACK_BYTES, LARGE_FILE_FALLBACK_LINES, compute_streamed_blake3,
 };
 pub use srx_proto::{BufferRev, ByteOffset, ByteSpan, CharOffset, Utf16UnitOffset};
 pub use tabular::{

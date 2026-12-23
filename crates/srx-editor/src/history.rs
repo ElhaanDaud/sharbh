@@ -12,8 +12,8 @@ use std::collections::VecDeque;
 /// Maximum undo transactions retained inside [`UndoRedoStack`].
 pub const MAX_UNDO_GROUPS: usize = 1_024;
 
-/// Maximum aggregate deleted/inserted byte footprint retained across undo and redo stacks (`16 MiB`).
-pub const MAX_UNDO_BYTES: usize = 16 * 1024 * 1024;
+/// Re-exported authoritative undo byte budget (`16 MiB`, owned by [`crate::undo_tree`]).
+pub use crate::undo_tree::MAX_UNDO_BYTES;
 
 /// Maximum snapshots retained inside [`LocalHistoryRing`].
 pub const MAX_LOCAL_HISTORY_SNAPSHOTS: usize = 64;

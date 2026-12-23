@@ -19,6 +19,7 @@ workspace = true
 srx-proto = { workspace = true, default-features = false }
 ropey.workspace = true
 unicode-segmentation.workspace = true
+regex.workspace = true
 blake3.workspace = true
 serde.workspace = true
 serde_json.workspace = true

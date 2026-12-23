@@ -127,6 +127,131 @@ impl GotoQuery {
     }
 }
 
+/// Compound `Goto Anything` query supporting `file@symbol:line[:col]`, `file#word`, and `##word` (`FF-175`).
+///
+/// Precedence: `##word` > `file#word` / `#word` > `file@sym:line[:col]` > `@sym` > `:line[:col]` > `file`.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct CompoundGotoQuery {
+    pub file_query: String,
+    pub symbol: Option<String>,
+    pub line: Option<u32>,
+    pub col: Option<u32>,
+    pub word: Option<String>,
+    pub workspace_word: bool,
+}
+
+impl CompoundGotoQuery {
+    /// Parses a compound query while probing `path_exists` before peeling trailing suffixes.
+    pub fn parse<F: Fn(&str) -> bool>(input: &str, path_exists: F) -> Self {
+        let trimmed = input.trim();
+        if trimmed.is_empty() {
+            return Self::default();
+        }
+        if let Some(word) = trimmed.strip_prefix("##") {
+            return Self {
+                word: Some(word.trim().to_owned()),
+                workspace_word: true,
+                ..Self::default()
+            };
+        }
+        // Check exact path match before stripping `@`, `#`, or `:` (handles `@scope/pkg/file.ts`).
+        if path_exists(trimmed) {
+            return Self {
+                file_query: trimmed.to_owned(),
+                ..Self::default()
+            };
+        }
+        if let Some(hash_idx) = trimmed.find('#') {
+            let left = trimmed[..hash_idx].trim();
+            let word = trimmed[hash_idx + 1..].trim();
+            return Self {
+                file_query: left.to_owned(),
+                word: (!word.is_empty()).then(|| word.to_owned()),
+                workspace_word: false,
+                ..Self::default()
+            };
+        }
+        if let Some(at_idx) = trimmed.rfind('@') {
+            let left = trimmed[..at_idx].trim();
+            let right = trimmed[at_idx + 1..].trim();
+            let (sym, line, col) = split_symbol_and_line_col(right);
+            if !left.is_empty() || path_exists(trimmed) {
+                return Self {
+                    file_query: left.to_owned(),
+                    symbol: (!sym.is_empty()).then(|| sym.to_owned()),
+                    line,
+                    col,
+                    ..Self::default()
+                };
+            }
+            return Self {
+                symbol: (!sym.is_empty()).then(|| sym.to_owned()),
+                line,
+                col,
+                ..Self::default()
+            };
+        }
+        if let Some(colon_raw) = trimmed.strip_prefix(':') {
+            let (line, col) = parse_line_col(colon_raw);
+            return Self {
+                line,
+                col,
+                ..Self::default()
+            };
+        }
+        if let Some(colon_idx) = trimmed.rfind(':') {
+            let left = trimmed[..colon_idx].trim();
+            let suffix = trimmed[colon_idx + 1..].trim();
+            if suffix.chars().all(|c| c.is_ascii_digit()) && !suffix.is_empty() {
+                if let Some(prev_colon) = left.rfind(':') {
+                    let prev_left = left[..prev_colon].trim();
+                    let prev_digits = left[prev_colon + 1..].trim();
+                    if !prev_digits.is_empty() && prev_digits.chars().all(|c| c.is_ascii_digit()) {
+                        return Self {
+                            file_query: prev_left.to_owned(),
+                            line: prev_digits.parse::<u32>().ok().filter(|&n| n >= 1),
+                            col: suffix.parse::<u32>().ok().filter(|&n| n >= 1),
+                            ..Self::default()
+                        };
+                    }
+                }
+                return Self {
+                    file_query: left.to_owned(),
+                    line: suffix.parse::<u32>().ok().filter(|&n| n >= 1),
+                    ..Self::default()
+                };
+            }
+        }
+        Self {
+            file_query: trimmed.to_owned(),
+            ..Self::default()
+        }
+    }
+}
+
+fn split_symbol_and_line_col(raw: &str) -> (&str, Option<u32>, Option<u32>) {
+    if let Some(idx) = raw.find(':') {
+        let sym = raw[..idx].trim();
+        let (line, col) = parse_line_col(&raw[idx + 1..]);
+        (sym, line, col)
+    } else {
+        (raw.trim(), None, None)
+    }
+}
+
+fn parse_line_col(raw: &str) -> (Option<u32>, Option<u32>) {
+    let mut parts = raw.split(':');
+    let line = parts
+        .next()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|&n| n >= 1);
+    let col = parts
+        .next()
+        .and_then(|s| s.trim().parse::<u32>().ok())
+        .filter(|&n| n >= 1);
+    (line, col)
+}
+
 /// Entry displayed inside the leader HUD (`which-key` overlay).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LeaderHudEntry {

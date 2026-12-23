@@ -1273,3 +1273,105 @@ fn is_git_dir_path(rel_clean: &str) -> bool {
 fn has_hidden_component(rel_clean: &str) -> bool {
     rel_clean.split('/').any(|seg| seg.starts_with('.'))
 }
+
+/// Default memory budget for [`QuickOpenPathArena`] (`16 MiB` Desktop).
+pub const DEFAULT_QUICK_OPEN_ARENA_BYTES: usize = 16 * 1024 * 1024;
+
+/// Compact ranked entry returned by [`QuickOpenPathArena::rank_top_k`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QuickOpenHit {
+    pub path: String,
+    pub score: i32,
+    pub indices: Vec<usize>,
+}
+
+/// Bounded packed string arena for `100,000`-file `Goto Anything` ranking (`wasm32`-clean).
+#[derive(Debug, Clone)]
+pub struct QuickOpenPathArena {
+    blob: String,
+    spans: Vec<(u32, u32)>,
+    max_bytes: usize,
+}
+
+impl Default for QuickOpenPathArena {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl QuickOpenPathArena {
+    /// Creates an empty arena capped at [`DEFAULT_QUICK_OPEN_ARENA_BYTES`].
+    pub fn new() -> Self {
+        Self::with_max_bytes(DEFAULT_QUICK_OPEN_ARENA_BYTES)
+    }
+
+    /// Creates an empty arena capped at `max_bytes`.
+    pub fn with_max_bytes(max_bytes: usize) -> Self {
+        Self {
+            blob: String::new(),
+            spans: Vec::new(),
+            max_bytes,
+        }
+    }
+
+    /// Appends one workspace-relative path if within the byte budget.
+    pub fn push_path(&mut self, rel_path: &str) -> bool {
+        let needed = self.blob.len().saturating_add(rel_path.len());
+        if needed > self.max_bytes {
+            return false;
+        }
+        let Ok(start) = u32::try_from(self.blob.len()) else {
+            return false;
+        };
+        let Ok(len) = u32::try_from(rel_path.len()) else {
+            return false;
+        };
+        self.blob.push_str(rel_path);
+        self.spans.push((start, len));
+        true
+    }
+
+    /// Returns the number of stored paths.
+    pub fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    /// Returns `true` when empty.
+    pub fn is_empty(&self) -> bool {
+        self.spans.is_empty()
+    }
+
+    /// Returns total packed UTF-8 bytes stored.
+    pub fn bytes_used(&self) -> usize {
+        self.blob.len()
+    }
+
+    /// Clears all stored paths without releasing arena capacity.
+    pub fn clear(&mut self) {
+        self.blob.clear();
+        self.spans.clear();
+    }
+
+    /// Ranks stored paths against `query` using [`score_fuzzy`] and returns the top `k` hits.
+    pub fn rank_top_k(&self, query: &str, k: usize) -> Vec<QuickOpenHit> {
+        if k == 0 {
+            return Vec::new();
+        }
+        let mut hits = Vec::new();
+        for &(start, len) in &self.spans {
+            let s = start as usize;
+            let e = s + len as usize;
+            let candidate = &self.blob[s..e];
+            if let Some(m) = score_fuzzy(query, candidate) {
+                hits.push(QuickOpenHit {
+                    path: candidate.to_owned(),
+                    score: m.score,
+                    indices: m.indices,
+                });
+            }
+        }
+        hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.cmp(&b.path)));
+        hits.truncate(k);
+        hits
+    }
+}

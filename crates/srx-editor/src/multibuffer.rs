@@ -91,6 +91,29 @@ pub struct ReplaceReport {
     pub buffers_modified: usize,
 }
 
+/// Stale-line badge state reported for one [`MultiBuffer`] file (`FF-175`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StaleExcerptStatus {
+    Clean,
+    StaleDiskChange,
+}
+
+/// One proposed edit previewed before committing Replace in Files.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplacePreviewItem {
+    pub buffer_id: BufferId,
+    pub path: String,
+    pub edit: TextEdit,
+    pub before: String,
+}
+
+/// Preview bundle produced by [`MultiBuffer::preview_replace_all`].
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReplacePreview {
+    pub items: Vec<ReplacePreviewItem>,
+    pub buffers_affected: usize,
+}
+
 /// Editable multi-file view mapping virtual lines back to backing [`RopeBuffer`]s.
 #[derive(Debug, Clone, Default)]
 pub struct MultiBuffer {
@@ -98,6 +121,8 @@ pub struct MultiBuffer {
     path_to_id: BTreeMap<String, BufferId>,
     excerpts: Vec<Excerpt>,
     dirty: BTreeSet<BufferId>,
+    folded_buffers: BTreeSet<BufferId>,
+    fingerprints: BTreeMap<BufferId, [u8; 32]>,
     next_buffer_id: u64,
     next_excerpt_id: u64,
 }
@@ -110,9 +135,114 @@ impl MultiBuffer {
             path_to_id: BTreeMap::new(),
             excerpts: Vec::new(),
             dirty: BTreeSet::new(),
+            folded_buffers: BTreeSet::new(),
+            fingerprints: BTreeMap::new(),
             next_buffer_id: 1,
             next_excerpt_id: 1,
         }
+    }
+
+    /// Toggles per-file fold state for `buffer_id`. Returns `true` when folded.
+    pub fn toggle_buffer_fold(&mut self, buffer_id: BufferId) -> bool {
+        if !self.folded_buffers.remove(&buffer_id) {
+            self.folded_buffers.insert(buffer_id);
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Returns `true` when `buffer_id` is folded in the `Find in Files` view.
+    pub fn is_buffer_folded(&self, buffer_id: BufferId) -> bool {
+        self.folded_buffers.contains(&buffer_id)
+    }
+
+    /// Records the last-indexed `blake3` digest for `buffer_id`.
+    pub fn set_buffer_fingerprint(&mut self, buffer_id: BufferId, digest: [u8; 32]) {
+        self.fingerprints.insert(buffer_id, digest);
+    }
+
+    /// Compares current backing buffer digests against stored fingerprints and flags stale files.
+    pub fn stale_excerpts(&self) -> Vec<(BufferId, StaleExcerptStatus)> {
+        let mut out = Vec::with_capacity(self.buffers.len());
+        for (&buf_id, buf) in &self.buffers {
+            let status = match self.fingerprints.get(&buf_id) {
+                Some(expected) if &crate::session::compute_streamed_blake3(buf) != expected => {
+                    StaleExcerptStatus::StaleDiskChange
+                }
+                _ => StaleExcerptStatus::Clean,
+            };
+            out.push((buf_id, status));
+        }
+        out
+    }
+
+    /// Builds a read-only preview of Replace in Files edits without mutating any backing buffer.
+    pub fn preview_replace_all(
+        &self,
+        needle: &str,
+        replacement: &str,
+        options: ReplaceOptions,
+    ) -> ReplacePreview {
+        if needle.is_empty() {
+            return ReplacePreview::default();
+        }
+        let mut items = Vec::new();
+        let mut affected = BTreeSet::new();
+        for (path, &buf_id) in &self.path_to_id {
+            let Some(buf) = self.buffers.get(&buf_id) else {
+                continue;
+            };
+            let Ok(text) = buf.slice_utf8(ByteOffset(0)..buf.len_bytes()) else {
+                continue;
+            };
+            for edit in find_replace_edits(&text, needle, replacement, options) {
+                let s = edit.range.start.0 as usize;
+                let e = edit.range.end.0 as usize;
+                let before = text.get(s..e).unwrap_or("").to_owned();
+                items.push(ReplacePreviewItem {
+                    buffer_id: buf_id,
+                    path: path.clone(),
+                    edit,
+                    before,
+                });
+                affected.insert(buf_id);
+            }
+        }
+        ReplacePreview {
+            items,
+            buffers_affected: affected.len(),
+        }
+    }
+
+    /// Commits a previously inspected [`ReplacePreview`] atomically per buffer.
+    pub fn apply_replace_preview(
+        &mut self,
+        preview: &ReplacePreview,
+    ) -> Result<ReplaceReport, BufferError> {
+        let mut by_buf: BTreeMap<BufferId, Vec<TextEdit>> = BTreeMap::new();
+        for item in &preview.items {
+            by_buf
+                .entry(item.buffer_id)
+                .or_default()
+                .push(item.edit.clone());
+        }
+        let mut replacements = 0usize;
+        let mut buffers_modified = 0usize;
+        for (buf_id, edits) in by_buf {
+            let Some(buf) = self.buffers.get_mut(&buf_id) else {
+                continue;
+            };
+            let rev = buf.rev();
+            replacements = replacements.saturating_add(edits.len());
+            buf.apply_batch(rev, &edits)?;
+            self.dirty.insert(buf_id);
+            buffers_modified = buffers_modified.saturating_add(1);
+        }
+        Ok(ReplaceReport {
+            replacements,
+            buffers_modified,
+        })
     }
 
     /// Inserts or replaces the backing buffer for `path` and returns its [`BufferId`].

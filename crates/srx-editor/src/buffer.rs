@@ -14,6 +14,9 @@ const UTF8_BOM: &[u8; 3] = b"\xEF\xBB\xBF";
 /// Default upper limit on simultaneous active cursors (`specs/surfaces.md`).
 pub const DEFAULT_MULTI_CURSOR_LIMIT: usize = 1_024;
 
+/// Maximum per-session override for simultaneous active cursors.
+pub const MAX_MULTI_CURSOR_LIMIT: usize = 10_000;
+
 /// Single byte-addressed replacement edit (`specs/surfaces.md` Section 2.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextEdit {
@@ -76,10 +79,298 @@ impl MultiCursorState {
         self.normalize();
     }
 
+    /// Adds a selection only when the resulting cursor count stays within `limit`.
+    pub fn try_add_cursor(
+        &mut self,
+        selection: CursorSelection,
+        limit: usize,
+    ) -> Result<(), BufferError> {
+        let cap = limit.clamp(1, MAX_MULTI_CURSOR_LIMIT);
+        let mut candidate = self.clone();
+        candidate.selections.push(selection);
+        candidate.normalize_with_cap(cap);
+        if self.selections.len() >= cap && candidate.selections.len() >= cap {
+            return Err(BufferError::CursorLimitExceeded { limit: cap });
+        }
+        *self = candidate;
+        Ok(())
+    }
+
+    /// Removes the last non-primary selection if more than one selection exists.
+    pub fn pop_last_cursor(&mut self) -> bool {
+        if self.selections.len() <= 1 {
+            return false;
+        }
+        let remove_idx = if self.primary + 1 == self.selections.len() {
+            self.selections.len() - 2
+        } else {
+            self.selections.len() - 1
+        };
+        self.selections.remove(remove_idx);
+        if remove_idx < self.primary {
+            self.primary -= 1;
+        }
+        true
+    }
+
+    /// Adds the next occurrence of the primary selection's text in `buf` (`Primary+D`).
+    ///
+    /// Wraps around to the start of the buffer when no later match exists.
+    pub fn add_next_match(&mut self, buf: &RopeBuffer, limit: usize) -> Result<bool, BufferError> {
+        let Some(needle) = self.primary_text(buf)? else {
+            return Ok(false);
+        };
+        if needle.is_empty() {
+            return Ok(false);
+        }
+        let text = buf.slice_utf8(ByteOffset(0)..buf.len_bytes())?;
+        let search_from = self
+            .selections
+            .iter()
+            .filter_map(|sel| buf.char_to_byte(sel.ordered().1).ok().map(|b| b.0 as usize))
+            .max()
+            .unwrap_or(0);
+        let next = find_next_wrapped(&text, &needle, search_from);
+        let Some((s, e)) = next else {
+            return Ok(false);
+        };
+        let sc = buf.byte_to_char(ByteOffset(s as u64))?;
+        let ec = buf.byte_to_char(ByteOffset(e as u64))?;
+        let new_sel = CursorSelection {
+            anchor: sc,
+            head: ec,
+            preferred_col: None,
+        };
+        if self
+            .selections
+            .iter()
+            .any(|cur| cur.ordered() == new_sel.ordered())
+        {
+            return Ok(false);
+        }
+        self.try_add_cursor(new_sel, limit)?;
+        Ok(true)
+    }
+
+    /// Skips the last-added occurrence and moves to the next wrapped match (`Primary+K Primary+D`).
+    pub fn skip_next_match(&mut self, buf: &RopeBuffer) -> Result<bool, BufferError> {
+        if self.selections.len() <= 1 {
+            return Ok(false);
+        }
+        let Some(needle) = self.primary_text(buf)? else {
+            return Ok(false);
+        };
+        let last_end = self
+            .selections
+            .last()
+            .and_then(|sel| buf.char_to_byte(sel.ordered().1).ok().map(|b| b.0 as usize))
+            .unwrap_or(0);
+        self.selections.pop();
+        if self.primary >= self.selections.len() {
+            self.primary = self.selections.len() - 1;
+        }
+        let text = buf.slice_utf8(ByteOffset(0)..buf.len_bytes())?;
+        let Some((s, e)) = find_next_wrapped(&text, &needle, last_end) else {
+            return Ok(false);
+        };
+        let sc = buf.byte_to_char(ByteOffset(s as u64))?;
+        let ec = buf.byte_to_char(ByteOffset(e as u64))?;
+        let candidate = CursorSelection {
+            anchor: sc,
+            head: ec,
+            preferred_col: None,
+        };
+        if !self
+            .selections
+            .iter()
+            .any(|cur| cur.ordered() == candidate.ordered())
+        {
+            self.selections.push(candidate);
+            self.normalize();
+        }
+        Ok(true)
+    }
+
+    /// Selects all non-overlapping matches of the primary selection's text up to `limit`.
+    pub fn select_all_matches(
+        &mut self,
+        buf: &RopeBuffer,
+        limit: usize,
+    ) -> Result<usize, BufferError> {
+        let Some(needle) = self.primary_text(buf)? else {
+            return Ok(0);
+        };
+        if needle.is_empty() {
+            return Ok(0);
+        }
+        let cap = limit.clamp(1, MAX_MULTI_CURSOR_LIMIT);
+        let text = buf.slice_utf8(ByteOffset(0)..buf.len_bytes())?;
+        let mut cursor = 0usize;
+        let mut found = Vec::new();
+        while let Some(rel) = text[cursor..].find(&needle) {
+            let s = cursor + rel;
+            let e = s + needle.len();
+            let sc = buf.byte_to_char(ByteOffset(s as u64))?;
+            let ec = buf.byte_to_char(ByteOffset(e as u64))?;
+            found.push(CursorSelection {
+                anchor: sc,
+                head: ec,
+                preferred_col: None,
+            });
+            if found.len() > cap {
+                return Err(BufferError::CursorLimitExceeded { limit: cap });
+            }
+            cursor = e.max(s + 1);
+        }
+        if found.is_empty() {
+            return Ok(0);
+        }
+        self.primary = 0;
+        self.selections = found;
+        self.normalize_with_cap(cap);
+        Ok(self.selections.len())
+    }
+
+    /// Splits each multi-line selection into one selection per line (`Primary+Shift+L`).
+    pub fn split_selection_into_lines(
+        &mut self,
+        buf: &RopeBuffer,
+        limit: usize,
+    ) -> Result<(), BufferError> {
+        let cap = limit.clamp(1, MAX_MULTI_CURSOR_LIMIT);
+        let mut split = Vec::new();
+        for sel in &self.selections {
+            let (start_ch, end_ch) = sel.ordered();
+            let sb = buf.char_to_byte(start_ch)?.0;
+            let eb = buf.char_to_byte(end_ch)?.0;
+            let text = buf.slice_utf8(ByteOffset(sb)..ByteOffset(eb))?;
+            if !text.contains('\n') {
+                split.push(*sel);
+                continue;
+            }
+            let mut offset = sb;
+            for segment in text.split('\n') {
+                let seg_end = offset + segment.len() as u64;
+                let sc = buf.byte_to_char(ByteOffset(offset))?;
+                let ec = buf.byte_to_char(ByteOffset(seg_end))?;
+                split.push(CursorSelection {
+                    anchor: sc,
+                    head: ec,
+                    preferred_col: None,
+                });
+                if split.len() > cap {
+                    return Err(BufferError::CursorLimitExceeded { limit: cap });
+                }
+                offset = seg_end.saturating_add(1);
+            }
+        }
+        self.primary = 0;
+        self.selections = split;
+        self.normalize_with_cap(cap);
+        Ok(())
+    }
+
+    /// Builds column box selections across `start_line..=end_line` between `col_start..=col_end`.
+    ///
+    /// Clamps short lines to line end (before `\n`) and keeps tab characters as single units.
+    pub fn column_box_select(
+        buf: &RopeBuffer,
+        start_line: u64,
+        end_line: u64,
+        col_start: usize,
+        col_end: usize,
+        limit: usize,
+    ) -> Result<Self, BufferError> {
+        let cap = limit.clamp(1, MAX_MULTI_CURSOR_LIMIT);
+        let lo_line = start_line.min(end_line);
+        let hi_line = start_line.max(end_line);
+        let lo_col = col_start.min(col_end);
+        let hi_col = col_start.max(col_end);
+        let mut sels = Vec::new();
+        let mut line_start_byte = 0u64;
+        for line_idx in 0..=hi_line {
+            let Some(line_text) = buf.line_utf8(line_idx) else {
+                break;
+            };
+            let trimmed = line_text.strip_suffix('\n').unwrap_or(&line_text);
+            let trimmed = trimmed.strip_suffix('\r').unwrap_or(trimmed);
+            if line_idx >= lo_line {
+                let s_char = buf.byte_to_char(ByteOffset(line_start_byte))?;
+                let line_chars = trimmed.chars().count();
+                let a = s_char.0.saturating_add(lo_col.min(line_chars) as u64);
+                let b = s_char.0.saturating_add(hi_col.min(line_chars) as u64);
+                sels.push(CursorSelection {
+                    anchor: CharOffset(a),
+                    head: CharOffset(b),
+                    preferred_col: None,
+                });
+                if sels.len() > cap {
+                    return Err(BufferError::CursorLimitExceeded { limit: cap });
+                }
+            }
+            line_start_byte = line_start_byte.saturating_add(line_text.len() as u64);
+        }
+        if sels.is_empty() {
+            sels.push(CursorSelection::caret(CharOffset(0)));
+        }
+        let mut state = Self {
+            primary: 0,
+            selections: sels,
+        };
+        state.normalize_with_cap(cap);
+        Ok(state)
+    }
+
+    /// Builds paste edits across all cursors.
+    ///
+    /// When clipboard line count equals cursor count, pastes one line per cursor; otherwise
+    /// pastes the full clipboard text at each cursor.
+    pub fn build_paste_edits(
+        &self,
+        buf: &RopeBuffer,
+        clipboard: &str,
+    ) -> Result<Vec<TextEdit>, BufferError> {
+        let lines: Vec<&str> = clipboard.split('\n').collect();
+        let per_cursor_lines = lines.len() == self.selections.len() && self.selections.len() > 1;
+        let mut edits = Vec::with_capacity(self.selections.len());
+        for (idx, sel) in self.selections.iter().enumerate() {
+            let (sc, ec) = sel.ordered();
+            let sb = buf.char_to_byte(sc)?;
+            let eb = buf.char_to_byte(ec)?;
+            let replacement = if per_cursor_lines {
+                lines[idx].to_owned()
+            } else {
+                clipboard.to_owned()
+            };
+            edits.push(TextEdit {
+                range: sb..eb,
+                replacement,
+            });
+        }
+        Ok(edits)
+    }
+
+    fn primary_text(&self, buf: &RopeBuffer) -> Result<Option<String>, BufferError> {
+        let Some(sel) = self.selections.get(self.primary) else {
+            return Ok(None);
+        };
+        let (sc, ec) = sel.ordered();
+        if sc == ec {
+            return Ok(None);
+        }
+        let sb = buf.char_to_byte(sc)?;
+        let eb = buf.char_to_byte(ec)?;
+        Ok(Some(buf.slice_utf8(sb..eb)?))
+    }
+
     /// Sorts selections in ascending order, merges overlaps and duplicate carets, and tracks `primary`.
     ///
     /// Adjacent non-empty selections such as `[0, 3)` and `[3, 6)` remain separate.
     pub fn normalize(&mut self) {
+        self.normalize_with_cap(DEFAULT_MULTI_CURSOR_LIMIT);
+    }
+
+    fn normalize_with_cap(&mut self, cap: usize) {
         if self.selections.is_empty() {
             self.primary = 0;
             return;
@@ -140,7 +431,7 @@ impl MultiCursorState {
             {
                 merged.swap(0, p_idx);
             }
-            merged.truncate(DEFAULT_MULTI_CURSOR_LIMIT);
+            merged.truncate(cap);
         }
 
         let mut new_primary = 0usize;
@@ -176,6 +467,8 @@ pub enum BufferError {
     ReadOnlyBuffer,
     #[error("checkpoint digest mismatch")]
     CorruptCheckpoint,
+    #[error("cursor limit exceeded ({limit})")]
+    CursorLimitExceeded { limit: usize },
 }
 
 /// Line-ending format that save operations preserve (`FF-124`).
@@ -896,4 +1189,134 @@ fn detect_line_ending(text: &str) -> LineEnding {
         return LineEnding::Crlf;
     }
     LineEnding::Lf
+}
+
+fn find_next_wrapped(haystack: &str, needle: &str, from: usize) -> Option<(usize, usize)> {
+    let start = from.min(haystack.len());
+    if let Some(rel) = haystack[start..].find(needle) {
+        let s = start + rel;
+        return Some((s, s + needle.len()));
+    }
+    haystack[..start]
+        .find(needle)
+        .map(|s| (s, s + needle.len()))
+}
+
+/// Line permutation operations supported by [`permute_lines_edits`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LinePermuteOp {
+    Reverse,
+    Unique,
+    SortAsc,
+    SortDesc,
+}
+
+/// Builds a [`TextEdit`] that wraps paragraph text inside `range` to `width` characters.
+pub fn wrap_paragraph_edits(
+    buf: &RopeBuffer,
+    range: Range<ByteOffset>,
+    width: usize,
+) -> Result<Vec<TextEdit>, BufferError> {
+    let max_width = width.max(1);
+    let raw = buf.slice_utf8(range.clone())?;
+    let mut wrapped = String::new();
+    let mut col = 0usize;
+    for word in raw.split_whitespace() {
+        let wlen = word.chars().count();
+        if col > 0 {
+            if col + 1 + wlen > max_width {
+                wrapped.push('\n');
+                col = 0;
+            } else {
+                wrapped.push(' ');
+                col += 1;
+            }
+        }
+        wrapped.push_str(word);
+        col += wlen;
+    }
+    Ok(vec![TextEdit {
+        range,
+        replacement: wrapped,
+    }])
+}
+
+/// Builds a [`TextEdit`] that reorders or deduplicates lines inside `range`.
+pub fn permute_lines_edits(
+    buf: &RopeBuffer,
+    range: Range<ByteOffset>,
+    op: LinePermuteOp,
+) -> Result<Vec<TextEdit>, BufferError> {
+    let raw = buf.slice_utf8(range.clone())?;
+    let trailing_nl = raw.ends_with('\n');
+    let body = raw.strip_suffix('\n').unwrap_or(&raw);
+    let mut lines: Vec<&str> = body.split('\n').collect();
+    match op {
+        LinePermuteOp::Reverse => lines.reverse(),
+        LinePermuteOp::SortAsc => lines.sort_unstable(),
+        LinePermuteOp::SortDesc => {
+            lines.sort_unstable();
+            lines.reverse();
+        }
+        LinePermuteOp::Unique => {
+            let mut seen = std::collections::BTreeSet::new();
+            lines.retain(|l| seen.insert(*l));
+        }
+    }
+    let mut out = lines.join("\n");
+    if trailing_nl {
+        out.push('\n');
+    }
+    Ok(vec![TextEdit {
+        range,
+        replacement: out,
+    }])
+}
+
+/// Builds a [`TextEdit`] that reindents lines inside `range` based on brace nesting.
+pub fn reindent_edits(
+    buf: &RopeBuffer,
+    range: Range<ByteOffset>,
+    indent_unit: &str,
+) -> Result<Vec<TextEdit>, BufferError> {
+    let raw = buf.slice_utf8(range.clone())?;
+    let trailing_nl = raw.ends_with('\n');
+    let body = raw.strip_suffix('\n').unwrap_or(&raw);
+    let mut depth = 0usize;
+    let mut out_lines = Vec::new();
+    for line in body.split('\n') {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            out_lines.push(String::new());
+            continue;
+        }
+        if trimmed.starts_with('}') || trimmed.starts_with(']') || trimmed.starts_with(')') {
+            depth = depth.saturating_sub(1);
+        }
+        let mut rebuilt = indent_unit.repeat(depth);
+        rebuilt.push_str(trimmed);
+        out_lines.push(rebuilt);
+        let opens = trimmed
+            .chars()
+            .filter(|&c| c == '{' || c == '[' || c == '(')
+            .count();
+        let closes = trimmed
+            .chars()
+            .filter(|&c| c == '}' || c == ']' || c == ')')
+            .count();
+        let leading_close = usize::from(
+            trimmed.starts_with('}') || trimmed.starts_with(']') || trimmed.starts_with(')'),
+        );
+        depth = depth
+            .saturating_add(opens)
+            .saturating_sub(closes.saturating_sub(leading_close));
+    }
+    let mut out = out_lines.join("\n");
+    if trailing_nl {
+        out.push('\n');
+    }
+    Ok(vec![TextEdit {
+        range,
+        replacement: out,
+    }])
 }

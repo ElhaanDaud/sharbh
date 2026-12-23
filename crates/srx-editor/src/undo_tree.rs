@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 
 /// Maximum number of edit transactions retained inside one [`UndoTree`].
 pub const MAX_UNDO_NODES: usize = 4_096;
+/// Maximum aggregate deleted/inserted byte footprint retained across undo history (`16 MiB`).
+pub const MAX_UNDO_BYTES: usize = 16 * 1024 * 1024;
 /// Default coalescing window for consecutive single-character typing edits.
 pub const DEFAULT_COALESCE_WINDOW_MS: u64 = 1_000;
 /// Maximum byte length allowed inside a single coalesced forward or inverse edit.
@@ -25,6 +27,15 @@ pub struct EditTransaction {
     pub cursors_after: MultiCursorState,
     pub timestamp_ms: u64,
     pub coalesceable: bool,
+}
+
+impl EditTransaction {
+    /// Returns the approximate deleted/inserted byte footprint of this transaction.
+    pub fn byte_footprint(&self) -> usize {
+        let fwd: usize = self.forward.iter().map(|e| e.replacement.len()).sum();
+        let inv: usize = self.inverse.iter().map(|e| e.replacement.len()).sum();
+        fwd.saturating_add(inv).saturating_add(self.label.len())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -90,6 +101,8 @@ pub struct UndoTree {
     next_id: u64,
     coalesce_window_ms: u64,
     max_nodes: usize,
+    max_bytes: usize,
+    total_bytes: usize,
     group_open: bool,
 }
 
@@ -100,7 +113,7 @@ impl Default for UndoTree {
 }
 
 impl UndoTree {
-    /// Creates an empty undo tree using [`DEFAULT_COALESCE_WINDOW_MS`] and [`MAX_UNDO_NODES`].
+    /// Creates an empty undo tree using [`DEFAULT_COALESCE_WINDOW_MS`], [`MAX_UNDO_NODES`], and [`MAX_UNDO_BYTES`].
     pub fn new() -> Self {
         Self {
             nodes: BTreeMap::new(),
@@ -111,8 +124,23 @@ impl UndoTree {
             next_id: 1,
             coalesce_window_ms: DEFAULT_COALESCE_WINDOW_MS,
             max_nodes: MAX_UNDO_NODES,
+            max_bytes: MAX_UNDO_BYTES,
+            total_bytes: 0,
             group_open: false,
         }
+    }
+
+    /// Creates an undo tree capped at `max_bytes` (clamped to `1..=MAX_UNDO_BYTES`).
+    pub fn with_max_bytes(max_bytes: usize) -> Self {
+        Self {
+            max_bytes: max_bytes.clamp(1, MAX_UNDO_BYTES),
+            ..Self::new()
+        }
+    }
+
+    /// Returns aggregate deleted/inserted bytes currently retained across all undo nodes.
+    pub const fn total_bytes(&self) -> usize {
+        self.total_bytes
     }
 
     /// Creates an undo tree with custom coalescing window and node cap (clamped to `1..=MAX_UNDO_NODES`).
@@ -198,14 +226,21 @@ impl UndoTree {
             && timestamp_ms.saturating_sub(node.tx.timestamp_ms) <= self.coalesce_window_ms
             && can_coalesce_single_edit(&node.tx.forward, &node.tx.inverse, &forward, &inverse)
         {
+            let old_fp = node.tx.byte_footprint();
             merge_single_edit(
                 &mut node.tx.forward[0],
                 &mut node.tx.inverse[0],
                 &forward[0],
                 &inverse[0],
             );
+            let new_fp = node.tx.byte_footprint();
+            self.total_bytes = self
+                .total_bytes
+                .saturating_sub(old_fp)
+                .saturating_add(new_fp);
             node.tx.cursors_after = cursors_after;
             node.tx.timestamp_ms = timestamp_ms;
+            self.evict_oldest_if_over_cap();
             return cur_id;
         }
 
@@ -223,12 +258,14 @@ impl UndoTree {
             timestamp_ms,
             coalesceable,
         };
+        let node_bytes = tx.byte_footprint();
         let node = UndoNode {
             tx,
             children: Vec::new(),
             active_child: None,
         };
         self.nodes.insert(id, node);
+        self.total_bytes = self.total_bytes.saturating_add(node_bytes);
         match parent {
             None => {
                 let idx = self.root_children.len();
@@ -363,7 +400,7 @@ impl UndoTree {
     }
 
     fn evict_oldest_if_over_cap(&mut self) {
-        while self.nodes.len() > self.max_nodes {
+        while self.nodes.len() > self.max_nodes || self.total_bytes > self.max_bytes {
             let Some(oldest_id) = self
                 .nodes
                 .keys()
@@ -375,6 +412,7 @@ impl UndoTree {
             let Some(removed) = self.nodes.remove(&oldest_id) else {
                 break;
             };
+            self.total_bytes = self.total_bytes.saturating_sub(removed.tx.byte_footprint());
             // Reparent surviving children to root so remaining branches stay valid.
             if let Some(pid) = removed.tx.parent {
                 if let Some(pnode) = self.nodes.get_mut(&pid) {

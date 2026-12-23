@@ -7,14 +7,38 @@
 
 use crate::buffer::{RopeBuffer, TextBuffer, TextEdit};
 use crate::height::{FenwickHeightIndex, HeightIndex};
+use regex::{Captures, Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 use srx_proto::ByteOffset;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
+use thiserror::Error;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// Upper cap on matches returned by [`find_in_buffer`].
 pub const MAX_BUFFER_FIND_MATCHES: usize = 50_000;
+
+/// Overlap width used when scanning regex queries across windows (`64 KiB`).
+pub const REGEX_WINDOW_OVERLAP_BYTES: usize = 65_536;
+
+/// Maximum expanded bytes allowed for regex Replace-All on Desktop (`16 MiB`).
+pub const MAX_REPLACE_EXPANDED_DESKTOP_BYTES: usize = 16 * 1024 * 1024;
+
+/// Maximum expanded bytes allowed for regex Replace-All on TUI and Web (`4 MiB`).
+pub const MAX_REPLACE_EXPANDED_COMPACT_BYTES: usize = 4 * 1024 * 1024;
+
+/// Errors emitted by linear-time regex compile, search, and replace helpers (`FF-175`).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum FindError {
+    #[error("unsupported regex syntax (lookaround or backreference): {0}")]
+    UnsupportedSyntax(String),
+    #[error("invalid regex pattern: {0}")]
+    InvalidRegex(String),
+    #[error("regex replacement exceeds expansion cap ({limit} bytes)")]
+    ExpansionLimitExceeded { limit: usize },
+    #[error("find I/O error: {0}")]
+    Io(String),
+}
 
 /// Number of cycling bracket colorization palette slots.
 pub const BRACKET_PALETTE_DEPTH: usize = 6;
@@ -1061,4 +1085,264 @@ pub fn scan_suspicious_chars(text: &str, max_spans: usize) -> Vec<SuspiciousChar
         }
     }
     out
+}
+
+/// Detects unescaped lookarounds (`(?=`, `(?!`, `(?<=`, `(?<!`) and backreferences (`\1`..`\9`)
+/// outside character classes `[...]`.
+pub fn detect_unsupported_regex_syntax(pattern: &str) -> Option<&'static str> {
+    let bytes = pattern.as_bytes();
+    let mut i = 0usize;
+    let mut in_class = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\\' {
+            if !in_class && i + 1 < bytes.len() && (b'1'..=b'9').contains(&bytes[i + 1]) {
+                return Some("backreference \\1..=\\9");
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        if b == b'[' && !in_class {
+            in_class = true;
+            i += 1;
+            continue;
+        }
+        if b == b']' && in_class {
+            in_class = false;
+            i += 1;
+            continue;
+        }
+        if !in_class && b == b'(' && i + 2 < bytes.len() && bytes[i + 1] == b'?' {
+            if bytes[i + 2] == b'=' || bytes[i + 2] == b'!' {
+                return Some("lookahead assertion");
+            }
+            if bytes[i + 2] == b'<'
+                && i + 3 < bytes.len()
+                && (bytes[i + 3] == b'=' || bytes[i + 3] == b'!')
+            {
+                return Some("lookbehind assertion");
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Compiles a linear-time Unicode regex after rejecting lookarounds and backreferences.
+pub fn compile_safe_regex(pattern: &str, case_sensitive: bool) -> Result<Regex, FindError> {
+    if let Some(reason) = detect_unsupported_regex_syntax(pattern) {
+        return Err(FindError::UnsupportedSyntax(reason.to_owned()));
+    }
+    RegexBuilder::new(pattern)
+        .case_insensitive(!case_sensitive)
+        .unicode(true)
+        .build()
+        .map_err(|e| FindError::InvalidRegex(e.to_string()))
+}
+
+/// Expands replacement syntax supporting `$$`, `$0`/`${0}`, `$1`/`${1}`, and `\U`/`\L`/`\u`/`\l`/`\E`.
+pub fn expand_regex_replacement(caps: &Captures<'_>, template: &str) -> String {
+    #[derive(Clone, Copy)]
+    enum CaseMode {
+        None,
+        UpperAll,
+        LowerAll,
+        UpperNext,
+        LowerNext,
+    }
+
+    let mut out = String::with_capacity(template.len());
+    let mut mode = CaseMode::None;
+    let push_with_mode = |out: &mut String, text: &str, mode: &mut CaseMode| {
+        for ch in text.chars() {
+            match *mode {
+                CaseMode::None => out.push(ch),
+                CaseMode::UpperAll => out.extend(ch.to_uppercase()),
+                CaseMode::LowerAll => out.extend(ch.to_lowercase()),
+                CaseMode::UpperNext => {
+                    out.extend(ch.to_uppercase());
+                    *mode = CaseMode::None;
+                }
+                CaseMode::LowerNext => {
+                    out.extend(ch.to_lowercase());
+                    *mode = CaseMode::None;
+                }
+            }
+        }
+    };
+
+    let mut chars = template.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\\' {
+            match chars.peek().copied() {
+                Some('U') => {
+                    chars.next();
+                    mode = CaseMode::UpperAll;
+                }
+                Some('L') => {
+                    chars.next();
+                    mode = CaseMode::LowerAll;
+                }
+                Some('u') => {
+                    chars.next();
+                    mode = CaseMode::UpperNext;
+                }
+                Some('l') => {
+                    chars.next();
+                    mode = CaseMode::LowerNext;
+                }
+                Some('E') => {
+                    chars.next();
+                    mode = CaseMode::None;
+                }
+                Some('n') => {
+                    chars.next();
+                    push_with_mode(&mut out, "\n", &mut mode);
+                }
+                Some('t') => {
+                    chars.next();
+                    push_with_mode(&mut out, "\t", &mut mode);
+                }
+                Some('\\') => {
+                    chars.next();
+                    push_with_mode(&mut out, "\\", &mut mode);
+                }
+                _ => push_with_mode(&mut out, "\\", &mut mode),
+            }
+            continue;
+        }
+        if ch == '$' {
+            if chars.peek() == Some(&'$') {
+                chars.next();
+                push_with_mode(&mut out, "$", &mut mode);
+                continue;
+            }
+            if chars.peek() == Some(&'{') {
+                chars.next();
+                let mut key = String::new();
+                while let Some(&c) = chars.peek() {
+                    chars.next();
+                    if c == '}' {
+                        break;
+                    }
+                    key.push(c);
+                }
+                let captured = if let Ok(idx) = key.parse::<usize>() {
+                    caps.get(idx).map(|m| m.as_str()).unwrap_or("")
+                } else {
+                    caps.name(&key).map(|m| m.as_str()).unwrap_or("")
+                };
+                push_with_mode(&mut out, captured, &mut mode);
+                continue;
+            }
+            let mut digits = String::new();
+            while let Some(&c) = chars.peek() {
+                if c.is_ascii_digit() {
+                    digits.push(c);
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+            if !digits.is_empty() {
+                let captured = digits
+                    .parse::<usize>()
+                    .ok()
+                    .and_then(|idx| caps.get(idx))
+                    .map(|m| m.as_str())
+                    .unwrap_or("");
+                push_with_mode(&mut out, captured, &mut mode);
+                continue;
+            }
+        }
+        let mut buf = [0u8; 4];
+        push_with_mode(&mut out, ch.encode_utf8(&mut buf), &mut mode);
+    }
+    out
+}
+
+/// Finds non-overlapping regex matches inside `buf` using `64 KiB` overlap windows deduplicated
+/// by match start byte offset.
+pub fn find_regex_in_buffer(
+    buf: &RopeBuffer,
+    pattern: &str,
+    case_sensitive: bool,
+    max_matches: usize,
+) -> Result<Vec<BufferFindMatch>, FindError> {
+    if pattern.is_empty() || max_matches == 0 {
+        return Ok(Vec::new());
+    }
+    let re = compile_safe_regex(pattern, case_sensitive)?;
+    let total = buf.len_bytes().0;
+    let limit = max_matches.min(MAX_BUFFER_FIND_MATCHES);
+    let chunk_size = (REGEX_WINDOW_OVERLAP_BYTES * 2) as u64;
+    let step = REGEX_WINDOW_OVERLAP_BYTES as u64;
+
+    let mut seen_starts: BTreeSet<u64> = BTreeSet::new();
+    let mut out = Vec::new();
+    let mut pos = 0u64;
+
+    while pos < total && out.len() < limit {
+        let end = pos.saturating_add(chunk_size).min(total);
+        let text = buf
+            .slice_utf8(ByteOffset(pos)..ByteOffset(end))
+            .map_err(|e| FindError::Io(e.to_string()))?;
+        for m in re.find_iter(&text) {
+            let abs_start = pos.saturating_add(m.start() as u64);
+            let abs_end = pos.saturating_add(m.end() as u64);
+            if seen_starts.insert(abs_start) {
+                let (line, col_chars) = line_and_char_col(buf, ByteOffset(abs_start));
+                out.push(BufferFindMatch {
+                    range: ByteOffset(abs_start)..ByteOffset(abs_end),
+                    line,
+                    col_chars,
+                });
+                if out.len() >= limit {
+                    break;
+                }
+            }
+        }
+        if end >= total {
+            break;
+        }
+        let mut next = pos.saturating_add(step);
+        while next < total && buf.byte_to_char(ByteOffset(next)).is_err() {
+            next = next.saturating_add(1);
+        }
+        pos = next;
+    }
+    Ok(out)
+}
+
+/// Builds regex Replace-All edits enforcing `max_expanded_bytes`.
+pub fn build_regex_replace_edits(
+    buf: &RopeBuffer,
+    pattern: &str,
+    replacement: &str,
+    case_sensitive: bool,
+    max_expanded_bytes: usize,
+) -> Result<Vec<TextEdit>, FindError> {
+    let re = compile_safe_regex(pattern, case_sensitive)?;
+    let full = buf
+        .slice_utf8(ByteOffset(0)..buf.len_bytes())
+        .map_err(|e| FindError::Io(e.to_string()))?;
+    let mut total_expanded = 0usize;
+    let mut edits = Vec::new();
+    for caps in re.captures_iter(&full) {
+        let Some(m) = caps.get(0) else {
+            continue;
+        };
+        let repl = expand_regex_replacement(&caps, replacement);
+        total_expanded = total_expanded.saturating_add(repl.len());
+        if total_expanded > max_expanded_bytes {
+            return Err(FindError::ExpansionLimitExceeded {
+                limit: max_expanded_bytes,
+            });
+        }
+        edits.push(TextEdit {
+            range: ByteOffset(m.start() as u64)..ByteOffset(m.end() as u64),
+            replacement: repl,
+        });
+    }
+    Ok(edits)
 }
