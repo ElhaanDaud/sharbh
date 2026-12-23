@@ -76,3 +76,13 @@ One concise, non-duplicative constitution (`principles/README.md` + 15 single-wo
 2. **Stale drift reconciled:** Updated `adr/0006-transport.md` (`srx-llm-local` -> `srx-llm --features local-infer`).
 3. **Tooling enforcement:** `srx-docgen` validates filenames, numbering, `Rank 1..4`, headers, sync blocks, and STE-100 prose; `srx-research` audits arXiv, DOI (including balanced parentheses), RFC, and OpenAlex links across `adr/`, `specs/`, `features/`, `principles/`, and `design/principles.md`.
 4. **Canonical agent rules:** `.agents/rules/sharbh.md` carries only a compact Rank 1–4 pointer (`<= 12` lines) to keep default prompt overhead lean (`P-10`).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Brief |
+| :--- | :--- | :--- | :--- |
+| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Saltzer and Schroeder fail-safe defaults anchor the Rank 1 Hard Boundary principles. |
+| [`10.1145/224056.224075`](https://doi.org/10.1145/224056.224075) | `adopt` | [orchestration](../research/orchestration.md) | Minimal micro-kernel construction supports strict separation between `srxd` and isolated workers. |
+| [`2612.02442`](https://arxiv.org/abs/2612.02442) | `counterpoint` | [agents](../research/agents.md) | Harness-minimalism findings balance constitutional rigor against unnecessary framework overhead. |

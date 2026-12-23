@@ -220,3 +220,14 @@ Rolling-window depletion differs from both transient HTTP `429` bursts and perma
 | **Phase 2 (Static Hub)** | `v0.1.x`–`v0.2.0` | Shared `TUF` + `DSSE` Ed25519 verifier in `srx-policy`, `4 MiB` chunk-verified streaming download via `srx-proxy`, sibling `provenance.json`, and static signed `hub.sharbh.dev` snapshot. |
 | **Phase 3 (Gateway)** | `v0.2.0`–`v0.3.0+` | Sibling-repo `SharbhDev/sharbh-gateway` (self-hostable `MIT`, blind streaming, pre-flight reservation, route attestations, canaries). Hosted `api.sharbh.dev` / `console.sharbh.dev` wait for post-`v0.1.0` sign-off. |
 | **Phase 4 (`WASI 0.3`)** | `v0.4.0` | Activate `WASI 0.3` plugin manifests and `Cedar` capability proofs in Sharbh Hub once `srx-wasm` and `srx-wit` ship. |
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable authorization policies for Hub artifact classes and Gateway routes. |
+| [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1) | `adopt` | [security](../research/security.md) | Capability-scoped authority motivates `TrustRank`, signed manifests, and strict `UserGlobal` config isolation. |
+| [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | `adopt` | [decoding](../research/decoding.md) | Grammar-constrained decoding informs temperature-0 canary probes and structured tool-call validation. |
+| [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | AWQ grounds local quantized fallback weights delivered through `WeightCasStore` mirrors. |

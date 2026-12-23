@@ -545,3 +545,13 @@ Existing repository files use relative Markdown links; new files use exact repos
 #### Phase 2 and Phase 3 Verification (`v0.1.0–v0.3.0`)
 * **Phase 2:** Verify `--release-manifest` against dry-run `SHA256SUMS` + `SSHSIG`, `srx-docgen check` on `learn/*.md`, `--mode full` route uniqueness, competitor exclusion in `/llms-full.txt`, and `v0.2.0` `srx-kit` SVG zero-overlap checks.
 * **Phase 3:** Run `W5` and `VER-SURF-42`–`44` against `app.sharbh.dev` per [renderer.md](./renderer.md) and [specs/surfaces.md](../specs/surfaces.md).
+
+---
+
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar underpins the interactive `/learn/play/cedar/` drill and origin-isolated authorization model. |
+| [`2306.05499v3`](https://arxiv.org/abs/2306.05499v3) | `threat` | [security](../research/security.md) | Prompt-injection attacks motivate `0 B` JS static defaults, strict CSP headers, and HTML sanitization. |
+| [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) | `baseline` | [editor](../research/editor.md) | Response-time thresholds bound static page byte budgets and instant client-side CSS filter interactions. |

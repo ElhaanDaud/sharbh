@@ -174,6 +174,14 @@ All runtime and adoption metrics remain `Unmeasured` during pre-ADE `0.0.1` unti
 | **Solo maintainer bottleneck** | High | Medium | Maintain strict pure-Rust `cargo xtask` automation, clear `CONTRIBUTING.md`, and modular crate boundaries to onboard contributors. |
 | **Over-broad surface claims before GA** | Medium | Medium | Gate every public surface announcement strictly behind `design/roadmap.md` exit checks. |
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Strategy |
+| :--- | :--- | :--- | :--- |
+| [`2310.06770`](https://arxiv.org/abs/2310.06770) | `baseline` | [agents](../research/agents.md) | SWE-bench anchors reproducible evaluation claims rather than unverified vendor marketing benchmarks. |
+| [`2601.11868`](https://arxiv.org/abs/2601.11868) | `baseline` | [terminal](../research/terminal.md) | Terminal-Bench grounds command-line ADE positioning and reproducible `ADEMark` task proofs. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | CaMeL capability isolation differentiates Sharbh for air-gapped and regulated engineering teams. |
+
 ### Cross-References
 
 * [Sharbh Concept Brief](./sharbh.md)

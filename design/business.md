@@ -593,6 +593,14 @@ This section enumerates every repository file, schema contract, external commerc
 * **Pre-Commit Hygiene:**
   * Run `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `.githooks/pre-commit`, SSH-signed commit verification (`Sarvex ☠ Jatasra <sarvex.jatasra@gmail.com>`), and rebase/push to `origin/main` per `worktree-commit`.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Model |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar authorization underpins verifiable `OrgMdm` policy bundles and `cvc5` enterprise compliance proofs. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | CaMeL capability isolation anchors Sharbh's zero-custody containment wedge for regulated enterprise teams. |
+| [`10.1109/proc.1975.9939`](https://doi.org/10.1109/proc.1975.9939) | `baseline` | [security](../research/security.md) | Saltzer and Schroeder fail-safe defaults ground tighten-only `OrgMdm` precedence and air-gap safety. |
+
 ---
 
 <!-- Provenance: Reconciled against origin/main (12c836bf), design/gtm.md, design/platforms.md (ADR-0014), and design/roadmap.md (34+3+2+5=44) -->

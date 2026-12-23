@@ -67,6 +67,15 @@ Client `Interop` stays inside `crates/srx-llm` using `hyper 1.x` and `srx-proxy`
 
 Hold hosted multi-tenant `Sharbh Gateway` rollout if `v0.1.0` GA readiness gates remain open or if `pack` pilot metrics show sustained negative margin under the `wholesale_usd_micros` cap and `<= 2` stream limit.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This ADR |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | Cedar supplies formally analyzable authorization for `Sharbh Hub` classes and `Sharbh Gateway` routes. |
+| [`2609.08371v1`](https://arxiv.org/abs/2609.08371v1) | `adopt` | [security](../research/security.md) | Capability-scoped authority motivates `TrustRank::UserPinned`, `DSSE` manifests, and `UserGlobal` config isolation. |
+| [`2502.05111v2`](https://arxiv.org/abs/2502.05111v2) | `adopt` | [decoding](../research/decoding.md) | Grammar-constrained decoding informs temperature-0 canary probes and structured tool-call checks. |
+| [`10.1145/3714983.3714987`](https://doi.org/10.1145/3714983.3714987) | `adopt` | [decoding](../research/decoding.md) | AWQ grounds local quantized fallback weights delivered through `WeightCasStore` mirrors. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

@@ -499,6 +499,16 @@ This section records the shipped `schema_version = 2` upgrade that supersedes th
 
 ---
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Design |
+| :--- | :--- | :--- | :--- |
+| [`10.1109/tvcg.2009.113`](https://doi.org/10.1109/tvcg.2009.113) | `adopt` | [editor](../research/editor.md) | Machado (2009) grounds linear-RGB CVD simulation matrices and the `ΔE_OK >= 0.12` check in `srx-docgen`. |
+| [`10.1145/1073204.1073303`](https://doi.org/10.1145/1073204.1073303) | `baseline` | [editor](../research/editor.md) | GPU resolution-independent curve rendering informs vector glyph clarity across six display densities. |
+| [`10.1145/1476589.1476628`](https://doi.org/10.1145/1476589.1476628) | `baseline` | [editor](../research/editor.md) | Human response-time thresholds bound UI transition durations and zero-math runtime theme swaps. |
+
+---
+
 <!-- Provenance: EGM generated the initial draft structure. -->
 
 *Reviewed with EGM (Stages 5-9)*
