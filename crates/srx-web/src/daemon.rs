@@ -7,30 +7,32 @@ use serde::Serialize;
 use srx_kit::{AirgapSurfaceView, ProximitySurfaceView};
 use srx_policy::{LinearSecretMatcher, SecretMatcher};
 use srx_proto::{
-    AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, BrowserActReq,
-    BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq,
-    BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq, ChatCompactReq,
-    ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
-    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq, ChatSessionRecord,
-    CustomizationEntryDto, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
-    DiffCommentRecord, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp, LearnApplyReq,
-    LearnApplyResp, LearnDraftReq, LearnDraftResp, LiveSessionInfo, LoopStartRequest,
-    LoopStartResponse, MachineManageReq, MachineRecord, McpCallReq, McpCallResp, McpGrantDto,
-    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-    PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetResponse, PlanListResponse,
-    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
-    RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
-    SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp,
-    SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq, SwarmEventSubscribeRequest,
-    SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
-    ThreadCheckpointRecord, ThreadCheckpointRevertReq, ThreadCheckpointRevertResp, ThreadCreateReq,
-    ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq, ThreadQueuePushReq,
-    ThreadRecord, ThreadSwitchModelReq, UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp,
-    WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCommitReq,
-    WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq,
-    WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord, WorktreeRemoveReq,
+    AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, AuthAccountSummaryDto,
+    AuthProviderReq, AuthProviderResp, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload,
+    BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload,
+    BrowserSnapshotPayload, BrowserSnapshotReq, ChatCompactReq, ChatCompactResp, ChatPromptReq,
+    ChatPromptResp, ChatRevertReq, ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp,
+    ChatSessionExportResp, ChatSessionIdReq, ChatSessionRecord, CustomizationEntryDto,
+    CustomizationListResp, DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, GateRecord,
+    GateResolveReq, GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq,
+    LearnDraftResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse, MachineManageReq,
+    MachineRecord, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+    McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+    PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+    PinSyncReq, PinSyncResp, PlanGetResponse, PlanListResponse, PlanMutationOp,
+    PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
+    SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq,
+    SubagentMessageResp, SubagentSpawnReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq, ThreadCheckpointRecord,
+    ThreadCheckpointRevertReq, ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq,
+    ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq, ThreadQueuePushReq, ThreadRecord,
+    ThreadSwitchModelReq, UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, VoiceSessionReq,
+    VoiceSessionResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
+    WorktreeCommitReq, WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+    WorktreePrDraftReq, WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -405,6 +407,7 @@ pub struct DaemonSnapshot {
     pub pinned_ids: Vec<String>,
     pub diff_comments: Vec<DiffCommentRecord>,
     pub machines: Vec<MachineRecord>,
+    pub auth_accounts: Vec<AuthAccountSummaryDto>,
     pub airgap_view: AirgapSurfaceView,
     pub proximity_view: ProximitySurfaceView,
 }
@@ -978,47 +981,48 @@ mod unix {
     use serde::de::DeserializeOwned;
     use srx_policy::{LinearSecretMatcher, SecretMatcher};
     use srx_proto::{
-        AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, BrowserActReq,
-        BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq, BrowserNavigateReq,
-        BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload, BrowserSnapshotReq,
-        CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
-        CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
-        CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
-        CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
-        CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-        CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
-        CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-        CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
-        CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SETTINGS_GET,
-        CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
-        CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE,
-        CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
-        CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH,
-        CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-        CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-        CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-        ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp, ChatRevertReq,
-        ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionIdReq,
-        ChatSessionRecord, CustomizationListResp, DiffCommentAddReq, DiffCommentListReq,
-        DiffCommentRecord, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
-        IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
-        LiveSessionInfo, LocalRpcClient, MachineManageReq, MachineRecord, McpCallReq, McpCallResp,
-        McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp,
-        McpRevokeReq, McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
-        PairedDeviceRecord, PendingApprovalRecord, PinSyncReq, PinSyncResp, PlanGetRequest,
-        PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
-        RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq,
-        ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq,
-        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
-        SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp,
-        SubagentSpawnReq, ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
+        AntigravitySettingsDto, AntigravitySettingsUpdateReq, ApprovalDecideReq, AuthProviderReq,
+        AuthProviderResp, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
+        BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
+        BrowserSnapshotReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT,
+        CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
+        CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
+        CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT,
+        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE,
+        CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE,
+        CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
+        CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
+        CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
+        CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL,
+        CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE,
+        CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
+        CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
+        CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+        CMD_VERIFY_STATUS, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+        CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
+        CMD_WORKTREE_UPDATE_CARD, ChatCompactReq, ChatCompactResp, ChatPromptReq, ChatPromptResp,
+        ChatRevertReq, ChatRevertResp, ChatSessionCreateReq, ChatSessionDetailResp,
+        ChatSessionExportResp, ChatSessionIdReq, ChatSessionRecord, CustomizationListResp,
+        DiffCommentAddReq, DiffCommentListReq, DiffCommentRecord, GateListReq, GateRecord,
+        GateResolveReq, GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp,
+        LearnDraftReq, LearnDraftResp, LiveSessionInfo, LocalRpcClient, MachineManageReq,
+        MachineRecord, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
+        McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
+        PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+        PinSyncReq, PinSyncResp, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
+        PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+        RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+        SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, SubagentDto, SubagentKillReq,
+        SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+        ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
         ThreadCheckpointRecord, ThreadCheckpointRevertReq, ThreadCheckpointRevertResp,
         ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq,
         ThreadQueuePushReq, ThreadRecord, ThreadSwitchModelReq, UsageSummaryResp,
-        VerifySelfTestResp, VerifyStatusResp, WorktreeCardUpdateReq, WorktreeCommitReq,
-        WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
-        WorktreePrDraftReq, WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord,
-        WorktreeRemoveReq, rpc_kind,
+        VerifySelfTestResp, VerifyStatusResp, VoiceSessionReq, VoiceSessionResp,
+        WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCommitResp, WorktreeCreateReq,
+        WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePrDraftResp,
+        WorktreePushReq, WorktreePushResp, WorktreeRecord, WorktreeRemoveReq, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -1328,6 +1332,19 @@ mod unix {
         let mut machines: Vec<MachineRecord> =
             call_json(&mut client, srx_proto::CMD_MACHINE_LIST, &[]).unwrap_or_default();
         machines.truncate(MAX_DAEMON_ITEMS);
+        let mut auth_accounts = serde_json::to_vec(&AuthProviderReq {
+            action: "list".to_owned(),
+            provider_id: None,
+            account_label: None,
+            keyring_ref: None,
+        })
+        .ok()
+        .and_then(|body| {
+            call_json::<AuthProviderResp>(&mut client, srx_proto::CMD_AUTH_PROVIDER, &body).ok()
+        })
+        .map(|r| r.accounts)
+        .unwrap_or_default();
+        auth_accounts.truncate(MAX_DAEMON_ITEMS);
         let effective_egress = polled_egress
             .or_else(|| relay_status.as_ref().map(|r| r.egress_tier))
             .unwrap_or(srx_proto::EgressTier::AirgapLocal);
@@ -1389,6 +1406,7 @@ mod unix {
             pinned_ids,
             diff_comments,
             machines,
+            auth_accounts,
             airgap_view,
             proximity_view,
         }
@@ -2485,6 +2503,53 @@ mod unix {
             call_json(&mut client, srx_proto::CMD_MACHINE_MANAGE, &body)?;
         rows.truncate(MAX_DAEMON_ITEMS);
         Ok(rows)
+    }
+
+    pub fn interrupt_chat(state_dir: &Path, req: &ChatSessionIdReq) -> Result<(), WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid interrupt payload: {e}")))?;
+        let _: serde_json::Value = call_json(&mut client, srx_proto::CMD_CHAT_INTERRUPT, &body)?;
+        Ok(())
+    }
+
+    pub fn delete_chat(state_dir: &Path, req: &ChatSessionIdReq) -> Result<(), WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid delete payload: {e}")))?;
+        let _: serde_json::Value =
+            call_json(&mut client, srx_proto::CMD_CHAT_SESSION_DELETE, &body)?;
+        Ok(())
+    }
+
+    pub fn export_chat(
+        state_dir: &Path,
+        req: &ChatSessionIdReq,
+    ) -> Result<ChatSessionExportResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid export payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_CHAT_SESSION_EXPORT, &body)
+    }
+
+    pub fn voice_session(
+        state_dir: &Path,
+        req: &VoiceSessionReq,
+    ) -> Result<VoiceSessionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid voice payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_VOICE_SESSION, &body)
+    }
+
+    pub fn auth_provider(
+        state_dir: &Path,
+        req: &AuthProviderReq,
+    ) -> Result<AuthProviderResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid auth payload: {e}")))?;
+        call_json(&mut client, srx_proto::CMD_AUTH_PROVIDER, &body)
     }
 }
 
@@ -3959,6 +4024,90 @@ pub fn manage_daemon_machine(
     #[cfg(unix)]
     {
         unix::manage_machine(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Interrupts a running durable chat turn (`0x0089`).
+pub fn interrupt_daemon_chat(state_dir: &Path, req: &ChatSessionIdReq) -> Result<(), WebError> {
+    #[cfg(unix)]
+    {
+        unix::interrupt_chat(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Archives/deletes a durable chat session (`0x0083`).
+pub fn delete_daemon_chat(state_dir: &Path, req: &ChatSessionIdReq) -> Result<(), WebError> {
+    #[cfg(unix)]
+    {
+        unix::delete_chat(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Exports a secret-sanitized chat session JSON snapshot (`0x0085`).
+pub fn export_daemon_chat(
+    state_dir: &Path,
+    req: &ChatSessionIdReq,
+) -> Result<ChatSessionExportResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::export_chat(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Evaluates a voice dictation transcript via `srxd`'s safety gate (`0x0093`).
+pub fn voice_daemon_session(
+    state_dir: &Path,
+    req: &VoiceSessionReq,
+) -> Result<VoiceSessionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::voice_session(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Manages OS-keychain provider account references (`0x0094`).
+pub fn auth_daemon_provider(
+    state_dir: &Path,
+    req: &AuthProviderReq,
+) -> Result<AuthProviderResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::auth_provider(state_dir, req)
     }
     #[cfg(not(unix))]
     {

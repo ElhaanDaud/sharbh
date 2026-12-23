@@ -3047,6 +3047,135 @@ done\n",
         assert!(move_ok.body.contains("Inline Diff Comments (1)"));
         assert!(move_ok.body.contains("Remote Machines (1)"));
 
+        // Wave 5 SSR routes: interrupt, export, voice gate, keyring auth, and delete.
+        for (path, body) in [
+            (
+                "/workspace/daemon/chat/interrupt",
+                format!("session_token={obs_tok}&dir=&session_id={sid}"),
+            ),
+            (
+                "/workspace/daemon/chat/export",
+                format!("session_token={obs_tok}&dir=&session_id={sid}"),
+            ),
+            (
+                "/workspace/daemon/voice/session",
+                format!("session_token={obs_tok}&dir=&session_id={sid}&transcript=status"),
+            ),
+            (
+                "/workspace/daemon/auth/provider",
+                format!(
+                    "session_token={obs_tok}&dir=&action=login&provider=openai&label=work&keyring_ref=keychain://openai/work"
+                ),
+            ),
+            (
+                "/workspace/daemon/chat/delete",
+                format!("session_token={obs_tok}&dir=&session_id={sid}"),
+            ),
+        ] {
+            let h = spawn_one_shot(Arc::clone(&server));
+            let deny = send_http(
+                addr,
+                "POST",
+                path,
+                &[("Content-Type", "application/x-www-form-urlencoded")],
+                &body,
+            );
+            let _ = h.join();
+            assert_eq!(
+                deny.status, 403,
+                "{path} observer must be 403: {}",
+                deny.body
+            );
+        }
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let int_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/interrupt",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}"),
+        );
+        let _ = h.join();
+        assert_eq!(int_ok.status, 200, "{}", int_ok.body);
+        assert!(
+            int_ok.body.contains("Interrupted session"),
+            "{}",
+            int_ok.body
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let exp_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/export",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}"),
+        );
+        let _ = h.join();
+        assert_eq!(exp_ok.status, 200, "{}", exp_ok.body);
+        assert!(exp_ok.body.contains("sha256="), "{}", exp_ok.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let voice_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/voice/session",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}&transcript=status+check"),
+        );
+        let _ = h.join();
+        assert_eq!(voice_ok.status, 200, "{}", voice_ok.body);
+        assert!(voice_ok.body.contains("Voice"), "{}", voice_ok.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let auth_bad = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/auth/provider",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!(
+                "session_token={op_tok}&dir=&action=login&provider=openai&label=bad&keyring_ref=sk-1234567890abcdefghijklmnop"
+            ),
+        );
+        let _ = h.join();
+        assert_eq!(auth_bad.status, 200, "{}", auth_bad.body);
+        assert!(
+            !auth_bad.body.contains("sk-1234567890abcdefghijklmnop"),
+            "raw secret leaked in auth error"
+        );
+        assert!(auth_bad.body.contains("alert-bad"), "{}", auth_bad.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let auth_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/auth/provider",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!(
+                "session_token={op_tok}&dir=&action=login&provider=openai&label=work&keyring_ref=keychain://openai/work"
+            ),
+        );
+        let _ = h.join();
+        assert_eq!(auth_ok.status, 200, "{}", auth_ok.body);
+        assert!(
+            auth_ok.body.contains("OS-Keychain Provider Refs (1)"),
+            "{}",
+            auth_ok.body
+        );
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let del_ok = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/delete",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&session_id={sid}"),
+        );
+        let _ = h.join();
+        assert_eq!(del_ok.status, 200, "{}", del_ok.body);
+        assert!(del_ok.body.contains("Archived session"), "{}", del_ok.body);
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

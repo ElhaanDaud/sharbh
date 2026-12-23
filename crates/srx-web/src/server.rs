@@ -2,30 +2,31 @@
 
 use crate::daemon::{
     DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, add_daemon_diff_comment,
-    apply_daemon_learn, approve_daemon_pair, archive_daemon_thread, browser_daemon_act,
-    browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
-    browser_daemon_snapshot, call_daemon_mcp_tool, commit_daemon_worktree, compact_daemon_chat,
-    create_daemon_chat_session, create_daemon_pair, create_daemon_run, create_daemon_schedule,
-    create_daemon_thread, create_daemon_thread_checkpoint, create_daemon_worktree,
-    decide_daemon_approval, delete_daemon_schedule, dispatch_daemon_work, draft_daemon_learn,
-    draft_daemon_worktree_pr, explain_daemon_plugin, fetch_daemon_usage,
-    fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_chat_session, get_daemon_plan_item,
-    get_daemon_settings, grant_daemon_mcp_tool, handoff_daemon_thread, kill_daemon_session,
-    kill_daemon_subagent, list_daemon_chat_sessions, list_daemon_customizations,
-    list_daemon_diff_comments, list_daemon_gates, list_daemon_machines,
-    list_daemon_marketplace_shards, list_daemon_pairs, list_daemon_plan_items,
-    list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules, list_daemon_subagents,
-    list_daemon_thread_checkpoints, list_daemon_thread_queue, list_daemon_threads,
-    manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan, push_daemon_thread_queue,
-    push_daemon_worktree, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
-    query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
-    revert_daemon_chat, revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool,
-    revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
+    apply_daemon_learn, approve_daemon_pair, archive_daemon_thread, auth_daemon_provider,
+    browser_daemon_act, browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate,
+    browser_daemon_open, browser_daemon_snapshot, call_daemon_mcp_tool, commit_daemon_worktree,
+    compact_daemon_chat, create_daemon_chat_session, create_daemon_pair, create_daemon_run,
+    create_daemon_schedule, create_daemon_thread, create_daemon_thread_checkpoint,
+    create_daemon_worktree, decide_daemon_approval, delete_daemon_chat, delete_daemon_schedule,
+    dispatch_daemon_work, draft_daemon_learn, draft_daemon_worktree_pr, explain_daemon_plugin,
+    export_daemon_chat, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
+    get_daemon_chat_session, get_daemon_plan_item, get_daemon_settings, grant_daemon_mcp_tool,
+    handoff_daemon_thread, interrupt_daemon_chat, kill_daemon_session, kill_daemon_subagent,
+    list_daemon_chat_sessions, list_daemon_customizations, list_daemon_diff_comments,
+    list_daemon_gates, list_daemon_machines, list_daemon_marketplace_shards, list_daemon_pairs,
+    list_daemon_plan_items, list_daemon_plugin_slots, list_daemon_plugins, list_daemon_schedules,
+    list_daemon_subagents, list_daemon_thread_checkpoints, list_daemon_thread_queue,
+    list_daemon_threads, manage_daemon_machine, message_daemon_subagent, mutate_daemon_plan,
+    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
+    query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
+    remove_daemon_worktree, resolve_daemon_gate, revert_daemon_chat,
+    revert_daemon_thread_checkpoint, revoke_daemon_mcp_tool, revoke_daemon_pair,
+    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
     run_daemon_verify_self_test, sanitize_terminal_output, search_daemon_marketplace,
     send_daemon_chat_prompt, spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop,
     stream_daemon_swarm_events, switch_daemon_thread_model, sync_daemon_pins,
     toggle_daemon_schedule, update_daemon_run, update_daemon_settings, update_daemon_worktree_card,
-    write_daemon_session,
+    voice_daemon_session, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
@@ -8552,9 +8553,14 @@ fn dispatch(
         | ("POST", "/workspace/daemon/chat/btw")
         | ("POST", "/workspace/daemon/chat/revert")
         | ("POST", "/workspace/daemon/chat/compact")
+        | ("POST", "/workspace/daemon/chat/interrupt")
+        | ("POST", "/workspace/daemon/chat/delete")
+        | ("POST", "/workspace/daemon/chat/export")
         | ("POST", "/workspace/daemon/pins/sync")
         | ("POST", "/workspace/daemon/diff-comments/add")
         | ("POST", "/workspace/daemon/machines/manage")
+        | ("POST", "/workspace/daemon/voice/session")
+        | ("POST", "/workspace/daemon/auth/provider")
         | ("POST", "/workspace/daemon/subagents/spawn")
         | ("POST", "/workspace/daemon/subagents/message")
         | ("POST", "/workspace/daemon/subagents/kill")
@@ -8744,6 +8750,44 @@ fn dispatch(
                             Ok(c) => (
                                 "alert-ok",
                                 format!("Added diff comment {}.", c.annotation_id),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/interrupt" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        match interrupt_daemon_chat(
+                            sd,
+                            &ChatSessionIdReq {
+                                session_id: session_id.clone(),
+                            },
+                        ) {
+                            Ok(()) => ("alert-ok", format!("Interrupted session {session_id}.")),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/delete" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        match delete_daemon_chat(
+                            sd,
+                            &ChatSessionIdReq {
+                                session_id: session_id.clone(),
+                            },
+                        ) {
+                            Ok(()) => ("alert-ok", format!("Archived session {session_id}.")),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/export" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        match export_daemon_chat(sd, &ChatSessionIdReq { session_id }) {
+                            Ok(exp) => (
+                                "alert-ok",
+                                format!(
+                                    "Exported sanitized session ({} nodes, sha256={}).",
+                                    exp.nodes.len(),
+                                    exp.sha256_hex
+                                ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
                         }
@@ -9072,6 +9116,72 @@ fn dispatch(
                                 ),
                             ),
                             Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/voice/session" => {
+                        let session_id = form.get("session_id").cloned().filter(|s| !s.is_empty());
+                        let transcript = form.get("transcript").cloned().unwrap_or_default();
+                        match voice_daemon_session(
+                            sd,
+                            &srx_proto::VoiceSessionReq {
+                                session_id,
+                                action: "dictate".to_owned(),
+                                transcript_utf8: Some(transcript),
+                                audio_digest_hex: None,
+                                confidence_bps: 9_500,
+                            },
+                        ) {
+                            Ok(v) => {
+                                if let Some(reason) = v.blocked_reason {
+                                    ("alert-bad", format!("Voice blocked: {reason}"))
+                                } else if v.requires_confirmation {
+                                    (
+                                        "alert-warn",
+                                        format!(
+                                            "Voice confirm required: {}",
+                                            v.sanitized_transcript
+                                        ),
+                                    )
+                                } else {
+                                    (
+                                        "alert-ok",
+                                        format!("Voice {}: {}", v.status, v.sanitized_transcript),
+                                    )
+                                }
+                            }
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/auth/provider" => {
+                        let action = form
+                            .get("action")
+                            .cloned()
+                            .unwrap_or_else(|| "list".to_owned());
+                        let provider_id = form.get("provider").cloned().filter(|s| !s.is_empty());
+                        let account_label = form.get("label").cloned().filter(|s| !s.is_empty());
+                        let keyring_ref =
+                            form.get("keyring_ref").cloned().filter(|s| !s.is_empty());
+                        match auth_daemon_provider(
+                            sd,
+                            &srx_proto::AuthProviderReq {
+                                action,
+                                provider_id,
+                                account_label,
+                                keyring_ref,
+                            },
+                        ) {
+                            Ok(resp) => (
+                                "alert-ok",
+                                format!(
+                                    "Keyring auth {}: {} ref(s).",
+                                    resp.status,
+                                    resp.accounts.len()
+                                ),
+                            ),
+                            Err(e) => (
+                                "alert-bad",
+                                crate::daemon::sanitize_terminal_output(&e.to_string()),
+                            ),
                         }
                     }
                     _ => {

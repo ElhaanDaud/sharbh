@@ -3634,7 +3634,10 @@ pub fn render_opencode_hub_live(
             format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pins/sync\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><input type=\"hidden\" name=\"action\" value=\"toggle\"><button class=\"btn\" type=\"submit\">{pin_lbl}</button></form>\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/revert\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><input type=\"hidden\" name=\"phase\" value=\"undo\"><button class=\"btn\" type=\"submit\">Undo</button></form>\
-<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/compact\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Compact</button></form>"
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/compact\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Compact</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/interrupt\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Interrupt</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/export\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Export</button></form>\
+<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/chat/delete\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\"><input type=\"hidden\" name=\"session_id\" value=\"{sid_esc}\"><button class=\"btn\" type=\"submit\">Archive</button></form>"
             )
         } else {
             String::new()
@@ -3707,6 +3710,17 @@ pub fn render_opencode_hub_live(
             html_escape(&m.transport),
             html_escape(&m.label),
             html_escape(&m.host),
+        ));
+    }
+
+    let mut auth_html = String::new();
+    for a in &daemon.auth_accounts {
+        auth_html.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} ({}) [{}]</span></span></div>",
+            html_escape(&a.provider),
+            html_escape(&a.handle_label),
+            html_escape(&a.auth_kind),
+            html_escape(&a.status),
         ));
     }
 
@@ -3811,9 +3825,39 @@ pub fn render_opencode_hub_live(
 <div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Update Machine</button></div>\
 </form>\
 </div>\
+</div>\
+<div class=\"grid grid-2 card-spacer\">\
+<div class=\"card\">\
+<h3>Voice Safety Gate</h3>\
+<form method=\"post\" action=\"/workspace/daemon/voice/session\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"session_id\" value=\"{default_sid_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"transcript\" placeholder=\"Dictation transcript to check\" required>\
+<button class=\"btn\" type=\"submit\">Check Voice</button>\
+</div>\
+</form>\
+</div>\
+<div class=\"card\">\
+<h3>OS-Keychain Provider Refs ({})</h3>\
+{auth_html}\
+<form method=\"post\" action=\"/workspace/daemon/auth/provider\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"row\">\
+<select name=\"action\"><option value=\"login\">Login Ref</option><option value=\"logout\">Logout</option><option value=\"switch\">Switch</option></select>\
+<input type=\"text\" name=\"provider\" placeholder=\"openai\" required>\
+<input type=\"text\" name=\"label\" value=\"default\" placeholder=\"label\">\
+<input type=\"text\" name=\"keyring_ref\" placeholder=\"keychain://openai/default\">\
+</div>\
+<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Update Keyring Ref</button></div>\
+</form>\
+</div>\
 </div>",
             daemon.diff_comments.len(),
             daemon.machines.len(),
+            daemon.auth_accounts.len(),
         )
     } else {
         format!(
