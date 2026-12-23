@@ -1976,9 +1976,34 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         String::new()
     };
     let ic_cpu = render_icon_use("cpu", OpticalSize::Size16, "srx-icon-accent");
+    let ade_model = if view.daemon.usage_model.is_empty() {
+        "offline"
+    } else {
+        view.daemon.usage_model.as_str()
+    };
+    let ade_breaker = if view.daemon.circuit_breaker_state.is_empty() {
+        "unknown"
+    } else {
+        view.daemon.circuit_breaker_state.as_str()
+    };
+    let ade_summary_html = format!(
+        "<div class=\"card-spacer\"><h3>Antigravity ADE</h3>\
+<div class=\"audit-list\">\
+<div class=\"audit-row\"><span class=\"badge\">Model: {}</span>\
+<span class=\"badge\">Breaker: {}</span>\
+<span class=\"badge\">Schedules: {}</span>\
+<span class=\"badge\">Subagents: {}/16</span>\
+<span class=\"badge\">Customizations: {}</span></div>\
+</div></div>",
+        html_escape(ade_model),
+        html_escape(ade_breaker),
+        view.daemon.schedule_count,
+        view.daemon.subagent_count,
+        view.daemon.customization_count
+    );
     let worker_summary_html = format!(
         "<div class=\"card-spacer\"><h3>{ic_cpu}Workers</h3>{worker_actions_html}\
-<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>"
+<div class=\"audit-list\">{index_row}{verify_row}{relay_row}{mcp_row}</div></div>{ade_summary_html}"
     );
     let swarm_rows = if view.daemon.swarm_events.is_empty() {
         "<div class=\"audit-row\"><span class=\"badge\">No recent swarm events.</span></div>"

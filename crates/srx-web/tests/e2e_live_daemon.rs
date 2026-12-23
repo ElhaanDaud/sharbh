@@ -1568,6 +1568,145 @@ done\n",
             vault.body
         );
 
+        // 4. Subagent spawn/list/message/kill + Observer 403.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sa_deny = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/subagents/spawn",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"type_name":"research","role":"Scout","prompt":"Check docs"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(sa_deny.status, 403, "{}", sa_deny.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sa_spawn = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/subagents/spawn",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"type_name":"research","role":"Scout","prompt":"Check docs"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(sa_spawn.status, 200, "{}", sa_spawn.body);
+        let sa_json: Value = serde_json::from_str(&sa_spawn.body).unwrap_or_default();
+        let sa_id = sa_json["conversation_id"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        assert!(sa_id.starts_with("sa-"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sa_list = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/subagents",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(sa_list.status, 200, "{}", sa_list.body);
+        assert!(sa_list.body.contains(&sa_id));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sa_msg = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/subagents/message",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "conversation_id": sa_id, "message": "Status please" }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(sa_msg.status, 200, "{}", sa_msg.body);
+        assert!(sa_msg.body.contains("\"inbox_len\":2"));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let sa_kill = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/subagents/kill",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({ "conversation_id": sa_id, "kill_all": false }).to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(sa_kill.status, 200, "{}", sa_kill.body);
+        assert!(sa_kill.body.contains("\"killed_count\":1"));
+
+        // 5. /learn draft -> wrong-digest fail closed -> confirmed apply.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let draft = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/learn/draft",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"kind":"rule","slug":"web-note","title":"Web Note","body":"Keep routes audited."}"#,
+        );
+        let _ = h.join();
+        assert_eq!(draft.status, 200, "{}", draft.body);
+        let dj: Value = serde_json::from_str(&draft.body).unwrap_or_default();
+        let md = dj["markdown"].as_str().unwrap_or_default().to_owned();
+        let sha = dj["content_sha256_hex"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let bad_apply = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/learn/apply",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({
+                "kind": "rule",
+                "slug": "web-note",
+                "markdown": md,
+                "confirmed_sha256_hex": "0".repeat(64)
+            })
+            .to_string(),
+        );
+        let _ = h.join();
+        assert_ne!(bad_apply.status, 200, "wrong digest must fail");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ok_apply = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/learn/apply",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            &json!({
+                "kind": "rule",
+                "slug": "web-note",
+                "markdown": md,
+                "confirmed_sha256_hex": sha
+            })
+            .to_string(),
+        );
+        let _ = h.join();
+        assert_eq!(ok_apply.status, 200, "{}", ok_apply.body);
+        assert!(work_dir.join(".agents/rules/web-note.md").is_file());
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

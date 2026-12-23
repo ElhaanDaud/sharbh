@@ -13,13 +13,15 @@ use srx_proto::{
     McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
     McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq,
     PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetResponse, PlanListResponse,
-    PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
-    RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
-    SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SwarmEventSubscribeRequest, SwarmPushEvent, UsageSummaryResp,
-    VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
-    WorktreeRemoveReq,
+    LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, PlanMutationOp,
+    PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
+    SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq,
+    SubagentMessageResp, SubagentSpawnReq, SwarmEventSubscribeRequest, SwarmPushEvent,
+    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
+    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -371,6 +373,11 @@ pub struct DaemonSnapshot {
     pub gates: Vec<GateRecord>,
     pub paired_devices: Vec<PairedDeviceRecord>,
     pub swarm_events: Vec<SwarmPushEvent>,
+    pub usage_model: String,
+    pub circuit_breaker_state: String,
+    pub schedule_count: usize,
+    pub subagent_count: usize,
+    pub customization_count: usize,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -877,6 +884,30 @@ fn sanitize_browser_logs(logs: &mut BrowserLogsPayload) {
 }
 
 #[cfg(unix)]
+fn sanitize_subagent_dto(sa: &mut SubagentDto) {
+    sa.conversation_id = sanitize_inline_label(&sa.conversation_id, MAX_ID_BYTES);
+    sa.type_name = sanitize_inline_label(&sa.type_name, 64);
+    sa.role = sanitize_inline_label(&sa.role, 96);
+    sa.state = sanitize_inline_label(&sa.state, 32);
+    sa.workspace_mode = sanitize_inline_label(&sa.workspace_mode, 32);
+}
+
+#[cfg(unix)]
+fn sanitize_learn_draft(d: &mut LearnDraftResp) {
+    d.kind = sanitize_inline_label(&d.kind, 16);
+    d.slug = sanitize_inline_label(&d.slug, 64);
+    d.target_rel_path = sanitize_inline_label(&d.target_rel_path, MAX_REF_BYTES);
+    d.content_sha256_hex = sanitize_inline_label(&d.content_sha256_hex, 64);
+    d.markdown = sanitize_terminal_output(&d.markdown);
+}
+
+#[cfg(unix)]
+fn sanitize_learn_apply(a: &mut LearnApplyResp) {
+    a.target_rel_path = sanitize_inline_label(&a.target_rel_path, MAX_REF_BYTES);
+    a.content_sha256_hex = sanitize_inline_label(&a.content_sha256_hex, 64);
+}
+
+#[cfg(unix)]
 fn sanitize_session_fork(resp: &mut SessionForkResp) {
     resp.new_session_id = sanitize_inline_label(&resp.new_session_id, MAX_ID_BYTES);
     resp.parent_session_id = sanitize_inline_label(&resp.parent_session_id, MAX_ID_BYTES);
@@ -896,8 +927,8 @@ mod unix {
         sanitize_browser_snapshot, sanitize_customization_list, sanitize_gate_record,
         sanitize_inline_label, sanitize_mcp_call, sanitize_mcp_grant, sanitize_mcp_grants_list,
         sanitize_mcp_probe, sanitize_mcp_status, sanitize_pair_record, sanitize_schedule_record,
-        sanitize_session_fork, sanitize_terminal_output, sanitize_usage_summary,
-        truncate_utf8_bytes,
+        sanitize_learn_apply, sanitize_learn_draft, sanitize_session_fork, sanitize_subagent_dto,
+        sanitize_terminal_output, sanitize_usage_summary, truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
@@ -908,22 +939,26 @@ mod unix {
         BrowserSnapshotReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT,
         CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
         CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
-        CMD_INDEX_STATUS, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
-        CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING,
-        CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-        CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
-        CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST,
-        CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_USAGE_SUMMARY,
-        CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
-        CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, CustomizationListResp,
-        GateListReq, GateRecord, GateResolveReq, GateResolveResp, IndexStatusResp, LiveSessionInfo,
-        LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq,
-        McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp,
-        PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest,
-        PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp,
-        RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq,
-        ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq,
-        SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane,
+        CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT,
+        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE,
+        CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+        CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
+        CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
+        CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+        CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
+        CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
+        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+        CustomizationListResp, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
+        IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
+        LiveSessionInfo, LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
+        McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+        McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+        PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
+        PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
+        RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
+        SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
+        SessionSpawnReq, SessionWriteReq, SocketPlane, SubagentDto, SubagentKillReq,
+        SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
         UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorktreeCardUpdateReq,
         WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
         rpc_kind,
@@ -1093,6 +1128,30 @@ mod unix {
             std::time::Duration::from_millis(80),
         )
         .unwrap_or_default();
+        let mut usage_model = String::new();
+        let mut circuit_breaker_state = String::new();
+        if let Ok(mut usage) = call_json::<UsageSummaryResp>(&mut client, CMD_USAGE_SUMMARY, &[]) {
+            sanitize_usage_summary(&mut usage);
+            usage_model = usage.active_model;
+            circuit_breaker_state = usage.circuit_breaker_state;
+        }
+        let schedule_count = call_json::<Vec<ScheduleRecord>>(&mut client, CMD_SCHEDULE_LIST, &[])
+            .map(|v| v.len())
+            .unwrap_or(0);
+        let subagent_count = call_json::<Vec<SubagentDto>>(&mut client, CMD_SUBAGENT_LIST, &[])
+            .map(|v| v.len())
+            .unwrap_or(0);
+        let customization_count =
+            call_json::<CustomizationListResp>(&mut client, CMD_CUSTOMIZATION_LIST, &[])
+                .map(|c| {
+                    c.rules.len()
+                        + c.skills.len()
+                        + c.plugins.len()
+                        + c.mcp_servers.len()
+                        + c.hooks.len()
+                        + c.sidecars.len()
+                })
+                .unwrap_or(0);
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1108,6 +1167,11 @@ mod unix {
             gates,
             paired_devices,
             swarm_events,
+            usage_model,
+            circuit_breaker_state,
+            schedule_count,
+            subagent_count,
+            customization_count,
         }
     }
 
@@ -1757,6 +1821,72 @@ mod unix {
         let mut logs: BrowserLogsPayload = call_json(&mut client, CMD_BROWSER_LOGS, &body)?;
         sanitize_browser_logs(&mut logs);
         Ok(logs)
+    }
+
+    pub fn list_subagents(state_dir: &Path) -> Result<Vec<SubagentDto>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut rows: Vec<SubagentDto> = call_json(&mut client, CMD_SUBAGENT_LIST, &[])?;
+        rows.truncate(MAX_DAEMON_ITEMS);
+        for sa in &mut rows {
+            sanitize_subagent_dto(sa);
+        }
+        Ok(rows)
+    }
+
+    pub fn spawn_subagent(
+        state_dir: &Path,
+        req: &SubagentSpawnReq,
+    ) -> Result<SubagentDto, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid subagent spawn payload: {e}")))?;
+        let mut sa: SubagentDto = call_json(&mut client, CMD_SUBAGENT_SPAWN, &body)?;
+        sanitize_subagent_dto(&mut sa);
+        Ok(sa)
+    }
+
+    pub fn message_subagent(
+        state_dir: &Path,
+        req: &SubagentMessageReq,
+    ) -> Result<SubagentMessageResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid subagent message payload: {e}")))?;
+        call_json(&mut client, CMD_SUBAGENT_MESSAGE, &body)
+    }
+
+    pub fn kill_subagent(
+        state_dir: &Path,
+        req: &SubagentKillReq,
+    ) -> Result<SubagentKillResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid subagent kill payload: {e}")))?;
+        call_json(&mut client, CMD_SUBAGENT_KILL, &body)
+    }
+
+    pub fn draft_learn(
+        state_dir: &Path,
+        req: &LearnDraftReq,
+    ) -> Result<LearnDraftResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid learn draft payload: {e}")))?;
+        let mut resp: LearnDraftResp = call_json(&mut client, CMD_LEARN_DRAFT, &body)?;
+        sanitize_learn_draft(&mut resp);
+        Ok(resp)
+    }
+
+    pub fn apply_learn(
+        state_dir: &Path,
+        req: &LearnApplyReq,
+    ) -> Result<LearnApplyResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid learn apply payload: {e}")))?;
+        let mut resp: LearnApplyResp = call_json(&mut client, CMD_LEARN_APPLY, &body)?;
+        sanitize_learn_apply(&mut resp);
+        Ok(resp)
     }
 }
 
@@ -2600,6 +2730,111 @@ pub fn browser_daemon_logs(
     #[cfg(unix)]
     {
         unix::browser_logs(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Lists active bounded subagents via `srxd` (`0x0070`).
+pub fn list_daemon_subagents(state_dir: &Path) -> Result<Vec<SubagentDto>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_subagents(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Spawns a bounded subagent via `srxd` (`0x0071`).
+pub fn spawn_daemon_subagent(
+    state_dir: &Path,
+    req: &SubagentSpawnReq,
+) -> Result<SubagentDto, WebError> {
+    #[cfg(unix)]
+    {
+        unix::spawn_subagent(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Sends a message to an active subagent inbox via `srxd` (`0x0072`).
+pub fn message_daemon_subagent(
+    state_dir: &Path,
+    req: &SubagentMessageReq,
+) -> Result<SubagentMessageResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::message_subagent(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Kills one or all subagents via `srxd` (`0x0073`).
+pub fn kill_daemon_subagent(
+    state_dir: &Path,
+    req: &SubagentKillReq,
+) -> Result<SubagentKillResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::kill_subagent(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Drafts a secret-scrubbed `/learn` rule or skill via `srxd` (`0x0074`).
+pub fn draft_daemon_learn(
+    state_dir: &Path,
+    req: &LearnDraftReq,
+) -> Result<LearnDraftResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::draft_learn(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Applies a digest-confirmed `/learn` rule or skill via `srxd` (`0x0075`).
+pub fn apply_daemon_learn(
+    state_dir: &Path,
+    req: &LearnApplyReq,
+) -> Result<LearnApplyResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::apply_learn(state_dir, req)
     }
     #[cfg(not(unix))]
     {

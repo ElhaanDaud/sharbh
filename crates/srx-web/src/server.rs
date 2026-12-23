@@ -1,19 +1,20 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, browser_daemon_act,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, apply_daemon_learn, browser_daemon_act,
     browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
     browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
     create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
-    dispatch_daemon_work, fetch_daemon_usage, fetch_daemon_worktree_diff, fork_daemon_session,
-    get_daemon_plan_item, grant_daemon_mcp_tool, kill_daemon_session, list_daemon_customizations,
-    list_daemon_gates, list_daemon_pairs, list_daemon_plan_items, list_daemon_schedules,
+    dispatch_daemon_work, draft_daemon_learn, fetch_daemon_usage, fetch_daemon_worktree_diff,
+    fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool, kill_daemon_session,
+    kill_daemon_subagent, list_daemon_customizations, list_daemon_gates, list_daemon_pairs,
+    list_daemon_plan_items, list_daemon_schedules, list_daemon_subagents, message_daemon_subagent,
     mutate_daemon_plan, query_daemon_mcp_grants, query_daemon_mcp_status, query_daemon_snapshot,
     query_daemon_swarm_events, read_daemon_session, remove_daemon_worktree, resolve_daemon_gate,
     revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
     run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
-    spawn_daemon_session, start_daemon_loop, stream_daemon_swarm_events, toggle_daemon_schedule,
-    update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
+    toggle_daemon_schedule, update_daemon_run, update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::security::{
@@ -40,13 +41,14 @@ use srx_policy::{
 use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, BrowserActReq, BrowserAddToChatReq,
     BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSnapshotReq, EgressTier,
-    GateResolveReq, LoopConfigDto, LoopStartRequest, McpCallReq, McpGrantReq, McpGrantsListReq,
-    McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole,
-    PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq, ScheduleIdReq,
-    ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq, SessionReadReq, SessionReadResp,
-    SessionSpawnReq, SessionWriteReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank,
-    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
+    GateResolveReq, LearnApplyReq, LearnDraftReq, LoopConfigDto, LoopStartRequest, McpCallReq,
+    McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq,
+    PairingTicket, PeerRole, PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier,
+    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq,
+    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq, SubagentMessageReq,
+    SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest,
+    WorkDispatchRequest, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -6393,6 +6395,260 @@ fn dispatch(
             }) {
                 Ok(logs) => HttpResponse::json(200, json!(logs)),
                 Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/daemon/subagents") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let Some(sd) = cfg.state_dir.as_deref() else {
+                return HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                ));
+            };
+            match list_daemon_subagents(sd) {
+                Ok(rows) => HttpResponse::json(200, json!(rows)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/subagents/spawn") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "subagent_spawn", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can spawn subagents.".to_owned(),
+                ));
+            }
+            let parsed: Result<SubagentSpawnReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid subagent spawn JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                spawn_daemon_subagent(sd, &req_body)
+            }) {
+                Ok(sa) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "subagent_spawn",
+                        &session.role,
+                        &sa.conversation_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(sa))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "subagent_spawn", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/subagents/message") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "subagent_msg", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can message subagents.".to_owned(),
+                ));
+            }
+            let parsed: Result<SubagentMessageReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid subagent message JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                message_daemon_subagent(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "subagent_msg",
+                        &session.role,
+                        &resp.conversation_id,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "subagent_msg", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/subagents/kill") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "subagent_kill", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can kill subagents.".to_owned(),
+                ));
+            }
+            let parsed: Result<SubagentKillReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid subagent kill JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                kill_daemon_subagent(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(auth, now_ns, "subagent_kill", &session.role, "subagents", "OK");
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "subagent_kill", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/learn/draft") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "learn_draft", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can draft /learn artifacts.".to_owned(),
+                ));
+            }
+            let parsed: Result<LearnDraftReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid learn draft JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                draft_daemon_learn(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "learn_draft",
+                        &session.role,
+                        &resp.target_rel_path,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "learn_draft", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
+            }
+        }
+        ("POST", "/api/v1/daemon/learn/apply") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                record_audit(auth, now_ns, "learn_apply", &session.role, "api", "DENY");
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can apply /learn artifacts.".to_owned(),
+                ));
+            }
+            let parsed: Result<LearnApplyReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid learn apply JSON: {e}")));
+            match parsed.and_then(|req_body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                apply_daemon_learn(sd, &req_body)
+            }) {
+                Ok(resp) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "learn_apply",
+                        &session.role,
+                        &resp.target_rel_path,
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(resp))
+                }
+                Err(err) => {
+                    record_audit(auth, now_ns, "learn_apply", &session.role, "api", "DENY");
+                    HttpResponse::err_json(&err)
+                }
             }
         }
         ("GET", "/api/v1/workspace/plan") => {
