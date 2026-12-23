@@ -75,6 +75,7 @@ pub struct BuildOptions {
     pub base_path: String,
     pub mode: BuildMode,
     pub release_manifest: Option<PathBuf>,
+    pub bench_receipt: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
 }
 
@@ -85,6 +86,7 @@ pub struct CheckOptions {
     pub mode: BuildMode,
     pub out: Option<PathBuf>,
     pub release_manifest: Option<PathBuf>,
+    pub bench_receipt: Option<PathBuf>,
     pub arcade_dir: Option<PathBuf>,
 }
 
@@ -99,8 +101,8 @@ pub enum Command {
 
 pub fn usage_text() -> &'static str {
     "Usage:
-  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--arcade-dir <dir>]
-  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--arcade-dir <dir>]
+  srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>]
+  srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--bench-receipt <file>] [--arcade-dir <dir>]
   srx-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   srx-site --help | --version"
 }
@@ -257,6 +259,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     let mut base_path: Option<String> = None;
     let mut mode = BuildMode::Slim;
     let mut release_manifest: Option<PathBuf> = None;
+    let mut bench_receipt: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
 
     let mut i = 0;
@@ -272,6 +275,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
             "--mode" => mode = BuildMode::parse(&next_value(args, &mut i, flag)?)?,
             "--release-manifest" => {
                 release_manifest = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--bench-receipt" => {
+                bench_receipt = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
@@ -300,6 +306,9 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = release_manifest {
         validate_cli_path("--release-manifest", p)?;
     }
+    if let Some(ref p) = bench_receipt {
+        validate_cli_path("--bench-receipt", p)?;
+    }
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
@@ -312,6 +321,7 @@ fn parse_build(args: &[String]) -> Result<Command, SiteError> {
         base_path: resolved_base_path,
         mode,
         release_manifest,
+        bench_receipt,
         arcade_dir,
     }))
 }
@@ -322,6 +332,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     let mut mode = BuildMode::Slim;
     let mut out: Option<PathBuf> = None;
     let mut release_manifest: Option<PathBuf> = None;
+    let mut bench_receipt: Option<PathBuf> = None;
     let mut arcade_dir: Option<PathBuf> = None;
 
     let mut i = 0;
@@ -337,6 +348,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
             "--out" => out = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
             "--release-manifest" => {
                 release_manifest = Some(PathBuf::from(next_value(args, &mut i, flag)?));
+            }
+            "--bench-receipt" => {
+                bench_receipt = Some(PathBuf::from(next_value(args, &mut i, flag)?));
             }
             "--arcade-dir" => {
                 arcade_dir = Some(PathBuf::from(next_value(args, &mut i, flag)?));
@@ -360,6 +374,9 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
     if let Some(ref p) = release_manifest {
         validate_cli_path("--release-manifest", p)?;
     }
+    if let Some(ref p) = bench_receipt {
+        validate_cli_path("--bench-receipt", p)?;
+    }
     if let Some(ref p) = arcade_dir {
         validate_cli_path("--arcade-dir", p)?;
     }
@@ -370,6 +387,7 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         mode,
         out,
         release_manifest,
+        bench_receipt,
         arcade_dir,
     }))
 }

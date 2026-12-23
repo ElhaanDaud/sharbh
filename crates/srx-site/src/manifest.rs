@@ -29,6 +29,7 @@ pub struct BuildManifest {
     pub tools_page_gzip_bytes: usize,
     pub total_bytes: u64,
     pub release_manifest_sha256: Option<String>,
+    pub bench_receipt_sha256: Option<String>,
     pub broken_link_count: usize,
 }
 
@@ -91,6 +92,10 @@ impl BuildManifest {
         obj.set(
             "release_manifest_sha256",
             JsonValue::opt_string(self.release_manifest_sha256.as_deref()),
+        );
+        obj.set(
+            "bench_receipt_sha256",
+            JsonValue::opt_string(self.bench_receipt_sha256.as_deref()),
         );
         obj.set(
             "broken_link_count",

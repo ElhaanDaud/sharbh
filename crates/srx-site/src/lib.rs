@@ -232,12 +232,19 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
     if let Some(ref p) = opts.release_manifest {
         crate::cli::validate_cli_path("--release-manifest", p)?;
     }
+    if let Some(ref p) = opts.bench_receipt {
+        crate::cli::validate_cli_path("--bench-receipt", p)?;
+    }
     if let Some(ref p) = opts.arcade_dir {
         crate::cli::validate_cli_path("--arcade-dir", p)?;
     }
     validate_build_out_dir(&opts.repo, &opts.out)?;
 
-    let data = ingest_repo(&opts.repo, opts.release_manifest.as_deref())?;
+    let data = ingest_repo(
+        &opts.repo,
+        opts.release_manifest.as_deref(),
+        opts.bench_receipt.as_deref(),
+    )?;
     validate_tracks_and_scenarios(&opts.repo, &data.scenarios)?;
 
     if opts.out.exists() {
@@ -305,6 +312,7 @@ pub fn build_site(opts: &BuildOptions) -> Result<BuildManifest, SiteError> {
         tools_page_gzip_bytes: stats.tools_page_gzip_bytes,
         total_bytes: stats.total_bytes,
         release_manifest_sha256: data.release_manifest.map(|m| m.manifest_sha256),
+        bench_receipt_sha256: data.bench_receipt.map(|r| r.receipt_sha256),
         broken_link_count: stats.broken_link_count,
     };
     manifest.write_to(&opts.out)?;
@@ -382,6 +390,7 @@ pub fn check_site(opts: &CheckOptions) -> Result<CheckReport, SiteError> {
             base_path: target.default_base_path().to_owned(),
             mode: opts.mode,
             release_manifest: opts.release_manifest.clone(),
+            bench_receipt: opts.bench_receipt.clone(),
             arcade_dir: opts.arcade_dir.clone(),
         };
         let manifest = build_site(&build_opts)?;

@@ -591,6 +591,20 @@ fn page_shell(
         SiteTarget::Website => resolver.href("/downloads/"),
         SiteTarget::GhPages => "https://github.com/SharbhDev/sharbh/releases".to_owned(),
     };
+    let footer_benchmarks_li = match target {
+        SiteTarget::Website => format!(
+            "<li><a href=\"{}\">Benchmarks</a></li>",
+            html_escape(&resolver.href("/benchmarks/"))
+        ),
+        SiteTarget::GhPages => String::new(),
+    };
+    let footer_labs_li = match target {
+        SiteTarget::Website => format!(
+            "<li><a href=\"{}\">Sharbh Labs (Act-2)</a></li>",
+            html_escape(&resolver.href("/labs/"))
+        ),
+        SiteTarget::GhPages => String::new(),
+    };
     let footer_html = format!(
         "<footer class=\"site-footer\">\
 <div class=\"footer-cols\">\
@@ -610,10 +624,12 @@ fn page_shell(
 <div class=\"footer-col\"><h4>Explore</h4><ul>\
 <li><a href=\"{footer_learn}\">Learn &amp; Drills</a></li>\
 <li><a href=\"{footer_roadmap}\">Release Roadmap</a></li>\
+{footer_benchmarks_li}\
 <li><a href=\"{footer_brand}\">Brand &amp; Tokens</a></li>\
 <li><a href=\"{footer_downloads}\">Downloads</a></li>\
 </ul></div>\
 <div class=\"footer-col\"><h4>Sharbh Trinity</h4><ul>\
+{footer_labs_li}\
 <li><a href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a></li>\
 <li><a href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a></li>\
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
@@ -1955,6 +1971,131 @@ fn build_website(
         "Downloads",
         "Signed Sharbh release installers and verification commands.",
         &downloads_body,
+    );
+
+    let benchmarks_body = match &data.bench_receipt {
+        None => format!(
+            "<h1>Benchmarks</h1>\n\
+<div class=\"alert alert-warning\"><strong>Unmeasured (Pre-Receipt):</strong> Current repository version is <code>v{}</code>. Runtime measurements stay Unmeasured until Checkpoint <code>0C</code> emits a signed <code>bench-hooks</code> receipt.</div>\n\
+<h2>Target Budget — Pre-Receipt</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Metric</th><th>Target Budget</th><th>Status</th><th>Source</th></tr></thead><tbody>\
+<tr><td><code>srxd</code> idle RSS</td><td><code>&lt; 50 MB</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>design/architecture.md</code></td></tr>\
+<tr><td><code>srx-pty</code> base RSS</td><td><code>&lt; 15 MB</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>design/architecture.md</code></td></tr>\
+<tr><td>Cold start latency</td><td><code>&lt; 150 ms</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>design/architecture.md</code></td></tr>\
+<tr><td><code>srx-ui</code> desktop PSS</td><td><code>&lt;= 180 MiB</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>design/architecture.md</code></td></tr>\
+<tr><td><code>hello_tax_tokens</code> budget</td><td>Enforced by <code>bench-hooks</code></td><td><span class=\"status-pill status-pill--warn\">Unmeasured</span></td><td><code>cargo xtask bench hooks</code></td></tr>\
+</tbody></table></div>\n\
+<h2>Reproduce and Verify Locally</h2>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
+<p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
+<p><a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+            html_escape(&data.facts.version),
+            resolver.href("/labs/"),
+            icon("arrow-right"),
+            resolver.href("/downloads/"),
+            icon("arrow-right"),
+            resolver.href("/docs/guides/venture/"),
+            icon("arrow-right"),
+        ),
+        Some(r) => {
+            let (pill_class, pill_text) = if r.passed {
+                ("status-pill status-pill--ok", "PASS")
+            } else {
+                ("status-pill status-pill--warn", "FAIL")
+            };
+            let bool_pill = |ok: bool| -> &'static str {
+                if ok {
+                    "<span class=\"status-pill status-pill--ok\">Yes</span>"
+                } else {
+                    "<span class=\"status-pill status-pill--warn\">No</span>"
+                }
+            };
+            format!(
+                "<h1>Benchmarks</h1>\n\
+<p class=\"prose\"><span class=\"{pill_class}\">{pill_text}</span> &middot; Schema: <code>{}</code> &middot; Bucket: <code>{}</code> &middot; Receipt SHA-256: <code>{}</code></p>\n\
+<h2>Measured Receipt</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Metric</th><th>Measured</th><th>Status</th></tr></thead><tbody>\
+<tr><td>Hello Tax</td><td><code>{} / {}</code> tokens</td><td>{}</td></tr>\
+<tr><td>Cold Start</td><td><code>{} ms</code></td><td><span class=\"status-pill status-pill--ok\">Measured</span></td></tr>\
+<tr><td>Verify Self-Test</td><td><code>{}</code></td><td>{}</td></tr>\
+<tr><td>ADEMark</td><td><code>{}</code></td><td>{}</td></tr>\
+<tr><td>ADE-Bench</td><td><code>{}</code></td><td>{}</td></tr>\
+<tr><td>ADEBench</td><td><code>{}</code></td><td>{}</td></tr>\
+<tr><td>Overall Pass</td><td><code>{}</code></td><td><span class=\"{pill_class}\">{pill_text}</span></td></tr>\
+</tbody></table></div>\n\
+<h2>Reproduce and Verify Locally</h2>\n\
+<div class=\"code-frame cli-card\"><div class=\"code-head\"><span class=\"code-lang\">shell</span><span class=\"cli-hint\">Click command to select</span></div>\
+<pre><code><span class=\"cli-line\"><span class=\"cli-cmd\">cargo xtask bench hooks --json</span></span>\n\
+<span class=\"cli-line\"><span class=\"cli-cmd\">ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig &lt; SHA256SUMS</span></span></code></pre></div>\n\
+<p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
+<p><a class=\"btn\" href=\"{}\">Sharbh Labs (Act-2) {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+                html_escape(&r.schema),
+                html_escape(&r.bucket),
+                html_escape(&r.receipt_sha256),
+                r.hello_tax_tokens,
+                r.hello_tax_limit,
+                bool_pill(r.hello_tax_tokens <= r.hello_tax_limit),
+                r.cold_start_ms,
+                r.verify_self_test,
+                bool_pill(r.verify_self_test),
+                r.ademark,
+                bool_pill(r.ademark),
+                r.ade_bench,
+                bool_pill(r.ade_bench),
+                r.adebench,
+                bool_pill(r.adebench),
+                r.passed,
+                resolver.href("/labs/"),
+                icon("arrow-right"),
+                resolver.href("/downloads/"),
+                icon("arrow-right"),
+                resolver.href("/docs/guides/venture/"),
+                icon("arrow-right"),
+            )
+        }
+    };
+    insert(
+        "/benchmarks/",
+        "Benchmarks",
+        "Sharbh target budgets, signed bench-hooks receipts, and local verification commands.",
+        &benchmarks_body,
+    );
+
+    let labs_body = format!(
+        "<h1>Sharbh Labs (Act-2 R&amp;D)</h1>\n\
+<p class=\"lead\">Sharbh follows a 90/10 Trinity boundary: Act-1 <code>Sharbh</code> owns primary delivery, while gated Act-2 submodules stay isolated behind strict stop-loss gates.</p>\n\
+<h2>Act-1 Permanent Pure-Rust Core (<code>Sharbh</code>)</h2>\n\
+<p class=\"prose\">The <code>44</code>-crate <code>SharbhDev/sharbh</code> workspace stays permanently in stable Rust (<code>ADR-0009</code>, <code>P-11</code>). Host security crates (<code>srxd</code>, <code>srx-kernel</code>, <code>srx-sandbox</code>, <code>srx-pty</code>, and <code>srx-mobile</code>) keep zero Cargo edges to Track B, enforced by the blocking CI <code>K-INV-15</code> check.</p>\n\
+<h2>Gated Act-2 Submodules</h2>\n\
+<div class=\"grid grid-2\">\n\
+<article class=\"card\"><h3>Prangri (<code>pn</code>)</h3><p class=\"muted\"><code>SharbhDev/prangri</code> &mdash; Shulni-exclusive (<code>.sn</code>) UI toolkit (<code>ADR-0003</code>) and <code>512 MiB</code> SBC framebuffer engine across <code>20</code> gates. Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://prangri.sharbh.dev/\" rel=\"noopener noreferrer\">prangri.sharbh.dev {}</a></p></article>\n\
+<article class=\"card\"><h3>Shulni (<code>sn</code> / <code>.sn</code>)</h3><p class=\"muted\"><code>SharbhDev/shulni</code> &mdash; edge and MCU systems language with strict ISO C11 bootstrap lowering (<code>ADR-0009</code>, <code>G0</code>&ndash;<code>G17</code>). Zero Track A Cargo edges.</p><p><a class=\"btn\" href=\"https://shulni.sharbh.dev/\" rel=\"noopener noreferrer\">shulni.sharbh.dev {}</a></p></article>\n\
+</div>\n\
+<h2>Wave 0 Stop-Loss and Tri-State Gates</h2>\n\
+<div class=\"table-scroll\" tabindex=\"0\"><table><thead><tr><th>Gate</th><th>Scope</th><th>Strict Runner Command</th><th>Tri-State Output</th></tr></thead><tbody>\
+<tr><td><code>G0</code></td><td><code>Blood</code> ARM64 / Cortex-M33 overhead</td><td><code>cargo xtask sn probe --require-hardware</code></td><td><code>Measured | Blocked_MissingPrereq | Failed</code></td></tr>\
+<tr><td><code>G2</code></td><td>3-arm <code>7B</code>/<code>14B</code> quarterly eval (<code>N &gt;= 3</code>)</td><td><code>cargo xtask sn bench --require-models</code></td><td><code>Measured | Blocked_MissingPrereq | Failed</code></td></tr>\
+<tr><td><code>G14</code></td><td><code>512 MiB</code> Pi Zero 2 W (<code>&lt;= 32 MiB</code> RSS)</td><td><code>cargo xtask sn probe --require-hardware</code></td><td><code>Measured | Blocked_MissingPrereq | Failed</code></td></tr>\
+</tbody></table></div>\n\
+<p class=\"prose\">Two missed quarterly cycles or a failed Wave 0 gate trigger public archival per <code>ADR-0009</code> without affecting Act-1 <code>Sharbh</code>.</p>\n\
+<p class=\"prose\">Enterprise pilot inquiries: <!--email_off--><code>pilots@sharbh.dev</code><!--/email_off--> (plain text; zero trackers, zero forms).</p>\n\
+<p><a class=\"btn\" href=\"{}\">Benchmarks {}</a> <a class=\"btn\" href=\"{}\">Downloads {}</a> <a class=\"btn\" href=\"{}\">Venture Readiness {}</a></p>\n",
+        icon("external-link"),
+        icon("external-link"),
+        resolver.href("/benchmarks/"),
+        icon("arrow-right"),
+        resolver.href("/downloads/"),
+        icon("arrow-right"),
+        resolver.href("/docs/guides/venture/"),
+        icon("arrow-right"),
+    );
+    insert(
+        "/labs/",
+        "Sharbh Labs (Act-2)",
+        "90/10 Trinity posture, permanent Track A Rust boundary, and Wave 0 stop-loss gates.",
+        &labs_body,
     );
 
     let brand_body = render_brand_page(resolver, &p, ctx.target);

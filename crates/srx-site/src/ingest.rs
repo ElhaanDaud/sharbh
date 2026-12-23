@@ -101,6 +101,21 @@ pub struct ReleaseManifest {
 }
 
 #[derive(Debug, Clone)]
+pub struct BenchReceipt {
+    pub schema: String,
+    pub bucket: String,
+    pub hello_tax_tokens: u64,
+    pub hello_tax_limit: u64,
+    pub cold_start_ms: u64,
+    pub verify_self_test: bool,
+    pub ademark: bool,
+    pub ade_bench: bool,
+    pub adebench: bool,
+    pub passed: bool,
+    pub receipt_sha256: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct SiteData {
     pub repo_root: PathBuf,
     pub facts: RepoFacts,
@@ -121,6 +136,7 @@ pub struct SiteData {
     pub readme_md: String,
     pub workspace_crate_count: usize,
     pub release_manifest: Option<ReleaseManifest>,
+    pub bench_receipt: Option<BenchReceipt>,
 }
 
 fn is_safe_slug(slug: &str) -> bool {
@@ -226,6 +242,7 @@ pub fn normalize_subtrack(raw: &str) -> (&'static str, &'static str) {
 pub fn ingest_repo(
     root: &Path,
     release_manifest_path: Option<&Path>,
+    bench_receipt_path: Option<&Path>,
 ) -> Result<SiteData, SiteError> {
     let facts = scan_repo(root)?;
     let ledger =
@@ -344,6 +361,10 @@ pub fn ingest_repo(
         Some(path) => Some(load_release_manifest(path)?),
         None => None,
     };
+    let bench_receipt = match bench_receipt_path {
+        Some(path) => Some(load_bench_receipt(path)?),
+        None => None,
+    };
 
     Ok(SiteData {
         repo_root: root.to_path_buf(),
@@ -365,6 +386,7 @@ pub fn ingest_repo(
         readme_md,
         workspace_crate_count,
         release_manifest,
+        bench_receipt,
     })
 }
 
@@ -518,6 +540,87 @@ pub fn load_release_manifest(path: &Path) -> Result<ReleaseManifest, SiteError> 
         published_at,
         artifacts,
         manifest_sha256,
+    })
+}
+
+fn req_bool(val: &JsonValue, key: &str, ctx: &str) -> Result<bool, SiteError> {
+    val.get_bool(key)
+        .ok_or_else(|| SiteError::InvalidManifest(format!("{ctx}: missing bool field '{key}'.")))
+}
+
+fn req_u64(val: &JsonValue, key: &str, ctx: &str) -> Result<u64, SiteError> {
+    val.get_u64(key)
+        .ok_or_else(|| SiteError::InvalidManifest(format!("{ctx}: missing u64 field '{key}'.")))
+}
+
+pub fn load_bench_receipt(path: &Path) -> Result<BenchReceipt, SiteError> {
+    let bytes = read_regular_bytes_capped(path, MAX_SITE_TEXT_FILE_BYTES)?;
+    let receipt_sha256 = sha256_hex(&bytes);
+    let text = String::from_utf8(bytes).map_err(|e| {
+        SiteError::InvalidManifest(format!(
+            "Bench receipt {} is not UTF-8: {e}",
+            path.display()
+        ))
+    })?;
+    let val = JsonValue::parse(&text)
+        .map_err(|e| SiteError::InvalidManifest(format!("Bench receipt parse error: {e}")))?;
+    let label = path.display().to_string();
+    let schema = req_string(&val, "schema", &label)?;
+    if schema != "sharbh.bench-hooks/v1" {
+        return Err(SiteError::InvalidManifest(format!(
+            "Unsupported bench receipt schema '{schema}' (expected 'sharbh.bench-hooks/v1')."
+        )));
+    }
+    let bucket = req_string(&val, "bucket", &label)?;
+    if bucket.is_empty()
+        || bucket
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
+        return Err(SiteError::InvalidManifest(format!(
+            "Invalid bench receipt bucket '{bucket}'."
+        )));
+    }
+    let hello_tax_tokens = req_u64(&val, "hello_tax_tokens", &label)?;
+    let hello_tax_limit = req_u64(&val, "hello_tax_limit", &label)?;
+    if hello_tax_limit == 0 {
+        return Err(SiteError::InvalidManifest(format!(
+            "{label}: hello_tax_limit must be greater than 0."
+        )));
+    }
+    let cold_start_ms = req_u64(&val, "cold_start_ms", &label)?;
+    let verify_self_test = req_bool(&val, "verify_self_test", &label)?;
+    let passed = req_bool(&val, "passed", &label)?;
+    let runners = val.get_object("interop_runners").ok_or_else(|| {
+        SiteError::InvalidManifest(format!("{label}: missing 'interop_runners'."))
+    })?;
+    let lookup_bool = |key: &str| -> Result<bool, SiteError> {
+        for (k, v) in runners {
+            if k == key
+                && let JsonValue::Bool(b) = v
+            {
+                return Ok(*b);
+            }
+        }
+        Err(SiteError::InvalidManifest(format!(
+            "{label}: interop_runners missing bool field '{key}'."
+        )))
+    };
+    let ademark = lookup_bool("ademark")?;
+    let ade_bench = lookup_bool("ade_bench")?;
+    let adebench = lookup_bool("adebench")?;
+    Ok(BenchReceipt {
+        schema,
+        bucket,
+        hello_tax_tokens,
+        hello_tax_limit,
+        cold_start_ms,
+        verify_self_test,
+        ademark,
+        ade_bench,
+        adebench,
+        passed,
+        receipt_sha256,
     })
 }
 

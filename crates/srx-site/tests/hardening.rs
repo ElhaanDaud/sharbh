@@ -79,6 +79,7 @@ fn build_site_refuses_root_repo_bidi_and_symlink_out_dir() {
             base_path: "/".to_owned(),
             mode: BuildMode::Slim,
             release_manifest: None,
+            bench_receipt: None,
             arcade_dir: None,
         };
         assert!(build_site(&opts).is_err());
@@ -298,6 +299,45 @@ fn release_manifest_and_verify_site_block_symlinks_traversal_and_banned_html() {
             )
             .is_err()
         );
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn bench_receipt_rejects_bad_schema_bidi_and_symlinks() {
+    use srx_site::ingest::load_bench_receipt;
+
+    let dir = temp_dir("bench-receipt-hardening");
+    let bad_schema = dir.join("bad-schema.json");
+    std::fs::write(
+        &bad_schema,
+        r#"{"schema":"sharbh.other/v1","bucket":"Deterministic","hello_tax_tokens":10,"hello_tax_limit":100,"cold_start_ms":42,"verify_self_test":true,"interop_runners":{"ademark":false,"ade_bench":false,"adebench":false},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write bad_schema: {e}"));
+    assert!(load_bench_receipt(&bad_schema).is_err());
+
+    let bad_bucket = dir.join("bad-bucket.json");
+    std::fs::write(
+        &bad_bucket,
+        "{\"schema\":\"sharbh.bench-hooks/v1\",\"bucket\":\"Det\u{202E}erministic\",\"hello_tax_tokens\":10,\"hello_tax_limit\":100,\"cold_start_ms\":42,\"verify_self_test\":true,\"interop_runners\":{\"ademark\":false,\"ade_bench\":false,\"adebench\":false},\"passed\":true}",
+    )
+    .unwrap_or_else(|e| panic!("write bad_bucket: {e}"));
+    assert!(load_bench_receipt(&bad_bucket).is_err());
+
+    let good = dir.join("good.json");
+    std::fs::write(
+        &good,
+        r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":10,"hello_tax_limit":100,"cold_start_ms":42,"verify_self_test":true,"interop_runners":{"ademark":true,"ade_bench":false,"adebench":false},"passed":true}"#,
+    )
+    .unwrap_or_else(|e| panic!("write good: {e}"));
+    assert!(load_bench_receipt(&good).is_ok());
+
+    #[cfg(unix)]
+    {
+        let sym = dir.join("sym-bench.json");
+        std::os::unix::fs::symlink(&good, &sym).unwrap_or_else(|e| panic!("symlink bench: {e}"));
+        assert!(load_bench_receipt(&sym).is_err());
     }
 
     let _ = std::fs::remove_dir_all(&dir);

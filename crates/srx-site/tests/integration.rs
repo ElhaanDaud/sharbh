@@ -55,6 +55,7 @@ fn live_repo_dual_target_check_passes() {
         mode: BuildMode::Slim,
         out: None,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("check_site failed: {e}"));
@@ -84,6 +85,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build A failed: {e}"));
@@ -95,6 +97,7 @@ fn website_build_is_deterministic_bit_for_bit() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build B failed: {e}"));
@@ -166,6 +169,7 @@ fn release_manifest_activates_downloads_page() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: Some(manifest_path),
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build with manifest failed: {e}"));
@@ -210,6 +214,7 @@ fn gh_pages_404_uses_rooted_base_path_assets() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
@@ -235,6 +240,7 @@ fn drill_score_banner_follows_round_cards_in_dom() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
@@ -277,6 +283,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
@@ -289,6 +296,7 @@ fn both_targets_render_full_docs_games_and_obsidian_theme() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
@@ -374,6 +382,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
@@ -386,6 +395,7 @@ fn nextgen_motion_syntax_mermaid_popovers_and_consoles_present() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build failed: {e}"));
@@ -648,6 +658,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build A failed: {e}"));
@@ -660,6 +671,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build B failed: {e}"));
@@ -672,6 +684,7 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
         base_path: "/".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build failed: {e}"));
@@ -932,6 +945,7 @@ fn regression_security_chips_emails_and_intern_score_order() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build failed: {e}"));
@@ -973,6 +987,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: Some(stage.clone()),
     })
     .unwrap_or_else(|e| panic!("arcade website build failed: {e}"));
@@ -1084,6 +1099,7 @@ fn arcade_airlock_allows_only_cedar_and_rejects_tampering() {
         base_path: "/sharbh".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: Some(stage.clone()),
     })
     .unwrap_or_else(|e| panic!("gh-pages ignores arcade_dir: {e}"));
@@ -1216,6 +1232,7 @@ fn learn_play_hub_links_trinity_arcades() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("build_site failed: {e}"));
@@ -1288,6 +1305,7 @@ fn dual_targets_emit_gtm_guide_page() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
@@ -1306,6 +1324,7 @@ fn dual_targets_emit_gtm_guide_page() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
@@ -1329,6 +1348,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         base_path: "/".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website full build_site failed: {e}"));
@@ -1375,6 +1395,7 @@ fn tool_pages_and_explorer_surface_six_framework_badges_and_gtm_callout() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Full,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages full build_site failed: {e}"));
@@ -1416,6 +1437,7 @@ fn dual_targets_emit_business_guide_page() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
@@ -1438,6 +1460,7 @@ fn dual_targets_emit_business_guide_page() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
@@ -1465,6 +1488,7 @@ fn dual_targets_emit_platforms_guide_page() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
@@ -1490,6 +1514,7 @@ fn dual_targets_emit_platforms_guide_page() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
@@ -1548,6 +1573,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
@@ -1578,6 +1604,7 @@ fn dual_targets_emit_extended_design_spec_guides() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
@@ -1613,6 +1640,7 @@ fn dual_targets_surface_wallpapers_appropriately() {
         base_path: "/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("website build_site failed: {e}"));
@@ -1637,10 +1665,84 @@ fn dual_targets_surface_wallpapers_appropriately() {
         base_path: "/sharbh/".to_owned(),
         mode: BuildMode::Slim,
         release_manifest: None,
+        bench_receipt: None,
         arcade_dir: None,
     })
     .unwrap_or_else(|e| panic!("gh-pages build_site failed: {e}"));
     assert!(!gh_out.join("assets/wallpapers").exists());
     assert!(!gh_out.join("brand/index.html").exists());
     let _ = fs::remove_dir_all(&gh_out);
+}
+
+#[test]
+fn bench_receipt_activates_benchmarks_and_labs_routes() {
+    let root = repo_root();
+    let dir = temp_dir("bench-labs");
+    let _ = fs::create_dir_all(&dir);
+
+    let pre_out = dir.join("pre");
+    let pre_manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root.clone(),
+        out: pre_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: None,
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("pre-receipt website build failed: {e}"));
+    assert!(pre_manifest.bench_receipt_sha256.is_none());
+
+    let pre_bench = fs::read_to_string(pre_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read benchmarks failed: {e}"));
+    assert!(pre_bench.contains("Unmeasured (Pre-Receipt)"));
+    assert!(pre_bench.contains("<!--email_off--><code>pilots@sharbh.dev</code><!--/email_off-->"));
+    assert!(!pre_bench.contains("mailto:pilots@sharbh.dev"));
+    assert!(!pre_bench.contains("style=\""));
+
+    let labs_html = fs::read_to_string(pre_out.join("labs/index.html"))
+        .unwrap_or_else(|e| panic!("read labs failed: {e}"));
+    assert!(labs_html.contains("Sharbh Labs"));
+    assert!(labs_html.contains("Blocked_MissingPrereq"));
+    assert!(labs_html.contains("--require-hardware"));
+    assert!(labs_html.contains("--require-models"));
+    assert!(labs_html.contains("<!--email_off--><code>pilots@sharbh.dev</code><!--/email_off-->"));
+    assert!(!labs_html.contains("style=\""));
+
+    let receipt_path = dir.join("bench-hooks.json");
+    let receipt_json = r#"{"schema":"sharbh.bench-hooks/v1","bucket":"Deterministic","hello_tax_tokens":1840,"hello_tax_limit":2500,"cold_start_ms":87,"verify_self_test":true,"interop_runners":{"ademark":true,"ade_bench":false,"adebench":false},"passed":true}"#;
+    fs::write(&receipt_path, receipt_json).unwrap_or_else(|e| panic!("write receipt failed: {e}"));
+
+    let post_out = dir.join("post");
+    let post_manifest = build_site(&BuildOptions {
+        target: SiteTarget::Website,
+        repo: root,
+        out: post_out.clone(),
+        origin: "https://sharbh.dev".to_owned(),
+        base_path: "/".to_owned(),
+        mode: BuildMode::Slim,
+        release_manifest: None,
+        bench_receipt: Some(receipt_path),
+        arcade_dir: None,
+    })
+    .unwrap_or_else(|e| panic!("post-receipt website build failed: {e}"));
+    let sha = post_manifest
+        .bench_receipt_sha256
+        .clone()
+        .unwrap_or_else(|| panic!("expected bench_receipt_sha256"));
+    let post_bench = fs::read_to_string(post_out.join("benchmarks/index.html"))
+        .unwrap_or_else(|e| panic!("read post benchmarks failed: {e}"));
+    assert!(post_bench.contains("sharbh.bench-hooks/v1"));
+    assert!(post_bench.contains("1840 / 2500"));
+    assert!(post_bench.contains("87 ms"));
+    assert!(post_bench.contains(&sha));
+    assert!(!post_bench.contains("Unmeasured (Pre-Receipt)"));
+
+    let manifest_json = fs::read_to_string(post_out.join("build-manifest.json"))
+        .unwrap_or_else(|e| panic!("read build-manifest.json failed: {e}"));
+    assert!(manifest_json.contains(&format!("\"bench_receipt_sha256\": \"{sha}\"")));
+
+    let _ = fs::remove_dir_all(&dir);
 }
