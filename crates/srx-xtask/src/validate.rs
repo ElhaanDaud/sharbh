@@ -11,6 +11,7 @@ pub fn run(repo_root: &Path) -> Result<(), String> {
     check_brand_svgs(repo_root, &mut errors);
     check_git_hooks(repo_root, &mut errors);
     check_allowed_signers(repo_root, &mut errors);
+    check_gitmodules_allowlist(repo_root, &mut errors);
     match crate::release::check_version_consistency(repo_root) {
         Ok(ver_errors) => errors.extend(ver_errors),
         Err(e) => errors.push(e),
@@ -254,17 +255,10 @@ fn check_cleanroom_assets(repo_root: &Path, errors: &mut Vec<String>) {
         "target",
         "dist",
         ".srx",
-        "opencode",
-        "orca",
-        "rscode",
-        "mycelium",
-        "trinity",
-        "yantra",
         "shulni",
         "prangri",
         "gateway",
         "hub",
-        "zed",
         "node_modules",
     ];
     const BANNED_EXTS: &[&str] = &["pdf", "ttf", "otf", "woff", "woff2"];
@@ -670,5 +664,116 @@ fn check_allowed_signers(repo_root: &Path, errors: &mut Vec<String>) {
                 ".srx/allowed_signers missing required entry '{required}'."
             ));
         }
+    }
+}
+
+pub const ALLOWED_SUBMODULES: &[(&str, &str)] = &[
+    ("shulni", "https://github.com/SharbhDev/shulni.git"),
+    ("prangri", "https://github.com/SharbhDev/prangri.git"),
+    ("gateway", "https://github.com/SharbhDev/gateway.git"),
+    ("hub", "https://github.com/SharbhDev/hub.git"),
+];
+
+pub fn check_gitmodules_allowlist(repo_root: &Path, errors: &mut Vec<String>) {
+    let path = repo_root.join(".gitmodules");
+    let Ok(content) = fs::read_to_string(&path) else {
+        return;
+    };
+    let mut current_name: Option<String> = None;
+    let mut current_path: Option<String> = None;
+    let mut current_url: Option<String> = None;
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    let flush = |name: &mut Option<String>,
+                 spath: &mut Option<String>,
+                 url: &mut Option<String>,
+                 out: &mut Vec<(String, String, String)>| {
+        if let Some(n) = name.take() {
+            out.push((
+                n,
+                spath.take().unwrap_or_default(),
+                url.take().unwrap_or_default(),
+            ));
+        }
+    };
+    for raw in content.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+            continue;
+        }
+        if let Some(rest) = line.strip_prefix("[submodule \"")
+            && let Some(name) = rest.strip_suffix("\"]")
+        {
+            flush(
+                &mut current_name,
+                &mut current_path,
+                &mut current_url,
+                &mut found,
+            );
+            current_name = Some(name.to_owned());
+            continue;
+        }
+        if let Some((k, v)) = line.split_once('=') {
+            let key = k.trim();
+            let val = v.trim();
+            match key {
+                "path" => current_path = Some(val.to_owned()),
+                "url" => current_url = Some(val.to_owned()),
+                _ => {}
+            }
+        }
+    }
+    flush(
+        &mut current_name,
+        &mut current_path,
+        &mut current_url,
+        &mut found,
+    );
+    for (name, spath, url) in &found {
+        let allowed = ALLOWED_SUBMODULES
+            .iter()
+            .any(|(an, au)| an == name && an == spath && au == url);
+        if !allowed {
+            errors.push(format!(
+                "Disallowed submodule '{name}' (path='{spath}', url='{url}') in .gitmodules."
+            ));
+        }
+    }
+}
+
+#[cfg(test)]
+mod gitmodules_tests {
+    use super::check_gitmodules_allowlist;
+    use std::fs;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn allows_only_sharbhdev_https_submodules() {
+        let dir = std::env::temp_dir().join(format!(
+            "srx-gm-test-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .expect("time")
+                .as_nanos()
+        ));
+        fs::create_dir_all(&dir).expect("mkdir");
+        fs::write(
+            dir.join(".gitmodules"),
+            "[submodule \"shulni\"]\n  path = shulni\n  url = https://github.com/SharbhDev/shulni.git\n",
+        )
+        .expect("write");
+        let mut errs = Vec::new();
+        check_gitmodules_allowlist(&dir, &mut errs);
+        assert!(errs.is_empty(), "unexpected errors: {errs:?}");
+
+        fs::write(
+            dir.join(".gitmodules"),
+            "[submodule \"zed\"]\n  path = zed\n  url = https://github.com/zed-industries/zed.git\n",
+        )
+        .expect("write");
+        let mut errs = Vec::new();
+        check_gitmodules_allowlist(&dir, &mut errs);
+        assert_eq!(errs.len(), 1);
+        let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -1,39 +1,20 @@
-[submodule "rscode"]
-  path = rscode
-  url = git@github.com:rokartur/rscode.git
-  branch = main
-  update = merge
-[submodule "opencode"]
-  path = opencode
-  url = git@github.com:anomalyco/opencode.git
-  branch = dev
-  update = merge
-[submodule "orca"]
-  path = orca
-  url = git@github.com:stablyai/orca.git
-  branch = main
-  update = merge
 [submodule "shulni"]
   path = shulni
-  url = git@github.com:SharbhDev/shulni.git
+  url = https://github.com/SharbhDev/shulni.git
   branch = main
   update = merge
 [submodule "prangri"]
   path = prangri
-  url = git@github.com:SharbhDev/prangri.git
+  url = https://github.com/SharbhDev/prangri.git
   branch = main
   update = merge
-[submodule "zed"]
-	path = zed
-	url = git@github.com:zed-industries/zed.git
-	branch = main
 [submodule "gateway"]
-	path = gateway
-	url = git@github.com:SharbhDev/gateway.git
-	branch = main
-	update = merge
+  path = gateway
+  url = https://github.com/SharbhDev/gateway.git
+  branch = main
+  update = merge
 [submodule "hub"]
-	path = hub
-	url = git@github.com:SharbhDev/hub.git
-	branch = main
-	update = merge
+  path = hub
+  url = https://github.com/SharbhDev/hub.git
+  branch = main
+  update = merge
