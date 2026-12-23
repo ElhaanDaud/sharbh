@@ -150,7 +150,7 @@ Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.
 * `sharbh-egress-lattice`: Represents the `Sandbox × Egress` posture badge.
 * `sharbh-ste-lint`: Represents the `srx-lint` document compliance check.
 * `sharbh-lease`: Represents a Host Resource Lease Broker slot.
-* `shulni-lang`: Represents `Shulni` (`.sn`, alias `sn`, `λ`/`SN`, `molten-amber`) as Sharabheshwara's right wing.
+* `shulni-lang`: Represents `Shulni` (`.sn`, alias `sn`, `λ`/`SN`, `emerald-seal`) as Sharabheshwara's right wing.
 * `prangri-gui`: Represents `Prangri` (`pg`, alias `pg`, `Φ`/`PG`, `storm-cobalt`) as Sharabheshwara's left wing.
 
 ### Terminal (`Ratatui` TUI) Fallback Contract

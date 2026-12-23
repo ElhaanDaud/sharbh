@@ -932,7 +932,7 @@ pub(crate) const GLYPH_ENTRIES: &[GlyphEntry] = &[
             tui_unicode: "λ",
             tui_ascii: "SN",
             tui_nerd_font: "\u{E935}",
-            color: ColorToken::MoltenAmber,
+            color: ColorToken::EmeraldSeal,
             a11y_label: "Shulni language",
             license_tag: "MIT",
         },

@@ -217,7 +217,7 @@ fn icon_mode_fallbacks_aliases_and_reduced_motion() {
     assert_eq!(reg.lookup("pg").map(|s| s.id), Some("prangri-gui"));
     assert_eq!(
         reg.status_label("shulni-lang", IconMode::BmpUnicode, false),
-        Some(("λ", "Shulni language", ColorToken::MoltenAmber))
+        Some(("λ", "Shulni language", ColorToken::EmeraldSeal))
     );
     assert_eq!(
         reg.status_label("prangri-gui", IconMode::AsciiOnly, false),

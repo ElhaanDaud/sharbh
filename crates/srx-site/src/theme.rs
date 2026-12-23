@@ -116,7 +116,7 @@ pub const THEME_FAMILIES: &[(&str, &str, &str, &str, &str, &str)] = &[
         "fam-shulni",
         "shulni",
         "Shulni",
-        "Ash-Violet & Sindoor",
+        "Emerald Obsidian & Mint",
         "shulni-dark",
         "shulni-light",
     ),

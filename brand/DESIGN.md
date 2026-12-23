@@ -2,7 +2,7 @@
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
 version: "0.0.1"
-tokens_schema_sha256: "5a8ee5b53ed1426366af80449e755be20761bd771e2ccf062e0f0a84acf0ae8d"
+tokens_schema_sha256: "de4591a201bb7adc6fa262b5664695e174b1de9cc2680076c29a6088de4cf08b"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
 family_count: 10
@@ -76,7 +76,7 @@ The brand system unites three pillars derived from classical *Sharabheshwara* ic
 | :--- | :--- | :--- | :--- | :--- |
 | **`Sharbh`** (Center) | *Sharabha* / *Sharabheshwara* — Sovereign Synthesis | `sharbh` / `sr` (`srx`) | Slate / White (`258°`), balanced hexadic 6-hue spectrum, marbled emerald-green and cosmic sapphire-blue wings. | Immutable `srxd` kernel and 6 native surfaces. |
 | **`Prangri`** (Left Wing) | *Pratyangira* — Left-Hand Path (`Vamacara` / `Aghora`) | `prangri` / `pg` | `Indranila` midnight-sapphire (`237°`), flame-gold (`L <= 0.76`), lion-crimson; component chiaroscuro. | Out-of-tree `MIT` GUI toolkit or conditional Phase B2 `srx-gui` behind `StranglerSeam`. |
-| **`Shulni`** (Right Wing) | *Shulini* — Right-Hand Path (`Dakshinacara`) | `shulni` / `sn` (`.sn`) | Volcanic ash-violet (`316°–319°`), vermilion/kumkum, amethyst-indigo; 4-anchor algebraic editorial. | External `Interop` language over frozen 20-role `SyntaxTokens` (dot-prefix fallback, zero invented `.sn` keywords). |
+| **`Shulni`** (Right Wing) | *Shulini* — Right-Hand Path (`Dakshinacara`) | `shulni` / `sn` (`.sn`) | Emerald obsidian (`166°`), bright emerald, jade-teal; 4-anchor algebraic editorial. | External `Interop` language over frozen 20-role `SyntaxTokens` (dot-prefix fallback, zero invented `.sn` keywords). |
 
 * **`Prangri` toolkit contract:** Consume `brand/tokens.toml` and `brand/themes/*.toml` via `From<Rgba8>`, enforce the 4 sealed `Safety Capsule` palettes, align to the `4 px` grid, and obey motion caps (`120/200 ms`, `<= 3 Hz`, `0 ms` reduced). Keep `pg` types out of `srx-kit`, `srx-tui`, `srx-mobile`, and `srx-web`.
 * **`Shulni` (`.sn`) syntax contract:** Bind future permissive `tree-sitter-shulini` captures strictly onto the 20 canonical `SyntaxTokens` roles (`keyword`, `keyword_control`, `type`, `type_builtin`, `function`, `function_builtin`, `string`, `string_escape`, `number`, `constant`, `comment`, `comment_doc`, `operator`, `punctuation`, `variable`, `variable_parameter`, `property`, `attribute`, `macro`, `tag`).
@@ -99,7 +99,7 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 | `aranya` | `aranya-dark` | `aranya-light` | `soft-botanical` | Botanical Canopy — long refactors, SRE calm |
 | `nalanda` | `nalanda-dark` | `nalanda-light` | `mineral-fresco` | Fired Terracotta — design craft, warm clay |
 | `yantra` | `yantra-dark` | `yantra-light` | `triadic-cyanotype` | Verdigris Blueprint — clusters, CodeGraph, diffs |
-| `shulni` | `shulni-dark` | `shulni-light` | `algebraic-editorial` | Shulni (sn) — ash-violet, sindoor & indigo |
+| `shulni` | `shulni-dark` | `shulni-light` | `algebraic-editorial` | Shulni (sn) — emerald obsidian & mint-emerald |
 | `prangri` | `prangri-dark` | `prangri-light` | `component-chiaroscuro` | Prangri (pg) — Indranila sapphire & flame-gold |
 <!-- srx:sync:end:brand_families_table -->
 
@@ -122,8 +122,8 @@ Sharbh ships **10 symmetric light/dark Indic-Scholarly families (`20` themes)** 
 | `nalanda-light` | `light` | `nalanda` | `>= 4.5:1` | `#FBE4E1` | `#1E1311` | `#9A3412` | `light` |
 | `yantra-dark` | `dark` | `yantra` | `>= 4.5:1` | `#061D1E` | `#E9F4F5` | `#EAB308` | `dark` |
 | `yantra-light` | `light` | `yantra` | `>= 4.5:1` | `#D7F0F0` | `#0A1919` | `#78350F` | `light` |
-| `shulni-dark` | `dark` | `shulni` | `>= 4.5:1` | `#1A101E` | `#F5EFF7` | `#F44F38` | `dark` |
-| `shulni-light` | `light` | `shulni` | `>= 4.5:1` | `#F8EDFB` | `#1A131C` | `#A0004D` | `light` |
+| `shulni-dark` | `dark` | `shulni` | `>= 4.5:1` | `#08241A` | `#ECFDF5` | `#10B981` | `dark` |
+| `shulni-light` | `light` | `shulni` | `>= 4.5:1` | `#ECFDF5` | `#062016` | `#065F46` | `light` |
 | `prangri-dark` | `dark` | `prangri` | `>= 4.5:1` | `#051925` | `#EBF3F9` | `#ED9C0A` | `dark` |
 | `prangri-light` | `light` | `prangri` | `>= 4.5:1` | `#E4F4FF` | `#0D171E` | `#7F5600` | `light` |
 | `hc-dark` | `dark` | `baseline-hc` | `>= 7.0:1` | `#000000` | `#FFFFFF` | `#FB923C` | `hc-dark` |
