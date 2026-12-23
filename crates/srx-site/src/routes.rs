@@ -1117,6 +1117,7 @@ pub(crate) fn guide_eyebrow(slug: &str) -> Option<&'static str> {
         "diligence" => Some("Guide &middot; Diligence Brief"),
         "proof" => Some("Guide &middot; Containment Proof"),
         "faq" => Some("Guide &middot; Enterprise FAQ"),
+        "pilot" => Some("Guide &middot; Pilot Kit"),
         "mesh" => Some("Guide &middot; Compute Mesh"),
         "narrative" => Some("Guide &middot; Narrative Playbook"),
         "pitch" => Some("Guide &middot; Pitch Deck"),

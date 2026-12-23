@@ -18,6 +18,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [venture.md](./venture.md) | Organic angel-investor readiness, 90/10 Trinity (`Sharbh`, `Prangri`, `Shulni`) framing, signed `bench-hooks` receipts, and proof gates. |
 | [diligence.md](./diligence.md) | M0 CISO discovery interview guide, scoring rubric, and 90-second technical angel diligence checklist. |
 | [faq.md](./faq.md) | Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ for M0 CISO calls. |
+| [pilot.md](./pilot.md) | 15-minute offline CISO Design Partner pilot evaluation guide, sample `OrgMdm`/`Cedar` pack, and `SOC 2` evidence crosswalk. |
 | [proof.md](./proof.md) | Deterministic 4-layer offline security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`), runtime seam fixes, and signed multi-OS web receipts. |
 | [showcase.md](./showcase.md) | "Attack vs. Contain" Live Showcase: lean Phase 1 `0 B` JS `/contain/` routes + 4 static scenario permalinks, build-time `CedarPolicyEngine` parity, and link to `srx verify drill`. |
 | [narrative.md](./narrative.md) | Canonical Trinity narrative architecture: 90/10 stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |

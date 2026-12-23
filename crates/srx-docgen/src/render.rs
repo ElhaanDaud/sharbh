@@ -95,6 +95,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.\n\
              * [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.\n\
              * [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).\n\
+             * [design/pilot.md](./design/pilot.md) — 15-minute offline CISO Design Partner pilot kit and `SOC 2` evidence crosswalk.\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
              * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
              * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.\n\
@@ -166,6 +167,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)\n\
              * **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)\n\
              * **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)\n\
+             * **15-minute CISO pilot kit:** [design/pilot.md](./design/pilot.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
              * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\
              * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)\n\

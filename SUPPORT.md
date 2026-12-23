@@ -36,6 +36,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)
 * **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)
 * **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)
+* **15-minute CISO pilot kit:** [design/pilot.md](./design/pilot.md)
 * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)
 * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)
 * **Sublime Text core editing parity:** [design/sublime.md](./design/sublime.md)

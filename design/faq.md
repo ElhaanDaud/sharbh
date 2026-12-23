@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active (M0 Enterprise Security and Pilot FAQ)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Business Model](./business.md) | [Diligence Guide](./diligence.md) | [Venture Readiness](./venture.md) | [Sovereignty Defense](./sovereignty.md) | [Containment Proof](./proof.md) | [Dedicated Platforms](./platforms.md) | [Air-Gap Design](./airgap.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Trademarks](../TRADEMARKS.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Business Model](./business.md) | [Diligence Guide](./diligence.md) | [Pilot Kit](./pilot.md) | [Venture Readiness](./venture.md) | [Sovereignty Defense](./sovereignty.md) | [Containment Proof](./proof.md) | [Dedicated Platforms](./platforms.md) | [Air-Gap Design](./airgap.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Trademarks](../TRADEMARKS.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 > [!NOTE]
 > All revenue, pricing, seat, and pilot figures in this document represent a **Target Model — Pre-Revenue Hypothesis**. Sharbh claims zero revenue, zero ARR, and zero paid customers at version `0.0.1`. This document gives technical and commercial context, not formal legal advice.

@@ -397,6 +397,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.
 * [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.
 * [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).
+* [design/pilot.md](./design/pilot.md) — 15-minute offline CISO Design Partner pilot kit and `SOC 2` evidence crosswalk.
 * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.
 * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.
 * [design/sublime.md](./design/sublime.md) — `0.1.0` Sublime Text core editing parity specification.
