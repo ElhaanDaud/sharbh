@@ -1,0 +1,369 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Live UDS end-to-end tests for the Phase-1 Enterprise pilot CLI-to-daemon flow.
+
+#[cfg(unix)]
+mod unix_enterprise_e2e_tests {
+    use serde_json::Value;
+    use srx_kernel::{
+        AuditCategory, AuditLedger, AuditOutboxEntry, BreakerConfig, ChangeId, OutboxSeq,
+    };
+    use srx_proto::{
+        AuditExportReq, AuditExportResp, CMD_AUDIT_EXPORT, CMD_DIAG_BUNDLE, CMD_PING,
+        DiagBundleDto, LocalRpcClient, SocketPlane,
+    };
+    use srx_store::AuditStore;
+    use srxd::{DaemonConfig, DaemonRuntime, DaemonStatus, server::serve_daemon};
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::sync::Arc;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use tokio::sync::Notify;
+    use uuid::Uuid;
+
+    const CANARY_OPENAI: &str = "sk-proj-e2ePilotSecretCanary9876543210abcdef";
+    const CANARY_GITHUB: &str = "ghp_e2ePilotSecretCanary1234567890abcdef";
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    fn temp_dir(tag: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+        let nanos = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+        // Keep path well under macOS 104-byte sockaddr_un sun_path limit.
+        let dir = std::env::temp_dir().join(format!("se-{tag}-{:x}", nanos & 0xFFFF_FFFF_FFFF));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir)?;
+        Ok(dir)
+    }
+
+    fn is_lower_sha256_hex(value: &str) -> bool {
+        value.len() == 64
+            && value
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+
+    fn hex_lower(bytes: &[u8]) -> String {
+        let mut out = String::with_capacity(bytes.len() * 2);
+        for b in bytes {
+            out.push_str(&format!("{b:02x}"));
+        }
+        out
+    }
+
+    fn find_srx_bin() -> Option<PathBuf> {
+        let exe = std::env::current_exe().ok()?;
+        for ancestor in exe.ancestors() {
+            let candidate = ancestor.join("srx");
+            if candidate.is_file() {
+                return Some(candidate);
+            }
+        }
+        None
+    }
+
+    fn seed_canary_audit_row(state_dir: &Path, change_id: ChangeId) -> TestResult {
+        let db_path = state_dir.join("srx-audit.db");
+        let change_hex = hex_lower(&change_id.0);
+        let store = AuditStore::open(&db_path, BreakerConfig::default())?;
+        store.append_idempotent(&AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::PolicyDecision,
+            actor: "pilot-e2e-agent".to_owned(),
+            payload_jcs: format!(
+                r#"{{"change_id":"{change_hex}","openai":"{CANARY_OPENAI}","gh":"{CANARY_GITHUB}"}}"#
+            ),
+            created_ns: 1_000_000,
+        })?;
+        Ok(())
+    }
+
+    async fn wait_for_client_sock(
+        sock: &Path,
+        server_task: &mut tokio::task::JoinHandle<Result<(), srxd::DaemonError>>,
+    ) -> TestResult {
+        for _ in 0..40 {
+            if sock.exists() {
+                return Ok(());
+            }
+            if server_task.is_finished() {
+                let res = server_task.await?;
+                return Err(format!("serve_daemon exited before binding socket: {res:?}").into());
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Err(format!("timed out waiting for client socket {}", sock.display()).into())
+    }
+
+    #[tokio::test]
+    async fn live_uds_enterprise_audit_and_diag_rpc_roundtrip() -> TestResult {
+        let base = temp_dir("r")?;
+        let state_dir = base.join("s");
+        let work_dir = base.join("w");
+        fs::create_dir_all(&work_dir)?;
+
+        let rt = Arc::new(DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir,
+        ))?);
+        seed_canary_audit_row(&state_dir, ChangeId([0x5a; 16]))?;
+
+        let client_sock = rt.client_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let mut server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        wait_for_client_sock(&client_sock, &mut server_task).await?;
+
+        let rpc_result = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            let mut client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .map_err(|e| format!("connect client: {e}"))?;
+
+            // 1. CMD_PING returns valid 64-hex active policy_bundle_sha256.
+            let ping_bytes = client
+                .call_raw(CMD_PING, Vec::new())
+                .map_err(|e| format!("CMD_PING failed: {e}"))?;
+            let status: DaemonStatus = serde_json::from_slice(&ping_bytes)
+                .map_err(|e| format!("decode DaemonStatus: {e}"))?;
+            if !is_lower_sha256_hex(&status.policy_bundle_sha256) {
+                return Err(format!(
+                    "invalid policy_bundle_sha256: {}",
+                    status.policy_bundle_sha256
+                ));
+            }
+
+            // 2. CMD_AUDIT_EXPORT (0x0076) verifies hash chains and scrubs secrets.
+            let export_req = serde_json::to_vec(&AuditExportReq {
+                tables: Vec::new(),
+                since_seq: 1,
+                until_seq: None,
+                change_id_hex: None,
+                max_rows: 100,
+            })
+            .map_err(|e| format!("encode AuditExportReq: {e}"))?;
+            let export_bytes = client
+                .call_raw(CMD_AUDIT_EXPORT, export_req)
+                .map_err(|e| format!("CMD_AUDIT_EXPORT failed: {e}"))?;
+            let export_text = String::from_utf8_lossy(&export_bytes);
+            if export_text.contains(CANARY_OPENAI) || export_text.contains(CANARY_GITHUB) {
+                return Err("CMD_AUDIT_EXPORT leaked canary secret".to_owned());
+            }
+            let export: AuditExportResp = serde_json::from_slice(&export_bytes)
+                .map_err(|e| format!("decode AuditExportResp: {e}"))?;
+            if export.tables.is_empty() || export.rows.is_empty() {
+                return Err(format!(
+                    "expected non-empty audit tables and rows (tables={}, rows={})",
+                    export.tables.len(),
+                    export.rows.len()
+                ));
+            }
+
+            // 3. CMD_DIAG_BUNDLE (0x0077) matches active digest and scrubs secrets.
+            let diag_bytes = client
+                .call_raw(CMD_DIAG_BUNDLE, Vec::new())
+                .map_err(|e| format!("CMD_DIAG_BUNDLE failed: {e}"))?;
+            let diag_text = String::from_utf8_lossy(&diag_bytes);
+            if diag_text.contains(CANARY_OPENAI) || diag_text.contains(CANARY_GITHUB) {
+                return Err("CMD_DIAG_BUNDLE leaked canary secret".to_owned());
+            }
+            let diag: DiagBundleDto = serde_json::from_slice(&diag_bytes)
+                .map_err(|e| format!("decode DiagBundleDto: {e}"))?;
+            if !diag.audit_db_present || !diag.audit_chain_ok {
+                return Err(format!(
+                    "expected healthy audit db in diag bundle (present={}, chain_ok={})",
+                    diag.audit_db_present, diag.audit_chain_ok
+                ));
+            }
+            if diag.policy_bundle_sha256 != status.policy_bundle_sha256 {
+                return Err(format!(
+                    "policy_bundle_sha256 mismatch (diag={}, status={})",
+                    diag.policy_bundle_sha256, status.policy_bundle_sha256
+                ));
+            }
+            Ok(())
+        })
+        .await?;
+
+        shutdown.notify_waiters();
+        let _ = server_task.await?;
+        let _ = fs::remove_dir_all(&base);
+        rpc_result.map_err(|e| e.into())
+    }
+
+    #[tokio::test]
+    async fn live_cli_to_daemon_enterprise_pilot_cuj_e2e() -> TestResult {
+        let Some(srx_bin) = find_srx_bin() else {
+            println!("SKIP: sibling srx binary not built (run `cargo build -p srx --bin srx`).");
+            return Ok(());
+        };
+
+        let base = temp_dir("c")?;
+        let state_dir = base.join("s");
+        let work_dir = base.join("w");
+        fs::create_dir_all(&work_dir)?;
+
+        let rt = Arc::new(DaemonRuntime::open(DaemonConfig::zero_config(
+            state_dir.clone(),
+            work_dir,
+        ))?);
+        seed_canary_audit_row(&state_dir, ChangeId([0x7c; 16]))?;
+
+        let client_sock = rt.client_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let mut server_task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        wait_for_client_sock(&client_sock, &mut server_task).await?;
+
+        let base_t = base.clone();
+        let state_dir_t = state_dir.clone();
+        let cli_result = tokio::task::spawn_blocking(move || -> Result<(), String> {
+            // 1. srx audit report --via-daemon --state-dir <dir> --json
+            let rep_out = Command::new(&srx_bin)
+                .args(["audit", "report", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--json"])
+                .output()
+                .map_err(|e| format!("spawn audit report: {e}"))?;
+            if !rep_out.status.success() {
+                return Err(format!(
+                    "audit report --via-daemon failed: {}",
+                    String::from_utf8_lossy(&rep_out.stderr)
+                ));
+            }
+            let rep_text = String::from_utf8_lossy(&rep_out.stdout);
+            if rep_text.contains(CANARY_OPENAI) || rep_text.contains(CANARY_GITHUB) {
+                return Err("audit report --via-daemon leaked canary secret".to_owned());
+            }
+            let rep_json: Value = serde_json::from_slice(&rep_out.stdout)
+                .map_err(|e| format!("decode audit report json: {e}"))?;
+            if rep_json["source"] != "daemon" {
+                return Err(format!(
+                    "expected source=daemon, got {}",
+                    rep_json["source"]
+                ));
+            }
+            if rep_json["audit_db_present"] != true || rep_json["audit_chain_ok"] != true {
+                return Err(format!(
+                    "expected healthy audit flags in report: {rep_json}"
+                ));
+            }
+            let digest = rep_json["policy_bundle_sha256"]
+                .as_str()
+                .ok_or_else(|| "missing policy_bundle_sha256".to_owned())?;
+            if !is_lower_sha256_hex(digest) {
+                return Err(format!("invalid policy_bundle_sha256: {digest}"));
+            }
+
+            // 2. srx diag bundle --via-daemon --state-dir <dir> --out <diag.json>
+            let diag_path = base_t.join("diag.json");
+            let diag_out = Command::new(&srx_bin)
+                .args(["diag", "bundle", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--out"])
+                .arg(&diag_path)
+                .output()
+                .map_err(|e| format!("spawn diag bundle: {e}"))?;
+            if !diag_out.status.success() {
+                return Err(format!(
+                    "diag bundle --via-daemon failed: {}",
+                    String::from_utf8_lossy(&diag_out.stderr)
+                ));
+            }
+            let diag_mode = fs::metadata(&diag_path)
+                .map_err(|e| format!("stat diag.json: {e}"))?
+                .permissions()
+                .mode()
+                & 0o777;
+            if diag_mode != 0o600 {
+                return Err(format!("expected diag.json mode 0600, got {diag_mode:o}"));
+            }
+            let diag_raw =
+                fs::read_to_string(&diag_path).map_err(|e| format!("read diag.json: {e}"))?;
+            if diag_raw.contains(CANARY_OPENAI) || diag_raw.contains(CANARY_GITHUB) {
+                return Err("diag.json leaked canary secret".to_owned());
+            }
+            let diag_json: Value =
+                serde_json::from_str(&diag_raw).map_err(|e| format!("decode diag.json: {e}"))?;
+            if diag_json["audit_chain_ok"] != true {
+                return Err(format!("expected audit_chain_ok=true in diag: {diag_json}"));
+            }
+
+            // 3. srx audit export --via-daemon --format dsse-bundle --signing-key <key> --out <proof.json>
+            let key_path = base_t.join("pilot-ed25519.seed");
+            fs::write(&key_path, "37".repeat(32)).map_err(|e| format!("write signing key: {e}"))?;
+            fs::set_permissions(&key_path, fs::Permissions::from_mode(0o600))
+                .map_err(|e| format!("chmod signing key: {e}"))?;
+
+            let proof_path = base_t.join("proof.json");
+            let exp_out = Command::new(&srx_bin)
+                .args(["audit", "export", "--via-daemon", "--state-dir"])
+                .arg(&state_dir_t)
+                .args(["--format", "dsse-bundle", "--signing-key"])
+                .arg(&key_path)
+                .args(["--key-id", "pilot-e2e", "--out"])
+                .arg(&proof_path)
+                .output()
+                .map_err(|e| format!("spawn audit export: {e}"))?;
+            if !exp_out.status.success() {
+                return Err(format!(
+                    "audit export --via-daemon failed: {}",
+                    String::from_utf8_lossy(&exp_out.stderr)
+                ));
+            }
+            let proof_raw =
+                fs::read_to_string(&proof_path).map_err(|e| format!("read proof.json: {e}"))?;
+            if proof_raw.contains(CANARY_OPENAI) || proof_raw.contains(CANARY_GITHUB) {
+                return Err("proof.json leaked canary secret".to_owned());
+            }
+            let proof_json: Value =
+                serde_json::from_str(&proof_raw).map_err(|e| format!("decode proof.json: {e}"))?;
+            if proof_json["offline_only"] != true {
+                return Err(format!("expected offline_only=true: {proof_json}"));
+            }
+            if proof_json["envelope"]["payloadType"] != "application/vnd.in-toto+json" {
+                return Err(format!(
+                    "unexpected DSSE payloadType: {}",
+                    proof_json["envelope"]["payloadType"]
+                ));
+            }
+            let vk_hex = proof_json["verifying_key_hex"]
+                .as_str()
+                .ok_or_else(|| "missing verifying_key_hex".to_owned())?
+                .to_owned();
+
+            // 4. srx audit verify-bundle <proof.json> --verifying-key-hex <vk> --json
+            let ver_out = Command::new(&srx_bin)
+                .args(["audit", "verify-bundle"])
+                .arg(&proof_path)
+                .args(["--verifying-key-hex", &vk_hex, "--json"])
+                .output()
+                .map_err(|e| format!("spawn audit verify-bundle: {e}"))?;
+            if !ver_out.status.success() {
+                return Err(format!(
+                    "audit verify-bundle failed: {}",
+                    String::from_utf8_lossy(&ver_out.stderr)
+                ));
+            }
+            let ver_json: Value = serde_json::from_slice(&ver_out.stdout)
+                .map_err(|e| format!("decode verify-bundle json: {e}"))?;
+            if ver_json["ok"] != true || ver_json["pinned_key_verified"] != true {
+                return Err(format!("unexpected verify-bundle output: {ver_json}"));
+            }
+            let row_count = ver_json["exported_row_count"]
+                .as_u64()
+                .ok_or_else(|| "missing exported_row_count".to_owned())?;
+            if row_count < 1 {
+                return Err(format!("expected exported_row_count >= 1, got {row_count}"));
+            }
+            Ok(())
+        })
+        .await?;
+
+        shutdown.notify_waiters();
+        let _ = server_task.await?;
+        let _ = fs::remove_dir_all(&base);
+        cli_result.map_err(|e| e.into())
+    }
+}
