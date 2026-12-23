@@ -470,7 +470,9 @@ impl OrchestrationStore {
             Err(_) => false,
         };
         let (dirty_files, head_oid) = if exists && path.join(".git").exists() {
+            // Status runs beside serial-lane git writers; skip the optional index refresh lock.
             let dirty = hardened_git_command(path)
+                .arg("--no-optional-locks")
                 .arg("status")
                 .arg("--porcelain")
                 .output()
@@ -534,11 +536,13 @@ impl OrchestrationStore {
             });
         }
         let mut cmd = hardened_git_command(path);
+        // Diff runs beside serial-lane git writers; skip the optional index refresh lock.
         cmd.args([
             "-c",
             "diff.external=",
             "-c",
             "core.pager=cat",
+            "--no-optional-locks",
             "diff",
             "--no-color",
             "--no-ext-diff",
