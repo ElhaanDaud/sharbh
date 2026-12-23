@@ -25,8 +25,25 @@ fn is_safe_cli_path(raw: &str) -> bool {
         && !raw.chars().any(|c| c.is_control() || is_bidi_override(c))
 }
 
-#[tokio::main(flavor = "current_thread")]
-async fn main() -> ExitCode {
+fn main() -> ExitCode {
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(rt) => rt,
+        Err(err) => {
+            eprintln!("ERROR: failed to build tokio runtime: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let code = rt.block_on(run());
+    // serve_daemon already waited up to SHUTDOWN_DRAIN_BUDGET; abandon handlers that still run.
+    // A child process of an abandoned handler (an MCP server or `git`) can outlive srxd.
+    rt.shutdown_background();
+    code
+}
+
+async fn run() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut state_dir_opt: Option<PathBuf> = None;
     let mut workspace_opt: Option<PathBuf> = None;

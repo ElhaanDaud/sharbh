@@ -1,6 +1,7 @@
 //! Async 3-plane Unix domain socket IPC server (`client.sock`, `worker.sock`, `admin.sock`, `0o600`).
 #![cfg_attr(not(unix), allow(dead_code))]
 
+use crate::rpc_lanes::Lane;
 use crate::sup::{
     OutboundFrame, SupCmd, WORKER_ID_LLAMA_SERVER, WORKER_ID_LLM_LOCAL, WORKER_ID_LLM_SERVE,
 };
@@ -117,6 +118,8 @@ const MAX_PENDING_RELAYS: usize = 1_024;
 const MAX_SPAWN_WAITERS: usize = 64;
 const MAX_INFLIGHT_PER_CONN: usize = 32;
 const MAX_SWARM_SUBS_PER_CONN: usize = 4;
+/// Upper bound on waiting for running sync handlers during shutdown.
+pub const SHUTDOWN_DRAIN_BUDGET: Duration = Duration::from_secs(5);
 
 struct ConnSlotGuard(Arc<AtomicUsize>);
 
@@ -272,6 +275,11 @@ pub async fn serve_daemon(
 
     let _ = runtime.sup_handle().tx.send(SupCmd::Shutdown).await;
     schedule_ticker.abort();
+    // Wait up to the budget for running handlers; kill_all then runs even if one still runs.
+    runtime
+        .rpc_lanes
+        .drain_then_close(SHUTDOWN_DRAIN_BUDGET)
+        .await;
     runtime.pty_mgr.kill_all();
     let _ = runtime.drain_outbox();
     remove_socket_if_socket(&runtime.client_sock);
@@ -1315,7 +1323,29 @@ async fn run_sync_rpc(
     shutdown_notify: &Arc<Notify>,
 ) {
     let kind = env.kind;
-    let res = runtime.handle_rpc(plane, &env);
+    let Ok(permit) = Arc::clone(runtime.rpc_lanes.semaphore(Lane::for_kind(kind)))
+        .acquire_owned()
+        .await
+    else {
+        send_err(
+            out_tx,
+            proto_ver,
+            kind,
+            orig_req_id,
+            "rpc_error",
+            "daemon is shutting down",
+        )
+        .await;
+        return;
+    };
+    let handler_rt = Arc::clone(runtime);
+    // The permit lives in the closure so a cancelled caller cannot release the lane early.
+    let res = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        handler_rt.handle_rpc(plane, &env)
+    })
+    .await
+    .unwrap_or_else(|_| Err(DaemonError::Io("rpc handler panicked".to_owned())));
     match res {
         Ok((body_bytes, should_stop)) => {
             let _ = out_tx

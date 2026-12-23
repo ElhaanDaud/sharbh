@@ -12,6 +12,7 @@ pub mod opencode;
 pub mod orchestration;
 pub mod proximity;
 pub mod pty_mgr;
+mod rpc_lanes;
 pub mod server;
 pub mod sup;
 
@@ -288,6 +289,7 @@ pub struct DaemonRuntime {
     mesh_sup: Mutex<mesh::MeshSupervisor>,
     pub(crate) ag_settings: Mutex<srx_proto::AntigravitySettingsDto>,
     wait_broker: Mutex<WaitHandleBroker>,
+    pub(crate) rpc_lanes: rpc_lanes::RpcLanes,
 }
 
 struct WaitHandleSlot {
@@ -629,17 +631,21 @@ impl DaemonRuntime {
             mesh_sup: Mutex::new(mesh::MeshSupervisor::new()),
             ag_settings: Mutex::new(ag_settings),
             wait_broker: Mutex::new(WaitHandleBroker::new()),
+            rpc_lanes: rpc_lanes::RpcLanes::new(),
         })
     }
 
     /// Publishes one live swarm push event into the bounded in-memory ring and broadcast hub.
     pub fn publish_swarm_event(&self, mut ev: SwarmPushEvent) {
         const MAX_RECENT_SWARM_EVENTS: usize = 64;
+        // Hold the ring lock across seq, push, and send: subscribers drop any seq at or below the
+        // last seen.
+        let mut recent = self.swarm_recent.lock().ok();
         ev.seq = self
             .swarm_event_seq
             .fetch_add(1, Ordering::AcqRel)
             .saturating_add(1);
-        if let Ok(mut recent) = self.swarm_recent.lock() {
+        if let Some(recent) = recent.as_mut() {
             while recent.len() >= MAX_RECENT_SWARM_EVENTS {
                 recent.pop_front();
             }
