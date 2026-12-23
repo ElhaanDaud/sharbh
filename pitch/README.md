@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Draft
+* **Status:** Active
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Pitch Design](../design/pitch.md) | [Concept Brief](../design/sharbh.md) | [Business Model](../design/business.md) | [Venture Readiness](../design/venture.md) | [Diligence Guide](../design/diligence.md) | [Sovereignty Defense](../design/sovereignty.md)
@@ -17,10 +17,19 @@
 
 Open the zero-JS slide deck and `16:9` print view at [sharbh.dev/investors/](https://sharbh.dev/investors/).
 
+## Published Release
+
+Download the signed `.pptx`, `.pdf`, `.mp4`, `.m4a`, `.opus`, `.vtt`, and checksum assets from [pitch-v0.0.1-r1](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r1). Verify `SHA256SUMS` against `.srx/allowed_signers` before use:
+
+```text
+ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS
+```
+
 ## Source Files
 
 * [`deck.yaml`](./deck.yaml) — Canonical `10`-slide deck definition across `6` fixed layouts.
 * [`script.yaml`](./script.yaml) — Canonical narration script and WebVTT captions matched 1:1 to `deck.yaml`.
+* [`release.yaml`](./release.yaml) — Signed GitHub Release manifest that pins the active pitch media set.
 * [`assets/slide-01.svg`](./assets/slide-01.svg) through [`assets/slide-10.svg`](./assets/slide-10.svg) — Geometric `Register A` diagrams with zero embedded scripts or external URLs.
 
 Git history stores text and small geometric SVGs only. Binary `.pdf`, `.pptx`, audio, video, and font files are excluded from Git by `cargo xtask validate`.

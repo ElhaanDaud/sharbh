@@ -341,13 +341,19 @@ jobs:
           inv_hdrs=$(curl -sSI "${base}/investors/")
           echo "$inv_hdrs" | grep -qi "script-src 'none'"
           echo "$inv_hdrs" | grep -qi "media-src 'self'"
-          if [ -f pitch/release.yaml ]; then
-            mp4=$(awk '$1 == "video_mp4:" { sub("^[^:]*:[[:space:]]*", ""); gsub(/^["'\'']|["'\'']$/, ""); print; exit }' pitch/release.yaml)
-            if [ -n "$mp4" ]; then
+          for mp4_path in dist/website/assets/pitch/media/*-sharbh-pitch.mp4; do
+            [ -f "$mp4_path" ] || continue
+            mp4="$(basename "$mp4_path")"
+            range_code="000"
+            for range_try in 1 2 3 4 5 6; do
               range_code=$(curl -sS -o /dev/null -w "%{http_code}" -H "Range: bytes=0-1" "${base}/assets/pitch/media/${mp4}")
-              echo "${base}/assets/pitch/media/${mp4} Range -> HTTP ${range_code}"
-              test "$range_code" -eq 206
-              media_hdrs=$(curl -sSI "${base}/assets/pitch/media/${mp4}")
-              echo "$media_hdrs" | grep -qi "immutable"
-            fi
-          fi
+              echo "${base}/assets/pitch/media/${mp4} Range -> HTTP ${range_code} (attempt ${range_try})"
+              if [ "$range_code" -eq 206 ]; then
+                break
+              fi
+              sleep 5
+            done
+            test "$range_code" -eq 206
+            media_hdrs=$(curl -sSI "${base}/assets/pitch/media/${mp4}")
+            echo "$media_hdrs" | grep -qi "immutable"
+          done
