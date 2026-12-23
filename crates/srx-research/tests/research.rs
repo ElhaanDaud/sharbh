@@ -605,8 +605,8 @@ fn strict_options_enforce_domain_quality_floors() {
     assert_eq!(
         ResearchCheckOptions::strict(),
         ResearchCheckOptions {
-            min_domain_papers: Some(17),
-            min_peer_reviewed_per_domain: Some(7),
+            min_domain_papers: Some(18),
+            min_peer_reviewed_per_domain: Some(8),
             min_recent_per_domain: Some(6),
             min_adopt_per_domain: Some(5),
             min_validate_per_domain: Some(2),
