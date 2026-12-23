@@ -36,7 +36,9 @@ fn print_usage() {
     println!(
         "  pqc <check|test|deny|verify-archive>  Run Track A srx-pqc-sys archive checks (ADR-0010)"
     );
-    println!("  sn <check|test|deny|probe|bench>  Run excluded Track B srx-sn checks");
+    println!(
+        "  sn <check|test|deny|probe|bench>  Run Track B srx-sn checks (probe --require-hardware, bench --require-models)"
+    );
     println!("  bench local-16gb [flags...]  Run local 16 GiB inference soak harness");
     println!(
         "  bench hooks [--json] [--skip-build]  Run out-of-process benchmark hooks (V-TEST-26)"

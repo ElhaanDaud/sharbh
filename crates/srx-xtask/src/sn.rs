@@ -92,6 +92,119 @@ fn require_submodule_file(repo_root: &Path, rel: &str, submodule: &str) -> Resul
     Ok(path)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GateStatus {
+    Measured,
+    BlockedMissingPrereq,
+    Failed,
+}
+
+impl GateStatus {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Measured => "Measured",
+            Self::BlockedMissingPrereq => "Blocked_MissingPrereq",
+            Self::Failed => "Failed",
+        }
+    }
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ProbeFlags {
+    require_hardware: bool,
+    help: bool,
+}
+
+fn parse_probe_flags(args: &[String]) -> Result<ProbeFlags, String> {
+    let mut flags = ProbeFlags::default();
+    for arg in args {
+        match arg.as_str() {
+            "--require-hardware" => flags.require_hardware = true,
+            "-h" | "--help" | "help" => flags.help = true,
+            other => {
+                return Err(format!(
+                    "Unknown sn probe flag '{other}'. Expected --require-hardware."
+                ));
+            }
+        }
+    }
+    Ok(flags)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct BenchFlags {
+    require_models: bool,
+    help: bool,
+}
+
+fn parse_bench_flags(args: &[String]) -> Result<BenchFlags, String> {
+    let mut flags = BenchFlags::default();
+    for arg in args {
+        match arg.as_str() {
+            "--require-models" => flags.require_models = true,
+            "-h" | "--help" | "help" => flags.help = true,
+            other => {
+                return Err(format!(
+                    "Unknown sn bench flag '{other}'. Expected --require-models."
+                ));
+            }
+        }
+    }
+    Ok(flags)
+}
+
+fn evaluate_gate_status(
+    gate: &str,
+    checks_passed: bool,
+    missing_prereqs: &[String],
+    strict: bool,
+) -> (GateStatus, Result<(), String>) {
+    if !checks_passed {
+        return (GateStatus::Failed, Err(format!("sn {gate} failed.")));
+    }
+    if missing_prereqs.is_empty() {
+        return (GateStatus::Measured, Ok(()));
+    }
+    if strict {
+        return (
+            GateStatus::BlockedMissingPrereq,
+            Err(format!(
+                "sn {gate} blocked under strict mode (Blocked_MissingPrereq): {}",
+                missing_prereqs.join("; ")
+            )),
+        );
+    }
+    (GateStatus::BlockedMissingPrereq, Ok(()))
+}
+
+fn collect_probe_hardware_prereqs() -> Vec<String> {
+    let mut missing = Vec::new();
+    for tool in ["arm-none-eabi-gcc", "riscv32-unknown-elf-gcc"] {
+        if resolve_in_path(tool).is_none() {
+            missing.push(format!(
+                "{tool} not installed (RP2350 cross-compile gate deferred to hardware)"
+            ));
+        }
+    }
+    if !Path::new("/dev/dri/card0").exists() {
+        missing.push(
+            "/dev/dri/card0 absent (physical SBC KMS/DRM G14 probe deferred to hardware)"
+                .to_owned(),
+        );
+    }
+    missing
+}
+
+fn check_bench_model_prereq(model_url: Option<&str>) -> Vec<String> {
+    match model_url {
+        Some(url) if !url.trim().is_empty() => vec![format!(
+            "automated local model runner is not wired yet for '{}'",
+            url.trim()
+        )],
+        _ => vec!["local 7B/14B model endpoint (SRX_BENCH_MODEL_URL) not configured".to_owned()],
+    }
+}
+
 fn print_usage() {
     println!(
         "Usage: cargo xtask sn <check|test|deny|probe|bench|parity-lint|parity-proto|parity-sbc|parity-runtime|bootstrap-stage2>"
@@ -104,10 +217,10 @@ fn print_usage() {
         "  deny              Run cargo deny --config deny.toml on shulni workspace (excludes srx-pqc-sys)"
     );
     println!(
-        "  probe             Run Wave 0 probe checks on host and skip absent SBC/RP2350 hardware"
+        "  probe [--require-hardware]  Run Wave 0 probes (Measured | Blocked_MissingPrereq | Failed); fail if hardware is absent when --require-hardware is set"
     );
     println!(
-        "  bench             Validate Wave 0 G2 benchmark manifest and skip unset model endpoints"
+        "  bench [--require-models]    Validate Wave 0 G2 manifest (Measured | Blocked_MissingPrereq | Failed); fail if local models are absent when --require-models is set"
     );
     println!(
         "  parity-lint       Build Wave 1 srx-lint .sn canary and verify byte-identical parity with Rust srx-lint"
@@ -158,8 +271,8 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             )
         }
         "deny" => run_deny(repo_root),
-        "probe" => run_probe(repo_root),
-        "bench" => run_bench(repo_root),
+        "probe" => run_probe(repo_root, &args[1..]),
+        "bench" => run_bench(repo_root, &args[1..]),
         "parity-lint" => run_parity_lint(repo_root),
         "parity-proto" => run_parity_proto(repo_root),
         "parity-sbc" => run_parity_sbc(repo_root),
@@ -217,7 +330,29 @@ fn run_deny(repo_root: &Path) -> Result<(), String> {
     )
 }
 
-fn run_probe(repo_root: &Path) -> Result<(), String> {
+fn run_probe(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let flags = parse_probe_flags(args)?;
+    if flags.help {
+        print_usage();
+        return Ok(());
+    }
+
+    if let Err(err) = run_probe_host_checks(repo_root) {
+        println!("STATUS: probe={}", GateStatus::Failed.as_str());
+        return Err(err);
+    }
+
+    let missing_prereqs = collect_probe_hardware_prereqs();
+    for reason in &missing_prereqs {
+        println!("Blocked_MissingPrereq: {reason}.");
+    }
+    let (status, outcome) =
+        evaluate_gate_status("probe", true, &missing_prereqs, flags.require_hardware);
+    println!("STATUS: probe={}", status.as_str());
+    outcome
+}
+
+fn run_probe_host_checks(repo_root: &Path) -> Result<(), String> {
     for spec in &PROBE_SPECS {
         let _ = require_submodule_file(repo_root, spec.sn_rel, spec.submodule)?;
         let _ = require_submodule_file(repo_root, spec.c_rel, spec.submodule)?;
@@ -254,18 +389,6 @@ fn run_probe(repo_root: &Path) -> Result<(), String> {
     result?;
 
     println!("OK: sbc probe line budget verified ({sbc_lines}/{MAX_SBC_PROBE_LINES} LOC).");
-    for tool in ["arm-none-eabi-gcc", "riscv32-unknown-elf-gcc"] {
-        if resolve_in_path(tool).is_none() {
-            println!(
-                "SKIP: {tool} not installed (RP2350 cross-compile gate deferred to CI/hardware)."
-            );
-        }
-    }
-    if !Path::new("/dev/dri/card0").exists() {
-        println!(
-            "SKIP: /dev/dri/card0 absent (physical SBC KMS/DRM G14 probe deferred to hardware)."
-        );
-    }
     Ok(())
 }
 
@@ -1797,7 +1920,30 @@ fn run_cmd(cmd: &mut Command, label: &str) -> Result<(), String> {
     }
 }
 
-fn run_bench(repo_root: &Path) -> Result<(), String> {
+fn run_bench(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let flags = parse_bench_flags(args)?;
+    if flags.help {
+        print_usage();
+        return Ok(());
+    }
+
+    if let Err(err) = run_bench_validation(repo_root) {
+        println!("STATUS: bench={}", GateStatus::Failed.as_str());
+        return Err(err);
+    }
+
+    let model_url = std::env::var("SRX_BENCH_MODEL_URL").ok();
+    let missing_prereqs = check_bench_model_prereq(model_url.as_deref());
+    for reason in &missing_prereqs {
+        println!("Blocked_MissingPrereq: {reason}.");
+    }
+    let (status, outcome) =
+        evaluate_gate_status("bench", true, &missing_prereqs, flags.require_models);
+    println!("STATUS: bench={}", status.as_str());
+    outcome
+}
+
+fn run_bench_validation(repo_root: &Path) -> Result<(), String> {
     let path = require_submodule_file(repo_root, BENCH_MANIFEST, "shulni")?;
     let content = fs::read_to_string(&path)
         .map_err(|e| format!("Failed reading '{}': {e}", path.display()))?;
@@ -1909,14 +2055,6 @@ fn run_bench(repo_root: &Path) -> Result<(), String> {
         ebnf_out.stdout.len(),
         graph_out.stdout.len()
     );
-    match std::env::var("SRX_BENCH_MODEL_URL") {
-        Ok(url) if !url.trim().is_empty() => {
-            println!("SKIP: automated local model runner is not wired yet for '{url}'.");
-        }
-        _ => {
-            println!("SKIP: local 7B/14B model endpoint (SRX_BENCH_MODEL_URL) not configured.");
-        }
-    }
     Ok(())
 }
 
@@ -2312,5 +2450,88 @@ tasks:
                 );
             }
         }
+    }
+
+    #[test]
+    fn gate_status_strings_match_tri_state_contract() {
+        assert_eq!(GateStatus::Measured.as_str(), "Measured");
+        assert_eq!(
+            GateStatus::BlockedMissingPrereq.as_str(),
+            "Blocked_MissingPrereq"
+        );
+        assert_eq!(GateStatus::Failed.as_str(), "Failed");
+    }
+
+    #[test]
+    fn probe_and_bench_flag_parsers_accept_strict_flags_and_reject_unknown() -> Result<(), String> {
+        let probe_default = parse_probe_flags(&[])?;
+        assert!(!probe_default.require_hardware && !probe_default.help);
+
+        let probe_strict = parse_probe_flags(&["--require-hardware".to_owned()])?;
+        assert!(probe_strict.require_hardware && !probe_strict.help);
+
+        let probe_help = parse_probe_flags(&["--help".to_owned()])?;
+        assert!(probe_help.help);
+
+        let probe_bad = parse_probe_flags(&["--bogus".to_owned()]);
+        assert!(
+            probe_bad
+                .err()
+                .is_some_and(|e| e.contains("Unknown sn probe flag '--bogus'"))
+        );
+
+        let bench_default = parse_bench_flags(&[])?;
+        assert!(!bench_default.require_models && !bench_default.help);
+
+        let bench_strict = parse_bench_flags(&["--require-models".to_owned()])?;
+        assert!(bench_strict.require_models && !bench_strict.help);
+
+        let bench_help = parse_bench_flags(&["-h".to_owned()])?;
+        assert!(bench_help.help);
+
+        let bench_bad = parse_bench_flags(&["--bogus".to_owned()]);
+        assert!(
+            bench_bad
+                .err()
+                .is_some_and(|e| e.contains("Unknown sn bench flag '--bogus'"))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn evaluate_gate_status_enforces_tri_state_and_strict_mode() {
+        let (status_fail, res_fail) = evaluate_gate_status("probe", false, &[], false);
+        assert_eq!(status_fail, GateStatus::Failed);
+        assert!(res_fail.is_err());
+
+        let (status_ok, res_ok) = evaluate_gate_status("probe", true, &[], true);
+        assert_eq!(status_ok, GateStatus::Measured);
+        assert!(res_ok.is_ok());
+
+        let missing = vec!["/dev/dri/card0 absent".to_owned()];
+        let (status_soft, res_soft) = evaluate_gate_status("probe", true, &missing, false);
+        assert_eq!(status_soft, GateStatus::BlockedMissingPrereq);
+        assert!(res_soft.is_ok());
+
+        let (status_strict, res_strict) = evaluate_gate_status("probe", true, &missing, true);
+        assert_eq!(status_strict, GateStatus::BlockedMissingPrereq);
+        assert!(res_strict.err().is_some_and(
+            |e| e.contains("Blocked_MissingPrereq") && e.contains("/dev/dri/card0 absent")
+        ));
+    }
+
+    #[test]
+    fn bench_model_prereq_reports_missing_url_and_unwired_runner() {
+        let none_missing = check_bench_model_prereq(None);
+        assert_eq!(none_missing.len(), 1);
+        assert!(none_missing[0].contains("SRX_BENCH_MODEL_URL"));
+
+        let blank_missing = check_bench_model_prereq(Some("   "));
+        assert_eq!(blank_missing.len(), 1);
+        assert!(blank_missing[0].contains("SRX_BENCH_MODEL_URL"));
+
+        let url_missing = check_bench_model_prereq(Some(" http://127.0.0.1:8080 "));
+        assert_eq!(url_missing.len(), 1);
+        assert!(url_missing[0].contains("not wired yet for 'http://127.0.0.1:8080'"));
     }
 }
