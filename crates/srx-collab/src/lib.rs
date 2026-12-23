@@ -10,6 +10,8 @@ pub mod bencode;
 pub mod bt;
 pub mod cob;
 pub mod crdt;
+#[cfg(feature = "proximity-ble")]
+pub mod dtn;
 #[cfg(feature = "blob-iroh")]
 pub mod iroh;
 pub mod live;

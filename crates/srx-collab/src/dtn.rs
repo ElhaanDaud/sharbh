@@ -1,0 +1,1047 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Orthogonal BLE 5 GATT-only DTN framing, `X25519` + `ChaCha20-Poly1305` sealing,
+//! `bao-tree` (`1–4 KiB` leaf) verified SACK resume, TTL guard, aggregated audit rollups,
+//! and in-process `RadioAdapter` (`ADR-0018`, `--features proximity-ble`).
+
+use crate::{
+    CollabError, MailboxEntry, PeerRegistry, WanFrame, decode_sshsig_armor, encode_sshsig_armor,
+    hex_encode,
+};
+use bao_tree::BlockSize;
+use bao_tree::io::outboard::PreOrderMemOutboard;
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ring::aead::{Aad, CHACHA20_POLY1305, LessSafeKey, Nonce, UnboundKey};
+use ring::hkdf::{HKDF_SHA256, KeyType, Salt};
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::time::Instant;
+use subtle::ConstantTimeEq;
+use zeroize::{Zeroize, Zeroizing};
+
+/// Default BLE GATT payload size ceiling (`64 KiB`).
+pub const PROXIMITY_DEFAULT_MAX_BYTES: usize = 64 * 1024;
+/// Hard BLE GATT payload ceiling requiring `--confirm-large` above `64 KiB` (`256 KiB`).
+pub const PROXIMITY_HARD_MAX_BYTES: usize = 256 * 1024;
+/// Minimum `bao-tree` leaf size for BLE GATT transfers (`1 KiB`).
+pub const PROXIMITY_MIN_LEAF_BYTES: usize = 1_024;
+/// Maximum `bao-tree` leaf size for BLE GATT transfers (`4 KiB`).
+pub const PROXIMITY_MAX_LEAF_BYTES: usize = 4_096;
+/// Maximum BLE GATT attribute payload per fragment (`512 B`, Windows WinRT cap).
+pub const PROXIMITY_MAX_ATT_PAYLOAD_BYTES: usize = 512;
+/// Default foreground proximity session TTL (`4 h`).
+pub const PROXIMITY_DEFAULT_TTL_SECS: u64 = 14_400;
+/// Maximum foreground proximity session TTL (`24 h`).
+pub const PROXIMITY_MAX_TTL_SECS: u64 = 86_400;
+/// Canonical `WanFrame` channel allocated to proximity worker sync (`0x0A0E`).
+pub const PROXIMITY_WAN_CHANNEL: u16 = srx_proto::rpc_kind::CMD_PROXIMITY_WORKER_SYNC;
+/// Maximum leaves tracked by [`ProximitySackReceiver`] (`512` x `1 KiB` = `512 KiB`).
+pub const PROXIMITY_MAX_LEAVES: usize = 512;
+
+const PROXIMITY_SIGN_DOMAIN: &[u8] = b"SRX-PROXIMITY-DTN-V1\0";
+const PROXIMITY_HKDF_INFO: &[u8] = b"srx.proximity.dtn.x25519.chacha20poly1305.v1";
+
+struct KeyLen32;
+impl KeyType for KeyLen32 {
+    fn len(&self) -> usize {
+        32
+    }
+}
+
+/// Constant-time pure-Rust RFC 7748 X25519 key zeroized on drop.
+pub struct ProximityX25519Key {
+    secret: [u8; 32],
+    public: [u8; 32],
+}
+
+impl std::fmt::Debug for ProximityX25519Key {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProximityX25519Key")
+            .field("public", &self.public)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for ProximityX25519Key {
+    fn drop(&mut self) {
+        self.secret.zeroize();
+    }
+}
+
+impl ProximityX25519Key {
+    /// Builds a clamped RFC 7748 X25519 key from 32 secret bytes.
+    pub fn from_secret_bytes(mut secret: [u8; 32]) -> Self {
+        clamp_scalar(&mut secret);
+        let public = x25519_scalar_mult(&secret, &BASEPOINT_U9);
+        Self { secret, public }
+    }
+
+    /// Generates a fresh X25519 key using `ring::rand::SystemRandom`.
+    pub fn generate() -> Result<Self, CollabError> {
+        let rng = SystemRandom::new();
+        let mut raw = Zeroizing::new([0u8; 32]);
+        rng.fill(raw.as_mut())
+            .map_err(|_| CollabError::Transport("CSPRNG failure generating X25519 key".into()))?;
+        Ok(Self::from_secret_bytes(*raw))
+    }
+
+    /// Returns the 32-byte little-endian Curve25519 public key.
+    pub fn public_key(&self) -> [u8; 32] {
+        self.public
+    }
+
+    /// Computes a 32-byte shared secret, rejecting low-order points in constant time.
+    pub fn agree_x25519(&self, peer_public: &[u8; 32]) -> Result<Zeroizing<[u8; 32]>, CollabError> {
+        let shared = Zeroizing::new(x25519_scalar_mult(&self.secret, peer_public));
+        if bool::from(shared.ct_eq(&[0u8; 32])) {
+            return Err(CollabError::Transport(
+                "rejected low-order X25519 public key".into(),
+            ));
+        }
+        Ok(shared)
+    }
+}
+
+/// Sealed proximity DTN envelope wrapping a serialized [`MailboxEntry`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximitySealedBox {
+    pub sender_node_id: [u8; 32],
+    pub recipient_node_id: [u8; 32],
+    pub sender_ephemeral_x25519: [u8; 32],
+    pub nonce: [u8; 12],
+    pub epoch: u64,
+    pub seq: u64,
+    pub expires_ns: i64,
+    pub ciphertext: Vec<u8>,
+    pub sshsig_armor: String,
+}
+
+/// Privacy-safe aggregated audit counters flushed periodically to `srx-audit.db` (`ProximityDtn`).
+/// Stores zero MAC addresses, raw beacons, device names, or payloads.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProximityAuditRollup {
+    pub dropped_invalid_packets: u64,
+    pub handshake_rejects: u64,
+    pub size_limit_rejects: u64,
+    pub chunks_verified: u64,
+    pub chunks_corrupted: u64,
+    pub frames_completed: u64,
+    pub bytes_synced: u64,
+}
+
+impl ProximityAuditRollup {
+    /// Serializes the rollup as a compact JSON event string for `AuditCategory::ProximityDtn`.
+    pub fn to_rollup_json(&self) -> Result<String, CollabError> {
+        serde_json::to_string(&serde_json::json!({
+            "event": "proximity_rollup",
+            "dropped_invalid_packets": self.dropped_invalid_packets,
+            "handshake_rejects": self.handshake_rejects,
+            "size_limit_rejects": self.size_limit_rejects,
+            "chunks_verified": self.chunks_verified,
+            "chunks_corrupted": self.chunks_corrupted,
+            "frames_completed": self.frames_completed,
+            "bytes_synced": self.bytes_synced,
+        }))
+        .map_err(|e| CollabError::Transport(format!("serialize rollup: {e}")))
+    }
+
+    /// Resets all aggregated counters to zero after flush.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+}
+
+/// Validates BLE GATT payload size caps and emits offline bundle fallback guidance.
+pub fn validate_payload_size(
+    len: usize,
+    confirm_large: bool,
+    change_id_hint: &str,
+) -> Result<(), CollabError> {
+    if len > PROXIMITY_HARD_MAX_BYTES {
+        return Err(CollabError::Transport(format!(
+            "payload {len} bytes exceeds 256 KiB BLE GATT limit; run `srx bundle export --change {change_id_hint}`"
+        )));
+    }
+    if len > PROXIMITY_DEFAULT_MAX_BYTES && !confirm_large {
+        return Err(CollabError::Transport(format!(
+            "payload {len} bytes exceeds 64 KiB default; pass --confirm-large to allow up to 256 KiB"
+        )));
+    }
+    Ok(())
+}
+
+fn build_aad(
+    sender_node_id: &[u8; 32],
+    recipient_node_id: &[u8; 32],
+    epoch: u64,
+    seq: u64,
+    expires_ns: i64,
+) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(88);
+    aad.extend_from_slice(sender_node_id);
+    aad.extend_from_slice(recipient_node_id);
+    aad.extend_from_slice(&epoch.to_le_bytes());
+    aad.extend_from_slice(&seq.to_le_bytes());
+    aad.extend_from_slice(&expires_ns.to_le_bytes());
+    aad
+}
+
+fn canonical_seal_bytes(sealed: &ProximitySealedBox) -> Vec<u8> {
+    let mut out = Vec::with_capacity(140 + sealed.ciphertext.len());
+    out.extend_from_slice(PROXIMITY_SIGN_DOMAIN);
+    out.extend_from_slice(&sealed.sender_node_id);
+    out.extend_from_slice(&sealed.recipient_node_id);
+    out.extend_from_slice(&sealed.sender_ephemeral_x25519);
+    out.extend_from_slice(&sealed.nonce);
+    out.extend_from_slice(&sealed.epoch.to_le_bytes());
+    out.extend_from_slice(&sealed.seq.to_le_bytes());
+    out.extend_from_slice(&sealed.expires_ns.to_le_bytes());
+    out.extend_from_slice(&(sealed.ciphertext.len() as u64).to_le_bytes());
+    out.extend_from_slice(&sealed.ciphertext);
+    out
+}
+
+fn derive_aead_key(
+    shared_secret: &[u8; 32],
+    nonce: &[u8; 12],
+) -> Result<Zeroizing<[u8; 32]>, CollabError> {
+    let salt = Salt::new(HKDF_SHA256, nonce);
+    let prk = salt.extract(shared_secret);
+    let info = [PROXIMITY_HKDF_INFO];
+    let okm = prk
+        .expand(&info, KeyLen32)
+        .map_err(|_| CollabError::Transport("HKDF expand failed".into()))?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    okm.fill(key.as_mut())
+        .map_err(|_| CollabError::Transport("HKDF fill failed".into()))?;
+    Ok(key)
+}
+
+/// Encrypts and `SSHSIG`-signs a [`MailboxEntry`] inside a [`WanFrame`] (`0x0A0E`).
+pub fn seal_proximity_mailbox(
+    entry: &MailboxEntry,
+    sender_ed25519: &SigningKey,
+    recipient_x25519_pk: &[u8; 32],
+    confirm_large: bool,
+    change_id_hint: &str,
+) -> Result<WanFrame, CollabError> {
+    validate_payload_size(entry.mls_ciphertext.len(), confirm_large, change_id_hint)?;
+
+    let plaintext = postcard::to_allocvec(entry)
+        .map_err(|e| CollabError::Transport(format!("encode MailboxEntry: {e}")))?;
+    let ephemeral = ProximityX25519Key::generate()?;
+    let shared = ephemeral.agree_x25519(recipient_x25519_pk)?;
+
+    let rng = SystemRandom::new();
+    let mut nonce_bytes = [0u8; 12];
+    rng.fill(&mut nonce_bytes)
+        .map_err(|_| CollabError::Transport("CSPRNG failure generating nonce".into()))?;
+
+    let aead_key_bytes = derive_aead_key(&shared, &nonce_bytes)?;
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key_bytes.as_ref())
+        .map_err(|_| CollabError::Transport("construct AEAD key failed".into()))?;
+    let aead_key = LessSafeKey::new(unbound);
+    let aad = build_aad(
+        &entry.sender_node_id,
+        &entry.recipient_node_id,
+        entry.epoch,
+        entry.seq,
+        entry.expires_ns,
+    );
+
+    let mut ciphertext = plaintext;
+    aead_key
+        .seal_in_place_append_tag(
+            Nonce::assume_unique_for_key(nonce_bytes),
+            Aad::from(aad.as_slice()),
+            &mut ciphertext,
+        )
+        .map_err(|_| CollabError::Transport("AEAD seal failed".into()))?;
+
+    let mut sealed = ProximitySealedBox {
+        sender_node_id: entry.sender_node_id,
+        recipient_node_id: entry.recipient_node_id,
+        sender_ephemeral_x25519: ephemeral.public_key(),
+        nonce: nonce_bytes,
+        epoch: entry.epoch,
+        seq: entry.seq,
+        expires_ns: entry.expires_ns,
+        ciphertext,
+        sshsig_armor: String::new(),
+    };
+    let sig_bytes = sender_ed25519.sign(&canonical_seal_bytes(&sealed));
+    sealed.sshsig_armor = encode_sshsig_armor(&sig_bytes.to_bytes());
+
+    let payload = postcard::to_allocvec(&sealed)
+        .map_err(|e| CollabError::Transport(format!("encode ProximitySealedBox: {e}")))?;
+    Ok(WanFrame {
+        channel: PROXIMITY_WAN_CHANNEL,
+        flags: 0,
+        payload,
+    })
+}
+
+/// Verifies pre-paired `PeerRegistry`, `SSHSIG`, TTL, and `X25519`+`ChaCha20-Poly1305` on a [`WanFrame`].
+pub fn open_proximity_mailbox(
+    frame: &WanFrame,
+    recipient_key: &ProximityX25519Key,
+    peer_registry: &PeerRegistry,
+    now_ns: i64,
+    rollup: &mut ProximityAuditRollup,
+) -> Result<MailboxEntry, CollabError> {
+    if frame.channel != PROXIMITY_WAN_CHANNEL {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport(format!(
+            "unexpected WAN channel 0x{:04x}",
+            frame.channel
+        )));
+    }
+    let sealed: ProximitySealedBox = match postcard::from_bytes(&frame.payload) {
+        Ok(v) => v,
+        Err(e) => {
+            rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+            return Err(CollabError::Transport(format!(
+                "decode ProximitySealedBox: {e}"
+            )));
+        }
+    };
+
+    if let Err(err) = peer_registry.check_active(&sealed.sender_node_id) {
+        rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+        return Err(err);
+    }
+
+    let sender_hex = hex_encode(&sealed.sender_node_id);
+    let sig_raw = match decode_sshsig_armor(&sealed.sshsig_armor, &sender_hex) {
+        Ok(raw) => raw,
+        Err(err) => {
+            rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+            return Err(err);
+        }
+    };
+    let vk = match VerifyingKey::from_bytes(&sealed.sender_node_id) {
+        Ok(k) => k,
+        Err(_) => {
+            rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+            return Err(CollabError::SignatureInvalid {
+                op_id_hex: sender_hex,
+            });
+        }
+    };
+    let sig = Signature::from_bytes(&sig_raw);
+    if vk
+        .verify_strict(&canonical_seal_bytes(&sealed), &sig)
+        .is_err()
+    {
+        rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+        return Err(CollabError::SignatureInvalid {
+            op_id_hex: sender_hex,
+        });
+    }
+
+    if sealed.expires_ns < now_ns {
+        rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+        return Err(CollabError::Transport("proximity mailbox expired".into()));
+    }
+
+    let shared = match recipient_key.agree_x25519(&sealed.sender_ephemeral_x25519) {
+        Ok(s) => s,
+        Err(err) => {
+            rollup.handshake_rejects = rollup.handshake_rejects.saturating_add(1);
+            return Err(err);
+        }
+    };
+    let aead_key_bytes = derive_aead_key(&shared, &sealed.nonce)?;
+    let unbound = UnboundKey::new(&CHACHA20_POLY1305, aead_key_bytes.as_ref())
+        .map_err(|_| CollabError::Transport("construct AEAD key failed".into()))?;
+    let aead_key = LessSafeKey::new(unbound);
+    let aad = build_aad(
+        &sealed.sender_node_id,
+        &sealed.recipient_node_id,
+        sealed.epoch,
+        sealed.seq,
+        sealed.expires_ns,
+    );
+
+    let mut buf = sealed.ciphertext;
+    let plaintext = match aead_key.open_in_place(
+        Nonce::assume_unique_for_key(sealed.nonce),
+        Aad::from(aad.as_slice()),
+        &mut buf,
+    ) {
+        Ok(pt) => pt,
+        Err(_) => {
+            rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+            return Err(CollabError::Transport("AEAD open failed".into()));
+        }
+    };
+
+    let entry: MailboxEntry = match postcard::from_bytes(plaintext) {
+        Ok(e) => e,
+        Err(e) => {
+            rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+            return Err(CollabError::Transport(format!("decode MailboxEntry: {e}")));
+        }
+    };
+
+    if entry.mls_ciphertext.len() > PROXIMITY_HARD_MAX_BYTES {
+        rollup.size_limit_rejects = rollup.size_limit_rejects.saturating_add(1);
+        return Err(CollabError::Transport(
+            "decoded MailboxEntry exceeds 256 KiB cap".into(),
+        ));
+    }
+
+    rollup.frames_completed = rollup.frames_completed.saturating_add(1);
+    rollup.bytes_synced = rollup
+        .bytes_synced
+        .saturating_add(frame.payload.len() as u64);
+    Ok(entry)
+}
+
+/// Verified `bao-tree` leaf size options (`1`, `2`, or `4 KiB`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LeafChunkSize {
+    Kib1 = 0,
+    Kib2 = 1,
+    Kib4 = 2,
+}
+
+impl LeafChunkSize {
+    /// Byte length of each full leaf chunk.
+    pub const fn byte_len(self) -> usize {
+        match self {
+            Self::Kib1 => PROXIMITY_MIN_LEAF_BYTES,
+            Self::Kib2 => 2_048,
+            Self::Kib4 => PROXIMITY_MAX_LEAF_BYTES,
+        }
+    }
+
+    /// Corresponding `bao_tree::BlockSize`.
+    pub const fn block_size(self) -> BlockSize {
+        match self {
+            Self::Kib1 => BlockSize::from_chunk_log(0),
+            Self::Kib2 => BlockSize::from_chunk_log(1),
+            Self::Kib4 => BlockSize::from_chunk_log(2),
+        }
+    }
+}
+
+/// Metadata header committing a chunked transfer to its `bao-tree` root and per-leaf hashes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChunkTransferManifest {
+    pub transfer_id: [u8; 16],
+    pub bao_root: [u8; 32],
+    pub total_len: u32,
+    pub leaf_size: LeafChunkSize,
+    pub leaf_hashes: Vec<[u8; 32]>,
+}
+
+/// Built `bao-tree` chunked transfer ready for BLE GATT delivery and SACK resume.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProximityChunkTransfer {
+    pub manifest: ChunkTransferManifest,
+    pub leaves: Vec<Vec<u8>>,
+}
+
+/// Builds a `bao-tree`-verified chunked transfer over `frame_bytes`.
+pub fn build_chunked_transfer(
+    transfer_id: [u8; 16],
+    frame_bytes: &[u8],
+    leaf_size: LeafChunkSize,
+) -> Result<ProximityChunkTransfer, CollabError> {
+    let chunk_bytes = leaf_size.byte_len();
+    let max_frame_bytes = PROXIMITY_MAX_LEAVES.saturating_mul(chunk_bytes);
+    if frame_bytes.len() > max_frame_bytes {
+        return Err(CollabError::Transport(format!(
+            "chunked transfer {} bytes exceeds leaf budget {max_frame_bytes}",
+            frame_bytes.len()
+        )));
+    }
+    let total_len = u32::try_from(frame_bytes.len())
+        .map_err(|_| CollabError::Transport("transfer length overflow".into()))?;
+    let outboard = PreOrderMemOutboard::create(frame_bytes, leaf_size.block_size());
+    let bao_root = *outboard.root.as_bytes();
+
+    let mut leaves = Vec::new();
+    let mut leaf_hashes = Vec::new();
+    if !frame_bytes.is_empty() {
+        for chunk in frame_bytes.chunks(chunk_bytes) {
+            let h = *blake3::hash(chunk).as_bytes();
+            leaf_hashes.push(h);
+            leaves.push(chunk.to_vec());
+        }
+    }
+    if leaves.len() > PROXIMITY_MAX_LEAVES {
+        return Err(CollabError::Transport(
+            "transfer exceeds PROXIMITY_MAX_LEAVES".into(),
+        ));
+    }
+
+    Ok(ProximityChunkTransfer {
+        manifest: ChunkTransferManifest {
+            transfer_id,
+            bao_root,
+            total_len,
+            leaf_size,
+            leaf_hashes,
+        },
+        leaves,
+    })
+}
+
+/// Bounded SACK receiver verifying each `1–4 KiB` leaf and full `bao-tree` root on completion.
+pub struct ProximitySackReceiver {
+    manifest: ChunkTransferManifest,
+    sack_bits: [u64; 8],
+    buffers: Vec<Option<Vec<u8>>>,
+}
+
+impl ProximitySackReceiver {
+    /// Creates a bounded receiver for `manifest`.
+    pub fn new(manifest: ChunkTransferManifest) -> Result<Self, CollabError> {
+        let leaf_count = manifest.leaf_hashes.len();
+        if leaf_count > PROXIMITY_MAX_LEAVES {
+            return Err(CollabError::Transport(
+                "manifest exceeds PROXIMITY_MAX_LEAVES".into(),
+            ));
+        }
+        let max_expected = leaf_count.saturating_mul(manifest.leaf_size.byte_len());
+        if manifest.total_len as usize > max_expected {
+            return Err(CollabError::Transport(
+                "manifest total_len exceeds leaf capacity".into(),
+            ));
+        }
+        Ok(Self {
+            manifest,
+            sack_bits: [0u64; 8],
+            buffers: vec![None; leaf_count],
+        })
+    }
+
+    fn expected_leaf_len(&self, index: usize) -> usize {
+        let full = self.manifest.leaf_size.byte_len();
+        let total = self.manifest.total_len as usize;
+        let start = index.saturating_mul(full);
+        total.saturating_sub(start).min(full)
+    }
+
+    /// Verifies and records one leaf chunk. Returns `Ok(true)` if newly accepted, `Ok(false)` if duplicate.
+    pub fn accept_leaf(
+        &mut self,
+        index: u16,
+        data: &[u8],
+        rollup: &mut ProximityAuditRollup,
+    ) -> Result<bool, CollabError> {
+        let idx = usize::from(index);
+        if idx >= self.buffers.len() {
+            rollup.dropped_invalid_packets = rollup.dropped_invalid_packets.saturating_add(1);
+            return Err(CollabError::Transport(format!(
+                "leaf index {index} out of bounds"
+            )));
+        }
+        if data.len() != self.expected_leaf_len(idx) {
+            rollup.chunks_corrupted = rollup.chunks_corrupted.saturating_add(1);
+            return Err(CollabError::Transport(format!(
+                "leaf {index} length mismatch"
+            )));
+        }
+        let expected_hash = &self.manifest.leaf_hashes[idx];
+        let got_hash = blake3::hash(data);
+        if !bool::from(got_hash.as_bytes().ct_eq(expected_hash)) {
+            rollup.chunks_corrupted = rollup.chunks_corrupted.saturating_add(1);
+            return Err(CollabError::Transport(format!(
+                "leaf {index} digest mismatch"
+            )));
+        }
+
+        let word = idx / 64;
+        let bit = 1u64 << (idx % 64);
+        if (self.sack_bits[word] & bit) != 0 {
+            return Ok(false);
+        }
+        self.sack_bits[word] |= bit;
+        self.buffers[idx] = Some(data.to_vec());
+        rollup.chunks_verified = rollup.chunks_verified.saturating_add(1);
+        Ok(true)
+    }
+
+    /// Returns indices of leaves not yet received and verified.
+    pub fn missing_indices(&self) -> Vec<u16> {
+        let mut missing = Vec::new();
+        for idx in 0..self.buffers.len() {
+            let word = idx / 64;
+            let bit = 1u64 << (idx % 64);
+            if (self.sack_bits[word] & bit) == 0 {
+                missing.push(idx as u16);
+            }
+        }
+        missing
+    }
+
+    /// Returns `true` when every leaf in the manifest has been verified.
+    pub fn is_complete(&self) -> bool {
+        self.missing_indices().is_empty()
+    }
+
+    /// Reassembles payload bytes and verifies the full `bao-tree` root hash.
+    pub fn finalize(&self) -> Result<Vec<u8>, CollabError> {
+        if !self.is_complete() {
+            return Err(CollabError::Transport(
+                "cannot finalize incomplete chunk transfer".into(),
+            ));
+        }
+        let mut out = Vec::with_capacity(self.manifest.total_len as usize);
+        for slot in &self.buffers {
+            let Some(chunk) = slot.as_ref() else {
+                return Err(CollabError::Transport("missing verified leaf chunk".into()));
+            };
+            out.extend_from_slice(chunk);
+        }
+        if out.len() != self.manifest.total_len as usize {
+            return Err(CollabError::Transport("reassembled length mismatch".into()));
+        }
+        let outboard = PreOrderMemOutboard::create(&out, self.manifest.leaf_size.block_size());
+        if !bool::from(outboard.root.as_bytes().ct_eq(&self.manifest.bao_root)) {
+            return Err(CollabError::Transport("bao-tree root mismatch".into()));
+        }
+        Ok(out)
+    }
+}
+
+/// Dual monotonic + wall-clock session TTL guard catching host suspend/wake overrun.
+#[derive(Clone, Copy, Debug)]
+pub struct SessionTtlGuard {
+    started_mono: Instant,
+    started_wall_ns: i64,
+    ttl_secs: u64,
+}
+
+impl SessionTtlGuard {
+    /// Creates a guard enforcing `1..=86_400` seconds TTL.
+    pub fn new(
+        started_mono: Instant,
+        started_wall_ns: i64,
+        ttl_secs: u64,
+    ) -> Result<Self, CollabError> {
+        if ttl_secs == 0 || ttl_secs > PROXIMITY_MAX_TTL_SECS {
+            return Err(CollabError::Transport(format!(
+                "proximity TTL {ttl_secs}s out of bounds (1..={PROXIMITY_MAX_TTL_SECS})"
+            )));
+        }
+        Ok(Self {
+            started_mono,
+            started_wall_ns,
+            ttl_secs,
+        })
+    }
+
+    /// Returns `true` when either monotonic or wall-clock elapsed duration meets or exceeds `ttl_secs`.
+    pub fn is_expired(&self, now_mono: Instant, now_wall_ns: i64) -> bool {
+        let mono_elapsed = now_mono
+            .checked_duration_since(self.started_mono)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        if mono_elapsed >= self.ttl_secs {
+            return true;
+        }
+        let wall_elapsed_ns = now_wall_ns.saturating_sub(self.started_wall_ns);
+        let ttl_ns = i64::try_from(self.ttl_secs)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(1_000_000_000);
+        wall_elapsed_ns >= ttl_ns
+    }
+}
+
+/// One bounded BLE GATT ATT fragment (`<= 512` bytes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BleAttFragment {
+    pub leaf_index: u16,
+    pub offset: u16,
+    pub payload: Vec<u8>,
+}
+
+/// In-process radio adapter trait implemented inside `srx-proximity` (zero intra-binary UDS).
+pub trait RadioAdapter: Send {
+    /// Sends one BLE GATT ATT fragment (`<= 512` bytes).
+    fn send_fragment(&mut self, fragment: BleAttFragment) -> Result<(), CollabError>;
+    /// Receives the next available BLE GATT ATT fragment, if any.
+    fn recv_fragment(&mut self) -> Result<Option<BleAttFragment>, CollabError>;
+}
+
+/// Deterministic fault-injection radio adapter for tests and `--self-test`.
+#[derive(Default, Debug)]
+pub struct MockFaultRadioAdapter {
+    sent_count: usize,
+    drop_indices: BTreeSet<usize>,
+    tamper_indices: BTreeSet<usize>,
+    queue: std::collections::VecDeque<BleAttFragment>,
+}
+
+impl MockFaultRadioAdapter {
+    /// Creates a clean adapter with no injected faults.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Drops the Nth transmitted fragment (0-indexed).
+    pub fn drop_transmission(&mut self, tx_index: usize) {
+        self.drop_indices.insert(tx_index);
+    }
+
+    /// Flips one byte in the Nth transmitted fragment (0-indexed).
+    pub fn tamper_transmission(&mut self, tx_index: usize) {
+        self.tamper_indices.insert(tx_index);
+    }
+}
+
+impl RadioAdapter for MockFaultRadioAdapter {
+    fn send_fragment(&mut self, mut fragment: BleAttFragment) -> Result<(), CollabError> {
+        if fragment.payload.len() > PROXIMITY_MAX_ATT_PAYLOAD_BYTES {
+            return Err(CollabError::Transport(format!(
+                "ATT fragment {} bytes exceeds {PROXIMITY_MAX_ATT_PAYLOAD_BYTES} B limit",
+                fragment.payload.len()
+            )));
+        }
+        let idx = self.sent_count;
+        self.sent_count = self.sent_count.saturating_add(1);
+        if self.drop_indices.contains(&idx) {
+            return Ok(());
+        }
+        if self.tamper_indices.contains(&idx)
+            && let Some(first) = fragment.payload.first_mut()
+        {
+            *first ^= 0xFF;
+        }
+        self.queue.push_back(fragment);
+        Ok(())
+    }
+
+    fn recv_fragment(&mut self) -> Result<Option<BleAttFragment>, CollabError> {
+        Ok(self.queue.pop_front())
+    }
+}
+
+/// Splits one leaf chunk into `<= 512 B` BLE ATT fragments.
+pub fn fragment_leaf(leaf_index: u16, leaf: &[u8]) -> Vec<BleAttFragment> {
+    let mut out = Vec::new();
+    let mut offset = 0usize;
+    for chunk in leaf.chunks(PROXIMITY_MAX_ATT_PAYLOAD_BYTES) {
+        out.push(BleAttFragment {
+            leaf_index,
+            offset: offset as u16,
+            payload: chunk.to_vec(),
+        });
+        offset = offset.saturating_add(chunk.len());
+    }
+    out
+}
+
+// --- Pure-Rust constant-time RFC 7748 X25519 (shared algorithm with srx-mobile/src/x25519.rs) ---
+
+const BASEPOINT_U9: [u8; 32] = {
+    let mut b = [0u8; 32];
+    b[0] = 9;
+    b
+};
+const MASK51: u64 = (1u64 << 51) - 1;
+const A24: u128 = 121_665;
+type Fe = [u64; 5];
+const FE_ZERO: Fe = [0, 0, 0, 0, 0];
+const FE_ONE: Fe = [1, 0, 0, 0, 0];
+
+fn x25519_scalar_mult(scalar: &[u8; 32], point: &[u8; 32]) -> [u8; 32] {
+    let mut k = *scalar;
+    clamp_scalar(&mut k);
+
+    let x_1 = fe_from_bytes(point);
+    let mut x_2 = FE_ONE;
+    let mut z_2 = FE_ZERO;
+    let mut x_3 = x_1;
+    let mut z_3 = FE_ONE;
+    let mut swap: u64 = 0;
+
+    for t in (0..255usize).rev() {
+        let k_t = u64::from((k[t >> 3] >> (t & 7)) & 1);
+        swap ^= k_t;
+        fe_cswap(&mut x_2, &mut x_3, swap);
+        fe_cswap(&mut z_2, &mut z_3, swap);
+        swap = k_t;
+
+        let a = fe_add(&x_2, &z_2);
+        let aa = fe_sq(&a);
+        let b = fe_sub(&x_2, &z_2);
+        let bb = fe_sq(&b);
+        let e = fe_sub(&aa, &bb);
+        let c = fe_add(&x_3, &z_3);
+        let d = fe_sub(&x_3, &z_3);
+        let da = fe_mul(&d, &a);
+        let cb = fe_mul(&c, &b);
+        let t0 = fe_add(&da, &cb);
+        x_3 = fe_sq(&t0);
+        let t1 = fe_sub(&da, &cb);
+        let t2 = fe_sq(&t1);
+        z_3 = fe_mul(&x_1, &t2);
+        x_2 = fe_mul(&aa, &bb);
+        let e_a24 = fe_mul_a24(&e);
+        let t3 = fe_add(&aa, &e_a24);
+        z_2 = fe_mul(&e, &t3);
+    }
+
+    fe_cswap(&mut x_2, &mut x_3, swap);
+    fe_cswap(&mut z_2, &mut z_3, swap);
+    k.zeroize();
+
+    let mut inv_z2 = fe_invert(&z_2);
+    let mut res = fe_mul(&x_2, &inv_z2);
+    let out = fe_to_bytes(&res);
+    x_2.zeroize();
+    z_2.zeroize();
+    x_3.zeroize();
+    z_3.zeroize();
+    inv_z2.zeroize();
+    res.zeroize();
+    out
+}
+
+#[inline]
+fn clamp_scalar(k: &mut [u8; 32]) {
+    k[0] &= 248;
+    k[31] &= 127;
+    k[31] |= 64;
+}
+
+#[inline]
+fn fe_from_bytes(bytes: &[u8; 32]) -> Fe {
+    let load64 = |offset: usize| -> u64 {
+        u64::from_le_bytes([
+            bytes[offset],
+            bytes[offset + 1],
+            bytes[offset + 2],
+            bytes[offset + 3],
+            bytes[offset + 4],
+            bytes[offset + 5],
+            bytes[offset + 6],
+            bytes[offset + 7],
+        ])
+    };
+    let h0 = load64(0) & MASK51;
+    let h1 = (load64(6) >> 3) & MASK51;
+    let h2 = (load64(12) >> 6) & MASK51;
+    let h3 = (load64(19) >> 1) & MASK51;
+    let h4 = (load64(24) >> 12) & MASK51;
+    [h0, h1, h2, h3, h4]
+}
+
+#[inline]
+fn fe_add(a: &Fe, b: &Fe) -> Fe {
+    [
+        a[0] + b[0],
+        a[1] + b[1],
+        a[2] + b[2],
+        a[3] + b[3],
+        a[4] + b[4],
+    ]
+}
+
+#[inline]
+fn fe_sub(a: &Fe, b: &Fe) -> Fe {
+    const P0: u64 = 0x000f_ffff_ffff_ffda;
+    const P1234: u64 = 0x000f_ffff_ffff_fffe;
+    let mut r = [
+        (a[0] + P0) - b[0],
+        (a[1] + P1234) - b[1],
+        (a[2] + P1234) - b[2],
+        (a[3] + P1234) - b[3],
+        (a[4] + P1234) - b[4],
+    ];
+    fe_reduce_weak(&mut r);
+    r
+}
+
+#[inline]
+fn fe_reduce_weak(a: &mut Fe) {
+    let c0 = a[0] >> 51;
+    a[0] &= MASK51;
+    a[1] += c0;
+    let c1 = a[1] >> 51;
+    a[1] &= MASK51;
+    a[2] += c1;
+    let c2 = a[2] >> 51;
+    a[2] &= MASK51;
+    a[3] += c2;
+    let c3 = a[3] >> 51;
+    a[3] &= MASK51;
+    a[4] += c3;
+    let c4 = a[4] >> 51;
+    a[4] &= MASK51;
+    a[0] += c4 * 19;
+}
+
+#[inline]
+fn fe_mul_a24(a: &Fe) -> Fe {
+    let mut t0 = u128::from(a[0]) * A24;
+    let mut t1 = u128::from(a[1]) * A24;
+    let mut t2 = u128::from(a[2]) * A24;
+    let mut t3 = u128::from(a[3]) * A24;
+    let mut t4 = u128::from(a[4]) * A24;
+
+    t1 += t0 >> 51;
+    t0 &= u128::from(MASK51);
+    t2 += t1 >> 51;
+    t1 &= u128::from(MASK51);
+    t3 += t2 >> 51;
+    t2 &= u128::from(MASK51);
+    t4 += t3 >> 51;
+    t3 &= u128::from(MASK51);
+    t0 += (t4 >> 51) * 19;
+    t4 &= u128::from(MASK51);
+    t1 += t0 >> 51;
+    t0 &= u128::from(MASK51);
+
+    [t0 as u64, t1 as u64, t2 as u64, t3 as u64, t4 as u64]
+}
+
+#[inline]
+fn fe_mul(a: &Fe, b: &Fe) -> Fe {
+    let a0 = u128::from(a[0]);
+    let a1 = u128::from(a[1]);
+    let a2 = u128::from(a[2]);
+    let a3 = u128::from(a[3]);
+    let a4 = u128::from(a[4]);
+    let b0 = u128::from(b[0]);
+    let b1 = u128::from(b[1]);
+    let b2 = u128::from(b[2]);
+    let b3 = u128::from(b[3]);
+    let b4 = u128::from(b[4]);
+    let b1_19 = b1 * 19;
+    let b2_19 = b2 * 19;
+    let b3_19 = b3 * 19;
+    let b4_19 = b4 * 19;
+
+    let mut t0 = a0 * b0 + a1 * b4_19 + a2 * b3_19 + a3 * b2_19 + a4 * b1_19;
+    let mut t1 = a0 * b1 + a1 * b0 + a2 * b4_19 + a3 * b3_19 + a4 * b2_19;
+    let mut t2 = a0 * b2 + a1 * b1 + a2 * b0 + a3 * b4_19 + a4 * b3_19;
+    let mut t3 = a0 * b3 + a1 * b2 + a2 * b1 + a3 * b0 + a4 * b4_19;
+    let mut t4 = a0 * b4 + a1 * b3 + a2 * b2 + a3 * b1 + a4 * b0;
+
+    t1 += t0 >> 51;
+    t0 &= u128::from(MASK51);
+    t2 += t1 >> 51;
+    t1 &= u128::from(MASK51);
+    t3 += t2 >> 51;
+    t2 &= u128::from(MASK51);
+    t4 += t3 >> 51;
+    t3 &= u128::from(MASK51);
+    t0 += (t4 >> 51) * 19;
+    t4 &= u128::from(MASK51);
+    t1 += t0 >> 51;
+    t0 &= u128::from(MASK51);
+
+    [t0 as u64, t1 as u64, t2 as u64, t3 as u64, t4 as u64]
+}
+
+#[inline]
+fn fe_sq(a: &Fe) -> Fe {
+    fe_mul(a, a)
+}
+
+#[inline]
+fn fe_cswap(a: &mut Fe, b: &mut Fe, choice: u64) {
+    let mask = 0u64.wrapping_sub(choice & 1);
+    for i in 0..5 {
+        let diff = mask & (a[i] ^ b[i]);
+        a[i] ^= diff;
+        b[i] ^= diff;
+    }
+}
+
+fn fe_invert(z: &Fe) -> Fe {
+    let mut t0 = fe_sq(z);
+    let mut t1 = fe_sq(&t0);
+    t1 = fe_sq(&t1);
+    t1 = fe_mul(z, &t1);
+    t0 = fe_mul(&t0, &t1);
+    let mut t2 = fe_sq(&t0);
+    t1 = fe_mul(&t1, &t2);
+    t2 = fe_sq(&t1);
+    for _ in 0..4 {
+        t2 = fe_sq(&t2);
+    }
+    t1 = fe_mul(&t2, &t1);
+    t2 = fe_sq(&t1);
+    for _ in 0..9 {
+        t2 = fe_sq(&t2);
+    }
+    t2 = fe_mul(&t2, &t1);
+    let mut t3 = fe_sq(&t2);
+    for _ in 0..19 {
+        t3 = fe_sq(&t3);
+    }
+    t2 = fe_mul(&t3, &t2);
+    t2 = fe_sq(&t2);
+    for _ in 0..9 {
+        t2 = fe_sq(&t2);
+    }
+    t1 = fe_mul(&t2, &t1);
+    t2 = fe_sq(&t1);
+    for _ in 0..49 {
+        t2 = fe_sq(&t2);
+    }
+    t2 = fe_mul(&t2, &t1);
+    t3 = fe_sq(&t2);
+    for _ in 0..99 {
+        t3 = fe_sq(&t3);
+    }
+    t2 = fe_mul(&t3, &t2);
+    t2 = fe_sq(&t2);
+    for _ in 0..49 {
+        t2 = fe_sq(&t2);
+    }
+    t1 = fe_mul(&t2, &t1);
+    t1 = fe_sq(&t1);
+    for _ in 0..4 {
+        t1 = fe_sq(&t1);
+    }
+    fe_mul(&t1, &t0)
+}
+
+fn fe_to_bytes(a: &Fe) -> [u8; 32] {
+    let mut h = *a;
+    fe_reduce_weak(&mut h);
+    fe_reduce_weak(&mut h);
+    let mut q = (h[0] + 19) >> 51;
+    q = (h[1] + q) >> 51;
+    q = (h[2] + q) >> 51;
+    q = (h[3] + q) >> 51;
+    q = (h[4] + q) >> 51;
+    h[0] += 19 * q;
+    let c0 = h[0] >> 51;
+    h[0] &= MASK51;
+    h[1] += c0;
+    let c1 = h[1] >> 51;
+    h[1] &= MASK51;
+    h[2] += c1;
+    let c2 = h[2] >> 51;
+    h[2] &= MASK51;
+    h[3] += c2;
+    let c3 = h[3] >> 51;
+    h[3] &= MASK51;
+    h[4] += c3;
+    h[4] &= MASK51;
+
+    let mut out = [0u8; 32];
+    let v0 = h[0] | (h[1] << 51);
+    let v1 = (h[1] >> 13) | (h[2] << 38);
+    let v2 = (h[2] >> 26) | (h[3] << 25);
+    let v3 = (h[3] >> 39) | (h[4] << 12);
+    out[0..8].copy_from_slice(&v0.to_le_bytes());
+    out[8..16].copy_from_slice(&v1.to_le_bytes());
+    out[16..24].copy_from_slice(&v2.to_le_bytes());
+    out[24..32].copy_from_slice(&v3.to_le_bytes());
+    out
+}

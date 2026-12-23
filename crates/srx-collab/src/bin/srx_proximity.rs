@@ -1,0 +1,223 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Lazy desktop BLE 5 proximity worker (`ADR-0018`, `required-features = ["proximity-ble"]`).
+
+use ed25519_dalek::SigningKey;
+use srx_collab::dtn::{
+    LeafChunkSize, MockFaultRadioAdapter, PROXIMITY_DEFAULT_TTL_SECS, PROXIMITY_MAX_TTL_SECS,
+    ProximityAuditRollup, ProximitySackReceiver, ProximityX25519Key, RadioAdapter, SessionTtlGuard,
+    build_chunked_transfer, fragment_leaf, open_proximity_mailbox, seal_proximity_mailbox,
+};
+use srx_collab::{CollabSurfaceKind, MailboxEntry, PeerIdentity, PeerRegistry, WanFrame};
+use std::process::ExitCode;
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+const DISCLOSURE: &str = "OS 0x2A00 Device Name may expose host name during foreground BLE session. Stopping srx-proximity stops Sharbh listeners only, not OS Bluetooth controller power.";
+
+fn print_help() {
+    println!("srx-proximity - Isolated desktop BLE 5 GATT proximity worker");
+    println!();
+    println!("{DISCLOSURE}");
+    println!();
+    println!("USAGE:");
+    println!(
+        "  srx-proximity [--ttl <secs>] [--adapter <mock|bluez|os-leaf>] [--self-test] [--json]"
+    );
+    println!("  srx-proximity --help");
+    println!("  srx-proximity --version");
+}
+
+fn now_wall_ns() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
+        .unwrap_or(1)
+}
+
+fn run_self_test(ttl_secs: u64, json: bool) -> Result<(), String> {
+    let now_ns = now_wall_ns();
+    let guard =
+        SessionTtlGuard::new(Instant::now(), now_ns, ttl_secs).map_err(|e| e.to_string())?;
+
+    let sender_sk = SigningKey::from_bytes(&[0x11u8; 32]);
+    let sender_node_id = sender_sk.verifying_key().to_bytes();
+    let recipient_key = ProximityX25519Key::from_secret_bytes([0x22u8; 32]);
+    let recipient_node_id = [0x33u8; 32];
+
+    let mut registry = PeerRegistry::new();
+    registry.register(PeerIdentity {
+        node_id: sender_node_id,
+        device_label: "peer-a".to_owned(),
+        surface: CollabSurfaceKind::DesktopGui,
+        revoked: false,
+    });
+
+    let entry = MailboxEntry {
+        recipient_node_id,
+        sender_node_id,
+        epoch: 1,
+        seq: 1,
+        mls_ciphertext: vec![0x5Au8; 2_500],
+        expires_ns: now_ns.saturating_add(60_000_000_000),
+    };
+    let frame = seal_proximity_mailbox(
+        &entry,
+        &sender_sk,
+        &recipient_key.public_key(),
+        false,
+        "self-test",
+    )
+    .map_err(|e| e.to_string())?;
+    let wire = frame.encode().map_err(|e| e.to_string())?;
+
+    let xfer = build_chunked_transfer([0x01u8; 16], &wire, LeafChunkSize::Kib1)
+        .map_err(|e| e.to_string())?;
+    let mut rx = ProximitySackReceiver::new(xfer.manifest.clone()).map_err(|e| e.to_string())?;
+    let mut adapter = MockFaultRadioAdapter::new();
+    adapter.drop_transmission(0);
+    let mut rollup = ProximityAuditRollup::default();
+
+    // Send first pass (fragment 0 dropped), then retransmit missing leaves via SACK.
+    for (idx, leaf) in xfer.leaves.iter().enumerate() {
+        for frag in fragment_leaf(idx as u16, leaf) {
+            adapter.send_fragment(frag).map_err(|e| e.to_string())?;
+        }
+    }
+    let mut reassembled = vec![Vec::<u8>::new(); xfer.leaves.len()];
+    while let Some(frag) = adapter.recv_fragment().map_err(|e| e.to_string())? {
+        let slot = &mut reassembled[usize::from(frag.leaf_index)];
+        if usize::from(frag.offset) == slot.len() {
+            slot.extend_from_slice(&frag.payload);
+        }
+    }
+    for (idx, buf) in reassembled.iter().enumerate() {
+        if buf.len() == xfer.leaves[idx].len() {
+            let _ = rx.accept_leaf(idx as u16, buf, &mut rollup);
+        }
+    }
+    for missing in rx.missing_indices() {
+        let leaf = &xfer.leaves[usize::from(missing)];
+        let _ = rx
+            .accept_leaf(missing, leaf, &mut rollup)
+            .map_err(|e| e.to_string())?;
+    }
+
+    let decoded_wire = rx.finalize().map_err(|e| e.to_string())?;
+    let decoded_frame = WanFrame::decode(&decoded_wire).map_err(|e| e.to_string())?;
+    let opened = open_proximity_mailbox(
+        &decoded_frame,
+        &recipient_key,
+        &registry,
+        now_ns,
+        &mut rollup,
+    )
+    .map_err(|e| e.to_string())?;
+    if opened != entry {
+        return Err("self-test round-trip mismatch".to_owned());
+    }
+    if guard.is_expired(Instant::now(), now_wall_ns()) {
+        return Err("self-test session TTL expired unexpectedly".to_owned());
+    }
+
+    if json {
+        let report = serde_json::json!({
+            "status": "ok",
+            "adapter": "mock",
+            "disclosure": DISCLOSURE,
+            "rollup": rollup,
+        });
+        let text = serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?;
+        println!("{text}");
+    } else {
+        println!(
+            "OK: srx-proximity self-test passed (chunks_verified={}, bytes_synced={})",
+            rollup.chunks_verified, rollup.bytes_synced
+        );
+    }
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        print_help();
+        return ExitCode::SUCCESS;
+    }
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("srx-proximity {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+
+    let mut ttl_secs = PROXIMITY_DEFAULT_TTL_SECS;
+    let mut adapter = "mock".to_owned();
+    let mut self_test = false;
+    let mut json = false;
+
+    let mut i = 0usize;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--ttl" => {
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("error: missing value for --ttl");
+                    return ExitCode::FAILURE;
+                };
+                match raw.parse::<u64>() {
+                    Ok(v) if (1..=PROXIMITY_MAX_TTL_SECS).contains(&v) => ttl_secs = v,
+                    _ => {
+                        eprintln!("error: --ttl must be 1..={PROXIMITY_MAX_TTL_SECS} seconds");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 2;
+            }
+            "--adapter" => {
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("error: missing value for --adapter");
+                    return ExitCode::FAILURE;
+                };
+                adapter = raw.clone();
+                i += 2;
+            }
+            "--self-test" => {
+                self_test = true;
+                i += 1;
+            }
+            "--json" => {
+                json = true;
+                i += 1;
+            }
+            other => {
+                eprintln!("error: unknown argument `{other}`");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+
+    if self_test {
+        return match run_self_test(ttl_secs, json) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+
+    match adapter.as_str() {
+        "bluez" | "os-leaf" => {
+            eprintln!(
+                "error: live `{adapter}` adapter requires configured host BLE session socket (fail closed; no silent fallback)"
+            );
+            ExitCode::FAILURE
+        }
+        "mock" => {
+            eprintln!("error: mock adapter runs only with --self-test");
+            ExitCode::FAILURE
+        }
+        other => {
+            eprintln!("error: unsupported adapter `{other}`");
+            ExitCode::FAILURE
+        }
+    }
+}

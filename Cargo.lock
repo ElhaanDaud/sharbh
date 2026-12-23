@@ -9313,11 +9313,14 @@ dependencies = [
 name = "srx-collab"
 version = "0.0.1"
 dependencies = [
+ "bao-tree",
  "blake3",
  "ed25519-dalek 2.2.0",
  "iroh",
  "iroh-blobs",
  "libc",
+ "postcard",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",
