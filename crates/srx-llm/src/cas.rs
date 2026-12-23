@@ -3,7 +3,9 @@
 use crate::LlmError;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use srx_proto::ModelImportResponse;
+use srx_proto::{
+    HUB_PROVENANCE_SCHEMA_VERSION, HubTrustTier, ModelImportResponse, WeightProvenance,
+};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -125,9 +127,28 @@ impl WeightCasStore {
         import_model(src, &self.root, self.quota_gib)
     }
 
+    /// Imports a `.gguf` file and writes sibling `provenance.json` (`0400`).
+    pub fn import_with_provenance(
+        &self,
+        src: &Path,
+        provenance: &WeightProvenance,
+    ) -> Result<ModelImportResponse, LlmError> {
+        import_model_with_provenance(src, &self.root, self.quota_gib, provenance)
+    }
+
     /// Returns the `model.gguf` path for a 64-hex SHA-256 entry if present.
     pub fn model_path(&self, sha256_hex: &str) -> PathBuf {
         self.root.join(sha256_hex).join("model.gguf")
+    }
+
+    /// Returns the sibling `provenance.json` path for a 64-hex SHA-256 entry.
+    pub fn provenance_path(&self, sha256_hex: &str) -> PathBuf {
+        self.root.join(sha256_hex).join("provenance.json")
+    }
+
+    /// Reads and validates sibling `provenance.json` for a CAS entry if present.
+    pub fn read_provenance(&self, sha256_hex: &str) -> Result<Option<WeightProvenance>, LlmError> {
+        read_weight_provenance(&self.model_path(sha256_hex))
     }
 
     /// Returns the count of complete `<sha256>/model.gguf` + `sidecar.json` entries.
@@ -247,6 +268,243 @@ fn validate_cas_path(path: &Path, label: &str) -> Result<(), LlmError> {
         });
     }
     Ok(())
+}
+
+fn is_valid_commit_oid_hex(s: &str) -> bool {
+    s.len() == 40 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn validate_non_empty_meta_field(value: &str, label: &str) -> Result<(), LlmError> {
+    if value.is_empty()
+        || value
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || is_bidi_override(c))
+    {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: format!("valid non-empty {label}"),
+            actual: "empty or contains control/BiDi characters".to_owned(),
+        });
+    }
+    Ok(())
+}
+
+/// Validates a sibling [`WeightProvenance`] record against its weight digest and trust tier.
+pub fn validate_weight_provenance(
+    prov: &WeightProvenance,
+    expected_sha256: &str,
+) -> Result<(), LlmError> {
+    if prov.schema_version != HUB_PROVENANCE_SCHEMA_VERSION {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: format!("provenance schema_version {HUB_PROVENANCE_SCHEMA_VERSION}"),
+            actual: prov.schema_version.to_string(),
+        });
+    }
+    if !is_valid_sha256_hex(expected_sha256) || !is_valid_sha256_hex(&prov.weight_sha256) {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "64 lowercase hex sha256".to_owned(),
+            actual: prov.weight_sha256.clone(),
+        });
+    }
+    if prov.weight_sha256 != expected_sha256 {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: expected_sha256.to_owned(),
+            actual: prov.weight_sha256.clone(),
+        });
+    }
+    validate_non_empty_meta_field(&prov.mirror_origin, "mirror_origin")?;
+    validate_non_empty_meta_field(&prov.license_spdx, "license_spdx")?;
+    validate_non_empty_meta_field(&prov.chat_template_override, "chat_template_override")?;
+    if let Some(oid) = &prov.commit_oid
+        && !is_valid_commit_oid_hex(oid)
+    {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "40 lowercase hex commit_oid".to_owned(),
+            actual: oid.clone(),
+        });
+    }
+    match prov.trust_rank {
+        HubTrustTier::Blocked => {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "SignedManifest or UserPinned provenance".to_owned(),
+                actual: "Blocked".to_owned(),
+            });
+        }
+        HubTrustTier::SignedManifest => {
+            let Some(m_sha) = &prov.manifest_sha256 else {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "manifest_sha256 for SignedManifest".to_owned(),
+                    actual: "none".to_owned(),
+                });
+            };
+            if !is_valid_sha256_hex(m_sha) {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "64 lowercase hex manifest_sha256".to_owned(),
+                    actual: m_sha.clone(),
+                });
+            }
+            let Some(key_id) = &prov.dsse_key_id else {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "dsse_key_id for SignedManifest".to_owned(),
+                    actual: "none".to_owned(),
+                });
+            };
+            validate_non_empty_meta_field(key_id, "dsse_key_id")?;
+        }
+        HubTrustTier::UserPinned => {
+            if prov.manifest_sha256.is_some() {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "manifest_sha256 omitted for UserPinned".to_owned(),
+                    actual: "present".to_owned(),
+                });
+            }
+            if !prov
+                .commit_oid
+                .as_deref()
+                .is_some_and(is_valid_commit_oid_hex)
+            {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "40 lowercase hex commit_oid for UserPinned".to_owned(),
+                    actual: prov.commit_oid.clone().unwrap_or_default(),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Atomically writes sibling `<weights_dir>/<sha256>/provenance.json` (`0400`, `sidecar.json` unchanged).
+pub fn write_weight_provenance(
+    weights_dir: &Path,
+    provenance: &WeightProvenance,
+) -> Result<PathBuf, LlmError> {
+    validate_cas_path(weights_dir, "weights_dir")?;
+    validate_weight_provenance(provenance, &provenance.weight_sha256)?;
+    let entry_dir = weights_dir.join(&provenance.weight_sha256);
+    let model_dest = entry_dir.join("model.gguf");
+    let verified = verify_model(&model_dest)?;
+    if verified.sha256 != provenance.weight_sha256 {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: verified.sha256,
+            actual: provenance.weight_sha256.clone(),
+        });
+    }
+    let prov_dest = entry_dir.join("provenance.json");
+    let pid = std::process::id();
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp_prov = entry_dir.join(format!(".provenance.json.tmp.{pid}.{seq}"));
+    let bytes = serde_json::to_vec(provenance).map_err(|e| LlmError::TransportFailed {
+        detail: format!("serialize provenance: {e}"),
+    })?;
+    if bytes.len() as u64 > MAX_SIDECAR_BYTES {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "provenance <= 64 KiB".to_owned(),
+            actual: format!("{} bytes", bytes.len()),
+        });
+    }
+    let write_res: Result<(), LlmError> = (|| {
+        let mut f = create_temp_file(&tmp_prov)?;
+        f.write_all(&bytes).map_err(|e| LlmError::TransportFailed {
+            detail: format!("write temp provenance: {e}"),
+        })?;
+        f.sync_all().map_err(|e| LlmError::TransportFailed {
+            detail: format!("fsync temp provenance: {e}"),
+        })?;
+        drop(f);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp_prov, std::fs::Permissions::from_mode(0o400)).map_err(
+                |e| LlmError::TransportFailed {
+                    detail: format!("chmod temp provenance: {e}"),
+                },
+            )?;
+        }
+        Ok(())
+    })();
+    if let Err(err) = write_res {
+        let _ = std::fs::remove_file(&tmp_prov);
+        return Err(err);
+    }
+    if let Err(e) = std::fs::rename(&tmp_prov, &prov_dest) {
+        let _ = std::fs::remove_file(&tmp_prov);
+        return Err(LlmError::TransportFailed {
+            detail: format!("rename provenance: {e}"),
+        });
+    }
+    Ok(prov_dest)
+}
+
+/// Reads sibling `provenance.json` beside `model_path`; returns `Ok(None)` for legacy imports.
+pub fn read_weight_provenance(model_path: &Path) -> Result<Option<WeightProvenance>, LlmError> {
+    validate_cas_path(model_path, "model_path")?;
+    let parent = model_path
+        .parent()
+        .ok_or_else(|| LlmError::WeightDigestMismatch {
+            expected: "CAS parent dir".to_owned(),
+            actual: "none".to_owned(),
+        })?;
+    let prov_path = parent.join("provenance.json");
+    match std::fs::symlink_metadata(&prov_path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(LlmError::WeightDigestMismatch {
+                    expected: "regular provenance.json".to_owned(),
+                    actual: "symlink or non-regular".to_owned(),
+                });
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => {
+            return Err(LlmError::WeightDigestMismatch {
+                expected: "readable provenance.json".to_owned(),
+                actual: e.to_string(),
+            });
+        }
+    }
+    let file = open_regular_nofollow(&prov_path)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_SIDECAR_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "provenance bytes".to_owned(),
+            actual: e.to_string(),
+        })?;
+    if bytes.len() as u64 > MAX_SIDECAR_BYTES {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: "provenance <= 64 KiB".to_owned(),
+            actual: format!("{} bytes", bytes.len()),
+        });
+    }
+    let prov: WeightProvenance =
+        serde_json::from_slice(&bytes).map_err(|e| LlmError::WeightDigestMismatch {
+            expected: "valid provenance JSON".to_owned(),
+            actual: e.to_string(),
+        })?;
+    let expected_sha = parent
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or(&prov.weight_sha256);
+    validate_weight_provenance(&prov, expected_sha)?;
+    Ok(Some(prov))
+}
+
+/// Imports a `.gguf` file and atomically records sibling `provenance.json` (`0400`).
+pub fn import_model_with_provenance(
+    src: &Path,
+    weights_dir: &Path,
+    quota_gib: u32,
+    provenance: &WeightProvenance,
+) -> Result<ModelImportResponse, LlmError> {
+    validate_weight_provenance(provenance, &provenance.weight_sha256)?;
+    let imported = import_model(src, weights_dir, quota_gib)?;
+    if imported.sha256 != provenance.weight_sha256 {
+        return Err(LlmError::WeightDigestMismatch {
+            expected: provenance.weight_sha256.clone(),
+            actual: imported.sha256,
+        });
+    }
+    let _ = write_weight_provenance(weights_dir, provenance)?;
+    Ok(imported)
 }
 
 /// Imports a `.gguf` file into `<weights_dir>/<sha256_hex>/model.gguf` with a `sidecar.json`.

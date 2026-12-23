@@ -26,7 +26,8 @@ pub mod types;
 
 pub use cas::{
     WeightCasStore, WeightSidecar, default_weights_dir, estimate_model_mib, import_model,
-    verify_model,
+    import_model_with_provenance, read_weight_provenance, validate_weight_provenance, verify_model,
+    write_weight_provenance,
 };
 pub use catalog::{
     CatalogEntry, ProviderProfile, STATIC_PROVIDERS, StaticModelCatalog,
@@ -78,6 +79,7 @@ pub use router::{
     MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS, RouteCandidate, RouteDecision, RouteOutcome,
     RouterState, estimate_cost_micros, estimate_cost_micros_with_cache_write, select_route,
 };
+pub use srx_proto::{HubTrustTier, WeightProvenance};
 pub use sse::{
     ChunkedDecoder, MAX_SSE_EVENT_BYTES, ParsedSseDelta, SseEvent, SseParser, WireProtocol,
     build_provider_request_body, merge_stream_usage, parse_non_stream_response, parse_sse_event,

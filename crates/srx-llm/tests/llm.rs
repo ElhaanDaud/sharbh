@@ -2518,3 +2518,123 @@ async fn phase1_responses_api_custom_path_headers_and_rolling_429_mapping() {
     assert!(first.contains("user-agent: sharbh-srx/"));
     assert!(first.contains(&format!("x-request-id: {}", "1a".repeat(16))));
 }
+
+#[test]
+fn phase2_cas_sibling_provenance_preserves_sidecar_and_rejects_tamper() {
+    use sha2::{Digest, Sha256};
+    use srx_llm::{
+        HubTrustTier, WeightCasStore, WeightProvenance, read_weight_provenance, verify_model,
+    };
+    use srx_proto::{CANONICAL_CHAT_TEMPLATE_OVERRIDE, HUB_PROVENANCE_SCHEMA_VERSION};
+
+    let tmp = std::env::temp_dir().join(format!("srx-llm-prov-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    let weights_dir = tmp.join("weights");
+    let src_dir = tmp.join("src");
+    std::fs::create_dir_all(&src_dir).unwrap_or_else(|e| panic!("mkdir src: {e}"));
+
+    let gguf_bytes = b"GGUF\x03\x00\x00\x00demo-model-payload-for-provenance";
+    let src_file = src_dir.join("demo.gguf");
+    std::fs::write(&src_file, gguf_bytes).unwrap_or_else(|e| panic!("write gguf: {e}"));
+    let sha_hex: String = Sha256::digest(gguf_bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+
+    let store = WeightCasStore::new(weights_dir.clone(), 1);
+    // Legacy import without provenance.json returns Ok(None).
+    let legacy_imp = store
+        .import(&src_file)
+        .unwrap_or_else(|e| panic!("legacy import: {e}"));
+    assert_eq!(legacy_imp.sha256, sha_hex);
+    assert!(
+        store
+            .read_provenance(&sha_hex)
+            .unwrap_or_else(|e| panic!("read none: {e}"))
+            .is_none()
+    );
+
+    // SignedManifest provenance preserves sidecar.json and writes 0400 provenance.json.
+    let signed_prov = WeightProvenance {
+        schema_version: HUB_PROVENANCE_SCHEMA_VERSION,
+        weight_sha256: sha_hex.clone(),
+        manifest_sha256: Some("a".repeat(64)),
+        dsse_key_id: Some("weights-1".to_owned()),
+        mirror_origin: "https://hub.sharbh.dev/weights/demo.gguf".to_owned(),
+        commit_oid: Some("b".repeat(40)),
+        license_spdx: "Apache-2.0".to_owned(),
+        trust_rank: HubTrustTier::SignedManifest,
+        ingested_utc_secs: 1_800_000_000,
+        chat_template_override: CANONICAL_CHAT_TEMPLATE_OVERRIDE.to_owned(),
+    };
+    let imp = store
+        .import_with_provenance(&src_file, &signed_prov)
+        .unwrap_or_else(|e| panic!("signed import: {e}"));
+    assert_eq!(imp.sha256, sha_hex);
+    let sidecar = verify_model(&store.model_path(&sha_hex))
+        .unwrap_or_else(|e| panic!("sidecar unchanged: {e}"));
+    assert_eq!(sidecar.sha256, sha_hex);
+    let loaded = store
+        .read_provenance(&sha_hex)
+        .unwrap_or_else(|e| panic!("read signed: {e}"))
+        .unwrap_or_else(|| panic!("expected Some(provenance)"));
+    assert_eq!(loaded, signed_prov);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::symlink_metadata(store.provenance_path(&sha_hex))
+            .unwrap_or_else(|e| panic!("stat prov: {e}"))
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o400);
+    }
+
+    // UserPinned provenance round-trips cleanly.
+    let pinned_prov = WeightProvenance {
+        schema_version: HUB_PROVENANCE_SCHEMA_VERSION,
+        weight_sha256: sha_hex.clone(),
+        manifest_sha256: None,
+        dsse_key_id: None,
+        mirror_origin: "https://huggingface.co/org/repo/resolve/bbbb/model.gguf".to_owned(),
+        commit_oid: Some("c".repeat(40)),
+        license_spdx: "CC-BY-4.0".to_owned(),
+        trust_rank: HubTrustTier::UserPinned,
+        ingested_utc_secs: 1_800_000_100,
+        chat_template_override: CANONICAL_CHAT_TEMPLATE_OVERRIDE.to_owned(),
+    };
+    store
+        .import_with_provenance(&src_file, &pinned_prov)
+        .unwrap_or_else(|e| panic!("pinned import: {e}"));
+    assert_eq!(
+        store
+            .read_provenance(&sha_hex)
+            .unwrap_or_else(|e| panic!("read pinned: {e}")),
+        Some(pinned_prov.clone())
+    );
+
+    // Reject Blocked trust tier, missing commit_oid on UserPinned, and digest mismatch.
+    let mut blocked = pinned_prov.clone();
+    blocked.trust_rank = HubTrustTier::Blocked;
+    assert!(store.import_with_provenance(&src_file, &blocked).is_err());
+
+    let mut no_commit = pinned_prov.clone();
+    no_commit.commit_oid = None;
+    assert!(store.import_with_provenance(&src_file, &no_commit).is_err());
+
+    let mut bad_sha = pinned_prov;
+    bad_sha.weight_sha256 = "d".repeat(64);
+    assert!(store.import_with_provenance(&src_file, &bad_sha).is_err());
+
+    // Reject symlinked provenance.json.
+    #[cfg(unix)]
+    {
+        let prov_path = store.provenance_path(&sha_hex);
+        std::fs::remove_file(&prov_path).unwrap_or_else(|e| panic!("rm prov: {e}"));
+        let target = src_dir.join("evil.json");
+        std::fs::write(&target, b"{}").unwrap_or_else(|e| panic!("write evil: {e}"));
+        std::os::unix::fs::symlink(&target, &prov_path).unwrap_or_else(|e| panic!("symlink: {e}"));
+        assert!(read_weight_provenance(&store.model_path(&sha_hex)).is_err());
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+}

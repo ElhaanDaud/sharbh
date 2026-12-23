@@ -1,0 +1,634 @@
+//! Chunk-verified resumable HTTPS weight download via `srx-proxy` (`ADR-0014`).
+//!
+//! Enforces `AirgapLocal` fail-closed blocking, dial-time DNS SSRF IP pinning,
+//! pinned allowlists, `<= 5` redirect hops, cross-origin `Authorization` stripping,
+//! exact byte ceilings, and `4 MiB` per-chunk + whole-file constant-time SHA-256 verification.
+
+use crate::broker::is_bidi_or_invisible_control;
+use crate::proxy_server::{
+    build_rustls_client_config, connect_pinned_tls_to_addr, dial_pinned_outbound_tls,
+};
+use crate::ssrf::split_authority_host_port;
+use crate::{
+    PinnedAllowRule, SandboxError, check_redirect, match_pinned_allowlist, parse_and_check_host_ip,
+};
+use bytes::Bytes;
+use http_body_util::{BodyExt, Full};
+use hyper::header::{
+    AUTHORIZATION, CONNECTION, CONTENT_LENGTH, CONTENT_RANGE, HOST, LOCATION, RANGE, USER_AGENT,
+};
+use hyper::{Request, StatusCode};
+use hyper_util::rt::TokioIo;
+use sha2::{Digest, Sha256};
+use srx_proto::EgressTier;
+use std::fs::OpenOptions;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use subtle::ConstantTimeEq;
+use zeroize::Zeroizing;
+
+/// Hard maximum redirect hops permitted for federated mirror downloads (`ADR-0014`).
+pub const MAX_MIRROR_REDIRECTS: u8 = 5;
+/// Hard maximum chunk size permitted for mirror `Range` verification (`4 MiB`).
+pub const MAX_MIRROR_CHUNK_BYTES: u32 = 4 * 1024 * 1024;
+/// Maximum HTTP response header budget honored before failing closed.
+pub const MAX_MIRROR_RESPONSE_HEADER_BYTES: usize = 32 * 1024;
+const MIRROR_IO_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// Policy controlling outbound TLS, SSRF pinning, redirects, and optional auth stripping.
+#[derive(Clone)]
+pub struct HubDownloadPolicy {
+    pub egress_tier: EgressTier,
+    pub allow_lan_rfc1918: bool,
+    pub allowlist: Vec<PinnedAllowRule>,
+    pub max_redirects: u8,
+    pub auth_bearer: Option<Zeroizing<String>>,
+    pub tls_config: Option<Arc<rustls::ClientConfig>>,
+    /// Test-only address override preserving real `tokio-rustls` SNI and SSRF checks.
+    pub tls_addr_override: Option<SocketAddr>,
+}
+
+impl Default for HubDownloadPolicy {
+    fn default() -> Self {
+        Self {
+            egress_tier: EgressTier::AirgapLocal,
+            allow_lan_rfc1918: false,
+            allowlist: Vec::new(),
+            max_redirects: MAX_MIRROR_REDIRECTS,
+            auth_bearer: None,
+            tls_config: None,
+            tls_addr_override: None,
+        }
+    }
+}
+
+/// Target descriptor for a chunk-verified HTTPS model weight download.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubDownloadTarget {
+    pub url: String,
+    pub expected_sha256: String,
+    pub expected_bytes: u64,
+    pub chunk_size: u32,
+    pub chunk_sha256s: Vec<String>,
+}
+
+/// Verified outcome returned after atomic `0400` rename to `dest_path`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HubDownloadResult {
+    pub dest_path: PathBuf,
+    pub sha256: String,
+    pub bytes_written: u64,
+    pub chunks_verified: usize,
+    pub chunks_resumed: usize,
+    pub redirects_followed: u8,
+    pub final_origin: String,
+}
+
+fn is_valid_sha256_lower(s: &str) -> bool {
+    s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn decode_sha256_lower(s: &str) -> Result<[u8; 32], SandboxError> {
+    if !is_valid_sha256_lower(s) {
+        return Err(SandboxError::PolicyDenied(format!(
+            "invalid lowercase 64-hex sha256 digest: {s}"
+        )));
+    }
+    let mut out = [0u8; 32];
+    let bytes = s.as_bytes();
+    for i in 0..32 {
+        let hi = match bytes[i * 2] {
+            b'0'..=b'9' => bytes[i * 2] - b'0',
+            b'a'..=b'f' => bytes[i * 2] - b'a' + 10,
+            _ => return Err(SandboxError::PolicyDenied("invalid hex nibble".into())),
+        };
+        let lo = match bytes[i * 2 + 1] {
+            b'0'..=b'9' => bytes[i * 2 + 1] - b'0',
+            b'a'..=b'f' => bytes[i * 2 + 1] - b'a' + 10,
+            _ => return Err(SandboxError::PolicyDenied("invalid hex nibble".into())),
+        };
+        out[i] = (hi << 4) | lo;
+    }
+    Ok(out)
+}
+
+fn ct_verify_sha256(
+    actual: [u8; 32],
+    expected_hex: &str,
+    context: &str,
+) -> Result<(), SandboxError> {
+    let expected = decode_sha256_lower(expected_hex)?;
+    if actual.ct_eq(&expected).unwrap_u8() != 1 {
+        return Err(SandboxError::PolicyDenied(format!(
+            "SHA-256 mismatch for {context}"
+        )));
+    }
+    Ok(())
+}
+
+fn parse_https_url(raw: &str) -> Result<(String, String, u16, String), SandboxError> {
+    if raw.is_empty()
+        || raw
+            .chars()
+            .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::PolicyDenied(
+            "mirror URL contains invalid characters".into(),
+        ));
+    }
+    let Some(rest) = raw.strip_prefix("https://") else {
+        return Err(SandboxError::PolicyDenied(
+            "mirror URL must use https:// scheme".into(),
+        ));
+    };
+    let (authority, path_and_query) = match rest.find(['/', '?', '#']) {
+        Some(idx) => {
+            let (a, tail) = rest.split_at(idx);
+            let p = if tail.starts_with('/') {
+                tail.to_owned()
+            } else {
+                format!("/{tail}")
+            };
+            (a, p)
+        }
+        None => (rest, "/".to_owned()),
+    };
+    if authority.contains('@') || path_and_query.contains('#') {
+        return Err(SandboxError::PolicyDenied(
+            "mirror URL must not contain credentials or fragment".into(),
+        ));
+    }
+    let (host, port_opt) = split_authority_host_port(authority)?;
+    let port = port_opt.unwrap_or(443);
+    Ok((
+        authority.to_ascii_lowercase(),
+        host.to_ascii_lowercase(),
+        port,
+        path_and_query,
+    ))
+}
+
+fn parse_content_range(header_val: &str) -> Result<(u64, u64, u64), SandboxError> {
+    let Some(spec) = header_val.trim().strip_prefix("bytes ") else {
+        return Err(SandboxError::PolicyDenied(
+            "invalid Content-Range unit".into(),
+        ));
+    };
+    let Some((range_part, total_part)) = spec.split_once('/') else {
+        return Err(SandboxError::PolicyDenied(
+            "missing total in Content-Range".into(),
+        ));
+    };
+    let Some((start_s, end_s)) = range_part.split_once('-') else {
+        return Err(SandboxError::PolicyDenied(
+            "invalid bounds in Content-Range".into(),
+        ));
+    };
+    let start: u64 = start_s
+        .parse()
+        .map_err(|_| SandboxError::PolicyDenied("invalid Content-Range start".into()))?;
+    let end: u64 = end_s
+        .parse()
+        .map_err(|_| SandboxError::PolicyDenied("invalid Content-Range end".into()))?;
+    let total: u64 = total_part
+        .parse()
+        .map_err(|_| SandboxError::PolicyDenied("invalid Content-Range total".into()))?;
+    Ok((start, end, total))
+}
+
+fn validate_parent_dir(dest_path: &Path) -> Result<PathBuf, SandboxError> {
+    let parent = dest_path
+        .parent()
+        .ok_or_else(|| SandboxError::PolicyDenied("dest_path missing parent directory".into()))?;
+    if parent.as_os_str().is_empty() {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path parent must not be empty".into(),
+        ));
+    }
+    let meta = std::fs::symlink_metadata(parent).map_err(|e| {
+        SandboxError::HelperSpawnFailed(format!("stat parent {}: {e}", parent.display()))
+    })?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path parent must be a regular non-symlink directory".into(),
+        ));
+    }
+    Ok(parent.to_path_buf())
+}
+
+fn part_path_for(dest_path: &Path) -> Result<PathBuf, SandboxError> {
+    let name = dest_path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| SandboxError::PolicyDenied("dest_path must have UTF-8 filename".into()))?;
+    Ok(dest_path.with_file_name(format!("{name}.part")))
+}
+
+fn open_part_file_truncate(part_path: &Path) -> Result<std::fs::File, SandboxError> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::proxy_server::unix_o_nofollow())
+            .mode(0o600);
+    }
+    opts.open(part_path).map_err(|e| {
+        SandboxError::HelperSpawnFailed(format!("open part {}: {e}", part_path.display()))
+    })
+}
+
+fn open_part_file_rw_nofollow(part_path: &Path) -> Result<std::fs::File, SandboxError> {
+    let mut opts = OpenOptions::new();
+    opts.read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::proxy_server::unix_o_nofollow())
+            .mode(0o600);
+    }
+    opts.open(part_path).map_err(|e| {
+        SandboxError::HelperSpawnFailed(format!("open resume part {}: {e}", part_path.display()))
+    })
+}
+
+fn prepare_part_file(
+    part_path: &Path,
+    target: &HubDownloadTarget,
+) -> Result<(std::fs::File, usize, u64, Sha256), SandboxError> {
+    let chunk_size_u64 = u64::from(target.chunk_size);
+    if let Ok(meta) = std::fs::symlink_metadata(part_path) {
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(SandboxError::PolicyDenied(
+                "partial download path must not be a symlink or special file".into(),
+            ));
+        }
+        let existing_len = meta.len();
+        if existing_len > 0
+            && existing_len <= target.expected_bytes
+            && existing_len.is_multiple_of(chunk_size_u64)
+            && !target.chunk_sha256s.is_empty()
+        {
+            let resume_chunks = usize::try_from(existing_len / chunk_size_u64).unwrap_or(0);
+            if resume_chunks > 0 && resume_chunks <= target.chunk_sha256s.len() {
+                let mut file = open_part_file_rw_nofollow(part_path)?;
+                let mut full_hasher = Sha256::new();
+                let mut buf = vec![0u8; usize::try_from(chunk_size_u64).unwrap_or(65_536)];
+                let mut all_ok = true;
+                for expected_chunk in target.chunk_sha256s.iter().take(resume_chunks) {
+                    if file.read_exact(&mut buf).is_err() {
+                        all_ok = false;
+                        break;
+                    }
+                    let digest: [u8; 32] = Sha256::digest(&buf).into();
+                    if ct_verify_sha256(digest, expected_chunk, "resume prefix chunk").is_err() {
+                        all_ok = false;
+                        break;
+                    }
+                    full_hasher.update(&buf);
+                }
+                if all_ok {
+                    file.seek(SeekFrom::End(0)).map_err(|e| {
+                        SandboxError::HelperSpawnFailed(format!("seek part EOF: {e}"))
+                    })?;
+                    return Ok((file, resume_chunks, existing_len, full_hasher));
+                }
+                drop(file);
+            }
+        }
+    }
+    let file = open_part_file_truncate(part_path)?;
+    Ok((file, 0, 0, Sha256::new()))
+}
+
+fn validate_target(
+    target: &HubDownloadTarget,
+    policy: &HubDownloadPolicy,
+) -> Result<(usize, u64), SandboxError> {
+    if policy.egress_tier == EgressTier::AirgapLocal {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: target.url.clone(),
+            rule: "airgap_local_denied".to_owned(),
+        });
+    }
+    let _ = decode_sha256_lower(&target.expected_sha256)?;
+    if target.expected_bytes == 0 {
+        return Err(SandboxError::PolicyDenied(
+            "expected_bytes must be greater than zero".into(),
+        ));
+    }
+    if target.chunk_size == 0 || target.chunk_size > MAX_MIRROR_CHUNK_BYTES {
+        return Err(SandboxError::PolicyDenied(format!(
+            "chunk_size must be 1..={MAX_MIRROR_CHUNK_BYTES}"
+        )));
+    }
+    let total_chunks_u64 = target.expected_bytes.div_ceil(u64::from(target.chunk_size));
+    let total_chunks = usize::try_from(total_chunks_u64)
+        .map_err(|_| SandboxError::PolicyDenied("chunk count overflow".into()))?;
+    if !target.chunk_sha256s.is_empty() {
+        if target.chunk_sha256s.len() != total_chunks {
+            return Err(SandboxError::PolicyDenied(format!(
+                "expected {total_chunks} chunk hashes, got {}",
+                target.chunk_sha256s.len()
+            )));
+        }
+        for digest in &target.chunk_sha256s {
+            let _ = decode_sha256_lower(digest)?;
+        }
+    }
+    let (_, host, _, path_and_query) = parse_https_url(&target.url)?;
+    parse_and_check_host_ip(&host, policy.egress_tier, policy.allow_lan_rfc1918)?;
+    let clean_path = path_and_query
+        .split(['?', '#'])
+        .next()
+        .unwrap_or(&path_and_query);
+    if match_pinned_allowlist("https", &host, clean_path, &policy.allowlist).is_none() {
+        return Err(SandboxError::PolicyDenied(format!(
+            "mirror target '{host}{clean_path}' not permitted by pinned allowlist"
+        )));
+    }
+    Ok((total_chunks, total_chunks_u64))
+}
+
+/// Streams a model weight over HTTPS `Range` requests with per-chunk and whole-file SHA-256 verification.
+pub async fn download_verified_weight(
+    target: &HubDownloadTarget,
+    dest_path: &Path,
+    policy: &HubDownloadPolicy,
+) -> Result<HubDownloadResult, SandboxError> {
+    let (total_chunks, _) = validate_target(target, policy)?;
+    let _ = validate_parent_dir(dest_path)?;
+    let part_path = part_path_for(dest_path)?;
+    if let Ok(meta) = std::fs::symlink_metadata(dest_path)
+        && meta.file_type().is_symlink()
+    {
+        return Err(SandboxError::PolicyDenied(
+            "dest_path must not be a symlink".into(),
+        ));
+    }
+
+    let tls_cfg = match &policy.tls_config {
+        Some(cfg) => Arc::clone(cfg),
+        None => Arc::new(build_rustls_client_config()?),
+    };
+    let max_redirects = policy.max_redirects.min(MAX_MIRROR_REDIRECTS);
+    let (mut part_file, start_chunk, mut bytes_written, mut full_hasher) =
+        prepare_part_file(&part_path, target)?;
+
+    let mut cur_url = target.url.clone();
+    let mut send_auth = policy.auth_bearer.is_some();
+    let mut redirects_followed = 0u8;
+    let user_agent = format!("sharbh-srx/{}", env!("CARGO_PKG_VERSION"));
+    let chunk_size_u64 = u64::from(target.chunk_size);
+
+    for chunk_idx in start_chunk..total_chunks {
+        let range_start = (chunk_idx as u64).saturating_mul(chunk_size_u64);
+        let remaining = target.expected_bytes.saturating_sub(range_start);
+        let expected_chunk_len = remaining.min(chunk_size_u64);
+        let range_end_inclusive = range_start
+            .saturating_add(expected_chunk_len)
+            .saturating_sub(1);
+
+        let chunk_bytes = loop {
+            let (authority, host, port, path_and_query) = parse_https_url(&cur_url)?;
+            parse_and_check_host_ip(&host, policy.egress_tier, policy.allow_lan_rfc1918)?;
+            let clean_path = path_and_query
+                .split(['?', '#'])
+                .next()
+                .unwrap_or(&path_and_query);
+            if match_pinned_allowlist("https", &host, clean_path, &policy.allowlist).is_none() {
+                return Err(SandboxError::PolicyDenied(format!(
+                    "mirror hop '{host}{clean_path}' not permitted by pinned allowlist"
+                )));
+            }
+
+            let tls_stream = if let Some(override_addr) = policy.tls_addr_override {
+                connect_pinned_tls_to_addr(override_addr, &host, Arc::clone(&tls_cfg)).await?
+            } else {
+                dial_pinned_outbound_tls(
+                    &host,
+                    port,
+                    policy.egress_tier,
+                    policy.allow_lan_rfc1918,
+                    Arc::clone(&tls_cfg),
+                )
+                .await?
+            };
+            let io = TokioIo::new(tls_stream);
+            let (mut sender, conn) =
+                tokio::time::timeout(MIRROR_IO_TIMEOUT, hyper::client::conn::http1::handshake(io))
+                    .await
+                    .map_err(|_| {
+                        SandboxError::HelperSpawnFailed("mirror HTTP handshake timed out".into())
+                    })?
+                    .map_err(|e| {
+                        SandboxError::HelperSpawnFailed(format!(
+                            "mirror HTTP handshake failed: {e}"
+                        ))
+                    })?;
+            tokio::spawn(async move {
+                let _ = conn.await;
+            });
+
+            let mut req_builder = Request::builder()
+                .method("GET")
+                .uri(&path_and_query)
+                .header(HOST, &authority)
+                .header(USER_AGENT, &user_agent)
+                .header(RANGE, format!("bytes={range_start}-{range_end_inclusive}"))
+                .header(CONNECTION, "close");
+            if send_auth && let Some(ref token) = policy.auth_bearer {
+                req_builder =
+                    req_builder.header(AUTHORIZATION, format!("Bearer {}", token.as_str()));
+            }
+            let req = req_builder.body(Full::new(Bytes::new())).map_err(|e| {
+                SandboxError::PolicyDenied(format!("build GET request failed: {e}"))
+            })?;
+
+            let mut resp = tokio::time::timeout(MIRROR_IO_TIMEOUT, sender.send_request(req))
+                .await
+                .map_err(|_| SandboxError::HelperSpawnFailed("mirror response timed out".into()))?
+                .map_err(|e| {
+                    SandboxError::HelperSpawnFailed(format!("mirror request failed: {e}"))
+                })?;
+
+            let header_bytes: usize = resp
+                .headers()
+                .iter()
+                .map(|(k, v)| k.as_str().len() + v.as_bytes().len() + 4)
+                .sum();
+            if header_bytes > MAX_MIRROR_RESPONSE_HEADER_BYTES {
+                return Err(SandboxError::PolicyDenied(
+                    "mirror response headers exceed limit".into(),
+                ));
+            }
+
+            let status = resp.status();
+            if matches!(
+                status,
+                StatusCode::MOVED_PERMANENTLY
+                    | StatusCode::FOUND
+                    | StatusCode::SEE_OTHER
+                    | StatusCode::TEMPORARY_REDIRECT
+                    | StatusCode::PERMANENT_REDIRECT
+            ) {
+                let loc = resp
+                    .headers()
+                    .get(LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| SandboxError::RedirectBlocked {
+                        location: "<missing-or-invalid-location>".to_owned(),
+                    })?
+                    .to_owned();
+                let decision = check_redirect(
+                    "https",
+                    &authority,
+                    &loc,
+                    &policy.allowlist,
+                    policy.egress_tier,
+                    redirects_followed,
+                    max_redirects,
+                )?;
+                if decision.strip_auth_headers {
+                    send_auth = false;
+                }
+                redirects_followed = redirects_followed.saturating_add(1);
+                cur_url = loc;
+                continue;
+            }
+
+            if status == StatusCode::PARTIAL_CONTENT {
+                let cr = resp
+                    .headers()
+                    .get(CONTENT_RANGE)
+                    .and_then(|v| v.to_str().ok())
+                    .ok_or_else(|| {
+                        SandboxError::PolicyDenied("206 response missing Content-Range".into())
+                    })?;
+                let (cr_start, cr_end, cr_total) = parse_content_range(cr)?;
+                if cr_start != range_start
+                    || cr_end != range_end_inclusive
+                    || cr_total != target.expected_bytes
+                {
+                    return Err(SandboxError::PolicyDenied(
+                        "Content-Range bounds mismatch requested chunk".into(),
+                    ));
+                }
+            } else if status == StatusCode::OK {
+                if total_chunks != 1 || range_start != 0 {
+                    return Err(SandboxError::PolicyDenied(
+                        "server ignored Range header for multi-chunk download".into(),
+                    ));
+                }
+            } else {
+                return Err(SandboxError::HelperSpawnFailed(format!(
+                    "unexpected mirror HTTP status {status}"
+                )));
+            }
+
+            if let Some(cl_val) = resp.headers().get(CONTENT_LENGTH) {
+                let cl_str = cl_val.to_str().map_err(|_| {
+                    SandboxError::PolicyDenied("non-UTF-8 Content-Length header".into())
+                })?;
+                let cl: u64 = cl_str.parse().map_err(|_| {
+                    SandboxError::PolicyDenied("invalid Content-Length header".into())
+                })?;
+                if cl > expected_chunk_len
+                    || bytes_written.saturating_add(cl) > target.expected_bytes
+                {
+                    return Err(SandboxError::PolicyDenied(
+                        "download exceeded expected byte ceiling".into(),
+                    ));
+                }
+            }
+
+            let cap =
+                usize::try_from(expected_chunk_len).unwrap_or(MAX_MIRROR_CHUNK_BYTES as usize);
+            let mut buf = Vec::with_capacity(cap.min(64 * 1024));
+            let body = resp.body_mut();
+            while let Some(frame_res) = tokio::time::timeout(MIRROR_IO_TIMEOUT, body.frame())
+                .await
+                .map_err(|_| SandboxError::HelperSpawnFailed("mirror body read timed out".into()))?
+            {
+                let frame = frame_res.map_err(|e| {
+                    SandboxError::HelperSpawnFailed(format!("mirror body error: {e}"))
+                })?;
+                if let Ok(data) = frame.into_data() {
+                    let next_chunk_len = (buf.len() as u64).saturating_add(data.len() as u64);
+                    if next_chunk_len > expected_chunk_len
+                        || bytes_written.saturating_add(next_chunk_len) > target.expected_bytes
+                    {
+                        return Err(SandboxError::PolicyDenied(
+                            "download exceeded expected byte ceiling".into(),
+                        ));
+                    }
+                    buf.extend_from_slice(&data);
+                }
+            }
+            if buf.len() as u64 != expected_chunk_len {
+                return Err(SandboxError::PolicyDenied(format!(
+                    "short chunk read: got {} bytes, expected {expected_chunk_len}",
+                    buf.len()
+                )));
+            }
+            break buf;
+        };
+
+        if let Some(expected_chunk_hex) = target.chunk_sha256s.get(chunk_idx) {
+            let chunk_digest: [u8; 32] = Sha256::digest(&chunk_bytes).into();
+            ct_verify_sha256(
+                chunk_digest,
+                expected_chunk_hex,
+                &format!("chunk {chunk_idx}"),
+            )?;
+        }
+
+        part_file
+            .write_all(&chunk_bytes)
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("write part chunk: {e}")))?;
+        full_hasher.update(&chunk_bytes);
+        bytes_written = bytes_written.saturating_add(chunk_bytes.len() as u64);
+    }
+
+    if bytes_written != target.expected_bytes {
+        return Err(SandboxError::PolicyDenied(format!(
+            "downloaded {bytes_written} bytes, expected {}",
+            target.expected_bytes
+        )));
+    }
+    let full_digest: [u8; 32] = full_hasher.finalize().into();
+    ct_verify_sha256(full_digest, &target.expected_sha256, "full weight file")?;
+
+    part_file
+        .sync_all()
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("fsync part file: {e}")))?;
+    drop(part_file);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&part_path, std::fs::Permissions::from_mode(0o400))
+            .map_err(|e| SandboxError::HelperSpawnFailed(format!("chmod part file: {e}")))?;
+    }
+    std::fs::rename(&part_path, dest_path)
+        .map_err(|e| SandboxError::HelperSpawnFailed(format!("rename verified weight: {e}")))?;
+
+    let (_, final_host, final_port, _) = parse_https_url(&cur_url)?;
+    let final_origin = if final_port == 443 {
+        format!("https://{final_host}")
+    } else {
+        format!("https://{final_host}:{final_port}")
+    };
+
+    Ok(HubDownloadResult {
+        dest_path: dest_path.to_path_buf(),
+        sha256: target.expected_sha256.clone(),
+        bytes_written,
+        chunks_verified: total_chunks,
+        chunks_resumed: start_chunk,
+        redirects_followed,
+        final_origin,
+    })
+}

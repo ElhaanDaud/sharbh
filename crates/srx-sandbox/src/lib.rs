@@ -5,6 +5,8 @@
 
 pub mod broker;
 #[cfg(feature = "proxy")]
+pub mod hub_download;
+#[cfg(feature = "proxy")]
 pub mod kdf;
 mod preview;
 mod provider;
@@ -18,6 +20,11 @@ pub mod updater;
 pub use broker::{
     BrokerSecretRef, BrokerSecretResolver, InMemoryBrokerResolver, MAX_BROKER_REF_BYTES,
     MAX_BROKER_SECRET_BYTES, parse_broker_secret_ref,
+};
+#[cfg(feature = "proxy")]
+pub use hub_download::{
+    HubDownloadPolicy, HubDownloadResult, HubDownloadTarget, MAX_MIRROR_CHUNK_BYTES,
+    MAX_MIRROR_REDIRECTS, MAX_MIRROR_RESPONSE_HEADER_BYTES, download_verified_weight,
 };
 
 pub use preview::{LoopbackPreviewProxy, MAX_PREVIEW_ROUTES, PREVIEW_COOKIE_NAME};
