@@ -44,6 +44,27 @@ pub struct SmokeSummary {
     pub daemon_proto: ProtoVersion,
 }
 
+/// First-frame cold-start posture keeping sidecar font hashing, workspace scans, and daemon
+/// attach off the critical path before frame 0 renders (`FF-175`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstFrameBootState {
+    pub active_font_profile: crate::fonts::DesktopFontProfile,
+    pub sidecar_fonts_verified: bool,
+    pub workspace_scan_deferred: bool,
+    pub daemon_attach_deferred: bool,
+}
+
+impl Default for FirstFrameBootState {
+    fn default() -> Self {
+        Self {
+            active_font_profile: crate::fonts::DesktopFontProfile::SystemNative,
+            sidecar_fonts_verified: false,
+            workspace_scan_deferred: true,
+            daemon_attach_deferred: true,
+        }
+    }
+}
+
 /// Pure-Rust desktop and TV kiosk shell built over [`SurfaceBackend`] (`ADR-0001`).
 pub struct DesktopShell {
     pub layout: LayoutTree,
@@ -89,6 +110,9 @@ pub struct DesktopShell {
     pub airgap_view: srx_kit::AirgapSurfaceView,
     pub proximity_view: srx_kit::ProximitySurfaceView,
     pub mesh_banner: srx_kit::MeshBannerState,
+    pub boot_state: FirstFrameBootState,
+    pub active_wait_handles: Vec<srx_proto::WaitHandleId>,
+    pub distraction_free: bool,
 }
 
 fn default_tv_grid() -> NormalizedTileGrid {
@@ -183,7 +207,30 @@ impl DesktopShell {
             airgap_view: srx_kit::AirgapSurfaceView::default(),
             proximity_view: srx_kit::ProximitySurfaceView::disabled(),
             mesh_banner: srx_kit::MeshBannerState::disabled(),
+            boot_state: FirstFrameBootState::default(),
+            active_wait_handles: Vec::new(),
+            distraction_free: false,
         }
+    }
+
+    /// Returns `true` when closing the window must prompt because `--wait` handles are active.
+    #[must_use]
+    pub fn quit_requires_wait_confirmation(&self) -> bool {
+        !self.active_wait_handles.is_empty()
+    }
+
+    /// Registers a brokered `srx --wait` handle on this shell window.
+    pub fn register_wait_handle(&mut self, handle: srx_proto::WaitHandleId) {
+        if !self.active_wait_handles.contains(&handle) {
+            self.active_wait_handles.push(handle);
+        }
+    }
+
+    /// Releases a brokered `srx --wait` handle once its document closes.
+    pub fn release_wait_handle(&mut self, handle: srx_proto::WaitHandleId) -> bool {
+        let before = self.active_wait_handles.len();
+        self.active_wait_handles.retain(|h| *h != handle);
+        self.active_wait_handles.len() != before
     }
 
     /// Updates air-gap posture and clears active proximity state under `AirgapLocal`.
@@ -1097,6 +1144,7 @@ pub fn parse_theme_slug(slug: &str) -> Option<ThemeId> {
 }
 
 #[cfg(test)]
+<<<<<<< HEAD
 mod mesh_tests {
     use super::*;
     use crate::backend::HeadlessDesktopBackend;
@@ -1145,5 +1193,35 @@ mod mesh_tests {
         let err =
             kiosk.dispatch_live_action(DesktopLiveAction::MeshIntent(MeshUiIntent::EnableMesh));
         assert!(matches!(err, Err(SurfaceError::TvKioskReadOnly)));
+    }
+}
+
+#[cfg(test)]
+mod sublime_shell_tests {
+    use super::*;
+    use crate::backend::HeadlessDesktopBackend;
+
+    #[test]
+    fn first_frame_boot_state_and_wait_handle_quit_confirmation() {
+        let theme_id = match ThemeId::from_slug("sharbh-dark") {
+            Some(id) => id,
+            None => panic!("expected sharbh-dark theme"),
+        };
+        let mut shell =
+            DesktopShell::new(Box::new(HeadlessDesktopBackend::default()), false, theme_id);
+        assert_eq!(
+            shell.boot_state.active_font_profile,
+            crate::fonts::DesktopFontProfile::SystemNative
+        );
+        assert!(!shell.boot_state.sidecar_fonts_verified);
+        assert!(shell.boot_state.workspace_scan_deferred);
+        assert!(shell.boot_state.daemon_attach_deferred);
+        assert!(!shell.quit_requires_wait_confirmation());
+
+        let handle = srx_proto::WaitHandleId([9u8; 16]);
+        shell.register_wait_handle(handle);
+        assert!(shell.quit_requires_wait_confirmation());
+        assert!(shell.release_wait_handle(handle));
+        assert!(!shell.quit_requires_wait_confirmation());
     }
 }

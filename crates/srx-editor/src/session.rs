@@ -26,6 +26,7 @@ pub const LARGE_FILE_FALLBACK_LINES: u64 = 50_000;
 const HASH_CHUNK_BYTES: usize = 65_536;
 
 /// Unified headless editor session for Desktop, TUI, and Web.
+#[derive(Debug, Clone)]
 pub struct EditorSession {
     pub buffer: RopeBuffer,
     pub cursors: MultiCursorState,

@@ -199,6 +199,9 @@ fn run() -> Result<(), String> {
     let backend = Box::new(HeadlessDesktopBackend::default());
     let mut shell = DesktopShell::new(backend, kiosk_tv, theme_id);
     shell.set_theme(theme_id, resolved_cvd_safe);
+    // First frame renders with SystemNative fonts before verifying sidecar font hashes.
+    let _first_frame = shell.render_frame(0).map_err(|e| e.to_string())?;
+    shell.boot_state.sidecar_fonts_verified = false;
     if let Some(ref slug) = requested_font_profile {
         let exe = std::env::current_exe().ok();
         let dirs = default_sidecar_font_dirs(exe.as_deref());
@@ -222,6 +225,10 @@ fn run() -> Result<(), String> {
                 fp.sidecar_fonts.len()
             );
         }
+        let eff = fp.effective;
+        let has_sidecars = !fp.sidecar_fonts.is_empty();
+        shell.boot_state.active_font_profile = eff;
+        shell.boot_state.sidecar_fonts_verified = has_sidecars;
     }
 
     if live_status {

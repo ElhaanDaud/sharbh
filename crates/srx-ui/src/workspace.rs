@@ -5,13 +5,14 @@ use crate::security::{MAX_MARKDOWN_PREVIEW_BYTES, PreviewRenderOutput, PreviewRe
 use srx_editor::search_workspace_fs;
 use srx_editor::{
     BoundedFallbackHighlighter, ByteOffset, CursorSelection, DEFAULT_SYNTECT_MAX_LINE_BYTES,
-    DefaultModalEngine, DiffOp, EditorDiagnostic, FoldIndex, GitIgnoreRules, KeymapMode,
-    LineEnding, ModalEngine, ModalKey, ModalOutcome, ModelineSettings, MultiBuffer,
-    MultiCursorState, ReplaceOptions, ReplaceReport, RopeBuffer, SearchMatch, SearchQuery,
-    SyntaxFallback, TextBuffer, TextEdit, TokenQuality, TokenSpan, TokenStore, UndoTree,
-    WorkspaceSearchConfig, WorkspaceSearchMatch, WorkspaceSearchStats, auto_close_pair,
-    compute_auto_indent, compute_line_diff, find_matching_bracket, is_likely_binary,
-    parse_modeline, scope_id_for_name, score_fuzzy, search_buffer,
+    DefaultModalEngine, DiffOp, EditorDiagnostic, EditorSession, FoldIndex, GitIgnoreRules,
+    KeymapMode, LineEnding, MAX_MULTI_CURSOR_LIMIT, MAX_UNDO_BYTES, ModalEngine, ModalKey,
+    ModalOutcome, ModelineSettings, MultiBuffer, MultiCursorState, ReplaceOptions, ReplaceReport,
+    RopeBuffer, SearchMatch, SearchQuery, SyntaxFallback, TextBuffer, TextEdit, TokenQuality,
+    TokenSpan, TokenStore, UndoTree, WorkspaceSearchConfig, WorkspaceSearchMatch,
+    WorkspaceSearchStats, auto_close_pair, compute_auto_indent, compute_line_diff,
+    find_matching_bracket, is_likely_binary, parse_modeline, scope_id_for_name, score_fuzzy,
+    search_buffer,
 };
 use srx_kit::{SurfaceError, WorkspaceSplitState};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
@@ -133,9 +134,10 @@ fn is_sensitive_segment(lower: &str) -> bool {
 
 /// Returns `true` for sensitive paths excluded from UI workspace search results.
 pub fn is_sensitive_search_path(rel_path: &str) -> bool {
-    rel_path
-        .split(['/', '\\'])
-        .any(|seg| is_sensitive_segment(&seg.to_ascii_lowercase()))
+    srx_policy::is_sensitive_search_path(rel_path)
+        || rel_path
+            .split(['/', '\\'])
+            .any(|seg| is_sensitive_segment(&seg.to_ascii_lowercase()))
 }
 
 static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(1);
@@ -195,27 +197,27 @@ pub fn classify_extension(rel_path: &str) -> FilePreviewKind {
     }
 }
 
-/// Returns `true` when `rel_path` targets a path protected from desktop editor writes.
+/// Returns `true` when `rel_path` targets a path protected from automated/default desktop writes.
 pub fn is_protected_write_path(rel_path: &str) -> bool {
-    let slash = rel_path.replace('\\', "/");
-    let mut trimmed = slash.as_str();
-    while let Some(rest) = trimmed.strip_prefix("./") {
-        trimmed = rest;
+    srx_policy::is_protected_write_path(rel_path, srx_policy::ActorPrincipal::AgentOrScan) || {
+        let slash = rel_path.replace('\\', "/");
+        let mut trimmed = slash.as_str();
+        while let Some(rest) = trimmed.strip_prefix("./") {
+            trimmed = rest;
+        }
+        let lower = trimmed.to_ascii_lowercase();
+        lower == "cargo.toml"
+            || lower == "deny.toml"
+            || lower == ".github/workflows"
+            || lower.starts_with(".github/workflows/")
+            || lower == ".githooks"
+            || lower.starts_with(".githooks/")
     }
-    if trimmed.split('/').any(|seg| seg == "..") {
-        return true;
-    }
-    let lower = trimmed.to_ascii_lowercase();
-    lower == "cargo.toml"
-        || lower == "deny.toml"
-        || lower == ".srx"
-        || lower.starts_with(".srx/")
-        || lower == ".git"
-        || lower.starts_with(".git/")
-        || lower == ".github/workflows"
-        || lower.starts_with(".github/workflows/")
-        || lower == ".githooks"
-        || lower.starts_with(".githooks/")
+}
+
+/// Evaluates write protection for an explicit human interactive save (`Invariant 3c`).
+pub fn is_protected_write_path_for_human(rel_path: &str) -> bool {
+    srx_policy::is_protected_write_path(rel_path, srx_policy::ActorPrincipal::HumanInteractiveUi)
 }
 
 fn is_forbidden_component(name: &str) -> bool {
@@ -518,6 +520,8 @@ pub struct EditorDocument {
     pub diagnostics: Vec<EditorDiagnostic>,
     pub modeline: Option<ModelineSettings>,
     pub gutter_marks: BTreeMap<usize, GutterMarkKind>,
+    pub session: EditorSession,
+    pub expected_blake3: [u8; 32],
     edit_ts_seq: u64,
 }
 
@@ -542,6 +546,14 @@ impl EditorDocument {
         let tail_start = all_lines.len().saturating_sub(5);
         let parsed_modeline = parse_modeline(&all_lines[..head_end], &all_lines[tail_start..]);
         let modeline = (parsed_modeline != ModelineSettings::default()).then_some(parsed_modeline);
+        let expected_blake3 = *blake3::hash(&bytes).as_bytes();
+        let session = EditorSession::new(
+            buffer.clone(),
+            MAX_EDITOR_FILE_BYTES,
+            MAX_UNDO_BYTES,
+            MAX_MULTI_CURSOR_LIMIT,
+            20,
+        );
         let mut doc = Self {
             rel_path: rel_path.to_owned(),
             buffer,
@@ -559,6 +571,8 @@ impl EditorDocument {
             diagnostics: Vec::new(),
             modeline,
             gutter_marks: BTreeMap::new(),
+            session,
+            expected_blake3,
             edit_ts_seq: 1,
         };
         doc.refresh_derived();
@@ -1266,10 +1280,127 @@ impl EditorDocument {
             )));
         }
         let written = bytes.len();
+        self.expected_blake3 = *blake3::hash(&bytes).as_bytes();
+        self.session.expected_blake3 = self.expected_blake3;
         self.original_bytes = bytes;
         self.undo_tree.mark_saved();
         self.dirty = false;
         Ok(written)
+    }
+
+    /// Saves atomically with on-disk BLAKE3 conflict check and optional `ProtectedHumanSave`
+    /// audit event generation for allowlisted transient Git files.
+    pub fn save_confined_with_audit(
+        &mut self,
+        root: &Path,
+        kiosk_tv: bool,
+        allow_human_git_transient: bool,
+        saved_unix_ms: u64,
+    ) -> Result<(usize, Option<srx_proto::ProtectedSaveAuditRequest>), SurfaceError> {
+        if kiosk_tv {
+            return Err(SurfaceError::TvKioskReadOnly);
+        }
+        let blocked = if allow_human_git_transient {
+            is_protected_write_path_for_human(&self.rel_path)
+        } else {
+            is_protected_write_path(&self.rel_path)
+        };
+        if blocked {
+            return Err(SurfaceError::Platform(format!(
+                "protected path write denied: {}",
+                self.rel_path
+            )));
+        }
+        let bytes = self.buffer.to_bytes();
+        let matcher = LinearSecretMatcher::default();
+        if let ScrubStatus::SecretFound { .. } = matcher.scan(&bytes) {
+            return Err(SurfaceError::SecretBlocked);
+        }
+
+        let is_protected_allowlisted = srx_policy::is_protected_path(&self.rel_path);
+        let target = if is_protected_allowlisted && allow_human_git_transient {
+            let canon_root = fs::canonicalize(root)
+                .map_err(|e| SurfaceError::Platform(format!("workspace root unavailable: {e}")))?;
+            let candidate = canon_root.join(&self.rel_path);
+            if let Ok(meta) = fs::symlink_metadata(&candidate)
+                && meta.file_type().is_symlink()
+            {
+                return Err(SurfaceError::Platform(format!(
+                    "symlink rejected for protected human save: {}",
+                    self.rel_path
+                )));
+            }
+            candidate
+        } else {
+            resolve_confined_path(root, &self.rel_path)?
+        };
+
+        if target.exists() {
+            let disk_bytes =
+                read_capped_regular_file(&target, MAX_EDITOR_FILE_BYTES, &self.rel_path)?;
+            let disk_hash = *blake3::hash(&disk_bytes).as_bytes();
+            if disk_hash != self.expected_blake3 {
+                return Err(SurfaceError::Platform(format!(
+                    "save conflict detected for '{}': file changed on disk",
+                    self.rel_path
+                )));
+            }
+        }
+
+        let parent = target.parent().ok_or_else(|| {
+            SurfaceError::Platform(format!("invalid parent directory for '{}'", self.rel_path))
+        })?;
+        let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let tmp_name = format!(".srx-save-{}-{seq}.tmp", std::process::id());
+        let tmp_path = parent.join(tmp_name);
+
+        let write_res = (|| -> Result<(), std::io::Error> {
+            let mut opts = OpenOptions::new();
+            opts.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                opts.custom_flags(UNIX_O_NOFOLLOW);
+            }
+            let mut file = opts.open(&tmp_path)?;
+            file.write_all(&bytes)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&tmp_path, &target)?;
+            Ok(())
+        })();
+        if let Err(err) = write_res {
+            let _ = fs::remove_file(&tmp_path);
+            return Err(SurfaceError::Platform(format!(
+                "save failed for '{}': {err}",
+                self.rel_path
+            )));
+        }
+
+        let new_hash = *blake3::hash(&bytes).as_bytes();
+        let written = bytes.len();
+        self.expected_blake3 = new_hash;
+        self.session.expected_blake3 = new_hash;
+        self.original_bytes = bytes;
+        self.undo_tree.mark_saved();
+        self.dirty = false;
+
+        let audit_req = if is_protected_allowlisted {
+            let mut blake3_hex = String::with_capacity(64);
+            for b in new_hash {
+                use std::fmt::Write;
+                let _ = write!(&mut blake3_hex, "{b:02x}");
+            }
+            Some(srx_proto::ProtectedSaveAuditRequest {
+                path: self.rel_path.clone(),
+                blake3_hex,
+                actor_principal: srx_proto::EDITOR_ACTOR_HUMAN_INTERACTIVE_UI,
+                saved_unix_ms,
+            })
+        } else {
+            None
+        };
+        Ok((written, audit_req))
     }
 }
 
@@ -1713,6 +1844,105 @@ impl WorkspaceWorkbenchState {
         let next = cur.saturating_add(delta).max(0) as usize;
         self.editor_scroll_line = next.min(max_start);
     }
+
+    /// Persists dirty open documents through `srx_kit::hotexit` after secret scanning.
+    ///
+    /// Dirty buffers containing secrets are omitted and never written to disk.
+    pub fn save_hot_exit(
+        &self,
+        hot_exit_dir: &Path,
+        profile_path: &str,
+        now_unix_ms: u64,
+    ) -> Result<usize, SurfaceError> {
+        let matcher = LinearSecretMatcher::default();
+        let mut entries = Vec::new();
+        for (path, doc) in &self.open_docs {
+            if !doc.dirty {
+                continue;
+            }
+            let bytes = doc.buffer.to_bytes();
+            if let ScrubStatus::SecretFound { .. } = matcher.scan(&bytes) {
+                continue;
+            }
+            let mut base_blake3_hex = String::with_capacity(64);
+            for b in doc.expected_blake3 {
+                use std::fmt::Write;
+                let _ = write!(&mut base_blake3_hex, "{b:02x}");
+            }
+            entries.push(srx_kit::HotExitDeltaEntry {
+                doc_id: path.clone(),
+                path: Some(path.clone()),
+                base_blake3_hex,
+                delta_bytes: bytes,
+                updated_unix_ms: now_unix_ms,
+            });
+        }
+        let manifest = srx_kit::HotExitManifest {
+            schema_version: srx_kit::HOT_EXIT_SCHEMA_VERSION,
+            profile_hash: srx_kit::profile_hash_8hex(profile_path),
+            entries,
+        };
+        let saved_count = manifest.entries.len();
+        srx_kit::write_manifest_atomic(
+            hot_exit_dir,
+            &manifest,
+            srx_kit::HOT_EXIT_MAX_BUFFER_DESKTOP_BYTES,
+        )
+        .map_err(|e| SurfaceError::Platform(format!("hot-exit write failed: {e}")))?;
+        Ok(saved_count)
+    }
+
+    /// Restores dirty buffers from `hot_exit_dir`, quarantining corrupt manifests cleanly.
+    pub fn restore_hot_exit(&mut self, hot_exit_dir: &Path) -> Result<usize, SurfaceError> {
+        let now_unix_secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let Some(manifest) = srx_kit::read_manifest_or_quarantine(hot_exit_dir, now_unix_secs)
+            .map_err(|e| SurfaceError::Platform(format!("hot-exit read failed: {e}")))?
+        else {
+            return Ok(0);
+        };
+        let mut restored = 0usize;
+        for entry in manifest.entries {
+            let rel_path = entry.path.unwrap_or(entry.doc_id);
+            let Ok(buffer) = RopeBuffer::from_bytes(&entry.delta_bytes) else {
+                continue;
+            };
+            let expected_blake3 = *blake3::hash(&entry.delta_bytes).as_bytes();
+            let session = EditorSession::new(
+                buffer.clone(),
+                MAX_EDITOR_FILE_BYTES,
+                MAX_UNDO_BYTES,
+                MAX_MULTI_CURSOR_LIMIT,
+                20,
+            );
+            let doc = EditorDocument {
+                rel_path: rel_path.clone(),
+                buffer,
+                original_bytes: Vec::new(),
+                dirty: true,
+                cursor_line: 0,
+                cursor_col: 0,
+                search_query: String::new(),
+                search_matches: Vec::new(),
+                undo_tree: UndoTree::new(),
+                folds: FoldIndex::new(),
+                cursors: MultiCursorState::new(CursorSelection::caret(CharOffset(0))),
+                modal: DefaultModalEngine::new(),
+                token_store: TokenStore::new(),
+                diagnostics: Vec::new(),
+                modeline: None,
+                gutter_marks: BTreeMap::new(),
+                session,
+                expected_blake3,
+                edit_ts_seq: 1,
+            };
+            self.open_docs.insert(rel_path, doc);
+            restored = restored.saturating_add(1);
+        }
+        Ok(restored)
+    }
 }
 
 #[cfg(test)]
@@ -1755,6 +1985,119 @@ mod tests {
         assert!(folded_slice[0].2);
         assert!(folded_slice[0].3);
         assert_eq!(folded_slice[1].0, 102);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn hot_exit_roundtrip_omits_secret_buffers_and_protected_save_audits() {
+        let dir = std::env::temp_dir().join(format!("srx-ui-sublime-w2-{}", std::process::id()));
+        let hot_dir = dir.join("hot-exit");
+        let _ = std::fs::remove_dir_all(&dir);
+        if let Err(err) = std::fs::create_dir_all(dir.join(".git")) {
+            panic!("mkdir failed: {err}");
+        }
+        if let Err(err) = std::fs::write(dir.join("clean.rs"), b"fn main() {}\n") {
+            panic!("write clean.rs failed: {err}");
+        }
+        if let Err(err) = std::fs::write(dir.join("secret.txt"), b"initial\n") {
+            panic!("write secret.txt failed: {err}");
+        }
+        if let Err(err) = std::fs::write(dir.join(".git/COMMIT_EDITMSG"), b"draft\n") {
+            panic!("write COMMIT_EDITMSG failed: {err}");
+        }
+
+        let mut ws = WorkspaceWorkbenchState::new(Some(dir.clone()));
+        let mut clean_doc = match EditorDocument::open_confined(&dir, "clean.rs") {
+            Ok(d) => d,
+            Err(err) => panic!("open clean.rs: {err}"),
+        };
+        clean_doc.dirty = true;
+        ws.open_docs.insert("clean.rs".to_owned(), clean_doc);
+
+        let mut secret_doc = match EditorDocument::open_confined(&dir, "secret.txt") {
+            Ok(d) => d,
+            Err(err) => panic!("open secret.txt: {err}"),
+        };
+        secret_doc.buffer = RopeBuffer::from_str("token=ghp_1234567890abcdefghijklmnop\n");
+        secret_doc.dirty = true;
+        ws.open_docs.insert("secret.txt".to_owned(), secret_doc);
+
+        let saved = match ws.save_hot_exit(&hot_dir, "/profile/default", 1_700_000_000_000) {
+            Ok(n) => n,
+            Err(err) => panic!("save_hot_exit failed: {err}"),
+        };
+        assert_eq!(saved, 1);
+
+        let mut restored_ws = WorkspaceWorkbenchState::new(Some(dir.clone()));
+        let count = match restored_ws.restore_hot_exit(&hot_dir) {
+            Ok(n) => n,
+            Err(err) => panic!("restore_hot_exit failed: {err}"),
+        };
+        assert_eq!(count, 1);
+        assert!(restored_ws.open_docs.contains_key("clean.rs"));
+        assert!(!restored_ws.open_docs.contains_key("secret.txt"));
+
+        // Protected human save emits audit request for allowlisted transient Git files.
+        assert!(is_protected_write_path(".git/COMMIT_EDITMSG"));
+        assert!(!is_protected_write_path_for_human(".git/COMMIT_EDITMSG"));
+        assert!(is_protected_write_path_for_human(".git/config"));
+
+        let base_bytes = b"draft\n";
+        let expected_hash = *blake3::hash(base_bytes).as_bytes();
+        let buf = RopeBuffer::from_str("feat: commit message\n");
+        let session = EditorSession::new(
+            buf.clone(),
+            MAX_EDITOR_FILE_BYTES,
+            MAX_UNDO_BYTES,
+            MAX_MULTI_CURSOR_LIMIT,
+            20,
+        );
+        let mut git_doc = EditorDocument {
+            rel_path: ".git/COMMIT_EDITMSG".to_owned(),
+            buffer: buf,
+            original_bytes: base_bytes.to_vec(),
+            dirty: true,
+            cursor_line: 0,
+            cursor_col: 0,
+            search_query: String::new(),
+            search_matches: Vec::new(),
+            undo_tree: UndoTree::new(),
+            folds: FoldIndex::new(),
+            cursors: MultiCursorState::new(CursorSelection::caret(CharOffset(0))),
+            modal: DefaultModalEngine::new(),
+            token_store: TokenStore::new(),
+            diagnostics: Vec::new(),
+            modeline: None,
+            gutter_marks: BTreeMap::new(),
+            session,
+            expected_blake3: expected_hash,
+            edit_ts_seq: 1,
+        };
+        let (_bytes, audit) =
+            match git_doc.save_confined_with_audit(&dir, false, true, 1_700_000_000_123) {
+                Ok(v) => v,
+                Err(err) => panic!("protected human save failed: {err}"),
+            };
+        assert!(audit.is_some());
+        if let Some(req) = audit {
+            assert_eq!(req.path, ".git/COMMIT_EDITMSG");
+            assert_eq!(
+                req.actor_principal,
+                srx_proto::EDITOR_ACTOR_HUMAN_INTERACTIVE_UI
+            );
+            assert_eq!(req.blake3_hex.len(), 64);
+        }
+
+        // External disk modification triggers BLAKE3 conflict refusal.
+        if let Err(err) = std::fs::write(dir.join(".git/COMMIT_EDITMSG"), b"external change\n") {
+            panic!("overwrite failed: {err}");
+        }
+        assert!(
+            git_doc
+                .save_confined_with_audit(&dir, false, true, 1_700_000_000_999)
+                .is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&dir);
     }

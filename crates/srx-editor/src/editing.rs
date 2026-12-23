@@ -236,7 +236,7 @@ pub fn preserve_case_replace(matched: &str, replacement: &str) -> String {
 
 /// Converts non-overlapping [`BufferFindMatch`] entries into [`TextEdit`] items.
 ///
-/// Pass the returned edits straight into `UndoRedoStack::apply_and_record` for atomic Replace All.
+/// Pass the returned edits straight into `UndoTree::apply_and_record` for atomic Replace All.
 pub fn build_replace_edits(
     buf: &RopeBuffer,
     matches: &[BufferFindMatch],

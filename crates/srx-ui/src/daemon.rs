@@ -22,14 +22,15 @@ use srx_proto::{
 use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
     CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
-    CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
-    CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
-    CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
-    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
-    CMD_SESSION_WRITE, CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
+    CMD_CUSTOMIZATION_LIST, CMD_EDITOR_AUDIT_SAVE, CMD_EDITOR_OPEN, CMD_EDITOR_WAIT_EVENT,
+    CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
+    CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE,
+    CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE, CMD_PAIR_LIST,
+    CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_SETTINGS_GET, CMD_SETTINGS_UPDATE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
     CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST,
     CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
     CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL,
@@ -465,6 +466,90 @@ impl UiDaemonBridge {
     /// Returns a platform error when Unix IPC is unavailable.
     #[cfg(not(unix))]
     pub fn list_marketplace_shards(&self) -> Result<srx_proto::MarketShardListResp, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Sends `CMD_EDITOR_OPEN` (`0x00B0`) to `srxd` to broker a wait handle.
+    #[cfg(unix)]
+    pub fn send_editor_open(
+        &self,
+        req: &srx_proto::EditorOpenRequest,
+    ) -> Result<srx_proto::EditorOpenResponse, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(CMD_EDITOR_OPEN, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid CMD_EDITOR_OPEN JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn send_editor_open(
+        &self,
+        _req: &srx_proto::EditorOpenRequest,
+    ) -> Result<srx_proto::EditorOpenResponse, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Sends `CMD_EDITOR_WAIT_EVENT` (`0x00B1`) to update or release a brokered wait handle.
+    #[cfg(unix)]
+    pub fn send_editor_wait_event(
+        &self,
+        req: &srx_proto::EditorWaitEventRequest,
+    ) -> Result<srx_proto::EditorWaitEventResponse, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(CMD_EDITOR_WAIT_EVENT, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid CMD_EDITOR_WAIT_EVENT JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn send_editor_wait_event(
+        &self,
+        _req: &srx_proto::EditorWaitEventRequest,
+    ) -> Result<srx_proto::EditorWaitEventResponse, SurfaceError> {
+        Err(SurfaceError::Platform(
+            "daemon IPC unavailable on this platform".to_owned(),
+        ))
+    }
+
+    /// Sends `CMD_EDITOR_AUDIT_SAVE` (`0x00B2`) so `srxd` appends `ProtectedHumanSave`.
+    #[cfg(unix)]
+    pub fn send_protected_save_audit(
+        &self,
+        req: &srx_proto::ProtectedSaveAuditRequest,
+    ) -> Result<srx_proto::ProtectedSaveAuditResponse, SurfaceError> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client = LocalRpcClient::connect(&sock, SocketPlane::Client)
+            .map_err(|e| SurfaceError::Platform(format!("connect srxd failed: {e}")))?;
+        let body = serde_json::to_vec(req).map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        let bytes = client
+            .call_raw(CMD_EDITOR_AUDIT_SAVE, body)
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        serde_json::from_slice(&bytes)
+            .map_err(|e| SurfaceError::Platform(format!("invalid CMD_EDITOR_AUDIT_SAVE JSON: {e}")))
+    }
+
+    /// Returns a platform error when Unix IPC is unavailable.
+    #[cfg(not(unix))]
+    pub fn send_protected_save_audit(
+        &self,
+        _req: &srx_proto::ProtectedSaveAuditRequest,
+    ) -> Result<srx_proto::ProtectedSaveAuditResponse, SurfaceError> {
         Err(SurfaceError::Platform(
             "daemon IPC unavailable on this platform".to_owned(),
         ))

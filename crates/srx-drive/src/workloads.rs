@@ -5084,7 +5084,7 @@ impl DriveRunner {
     pub fn run_ver_surf_68(&self) -> Result<VerSurf68Report, DriveError> {
         use srx_editor::{
             BufferFindOptions, FoldState, MergeResolution, NotebookTrustGrant, TestCaseNode,
-            TestCaseStatus, UndoRedoStack, build_replace_edits, compute_bracket_colorization,
+            TestCaseStatus, UndoTree, build_replace_edits, compute_bracket_colorization,
             compute_indent_folds, compute_three_way_merge, find_in_buffer,
         };
         use srx_kernel::{WorkspaceTrustDecision, import_vscode_tasks_jsonc, resolve_task_order};
@@ -5120,7 +5120,7 @@ impl DriveRunner {
 
         // 1. srx-editor ergonomics (FF-145, FF-146, FF-151)
         let mut buf = RopeBuffer::from_str("fn f() {\n    let foo = 1;\n    let Foo = 2;\n}\n");
-        let mut hist = UndoRedoStack::new(buf.rev());
+        let mut hist = UndoTree::new();
         let opts = BufferFindOptions {
             query: "foo".to_owned(),
             case_sensitive: false,
@@ -5132,7 +5132,15 @@ impl DriveRunner {
         let edits = build_replace_edits(&buf, &matches, "bar", true);
         let cursors = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
         let replace_ok = hist
-            .apply_and_record(&mut buf, &edits, cursors.clone(), cursors, None)
+            .apply_and_record(
+                &mut buf,
+                "replace",
+                edits,
+                cursors.clone(),
+                cursors,
+                0,
+                false,
+            )
             .is_ok();
         let replaced_text = buf
             .slice_utf8(ByteOffset(0)..buf.len_bytes())

@@ -66,7 +66,7 @@ pub use security::{
     MAX_DEEP_LINK_BYTES, MAX_IMAGE_BYTES, MAX_IMAGE_DIM, MAX_MARKDOWN_PREVIEW_BYTES, Osc8LinkGuard,
     Osc8LinkKind, Osc8LinkResult, PreviewRenderOutput, PreviewRenderer, PreviewUrlGuard,
 };
-pub use shell::{DesktopShell, SmokeSummary, parse_theme_slug};
+pub use shell::{DesktopShell, FirstFrameBootState, SmokeSummary, parse_theme_slug};
 pub use shm::{
     MAX_SEQLOCK_RETRIES, MAX_VIEWPORT_COLS, MAX_VIEWPORT_ROWS, PACKED_CELL_LEN, ShmViewportReader,
     VIEWPORT_HEADER_LEN, VIEWPORT_MAGIC, VIEWPORT_VERSION, ViewportSnapshot, encode_viewport_frame,
@@ -108,7 +108,8 @@ pub use workspace::{
     DEFAULT_EDITOR_PAGE_LINES, EditorDocument, FilePreviewKind, MAX_EDITOR_FILE_BYTES,
     MAX_PREVIEW_FILE_BYTES, MAX_SCAN_DEPTH, MAX_WORKSPACE_FILES, WorkspaceExplorer,
     WorkspaceFileEntry, WorkspacePreviewPayload, WorkspaceWorkbenchState, classify_extension,
-    is_protected_write_path, preview_confined, resolve_confined_path,
+    is_protected_write_path, is_protected_write_path_for_human, is_sensitive_search_path,
+    preview_confined, resolve_confined_path,
 };
 pub use zed_ai::{
     AgentPanelController, AgentPanelMessage, AgentProfileKind, ContextMention,

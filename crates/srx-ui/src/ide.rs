@@ -1,10 +1,10 @@
 //! Pure-Rust RSCode IDE workbench controller (`FF-146`–`FF-149`, `FF-151`, `VER-SURF-55`).
 //!
 //! Composes `srx-kit` headless workbench models (`EditorGrid`, `QuickInputState`, chrome,
-//! layouts, settings/keybindings, `I18nCatalog`), `srx-editor` ergonomics (`UndoRedoStack`,
-//! Find/Replace, folding, brackets, wrap, sticky scroll, minimap, snippets, suspicious Unicode,
-//! `ThreeWayMergeDoc`), LSP overlay state, and SCM parity (`QuickDiffGutter`, `MultiDiffToggle`,
-//! `ScmGraphModel`, `FileTimelineModel`).
+//! layouts, settings/keybindings, `I18nCatalog`), `srx-editor` ergonomics (`EditorSession`,
+//! `UndoTree`, Find/Replace, folding, brackets, wrap, sticky scroll, minimap, snippets,
+//! suspicious Unicode, `ThreeWayMergeDoc`), LSP overlay state, and SCM parity (`QuickDiffGutter`,
+//! `MultiDiffToggle`, `ScmGraphModel`, `FileTimelineModel`).
 //!
 //! Zero OS WebView dependencies and zero new external crates.
 
@@ -12,13 +12,15 @@ use crate::workspace::EditorDocument;
 use serde::{Deserialize, Serialize};
 use srx_editor::{
     AutoSavePolicy, BracketPairMatch, BracketSpan, BufferFindMatch, BufferFindOptions, BufferRev,
-    ByteOffset, CharOffset, CursorSelection, DiffOp, FenwickHeightIndex, FoldRange, FoldState,
-    HeightIndex, LocalHistoryRing, MAX_STICKY_HEADERS, MergeResolution, MinimapRow,
-    MultiCursorState, ReadOnlyGuard, RopeBuffer, SnippetContext, SnippetSession, StickyHeader,
-    SuspiciousCharSpan, TextBuffer, TextEdit, ThreeWayMergeDoc, UndoRedoStack, VisualLineSegment,
-    WrapMode, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
-    compute_line_diff, compute_minimap_slice, compute_sticky_headers, compute_three_way_merge,
-    compute_wrapped_lines, expand_snippet, find_in_buffer, match_bracket_at, scan_suspicious_chars,
+    ByteOffset, CharOffset, CompoundGotoQuery, CursorSelection, DiffOp, EditorSession,
+    FenwickHeightIndex, FindError, FoldRange, FoldState, HeightIndex, LocalHistoryRing,
+    MAX_MULTI_CURSOR_LIMIT, MAX_REPLACE_EXPANDED_DESKTOP_BYTES, MAX_STICKY_HEADERS, MAX_UNDO_BYTES,
+    MergeResolution, MinimapRow, MultiCursorState, ReadOnlyGuard, RopeBuffer, SnippetContext,
+    SnippetSession, StickyHeader, SuspiciousCharSpan, TextBuffer, TextEdit, ThreeWayMergeDoc,
+    VisualLineSegment, WrapMode, build_regex_replace_edits, build_replace_edits,
+    compute_bracket_colorization, compute_indent_folds, compute_line_diff, compute_minimap_slice,
+    compute_sticky_headers, compute_three_way_merge, compute_wrapped_lines, expand_snippet,
+    find_in_buffer, find_regex_in_buffer, match_bracket_at, scan_suspicious_chars,
 };
 use srx_kit::{
     BottomPanelState, BottomPanelTab, BreadcrumbItem, BreadcrumbTrail, CenteredLayoutState,
@@ -405,12 +407,13 @@ impl FileTimelineModel {
     }
 }
 
-/// Per-document IDE editor session wrapping `srx-editor` ergonomics (`FF-145`, `FF-146`, `FF-151`).
+/// Per-document IDE editor session wrapping converged `srx-editor::EditorSession`
+/// (`FF-145`, `FF-146`, `FF-151`, `FF-175`).
 #[derive(Debug, Clone)]
 pub struct IdeBufferSession {
     pub path: String,
     pub buffer: RopeBuffer,
-    pub history: UndoRedoStack,
+    pub session: EditorSession,
     pub auto_save: AutoSavePolicy,
     pub read_only: ReadOnlyGuard,
     pub local_history: LocalHistoryRing,
@@ -425,6 +428,7 @@ pub struct IdeBufferSession {
     pub quick_diff: QuickDiffGutter,
     base_snapshot: String,
     cursors: MultiCursorState,
+    edit_ts_seq: u64,
 }
 
 fn buffer_text(buf: &RopeBuffer) -> String {
@@ -436,17 +440,25 @@ impl IdeBufferSession {
     /// Creates an editor session seeded with `text`.
     pub fn new(path: impl Into<String>, text: &str) -> Self {
         let buffer = RopeBuffer::from_str(text);
+        let session = EditorSession::new(
+            buffer.clone(),
+            16 * 1024 * 1024,
+            MAX_UNDO_BYTES,
+            MAX_MULTI_CURSOR_LIMIT,
+            20,
+        );
         let line_count = usize::try_from(buffer.len_lines()).unwrap_or(1).max(1);
         let mut folds = FoldState::new();
-        folds.set_ranges(compute_indent_folds(&buffer, 4));
-        let heights = FenwickHeightIndex::new(line_count, 20);
-        let rev = buffer.rev();
         let mut local_history = LocalHistoryRing::new();
-        let _ = local_history.record_snapshot(rev, "initial", text);
+        if !session.is_large_file_fallback() {
+            folds.set_ranges(compute_indent_folds(&buffer, 4));
+            let _ = local_history.record_snapshot(buffer.rev(), "initial", text);
+        }
+        let heights = FenwickHeightIndex::new(line_count, 20);
         Self {
             path: path.into(),
             buffer,
-            history: UndoRedoStack::new(rev),
+            session,
             auto_save: AutoSavePolicy::Off,
             read_only: ReadOnlyGuard::default(),
             local_history,
@@ -461,6 +473,7 @@ impl IdeBufferSession {
             quick_diff: QuickDiffGutter::default(),
             base_snapshot: text.to_owned(),
             cursors: MultiCursorState::new(CursorSelection::caret(CharOffset(0))),
+            edit_ts_seq: 1,
         }
     }
 
@@ -470,7 +483,7 @@ impl IdeBufferSession {
         Self::new(doc.rel_path.clone(), &text)
     }
 
-    /// Applies an atomic edit through `UndoRedoStack`, honoring `ReadOnlyGuard`.
+    /// Applies an atomic edit through `EditorSession`, honoring `ReadOnlyGuard`.
     pub fn apply_edit(
         &mut self,
         start: ByteOffset,
@@ -485,16 +498,21 @@ impl IdeBufferSession {
             range: start..end,
             replacement: replacement.into(),
         };
+        let ts = self.edit_ts_seq;
+        self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+        self.session.cursors = self.cursors.clone();
         let rev = self
-            .history
-            .apply_and_record(
-                &mut self.buffer,
-                &[edit],
+            .session
+            .apply_edits(
+                label.unwrap_or_else(|| "edit".to_owned()),
+                vec![edit],
                 self.cursors.clone(),
-                self.cursors.clone(),
-                label,
+                ts,
+                false,
             )
             .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+        self.buffer = self.session.buffer.clone();
+        self.cursors = self.session.cursors.clone();
         self.after_buffer_change();
         Ok(rev)
     }
@@ -502,11 +520,12 @@ impl IdeBufferSession {
     /// Undoes the last edit transaction.
     pub fn undo(&mut self) -> Result<bool, SurfaceError> {
         let changed = self
-            .history
-            .undo(&mut self.buffer)
-            .map_err(|e| SurfaceError::Platform(e.to_string()))?
-            .is_some();
+            .session
+            .undo()
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
         if changed {
+            self.buffer = self.session.buffer.clone();
+            self.cursors = self.session.cursors.clone();
             self.after_buffer_change();
         }
         Ok(changed)
@@ -515,14 +534,124 @@ impl IdeBufferSession {
     /// Redoes the next undone edit transaction.
     pub fn redo(&mut self) -> Result<bool, SurfaceError> {
         let changed = self
-            .history
-            .redo(&mut self.buffer)
-            .map_err(|e| SurfaceError::Platform(e.to_string()))?
-            .is_some();
+            .session
+            .redo()
+            .map_err(|e| SurfaceError::Platform(e.to_string()))?;
         if changed {
+            self.buffer = self.session.buffer.clone();
+            self.cursors = self.session.cursors.clone();
             self.after_buffer_change();
         }
         Ok(changed)
+    }
+
+    /// Steps back one cursor selection snapshot without changing buffer text.
+    pub fn soft_undo(&mut self) -> bool {
+        let changed = self.session.soft_undo();
+        if changed {
+            self.cursors = self.session.cursors.clone();
+        }
+        changed
+    }
+
+    /// Steps forward one cursor selection snapshot without changing buffer text.
+    pub fn soft_redo(&mut self) -> bool {
+        let changed = self.session.soft_redo();
+        if changed {
+            self.cursors = self.session.cursors.clone();
+        }
+        changed
+    }
+
+    /// Toggles a bookmark on `line` and returns `true` when added.
+    pub fn toggle_bookmark(&mut self, line: u32) -> bool {
+        let byte = self
+            .buffer
+            .line_byte_range(line as u64)
+            .map(|r| r.start)
+            .unwrap_or(ByteOffset(0));
+        self.session.bookmarks.toggle(byte)
+    }
+
+    /// Returns the next bookmarked line after `current_line`, wrapping when needed.
+    pub fn next_bookmark(&self, current_line: u32) -> Option<u32> {
+        let byte = self
+            .buffer
+            .line_byte_range(current_line as u64)
+            .map(|r| r.start)
+            .unwrap_or(ByteOffset(0));
+        let anchor = self.session.bookmarks.next_after(byte)?;
+        self.buffer
+            .byte_to_line(anchor.offset)
+            .ok()
+            .and_then(|ln| u32::try_from(ln).ok())
+    }
+
+    /// Returns the previous bookmarked line before `current_line`, wrapping when needed.
+    pub fn prev_bookmark(&self, current_line: u32) -> Option<u32> {
+        let byte = self
+            .buffer
+            .line_byte_range(current_line as u64)
+            .map(|r| r.start)
+            .unwrap_or(ByteOffset(0));
+        let anchor = self.session.bookmarks.prev_before(byte)?;
+        self.buffer
+            .byte_to_line(anchor.offset)
+            .ok()
+            .and_then(|ln| u32::try_from(ln).ok())
+    }
+
+    /// Returns `true` when the active buffer falls back to viewport-only large-file mode.
+    pub fn is_large_file_mode(&self) -> bool {
+        self.session.is_large_file_fallback()
+    }
+
+    /// Runs linear-time regex find across the buffer and updates `find_matches`.
+    pub fn find_regex(&mut self, pattern: &str, case_sensitive: bool) -> Result<usize, FindError> {
+        let matches = find_regex_in_buffer(
+            &self.buffer,
+            pattern,
+            case_sensitive,
+            self.find_options.max_matches.max(1),
+        )?;
+        self.find_matches = matches;
+        self.active_match = 0;
+        Ok(self.find_matches.len())
+    }
+
+    /// Runs linear-time regex replace-all atomically through `EditorSession`.
+    pub fn replace_regex_all(
+        &mut self,
+        pattern: &str,
+        replacement: &str,
+        case_sensitive: bool,
+    ) -> Result<usize, FindError> {
+        if self.read_only.locked {
+            return Err(FindError::InvalidRegex("buffer is read-only".to_owned()));
+        }
+        let edits = build_regex_replace_edits(
+            &self.buffer,
+            pattern,
+            replacement,
+            case_sensitive,
+            MAX_REPLACE_EXPANDED_DESKTOP_BYTES,
+        )?;
+        let count = edits.len();
+        if count > 0 {
+            let ts = self.edit_ts_seq;
+            self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+            self.session.cursors = self.cursors.clone();
+            let _ = self
+                .session
+                .apply_edits("regex-replace-all", edits, self.cursors.clone(), ts, false)
+                .map_err(|e| FindError::InvalidRegex(e.to_string()))?;
+            self.buffer = self.session.buffer.clone();
+            self.cursors = self.session.cursors.clone();
+            self.after_buffer_change();
+        }
+        self.find_matches.clear();
+        self.active_match = 0;
+        Ok(count)
     }
 
     /// Runs in-buffer find and refreshes `find_matches`.
@@ -540,7 +669,7 @@ impl IdeBufferSession {
         self.find_matches.len()
     }
 
-    /// Replaces all current matches atomically through `UndoRedoStack`.
+    /// Replaces all current matches atomically through `EditorSession`.
     pub fn replace_all(
         &mut self,
         replacement: &str,
@@ -553,15 +682,14 @@ impl IdeBufferSession {
             build_replace_edits(&self.buffer, &self.find_matches, replacement, preserve_case);
         let count = edits.len();
         if count > 0 {
-            self.history
-                .apply_and_record(
-                    &mut self.buffer,
-                    &edits,
-                    self.cursors.clone(),
-                    self.cursors.clone(),
-                    Some("replace-all".to_owned()),
-                )
+            let ts = self.edit_ts_seq;
+            self.edit_ts_seq = self.edit_ts_seq.saturating_add(1);
+            self.session.cursors = self.cursors.clone();
+            self.session
+                .apply_edits("replace-all", edits, self.cursors.clone(), ts, false)
                 .map_err(|e| SurfaceError::Platform(e.to_string()))?;
+            self.buffer = self.session.buffer.clone();
+            self.cursors = self.session.cursors.clone();
             self.after_buffer_change();
         }
         self.find_matches.clear();
@@ -656,6 +784,9 @@ impl IdeBufferSession {
     }
 
     fn after_buffer_change(&mut self) {
+        if self.session.is_large_file_fallback() {
+            return;
+        }
         self.folds.set_ranges(compute_indent_folds(&self.buffer, 4));
         self.sync_heights();
         let current = buffer_text(&self.buffer);
@@ -821,6 +952,10 @@ pub struct IdeWorkbenchController {
     pub scm_graph: ScmGraphModel,
     pub timeline: FileTimelineModel,
     pub buffers: BTreeMap<String, IdeBufferSession>,
+    pub distraction_free: bool,
+    pub minimap_visible: bool,
+    pub macro_recording: bool,
+    pub goto_preview_query: Option<CompoundGotoQuery>,
 }
 
 impl Default for IdeWorkbenchController {
@@ -851,7 +986,31 @@ impl IdeWorkbenchController {
             scm_graph: ScmGraphModel::default(),
             timeline: FileTimelineModel::default(),
             buffers: BTreeMap::new(),
+            distraction_free: false,
+            minimap_visible: true,
+            macro_recording: false,
+            goto_preview_query: None,
         }
+    }
+
+    /// Passively imports a `.sublime-keymap` JSONC document into `ImportReport`.
+    pub fn import_sublime_keymap(
+        &self,
+        raw_jsonc: &str,
+    ) -> Result<(Vec<srx_kit::KeybindingRule>, srx_kit::ImportReport), SurfaceError> {
+        srx_kit::import_sublime_keymap_jsonc(raw_jsonc)
+            .map_err(|e| SurfaceError::Platform(format!("sublime keymap import failed: {e}")))
+    }
+
+    /// Passively imports safe `.sublime-project` folders and settings into `ImportReport`.
+    pub fn import_sublime_project(
+        &self,
+        raw_jsonc: &str,
+        project_root: &str,
+        allow_external_roots: bool,
+    ) -> Result<srx_kit::sublime::ImportedSublimeProject, SurfaceError> {
+        srx_kit::import_sublime_project_jsonc(raw_jsonc, project_root, allow_external_roots)
+            .map_err(|e| SurfaceError::Platform(format!("sublime project import failed: {e}")))
     }
 
     /// Executes an [`IdeAction`] against this controller.
@@ -1037,5 +1196,44 @@ impl IdeWorkbenchController {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod sublime_ide_tests {
+    use super::*;
+
+    #[test]
+    fn ide_buffer_session_converges_regex_bookmarks_and_soft_undo() {
+        let mut s = IdeBufferSession::new("demo.rs", "alpha 123\nbeta 456\ngamma\n");
+        assert!(!s.is_large_file_mode());
+
+        let found = match s.find_regex(r"[0-9]+", false) {
+            Ok(n) => n,
+            Err(err) => panic!("find_regex failed: {err}"),
+        };
+        assert_eq!(found, 2);
+
+        let replaced = match s.replace_regex_all(r"([0-9]+)", "#$1", false) {
+            Ok(n) => n,
+            Err(err) => panic!("replace_regex_all failed: {err}"),
+        };
+        assert_eq!(replaced, 2);
+        let text = buffer_text(&s.buffer);
+        assert!(text.contains("alpha #123"));
+        assert!(text.contains("beta #456"));
+
+        assert!(s.undo().unwrap_or(false));
+        assert!(buffer_text(&s.buffer).contains("alpha 123"));
+        assert!(s.redo().unwrap_or(false));
+        assert!(buffer_text(&s.buffer).contains("alpha #123"));
+
+        assert!(s.toggle_bookmark(0));
+        assert!(s.toggle_bookmark(2));
+        assert_eq!(s.next_bookmark(0), Some(2));
+        assert_eq!(s.prev_bookmark(2), Some(0));
+
+        assert!(s.soft_undo());
+        assert!(s.soft_redo());
     }
 }

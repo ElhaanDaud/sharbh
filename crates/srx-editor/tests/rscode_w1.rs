@@ -5,7 +5,7 @@ use srx_editor::{
     CursorSelection, FenwickHeightIndex, FoldKind, FoldRange, FoldState, HeightIndex,
     LocalHistoryRing, MergeResolution, MultiCursorState, ReadOnlyGuard, RopeBuffer,
     SaveConflictStatus, SnippetContext, SnippetSession, SuspiciousCharKind, TextBuffer, TextEdit,
-    UndoRedoStack, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
+    UndoTree, build_replace_edits, compute_bracket_colorization, compute_indent_folds,
     compute_minimap_slice, compute_sticky_headers, compute_three_way_merge, compute_wrapped_lines,
     detect_save_conflict, expand_snippet, find_in_buffer, match_bracket_at, preserve_case_replace,
     scan_suspicious_chars,
@@ -19,14 +19,15 @@ fn full_text(buf: &RopeBuffer) -> String {
 #[test]
 fn undo_redo_single_and_multi_edit_roundtrip() {
     let mut buf = RopeBuffer::from_str("aa bb cc");
-    let mut stack = UndoRedoStack::new(buf.rev());
+    let mut tree = UndoTree::new();
     let c0 = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
     let c1 = MultiCursorState::new(CursorSelection::caret(CharOffset(4)));
 
-    let r1 = stack
+    let _id = tree
         .apply_and_record(
             &mut buf,
-            &[
+            "multi",
+            vec![
                 TextEdit {
                     range: ByteOffset(0)..ByteOffset(2),
                     replacement: "XXXX".to_owned(),
@@ -38,65 +39,68 @@ fn undo_redo_single_and_multi_edit_roundtrip() {
             ],
             c0.clone(),
             c1.clone(),
-            Some("multi".to_owned()),
+            100,
+            false,
         )
         .unwrap_or_else(|e| panic!("apply failed: {e}"));
     assert_eq!(full_text(&buf), "XXXX bb Z");
-    assert!(stack.is_dirty(r1));
-    assert_eq!(stack.undo_len(), 1);
-    assert_eq!(stack.redo_len(), 0);
+    assert!(!tree.is_at_saved_checkpoint());
+    assert_eq!(tree.node_count(), 1);
 
-    let restored = stack
+    let restored = tree
         .undo(&mut buf)
         .unwrap_or_else(|e| panic!("undo failed: {e}"));
     assert_eq!(restored, Some(c0));
     assert_eq!(full_text(&buf), "aa bb cc");
-    assert_eq!(stack.undo_len(), 0);
-    assert_eq!(stack.redo_len(), 1);
+    assert!(tree.is_at_saved_checkpoint());
 
-    let redone = stack
+    let redone = tree
         .redo(&mut buf)
         .unwrap_or_else(|e| panic!("redo failed: {e}"));
     assert_eq!(redone, Some(c1));
     assert_eq!(full_text(&buf), "XXXX bb Z");
 
-    stack.mark_saved(buf.rev());
-    assert!(!stack.is_dirty(buf.rev()));
+    tree.mark_saved();
+    assert!(tree.is_at_saved_checkpoint());
 }
 
 #[test]
 fn undo_stack_respects_limits_and_read_only_guard() {
     let mut buf = RopeBuffer::from_str("0123456789");
-    let mut stack = UndoRedoStack::with_limits(buf.rev(), 2, 1024);
+    let mut tree = UndoTree::with_limits(0, 2);
     let c = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
 
-    for ch in ["a", "b", "c"] {
-        let _ = stack.apply_and_record(
+    for (idx, ch) in ["a", "b", "c"].into_iter().enumerate() {
+        let _ = tree.apply_and_record(
             &mut buf,
-            &[TextEdit {
+            "ins",
+            vec![TextEdit {
                 range: ByteOffset(0)..ByteOffset(0),
                 replacement: ch.to_owned(),
             }],
             c.clone(),
             c.clone(),
-            None,
+            idx as u64,
+            false,
         );
     }
-    assert_eq!(stack.undo_len(), 2);
+    assert_eq!(tree.node_count(), 2);
 
     let guard = ReadOnlyGuard::locked_with_reason("generated file");
     assert_eq!(guard.check_writable(), Err(BufferError::ReadOnlyBuffer));
     buf.set_read_only(true);
     assert_eq!(
-        stack.apply_and_record(
+        tree.apply_and_record(
             &mut buf,
-            &[TextEdit {
+            "blocked",
+            vec![TextEdit {
                 range: ByteOffset(0)..ByteOffset(1),
                 replacement: "x".to_owned(),
             }],
             c.clone(),
             c,
-            None,
+            10,
+            false,
         ),
         Err(BufferError::ReadOnlyBuffer)
     );
@@ -155,20 +159,14 @@ fn find_replace_preserve_case_and_atomic_undo() {
     assert_eq!(preserve_case_replace("foo", "BAR"), "bar");
 
     let edits = build_replace_edits(&buf, &matches, "bar", true);
-    let mut stack = UndoRedoStack::new(buf.rev());
+    let mut tree = UndoTree::new();
     let c = MultiCursorState::new(CursorSelection::caret(CharOffset(0)));
-    let _ = stack
-        .apply_and_record(
-            &mut buf,
-            &edits,
-            c.clone(),
-            c,
-            Some("replace-all".to_owned()),
-        )
+    let _ = tree
+        .apply_and_record(&mut buf, "replace-all", edits, c.clone(), c, 100, false)
         .unwrap_or_else(|e| panic!("replace failed: {e}"));
     assert_eq!(full_text(&buf), "bar Bar BAR foobar\nbar");
 
-    let _ = stack.undo(&mut buf);
+    let _ = tree.undo(&mut buf);
     assert_eq!(full_text(&buf), "foo Foo FOO foobar\nfoo");
 }
 

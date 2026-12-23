@@ -10309,6 +10309,7 @@ name = "srx-ui"
 version = "0.0.1"
 dependencies = [
  "alacritty_terminal",
+ "blake3",
  "gpui",
  "gpui_platform",
  "harfrust 0.12.0",

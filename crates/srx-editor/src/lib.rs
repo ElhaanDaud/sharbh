@@ -70,8 +70,7 @@ pub use fs_source::{DEFAULT_MAX_WALK_DEPTH, FsWorkspaceSource, search_workspace_
 pub use height::{FenwickHeightIndex, HeightIndex};
 pub use history::{
     AutoSavePolicy, LocalHistoryRing, LocalHistorySnapshot, MAX_LOCAL_HISTORY_SNAPSHOTS,
-    MAX_SNAPSHOT_BYTES, MAX_UNDO_BYTES, MAX_UNDO_GROUPS, ReadOnlyGuard, SaveConflictStatus,
-    UndoEditRecord, UndoRedoStack, UndoTransaction, detect_save_conflict,
+    MAX_SNAPSHOT_BYTES, MAX_UNDO_BYTES, ReadOnlyGuard, SaveConflictStatus, detect_save_conflict,
 };
 pub use ide::{
     AutoImportEdit, CodeLensAction, CodeLensItem, DiagnosticAutoFixPlan, DiagnosticSeverity,
