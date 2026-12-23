@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue — Ready for /egm-review)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0014](../adr/0014-platforms.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0014](../adr/0014-platforms.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -18,7 +18,7 @@ Commercial revenue comes from a **two-pillar model** that never forces lock-in o
 1. **Pillar 1 — Enterprise Control Plane and Signed Air-Gap Supply Chain (Primary High-Margin Engine):** A separate, self-hosted commercial offering (`SharbhDev/sharbh-enterprise`) sold to regulated and air-gapped enterprises (CISO and VP of Engineering buyers). Zero customer source code, bearer keys, or telemetry leave customer infrastructure. Go-to-market uses a two-stage adoption path: free `MIT` CLI/TUI + OS sandbox + `Cedar` policy + guest-agent wrapper adoption first, converted via fixed-scope `$15k–$50k` Design Partner pilots (`100%` creditable toward Year-1 licensing) into annual contracts priced by an **Annual Platform Base plus Tiered Developer Seat Bands**.
 2. **Pillar 2 — `Sharbh Gateway` (Optional Post-`v0.1.0` GA Convenience Revenue):** An opt-in, self-hostable `MIT` sibling repository (`SharbhDev/gateway` at `api.sharbh.dev` and `console.sharbh.dev`, specified in [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md)). After `v0.1.0` GA, it offers prepaid `metered` PAYG routing and quota-capped monthly `pack` tiers denominated in `wholesale_usd_micros` with zero uncapped GPU subsidies. It is never mandatory, never active in `AirgapLocal`, and never adds markup to `BYOK` or local inference.
 
-### Four-Document Scope Split
+### Five-Document Scope Split
 
 This document owns commercial strategy and does not duplicate technical architecture, PLG funnels, or wire contracts.
 
@@ -28,6 +28,7 @@ This document owns commercial strategy and does not duplicate technical architec
 | [gtm.md](./gtm.md) | Product-led growth flywheel, acquisition channels, `16`-track displacement matrix, and `0.0.1` no-claimed-revenue rule. |
 | [platforms.md](./platforms.md) | Technical wire contracts, `TUF` + `DSSE v1 PAE Ed25519` manifest trust, `ZdrAssurance`, and six-origin isolation for `Sharbh Hub` and `Sharbh Gateway` (`ADR-0014`). |
 | `business.md` (this doc) | Commercial strategy, two-pillar revenue model, `MIT` vs. paid boundary, pricing, unit economics, enterprise control plane, and commercial risk frameworks. |
+| [venture.md](./venture.md) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel-readiness economics, and bus-factor controls. |
 
 ### Buyer-Facing Value Translation Table
 
