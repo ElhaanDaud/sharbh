@@ -226,6 +226,7 @@ pub mod rpc_kind {
     // Note: `daemon_rpc.rs` reserves `0x0010..=0x005F` for core daemon, worktree, orchestration, PTY, and pairing RPCs.
     // Note: `daemon_rpc.rs` reserves `0x0060..=0x006F` for schedule, browser, usage, customization, and session-fork RPCs.
     // Note: `daemon_rpc.rs` reserves `0x0070..=0x007F` for subagent, `/learn`, audit export, and diag bundle RPCs.
+    // Note: `daemon_rpc.rs` reserves `0x0080..=0x009F` for OpenCode chat, session, inbox, revert, pin-sync, diff-comment, signed-approval, push, voice, auth-ref, and remote-machine RPCs.
 
     pub const PROJECT_ACTIVITY_START: u16 = 0x0110;
     pub const PROJECT_ACTIVITY_END: u16 = 0x0113;

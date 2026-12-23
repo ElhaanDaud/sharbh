@@ -22,12 +22,14 @@ pub use ddl::{
 };
 pub use kernel_db::{
     BotMemoryIndexRecord, BotTriggerRecord, CacheLedgerRecord, CloudLeaseRecord,
-    ConsumedReceiptRecord, DebugHypothesisRecord, DebugProbeRecord, FileEditIntentRecord,
-    HYPERPLAN_CAS_PIN_TTL_NS, HubTapSyncReport, ImportedTranscriptManifestRecord, KernelStore,
-    LocalAutomationRecord, LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS,
+    ConsumedReceiptRecord, DebugHypothesisRecord, DebugProbeRecord, DiffAnnotationRow,
+    FileEditIntentRecord, HYPERPLAN_CAS_PIN_TTL_NS, HubTapSyncReport,
+    ImportedTranscriptManifestRecord, KernelStore, LlmAccountRefRow, LocalAutomationRecord,
+    LocalUsageEventRecord, LocalUsageTotals, MIGRATION_BACKUP_HOLD_NS, PairedDeviceRow,
     PlanExecLinkRecord, PluginHealthRecord, PluginInstalledRecord, PluginReconcileReport,
     PluginRepoApprovalRecord, PluginRevocationRecord, PluginTapRecord, QuarantineImportRecord,
-    ResourceGrantRow, UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
+    ResourceGrantRow, SessionInboxRow, SessionNodeRow, SessionRow, ThreadPinRow,
+    UnifiedLoopRunRecord, migration_backup_path, migration_backup_path_for,
 };
 pub use outbox::{MAX_OUTBOX_DRAIN_BATCH, SqliteOutboxRelay};
 pub use srx_kernel::{SyncQueueEnqueueOutcome, SyncQueueEntry, SyncQueueState, SyncQueueStore};

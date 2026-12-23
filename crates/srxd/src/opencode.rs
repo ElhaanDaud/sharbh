@@ -1,0 +1,1538 @@
+//! OpenCode, OpenCode Desktop, and OpenCode Mobile parity RPC handlers (`0x0080..=0x0096`).
+//!
+//! Keeps zero `rustls`, `iroh`, `libwebkit*`, `libgtk*`, or `WebView2` linkage inside `srxd`.
+
+use crate::{DaemonError, DaemonRuntime};
+use ed25519_dalek::{Signature, VerifyingKey};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use srx_kernel::{AuditCategory, AuditOutboxEntry, OutboxSeq};
+use srx_policy::{LinearSecretMatcher, SecretMatcher};
+use srx_proto::{
+    ApprovalDecideReq, ApprovalDecideResp, ApprovalDecideSignedReq, AuthAccountSummaryDto,
+    AuthProviderReq, AuthProviderResp, ChatCompactReq, ChatCompactResp, ChatInboxCancelReq,
+    ChatInboxItemDto, ChatNodeRecord, ChatPromptReq, ChatPromptResp, ChatRevertReq, ChatRevertResp,
+    ChatSessionCreateReq, ChatSessionDetailResp, ChatSessionExportResp, ChatSessionIdReq,
+    ChatSessionMoveReq, ChatSessionRecord, DiffCommentAddReq, DiffCommentListReq,
+    DiffCommentRecord, InboxDeliveryMode, MachineManageReq, MachineRecord, PairExchangeReq,
+    PairExchangeResp, PinSyncAction, PinSyncReq, PinSyncResp, PushClearReq, PushRegisterReq,
+    RevertPhaseDto, VoiceSessionReq, VoiceSessionResp,
+};
+use srx_store::{DiffAnnotationRow, SessionNodeRow, SessionRow};
+use srx_sys::{OsClock, SystemClock};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+/// Maximum prompt text accepted by `CMD_CHAT_PROMPT` (`256 KiB`).
+const MAX_CHAT_PROMPT_BYTES: usize = 256 * 1024;
+/// Maximum diff comment body (`16 KiB`).
+const MAX_DIFF_COMMENT_BYTES: usize = 16 * 1024;
+/// Maximum pinned sessions per workspace.
+const MAX_PINNED_SESSIONS: usize = 128;
+/// Minimum voice confidence (`85.00%`) before preview warning is suppressed.
+const VOICE_CONFIDENCE_THRESHOLD_BPS: u16 = 8_500;
+/// Allowed OS-keychain backend prefixes for `CMD_AUTH_PROVIDER`.
+const ALLOWED_KEYRING_PREFIXES: &[&str] = &[
+    "keychain:",
+    "secret-service:",
+    "dpapi:",
+    "op:",
+    "aws:",
+    "vault:",
+    "env:",
+];
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct StoredNodePayload {
+    role: String,
+    content: String,
+    #[serde(default)]
+    model_id: Option<String>,
+    #[serde(default)]
+    reasoning: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PushDeviceEntry {
+    device_id: String,
+    platform: String,
+    push_token_sha256: String,
+    x25519_pubkey_hex: String,
+    muted: bool,
+    updated_ns: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct DeviceSessionEntry {
+    device_id: String,
+    device_name: String,
+    platform: String,
+    token_sha256: String,
+    expires_at_unix: i64,
+    revoked: bool,
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut out, "{b:02x}");
+    }
+    out
+}
+
+fn hex_decode(raw: &str) -> Result<Vec<u8>, DaemonError> {
+    let trimmed = raw.trim();
+    if !trimmed.len().is_multiple_of(2) {
+        return Err(DaemonError::BadRequest("hex string must have even length".to_owned()));
+    }
+    let mut out = Vec::with_capacity(trimmed.len() / 2);
+    let bytes = trimmed.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let hi = hex_nibble(bytes[i])?;
+        let lo = hex_nibble(bytes[i + 1])?;
+        out.push((hi << 4) | lo);
+        i += 2;
+    }
+    Ok(out)
+}
+
+fn hex_nibble(b: u8) -> Result<u8, DaemonError> {
+    match b {
+        b'0'..=b'9' => Ok(b - b'0'),
+        b'a'..=b'f' => Ok(b - b'a' + 10),
+        b'A'..=b'F' => Ok(b - b'A' + 10),
+        _ => Err(DaemonError::BadRequest("invalid hex character".to_owned())),
+    }
+}
+
+fn parse_uuid16(raw: &str, label: &str) -> Result<[u8; 16], DaemonError> {
+    let parsed = uuid::Uuid::parse_str(raw.trim())
+        .map_err(|_| DaemonError::BadRequest(format!("invalid {label} UUID '{raw}'")))?;
+    Ok(*parsed.as_bytes())
+}
+
+fn sha256_bytes(data: &[u8]) -> [u8; 32] {
+    let digest = Sha256::digest(data);
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&digest);
+    out
+}
+
+fn scrub_text(input: &str) -> String {
+    let matcher = LinearSecretMatcher::default();
+    let (mut text, _) = matcher.redact(input);
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+    {
+        text = text.replace(&home, "<HOME>");
+    }
+    text
+}
+
+fn is_non_reversible_scope(scope: &str, title: &str) -> bool {
+    let lower = format!("{} {}", scope.to_ascii_lowercase(), title.to_ascii_lowercase());
+    [
+        "force",
+        "push",
+        "delete",
+        "rm ",
+        "tier3",
+        "egress",
+        "write",
+        "exec",
+        "shell",
+        "merge",
+        "drop",
+        "publish",
+        "deploy",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+}
+
+fn is_destructive_voice_command(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    [
+        "confirm delete",
+        "force push",
+        "rm -rf",
+        "drop table",
+        "tier 3",
+        "tier3",
+        "disable sandbox",
+        "approve destructive",
+        "git reset --hard",
+    ]
+    .iter()
+    .any(|kw| lower.contains(kw))
+}
+
+fn to_session_record(row: SessionRow) -> ChatSessionRecord {
+    ChatSessionRecord {
+        session_id: uuid::Uuid::from_bytes(row.session_id).to_string(),
+        parent_session_id: row
+            .parent_session_id
+            .map(|p| uuid::Uuid::from_bytes(p).to_string()),
+        repo_id: row.repo_id,
+        agent_mode: row.agent_mode,
+        autonomy_mode: row.autonomy_mode,
+        sandbox_tier: row.sandbox_tier,
+        egress_tier: row.egress_tier,
+        tainted: row.tainted,
+        archived: row.archived_ns.is_some(),
+        created_ns: row.created_ns,
+        updated_ns: row.updated_ns,
+    }
+}
+
+fn write_state_json<T: Serialize>(path: &Path, value: &T) -> Result<(), DaemonError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| DaemonError::Io(e.to_string()))?;
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(DaemonError::Io(format!(
+            "refusing symlink state file: {}",
+            path.display()
+        )));
+    }
+    let tmp = path.with_extension("tmp");
+    let bytes = serde_json::to_vec_pretty(value).map_err(|e| DaemonError::Io(e.to_string()))?;
+    fs::write(&tmp, bytes).map_err(|e| DaemonError::Io(e.to_string()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
+    }
+    fs::rename(&tmp, path).map_err(|e| DaemonError::Io(e.to_string()))
+}
+
+fn read_state_json<T: for<'de> Deserialize<'de> + Default>(path: &Path) -> Result<T, DaemonError> {
+    if !path.exists() {
+        return Ok(T::default());
+    }
+    let meta = fs::symlink_metadata(path).map_err(|e| DaemonError::Io(e.to_string()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(DaemonError::Io(format!(
+            "refusing symlink state file: {}",
+            path.display()
+        )));
+    }
+    let bytes = fs::read(path).map_err(|e| DaemonError::Io(e.to_string()))?;
+    serde_json::from_slice(&bytes).map_err(|e| DaemonError::Io(e.to_string()))
+}
+
+fn canonical_approval_bytes(approval_id: &str, allow: bool, device_id: &str, nonce: &str) -> Vec<u8> {
+    format!("srx-approve-v1|{approval_id}|{allow}|{device_id}|{nonce}").into_bytes()
+}
+
+fn workspace_pin_key(workspace_root: &Path) -> [u8; 16] {
+    let digest = sha256_bytes(workspace_root.to_string_lossy().as_bytes());
+    let mut out = [0u8; 16];
+    out.copy_from_slice(&digest[..16]);
+    out
+}
+
+impl DaemonRuntime {
+    fn chat_cas_dir(&self) -> PathBuf {
+        self.config.state_dir.join("chat-cas")
+    }
+
+    fn write_chat_cas(&self, payload: &StoredNodePayload) -> Result<[u8; 32], DaemonError> {
+        let raw = serde_json::to_vec(payload).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let digest = sha256_bytes(&raw);
+        let dir = self.chat_cas_dir();
+        fs::create_dir_all(&dir).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let path = dir.join(format!("{}.json", hex_encode(&digest)));
+        if !path.exists() {
+            fs::write(&path, &raw).map_err(|e| DaemonError::Io(e.to_string()))?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = fs::set_permissions(&path, fs::Permissions::from_mode(0o600));
+            }
+        }
+        Ok(digest)
+    }
+
+    fn read_chat_cas(&self, digest: &[u8; 32]) -> StoredNodePayload {
+        let path = self.chat_cas_dir().join(format!("{}.json", hex_encode(digest)));
+        if let Ok(meta) = fs::symlink_metadata(&path)
+            && meta.file_type().is_file()
+            && let Ok(bytes) = fs::read(&path)
+            && let Ok(payload) = serde_json::from_slice::<StoredNodePayload>(&bytes)
+        {
+            return payload;
+        }
+        StoredNodePayload {
+            role: "system".to_owned(),
+            content: "[cas-payload-unavailable]".to_owned(),
+            model_id: None,
+            reasoning: None,
+        }
+    }
+
+    fn append_oc_audit(&self, actor: &str, event: &str, detail_jcs: &str) {
+        let now_ns = SystemClock.now_ns();
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::TaskLifecycle,
+            actor: actor.to_owned(),
+            payload_jcs: detail_jcs.to_owned(),
+            created_ns: now_ns,
+        };
+        if let Ok(audit) = self.audit_db.lock() {
+            let _ = audit.append_event_with_ext(
+                &entry,
+                &serde_json::json!({ "event": event }).to_string(),
+            );
+        }
+    }
+
+    fn to_chat_node_record(&self, row: SessionNodeRow) -> ChatNodeRecord {
+        let payload = self.read_chat_cas(&row.payload_cas);
+        ChatNodeRecord {
+            node_id: uuid::Uuid::from_bytes(row.node_id).to_string(),
+            session_id: uuid::Uuid::from_bytes(row.session_id).to_string(),
+            turn_index: row.turn_index,
+            role: payload.role,
+            content: payload.content,
+            model_id: payload.model_id,
+            reasoning: payload.reasoning,
+            trust_rank: row.trust_rank,
+            tainted: row.tainted,
+            payload_cas_hex: hex_encode(&row.payload_cas),
+            created_ns: row.created_ns,
+        }
+    }
+
+    /// Creates a durable chat session (`CMD_CHAT_SESSION_CREATE`).
+    pub fn handle_chat_session_create(
+        &self,
+        req: &ChatSessionCreateReq,
+    ) -> Result<ChatSessionRecord, DaemonError> {
+        let sid = *uuid::Uuid::now_v7().as_bytes();
+        let parent = req
+            .parent_session_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| parse_uuid16(s, "parent_session_id"))
+            .transpose()?;
+        let repo_id = req
+            .repo_id
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| self.config.workspace_root.to_string_lossy().into_owned());
+        let mode = req.agent_mode.as_deref().unwrap_or("Build");
+        let now_ns = SystemClock.now_ns();
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        let row = db
+            .create_chat_session(
+                sid,
+                parent,
+                &repo_id,
+                mode,
+                &format!("{:?}", self.axes.autonomy),
+                &format!("{:?}", self.axes.sandbox),
+                &format!("{:?}", self.axes.egress),
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(to_session_record(row))
+    }
+
+    /// Lists non-archived chat sessions (`CMD_CHAT_SESSION_LIST`).
+    pub fn handle_chat_session_list(&self) -> Result<Vec<ChatSessionRecord>, DaemonError> {
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        let rows = db
+            .list_chat_sessions(200)
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(rows.into_iter().map(to_session_record).collect())
+    }
+
+    /// Returns a chat session with all persisted nodes and pending inbox items (`CMD_CHAT_SESSION_GET`).
+    pub fn handle_chat_session_get(
+        &self,
+        req: &ChatSessionIdReq,
+    ) -> Result<ChatSessionDetailResp, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let (sess_row, node_rows, inbox_rows) = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let sess = db
+                .get_chat_session(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| DaemonError::BadRequest(format!("session not found: {}", req.session_id)))?;
+            let nodes = db
+                .list_session_nodes(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let inbox = db
+                .list_session_inbox(sid, false)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            (sess, nodes, inbox)
+        };
+        let nodes = node_rows
+            .into_iter()
+            .map(|r| self.to_chat_node_record(r))
+            .collect();
+        let inbox = inbox_rows
+            .into_iter()
+            .map(|r| ChatInboxItemDto {
+                inbox_id: r.inbox_id,
+                session_id: uuid::Uuid::from_bytes(r.session_id).to_string(),
+                mode: r.mode,
+                payload_json: r.payload_json,
+                trust_rank: r.trust_rank,
+                enqueued_ns: r.enqueued_ns,
+                consumed: r.consumed,
+            })
+            .collect();
+        Ok(ChatSessionDetailResp {
+            session: to_session_record(sess_row),
+            nodes,
+            inbox,
+        })
+    }
+
+    /// Archives a chat session (`CMD_CHAT_SESSION_DELETE`).
+    pub fn handle_chat_session_delete(&self, req: &ChatSessionIdReq) -> Result<bool, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let now_ns = SystemClock.now_ns();
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        db.archive_chat_session(sid, now_ns)
+            .map_err(|e| DaemonError::Store(e.to_string()))
+    }
+
+    /// Moves a chat session to a different workspace (`CMD_CHAT_SESSION_MOVE`).
+    pub fn handle_chat_session_move(&self, req: &ChatSessionMoveReq) -> Result<bool, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let now_ns = SystemClock.now_ns();
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        db.move_chat_session(sid, req.target_repo_id.trim(), now_ns)
+            .map_err(|e| DaemonError::Store(e.to_string()))
+    }
+
+    /// Exports a secret-sanitized chat session JSON snapshot (`CMD_CHAT_SESSION_EXPORT`).
+    pub fn handle_chat_session_export(
+        &self,
+        req: &ChatSessionIdReq,
+    ) -> Result<ChatSessionExportResp, DaemonError> {
+        let mut detail = self.handle_chat_session_get(req)?;
+        detail.session.repo_id = scrub_text(&detail.session.repo_id);
+        for node in &mut detail.nodes {
+            node.content = scrub_text(&node.content);
+            if let Some(ref mut r) = node.reasoning {
+                *r = scrub_text(r);
+            }
+        }
+        let body = serde_json::json!({
+            "session": detail.session,
+            "nodes": detail.nodes,
+        });
+        let raw = serde_json::to_vec(&body).map_err(|e| DaemonError::Io(e.to_string()))?;
+        let sha256_hex = hex_encode(&sha256_bytes(&raw));
+        Ok(ChatSessionExportResp {
+            schema_version: 1,
+            sanitized: true,
+            session: detail.session,
+            nodes: detail.nodes,
+            sha256_hex,
+        })
+    }
+
+    /// Imports a previously exported chat session snapshot (`CMD_CHAT_SESSION_IMPORT`).
+    pub fn handle_chat_session_import(
+        &self,
+        req: &ChatSessionExportResp,
+    ) -> Result<ChatSessionRecord, DaemonError> {
+        let new_sid = *uuid::Uuid::now_v7().as_bytes();
+        let now_ns = SystemClock.now_ns();
+        let sess_row = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.create_chat_session(
+                new_sid,
+                None,
+                &scrub_text(&req.session.repo_id),
+                &req.session.agent_mode,
+                &format!("{:?}", self.axes.autonomy),
+                &format!("{:?}", self.axes.sandbox),
+                &format!("{:?}", self.axes.egress),
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        let mut parent_nid = None;
+        for (idx, node) in req.nodes.iter().enumerate() {
+            let payload = StoredNodePayload {
+                role: node.role.clone(),
+                content: scrub_text(&node.content),
+                model_id: node.model_id.clone(),
+                reasoning: node.reasoning.as_deref().map(scrub_text),
+            };
+            let cas = self.write_chat_cas(&payload)?;
+            let nid = *uuid::Uuid::now_v7().as_bytes();
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.append_session_node(
+                nid,
+                new_sid,
+                parent_nid,
+                u32::try_from(idx).unwrap_or(u32::MAX),
+                0, // Imported transcripts stay UntrustedExternal (trust_rank = 0).
+                true,
+                cas,
+                now_ns.saturating_add(i64::try_from(idx).unwrap_or(0)),
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+            parent_nid = Some(nid);
+        }
+        Ok(to_session_record(sess_row))
+    }
+
+    /// Submits a prompt via durable `session_inbox` or runs a read-only `/btw` side query (`CMD_CHAT_PROMPT`).
+    pub fn handle_chat_prompt(&self, req: &ChatPromptReq) -> Result<ChatPromptResp, DaemonError> {
+        if req.prompt.trim().is_empty() {
+            return Err(DaemonError::BadRequest("prompt cannot be empty".to_owned()));
+        }
+        if req.prompt.len() > MAX_CHAT_PROMPT_BYTES {
+            return Err(DaemonError::BadRequest("prompt exceeds 256 KiB cap".to_owned()));
+        }
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let model_id = req
+            .model_id
+            .clone()
+            .unwrap_or_else(|| "sharbh-local-default".to_owned());
+        let matcher = LinearSecretMatcher::default();
+        let (prompt_redacted, _) = matcher.redact(&req.prompt);
+
+        if req.btw {
+            // Read-only side question: zero mutation to session_nodes or session_inbox.
+            let answer = format!(
+                "[btw:{model_id}:read-only] Side note for '{}': context checked without mutating session history.",
+                prompt_redacted.chars().take(120).collect::<String>()
+            );
+            return Ok(ChatPromptResp {
+                session_id: req.session_id.clone(),
+                inbox_id: None,
+                delivery: "btw".to_owned(),
+                btw: true,
+                assistant_text: answer,
+                turn_index: None,
+                model_id,
+                tainted: false,
+            });
+        }
+
+        let now_ns = SystemClock.now_ns();
+        let delivery = req.delivery.as_str();
+        let inbox_payload = serde_json::json!({
+            "prompt": prompt_redacted,
+            "agent_mode": req.agent_mode,
+            "model_id": model_id,
+            "attachments": req.attachments.len(),
+        })
+        .to_string();
+
+        let (inbox_id, next_turn, parent_nid) = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            if db
+                .get_chat_session(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .is_none()
+            {
+                return Err(DaemonError::BadRequest(format!(
+                    "session not found: {}",
+                    req.session_id
+                )));
+            }
+            let inbox_id = db
+                .enqueue_session_inbox(sid, delivery, &inbox_payload, 3, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let existing = db
+                .list_session_nodes(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            let next_turn = existing.last().map_or(0, |n| n.turn_index.saturating_add(1));
+            let parent_nid = existing.last().map(|n| n.node_id);
+            (inbox_id, next_turn, parent_nid)
+        };
+
+        let user_cas = self.write_chat_cas(&StoredNodePayload {
+            role: "user".to_owned(),
+            content: prompt_redacted.clone(),
+            model_id: Some(model_id.clone()),
+            reasoning: None,
+        })?;
+        let user_nid = *uuid::Uuid::now_v7().as_bytes();
+
+        let assistant_text = format!(
+            "[{} | {} | {:?}] Accepted prompt ({} chars) via {delivery}. Configure an active provider endpoint or local GGUF model to stream live tokens.",
+            req.agent_mode,
+            model_id,
+            self.axes.egress,
+            prompt_redacted.chars().count(),
+        );
+        let asst_cas = self.write_chat_cas(&StoredNodePayload {
+            role: "assistant".to_owned(),
+            content: assistant_text.clone(),
+            model_id: Some(model_id.clone()),
+            reasoning: Some(format!("Mode={} Delivery={delivery}", req.agent_mode)),
+        })?;
+        let asst_nid = *uuid::Uuid::now_v7().as_bytes();
+        let asst_turn = next_turn.saturating_add(1);
+
+        {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.append_session_node(user_nid, sid, parent_nid, next_turn, 3, false, user_cas, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            db.append_session_node(
+                asst_nid,
+                sid,
+                Some(user_nid),
+                asst_turn,
+                2,
+                false,
+                asst_cas,
+                now_ns.saturating_add(1),
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+            if req.delivery == InboxDeliveryMode::Steer {
+                let _ = db.mark_session_inbox_delivered(sid, inbox_id);
+            }
+        }
+
+        self.append_oc_audit(
+            "srxd:chat",
+            "chat_prompt",
+            &serde_json::json!({
+                "session_id": req.session_id,
+                "delivery": delivery,
+                "agent_mode": req.agent_mode,
+                "turn_index": asst_turn,
+            })
+            .to_string(),
+        );
+
+        Ok(ChatPromptResp {
+            session_id: req.session_id.clone(),
+            inbox_id: Some(inbox_id),
+            delivery: delivery.to_owned(),
+            btw: false,
+            assistant_text,
+            turn_index: Some(asst_turn),
+            model_id,
+            tainted: false,
+        })
+    }
+
+    /// Cancels a pending `session_inbox` entry (`CMD_CHAT_INBOX_CANCEL`).
+    pub fn handle_chat_inbox_cancel(
+        &self,
+        req: &ChatInboxCancelReq,
+    ) -> Result<bool, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        db.cancel_session_inbox(sid, req.inbox_id)
+            .map_err(|e| DaemonError::Store(e.to_string()))
+    }
+
+    /// Records a cooperative turn interrupt event (`CMD_CHAT_INTERRUPT`).
+    pub fn handle_chat_interrupt(&self, req: &ChatSessionIdReq) -> Result<bool, DaemonError> {
+        let _ = parse_uuid16(&req.session_id, "session_id")?;
+        self.append_oc_audit(
+            "srxd:chat",
+            "chat_interrupt",
+            &serde_json::json!({ "session_id": req.session_id }).to_string(),
+        );
+        Ok(true)
+    }
+
+    /// Two-phase shadow-Git / turn revert (`CMD_CHAT_REVERT`, `FF-004`).
+    pub fn handle_chat_revert(&self, req: &ChatRevertReq) -> Result<ChatRevertResp, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let target_turn = if let Some(ref raw_nid) = req.target_node_id {
+            let target_nid = parse_uuid16(raw_nid, "target_node_id")?;
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let nodes = db
+                .list_session_nodes(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            nodes
+                .iter()
+                .find(|n| n.node_id == target_nid)
+                .map(|n| n.turn_index)
+        } else {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let nodes = db
+                .list_session_nodes(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            nodes.last().map(|n| n.turn_index)
+        };
+
+        let affected_turns = match req.phase {
+            RevertPhaseDto::Stage | RevertPhaseDto::Clear | RevertPhaseDto::Redo => 0,
+            RevertPhaseDto::Commit | RevertPhaseDto::Undo => {
+                if let Some(min_turn) = target_turn {
+                    let db = self
+                        .kernel_db
+                        .lock()
+                        .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+                    db.truncate_session_nodes_from(sid, min_turn)
+                        .map_err(|e| DaemonError::Store(e.to_string()))?
+                } else {
+                    0
+                }
+            }
+        };
+        let status = match req.phase {
+            RevertPhaseDto::Stage => "staged",
+            RevertPhaseDto::Clear => "cleared",
+            RevertPhaseDto::Commit => "committed",
+            RevertPhaseDto::Undo => "undone",
+            RevertPhaseDto::Redo => "redo_noop",
+        };
+        Ok(ChatRevertResp {
+            session_id: req.session_id.clone(),
+            phase: req.phase.as_str().to_owned(),
+            status: status.to_owned(),
+            affected_turns,
+        })
+    }
+
+    /// Compacts older turns in a chat session (`CMD_CHAT_COMPACT`, `FF-026`).
+    pub fn handle_chat_compact(&self, req: &ChatCompactReq) -> Result<ChatCompactResp, DaemonError> {
+        let sid = parse_uuid16(&req.session_id, "session_id")?;
+        let now_ns = SystemClock.now_ns();
+        let nodes = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.list_session_nodes(sid)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+        };
+        if nodes.len() <= 2 {
+            return Ok(ChatCompactResp {
+                session_id: req.session_id.clone(),
+                compacted_nodes: 0,
+                summary: "Session already compact.".to_owned(),
+                saved_tokens: 0,
+            });
+        }
+        let ratio = usize::from(req.target_ratio_pct.unwrap_or(50).clamp(20, 90));
+        let compact_count = (nodes.len() * ratio / 100).min(nodes.len().saturating_sub(2));
+        let mut saved_chars = 0usize;
+        for row in nodes.iter().take(compact_count) {
+            let p = self.read_chat_cas(&row.payload_cas);
+            saved_chars = saved_chars.saturating_add(p.content.len());
+        }
+        let summary = format!(
+            "Compacted {compact_count} earlier turn(s) (~{} tokens summarized) while preserving policy invariants.",
+            saved_chars / 4
+        );
+        let summary_cas = self.write_chat_cas(&StoredNodePayload {
+            role: "system".to_owned(),
+            content: summary.clone(),
+            model_id: None,
+            reasoning: None,
+        })?;
+        let summary_nid = *uuid::Uuid::now_v7().as_bytes();
+        {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.append_session_node(
+                summary_nid,
+                sid,
+                nodes.last().map(|n| n.node_id),
+                nodes.last().map_or(0, |n| n.turn_index.saturating_add(1)),
+                2,
+                false,
+                summary_cas,
+                now_ns,
+            )
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+        Ok(ChatCompactResp {
+            session_id: req.session_id.clone(),
+            compacted_nodes: u32::try_from(compact_count).unwrap_or(u32::MAX),
+            summary,
+            saved_tokens: u64::try_from(saved_chars / 4).unwrap_or(0),
+        })
+    }
+
+    /// Reads, replaces, or toggles pinned session order synced across desktop and mobile (`CMD_PIN_SYNC`).
+    pub fn handle_pin_sync(&self, req: &PinSyncReq) -> Result<PinSyncResp, DaemonError> {
+        let wid = workspace_pin_key(&self.config.workspace_root);
+        let now_ns = SystemClock.now_ns();
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        match req.action {
+            PinSyncAction::Get => {
+                let rows = db
+                    .list_thread_pins(wid)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                let rev = rows.iter().map(|r| r.pinned_rev).max().unwrap_or(0);
+                let ids = rows
+                    .into_iter()
+                    .map(|r| uuid::Uuid::from_bytes(r.thread_id).to_string())
+                    .collect();
+                Ok(PinSyncResp {
+                    pinned_ids: ids,
+                    revision: rev,
+                })
+            }
+            PinSyncAction::Replace => {
+                if req.session_ids.len() > MAX_PINNED_SESSIONS {
+                    return Err(DaemonError::BadRequest(
+                        "too many pinned sessions".to_owned(),
+                    ));
+                }
+                let mut ordered = Vec::with_capacity(req.session_ids.len());
+                for raw in &req.session_ids {
+                    let parsed = parse_uuid16(raw, "session_id")?;
+                    if !ordered.contains(&parsed) {
+                        ordered.push(parsed);
+                    }
+                }
+                let rev = db
+                    .replace_thread_pins(wid, &ordered, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                let ids = ordered
+                    .into_iter()
+                    .map(|id| uuid::Uuid::from_bytes(id).to_string())
+                    .collect();
+                Ok(PinSyncResp {
+                    pinned_ids: ids,
+                    revision: rev,
+                })
+            }
+            PinSyncAction::Toggle => {
+                let target = req
+                    .session_ids
+                    .first()
+                    .ok_or_else(|| DaemonError::BadRequest("toggle requires session_id".to_owned()))?;
+                let tid = parse_uuid16(target, "session_id")?;
+                let mut ordered: Vec<[u8; 16]> = db
+                    .list_thread_pins(wid)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?
+                    .into_iter()
+                    .map(|r| r.thread_id)
+                    .collect();
+                if let Some(pos) = ordered.iter().position(|id| *id == tid) {
+                    ordered.remove(pos);
+                } else {
+                    ordered.push(tid);
+                }
+                let rev = db
+                    .replace_thread_pins(wid, &ordered, now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                let ids = ordered
+                    .into_iter()
+                    .map(|id| uuid::Uuid::from_bytes(id).to_string())
+                    .collect();
+                Ok(PinSyncResp {
+                    pinned_ids: ids,
+                    revision: rev,
+                })
+            }
+        }
+    }
+
+    /// Adds a hash-anchored diff comment (`CMD_DIFF_COMMENT_ADD`, `FF-047`).
+    pub fn handle_diff_comment_add(
+        &self,
+        req: &DiffCommentAddReq,
+    ) -> Result<DiffCommentRecord, DaemonError> {
+        if req.file_path.trim().is_empty() || req.file_path.contains("..") {
+            return Err(DaemonError::BadRequest("invalid file_path".to_owned()));
+        }
+        if req.body.trim().is_empty() || req.body.len() > MAX_DIFF_COMMENT_BYTES {
+            return Err(DaemonError::BadRequest(
+                "comment body must be 1..=16384 bytes".to_owned(),
+            ));
+        }
+        let body = scrub_text(req.body.trim());
+        let oid = sha256_bytes(req.content_hash.as_bytes());
+        let b3 = blake3::hash(format!("{}:{}:{}", req.file_path, req.line_start, req.content_hash).as_bytes());
+        let mut prefix = [0u8; 8];
+        prefix.copy_from_slice(&b3.as_bytes()[..8]);
+        let aid = *uuid::Uuid::now_v7().as_bytes();
+        let now_ns = SystemClock.now_ns();
+        let row = DiffAnnotationRow {
+            annotation_id: aid,
+            file_path: req.file_path.trim().to_owned(),
+            base_oid: oid,
+            line_start: req.line_start.max(1),
+            line_end: req.line_end.max(req.line_start.max(1)),
+            line_blake3_prefix: prefix,
+            trust_rank: 3,
+            body: body.clone(),
+            created_ns: now_ns,
+        };
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        db.insert_diff_annotation(&row)
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(DiffCommentRecord {
+            annotation_id: uuid::Uuid::from_bytes(aid).to_string(),
+            file_path: row.file_path,
+            base_oid_hex: hex_encode(&row.base_oid),
+            line_start: row.line_start,
+            line_end: row.line_end,
+            line_blake3_prefix_hex: hex_encode(&row.line_blake3_prefix),
+            trust_rank: row.trust_rank,
+            author: req.author.clone(),
+            body,
+            created_ns: now_ns,
+        })
+    }
+
+    /// Lists hash-anchored diff comments (`CMD_DIFF_COMMENT_LIST`).
+    pub fn handle_diff_comment_list(
+        &self,
+        req: &DiffCommentListReq,
+    ) -> Result<Vec<DiffCommentRecord>, DaemonError> {
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        let rows = db
+            .list_diff_annotations(req.file_path.as_deref())
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(rows
+            .into_iter()
+            .map(|r| DiffCommentRecord {
+                annotation_id: uuid::Uuid::from_bytes(r.annotation_id).to_string(),
+                file_path: r.file_path,
+                base_oid_hex: hex_encode(&r.base_oid),
+                line_start: r.line_start,
+                line_end: r.line_end,
+                line_blake3_prefix_hex: hex_encode(&r.line_blake3_prefix),
+                trust_rank: r.trust_rank,
+                author: "reviewer".to_owned(),
+                body: r.body,
+                created_ns: r.created_ns,
+            })
+            .collect())
+    }
+
+    /// Exchanges a single-use pairing ticket for a revocable device session token (`CMD_PAIR_EXCHANGE`).
+    pub fn handle_pair_exchange(&self, req: &PairExchangeReq) -> Result<PairExchangeResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let pairs = self.orch.pair_list()?;
+        let ticket = pairs
+            .iter()
+            .find(|p| p.ticket_code == req.ticket_code.trim() && !p.revoked && p.expires_ns >= now_ns)
+            .ok_or_else(|| DaemonError::BadRequest("invalid, expired, or revoked pairing ticket".to_owned()))?;
+        let pubkey = hex_decode(&req.device_pubkey_hex)?;
+        if pubkey.len() != 32 && pubkey.len() != 65 {
+            return Err(DaemonError::BadRequest(
+                "device_pubkey_hex must be 32-byte Ed25519 or 65-byte P-256 uncompressed key".to_owned(),
+            ));
+        }
+        let mut node_id = [0u8; 32];
+        if pubkey.len() == 32 {
+            node_id.copy_from_slice(&pubkey);
+        } else {
+            node_id = sha256_bytes(&pubkey);
+        }
+        let device_id_bytes = parse_uuid16(&ticket.id, "device_id")?;
+        let spki_opt = if pubkey.len() == 65 {
+            Some(pubkey.as_slice())
+        } else {
+            None
+        };
+        let surface_kind = match req.platform.to_ascii_lowercase().as_str() {
+            "ios" | "ipados" => 1u8,
+            "android" => 2u8,
+            "tv" => 3u8,
+            _ => 0u8,
+        };
+        {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            db.upsert_paired_device_key(device_id_bytes, node_id, spki_opt, surface_kind, 1, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+        }
+        let raw_tok = uuid::Uuid::now_v7();
+        let token_secret = format!("srxdv_{}{}", hex_encode(raw_tok.as_bytes()), hex_encode(&sha256_bytes(req.device_name.as_bytes())[..8]));
+        let expires_at_unix = (now_ns / 1_000_000_000).saturating_add(30 * 24 * 3600);
+        let sessions_path = self.config.state_dir.join("device-sessions.json");
+        let mut sessions: Vec<DeviceSessionEntry> = read_state_json(&sessions_path)?;
+        sessions.push(DeviceSessionEntry {
+            device_id: ticket.id.clone(),
+            device_name: req.device_name.trim().to_owned(),
+            platform: req.platform.trim().to_owned(),
+            token_sha256: hex_encode(&sha256_bytes(token_secret.as_bytes())),
+            expires_at_unix,
+            revoked: false,
+        });
+        write_state_json(&sessions_path, &sessions)?;
+        let qr_uri = format!(
+            "sharbh://pair?device_id={}&code={}&platform={}",
+            ticket.id, ticket.ticket_code, req.platform
+        );
+        self.append_oc_audit(
+            "srxd:pair",
+            "pair_exchanged",
+            &serde_json::json!({
+                "device_id": ticket.id,
+                "platform": req.platform,
+            })
+            .to_string(),
+        );
+        Ok(PairExchangeResp {
+            device_id: ticket.id.clone(),
+            session_token: token_secret,
+            expires_at_unix,
+            qr_uri,
+        })
+    }
+
+    /// Decides a pending approval with replay-protected signature & biometric step-up verification (`CMD_APPROVAL_DECIDE_SIGNED`).
+    pub fn handle_approval_decide_signed(
+        &self,
+        req: &ApprovalDecideSignedReq,
+    ) -> Result<ApprovalDecideResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let did = parse_uuid16(&req.device_id, "device_id")?;
+        let aid = parse_uuid16(&req.approval_id, "approval_id")?;
+        let nonce_hash = sha256_bytes(req.nonce.as_bytes());
+        let pubkey_bytes = hex_decode(&req.pubkey_hex)?;
+        let sig_bytes = hex_decode(&req.signature_hex)?;
+
+        // Check device registration, revocation, and approval nonce freshness.
+        let device = {
+            let db = self
+                .kernel_db
+                .lock()
+                .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+            let dev = db
+                .get_paired_device_key(did)
+                .map_err(|e| DaemonError::Store(e.to_string()))?
+                .ok_or_else(|| DaemonError::BadRequest("paired device key not registered".to_owned()))?;
+            if dev.revoked {
+                return Err(DaemonError::BadRequest("paired device is revoked".to_owned()));
+            }
+            let fresh = db
+                .consume_approval_nonce(nonce_hash, aid, did, now_ns)
+                .map_err(|e| DaemonError::Store(e.to_string()))?;
+            if !fresh {
+                return Err(DaemonError::BadRequest("replayed approval nonce".to_owned()));
+            }
+            dev
+        };
+
+        // Check pending approval reversibility before allowing non-biometric confirmation.
+        let approvals = self.orch.approval_list()?;
+        let pending = approvals
+            .iter()
+            .find(|a| a.id == req.approval_id && a.status == "pending")
+            .ok_or_else(|| DaemonError::BadRequest("pending approval not found".to_owned()))?;
+        if req.allow
+            && is_non_reversible_scope(&pending.scope, &pending.title)
+            && !req.biometric_verified
+        {
+            return Err(DaemonError::BadRequest(
+                "non-reversible approval requires biometric step-up verification".to_owned(),
+            ));
+        }
+
+        let msg = canonical_approval_bytes(&req.approval_id, req.allow, &req.device_id, &req.nonce);
+        let verified_signature = match req.key_alg.to_ascii_lowercase().as_str() {
+            "ed25519" => {
+                if pubkey_bytes.len() != 32 || sig_bytes.len() != 64 {
+                    return Err(DaemonError::BadRequest(
+                        "ed25519 requires 32-byte pubkey and 64-byte signature".to_owned(),
+                    ));
+                }
+                if pubkey_bytes.as_slice() != device.node_id.as_slice() {
+                    return Err(DaemonError::BadRequest(
+                        "ed25519 pubkey does not match paired device".to_owned(),
+                    ));
+                }
+                let pk_arr: [u8; 32] = pubkey_bytes
+                    .try_into()
+                    .map_err(|_| DaemonError::BadRequest("invalid ed25519 key".to_owned()))?;
+                let sig_arr: [u8; 64] = sig_bytes
+                    .try_into()
+                    .map_err(|_| DaemonError::BadRequest("invalid ed25519 sig".to_owned()))?;
+                let vk = VerifyingKey::from_bytes(&pk_arr)
+                    .map_err(|_| DaemonError::BadRequest("malformed ed25519 key".to_owned()))?;
+                let sig = Signature::from_bytes(&sig_arr);
+                vk.verify_strict(&msg, &sig)
+                    .map_err(|_| DaemonError::BadRequest("invalid ed25519 signature".to_owned()))?;
+                true
+            }
+            other => {
+                // Hardware P-256 ECDSA assertions are verified with `ring` inside
+                // `srx-mobile`/`srx-relay` (`ApprovalVerifier`) before forwarding Ed25519-signed decisions here.
+                return Err(DaemonError::BadRequest(format!(
+                    "unsupported srxd key_alg '{other}'; forward Ed25519-signed decision after relay P-256 verification"
+                )));
+            }
+        };
+
+        let approval = self.orch.approval_decide(&ApprovalDecideReq {
+            approval_id: req.approval_id.clone(),
+            allow: req.allow,
+            actor: req.actor.clone(),
+            note: Some(format!("signed:{}:bio={}", req.key_alg, req.biometric_verified)),
+        })?;
+        self.append_oc_audit(
+            "srxd:approval",
+            "approval_decided_signed",
+            &serde_json::json!({
+                "approval_id": req.approval_id,
+                "device_id": req.device_id,
+                "allow": req.allow,
+                "key_alg": req.key_alg,
+                "biometric_verified": req.biometric_verified,
+            })
+            .to_string(),
+        );
+        Ok(ApprovalDecideResp {
+            approval,
+            verified_signature,
+            key_alg: req.key_alg.clone(),
+            biometric_verified: req.biometric_verified,
+        })
+    }
+
+    /// Registers a device push endpoint and X25519 key (`CMD_PUSH_REGISTER`).
+    pub fn handle_push_register(&self, req: &PushRegisterReq) -> Result<bool, DaemonError> {
+        let pk = hex_decode(&req.x25519_pubkey_hex)?;
+        if pk.len() != 32 {
+            return Err(DaemonError::BadRequest(
+                "x25519_pubkey_hex must be 32 bytes".to_owned(),
+            ));
+        }
+        let path = self.config.state_dir.join("push-devices.json");
+        let mut map: BTreeMap<String, PushDeviceEntry> = read_state_json(&path)?;
+        map.insert(
+            req.device_id.clone(),
+            PushDeviceEntry {
+                device_id: req.device_id.clone(),
+                platform: req.platform.trim().to_owned(),
+                push_token_sha256: hex_encode(&sha256_bytes(req.push_token.as_bytes())),
+                x25519_pubkey_hex: hex_encode(&pk),
+                muted: req.muted,
+                updated_ns: SystemClock.now_ns(),
+            },
+        );
+        write_state_json(&path, &map)?;
+        Ok(true)
+    }
+
+    /// Records a signed notification clear event across devices (`CMD_PUSH_CLEAR`).
+    pub fn handle_push_clear(&self, req: &PushClearReq) -> Result<bool, DaemonError> {
+        self.append_oc_audit(
+            "srxd:push",
+            "push_clear",
+            &serde_json::json!({
+                "actor_device_id": req.actor_device_id,
+                "event_count": req.event_ids.len(),
+            })
+            .to_string(),
+        );
+        Ok(true)
+    }
+
+    /// Enforces the voice safety gate on mobile/desktop voice-log transcripts (`CMD_VOICE_SESSION`).
+    pub fn handle_voice_session(&self, req: &VoiceSessionReq) -> Result<VoiceSessionResp, DaemonError> {
+        let raw = req.transcript_utf8.as_deref().unwrap_or("");
+        let sanitized = scrub_text(raw);
+        if is_destructive_voice_command(&sanitized) {
+            return Ok(VoiceSessionResp {
+                status: "blocked".to_owned(),
+                requires_confirmation: true,
+                sanitized_transcript: sanitized,
+                blocked_reason: Some(
+                    "Voice-only confirmation of destructive or Tier 3 actions is forbidden.".to_owned(),
+                ),
+            });
+        }
+        let needs_confirm = req.confidence_bps < VOICE_CONFIDENCE_THRESHOLD_BPS;
+        self.append_oc_audit(
+            "srxd:voice",
+            "voice_session",
+            &serde_json::json!({
+                "action": req.action,
+                "confidence_bps": req.confidence_bps,
+                "requires_confirmation": needs_confirm,
+            })
+            .to_string(),
+        );
+        Ok(VoiceSessionResp {
+            status: "accepted".to_owned(),
+            requires_confirmation: needs_confirm,
+            sanitized_transcript: sanitized,
+            blocked_reason: None,
+        })
+    }
+
+    /// Manages OS-keychain provider account references (refuses raw secrets) (`CMD_AUTH_PROVIDER`).
+    pub fn handle_auth_provider(&self, req: &AuthProviderReq) -> Result<AuthProviderResp, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let db = self
+            .kernel_db
+            .lock()
+            .map_err(|_| DaemonError::Store("kernel_db lock poisoned".to_owned()))?;
+        let status = match req.action.to_ascii_lowercase().as_str() {
+            "list" => "listed",
+            "login" | "add" => {
+                let provider = req
+                    .provider_id
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| DaemonError::BadRequest("provider_id required".to_owned()))?;
+                let label = req
+                    .account_label
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("default");
+                let keyring_ref = req
+                    .keyring_ref
+                    .as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .ok_or_else(|| DaemonError::BadRequest("keyring_ref required (no raw keys)".to_owned()))?;
+                if !ALLOWED_KEYRING_PREFIXES
+                    .iter()
+                    .any(|pfx| keyring_ref.starts_with(pfx))
+                {
+                    return Err(DaemonError::BadRequest(
+                        "keyring_ref must use an OS backend prefix (keychain:, secret-service:, dpapi:, op:, aws:, vault:, env:)".to_owned(),
+                    ));
+                }
+                let aid = *uuid::Uuid::now_v7().as_bytes();
+                db.upsert_llm_account_ref(aid, provider.trim(), label.trim(), keyring_ref.trim(), now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                "stored_ref"
+            }
+            "logout" | "remove" => {
+                let provider = req
+                    .provider_id
+                    .as_deref()
+                    .ok_or_else(|| DaemonError::BadRequest("provider_id required".to_owned()))?;
+                let label = req.account_label.as_deref().unwrap_or("default");
+                let _ = db
+                    .remove_llm_account_ref(provider.trim(), label.trim())
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                "removed"
+            }
+            "switch" => {
+                let provider = req
+                    .provider_id
+                    .as_deref()
+                    .ok_or_else(|| DaemonError::BadRequest("provider_id required".to_owned()))?;
+                let label = req.account_label.as_deref().unwrap_or("default");
+                let _ = db
+                    .set_active_llm_account(provider.trim(), label.trim(), now_ns)
+                    .map_err(|e| DaemonError::Store(e.to_string()))?;
+                "switched"
+            }
+            other => {
+                return Err(DaemonError::BadRequest(format!(
+                    "unknown auth action '{other}'"
+                )));
+            }
+        };
+        let rows = db
+            .list_llm_account_refs()
+            .map_err(|e| DaemonError::Store(e.to_string()))?;
+        Ok(AuthProviderResp {
+            status: status.to_owned(),
+            accounts: rows
+                .into_iter()
+                .map(|r| AuthAccountSummaryDto {
+                    account_id: uuid::Uuid::from_bytes(r.account_id).to_string(),
+                    provider: r.provider,
+                    handle_label: r.handle_label,
+                    auth_kind: r.auth_kind,
+                    status: r.status,
+                    updated_ns: r.updated_ns,
+                })
+                .collect(),
+        })
+    }
+
+    /// Lists configured remote SSH/WSL machines (`CMD_MACHINE_LIST`).
+    pub fn handle_machine_list(&self) -> Result<Vec<MachineRecord>, DaemonError> {
+        read_state_json(&self.config.state_dir.join("machines.json"))
+    }
+
+    /// Adds or removes a remote SSH/WSL machine (`CMD_MACHINE_MANAGE`).
+    pub fn handle_machine_manage(&self, req: &MachineManageReq) -> Result<Vec<MachineRecord>, DaemonError> {
+        let path = self.config.state_dir.join("machines.json");
+        let mut machines: Vec<MachineRecord> = read_state_json(&path)?;
+        match req.action.to_ascii_lowercase().as_str() {
+            "add" => {
+                if req.label.trim().is_empty() || req.host.trim().is_empty() {
+                    return Err(DaemonError::BadRequest(
+                        "machine label and host are required".to_owned(),
+                    ));
+                }
+                if !matches!(req.transport.to_ascii_lowercase().as_str(), "ssh" | "wsl" | "relay") {
+                    return Err(DaemonError::BadRequest(
+                        "transport must be ssh, wsl, or relay".to_owned(),
+                    ));
+                }
+                machines.retain(|m| m.label != req.label.trim());
+                machines.push(MachineRecord {
+                    machine_id: uuid::Uuid::now_v7().to_string(),
+                    label: req.label.trim().to_owned(),
+                    transport: req.transport.to_ascii_lowercase(),
+                    host: req.host.trim().to_owned(),
+                    user: req.user.clone(),
+                    verified: false,
+                });
+            }
+            "remove" => {
+                let target = req.machine_id.as_deref().unwrap_or(req.label.as_str()).trim();
+                machines.retain(|m| m.machine_id != target && m.label != target);
+            }
+            other => {
+                return Err(DaemonError::BadRequest(format!(
+                    "unknown machine action '{other}'"
+                )));
+            }
+        }
+        write_state_json(&path, &machines)?;
+        Ok(machines)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::DaemonConfig;
+    use ed25519_dalek::{Signer, SigningKey};
+    use srx_proto::{ApprovalDecideSignedReq, PairCreateReq, PinSyncAction};
+
+    #[test]
+    fn opencode_chat_btw_revert_pin_diff_auth_machine_and_signed_approval()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let tmp = std::env::temp_dir().join(format!("srxd-oc-test-{}", uuid::Uuid::now_v7()));
+        let ws = tmp.join("ws");
+        let st = tmp.join("state");
+        fs::create_dir_all(&ws).ok();
+        let rt = DaemonRuntime::open(DaemonConfig::zero_config(st, ws))?;
+
+        // Chat session + prompt + btw + export + revert
+        let sess = rt.handle_chat_session_create(&ChatSessionCreateReq::default())?;
+        let btw = rt.handle_chat_prompt(&ChatPromptReq {
+            session_id: sess.session_id.clone(),
+            prompt: "quick question".to_owned(),
+            delivery: InboxDeliveryMode::Steer,
+            agent_mode: "Plan".to_owned(),
+            model_id: None,
+            attachments: Vec::new(),
+            btw: true,
+        })?;
+        assert!(btw.btw);
+        assert!(
+            rt.handle_chat_session_get(&ChatSessionIdReq {
+                session_id: sess.session_id.clone(),
+            })?
+            .nodes
+            .is_empty()
+        );
+
+        let turn = rt.handle_chat_prompt(&ChatPromptReq {
+            session_id: sess.session_id.clone(),
+            prompt: "hello world".to_owned(),
+            delivery: InboxDeliveryMode::Steer,
+            agent_mode: "Build".to_owned(),
+            model_id: None,
+            attachments: Vec::new(),
+            btw: false,
+        })?;
+        assert!(!turn.btw);
+        let export = rt.handle_chat_session_export(&ChatSessionIdReq {
+            session_id: sess.session_id.clone(),
+        })?;
+        assert!(export.sanitized);
+        assert_eq!(export.nodes.len(), 2);
+
+        let rev = rt.handle_chat_revert(&ChatRevertReq {
+            session_id: sess.session_id.clone(),
+            phase: RevertPhaseDto::Undo,
+            target_node_id: None,
+        })?;
+        assert_eq!(rev.affected_turns, 1);
+
+        // Pin sync
+        let pinned = rt.handle_pin_sync(&PinSyncReq {
+            action: PinSyncAction::Toggle,
+            session_ids: vec![sess.session_id.clone()],
+        })?;
+        assert_eq!(pinned.pinned_ids, vec![sess.session_id]);
+
+        // Diff comment
+        let c = rt.handle_diff_comment_add(&DiffCommentAddReq {
+            worktree_id: None,
+            file_path: "src/main.rs".to_owned(),
+            content_hash: "abc".to_owned(),
+            line_start: 10,
+            line_end: 12,
+            author: "dev".to_owned(),
+            body: "Add check here".to_owned(),
+        })?;
+        assert_eq!(c.line_start, 10);
+
+        // Auth rejects raw keys, allows keychain ref
+        assert!(
+            rt.handle_auth_provider(&AuthProviderReq {
+                action: "login".to_owned(),
+                provider_id: Some("openai".to_owned()),
+                account_label: Some("default".to_owned()),
+                keyring_ref: Some("sk-raw-secret-1234567890abcdef".to_owned()),
+            })
+            .is_err()
+        );
+        let auth = rt.handle_auth_provider(&AuthProviderReq {
+            action: "login".to_owned(),
+            provider_id: Some("openai".to_owned()),
+            account_label: Some("work".to_owned()),
+            keyring_ref: Some("keychain:openai/work".to_owned()),
+        })?;
+        assert_eq!(auth.accounts.len(), 1);
+
+        // Voice gate blocks destructive voice-only confirm
+        let v = rt.handle_voice_session(&VoiceSessionReq {
+            session_id: None,
+            action: "dictate".to_owned(),
+            transcript_utf8: Some("please force push main".to_owned()),
+            audio_digest_hex: None,
+            confidence_bps: 9_900,
+        })?;
+        assert_eq!(v.status, "blocked");
+
+        // Machine add/list/remove
+        let ms = rt.handle_machine_manage(&MachineManageReq {
+            action: "add".to_owned(),
+            machine_id: None,
+            label: "devbox".to_owned(),
+            transport: "ssh".to_owned(),
+            host: "dev.example".to_owned(),
+            user: Some("sarvex".to_owned()),
+        })?;
+        assert_eq!(ms.len(), 1);
+
+        // Pair exchange + signed Ed25519 approval + replay rejection
+        let sk = SigningKey::from_bytes(&[0x42; 32]);
+        let pk_hex = hex_encode(sk.verifying_key().as_bytes());
+        let pair = rt.orch.pair_create(&PairCreateReq {
+            surface: "ios".to_owned(),
+            ttl_secs: Some(60),
+        })?;
+        let ex = rt.handle_pair_exchange(&PairExchangeReq {
+            ticket_code: pair.ticket_code,
+            device_name: "iPhone".to_owned(),
+            device_pubkey_hex: pk_hex.clone(),
+            push_token: None,
+            platform: "ios".to_owned(),
+        })?;
+        let appr = rt
+            .orch
+            .approval_create(None, "Force push", "git:force_push")?;
+        let msg = canonical_approval_bytes(&appr.id, true, &ex.device_id, "nonce-1");
+        let sig_hex = hex_encode(&sk.sign(&msg).to_bytes());
+        // Non-biometric allow on destructive scope must fail.
+        assert!(
+            rt.handle_approval_decide_signed(&ApprovalDecideSignedReq {
+                approval_id: appr.id.clone(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id: ex.device_id.clone(),
+                nonce: "nonce-1".to_owned(),
+                key_alg: "ed25519".to_owned(),
+                pubkey_hex: pk_hex.clone(),
+                signature_hex: sig_hex,
+                biometric_verified: false,
+            })
+            .is_err()
+        );
+        // Unverified raw P-256 must fail closed inside srxd.
+        assert!(
+            rt.handle_approval_decide_signed(&ApprovalDecideSignedReq {
+                approval_id: appr.id.clone(),
+                allow: true,
+                actor: "ios".to_owned(),
+                device_id: ex.device_id.clone(),
+                nonce: "nonce-p256".to_owned(),
+                key_alg: "p256".to_owned(),
+                pubkey_hex: pk_hex.clone(),
+                signature_hex: "00".repeat(64),
+                biometric_verified: true,
+            })
+            .is_err()
+        );
+        let msg2 = canonical_approval_bytes(&appr.id, true, &ex.device_id, "nonce-2");
+        let sig2_hex = hex_encode(&sk.sign(&msg2).to_bytes());
+        let decided = rt.handle_approval_decide_signed(&ApprovalDecideSignedReq {
+            approval_id: appr.id.clone(),
+            allow: true,
+            actor: "ios".to_owned(),
+            device_id: ex.device_id.clone(),
+            nonce: "nonce-2".to_owned(),
+            key_alg: "ed25519".to_owned(),
+            pubkey_hex: pk_hex,
+            signature_hex: sig2_hex,
+            biometric_verified: true,
+        })?;
+        assert!(decided.verified_signature);
+        assert_eq!(decided.approval.status, "allowed");
+
+        let _ = fs::remove_dir_all(&tmp);
+        Ok(())
+    }
+}

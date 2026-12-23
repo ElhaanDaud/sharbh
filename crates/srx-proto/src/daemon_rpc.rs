@@ -979,95 +979,6 @@ pub struct BrowserLogsPayload {
     pub network: Vec<BrowserNetworkEventDto>,
 }
 
-/// Active subagent descriptor returned by `CMD_SUBAGENT_LIST` / `CMD_SUBAGENT_SPAWN`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentDto {
-    pub conversation_id: String,
-    pub type_name: String,
-    pub role: String,
-    pub state: String,
-    pub workspace_mode: String,
-    pub inbox_len: u32,
-    pub created_ns: i64,
-}
-
-/// Request payload for `CMD_SUBAGENT_SPAWN` (`0x0071`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentSpawnReq {
-    pub type_name: String,
-    pub role: String,
-    pub prompt: String,
-    #[serde(default)]
-    pub workspace_mode: Option<String>,
-}
-
-/// Request payload for `CMD_SUBAGENT_MESSAGE` (`0x0072`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentMessageReq {
-    pub conversation_id: String,
-    pub message: String,
-}
-
-/// Response returned by `CMD_SUBAGENT_MESSAGE` (`0x0072`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentMessageResp {
-    pub conversation_id: String,
-    pub inbox_len: u32,
-}
-
-/// Request payload for `CMD_SUBAGENT_KILL` (`0x0073`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentKillReq {
-    #[serde(default)]
-    pub conversation_id: Option<String>,
-    #[serde(default)]
-    pub kill_all: bool,
-}
-
-/// Response returned by `CMD_SUBAGENT_KILL` (`0x0073`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct SubagentKillResp {
-    pub killed_count: u32,
-}
-
-/// Request payload for `CMD_LEARN_DRAFT` (`0x0074`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LearnDraftReq {
-    pub kind: String,
-    pub slug: String,
-    pub title: String,
-    pub body: String,
-}
-
-/// Draft proposal returned by `CMD_LEARN_DRAFT` (`0x0074`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LearnDraftResp {
-    pub kind: String,
-    pub slug: String,
-    pub target_rel_path: String,
-    pub markdown: String,
-    pub content_sha256_hex: String,
-    pub redaction_count: u32,
-}
-
-/// Request payload for `CMD_LEARN_APPLY` (`0x0075`).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LearnApplyReq {
-    pub kind: String,
-    pub slug: String,
-    pub markdown: String,
-    pub confirmed_sha256_hex: String,
-}
-
 /// Response returned by `CMD_LEARN_APPLY` (`0x0075`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1165,4 +1076,542 @@ pub struct DiagBundleDto {
     pub windows_job_objects: bool,
     pub cedar_schema_valid: bool,
     pub kdf_min_memory_kib: u32,
+}
+
+// ============================================================================
+// OpenCode parity RPCs (`0x0080..=0x0096`)
+// ============================================================================
+
+/// Creates a durable chat session (`CMD_CHAT_SESSION_CREATE`).
+pub const CMD_CHAT_SESSION_CREATE: u16 = 0x0080;
+/// Lists durable chat sessions (`CMD_CHAT_SESSION_LIST`).
+pub const CMD_CHAT_SESSION_LIST: u16 = 0x0081;
+/// Loads one chat session with nodes and inbox (`CMD_CHAT_SESSION_GET`).
+pub const CMD_CHAT_SESSION_GET: u16 = 0x0082;
+/// Deletes or archives one chat session (`CMD_CHAT_SESSION_DELETE`).
+pub const CMD_CHAT_SESSION_DELETE: u16 = 0x0083;
+/// Moves a chat session to another workspace directory (`CMD_CHAT_SESSION_MOVE`).
+pub const CMD_CHAT_SESSION_MOVE: u16 = 0x0084;
+/// Exports a secret-sanitized chat session JSON snapshot (`CMD_CHAT_SESSION_EXPORT`).
+pub const CMD_CHAT_SESSION_EXPORT: u16 = 0x0085;
+/// Imports a secret-sanitized chat session JSON snapshot (`CMD_CHAT_SESSION_IMPORT`).
+pub const CMD_CHAT_SESSION_IMPORT: u16 = 0x0086;
+/// Submits a user prompt (`steer`, `queue`, or read-only `btw`) (`CMD_CHAT_PROMPT`).
+pub const CMD_CHAT_PROMPT: u16 = 0x0087;
+/// Cancels a queued or steering `session_inbox` entry (`CMD_CHAT_INBOX_CANCEL`).
+pub const CMD_CHAT_INBOX_CANCEL: u16 = 0x0088;
+/// Interrupts the active turn on a chat session (`CMD_CHAT_INTERRUPT`).
+pub const CMD_CHAT_INTERRUPT: u16 = 0x0089;
+/// Executes two-phase revert (`stage`, `clear`, `commit`, `undo`, `redo`) (`CMD_CHAT_REVERT`).
+pub const CMD_CHAT_REVERT: u16 = 0x008A;
+/// Compacts older turns in a chat session (`CMD_CHAT_COMPACT`).
+pub const CMD_CHAT_COMPACT: u16 = 0x008B;
+/// Synchronizes pinned session order across desktop and mobile (`CMD_PIN_SYNC`).
+pub const CMD_PIN_SYNC: u16 = 0x008C;
+/// Adds one hash-anchored diff review comment (`CMD_DIFF_COMMENT_ADD`).
+pub const CMD_DIFF_COMMENT_ADD: u16 = 0x008D;
+/// Lists hash-anchored diff review comments (`CMD_DIFF_COMMENT_LIST`).
+pub const CMD_DIFF_COMMENT_LIST: u16 = 0x008E;
+/// Exchanges a single-use pairing ticket for a revocable device session token (`CMD_PAIR_EXCHANGE`).
+pub const CMD_PAIR_EXCHANGE: u16 = 0x008F;
+/// Decides a pending approval using a verified hardware or Ed25519 signature (`CMD_APPROVAL_DECIDE_SIGNED`).
+pub const CMD_APPROVAL_DECIDE_SIGNED: u16 = 0x0090;
+/// Registers a device push endpoint and X25519 public key (`CMD_PUSH_REGISTER`).
+pub const CMD_PUSH_REGISTER: u16 = 0x0091;
+/// Broadcasts a signed notification clear across paired devices (`CMD_PUSH_CLEAR`).
+pub const CMD_PUSH_CLEAR: u16 = 0x0092;
+/// Processes mobile or desktop voice-log / dictation actions (`CMD_VOICE_SESSION`).
+pub const CMD_VOICE_SESSION: u16 = 0x0093;
+/// Manages OS-keychain provider account references (never raw secrets) (`CMD_AUTH_PROVIDER`).
+pub const CMD_AUTH_PROVIDER: u16 = 0x0094;
+/// Lists configured remote SSH/WSL machines (`CMD_MACHINE_LIST`).
+pub const CMD_MACHINE_LIST: u16 = 0x0095;
+/// Adds, updates, or removes a remote SSH/WSL machine (`CMD_MACHINE_MANAGE`).
+pub const CMD_MACHINE_MANAGE: u16 = 0x0096;
+
+/// Delivery mode for `session_inbox` prompt admission (`FF-022`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum InboxDeliveryMode {
+    #[default]
+    Steer = 0,
+    Queue = 1,
+}
+
+impl InboxDeliveryMode {
+    /// Returns the SQLite `CHECK`-compatible mode string.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Steer => "steer",
+            Self::Queue => "queue",
+        }
+    }
+}
+
+/// Phase selector for `CMD_CHAT_REVERT` (`FF-004`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum RevertPhaseDto {
+    #[default]
+    Stage = 0,
+    Clear = 1,
+    Commit = 2,
+    Undo = 3,
+    Redo = 4,
+}
+
+impl RevertPhaseDto {
+    /// Returns the canonical phase name.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Stage => "stage",
+            Self::Clear => "clear",
+            Self::Commit => "commit",
+            Self::Undo => "undo",
+            Self::Redo => "redo",
+        }
+    }
+}
+
+/// Action selector for `CMD_PIN_SYNC`.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    Default,
+    PartialEq,
+    Eq,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum PinSyncAction {
+    #[default]
+    Get = 0,
+    Replace = 1,
+    Toggle = 2,
+}
+
+/// Inline attachment metadata passed with a chat prompt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatAttachmentDto {
+    pub name: String,
+    pub media_type: String,
+    #[serde(default)]
+    pub digest_hex: Option<String>,
+    #[serde(default)]
+    pub size_bytes: u64,
+}
+
+/// One persisted chat session summary.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionRecord {
+    pub session_id: String,
+    #[serde(default)]
+    pub parent_session_id: Option<String>,
+    pub repo_id: String,
+    pub agent_mode: String,
+    pub autonomy_mode: String,
+    pub sandbox_tier: String,
+    pub egress_tier: String,
+    pub tainted: bool,
+    pub archived: bool,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+/// One chat turn node inside a session transcript.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatNodeRecord {
+    pub node_id: String,
+    pub session_id: String,
+    pub turn_index: u32,
+    pub role: String,
+    pub content: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub reasoning: Option<String>,
+    pub trust_rank: u8,
+    pub tainted: bool,
+    pub payload_cas_hex: String,
+    pub created_ns: i64,
+}
+
+/// One `session_inbox` entry (`steer` or `queue`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatInboxItemDto {
+    pub inbox_id: i64,
+    pub session_id: String,
+    pub mode: String,
+    pub payload_json: String,
+    pub trust_rank: u8,
+    pub enqueued_ns: i64,
+    pub consumed: bool,
+}
+
+/// Request payload for `CMD_CHAT_SESSION_CREATE` (`0x0080`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionCreateReq {
+    #[serde(default)]
+    pub repo_id: Option<String>,
+    #[serde(default)]
+    pub agent_mode: Option<String>,
+    #[serde(default)]
+    pub parent_session_id: Option<String>,
+}
+
+/// Request payload identifying one chat session (`GET`, `DELETE`, `INTERRUPT`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionIdReq {
+    pub session_id: String,
+}
+
+/// Detailed session response returned by `CMD_CHAT_SESSION_GET` (`0x0082`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionDetailResp {
+    pub session: ChatSessionRecord,
+    pub nodes: Vec<ChatNodeRecord>,
+    pub inbox: Vec<ChatInboxItemDto>,
+}
+
+/// Request payload for `CMD_CHAT_SESSION_MOVE` (`0x0084`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionMoveReq {
+    pub session_id: String,
+    pub target_repo_id: String,
+}
+
+/// Sanitized session export payload (`CMD_CHAT_SESSION_EXPORT` / `IMPORT`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatSessionExportResp {
+    pub schema_version: u32,
+    pub sanitized: bool,
+    pub session: ChatSessionRecord,
+    pub nodes: Vec<ChatNodeRecord>,
+    pub sha256_hex: String,
+}
+
+/// Request payload for `CMD_CHAT_PROMPT` (`0x0087`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatPromptReq {
+    pub session_id: String,
+    pub prompt: String,
+    #[serde(default)]
+    pub delivery: InboxDeliveryMode,
+    #[serde(default = "default_agent_mode_build")]
+    pub agent_mode: String,
+    #[serde(default)]
+    pub model_id: Option<String>,
+    #[serde(default)]
+    pub attachments: Vec<ChatAttachmentDto>,
+    #[serde(default)]
+    pub btw: bool,
+}
+
+fn default_agent_mode_build() -> String {
+    alloc::string::ToString::to_string("Build")
+}
+
+/// Response returned by `CMD_CHAT_PROMPT` (`0x0087`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatPromptResp {
+    pub session_id: String,
+    #[serde(default)]
+    pub inbox_id: Option<i64>,
+    pub delivery: String,
+    pub btw: bool,
+    pub assistant_text: String,
+    #[serde(default)]
+    pub turn_index: Option<u32>,
+    pub model_id: String,
+    pub tainted: bool,
+}
+
+/// Request payload for `CMD_CHAT_INBOX_CANCEL` (`0x0088`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatInboxCancelReq {
+    pub session_id: String,
+    pub inbox_id: i64,
+}
+
+/// Request payload for `CMD_CHAT_REVERT` (`0x008A`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatRevertReq {
+    pub session_id: String,
+    #[serde(default)]
+    pub phase: RevertPhaseDto,
+    #[serde(default)]
+    pub target_node_id: Option<String>,
+}
+
+/// Response returned by `CMD_CHAT_REVERT` (`0x008A`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatRevertResp {
+    pub session_id: String,
+    pub phase: String,
+    pub status: String,
+    pub affected_turns: u32,
+}
+
+/// Request payload for `CMD_CHAT_COMPACT` (`0x008B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCompactReq {
+    pub session_id: String,
+    #[serde(default)]
+    pub target_ratio_pct: Option<u8>,
+}
+
+/// Response returned by `CMD_CHAT_COMPACT` (`0x008B`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatCompactResp {
+    pub session_id: String,
+    pub compacted_nodes: u32,
+    pub summary: String,
+    pub saved_tokens: u64,
+}
+
+/// Request payload for `CMD_PIN_SYNC` (`0x008C`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinSyncReq {
+    #[serde(default)]
+    pub action: PinSyncAction,
+    #[serde(default)]
+    pub session_ids: Vec<String>,
+}
+
+/// Response returned by `CMD_PIN_SYNC` (`0x008C`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinSyncResp {
+    pub pinned_ids: Vec<String>,
+    pub revision: u64,
+}
+
+/// Request payload for `CMD_DIFF_COMMENT_ADD` (`0x008D`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffCommentAddReq {
+    #[serde(default)]
+    pub worktree_id: Option<String>,
+    pub file_path: String,
+    pub content_hash: String,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub author: String,
+    pub body: String,
+}
+
+/// Request payload for `CMD_DIFF_COMMENT_LIST` (`0x008E`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffCommentListReq {
+    #[serde(default)]
+    pub file_path: Option<String>,
+}
+
+/// One persisted hash-anchored diff comment (`diff_annotations`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiffCommentRecord {
+    pub annotation_id: String,
+    pub file_path: String,
+    pub base_oid_hex: String,
+    pub line_start: u32,
+    pub line_end: u32,
+    pub line_blake3_prefix_hex: String,
+    pub trust_rank: u8,
+    pub author: String,
+    pub body: String,
+    pub created_ns: i64,
+}
+
+/// Request payload for `CMD_PAIR_EXCHANGE` (`0x008F`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairExchangeReq {
+    pub ticket_code: String,
+    pub device_name: String,
+    pub device_pubkey_hex: String,
+    #[serde(default)]
+    pub push_token: Option<String>,
+    pub platform: String,
+}
+
+/// Response returned by `CMD_PAIR_EXCHANGE` (`0x008F`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairExchangeResp {
+    pub device_id: String,
+    pub session_token: String,
+    pub expires_at_unix: i64,
+    pub qr_uri: String,
+}
+
+/// Request payload for `CMD_APPROVAL_DECIDE_SIGNED` (`0x0090`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalDecideSignedReq {
+    pub approval_id: String,
+    pub allow: bool,
+    pub actor: String,
+    pub device_id: String,
+    pub nonce: String,
+    pub key_alg: String,
+    pub pubkey_hex: String,
+    pub signature_hex: String,
+    pub biometric_verified: bool,
+}
+
+/// Response returned by `CMD_APPROVAL_DECIDE_SIGNED` (`0x0090`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalDecideResp {
+    pub approval: PendingApprovalRecord,
+    pub verified_signature: bool,
+    pub key_alg: String,
+    pub biometric_verified: bool,
+}
+
+/// Request payload for `CMD_PUSH_REGISTER` (`0x0091`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PushRegisterReq {
+    pub device_id: String,
+    pub platform: String,
+    pub push_token: String,
+    pub x25519_pubkey_hex: String,
+    #[serde(default)]
+    pub muted: bool,
+}
+
+/// Request payload for `CMD_PUSH_CLEAR` (`0x0092`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PushClearReq {
+    pub event_ids: Vec<String>,
+    pub actor_device_id: String,
+}
+
+/// Request payload for `CMD_VOICE_SESSION` (`0x0093`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceSessionReq {
+    #[serde(default)]
+    pub session_id: Option<String>,
+    pub action: String,
+    #[serde(default)]
+    pub transcript_utf8: Option<String>,
+    #[serde(default)]
+    pub audio_digest_hex: Option<String>,
+    #[serde(default)]
+    pub confidence_bps: u16,
+}
+
+/// Response returned by `CMD_VOICE_SESSION` (`0x0093`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VoiceSessionResp {
+    pub status: String,
+    pub requires_confirmation: bool,
+    pub sanitized_transcript: String,
+    pub blocked_reason: Option<String>,
+}
+
+/// Request payload for `CMD_AUTH_PROVIDER` (`0x0094`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthProviderReq {
+    pub action: String,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub account_label: Option<String>,
+    #[serde(default)]
+    pub keyring_ref: Option<String>,
+}
+
+/// One OS-keychain-backed provider account summary (zero secrets).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthAccountSummaryDto {
+    pub account_id: String,
+    pub provider: String,
+    pub handle_label: String,
+    pub auth_kind: String,
+    pub status: String,
+    pub updated_ns: i64,
+}
+
+/// Response returned by `CMD_AUTH_PROVIDER` (`0x0094`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AuthProviderResp {
+    pub status: String,
+    pub accounts: Vec<AuthAccountSummaryDto>,
+}
+
+/// One configured remote machine record (`CMD_MACHINE_LIST` / `CMD_MACHINE_MANAGE`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineRecord {
+    pub machine_id: String,
+    pub label: String,
+    pub transport: String,
+    pub host: String,
+    #[serde(default)]
+    pub user: Option<String>,
+    pub verified: bool,
+}
+
+/// Request payload for `CMD_MACHINE_MANAGE` (`0x0096`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineManageReq {
+    pub action: String,
+    #[serde(default)]
+    pub machine_id: Option<String>,
+    #[serde(default)]
+    pub label: String,
+    #[serde(default)]
+    pub transport: String,
+    #[serde(default)]
+    pub host: String,
+    #[serde(default)]
+    pub user: Option<String>,
 }

@@ -4601,9 +4601,1049 @@ impl KernelStore {
     }
 }
 
+/// Persisted `sessions` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionRow {
+    pub session_id: [u8; 16],
+    pub parent_session_id: Option<[u8; 16]>,
+    pub repo_id: String,
+    pub autonomy_mode: String,
+    pub agent_mode: String,
+    pub sandbox_tier: String,
+    pub egress_tier: String,
+    pub tainted: bool,
+    pub archived_ns: Option<i64>,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+/// Persisted `session_nodes` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionNodeRow {
+    pub node_id: [u8; 16],
+    pub session_id: [u8; 16],
+    pub parent_node_id: Option<[u8; 16]>,
+    pub turn_index: u32,
+    pub trust_rank: u8,
+    pub tainted: bool,
+    pub payload_cas: [u8; 32],
+    pub created_ns: i64,
+}
+
+/// Persisted `session_inbox` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionInboxRow {
+    pub inbox_id: i64,
+    pub session_id: [u8; 16],
+    pub mode: String,
+    pub payload_json: String,
+    pub trust_rank: u8,
+    pub enqueued_ns: i64,
+    pub consumed: bool,
+}
+
+/// Persisted `thread_pins` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadPinRow {
+    pub workspace_id: [u8; 16],
+    pub thread_id: [u8; 16],
+    pub pin_rank: String,
+    pub pinned_rev: u64,
+    pub updated_ns: i64,
+}
+
+/// Persisted `diff_annotations` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffAnnotationRow {
+    pub annotation_id: [u8; 16],
+    pub file_path: String,
+    pub base_oid: [u8; 32],
+    pub line_start: u32,
+    pub line_end: u32,
+    pub line_blake3_prefix: [u8; 8],
+    pub trust_rank: u8,
+    pub body: String,
+    pub created_ns: i64,
+}
+
+/// Persisted `llm_accounts` reference row (never stores plaintext secrets).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LlmAccountRefRow {
+    pub account_id: [u8; 16],
+    pub provider: String,
+    pub handle_label: String,
+    pub auth_kind: String,
+    pub token_epoch: u64,
+    pub status: String,
+    pub cooldown_until_ns: Option<i64>,
+    pub updated_ns: i64,
+}
+
+/// Persisted `paired_devices` row (`user_version = 1`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PairedDeviceRow {
+    pub device_id: [u8; 16],
+    pub node_id: [u8; 32],
+    pub bio_p256_spki: Option<Vec<u8>>,
+    pub surface_kind: u8,
+    pub role: u8,
+    pub revoked: bool,
+    pub revoked_ns: Option<i64>,
+    pub paired_ns: i64,
+}
+
+fn validate_agent_mode_sql(mode: &str) -> Result<&'static str, KernelError> {
+    match mode {
+        "Build" | "build" => Ok("Build"),
+        "Plan" | "plan" => Ok("Plan"),
+        "General" | "general" => Ok("General"),
+        "Explore" | "explore" => Ok("Explore"),
+        other => Err(KernelError::Storage(format!("invalid agent_mode '{other}'"))),
+    }
+}
+
+fn bytes_to_arr16(v: &[u8]) -> Result<[u8; 16], KernelError> {
+    let mut out = [0u8; 16];
+    if v.len() != 16 {
+        return Err(KernelError::Storage(format!("expected 16-byte BLOB, got {}", v.len())));
+    }
+    out.copy_from_slice(v);
+    Ok(out)
+}
+
+fn bytes_to_arr32(v: &[u8]) -> Result<[u8; 32], KernelError> {
+    let mut out = [0u8; 32];
+    if v.len() != 32 {
+        return Err(KernelError::Storage(format!("expected 32-byte BLOB, got {}", v.len())));
+    }
+    out.copy_from_slice(v);
+    Ok(out)
+}
+
+fn bytes_to_arr8(v: &[u8]) -> Result<[u8; 8], KernelError> {
+    let mut out = [0u8; 8];
+    if v.len() != 8 {
+        return Err(KernelError::Storage(format!("expected 8-byte BLOB, got {}", v.len())));
+    }
+    out.copy_from_slice(v);
+    Ok(out)
+}
+
+fn reject_secret_in_field(field: &str, value: &str) -> Result<(), KernelError> {
+    let matcher = LinearSecretMatcher::default();
+    let (_, hits) = matcher.redact(value);
+    if hits > 0 {
+        return Err(KernelError::Storage(format!(
+            "refusing raw secret inside SQLite field '{field}'"
+        )));
+    }
+    Ok(())
+}
+
+impl KernelStore {
+    /// Creates a durable chat session row in `sessions`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn create_chat_session(
+        &self,
+        session_id: [u8; 16],
+        parent_session_id: Option<[u8; 16]>,
+        repo_id: &str,
+        agent_mode: &str,
+        autonomy_mode: &str,
+        sandbox_tier: &str,
+        egress_tier: &str,
+        now_ns: i64,
+    ) -> Result<SessionRow, KernelError> {
+        let norm_mode = validate_agent_mode_sql(agent_mode)?;
+        if repo_id.trim().is_empty() {
+            return Err(KernelError::Storage("repo_id must be non-empty".to_owned()));
+        }
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO sessions (
+                session_id, parent_session_id, project_id, repo_id,
+                autonomy_mode, agent_mode, sandbox_tier, egress_tier,
+                tainted, archived_ns, created_ns, updated_ns
+            ) VALUES (?1, ?2, NULL, ?3, ?4, ?5, ?6, ?7, 0, NULL, ?8, ?8)",
+            params![
+                session_id.as_slice(),
+                parent_session_id.as_ref().map(|p| p.as_slice()),
+                repo_id,
+                autonomy_mode,
+                norm_mode,
+                sandbox_tier,
+                egress_tier,
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("create_chat_session: {e}")))?;
+        Ok(SessionRow {
+            session_id,
+            parent_session_id,
+            repo_id: repo_id.to_owned(),
+            autonomy_mode: autonomy_mode.to_owned(),
+            agent_mode: norm_mode.to_owned(),
+            sandbox_tier: sandbox_tier.to_owned(),
+            egress_tier: egress_tier.to_owned(),
+            tainted: false,
+            archived_ns: None,
+            created_ns: now_ns,
+            updated_ns: now_ns,
+        })
+    }
+
+    /// Lists non-archived chat sessions ordered by most recently updated first.
+    pub fn list_chat_sessions(&self, limit: usize) -> Result<Vec<SessionRow>, KernelError> {
+        let lim = i64::try_from(limit.clamp(1, 500)).unwrap_or(500);
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT session_id, parent_session_id, repo_id, autonomy_mode, agent_mode,
+                        sandbox_tier, egress_tier, tainted, archived_ns, created_ns, updated_ns
+                 FROM sessions
+                 WHERE archived_ns IS NULL
+                 ORDER BY updated_ns DESC
+                 LIMIT ?1",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_chat_sessions: {e}")))?;
+        let rows = stmt
+            .query_map(params![lim], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Option<Vec<u8>>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, String>(6)?,
+                    r.get::<_, i64>(7)? != 0,
+                    r.get::<_, Option<i64>>(8)?,
+                    r.get::<_, i64>(9)?,
+                    r.get::<_, i64>(10)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_chat_sessions: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (
+                sid,
+                pid,
+                repo_id,
+                autonomy_mode,
+                agent_mode,
+                sandbox_tier,
+                egress_tier,
+                tainted,
+                archived_ns,
+                created_ns,
+                updated_ns,
+            ) = item.map_err(|e| KernelError::Storage(format!("row list_chat_sessions: {e}")))?;
+            out.push(SessionRow {
+                session_id: bytes_to_arr16(&sid)?,
+                parent_session_id: pid.as_deref().map(bytes_to_arr16).transpose()?,
+                repo_id,
+                autonomy_mode,
+                agent_mode,
+                sandbox_tier,
+                egress_tier,
+                tainted,
+                archived_ns,
+                created_ns,
+                updated_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Reads one chat session row by ID.
+    pub fn get_chat_session(&self, session_id: [u8; 16]) -> Result<Option<SessionRow>, KernelError> {
+        let conn = self.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT session_id, parent_session_id, repo_id, autonomy_mode, agent_mode,
+                        sandbox_tier, egress_tier, tainted, archived_ns, created_ns, updated_ns
+                 FROM sessions WHERE session_id = ?1",
+                params![session_id.as_slice()],
+                |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, Option<Vec<u8>>>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, String>(5)?,
+                        r.get::<_, String>(6)?,
+                        r.get::<_, i64>(7)? != 0,
+                        r.get::<_, Option<i64>>(8)?,
+                        r.get::<_, i64>(9)?,
+                        r.get::<_, i64>(10)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("get_chat_session: {e}")))?;
+        match row {
+            None => Ok(None),
+            Some((
+                sid,
+                pid,
+                repo_id,
+                autonomy_mode,
+                agent_mode,
+                sandbox_tier,
+                egress_tier,
+                tainted,
+                archived_ns,
+                created_ns,
+                updated_ns,
+            )) => Ok(Some(SessionRow {
+                session_id: bytes_to_arr16(&sid)?,
+                parent_session_id: pid.as_deref().map(bytes_to_arr16).transpose()?,
+                repo_id,
+                autonomy_mode,
+                agent_mode,
+                sandbox_tier,
+                egress_tier,
+                tainted,
+                archived_ns,
+                created_ns,
+                updated_ns,
+            })),
+        }
+    }
+
+    /// Updates `repo_id` when moving a chat session to another workspace directory.
+    pub fn move_chat_session(
+        &self,
+        session_id: [u8; 16],
+        target_repo_id: &str,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        if target_repo_id.trim().is_empty() {
+            return Err(KernelError::Storage(
+                "target_repo_id must be non-empty".to_owned(),
+            ));
+        }
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE sessions SET repo_id = ?1, updated_ns = ?2 WHERE session_id = ?3",
+                params![target_repo_id, now_ns, session_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("move_chat_session: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Soft-archives a chat session in `sessions`.
+    pub fn archive_chat_session(
+        &self,
+        session_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE sessions SET archived_ns = ?1, updated_ns = ?1 WHERE session_id = ?2",
+                params![now_ns, session_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("archive_chat_session: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Appends one turn node to `session_nodes` and bumps `sessions.updated_ns`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn append_session_node(
+        &self,
+        node_id: [u8; 16],
+        session_id: [u8; 16],
+        parent_node_id: Option<[u8; 16]>,
+        turn_index: u32,
+        trust_rank: u8,
+        tainted: bool,
+        payload_cas: [u8; 32],
+        now_ns: i64,
+    ) -> Result<SessionNodeRow, KernelError> {
+        let clamped_rank = trust_rank.min(4);
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO session_nodes (
+                node_id, session_id, parent_node_id, turn_index,
+                trust_rank, tainted, payload_cas, created_ns
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                node_id.as_slice(),
+                session_id.as_slice(),
+                parent_node_id.as_ref().map(|p| p.as_slice()),
+                i64::from(turn_index),
+                i64::from(clamped_rank),
+                i64::from(tainted),
+                payload_cas.as_slice(),
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("append_session_node: {e}")))?;
+        let _ = conn.execute(
+            "UPDATE sessions SET updated_ns = ?1, tainted = CASE WHEN ?2 = 1 THEN 1 ELSE tainted END
+             WHERE session_id = ?3",
+            params![now_ns, i64::from(tainted), session_id.as_slice()],
+        );
+        Ok(SessionNodeRow {
+            node_id,
+            session_id,
+            parent_node_id,
+            turn_index,
+            trust_rank: clamped_rank,
+            tainted,
+            payload_cas,
+            created_ns: now_ns,
+        })
+    }
+
+    /// Lists turn nodes for a session ordered by `turn_index ASC`.
+    pub fn list_session_nodes(&self, session_id: [u8; 16]) -> Result<Vec<SessionNodeRow>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT node_id, session_id, parent_node_id, turn_index,
+                        trust_rank, tainted, payload_cas, created_ns
+                 FROM session_nodes
+                 WHERE session_id = ?1
+                 ORDER BY turn_index ASC, created_ns ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_session_nodes: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id.as_slice()], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, Option<Vec<u8>>>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)? != 0,
+                    r.get::<_, Vec<u8>>(6)?,
+                    r.get::<_, i64>(7)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_session_nodes: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (nid, sid, pid, turn_idx, rank, tainted, cas, created_ns) =
+                item.map_err(|e| KernelError::Storage(format!("row list_session_nodes: {e}")))?;
+            out.push(SessionNodeRow {
+                node_id: bytes_to_arr16(&nid)?,
+                session_id: bytes_to_arr16(&sid)?,
+                parent_node_id: pid.as_deref().map(bytes_to_arr16).transpose()?,
+                turn_index: u32::try_from(turn_idx.max(0)).unwrap_or(u32::MAX),
+                trust_rank: u8::try_from(rank.clamp(0, 4)).unwrap_or(0),
+                tainted,
+                payload_cas: bytes_to_arr32(&cas)?,
+                created_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Deletes session nodes at or after `min_turn_index` (used on revert commit).
+    pub fn truncate_session_nodes_from(
+        &self,
+        session_id: [u8; 16],
+        min_turn_index: u32,
+    ) -> Result<u32, KernelError> {
+        let conn = self.lock()?;
+        let deleted = conn
+            .execute(
+                "DELETE FROM session_nodes WHERE session_id = ?1 AND turn_index >= ?2",
+                params![session_id.as_slice(), i64::from(min_turn_index)],
+            )
+            .map_err(|e| KernelError::Storage(format!("truncate_session_nodes_from: {e}")))?;
+        Ok(u32::try_from(deleted).unwrap_or(u32::MAX))
+    }
+
+    /// Enqueues a durable `session_inbox` prompt item (`steer` or `queue`, `FF-022`).
+    pub fn enqueue_session_inbox(
+        &self,
+        session_id: [u8; 16],
+        mode: &str,
+        payload_json: &str,
+        trust_rank: u8,
+        now_ns: i64,
+    ) -> Result<i64, KernelError> {
+        if !matches!(mode, "steer" | "queue") {
+            return Err(KernelError::Storage(format!(
+                "invalid session_inbox mode '{mode}'"
+            )));
+        }
+        let clamped_rank = trust_rank.min(4);
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO session_inbox (session_id, mode, payload_json, trust_rank, enqueued_ns, consumed)
+             VALUES (?1, ?2, ?3, ?4, ?5, 0)",
+            params![
+                session_id.as_slice(),
+                mode,
+                payload_json,
+                i64::from(clamped_rank),
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("enqueue_session_inbox: {e}")))?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    /// Lists `session_inbox` entries for a session.
+    pub fn list_session_inbox(
+        &self,
+        session_id: [u8; 16],
+        include_consumed: bool,
+    ) -> Result<Vec<SessionInboxRow>, KernelError> {
+        let conn = self.lock()?;
+        let sql = if include_consumed {
+            "SELECT inbox_id, session_id, mode, payload_json, trust_rank, enqueued_ns, consumed
+             FROM session_inbox WHERE session_id = ?1 ORDER BY inbox_id ASC"
+        } else {
+            "SELECT inbox_id, session_id, mode, payload_json, trust_rank, enqueued_ns, consumed
+             FROM session_inbox WHERE session_id = ?1 AND consumed = 0 ORDER BY inbox_id ASC"
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| KernelError::Storage(format!("prepare list_session_inbox: {e}")))?;
+        let rows = stmt
+            .query_map(params![session_id.as_slice()], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, i64>(5)?,
+                    r.get::<_, i64>(6)? != 0,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_session_inbox: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (inbox_id, sid, mode, payload_json, rank, enqueued_ns, consumed) =
+                item.map_err(|e| KernelError::Storage(format!("row list_session_inbox: {e}")))?;
+            out.push(SessionInboxRow {
+                inbox_id,
+                session_id: bytes_to_arr16(&sid)?,
+                mode,
+                payload_json,
+                trust_rank: u8::try_from(rank.clamp(0, 4)).unwrap_or(0),
+                enqueued_ns,
+                consumed,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Cancels an unconsumed `session_inbox` entry.
+    pub fn cancel_session_inbox(
+        &self,
+        session_id: [u8; 16],
+        inbox_id: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "DELETE FROM session_inbox WHERE inbox_id = ?1 AND session_id = ?2 AND consumed = 0",
+                params![inbox_id, session_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("cancel_session_inbox: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Marks one `session_inbox` entry delivered (`consumed = 1`).
+    pub fn mark_session_inbox_delivered(
+        &self,
+        session_id: [u8; 16],
+        inbox_id: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE session_inbox SET consumed = 1 WHERE inbox_id = ?1 AND session_id = ?2",
+                params![inbox_id, session_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("mark_session_inbox_delivered: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Lists pinned session/thread order synced across desktop and mobile (`thread_pins`).
+    pub fn list_thread_pins(&self, workspace_id: [u8; 16]) -> Result<Vec<ThreadPinRow>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT workspace_id, thread_id, pin_rank, pinned_rev, updated_ns
+                 FROM thread_pins
+                 WHERE workspace_id = ?1
+                 ORDER BY pin_rank ASC, updated_ns ASC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_thread_pins: {e}")))?;
+        let rows = stmt
+            .query_map(params![workspace_id.as_slice()], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, Vec<u8>>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_thread_pins: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (wid, tid, pin_rank, rev, updated_ns) =
+                item.map_err(|e| KernelError::Storage(format!("row list_thread_pins: {e}")))?;
+            out.push(ThreadPinRow {
+                workspace_id: bytes_to_arr16(&wid)?,
+                thread_id: bytes_to_arr16(&tid)?,
+                pin_rank,
+                pinned_rev: u64::try_from(rev.max(0)).unwrap_or(0),
+                updated_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Atomically replaces the pinned session order for a workspace and returns the new revision.
+    pub fn replace_thread_pins(
+        &self,
+        workspace_id: [u8; 16],
+        ordered_thread_ids: &[[u8; 16]],
+        now_ns: i64,
+    ) -> Result<u64, KernelError> {
+        let mut conn = self.lock()?;
+        let tx = conn
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(|e| KernelError::Storage(format!("begin replace_thread_pins: {e}")))?;
+        let max_rev: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(pinned_rev), 0) FROM thread_pins WHERE workspace_id = ?1",
+                params![workspace_id.as_slice()],
+                |r| r.get(0),
+            )
+            .map_err(|e| KernelError::Storage(format!("query max pin rev: {e}")))?;
+        let next_rev = max_rev.saturating_add(1);
+        tx.execute(
+            "DELETE FROM thread_pins WHERE workspace_id = ?1",
+            params![workspace_id.as_slice()],
+        )
+        .map_err(|e| KernelError::Storage(format!("delete thread_pins: {e}")))?;
+        for (idx, tid) in ordered_thread_ids.iter().enumerate() {
+            let rank = format!("{idx:06}");
+            tx.execute(
+                "INSERT INTO thread_pins (workspace_id, thread_id, pin_rank, pinned_rev, updated_ns)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    workspace_id.as_slice(),
+                    tid.as_slice(),
+                    rank,
+                    next_rev,
+                    now_ns,
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("insert thread_pin: {e}")))?;
+        }
+        tx.commit()
+            .map_err(|e| KernelError::Storage(format!("commit replace_thread_pins: {e}")))?;
+        Ok(u64::try_from(next_rev.max(0)).unwrap_or(0))
+    }
+
+    /// Inserts one hash-anchored diff review comment into `diff_annotations` (`FF-047`).
+    pub fn insert_diff_annotation(&self, row: &DiffAnnotationRow) -> Result<(), KernelError> {
+        reject_secret_in_field("diff_annotations.body", &row.body)?;
+        let line_end = row.line_end.max(row.line_start.max(1));
+        let line_start = row.line_start.max(1);
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO diff_annotations (
+                annotation_id, file_path, base_oid, line_start, line_end,
+                line_blake3_prefix, trust_rank, body, created_ns
+            ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![
+                row.annotation_id.as_slice(),
+                row.file_path,
+                row.base_oid.as_slice(),
+                i64::from(line_start),
+                i64::from(line_end),
+                row.line_blake3_prefix.as_slice(),
+                i64::from(row.trust_rank.min(4)),
+                row.body,
+                row.created_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("insert_diff_annotation: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists hash-anchored diff annotations, optionally filtered by `file_path`.
+    pub fn list_diff_annotations(
+        &self,
+        file_path: Option<&str>,
+    ) -> Result<Vec<DiffAnnotationRow>, KernelError> {
+        let conn = self.lock()?;
+        let mut out = Vec::new();
+        let sql = match file_path {
+            Some(_) => {
+                "SELECT annotation_id, file_path, base_oid, line_start, line_end,
+                        line_blake3_prefix, trust_rank, body, created_ns
+                 FROM diff_annotations WHERE file_path = ?1
+                 ORDER BY line_start ASC, created_ns ASC"
+            }
+            None => {
+                "SELECT annotation_id, file_path, base_oid, line_start, line_end,
+                        line_blake3_prefix, trust_rank, body, created_ns
+                 FROM diff_annotations
+                 ORDER BY created_ns DESC LIMIT 200"
+            }
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| KernelError::Storage(format!("prepare list_diff_annotations: {e}")))?;
+        let mapper = |r: &rusqlite::Row<'_>| {
+            Ok((
+                r.get::<_, Vec<u8>>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Vec<u8>>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, Vec<u8>>(5)?,
+                r.get::<_, i64>(6)?,
+                r.get::<_, String>(7)?,
+                r.get::<_, i64>(8)?,
+            ))
+        };
+        let rows = match file_path {
+            Some(fp) => stmt.query_map(params![fp], mapper),
+            None => stmt.query_map([], mapper),
+        }
+        .map_err(|e| KernelError::Storage(format!("query list_diff_annotations: {e}")))?;
+        for item in rows {
+            let (aid, fp, oid, ls, le, prefix, rank, body, created_ns) =
+                item.map_err(|e| KernelError::Storage(format!("row list_diff_annotations: {e}")))?;
+            out.push(DiffAnnotationRow {
+                annotation_id: bytes_to_arr16(&aid)?,
+                file_path: fp,
+                base_oid: bytes_to_arr32(&oid)?,
+                line_start: u32::try_from(ls.max(1)).unwrap_or(1),
+                line_end: u32::try_from(le.max(1)).unwrap_or(1),
+                line_blake3_prefix: bytes_to_arr8(&prefix)?,
+                trust_rank: u8::try_from(rank.clamp(0, 4)).unwrap_or(0),
+                body,
+                created_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Upserts an OS-keychain-backed `llm_accounts` reference (rejects raw secrets).
+    pub fn upsert_llm_account_ref(
+        &self,
+        account_id: [u8; 16],
+        provider: &str,
+        handle_label: &str,
+        auth_kind: &str,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        reject_secret_in_field("llm_accounts.handle_label", handle_label)?;
+        reject_secret_in_field("llm_accounts.auth_kind", auth_kind)?;
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO llm_accounts (
+                account_id, provider, handle_label, auth_kind, token_epoch, status, cooldown_until_ns, updated_ns
+            ) VALUES (?1, ?2, ?3, ?4, 0, 'healthy', NULL, ?5)
+            ON CONFLICT(account_id) DO UPDATE SET
+                provider = excluded.provider,
+                handle_label = excluded.handle_label,
+                auth_kind = excluded.auth_kind,
+                status = 'healthy',
+                updated_ns = excluded.updated_ns",
+            params![account_id.as_slice(), provider, handle_label, auth_kind, now_ns],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_llm_account_ref: {e}")))?;
+        Ok(())
+    }
+
+    /// Lists all `llm_accounts` references.
+    pub fn list_llm_account_refs(&self) -> Result<Vec<LlmAccountRefRow>, KernelError> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT account_id, provider, handle_label, auth_kind, token_epoch, status, cooldown_until_ns, updated_ns
+                 FROM llm_accounts ORDER BY provider ASC, updated_ns DESC",
+            )
+            .map_err(|e| KernelError::Storage(format!("prepare list_llm_account_refs: {e}")))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, Vec<u8>>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, i64>(4)?,
+                    r.get::<_, String>(5)?,
+                    r.get::<_, Option<i64>>(6)?,
+                    r.get::<_, i64>(7)?,
+                ))
+            })
+            .map_err(|e| KernelError::Storage(format!("query list_llm_account_refs: {e}")))?;
+        let mut out = Vec::new();
+        for item in rows {
+            let (aid, provider, handle_label, auth_kind, epoch, status, cooldown, updated_ns) =
+                item.map_err(|e| KernelError::Storage(format!("row list_llm_account_refs: {e}")))?;
+            out.push(LlmAccountRefRow {
+                account_id: bytes_to_arr16(&aid)?,
+                provider,
+                handle_label,
+                auth_kind,
+                token_epoch: u64::try_from(epoch.max(0)).unwrap_or(0),
+                status,
+                cooldown_until_ns: cooldown,
+                updated_ns,
+            });
+        }
+        Ok(out)
+    }
+
+    /// Removes one `llm_accounts` reference by provider and label.
+    pub fn remove_llm_account_ref(
+        &self,
+        provider: &str,
+        handle_label: &str,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "DELETE FROM llm_accounts WHERE provider = ?1 AND handle_label = ?2",
+                params![provider, handle_label],
+            )
+            .map_err(|e| KernelError::Storage(format!("remove_llm_account_ref: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Bumps `updated_ns` on the active account for a provider.
+    pub fn set_active_llm_account(
+        &self,
+        provider: &str,
+        handle_label: &str,
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE llm_accounts SET updated_ns = ?1, status = 'healthy'
+                 WHERE provider = ?2 AND handle_label = ?3",
+                params![now_ns, provider, handle_label],
+            )
+            .map_err(|e| KernelError::Storage(format!("set_active_llm_account: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Upserts a paired device key/SPKI record in `paired_devices`.
+    pub fn upsert_paired_device_key(
+        &self,
+        device_id: [u8; 16],
+        node_id: [u8; 32],
+        bio_p256_spki: Option<&[u8]>,
+        surface_kind: u8,
+        role: u8,
+        now_ns: i64,
+    ) -> Result<(), KernelError> {
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO paired_devices (
+                device_id, node_id, bio_p256_spki, surface_kind, role, revoked, revoked_ns, paired_ns
+            ) VALUES (?1, ?2, ?3, ?4, ?5, 0, NULL, ?6)
+            ON CONFLICT(node_id) DO UPDATE SET
+                device_id = excluded.device_id,
+                bio_p256_spki = excluded.bio_p256_spki,
+                surface_kind = excluded.surface_kind,
+                role = excluded.role,
+                revoked = 0,
+                revoked_ns = NULL,
+                paired_ns = excluded.paired_ns",
+            params![
+                device_id.as_slice(),
+                node_id.as_slice(),
+                bio_p256_spki,
+                i64::from(surface_kind),
+                i64::from(role),
+                now_ns,
+            ],
+        )
+        .map_err(|e| KernelError::Storage(format!("upsert_paired_device_key: {e}")))?;
+        Ok(())
+    }
+
+    /// Reads one paired device record by `device_id`.
+    pub fn get_paired_device_key(
+        &self,
+        device_id: [u8; 16],
+    ) -> Result<Option<PairedDeviceRow>, KernelError> {
+        let conn = self.lock()?;
+        let row = conn
+            .query_row(
+                "SELECT device_id, node_id, bio_p256_spki, surface_kind, role, revoked, revoked_ns, paired_ns
+                 FROM paired_devices WHERE device_id = ?1",
+                params![device_id.as_slice()],
+                |r| {
+                    Ok((
+                        r.get::<_, Vec<u8>>(0)?,
+                        r.get::<_, Vec<u8>>(1)?,
+                        r.get::<_, Option<Vec<u8>>>(2)?,
+                        r.get::<_, i64>(3)?,
+                        r.get::<_, i64>(4)?,
+                        r.get::<_, i64>(5)? != 0,
+                        r.get::<_, Option<i64>>(6)?,
+                        r.get::<_, i64>(7)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(|e| KernelError::Storage(format!("get_paired_device_key: {e}")))?;
+        match row {
+            None => Ok(None),
+            Some((did, nid, spki, sk, role, revoked, revoked_ns, paired_ns)) => {
+                Ok(Some(PairedDeviceRow {
+                    device_id: bytes_to_arr16(&did)?,
+                    node_id: bytes_to_arr32(&nid)?,
+                    bio_p256_spki: spki,
+                    surface_kind: u8::try_from(sk.clamp(0, 255)).unwrap_or(0),
+                    role: u8::try_from(role.clamp(0, 255)).unwrap_or(0),
+                    revoked,
+                    revoked_ns,
+                    paired_ns,
+                }))
+            }
+        }
+    }
+
+    /// Revokes one paired device in `paired_devices`.
+    pub fn revoke_paired_device_key(
+        &self,
+        device_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let changed = conn
+            .execute(
+                "UPDATE paired_devices SET revoked = 1, revoked_ns = ?1 WHERE device_id = ?2",
+                params![now_ns, device_id.as_slice()],
+            )
+            .map_err(|e| KernelError::Storage(format!("revoke_paired_device_key: {e}")))?;
+        Ok(changed > 0)
+    }
+
+    /// Atomically records and checks freshness of an `approval_nonces` entry (replay protection).
+    pub fn consume_approval_nonce(
+        &self,
+        nonce: [u8; 32],
+        request_id: [u8; 16],
+        session_id: [u8; 16],
+        now_ns: i64,
+    ) -> Result<bool, KernelError> {
+        let conn = self.lock()?;
+        let inserted = conn
+            .execute(
+                "INSERT OR IGNORE INTO approval_nonces (nonce, request_id, session_id, expires_ns, consumed_ns)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    nonce.as_slice(),
+                    request_id.as_slice(),
+                    session_id.as_slice(),
+                    now_ns.saturating_add(300_000_000_000),
+                    now_ns,
+                ],
+            )
+            .map_err(|e| KernelError::Storage(format!("consume_approval_nonce: {e}")))?;
+        Ok(inserted > 0)
+    }
+}
+
 #[cfg(test)]
 mod local_automation_tests {
     use super::*;
+
+    #[test]
+    fn opencode_v010_store_crud_and_secret_rejection() -> Result<(), KernelError> {
+        let tmp = std::env::temp_dir().join(format!("srx-store-oc-test-{}.db", Uuid::now_v7()));
+        let store = KernelStore::open(&tmp)?;
+        let sid = *Uuid::now_v7().as_bytes();
+        let sess = store.create_chat_session(
+            sid,
+            None,
+            "repo-a",
+            "Build",
+            "PairXp",
+            "Tier2OsSandbox",
+            "AirgapLocal",
+            100,
+        )?;
+        assert_eq!(sess.agent_mode, "Build");
+        assert_eq!(store.list_chat_sessions(10)?.len(), 1);
+        assert!(store.move_chat_session(sid, "repo-b", 200)?);
+        assert_eq!(
+            store.get_chat_session(sid)?.map(|s| s.repo_id),
+            Some("repo-b".to_owned())
+        );
+
+        let nid = *Uuid::now_v7().as_bytes();
+        store.append_session_node(nid, sid, None, 0, 3, false, [0xAA; 32], 210)?;
+        assert_eq!(store.list_session_nodes(sid)?.len(), 1);
+
+        let inbox_id = store.enqueue_session_inbox(sid, "steer", "{\"text\":\"hi\"}", 3, 220)?;
+        assert_eq!(store.list_session_inbox(sid, false)?.len(), 1);
+        assert!(store.mark_session_inbox_delivered(sid, inbox_id)?);
+        assert!(store.list_session_inbox(sid, false)?.is_empty());
+
+        let wid = [0x11; 16];
+        let rev = store.replace_thread_pins(wid, &[sid], 230)?;
+        assert_eq!(rev, 1);
+        assert_eq!(store.list_thread_pins(wid)?.len(), 1);
+
+        let ann = DiffAnnotationRow {
+            annotation_id: *Uuid::now_v7().as_bytes(),
+            file_path: "src/lib.rs".to_owned(),
+            base_oid: [0x22; 32],
+            line_start: 5,
+            line_end: 8,
+            line_blake3_prefix: [0x33; 8],
+            trust_rank: 3,
+            body: "Check bounds here.".to_owned(),
+            created_ns: 240,
+        };
+        store.insert_diff_annotation(&ann)?;
+        assert_eq!(store.list_diff_annotations(Some("src/lib.rs"))?.len(), 1);
+
+        // Reject plaintext secret in diff annotation body or account label.
+        let mut bad_ann = ann.clone();
+        bad_ann.annotation_id = *Uuid::now_v7().as_bytes();
+        bad_ann.body = "leaked sk-ant-api03-1234567890abcdefghijklmnop".to_owned();
+        assert!(store.insert_diff_annotation(&bad_ann).is_err());
+
+        let aid = *Uuid::now_v7().as_bytes();
+        store.upsert_llm_account_ref(aid, "openai", "work", "keychain:openai/work", 250)?;
+        assert_eq!(store.list_llm_account_refs()?.len(), 1);
+        assert!(store.set_active_llm_account("openai", "work", 260)?);
+        assert!(store.remove_llm_account_ref("openai", "work")?);
+
+        let did = *Uuid::now_v7().as_bytes();
+        store.upsert_paired_device_key(did, [0x44; 32], Some(&[0x04; 65]), 1, 2, 270)?;
+        assert!(store.get_paired_device_key(did)?.is_some());
+        assert!(store.revoke_paired_device_key(did, 280)?);
+        assert_eq!(store.get_paired_device_key(did)?.map(|d| d.revoked), Some(true));
+
+        let nonce = [0x55; 32];
+        assert!(store.consume_approval_nonce(nonce, did, sid, 290)?);
+        assert!(!store.consume_approval_nonce(nonce, did, sid, 291)?);
+
+        assert!(store.archive_chat_session(sid, 300)?);
+        assert!(store.list_chat_sessions(10)?.is_empty());
+
+        let _ = std::fs::remove_file(&tmp);
+        Ok(())
+    }
 
     #[test]
     fn local_automation_get_toggle_delete_roundtrip() -> Result<(), KernelError> {

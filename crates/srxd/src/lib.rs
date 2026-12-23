@@ -5,6 +5,7 @@
 
 pub mod antigravity;
 pub mod mcp_diag;
+pub mod opencode;
 pub mod orchestration;
 pub mod pty_mgr;
 pub mod server;
@@ -57,22 +58,28 @@ use srx_proto::{
 };
 pub use srx_proto::{
     AuditExportReq, AuditExportResp, AuditExportRowDto, AuditTableSummaryDto, CMD_APPROVAL_DECIDE,
-    CMD_APPROVAL_LIST, CMD_AUDIT_EXPORT, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
-    CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
-    CMD_CONFIG_SHOW, CMD_CUSTOMIZATION_LIST, CMD_DIAG_BUNDLE, CMD_DOCTOR, CMD_GATE_CREATE,
-    CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS, CMD_INDEX_STATUS, CMD_LEARN_APPLY,
-    CMD_LEARN_DRAFT, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT,
-    CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL, CMD_RELAY_PROBE,
-    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
-    CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
-    CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE,
-    CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST,
-    CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE,
-    CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKER_DONE, CMD_WORKER_START,
-    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
-    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp,
-    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_APPROVAL_DECIDE_SIGNED, CMD_APPROVAL_LIST, CMD_AUDIT_EXPORT, CMD_AUTH_PROVIDER,
+    CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE,
+    CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT, CMD_CHAT_COMPACT, CMD_CHAT_INBOX_CANCEL,
+    CMD_CHAT_INTERRUPT, CMD_CHAT_PROMPT, CMD_CHAT_REVERT, CMD_CHAT_SESSION_CREATE,
+    CMD_CHAT_SESSION_DELETE, CMD_CHAT_SESSION_EXPORT, CMD_CHAT_SESSION_GET,
+    CMD_CHAT_SESSION_IMPORT, CMD_CHAT_SESSION_LIST, CMD_CHAT_SESSION_MOVE, CMD_CONFIG_SHOW,
+    CMD_CUSTOMIZATION_LIST, CMD_DIAG_BUNDLE, CMD_DIFF_COMMENT_ADD, CMD_DIFF_COMMENT_LIST,
+    CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS,
+    CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
+    CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PIN_SYNC, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
+    CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
+    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+    CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
+    CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp, RelayStatusResp,
+    VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{
@@ -901,6 +908,104 @@ impl DaemonRuntime {
                     return Err(DaemonError::UnauthorizedPlane(CMD_DIAG_BUNDLE));
                 }
                 encode_json(&self.handle_diag_bundle()?)
+            }
+            CMD_CHAT_SESSION_CREATE => {
+                let req: srx_proto::ChatSessionCreateReq = if env.body_bytes.is_empty() {
+                    Default::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&self.handle_chat_session_create(&req)?)
+            }
+            CMD_CHAT_SESSION_LIST => encode_json(&self.handle_chat_session_list()?),
+            CMD_CHAT_SESSION_GET => {
+                let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_session_get(&req)?)
+            }
+            CMD_CHAT_SESSION_DELETE => {
+                let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "deleted": self.handle_chat_session_delete(&req)? }))
+            }
+            CMD_CHAT_SESSION_MOVE => {
+                let req: srx_proto::ChatSessionMoveReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "moved": self.handle_chat_session_move(&req)? }))
+            }
+            CMD_CHAT_SESSION_EXPORT => {
+                let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_session_export(&req)?)
+            }
+            CMD_CHAT_SESSION_IMPORT => {
+                let req: srx_proto::ChatSessionExportResp = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_session_import(&req)?)
+            }
+            CMD_CHAT_PROMPT => {
+                let req: srx_proto::ChatPromptReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_prompt(&req)?)
+            }
+            CMD_CHAT_INBOX_CANCEL => {
+                let req: srx_proto::ChatInboxCancelReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "cancelled": self.handle_chat_inbox_cancel(&req)? }))
+            }
+            CMD_CHAT_INTERRUPT => {
+                let req: srx_proto::ChatSessionIdReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "interrupted": self.handle_chat_interrupt(&req)? }))
+            }
+            CMD_CHAT_REVERT => {
+                let req: srx_proto::ChatRevertReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_revert(&req)?)
+            }
+            CMD_CHAT_COMPACT => {
+                let req: srx_proto::ChatCompactReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_chat_compact(&req)?)
+            }
+            CMD_PIN_SYNC => {
+                let req: srx_proto::PinSyncReq = if env.body_bytes.is_empty() {
+                    Default::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&self.handle_pin_sync(&req)?)
+            }
+            CMD_DIFF_COMMENT_ADD => {
+                let req: srx_proto::DiffCommentAddReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_diff_comment_add(&req)?)
+            }
+            CMD_DIFF_COMMENT_LIST => {
+                let req: srx_proto::DiffCommentListReq = if env.body_bytes.is_empty() {
+                    Default::default()
+                } else {
+                    decode_json(&env.body_bytes)?
+                };
+                encode_json(&self.handle_diff_comment_list(&req)?)
+            }
+            CMD_PAIR_EXCHANGE => {
+                let req: srx_proto::PairExchangeReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_pair_exchange(&req)?)
+            }
+            CMD_APPROVAL_DECIDE_SIGNED => {
+                let req: srx_proto::ApprovalDecideSignedReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_approval_decide_signed(&req)?)
+            }
+            CMD_PUSH_REGISTER => {
+                let req: srx_proto::PushRegisterReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "registered": self.handle_push_register(&req)? }))
+            }
+            CMD_PUSH_CLEAR => {
+                let req: srx_proto::PushClearReq = decode_json(&env.body_bytes)?;
+                encode_json(&serde_json::json!({ "cleared": self.handle_push_clear(&req)? }))
+            }
+            CMD_VOICE_SESSION => {
+                let req: srx_proto::VoiceSessionReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_voice_session(&req)?)
+            }
+            CMD_AUTH_PROVIDER => {
+                let req: srx_proto::AuthProviderReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_auth_provider(&req)?)
+            }
+            CMD_MACHINE_LIST => encode_json(&self.handle_machine_list()?),
+            CMD_MACHINE_MANAGE => {
+                let req: srx_proto::MachineManageReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.handle_machine_manage(&req)?)
             }
             rpc_kind::PLAN_LIST => encode_json(&self.handle_plan_list()?),
             rpc_kind::PLAN_GET => {

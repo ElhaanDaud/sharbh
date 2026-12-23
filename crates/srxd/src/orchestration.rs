@@ -1117,6 +1117,38 @@ impl OrchestrationStore {
         rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
     }
 
+    /// Creates a new pending approval record inside `approvals`.
+    pub fn approval_create(
+        &self,
+        session_id: Option<&str>,
+        title: &str,
+        scope: &str,
+    ) -> Result<PendingApprovalRecord, DaemonError> {
+        if title.trim().is_empty() || scope.trim().is_empty() {
+            return Err(DaemonError::BadRequest(
+                "approval title and scope must be non-empty".to_owned(),
+            ));
+        }
+        let now_ns = SystemClock.now_ns();
+        let rec = PendingApprovalRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            session_id: session_id.map(ToOwned::to_owned),
+            title: title.to_owned(),
+            scope: scope.to_owned(),
+            status: "pending".to_owned(),
+            created_ns: now_ns,
+            decided_ns: None,
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO approvals (id, session_id, title, scope, status, created_ns)
+             VALUES (?1, ?2, ?3, ?4, 'pending', ?5)",
+            params![rec.id, rec.session_id, rec.title, rec.scope, rec.created_ns],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
     pub fn approval_list(&self) -> Result<Vec<PendingApprovalRecord>, DaemonError> {
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         let mut stmt = conn
