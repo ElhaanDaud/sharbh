@@ -9,12 +9,14 @@
 
 use iroh::EndpointAddr;
 use srx_collab::iroh::IrohBlobNode;
+#[cfg(not(feature = "blob-bt"))]
+use srx_proto::BlobError;
 use srx_proto::rpc_kind::{
     CMD_BLOB_WORKER_FETCH, CMD_BLOB_WORKER_PROGRESS, CMD_BLOB_WORKER_SEED,
     CMD_BLOB_WORKER_SOFT_UNLOAD,
 };
 use srx_proto::{
-    BlobAuditCounters, BlobError, BlobSeedResponse, BlobStageState, BlobWorkerFetchRequest,
+    BlobAuditCounters, BlobSeedResponse, BlobStageState, BlobWorkerFetchRequest,
     BlobWorkerProgress, BlobWorkerSeedRequest, EXT_TAG_TRACE_CTX, FRAME_HEADER_LEN, FrameFlags,
     ProtoVersion, RpcEnvelope, SeedSessionStats, StagedBlobFile, StagedBlobReport,
     StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
@@ -485,6 +487,108 @@ async fn run_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "blob-bt")]
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BtWorkerPeerHint {
+    peers: Vec<std::net::SocketAddr>,
+    piece_hashes_hex: Vec<String>,
+    #[serde(default)]
+    seed_after: bool,
+    #[serde(default)]
+    allow_loopback_for_tests: bool,
+}
+
+#[cfg(feature = "blob-bt")]
+async fn run_bt_worker_pipe_loop(staging_dir: &Path) -> Result<(), String> {
+    let mut rx_tracker = StreamSeqTracker::new();
+    let mut next_tx_seq = 0u64;
+    let env = {
+        let mut stdin = io::stdin().lock();
+        read_worker_frame(&mut stdin, &mut rx_tracker)?
+    };
+    let Some(env) = env else {
+        return Ok(());
+    };
+    if env.kind != CMD_BLOB_WORKER_FETCH {
+        return Err(format!(
+            "bt-public mode currently supports CMD_BLOB_WORKER_FETCH only (got {:#06x})",
+            env.kind
+        ));
+    }
+    let req: BlobWorkerFetchRequest = serde_json::from_slice(&env.body_bytes)
+        .map_err(|e| format!("decode BlobWorkerFetchRequest: {e}"))?;
+    let hint: BtWorkerPeerHint = serde_json::from_str(&req.peer_addr_json)
+        .map_err(|e| format!("decode BtWorkerPeerHint: {e}"))?;
+    if hint.allow_loopback_for_tests
+        && !(cfg!(debug_assertions)
+            && std::env::var("SRX_BLOB_BT_ALLOW_LOOPBACK").as_deref() == Ok("1"))
+    {
+        return Err("loopback peer override rejected in bt-public mode".to_owned());
+    }
+    let root = decode_hex_32(&req.manifest.digests.btmh_sha256)?;
+    let mut piece_hashes = Vec::with_capacity(hint.piece_hashes_hex.len());
+    for h in &hint.piece_hashes_hex {
+        piece_hashes.push(decode_hex_32(h)?);
+    }
+    let slot_path = staging_dir.join("0.part");
+    let cfg = srx_collab::bt::BtSessionConfig {
+        private: req.manifest.private,
+        ssrf_policy: srx_sandbox::SsrfPolicy::InternetRelay,
+        allow_loopback_for_tests: hint.allow_loopback_for_tests,
+        seed_after: hint.seed_after,
+        ..srx_collab::bt::BtSessionConfig::default()
+    };
+    let outcome = srx_collab::bt::BtLeechClient::fetch_file_to_staging_slot(
+        root,
+        &piece_hashes,
+        req.manifest.total_bytes,
+        req.manifest.piece_length,
+        &hint.peers,
+        &slot_path,
+        &cfg,
+    )
+    .await
+    .map_err(|e| format!("bt fetch failed: {e}"))?;
+
+    let progress = BlobWorkerProgress {
+        transfer_id: req.transfer_id,
+        state: BlobStageState::Staged,
+        bytes_done: outcome.bytes_downloaded,
+        total_bytes: req.manifest.total_bytes,
+        peers: hint.peers.len() as u32,
+    };
+    let p_body = serde_json::to_vec(&progress).map_err(|e| format!("encode progress: {e}"))?;
+    emit_frame(
+        &mut next_tx_seq,
+        FrameFlags::empty(),
+        CMD_BLOB_WORKER_PROGRESS,
+        &env.ext_bytes,
+        p_body,
+    )?;
+
+    let report = StagedBlobReport {
+        transfer_id: req.transfer_id,
+        manifest: req.manifest,
+        staging_dir: staging_dir.to_string_lossy().into_owned(),
+        files: vec![StagedBlobFile {
+            file_idx: 0,
+            rel_path: req.rel_path,
+            byte_len: outcome.bytes_downloaded,
+            staging_slot: slot_path.to_string_lossy().into_owned(),
+        }],
+        audit: outcome.audit,
+    };
+    let r_body = serde_json::to_vec(&report).map_err(|e| format!("encode report: {e}"))?;
+    emit_frame(
+        &mut next_tx_seq,
+        FrameFlags::RESPONSE,
+        CMD_BLOB_WORKER_FETCH,
+        &env.ext_bytes,
+        r_body,
+    )
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     let cli = match parse_args() {
@@ -497,11 +601,22 @@ async fn main() -> ExitCode {
     };
 
     if cli.mode == "bt-public" {
-        let err = BlobError::V2WirePeersUnsupported;
-        let encoded =
-            serde_json::to_string(&err).unwrap_or_else(|_| "v2_wire_peers_unsupported".into());
-        eprintln!("ERROR: {encoded}");
-        return ExitCode::from(3);
+        #[cfg(not(feature = "blob-bt"))]
+        {
+            let err = BlobError::V2WirePeersUnsupported;
+            let encoded =
+                serde_json::to_string(&err).unwrap_or_else(|_| "v2_wire_peers_unsupported".into());
+            eprintln!("ERROR: {encoded}");
+            return ExitCode::from(3);
+        }
+        #[cfg(feature = "blob-bt")]
+        {
+            if let Err(err) = run_bt_worker_pipe_loop(&cli.staging_dir).await {
+                eprintln!("ERROR: {err}");
+                return ExitCode::FAILURE;
+            }
+            return ExitCode::SUCCESS;
+        }
     }
     if cli.mode != "iroh-private" {
         eprintln!("ERROR: unsupported mode '{}'", sanitize_cli_arg(&cli.mode));

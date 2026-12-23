@@ -1,0 +1,1090 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! Clean-room pure-Rust `BEP 52` BitTorrent v2 peer-wire and HTTP tracker engine (`ADR-0016`).
+//!
+//! Default-off (`--features blob-bt`). Uses zero external BitTorrent crates, zero `aws-lc-rs`,
+//! zero `MPL-2.0`, and enforces post-DNS SSRF checks, `udp://` tracker denial, mandatory piece
+//! verification before `Have` broadcast, and public leech-then-stop upload caps.
+
+use crate::CollabError;
+use crate::bencode::{BencodeValue, decode_bencode};
+use crate::swarm::sanitize_url_for_audit;
+use sha2::{Digest, Sha256};
+use srx_proto::{BlobAuditCounters, EgressTier};
+use srx_sandbox::{SsrfPolicy, check_ip_with_policy};
+use srx_sandbox_sys::{apply_nocache_hint, flush_and_drop_page_cache};
+
+/// Standard `BEP 52` Merkle block size (`16 KiB`).
+pub const BEP52_BLOCK_BYTES: usize = 16 * 1024;
+
+fn sha256_pair(left: &[u8; 32], right: &[u8; 32]) -> [u8; 32] {
+    let mut h = Sha256::new();
+    h.update(left);
+    h.update(right);
+    h.finalize().into()
+}
+
+/// Computes the `BEP 52` piece-layer `SHA-256` Merkle hash over `16 KiB` blocks.
+pub fn compute_bep52_piece_hash(piece_bytes: &[u8]) -> [u8; 32] {
+    if piece_bytes.is_empty() {
+        return [0u8; 32];
+    }
+    let mut level: Vec<[u8; 32]> = piece_bytes
+        .chunks(BEP52_BLOCK_BYTES)
+        .map(|chunk| Sha256::digest(chunk).into())
+        .collect();
+    if level.len() == 1 {
+        return level[0];
+    }
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+
+/// Reduces piece-layer `SHA-256` hashes into the full-file `BEP 52` Merkle root.
+pub fn compute_bep52_merkle_root_from_pieces(piece_hashes: &[[u8; 32]]) -> [u8; 32] {
+    if piece_hashes.is_empty() {
+        return [0u8; 32];
+    }
+    if piece_hashes.len() == 1 {
+        return piece_hashes[0];
+    }
+    let mut level = piece_hashes.to_vec();
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            next.push(sha256_pair(&pair[0], &pair[1]));
+        }
+        level = next;
+    }
+    level[0]
+}
+use std::collections::BTreeSet;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::path::Path;
+use std::time::Duration;
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::net::{TcpStream, lookup_host};
+
+/// Standard 19-byte BitTorrent protocol identifier string.
+pub const BT_PROTOCOL_STRING: &[u8] = b"BitTorrent protocol";
+
+/// Fixed BitTorrent handshake length in bytes (`1 + 19 + 8 + 20 + 20 = 68`).
+pub const BT_HANDSHAKE_LEN: usize = 68;
+
+/// Reserved-byte bit marking `BEP 52` BitTorrent v2 support (`reserved[7] & 0x10`).
+pub const BT_EXT_BIT_V2: u8 = 0x10;
+
+/// Maximum permitted peer-wire frame payload length (`2 MiB`).
+pub const MAX_BT_MESSAGE_BYTES: usize = 2 * 1024 * 1024;
+
+/// Default public leech-then-stop upload ratio ceiling (`1.0x` = `10_000` bps).
+pub const DEFAULT_PUBLIC_UPLOAD_RATIO_BPS: u32 = 10_000;
+
+const MSG_CHOKE: u8 = 0;
+const MSG_UNCHOKE: u8 = 1;
+const MSG_INTERESTED: u8 = 2;
+const MSG_NOT_INTERESTED: u8 = 3;
+const MSG_HAVE: u8 = 4;
+const MSG_BITFIELD: u8 = 5;
+const MSG_REQUEST: u8 = 6;
+const MSG_PIECE: u8 = 7;
+const MSG_CANCEL: u8 = 8;
+const MSG_HASH_REQUEST: u8 = 21;
+const MSG_HASHES: u8 = 22;
+const MSG_HASH_REJECT: u8 = 23;
+
+/// Parsed 68-byte BitTorrent v2 peer handshake.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BtHandshake {
+    pub reserved: [u8; 8],
+    pub info_hash_v2_trunc: [u8; 20],
+    pub peer_id: [u8; 20],
+}
+
+impl BtHandshake {
+    /// Constructs a `BEP 52` v2 handshake carrying the first 20 bytes of `btmh_sha256`.
+    pub fn new_v2(btmh_sha256: [u8; 32], peer_id: [u8; 20]) -> Self {
+        let mut reserved = [0u8; 8];
+        reserved[7] = BT_EXT_BIT_V2;
+        let mut info_hash_v2_trunc = [0u8; 20];
+        info_hash_v2_trunc.copy_from_slice(&btmh_sha256[..20]);
+        Self {
+            reserved,
+            info_hash_v2_trunc,
+            peer_id,
+        }
+    }
+
+    /// Returns `true` when the peer advertises `BEP 52` v2 capability.
+    pub const fn supports_v2(&self) -> bool {
+        (self.reserved[7] & BT_EXT_BIT_V2) != 0
+    }
+
+    /// Encodes the handshake into its fixed 68-byte wire form.
+    pub fn encode(&self) -> [u8; BT_HANDSHAKE_LEN] {
+        let mut out = [0u8; BT_HANDSHAKE_LEN];
+        out[0] = BT_PROTOCOL_STRING.len() as u8;
+        out[1..20].copy_from_slice(BT_PROTOCOL_STRING);
+        out[20..28].copy_from_slice(&self.reserved);
+        out[28..48].copy_from_slice(&self.info_hash_v2_trunc);
+        out[48..68].copy_from_slice(&self.peer_id);
+        out
+    }
+
+    /// Validates and decodes a 68-byte wire handshake.
+    pub fn decode(raw: &[u8; BT_HANDSHAKE_LEN]) -> Result<Self, CollabError> {
+        if raw[0] as usize != BT_PROTOCOL_STRING.len() || &raw[1..20] != BT_PROTOCOL_STRING {
+            return Err(CollabError::Transport(
+                "invalid BitTorrent protocol string in handshake".to_owned(),
+            ));
+        }
+        let mut reserved = [0u8; 8];
+        reserved.copy_from_slice(&raw[20..28]);
+        let mut info_hash_v2_trunc = [0u8; 20];
+        info_hash_v2_trunc.copy_from_slice(&raw[28..48]);
+        let mut peer_id = [0u8; 20];
+        peer_id.copy_from_slice(&raw[48..68]);
+        Ok(Self {
+            reserved,
+            info_hash_v2_trunc,
+            peer_id,
+        })
+    }
+}
+
+/// Framed BitTorrent peer-wire message subset (`BEP 3` + `BEP 52` hash messages).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BtMessage {
+    KeepAlive,
+    Choke,
+    Unchoke,
+    Interested,
+    NotInterested,
+    Have {
+        piece_index: u32,
+    },
+    Bitfield(Vec<u8>),
+    Request {
+        index: u32,
+        begin: u32,
+        length: u32,
+    },
+    Piece {
+        index: u32,
+        begin: u32,
+        block: Vec<u8>,
+    },
+    Cancel {
+        index: u32,
+        begin: u32,
+        length: u32,
+    },
+    HashRequest {
+        pieces_root: [u8; 32],
+        base_layer: u32,
+        index: u32,
+        length: u32,
+        proof_layers: u32,
+    },
+    Hashes {
+        pieces_root: [u8; 32],
+        base_layer: u32,
+        index: u32,
+        length: u32,
+        proof_layers: u32,
+        hashes: Vec<[u8; 32]>,
+    },
+    HashReject {
+        pieces_root: [u8; 32],
+        base_layer: u32,
+        index: u32,
+        length: u32,
+        proof_layers: u32,
+    },
+}
+
+impl BtMessage {
+    /// Encodes the message body (without the 4-byte length prefix).
+    pub fn encode_payload(&self) -> Result<Vec<u8>, CollabError> {
+        let mut out = Vec::new();
+        match self {
+            Self::KeepAlive => {}
+            Self::Choke => out.push(MSG_CHOKE),
+            Self::Unchoke => out.push(MSG_UNCHOKE),
+            Self::Interested => out.push(MSG_INTERESTED),
+            Self::NotInterested => out.push(MSG_NOT_INTERESTED),
+            Self::Have { piece_index } => {
+                out.push(MSG_HAVE);
+                out.extend_from_slice(&piece_index.to_be_bytes());
+            }
+            Self::Bitfield(bits) => {
+                out.push(MSG_BITFIELD);
+                out.extend_from_slice(bits);
+            }
+            Self::Request {
+                index,
+                begin,
+                length,
+            } => {
+                out.push(MSG_REQUEST);
+                out.extend_from_slice(&index.to_be_bytes());
+                out.extend_from_slice(&begin.to_be_bytes());
+                out.extend_from_slice(&length.to_be_bytes());
+            }
+            Self::Piece {
+                index,
+                begin,
+                block,
+            } => {
+                out.push(MSG_PIECE);
+                out.extend_from_slice(&index.to_be_bytes());
+                out.extend_from_slice(&begin.to_be_bytes());
+                out.extend_from_slice(block);
+            }
+            Self::Cancel {
+                index,
+                begin,
+                length,
+            } => {
+                out.push(MSG_CANCEL);
+                out.extend_from_slice(&index.to_be_bytes());
+                out.extend_from_slice(&begin.to_be_bytes());
+                out.extend_from_slice(&length.to_be_bytes());
+            }
+            Self::HashRequest {
+                pieces_root,
+                base_layer,
+                index,
+                length,
+                proof_layers,
+            } => {
+                out.push(MSG_HASH_REQUEST);
+                encode_hash_header(
+                    &mut out,
+                    pieces_root,
+                    *base_layer,
+                    *index,
+                    *length,
+                    *proof_layers,
+                );
+            }
+            Self::Hashes {
+                pieces_root,
+                base_layer,
+                index,
+                length,
+                proof_layers,
+                hashes,
+            } => {
+                out.push(MSG_HASHES);
+                encode_hash_header(
+                    &mut out,
+                    pieces_root,
+                    *base_layer,
+                    *index,
+                    *length,
+                    *proof_layers,
+                );
+                for h in hashes {
+                    out.extend_from_slice(h);
+                }
+            }
+            Self::HashReject {
+                pieces_root,
+                base_layer,
+                index,
+                length,
+                proof_layers,
+            } => {
+                out.push(MSG_HASH_REJECT);
+                encode_hash_header(
+                    &mut out,
+                    pieces_root,
+                    *base_layer,
+                    *index,
+                    *length,
+                    *proof_layers,
+                );
+            }
+        }
+        if out.len() > MAX_BT_MESSAGE_BYTES {
+            return Err(CollabError::Transport(format!(
+                "bt message exceeds {MAX_BT_MESSAGE_BYTES} bytes"
+            )));
+        }
+        Ok(out)
+    }
+
+    /// Decodes a message payload (without the 4-byte length prefix).
+    pub fn decode_payload(payload: &[u8]) -> Result<Self, CollabError> {
+        if payload.len() > MAX_BT_MESSAGE_BYTES {
+            return Err(CollabError::Transport(format!(
+                "bt message exceeds {MAX_BT_MESSAGE_BYTES} bytes"
+            )));
+        }
+        if payload.is_empty() {
+            return Ok(Self::KeepAlive);
+        }
+        let id = payload[0];
+        let body = &payload[1..];
+        match id {
+            MSG_CHOKE if body.is_empty() => Ok(Self::Choke),
+            MSG_UNCHOKE if body.is_empty() => Ok(Self::Unchoke),
+            MSG_INTERESTED if body.is_empty() => Ok(Self::Interested),
+            MSG_NOT_INTERESTED if body.is_empty() => Ok(Self::NotInterested),
+            MSG_HAVE if body.len() == 4 => Ok(Self::Have {
+                piece_index: read_u32_be(body, 0)?,
+            }),
+            MSG_BITFIELD => Ok(Self::Bitfield(body.to_vec())),
+            MSG_REQUEST if body.len() == 12 => Ok(Self::Request {
+                index: read_u32_be(body, 0)?,
+                begin: read_u32_be(body, 4)?,
+                length: read_u32_be(body, 8)?,
+            }),
+            MSG_PIECE if body.len() >= 8 => Ok(Self::Piece {
+                index: read_u32_be(body, 0)?,
+                begin: read_u32_be(body, 4)?,
+                block: body[8..].to_vec(),
+            }),
+            MSG_CANCEL if body.len() == 12 => Ok(Self::Cancel {
+                index: read_u32_be(body, 0)?,
+                begin: read_u32_be(body, 4)?,
+                length: read_u32_be(body, 8)?,
+            }),
+            MSG_HASH_REQUEST if body.len() == 48 => {
+                let (pieces_root, base_layer, index, length, proof_layers) =
+                    decode_hash_header(body)?;
+                Ok(Self::HashRequest {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                })
+            }
+            MSG_HASHES if body.len() >= 48 && (body.len() - 48).is_multiple_of(32) => {
+                let (pieces_root, base_layer, index, length, proof_layers) =
+                    decode_hash_header(body)?;
+                let mut hashes = Vec::with_capacity((body.len() - 48) / 32);
+                for chunk in body[48..].as_chunks::<32>().0 {
+                    hashes.push(*chunk);
+                }
+                Ok(Self::Hashes {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                    hashes,
+                })
+            }
+            MSG_HASH_REJECT if body.len() == 48 => {
+                let (pieces_root, base_layer, index, length, proof_layers) =
+                    decode_hash_header(body)?;
+                Ok(Self::HashReject {
+                    pieces_root,
+                    base_layer,
+                    index,
+                    length,
+                    proof_layers,
+                })
+            }
+            other => Err(CollabError::Transport(format!(
+                "invalid or malformed bt message id {other} (len={})",
+                body.len()
+            ))),
+        }
+    }
+}
+
+fn read_u32_be(bytes: &[u8], offset: usize) -> Result<u32, CollabError> {
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or_else(|| CollabError::Transport("truncated u32 in bt message".to_owned()))?;
+    let arr: [u8; 4] = slice
+        .try_into()
+        .map_err(|_| CollabError::Transport("invalid u32 slice".to_owned()))?;
+    Ok(u32::from_be_bytes(arr))
+}
+
+fn encode_hash_header(
+    out: &mut Vec<u8>,
+    pieces_root: &[u8; 32],
+    base_layer: u32,
+    index: u32,
+    length: u32,
+    proof_layers: u32,
+) {
+    out.extend_from_slice(pieces_root);
+    out.extend_from_slice(&base_layer.to_be_bytes());
+    out.extend_from_slice(&index.to_be_bytes());
+    out.extend_from_slice(&length.to_be_bytes());
+    out.extend_from_slice(&proof_layers.to_be_bytes());
+}
+
+fn decode_hash_header(body: &[u8]) -> Result<([u8; 32], u32, u32, u32, u32), CollabError> {
+    let root_slice = body
+        .get(0..32)
+        .ok_or_else(|| CollabError::Transport("truncated pieces_root".to_owned()))?;
+    let pieces_root: [u8; 32] = root_slice
+        .try_into()
+        .map_err(|_| CollabError::Transport("invalid pieces_root".to_owned()))?;
+    Ok((
+        pieces_root,
+        read_u32_be(body, 32)?,
+        read_u32_be(body, 36)?,
+        read_u32_be(body, 40)?,
+        read_u32_be(body, 44)?,
+    ))
+}
+
+/// Writes one length-prefixed BitTorrent peer-wire message.
+pub async fn write_bt_message<W: AsyncWrite + Unpin>(
+    writer: &mut W,
+    msg: &BtMessage,
+) -> Result<(), CollabError> {
+    let payload = msg.encode_payload()?;
+    let len = u32::try_from(payload.len())
+        .map_err(|_| CollabError::Transport("bt message length overflow".to_owned()))?;
+    writer
+        .write_all(&len.to_be_bytes())
+        .await
+        .map_err(|e| CollabError::Io(format!("write bt msg len: {e}")))?;
+    if !payload.is_empty() {
+        writer
+            .write_all(&payload)
+            .await
+            .map_err(|e| CollabError::Io(format!("write bt msg body: {e}")))?;
+    }
+    writer
+        .flush()
+        .await
+        .map_err(|e| CollabError::Io(format!("flush bt msg: {e}")))?;
+    Ok(())
+}
+
+/// Reads one length-prefixed BitTorrent peer-wire message (enforcing `MAX_BT_MESSAGE_BYTES`).
+pub async fn read_bt_message<R: AsyncRead + Unpin>(
+    reader: &mut R,
+) -> Result<BtMessage, CollabError> {
+    let mut len_buf = [0u8; 4];
+    reader
+        .read_exact(&mut len_buf)
+        .await
+        .map_err(|e| CollabError::Io(format!("read bt msg len: {e}")))?;
+    let len = u32::from_be_bytes(len_buf) as usize;
+    if len > MAX_BT_MESSAGE_BYTES {
+        return Err(CollabError::Transport(format!(
+            "incoming bt message length {len} exceeds {MAX_BT_MESSAGE_BYTES}"
+        )));
+    }
+    if len == 0 {
+        return Ok(BtMessage::KeepAlive);
+    }
+    let mut payload = vec![0u8; len];
+    reader
+        .read_exact(&mut payload)
+        .await
+        .map_err(|e| CollabError::Io(format!("read bt msg body: {e}")))?;
+    BtMessage::decode_payload(&payload)
+}
+
+/// Privacy, SSRF, timeout, and upload-ratio configuration for `BtLeechClient`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtSessionConfig {
+    pub private: bool,
+    pub ssrf_policy: SsrfPolicy,
+    pub allow_loopback_for_tests: bool,
+    pub dht_enabled: bool,
+    pub lsd_enabled: bool,
+    pub pex_enabled: bool,
+    pub seed_after: bool,
+    pub public_inflight_upload_ratio_bps: u32,
+    pub connect_timeout: Duration,
+    pub io_timeout: Duration,
+}
+
+impl Default for BtSessionConfig {
+    fn default() -> Self {
+        Self {
+            private: true,
+            ssrf_policy: SsrfPolicy::InternetRelay,
+            allow_loopback_for_tests: false,
+            dht_enabled: false,
+            lsd_enabled: false,
+            pex_enabled: false,
+            seed_after: false,
+            public_inflight_upload_ratio_bps: DEFAULT_PUBLIC_UPLOAD_RATIO_BPS,
+            connect_timeout: Duration::from_secs(10),
+            io_timeout: Duration::from_secs(15),
+        }
+    }
+}
+
+impl BtSessionConfig {
+    /// Fails closed when private swarms attempt DHT/LSD/PEX or when `AirgapLocal` dials remotely.
+    pub fn validate(&self) -> Result<(), CollabError> {
+        if self.private && (self.dht_enabled || self.lsd_enabled || self.pex_enabled) {
+            return Err(CollabError::PublicDhtDenied {
+                tier: EgressTier::LanVpnMesh,
+            });
+        }
+        if matches!(self.ssrf_policy, SsrfPolicy::AirgapLocal) && !self.allow_loopback_for_tests {
+            return Err(CollabError::PublicDhtDenied {
+                tier: EgressTier::AirgapLocal,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Validates a resolved peer or tracker socket IP against `config.ssrf_policy`.
+pub fn validate_peer_addr(addr: SocketAddr, config: &BtSessionConfig) -> Result<(), CollabError> {
+    if config.allow_loopback_for_tests && addr.ip().is_loopback() {
+        return Ok(());
+    }
+    check_ip_with_policy(addr.ip(), &config.ssrf_policy)
+        .map_err(|e| CollabError::Transport(format!("SSRF blocked {addr}: {e}")))
+}
+
+/// Post-DNS IP-class-checked TCP dialer for `BEP 52` peers.
+pub async fn connect_peer_checked(
+    addr: SocketAddr,
+    config: &BtSessionConfig,
+) -> Result<TcpStream, CollabError> {
+    validate_peer_addr(addr, config)?;
+    let fut = TcpStream::connect(addr);
+    tokio::time::timeout(config.connect_timeout, fut)
+        .await
+        .map_err(|_| CollabError::Transport(format!("peer connect timeout: {addr}")))?
+        .map_err(|e| CollabError::Io(format!("peer connect {addr}: {e}")))
+}
+
+/// Rejects `udp://` trackers, validates HTTP/HTTPS scheme, resolves DNS, and checks every IP
+/// against `config.ssrf_policy`. Returns `(sanitized_audit_url, validated_socket_addrs)`.
+pub async fn validate_and_resolve_tracker(
+    url: &str,
+    config: &BtSessionConfig,
+) -> Result<(String, Vec<SocketAddr>), CollabError> {
+    if url.is_empty() || url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return Err(CollabError::Transport(
+            "invalid tracker URL chars".to_owned(),
+        ));
+    }
+    let lower = url.to_ascii_lowercase();
+    if lower.starts_with("udp://") {
+        return Err(CollabError::Transport(
+            "udp trackers disabled: socket-verified UDP tracker not enabled".to_owned(),
+        ));
+    }
+    let (rest, default_port) = if let Some(r) = url.strip_prefix("https://") {
+        (r, 443u16)
+    } else if let Some(r) = url.strip_prefix("http://") {
+        (r, 80u16)
+    } else {
+        return Err(CollabError::Transport(
+            "unsupported tracker scheme (expected http:// or https://)".to_owned(),
+        ));
+    };
+    if matches!(config.ssrf_policy, SsrfPolicy::AirgapLocal) && !config.allow_loopback_for_tests {
+        return Err(CollabError::PublicDhtDenied {
+            tier: EgressTier::AirgapLocal,
+        });
+    }
+    let authority = rest.split('/').next().unwrap_or(rest);
+    let host_port = authority.rsplit('@').next().unwrap_or(authority);
+    let (host, port) = parse_host_and_port(host_port, default_port)?;
+    let addrs: Vec<SocketAddr> = lookup_host((host, port))
+        .await
+        .map_err(|e| CollabError::Io(format!("resolve tracker host '{host}': {e}")))?
+        .collect();
+    if addrs.is_empty() {
+        return Err(CollabError::Transport(format!(
+            "tracker host '{host}' resolved to zero addresses"
+        )));
+    }
+    for addr in &addrs {
+        validate_peer_addr(*addr, config)?;
+    }
+    Ok((sanitize_url_for_audit(url), addrs))
+}
+
+fn parse_host_and_port(host_port: &str, default_port: u16) -> Result<(&str, u16), CollabError> {
+    if let Some(after_open) = host_port.strip_prefix('[') {
+        let (ip_str, rest) = after_open
+            .split_once(']')
+            .ok_or_else(|| CollabError::Transport("unclosed IPv6 bracket in tracker".to_owned()))?;
+        let port = if let Some(p_str) = rest.strip_prefix(':') {
+            p_str
+                .parse()
+                .map_err(|_| CollabError::Transport("invalid tracker port".to_owned()))?
+        } else if rest.is_empty() {
+            default_port
+        } else {
+            return Err(CollabError::Transport(
+                "malformed tracker IPv6 authority".to_owned(),
+            ));
+        };
+        return Ok((ip_str, port));
+    }
+    if let Some((h, p_str)) = host_port.rsplit_once(':') {
+        let port = p_str
+            .parse()
+            .map_err(|_| CollabError::Transport("invalid tracker port".to_owned()))?;
+        return Ok((h, port));
+    }
+    Ok((host_port, default_port))
+}
+
+/// Parses a bencoded HTTP tracker announce response (`peers` compact IPv4 + `peers6` compact IPv6).
+pub fn parse_compact_tracker_peers(bencoded_body: &[u8]) -> Result<Vec<SocketAddr>, CollabError> {
+    let BencodeValue::Dict(dict) = decode_bencode(bencoded_body)? else {
+        return Err(CollabError::Transport(
+            "tracker response must be a bencoded dict".to_owned(),
+        ));
+    };
+    if let Some(BencodeValue::Bytes(reason)) = dict.get(b"failure reason".as_slice()) {
+        return Err(CollabError::Transport(format!(
+            "tracker failure: {}",
+            String::from_utf8_lossy(reason)
+        )));
+    }
+    let mut out = Vec::new();
+    if let Some(BencodeValue::Bytes(raw_v4)) = dict.get(b"peers".as_slice()) {
+        if !raw_v4.len().is_multiple_of(6) {
+            return Err(CollabError::Transport(
+                "compact IPv4 peers length is not a multiple of 6".to_owned(),
+            ));
+        }
+        for chunk in raw_v4.as_chunks::<6>().0 {
+            let ip = IpAddr::V4(Ipv4Addr::new(chunk[0], chunk[1], chunk[2], chunk[3]));
+            let port = u16::from_be_bytes([chunk[4], chunk[5]]);
+            out.push(SocketAddr::new(ip, port));
+        }
+    }
+    if let Some(BencodeValue::Bytes(raw_v6)) = dict.get(b"peers6".as_slice()) {
+        if !raw_v6.len().is_multiple_of(18) {
+            return Err(CollabError::Transport(
+                "compact IPv6 peers6 length is not a multiple of 18".to_owned(),
+            ));
+        }
+        for chunk in raw_v6.as_chunks::<18>().0 {
+            let octets: [u8; 16] = chunk[..16]
+                .try_into()
+                .map_err(|_| CollabError::Transport("invalid IPv6 peer entry".to_owned()))?;
+            let ip = IpAddr::V6(Ipv6Addr::from(octets));
+            let port = u16::from_be_bytes([chunk[16], chunk[17]]);
+            out.push(SocketAddr::new(ip, port));
+        }
+    }
+    Ok(out)
+}
+
+/// Upload budget enforcing public leech-then-stop (`public_inflight_upload_ratio_bps = 10_000`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UploadBudgetTracker {
+    private: bool,
+    seed_after: bool,
+    ratio_bps: u32,
+    bytes_downloaded: u64,
+    bytes_uploaded: u64,
+}
+
+impl UploadBudgetTracker {
+    pub const fn new(private: bool, seed_after: bool, ratio_bps: u32) -> Self {
+        Self {
+            private,
+            seed_after,
+            ratio_bps,
+            bytes_downloaded: 0,
+            bytes_uploaded: 0,
+        }
+    }
+
+    pub fn record_downloaded(&mut self, bytes: u64) {
+        self.bytes_downloaded = self.bytes_downloaded.saturating_add(bytes);
+    }
+
+    pub fn can_upload(&self, req_len: u32) -> bool {
+        if self.private || self.seed_after {
+            return true;
+        }
+        let allowed = self
+            .bytes_downloaded
+            .saturating_mul(u64::from(self.ratio_bps))
+            / 10_000;
+        self.bytes_uploaded.saturating_add(u64::from(req_len)) <= allowed
+    }
+
+    pub fn record_uploaded(&mut self, bytes: u64) {
+        self.bytes_uploaded = self.bytes_uploaded.saturating_add(bytes);
+    }
+
+    pub const fn should_exit_at_completion(&self) -> bool {
+        !self.seed_after
+    }
+
+    pub const fn bytes_downloaded(&self) -> u64 {
+        self.bytes_downloaded
+    }
+
+    pub const fn bytes_uploaded(&self) -> u64 {
+        self.bytes_uploaded
+    }
+}
+
+/// Outcome returned by [`BtLeechClient::fetch_file_to_staging_slot`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BtFetchOutcome {
+    pub bytes_downloaded: u64,
+    pub bytes_uploaded: u64,
+    pub upload_cap_chokes: u64,
+    pub have_indices_broadcast: Vec<u32>,
+    pub exited_at_completion: bool,
+    pub audit: BlobAuditCounters,
+}
+
+/// Clean-room `BEP 52` piece-verified leech client.
+pub struct BtLeechClient;
+
+impl BtLeechClient {
+    /// Downloads a single file across candidate `peers` into flat `staging_slot`, strictly
+    /// verifying every piece against `expected_piece_hashes` BEFORE writing or broadcasting
+    /// `Have`, enforcing SSRF checks, zero DHT/LSD/PEX on private swarms, and upload caps.
+    #[allow(clippy::too_many_arguments)]
+    pub async fn fetch_file_to_staging_slot(
+        btmh_sha256: [u8; 32],
+        expected_piece_hashes: &[[u8; 32]],
+        total_bytes: u64,
+        piece_length: u32,
+        peers: &[SocketAddr],
+        staging_slot: &Path,
+        config: &BtSessionConfig,
+    ) -> Result<BtFetchOutcome, CollabError> {
+        config.validate()?;
+        if piece_length == 0 || !piece_length.is_multiple_of(BEP52_BLOCK_BYTES as u32) {
+            return Err(CollabError::Transport(
+                "piece_length must be a positive multiple of 16 KiB".to_owned(),
+            ));
+        }
+        let expected_pieces = total_bytes.div_ceil(u64::from(piece_length)) as usize;
+        if total_bytes > 0 && expected_piece_hashes.len() != expected_pieces {
+            return Err(CollabError::Transport(format!(
+                "piece hash count mismatch: expected {expected_pieces}, got {}",
+                expected_piece_hashes.len()
+            )));
+        }
+        if total_bytes > 0
+            && compute_bep52_merkle_root_from_pieces(expected_piece_hashes) != btmh_sha256
+        {
+            return Err(CollabError::Transport(
+                "BEP 52 piece layer Merkle root does not match btmh_sha256".to_owned(),
+            ));
+        }
+
+        if let Some(parent) = staging_slot.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|e| CollabError::Io(format!("create staging parent: {e}")))?;
+        }
+        if let Ok(meta) = fs::symlink_metadata(staging_slot)
+            && meta.file_type().is_symlink()
+        {
+            return Err(CollabError::Io(
+                "staging slot must not be a symlink".to_owned(),
+            ));
+        }
+
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(true)
+            .read(true)
+            .write(true)
+            .open(staging_slot)
+            .map_err(|e| CollabError::Io(format!("open staging slot: {e}")))?;
+        file.set_len(total_bytes)
+            .map_err(|e| CollabError::Io(format!("preallocate staging slot: {e}")))?;
+
+        let mut remaining: BTreeSet<u32> = (0..expected_pieces as u32).collect();
+        let mut completed: BTreeSet<u32> = BTreeSet::new();
+        let mut have_indices_broadcast = Vec::with_capacity(expected_pieces);
+        let mut upload_budget = UploadBudgetTracker::new(
+            config.private,
+            config.seed_after,
+            config.public_inflight_upload_ratio_bps,
+        );
+        let mut upload_cap_chokes = 0u64;
+        let mut audit = BlobAuditCounters {
+            dht_packets_sent: 0,
+            pex_peers_exchanged: 0,
+            lsd_packets_sent: 0,
+            ssrf_tracker_blocks: 0,
+            byzantine_pieces_dropped: 0,
+            egress_enforcement: "bt_ssrf_checked".to_owned(),
+            tracker_hosts_sanitized: Vec::new(),
+        };
+
+        let mut peer_id = [0u8; 20];
+        peer_id[..8].copy_from_slice(b"-SRX001-");
+
+        for &peer_addr in peers {
+            if remaining.is_empty() {
+                break;
+            }
+            if validate_peer_addr(peer_addr, config).is_err() {
+                audit.ssrf_tracker_blocks = audit.ssrf_tracker_blocks.saturating_add(1);
+                continue;
+            }
+            let Ok(mut stream) = connect_peer_checked(peer_addr, config).await else {
+                continue;
+            };
+
+            let hs = BtHandshake::new_v2(btmh_sha256, peer_id);
+            if stream.write_all(&hs.encode()).await.is_err() {
+                continue;
+            }
+            let mut remote_hs_buf = [0u8; BT_HANDSHAKE_LEN];
+            let hs_res =
+                tokio::time::timeout(config.io_timeout, stream.read_exact(&mut remote_hs_buf))
+                    .await;
+            let Ok(Ok(_)) = hs_res else {
+                continue;
+            };
+            let Ok(remote_hs) = BtHandshake::decode(&remote_hs_buf) else {
+                continue;
+            };
+            if !remote_hs.supports_v2() || remote_hs.info_hash_v2_trunc != hs.info_hash_v2_trunc {
+                continue;
+            }
+            if write_bt_message(&mut stream, &BtMessage::Interested)
+                .await
+                .is_err()
+            {
+                continue;
+            }
+
+            // Wait for Unchoke while handling optional Bitfield/Have/KeepAlive.
+            let mut unchoked = false;
+            for _ in 0..8 {
+                let msg =
+                    tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
+                match msg {
+                    Ok(Ok(BtMessage::Unchoke)) => {
+                        unchoked = true;
+                        break;
+                    }
+                    Ok(Ok(BtMessage::Choke)) | Ok(Err(_)) | Err(_) => break,
+                    Ok(Ok(_)) => continue,
+                }
+            }
+            if !unchoked {
+                continue;
+            }
+
+            // Download remaining pieces sequentially from this peer.
+            let candidates: Vec<u32> = remaining.iter().copied().collect();
+            let mut peer_poisoned = false;
+            for piece_idx in candidates {
+                let offset = u64::from(piece_idx).saturating_mul(u64::from(piece_length));
+                let this_piece_len =
+                    (total_bytes.saturating_sub(offset)).min(u64::from(piece_length)) as usize;
+                let mut piece_buf = vec![0u8; this_piece_len];
+                let num_blocks = this_piece_len.div_ceil(BEP52_BLOCK_BYTES);
+                let mut got_blocks = vec![false; num_blocks];
+
+                let mut req_failed = false;
+                for block_idx in 0..num_blocks {
+                    let begin = block_idx * BEP52_BLOCK_BYTES;
+                    let len = (this_piece_len - begin).min(BEP52_BLOCK_BYTES);
+                    if write_bt_message(
+                        &mut stream,
+                        &BtMessage::Request {
+                            index: piece_idx,
+                            begin: begin as u32,
+                            length: len as u32,
+                        },
+                    )
+                    .await
+                    .is_err()
+                    {
+                        req_failed = true;
+                        break;
+                    }
+                }
+                if req_failed {
+                    break;
+                }
+
+                let mut blocks_done = 0usize;
+                while blocks_done < num_blocks {
+                    let msg =
+                        tokio::time::timeout(config.io_timeout, read_bt_message(&mut stream)).await;
+                    match msg {
+                        Ok(Ok(BtMessage::Piece {
+                            index,
+                            begin,
+                            block,
+                        })) if index == piece_idx => {
+                            let begin_usize = begin as usize;
+                            if !begin_usize.is_multiple_of(BEP52_BLOCK_BYTES)
+                                || begin_usize.saturating_add(block.len()) > this_piece_len
+                            {
+                                peer_poisoned = true;
+                                break;
+                            }
+                            let bidx = begin_usize / BEP52_BLOCK_BYTES;
+                            if bidx < num_blocks && !got_blocks[bidx] {
+                                piece_buf[begin_usize..begin_usize + block.len()]
+                                    .copy_from_slice(&block);
+                                got_blocks[bidx] = true;
+                                blocks_done += 1;
+                            }
+                        }
+                        Ok(Ok(BtMessage::Request {
+                            index,
+                            begin,
+                            length,
+                        })) => {
+                            handle_peer_upload_request(
+                                &mut stream,
+                                &mut file,
+                                &completed,
+                                piece_length,
+                                total_bytes,
+                                &mut upload_budget,
+                                &mut upload_cap_chokes,
+                                index,
+                                begin,
+                                length,
+                            )
+                            .await?;
+                        }
+                        Ok(Ok(BtMessage::Choke)) | Ok(Err(_)) | Err(_) => {
+                            req_failed = true;
+                            break;
+                        }
+                        Ok(Ok(_)) => continue,
+                    }
+                }
+                if peer_poisoned || req_failed || blocks_done < num_blocks {
+                    break;
+                }
+
+                // Critical ADR-0016 invariant: verify BEP 52 piece hash BEFORE writing or sending Have.
+                let actual_hash = compute_bep52_piece_hash(&piece_buf);
+                if actual_hash != expected_piece_hashes[piece_idx as usize] {
+                    audit.byzantine_pieces_dropped =
+                        audit.byzantine_pieces_dropped.saturating_add(1);
+                    peer_poisoned = true;
+                    break;
+                }
+
+                file.seek(SeekFrom::Start(offset))
+                    .map_err(|e| CollabError::Io(format!("seek staging slot: {e}")))?;
+                file.write_all(&piece_buf)
+                    .map_err(|e| CollabError::Io(format!("write staging slot: {e}")))?;
+                upload_budget.record_downloaded(piece_buf.len() as u64);
+                remaining.remove(&piece_idx);
+                completed.insert(piece_idx);
+                have_indices_broadcast.push(piece_idx);
+                let _ = write_bt_message(
+                    &mut stream,
+                    &BtMessage::Have {
+                        piece_index: piece_idx,
+                    },
+                )
+                .await;
+            }
+
+            // Close stream cleanly on Byzantine disconnect or when finished in leech-then-stop mode.
+            let _ = stream.shutdown().await;
+            if peer_poisoned {
+                continue;
+            }
+        }
+
+        if !remaining.is_empty() {
+            return Err(CollabError::Transport(format!(
+                "incomplete BEP 52 download: {} piece(s) remaining",
+                remaining.len()
+            )));
+        }
+
+        let _ = apply_nocache_hint(&file);
+        let _ = flush_and_drop_page_cache(&file, 0, total_bytes);
+        drop(file);
+
+        Ok(BtFetchOutcome {
+            bytes_downloaded: upload_budget.bytes_downloaded(),
+            bytes_uploaded: upload_budget.bytes_uploaded(),
+            upload_cap_chokes,
+            have_indices_broadcast,
+            exited_at_completion: upload_budget.should_exit_at_completion(),
+            audit,
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn handle_peer_upload_request(
+    stream: &mut TcpStream,
+    file: &mut std::fs::File,
+    completed: &BTreeSet<u32>,
+    piece_length: u32,
+    total_bytes: u64,
+    upload_budget: &mut UploadBudgetTracker,
+    upload_cap_chokes: &mut u64,
+    index: u32,
+    begin: u32,
+    length: u32,
+) -> Result<(), CollabError> {
+    if !completed.contains(&index) || length == 0 || length as usize > BEP52_BLOCK_BYTES * 4 {
+        *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
+        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        return Ok(());
+    }
+    if !upload_budget.can_upload(length) {
+        *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
+        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        return Ok(());
+    }
+    let abs_off = u64::from(index)
+        .saturating_mul(u64::from(piece_length))
+        .saturating_add(u64::from(begin));
+    if abs_off.saturating_add(u64::from(length)) > total_bytes {
+        *upload_cap_chokes = upload_cap_chokes.saturating_add(1);
+        let _ = write_bt_message(stream, &BtMessage::Choke).await;
+        return Ok(());
+    }
+    let mut block = vec![0u8; length as usize];
+    file.seek(SeekFrom::Start(abs_off))
+        .map_err(|e| CollabError::Io(format!("seek upload block: {e}")))?;
+    file.read_exact(&mut block)
+        .map_err(|e| CollabError::Io(format!("read upload block: {e}")))?;
+    if write_bt_message(
+        stream,
+        &BtMessage::Piece {
+            index,
+            begin,
+            block,
+        },
+    )
+    .await
+    .is_ok()
+    {
+        upload_budget.record_uploaded(u64::from(length));
+    }
+    Ok(())
+}

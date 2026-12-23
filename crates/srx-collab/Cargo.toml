@@ -11,6 +11,7 @@ description = "Pure-Rust convergent CRDT workspaces, SSHSIG COBs, BEP 52 swarm p
 [features]
 default = []
 blob-iroh = ["dep:iroh", "dep:iroh-blobs", "dep:tokio", "dep:srx-sandbox-sys"]
+blob-bt = ["dep:tokio", "dep:srx-sandbox", "dep:srx-sandbox-sys"]
 blob-swarm = ["blob-iroh"]
 
 [[bin]]
@@ -26,6 +27,7 @@ srx-proto.workspace = true
 srx-policy.workspace = true
 srx-kernel.workspace = true
 srx-store.workspace = true
+srx-sandbox = { workspace = true, optional = true, default-features = false }
 srx-sandbox-sys = { workspace = true, optional = true }
 blake3 = { workspace = true, features = ["std"] }
 rusqlite.workspace = true
