@@ -71,6 +71,64 @@ impl DaemonBridge {
         &self.state_dir
     }
 
+    /// Sends a live chat prompt (or read-only `/btw` side question) to `srxd` (`CMD_CHAT_PROMPT`).
+    #[cfg(unix)]
+    pub fn send_chat_prompt(
+        &self,
+        prompt: &str,
+        delivery: srx_proto::InboxDeliveryMode,
+        btw: bool,
+    ) -> Result<srx_proto::ChatPromptResp, String> {
+        let sock = self.state_dir.join("client.sock");
+        let mut client =
+            LocalRpcClient::connect(&sock, SocketPlane::Client).map_err(|e| e.to_string())?;
+        let sessions_raw = client
+            .call_raw(srx_proto::CMD_CHAT_SESSION_LIST, Vec::new())
+            .map_err(|e| e.to_string())?;
+        let sessions: Vec<srx_proto::ChatSessionRecord> =
+            serde_json::from_slice(&sessions_raw).map_err(|e| e.to_string())?;
+        let session_id = if let Some(first) = sessions.first() {
+            first.session_id.clone()
+        } else {
+            let create_raw = client
+                .call_raw(
+                    srx_proto::CMD_CHAT_SESSION_CREATE,
+                    serde_json::to_vec(&srx_proto::ChatSessionCreateReq::default())
+                        .map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
+            let created: srx_proto::ChatSessionRecord =
+                serde_json::from_slice(&create_raw).map_err(|e| e.to_string())?;
+            created.session_id
+        };
+        let req = srx_proto::ChatPromptReq {
+            session_id,
+            prompt: prompt.to_owned(),
+            delivery,
+            agent_mode: "Build".to_owned(),
+            model_id: None,
+            attachments: Vec::new(),
+            btw,
+        };
+        let raw = client
+            .call_raw(
+                srx_proto::CMD_CHAT_PROMPT,
+                serde_json::to_vec(&req).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+        serde_json::from_slice(&raw).map_err(|e| e.to_string())
+    }
+
+    #[cfg(not(unix))]
+    pub fn send_chat_prompt(
+        &self,
+        _prompt: &str,
+        _delivery: srx_proto::InboxDeliveryMode,
+        _btw: bool,
+    ) -> Result<srx_proto::ChatPromptResp, String> {
+        Err("UDS daemon bridge is only available on Unix".to_owned())
+    }
+
     /// Pulls live worktree, session, and approval state into `app` if `srxd` is reachable.
     #[cfg(unix)]
     pub fn sync_into(&mut self, app: &mut TuiApp) -> bool {

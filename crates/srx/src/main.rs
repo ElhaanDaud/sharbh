@@ -13,6 +13,7 @@ mod gateway;
 mod hub;
 mod mcp;
 mod open_cli;
+mod opencode_cli;
 mod orca_cli;
 mod plugin;
 mod report;
@@ -112,6 +113,18 @@ struct Cli {
     /// Files, `path[:line[:col]]`, `-` (stdin), or `ssh://...` remote URIs to open.
     #[arg(value_name = "TARGET")]
     targets: Vec<String>,
+    /// Continue the most recent durable chat session.
+    #[arg(short = 'c', long = "continue")]
+    continue_last: bool,
+    /// Resume a specific durable chat session ID.
+    #[arg(short = 's', long = "session")]
+    session_id: Option<String>,
+    /// Default model ID for chat turns.
+    #[arg(short = 'm', long = "model")]
+    model: Option<String>,
+    /// Default agent mode (`Build`, `Plan`, `General`, `Explore`).
+    #[arg(long = "agent", default_value = "Build")]
+    agent_mode: String,
     #[command(subcommand)]
     command: Option<Commands>,
 }
@@ -470,6 +483,82 @@ enum Commands {
     },
     /// Check for or apply SSHSIG-verified Sharbh updates (origin-aware, explicit-only).
     Update(update::UpdateArgs),
+    /// Send a prompt to a durable OpenCode-compatible chat session (`srx chat` / `ask`).
+    #[command(visible_alias = "ask")]
+    Chat {
+        prompt: Vec<String>,
+        #[arg(short = 's', long)]
+        session: Option<String>,
+        #[arg(short = 'c', long = "continue")]
+        continue_last: bool,
+        #[arg(short = 'm', long)]
+        model: Option<String>,
+        #[arg(long, default_value = "Build")]
+        agent: String,
+        #[arg(long, default_value = "steer")]
+        delivery: String,
+        #[arg(long)]
+        btw: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manage durable chat sessions (list, show, delete, move, export, import, revert, compact).
+    Sessions {
+        #[command(subcommand)]
+        action: opencode_cli::SessionsAction,
+    },
+    /// Show token and spend usage statistics.
+    Stats {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List offline curated models across all 42 providers.
+    Models {
+        #[arg(long)]
+        provider: Option<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Manage OS-keychain-backed provider account references (never plaintext secrets).
+    Auth {
+        #[command(subcommand)]
+        action: opencode_cli::AuthAction,
+    },
+    /// Manage remote SSH, WSL, or relay machines.
+    Machine {
+        #[command(subcommand)]
+        action: opencode_cli::MachineAction,
+    },
+    /// List or verify local SKILL.md entries.
+    Skill {
+        #[command(subcommand)]
+        action: opencode_cli::SkillAction,
+    },
+    /// Create a pairing ticket and render an ASCII/UTF-8 QR pairing block.
+    PairQr {
+        #[arg(long, default_value = "ios")]
+        surface: String,
+        #[arg(long, default_value_t = 120)]
+        ttl_secs: u32,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Guided uninstall with daemon ownership check (`FF-074`).
+    Uninstall {
+        #[arg(long)]
+        dry_run: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+    },
+    /// Check an opt-in Ed25519-signed `ocpatch-v1` update manifest (`FF-078`).
+    Upgrade {
+        #[arg(long)]
+        manifest: Option<PathBuf>,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -1522,6 +1611,74 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Commands::Update(args) => update::cmd_update(args),
+        Commands::Chat {
+            prompt,
+            session,
+            continue_last,
+            model,
+            agent,
+            delivery,
+            btw,
+            state_dir,
+            json,
+        } => {
+            let text = prompt.join(" ");
+            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+            opencode_cli::run_chat_prompt(
+                text,
+                session.or(cli.session_id),
+                continue_last || cli.continue_last,
+                model.or(cli.model),
+                agent,
+                &delivery,
+                btw,
+                use_json,
+                state_dir.or(cli.state_dir),
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Sessions { action } => {
+            opencode_cli::run_sessions(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Stats { state_dir, json } => {
+            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+            opencode_cli::run_stats(state_dir.or(cli.state_dir), use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Models { provider, json } => {
+            let use_json = json || cli.output_format.eq_ignore_ascii_case("json");
+            opencode_cli::run_models(provider, use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Auth { action } => {
+            opencode_cli::run_auth(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Machine { action } => {
+            opencode_cli::run_machine(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Skill { action } => {
+            opencode_cli::run_skill(action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::PairQr {
+            surface,
+            ttl_secs,
+            state_dir,
+        } => {
+            opencode_cli::run_pair_qr(surface, ttl_secs, state_dir.or(cli.state_dir))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Uninstall { dry_run, state_dir } => {
+            opencode_cli::run_uninstall(dry_run, state_dir.or(cli.state_dir))?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Upgrade { manifest } => {
+            opencode_cli::run_upgrade_check(manifest)?;
+            Ok(ExitCode::SUCCESS)
+        }
     }
 }
 

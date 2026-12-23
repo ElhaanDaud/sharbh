@@ -70,7 +70,33 @@ fn next_symptom(current: Option<ReportSymptomKind>) -> ReportSymptomKind {
     }
 }
 
-fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent) {
+fn format_request_id(bytes: [u8; 16]) -> String {
+    format!(
+        "{:02x}{:02x}{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}-{:02x}{:02x}{:02x}{:02x}{:02x}{:02x}",
+        bytes[0],
+        bytes[1],
+        bytes[2],
+        bytes[3],
+        bytes[4],
+        bytes[5],
+        bytes[6],
+        bytes[7],
+        bytes[8],
+        bytes[9],
+        bytes[10],
+        bytes[11],
+        bytes[12],
+        bytes[13],
+        bytes[14],
+        bytes[15]
+    )
+}
+
+fn handle_approval_modal_key(
+    app: &mut TuiApp,
+    key: KeyEvent,
+    bridge: Option<&DaemonBridge>,
+) {
     let Some(modal) = app.approval_modal.as_mut() else {
         return;
     };
@@ -85,14 +111,48 @@ fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent) {
         KeyCode::Enter => {
             let decision = modal.confirm();
             let scope = modal.card.scope_summary.clone();
+            let approval_id = format_request_id(modal.card.request_id);
+            let allow = matches!(
+                decision,
+                ApprovalDecisionOption::AllowOnce | ApprovalDecisionOption::AllowScopedSession
+            );
             app.approval_modal = None;
-            app.push_chat_line(&format!("[approval] {scope} -> {}", decision.label()));
+            if let Some(b) = bridge {
+                let req = srx_proto::ApprovalDecideReq {
+                    approval_id,
+                    allow,
+                    actor: "srx-tui".to_owned(),
+                    note: None,
+                };
+                match b.decide_approval(&req) {
+                    Ok(_) => app.push_chat_line(&format!(
+                        "[approval] {scope} -> {} (dispatched)",
+                        decision.label()
+                    )),
+                    Err(err) => app.push_chat_line(&format!(
+                        "[approval] {scope} -> {} (error: {err})",
+                        decision.label()
+                    )),
+                }
+            } else {
+                app.push_chat_line(&format!("[approval] {scope} -> {}", decision.label()));
+            }
         }
         KeyCode::Esc => {
             modal.selected_index = 2; // Fail-closed default: Deny.
             let decision = modal.confirm();
             let scope = modal.card.scope_summary.clone();
+            let approval_id = format_request_id(modal.card.request_id);
             app.approval_modal = None;
+            if let Some(b) = bridge {
+                let req = srx_proto::ApprovalDecideReq {
+                    approval_id,
+                    allow: false,
+                    actor: "srx-tui".to_owned(),
+                    note: Some("Esc fail-closed deny".to_owned()),
+                };
+                let _ = b.decide_approval(&req);
+            }
             app.push_chat_line(&format!("[approval] {scope} -> {} (Esc)", decision.label()));
         }
         _ => {}
@@ -221,7 +281,7 @@ pub fn handle_key_event(
     bridge: Option<&DaemonBridge>,
 ) -> TuiLoopAction {
     if app.approval_modal.is_some() {
-        handle_approval_modal_key(app, key);
+        handle_approval_modal_key(app, key, bridge);
         return TuiLoopAction::Continue;
     }
     if app.report_modal.is_some() {
@@ -326,6 +386,12 @@ pub fn dispatch_submitted_line(
     }
     if !trimmed.starts_with('/') {
         app.push_chat_line(&format!("> {trimmed}"));
+        if let Some(b) = bridge {
+            match b.send_chat_prompt(trimmed, srx_proto::InboxDeliveryMode::Steer, false) {
+                Ok(resp) => app.push_chat_line(&resp.assistant_text),
+                Err(err) => app.push_chat_line(&format!("[chat error] {err}")),
+            }
+        }
         return TuiLoopAction::Continue;
     }
     let (cmd, rest) = match trimmed.split_once(char::is_whitespace) {
@@ -378,6 +444,17 @@ pub fn dispatch_submitted_line(
                     app.subagents = rows;
                 }
             }
+            return TuiLoopAction::Continue;
+        }
+        "/models" => {
+            app.push_chat_line("[models] 42 offline providers ready (`srx models` for full list).");
+            return TuiLoopAction::Continue;
+        }
+        "/themes" => {
+            app.push_chat_line(&format!(
+                "[themes] {} WCAG JSON themes available (`/theme <slug>`).",
+                crate::theme::BUILTIN_JSON_THEME_COUNT
+            ));
             return TuiLoopAction::Continue;
         }
         "/search" => {
@@ -559,7 +636,6 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::EnteredPlanMode
             | SlashCommandResult::EnteredFastMode
             | SlashCommandResult::TriggeredCompaction
-            | SlashCommandResult::SideQuestion(_)
             | SlashCommandResult::OpenedDiff
             | SlashCommandResult::OpenedAgents
             | SlashCommandResult::OpenedSettings
@@ -567,6 +643,14 @@ pub fn dispatch_submitted_line(
             | SlashCommandResult::AddedDir(_)
             | SlashCommandResult::ClearedTranscript
             | SlashCommandResult::ShowHelp => {}
+            SlashCommandResult::SideQuestion(q) => {
+                if let Some(b) = bridge {
+                    match b.send_chat_prompt(&q, srx_proto::InboxDeliveryMode::Steer, true) {
+                        Ok(resp) => app.btw_lines.push(resp.assistant_text),
+                        Err(err) => app.btw_lines.push(format!("[btw error] {err}")),
+                    }
+                }
+            }
             SlashCommandResult::RequestedExit => {
                 return TuiLoopAction::Quit;
             }

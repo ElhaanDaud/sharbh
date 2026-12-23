@@ -6,11 +6,17 @@
 pub mod antigravity;
 pub mod app;
 pub mod daemon;
+pub mod opencode;
 pub mod render;
 pub mod report;
 pub mod runtime;
 pub mod theme;
 pub mod workspace;
+
+pub use opencode::{
+    BtwOverlay, MultilineComposer, PickerItem, PickerKind, PickerModal, QuestionDialog,
+    ScrollableDiffState,
+};
 
 pub use antigravity::{
     MentionCandidate, SLASH_COMMAND_CATALOG, SlashCommandSpec, mention_completions,
