@@ -1,6 +1,6 @@
 //! Unified macOS titlebar and calm 24 px status bar (`design/workbench.md`).
 
-use crate::gpui::assets::icon;
+use crate::gpui::assets::{icon, icon_id_styled, resolve_icon_id};
 use crate::gpui::tokens::{
     MACOS_TRAFFIC_LIGHT_INSET, STATUSBAR_H, TITLEBAR_H, cedar_capsule, chrome_border, rgba8,
     tv_capsule,
@@ -10,6 +10,7 @@ use gpui::{
     Context, FontWeight, InteractiveElement, IntoElement, ParentElement,
     StatefulInteractiveElement, Styled, WindowControlArea, div, prelude::FluentBuilder, px,
 };
+use srx_icons::IconStyle;
 use srx_kit::WorkspaceMode;
 use std::path::Path;
 
@@ -333,7 +334,16 @@ pub fn render_titlebar(
                             this.toggle_inspector(None);
                             cx.notify();
                         }))
-                        .child(icon("panel-right", 15.0, col))
+                        .child(icon_id_styled(
+                            resolve_icon_id("panel-right"),
+                            15.0,
+                            if active {
+                                IconStyle::Filled
+                            } else {
+                                IconStyle::Outline
+                            },
+                            col,
+                        ))
                         .when(pending > 0, |b| {
                             let cap = cedar_capsule(spec);
                             b.child(
@@ -390,7 +400,16 @@ fn icon_btn(
         .hover(|s| s.bg(rgba8(chrome.bg_hover)))
         .cursor_pointer()
         .on_click(handler)
-        .child(icon(glyph, 15.0, fg))
+        .child(icon_id_styled(
+            resolve_icon_id(glyph),
+            15.0,
+            if active {
+                IconStyle::Filled
+            } else {
+                IconStyle::Outline
+            },
+            fg,
+        ))
 }
 
 /// Renders the calm 24 px bottom status bar with sealed pending-approval signal.
