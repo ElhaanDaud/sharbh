@@ -135,43 +135,48 @@ pub struct TvWallboardView<'a> {
 const BASE_APP_CSS: &str = r#"/* Sharbh Web Workspace (app.sharbh.dev) — 0 B JS · COOP/COEP · Strict CSP */
 :root {
   color-scheme: light dark;
-  --bg: #000000; --panel: #111319; --elev: #181B24; --border: rgba(255,255,255,0.12);
-  --border-hi: rgba(222,194,163,0.42); --ink: #F5F5F7; --prose: #A1A1AA; --muted: #86868B;
-  --accent: #C8A27A; --accent-hi: #DEC2A3; --cta-bg: #F5F5F7; --cta-ink: #000000;
+  --bg: #07080B; --panel: #101218; --elev: #171A23; --term-bg: #080A0F; --border: rgba(255,255,255,0.09);
+  --border-hi: rgba(212,173,132,0.48); --ink: #F5F5F7; --prose: #B2B4BE; --muted: #7C808D;
+  --accent: #D4AD84; --accent-hi: #E6C7A3; --cta-bg: #F5F5F7; --cta-ink: #07080B;
   --ok: #30D158; --ok-soft: rgba(48,209,88,0.13);
-  --warn: #DEC2A3; --warn-soft: rgba(222,194,163,0.13);
+  --warn: #E6C7A3; --warn-soft: rgba(230,199,163,0.13);
   --bad: #FF453A; --bad-soft: rgba(255,69,58,0.13);
-  --info: #2997FF; --info-soft: rgba(41,151,255,0.13);
+  --info: #38BDF8; --info-soft: rgba(56,189,248,0.13);
+  --shadow-card: 0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 32px rgba(0,0,0,0.32);
   --font-sans: "SF Pro Display", "Segoe UI Variable", system-ui, -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 @media (prefers-color-scheme: light) {
   :root:has(#mode-auto:checked) {
     color-scheme: light;
-    --bg: #FFFFFF; --panel: #F5F5F7; --elev: #FFFFFF; --border: rgba(0,0,0,0.11);
-    --border-hi: rgba(138,102,66,0.42); --ink: #1D1D1F; --prose: #424245; --muted: #6E6E73;
-    --accent: #8A6642; --accent-hi: #6E4F30; --cta-bg: #1D1D1F; --cta-ink: #FFFFFF;
+    --bg: #F4F5F7; --panel: #FFFFFF; --elev: #F8F9FB; --term-bg: #111319; --border: rgba(0,0,0,0.09);
+    --border-hi: rgba(138,102,66,0.45); --ink: #14151A; --prose: #42454E; --muted: #6C707B;
+    --accent: #8A6642; --accent-hi: #6E4F30; --cta-bg: #14151A; --cta-ink: #FFFFFF;
     --ok: #1D8348; --ok-soft: rgba(29,131,72,0.10);
     --warn: #8A6642; --warn-soft: rgba(138,102,66,0.10);
     --bad: #D70015; --bad-soft: rgba(215,0,21,0.09);
     --info: #0066CC; --info-soft: rgba(0,102,204,0.10);
+    --shadow-card: 0 1px 0 rgba(255,255,255,0.9) inset, 0 8px 24px rgba(15,23,42,0.06);
   }
 }
 :root:has(#mode-night:checked) { color-scheme: dark; }
 :root:has(#mode-day:checked) {
   color-scheme: light;
-  --bg: #FFFFFF; --panel: #F5F5F7; --elev: #FFFFFF; --border: rgba(0,0,0,0.11);
-  --border-hi: rgba(138,102,66,0.42); --ink: #1D1D1F; --prose: #424245; --muted: #6E6E73;
-  --accent: #8A6642; --accent-hi: #6E4F30; --cta-bg: #1D1D1F; --cta-ink: #FFFFFF;
+  --bg: #F4F5F7; --panel: #FFFFFF; --elev: #F8F9FB; --term-bg: #111319; --border: rgba(0,0,0,0.09);
+  --border-hi: rgba(138,102,66,0.45); --ink: #14151A; --prose: #42454E; --muted: #6C707B;
+  --accent: #8A6642; --accent-hi: #6E4F30; --cta-bg: #14151A; --cta-ink: #FFFFFF;
   --ok: #1D8348; --ok-soft: rgba(29,131,72,0.10);
   --warn: #8A6642; --warn-soft: rgba(138,102,66,0.10);
   --bad: #D70015; --bad-soft: rgba(215,0,21,0.09);
   --info: #0066CC; --info-soft: rgba(0,102,204,0.10);
+  --shadow-card: 0 1px 0 rgba(255,255,255,0.9) inset, 0 8px 24px rgba(15,23,42,0.06);
 }
 *, *::before, *::after { box-sizing: border-box; }
 body {
-  margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
-  font-family: var(--font-sans); line-height: 1.55; -webkit-font-smoothing: antialiased;
+  margin: 0; min-height: 100vh;
+  background: radial-gradient(960px 420px at 50% -180px, rgba(212,173,132,0.10), transparent 70%), var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans); line-height: 1.5; -webkit-font-smoothing: antialiased;
 }
 .sr-only {
   position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
@@ -179,88 +184,163 @@ body {
 }
 .site-header {
   position: sticky; top: 0; z-index: 40; border-bottom: 1px solid var(--border);
-  background: var(--panel); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  background: rgba(16,18,24,0.88); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
 }
-.header-inner, .wrap { max-width: 1240px; margin: 0 auto; padding: 0 20px; }
-.header-inner { display: flex; align-items: center; justify-content: space-between; min-height: 60px; gap: 0.75rem; flex-wrap: wrap; }
-.brand { display: inline-flex; align-items: center; gap: 0.55rem; font-weight: 800; letter-spacing: 0.08em; font-size: 0.92rem; color: var(--ink); text-decoration: none; }
+:root:has(#mode-day:checked) .site-header { background: rgba(255,255,255,0.90); }
+@media (prefers-color-scheme: light) {
+  :root:has(#mode-auto:checked) .site-header { background: rgba(255,255,255,0.90); }
+}
+.header-inner, .wrap { max-width: 1440px; margin: 0 auto; padding: 0 20px; }
+.header-inner { display: flex; align-items: center; justify-content: space-between; min-height: 52px; gap: 0.75rem; flex-wrap: wrap; }
+.brand { display: inline-flex; align-items: center; gap: 0.55rem; font-weight: 800; letter-spacing: 0.08em; font-size: 0.86rem; color: var(--ink); text-decoration: none; }
+.brand-mark { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: var(--accent); color: #07080B; font-family: var(--font-mono); font-size: 0.7rem; font-weight: 900; letter-spacing: 0; }
 .badge {
-  display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.18rem 0.6rem;
+  display: inline-flex; align-items: center; gap: 0.32rem; padding: 0.16rem 0.56rem;
   border-radius: 999px; border: 1px solid var(--border); background: var(--elev);
-  font-family: var(--font-mono); font-size: 0.72rem; font-weight: 700; color: var(--prose); white-space: nowrap;
+  font-family: var(--font-mono); font-size: 0.7rem; font-weight: 700; color: var(--prose); white-space: nowrap;
 }
-.badge-ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
-.badge-warn { border-color: var(--warn); background: var(--warn-soft); color: var(--warn); }
-.badge-bad { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
-.badge-info { border-color: var(--info); background: var(--info-soft); color: var(--info); }
+.badge-ok { border-color: rgba(48,209,88,0.42); background: var(--ok-soft); color: var(--ok); }
+.badge-warn { border-color: rgba(230,199,163,0.42); background: var(--warn-soft); color: var(--warn); }
+.badge-bad { border-color: rgba(255,69,58,0.42); background: var(--bad-soft); color: var(--bad); }
+.badge-info { border-color: rgba(56,189,248,0.42); background: var(--info-soft); color: var(--info); }
 .mode-switch {
-  display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 2px;
+  display: inline-flex; align-items: center; gap: 2px; height: 30px; padding: 2px;
   border-radius: 999px; border: 1px solid var(--border); background: var(--elev);
 }
 .mode-opt {
-  display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 0.62rem;
-  border-radius: 999px; font-size: 0.76rem; font-weight: 650; color: var(--muted); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 0.6rem;
+  border-radius: 999px; font-size: 0.74rem; font-weight: 650; color: var(--muted); cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 :root:has(#mode-day:checked) .mode-opt[for="mode-day"],
 :root:has(#mode-auto:checked) .mode-opt[for="mode-auto"],
 :root:has(#mode-night:checked) .mode-opt[for="mode-night"] { background: var(--cta-bg); color: var(--cta-ink); }
-.fam-bar { display: flex; flex-wrap: wrap; gap: 0.36rem; margin: 0.9rem 0 1.35rem; }
+.fam-bar { display: flex; flex-wrap: wrap; gap: 0.32rem; margin: 0.65rem 0 1rem; align-items: center; }
 .fam-pill {
-  display: inline-flex; align-items: center; gap: 0.36rem; padding: 0.28rem 0.68rem;
+  display: inline-flex; align-items: center; gap: 0.32rem; padding: 0.22rem 0.6rem;
   border-radius: 999px; border: 1px solid var(--border); background: var(--panel);
-  color: var(--prose); font-size: 0.76rem; font-weight: 640; cursor: pointer;
+  color: var(--muted); font-size: 0.72rem; font-weight: 640; cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
 }
-.fam-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(148,163,184,0.5); }
-.fam-dot--sharbh { background: linear-gradient(135deg, #000000 50%, #DEC2A3 50%); }
-.wrap { padding: 1.8rem 20px 4rem; }
-.hero { margin-bottom: 1.4rem; }
-h1 { font-size: clamp(1.85rem, 3.8vw, 2.65rem); letter-spacing: -0.03em; margin: 0.45rem 0 0.55rem; line-height: 1.1; }
-h2 { font-size: 1.14rem; margin: 0 0 0.55rem; letter-spacing: -0.015em; }
-p { margin: 0 0 0.75rem; color: var(--prose); }
-.grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+.fam-pill:hover { border-color: var(--border-hi); color: var(--ink); }
+.fam-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; border: 1px solid rgba(148,163,184,0.45); }
+.fam-dot--sharbh { background: linear-gradient(135deg, #07080B 50%, #D4AD84 50%); }
+.wrap { padding: 1.15rem 20px 3.5rem; }
+.hero { margin-bottom: 1rem; }
+.hero-pair { max-width: 960px; margin: 2.2rem auto 1.4rem; text-align: center; }
+.hero-pair h1 { font-size: clamp(2rem, 4vw, 2.9rem); letter-spacing: -0.035em; margin: 0.6rem 0 0.55rem; line-height: 1.08; }
+.hero-pair p { max-width: 620px; margin: 0 auto 0.85rem; }
+.hero-pair .pills { justify-content: center; }
+.pair-shell { max-width: 960px; margin: 0 auto; }
+.ws-topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.85rem; flex-wrap: wrap;
+  padding: 0.65rem 0.95rem; border-radius: 12px; border: 1px solid var(--border);
+  background: var(--panel); box-shadow: var(--shadow-card); margin-bottom: 0.75rem;
+}
+.ws-topbar-left { display: flex; flex-direction: column; gap: 0.35rem; min-width: 0; }
+.ws-topbar h1 { font-size: 1.12rem; letter-spacing: -0.02em; margin: 0; line-height: 1.2; }
+.ws-topbar-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.ws-topbar-actions form { margin: 0; }
+h1 { font-size: clamp(1.65rem, 3.2vw, 2.25rem); letter-spacing: -0.03em; margin: 0.35rem 0 0.45rem; line-height: 1.12; }
+h2 { font-size: 1.02rem; margin: 0 0 0.5rem; letter-spacing: -0.015em; display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+h3 { font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 0.45rem; }
+h4 { font-size: 0.84rem; margin: 0 0 0.4rem; display: flex; align-items: center; gap: 0.4rem; flex-wrap: wrap; }
+p { margin: 0 0 0.65rem; color: var(--prose); font-size: 0.9rem; }
+.grid { display: grid; gap: 0.9rem; grid-template-columns: 1fr; }
 @media (min-width: 860px) { .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-.ws-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 1rem; }
-@media (min-width: 920px) { .ws-grid { grid-template-columns: 310px minmax(0, 1fr); } }
+.ws-grid { display: grid; gap: 0.9rem; grid-template-columns: minmax(0, 1fr); margin-bottom: 0.9rem; align-items: start; }
+@media (min-width: 960px) { .ws-grid { grid-template-columns: 280px minmax(0, 1fr); } }
+.ws-main-col { display: flex; flex-direction: column; gap: 0.9rem; min-width: 0; }
 .card {
-  background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 1.2rem 1.3rem;
+  background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 1rem 1.15rem;
+  box-shadow: var(--shadow-card);
 }
 .card-hi { border-color: var(--border-hi); }
-.card-spacer { margin-top: 1rem; }
-.pills { display: flex; flex-wrap: wrap; gap: 0.42rem; margin: 0.65rem 0; align-items: center; }
-label.field-lbl { display: block; font-size: 0.78rem; font-weight: 700; color: var(--ink); margin: 0.7rem 0 0.28rem; }
+.card-spacer { margin-top: 0.9rem; }
+.term-deck {
+  background: var(--term-bg); border: 1px solid var(--border-hi); border-radius: 14px;
+  overflow: hidden; box-shadow: 0 18px 42px rgba(0,0,0,0.44);
+}
+.term-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;
+  padding: 0.55rem 0.9rem; background: var(--elev); border-bottom: 1px solid var(--border);
+}
+.term-title { display: inline-flex; align-items: center; gap: 0.55rem; font-family: var(--font-mono); font-size: 0.76rem; font-weight: 700; color: var(--ink); letter-spacing: 0.04em; }
+.term-dots { display: inline-flex; align-items: center; gap: 5px; }
+.term-dot { width: 9px; height: 9px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+.term-dot--r { background: #FF5F56; }
+.term-dot--y { background: #FFBD2E; }
+.term-dot--g { background: #27C93F; }
+.term-body { padding: 0.85rem 0.95rem; display: flex; flex-direction: column; gap: 0.65rem; }
+.term-screen {
+  margin: 0; padding: 0.85rem 1rem; border-radius: 10px; border: 1px solid rgba(255,255,255,0.08);
+  background: #050609; color: #E5E7EB; font-family: var(--font-mono); font-size: 0.8rem;
+  line-height: 1.55; max-height: 360px; overflow: auto; white-space: pre-wrap; word-break: break-word;
+}
+.term-prompt-row {
+  display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.7rem;
+  border-radius: 10px; border: 1px solid rgba(212,173,132,0.34); background: #050609;
+}
+.term-prompt-sig { color: var(--accent); font-family: var(--font-mono); font-weight: 800; font-size: 0.85rem; }
+.term-prompt-row input[type="text"] {
+  border: 0; background: transparent; padding: 0.25rem 0.2rem; color: #F8FAFC; font-size: 0.82rem; flex: 1;
+}
+.term-prompt-row input[type="text"]:focus { outline: none; }
+.term-sessions { display: flex; flex-wrap: wrap; gap: 0.45rem; }
+.term-sess-pill {
+  display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.3rem 0.6rem;
+  border-radius: 8px; border: 1px solid var(--border); background: rgba(255,255,255,0.03);
+  font-family: var(--font-mono); font-size: 0.74rem; color: var(--prose);
+}
+.term-sess-pill .btn { padding: 0.22rem 0.56rem; font-size: 0.72rem; }
+.term-empty {
+  padding: 1.35rem 1rem; border-radius: 10px; border: 1px dashed rgba(255,255,255,0.14);
+  background: rgba(255,255,255,0.02); color: #94A3B8; font-family: var(--font-mono); font-size: 0.8rem;
+  text-align: center;
+}
+.pills { display: flex; flex-wrap: wrap; gap: 0.38rem; margin: 0.4rem 0; align-items: center; }
+label.field-lbl { display: block; font-size: 0.74rem; font-weight: 700; color: var(--ink); margin: 0.65rem 0 0.25rem; }
 input[type="text"], select, textarea {
-  width: 100%; border-radius: 10px; border: 1px solid var(--border); background: var(--bg);
-  color: var(--ink); padding: 0.58rem 0.72rem; font-family: var(--font-mono); font-size: 0.84rem;
+  width: 100%; border-radius: 9px; border: 1px solid var(--border); background: var(--bg);
+  color: var(--ink); padding: 0.52rem 0.7rem; font-family: var(--font-mono); font-size: 0.82rem;
+  transition: border-color 140ms ease;
 }
-textarea { min-height: 120px; resize: vertical; }
-.row { display: grid; gap: 0.7rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-.check-row { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.75rem 0; font-size: 0.84rem; color: var(--prose); }
+input[type="text"]:focus, select:focus, textarea:focus { outline: none; border-color: var(--border-hi); }
+textarea { min-height: 112px; resize: vertical; }
+.row { display: grid; gap: 0.65rem; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.check-row { display: flex; flex-wrap: wrap; gap: 1rem; margin: 0.7rem 0; font-size: 0.82rem; color: var(--prose); }
 .btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
-  padding: 0.56rem 1.12rem; border-radius: 999px; border: 1px solid var(--border);
-  background: var(--elev); color: var(--ink); font-weight: 660; font-size: 0.85rem; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.36rem;
+  padding: 0.44rem 0.92rem; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--elev); color: var(--ink); font-weight: 660; font-size: 0.8rem; cursor: pointer;
   text-decoration: none; font-family: var(--font-sans); white-space: nowrap;
+  transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
 }
+.btn:hover { border-color: var(--border-hi); transform: translateY(-1px); }
 .btn-primary { background: var(--cta-bg); color: var(--cta-ink); border-color: transparent; }
-.btn-danger { border-color: var(--bad); background: var(--bad-soft); color: var(--bad); }
-.btn-row { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.85rem; align-items: center; }
-.file-list { display: flex; flex-direction: column; gap: 0.22rem; max-height: 440px; overflow-y: auto; margin-top: 0.6rem; }
+.btn-danger { border-color: rgba(255,69,58,0.45); background: var(--bad-soft); color: var(--bad); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 0.55rem; margin-top: 0.75rem; align-items: center; }
+.pair-meta { margin-top: 1rem; }
+.pair-meta summary { cursor: pointer; font-size: 0.8rem; font-weight: 660; color: var(--muted); }
+.pair-meta .kv { margin-top: 0.65rem; }
+.file-list { display: flex; flex-direction: column; gap: 0.14rem; max-height: 520px; overflow-y: auto; margin-top: 0.55rem; }
 .file-form { margin: 0; }
 .file-row {
   width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 0.5rem;
-  padding: 0.36rem 0.6rem; border-radius: 8px; border: 1px solid transparent;
-  background: transparent; color: var(--prose); font-family: var(--font-mono); font-size: 0.8rem;
+  padding: 0.34rem 0.58rem; border-radius: 7px; border: 0; border-left: 2px solid transparent;
+  background: transparent; color: var(--prose); font-family: var(--font-mono); font-size: 0.78rem;
   cursor: pointer; text-align: left;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
-.file-row:hover { background: var(--elev); border-color: var(--border); color: var(--ink); }
+.file-row:hover { background: var(--elev); border-left-color: var(--accent); color: var(--ink); }
 .file-row--dir { color: var(--accent-hi); font-weight: 700; }
-.file-size { color: var(--muted); font-size: 0.72rem; flex-shrink: 0; }
+.file-size { color: var(--muted); font-size: 0.7rem; flex-shrink: 0; }
 .code-view {
-  background: var(--bg); border: 1px solid var(--border); border-radius: 12px;
-  overflow: auto; max-height: 460px; margin-top: 0.6rem; font-family: var(--font-mono); font-size: 0.8rem; line-height: 1.5;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  overflow: auto; max-height: 440px; margin-top: 0.55rem; font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.52;
 }
 .code-table { width: 100%; border-collapse: collapse; }
-.code-ln { width: 1%; padding: 0 0.7rem; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); vertical-align: top; }
+.code-ln { width: 1%; padding: 0 0.65rem; text-align: right; color: var(--muted); user-select: none; border-right: 1px solid var(--border); vertical-align: top; }
 .code-txt { padding: 0 0.85rem; white-space: pre; color: var(--ink); }
 .tok-kw { color: var(--syn-kw); font-weight: 600; }
 .tok-fn { color: var(--syn-fn); }
@@ -718,7 +798,7 @@ fn page_shell(title: &str, egress: EgressTier, body: &str) -> String {
 <input class=\"sr-only\" type=\"checkbox\" id=\"cvd-safe\">\n\
 {fams}\n\
 <header class=\"site-header\"><div class=\"header-inner\">\n\
-<a class=\"brand\" href=\"/\">SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
+<a class=\"brand\" href=\"/\"><span class=\"brand-mark\">SRX</span>SHARBH WEB <span class=\"badge badge-ok\">COOP/COEP</span><span class=\"badge badge-info\">{}</span></a>\n\
 <div class=\"pills\">\
 <a class=\"badge\" href=\"/?mode=tv\">TV Wallboard</a>\
 <div class=\"mode-switch\" role=\"group\" aria-label=\"Color mode\">\
@@ -755,11 +835,12 @@ pub fn render_pairing_page(
     };
     let loopback_card = if is_loopback {
         "<div class=\"card card-hi\">\
-<h2>Local Loopback Pairing</h2>\
-<p>Mint a single-use Ed25519 PairingTicket (&lt;= 120 s TTL) and open an isolated in-memory session bound to this loopback server.</p>\
-<form method=\"post\" action=\"/pair/local\">\
-<div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Mint &amp; Pair Local Loopback Session</button></div>\
-</form>\
+<h2>Instant Loopback Session</h2>\
+<p>Mint a single-use Ed25519 ticket (&lt;= 120 s TTL) and launch the isolated workspace and live PTY terminal deck.</p>\
+<div class=\"btn-row\"><form method=\"post\" action=\"/pair/local\">\
+<button class=\"btn btn-primary\" type=\"submit\">Open Local Workspace</button>\
+</form></div>\
+<p class=\"badge card-spacer\">Loopback only &middot; Zero cookies &middot; In-memory key</p>\
 </div>\n"
     } else {
         "<div class=\"card\">\
@@ -769,36 +850,38 @@ pub fn render_pairing_page(
     };
 
     let body = format!(
-        "<section class=\"hero\">\
-<span class=\"badge badge-ok\">Origin Isolated · Strict CSP</span>\
-<h1>Sharbh Live Web Workspace</h1>\
-<p>Zero cookies, zero Web Storage, zero ServiceWorker. Top-level documents lock <code>connect-src 'self'</code>; only the Dedicated Worker may dial pinned relays.</p>\
+        "<section class=\"hero-pair\">\
+<span class=\"badge badge-ok\">Zero-JS ADE &middot; Strict CSP</span>\
+<h1>Sharbh Web Console</h1>\
+<p>Inspect code, review diffs, orchestrate worktrees, and run live shell sessions from an origin-isolated browser workbench.</p>\
 <div class=\"pills\">\
 <span class=\"badge\">COOP: same-origin</span>\
 <span class=\"badge\">COEP: require-corp</span>\
-<span class=\"badge\">X-Frame-Options: DENY</span>\
-<span class=\"badge\">Pinned Relays: {relay_count}</span>\
+<span class=\"badge\">connect-src 'self'</span>\
+<span class=\"badge\">Relays: {relay_count}</span>\
 </div>\
 </section>\n\
-{fbar}\
+<div class=\"pair-shell\">\
 {notice_html}\
 <div class=\"grid grid-2\">\n\
 {loopback_card}\
 <div class=\"card\">\
-<h2>Manual PairingTicket Login</h2>\
-<p>If QR camera access aborts (<code>SRX-WEB-E05</code>), paste the signed ticket JSON below.</p>\
+<h2>Manual PairingTicket</h2>\
+<p>Paste a signed ticket JSON if QR camera access is unavailable (<code>SRX-WEB-E05</code>).</p>\
 <form method=\"post\" action=\"/pair/claim\">\
 <label class=\"field-lbl\" for=\"ticket_json\">PairingTicket JSON</label>\
 <textarea id=\"ticket_json\" name=\"ticket_json\" placeholder=\"{{\"ticket_id\":...}}\" required></textarea>\
-<label class=\"field-lbl\" for=\"expected_sas\">Optional SAS Confirmation (NNN-NNN)</label>\
+<label class=\"field-lbl\" for=\"expected_sas\">Optional SAS Code (NNN-NNN)</label>\
 <input id=\"expected_sas\" type=\"text\" name=\"expected_sas\" placeholder=\"123-456\">\
-<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Verify Ticket &amp; Open Workspace</button></div>\
+<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Verify Ticket &amp; Open</button></div>\
 </form>\
 </div>\n\
 </div>\n\
-<div class=\"card card-spacer\">\
-<h2>Host Node Identity</h2>\
+<details class=\"card pair-meta\">\
+<summary>Host Identity &amp; Theme Settings</summary>\
 <dl class=\"kv\"><dt>host_node_id</dt><dd>{}</dd><dt>egress_tier</dt><dd>{:?}</dd><dt>document_csp</dt><dd>connect-src 'self'</dd></dl>\
+{fbar}\
+</details>\
 </div>\n",
         html_escape(host_node_id_hex),
         egress,
@@ -1506,32 +1589,25 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             String::new()
         };
         pty_rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{} (pid {})</span></span>\
-<div class=\"pills\">{state_badge}\
+            "<div class=\"term-sess-pill\">\
+<span>{} (pid {})</span>{state_badge}\
 <form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/session/read\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"session_id\" value=\"{}\">\
 <button class=\"btn\" type=\"submit\">Read</button></form>\
-{kill_btn}</div></div>",
-            html_escape(&sess.session_id),
+{kill_btn}</div>",
             html_escape(&sess.program),
             sess.pid,
             html_escape(&sess.session_id),
         ));
     }
-    if pty_rows.is_empty() {
-        pty_rows.push_str("<p class=\"badge\">No live PTY sessions.</p>");
-    }
     let spawn_pty_form = if is_operator && view.daemon.connected {
         format!(
-            "<form method=\"post\" action=\"/workspace/daemon/session/spawn\">\
+            "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/session/spawn\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
-<div class=\"search-form\">\
-<input type=\"text\" name=\"program\" placeholder=\"Shell program (optional, e.g. /bin/sh)\">\
-<button class=\"btn btn-primary\" type=\"submit\">Spawn Shell Session</button>\
-</div>\
+<button class=\"btn btn-primary\" type=\"submit\">+ Spawn Shell</button>\
 </form>"
         )
     } else {
@@ -1541,7 +1617,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         Some(sr) => {
             let cleaned = sanitize_terminal_output(&sr.data_utf8);
             let display = if cleaned.is_empty() {
-                "No terminal output yet.".to_owned()
+                "Shell connected. Run a command below.".to_owned()
             } else {
                 html_escape(&cleaned)
             };
@@ -1556,13 +1632,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             };
             let write_form = if is_operator && sr.alive {
                 format!(
-                    "<form class=\"card-spacer\" method=\"post\" action=\"/workspace/daemon/session/write\">\
+                    "<form method=\"post\" action=\"/workspace/daemon/session/write\">\
 <input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
 <input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
 <input type=\"hidden\" name=\"session_id\" value=\"{}\">\
-<div class=\"search-form\">\
-<input type=\"text\" name=\"command\" placeholder=\"Send command to PTY...\">\
-<button class=\"btn btn-primary\" type=\"submit\">Send</button>\
+<div class=\"term-prompt-row\">\
+<span class=\"term-prompt-sig\">$</span>\
+<input type=\"text\" name=\"command\" placeholder=\"Type shell command and press Enter...\">\
+<button class=\"btn btn-primary\" type=\"submit\">Run</button>\
 </div>\
 </form>",
                     html_escape(&sr.session_id),
@@ -1571,17 +1648,34 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
                 String::new()
             };
             format!(
-                "<div class=\"card-spacer\">\
-<h4>PTY Output: <code>{}</code> {status_badge} <span class=\"badge\">seq {}</span></h4>\
-<pre class=\"code-view\">{display}</pre>\
-{write_form}\
-</div>",
+                "<div class=\"pills\"><span class=\"badge\">{}</span>{status_badge}<span class=\"badge\">seq {}</span></div>\
+<pre class=\"term-screen\">{display}</pre>\
+{write_form}",
                 html_escape(&sr.session_id),
                 sr.next_seq,
             )
         }
-        None => String::new(),
+        None => {
+            let empty_msg = if view.daemon.sessions.is_empty() {
+                "No live PTY session yet. Click + Spawn Shell to start an interactive shell."
+            } else {
+                "Select Read on a shell session above to view live output and send commands."
+            };
+            format!("<div class=\"term-empty\">{empty_msg}</div>")
+        }
     };
+    let terminal_deck_html = format!(
+        "<section class=\"term-deck\" aria-label=\"Live PTY Terminal Console\">\
+<div class=\"term-bar\">\
+<div class=\"term-title\"><span class=\"term-dots\"><span class=\"term-dot term-dot--r\"></span><span class=\"term-dot term-dot--y\"></span><span class=\"term-dot term-dot--g\"></span></span>Live PTY Terminal Console {daemon_badge}</div>\
+<div class=\"pills\">{spawn_pty_form}</div>\
+</div>\
+<div class=\"term-body\">\
+<div class=\"term-sessions\">{pty_rows}</div>\
+{active_pty_html}\
+</div>\
+</section>\n"
+    );
     let index_row = match &view.daemon.index_status {
         Some(idx) => {
             let badge = if idx.worker_found {
@@ -1854,13 +1948,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 {worker_summary_html}\
 {swarm_feed_html}\
 <div class=\"card-spacer\"><h3>Worktrees</h3>{create_wt_form}<div class=\"audit-list\">{wt_rows}</div>{worktree_diff_html}</div>\
-<div class=\"card-spacer\"><h3>Live PTY Terminal Console</h3>{spawn_pty_form}<div class=\"audit-list\">{pty_rows}</div>{active_pty_html}</div>\
 </div>\n",
         html_escape(&view.daemon.status_message),
     );
 
     let body = format!(
-        "<section class=\"hero\">\
+        "<section class=\"ws-topbar\">\
+<div class=\"ws-topbar-left\">\
+<h1>Sharbh Web Workspace</h1>\
 <div class=\"pills\">\
 <span class=\"badge badge-ok\">Session Active ({})</span>\
 <span class=\"badge badge-info\">SAS: {}</span>\
@@ -1868,9 +1963,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge\">GPU: {}</span>\
 <span class=\"badge\">Workspace: {}</span>\
 </div>\
-<h1>Sharbh Web Workspace</h1>\
-<p>Ephemeral session key resides strictly in server memory (<code>ZeroizeOnDrop</code>). Zero cookies, zero Web Storage, 44 live Trinity + CVD-safe states below.</p>\
-<div class=\"btn-row\">\
+</div>\
+<div class=\"ws-topbar-actions\">\
 <form method=\"post\" action=\"/logout\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn btn-danger\" type=\"submit\">Zeroize &amp; Log Out</button></form>\
 <form method=\"post\" action=\"/workspace/revoke-all\"><input type=\"hidden\" name=\"session_token\" value=\"{tok}\"><button class=\"btn\" type=\"submit\">Revoke All Sessions</button></form>\
 </div>\
@@ -1893,7 +1987,10 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 {search_hits_html}\
 <div class=\"file-list\">{file_rows}</div>\
 </div>\n\
-<div class=\"card card-hi\">{code_panel}</div>\n\
+<div class=\"ws-main-col\">\
+{terminal_deck_html}\
+<div class=\"card card-hi\">{code_panel}</div>\
+</div>\n\
 </div>\n\
 {plan_html}\
 {daemon_card}\
