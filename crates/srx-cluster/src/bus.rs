@@ -33,6 +33,7 @@ struct BusState {
     next_seq: u64,
     active_fence: u64,
     seen_keys: BTreeMap<[u8; 16], (u64, String, [u8; 32])>,
+    seq_topics: BTreeMap<u64, String>,
     acked: BTreeMap<(String, u64), u64>,
 }
 
@@ -54,6 +55,7 @@ impl FencedEventBus {
                 next_seq: 1,
                 active_fence: initial_fence.max(1),
                 seen_keys: BTreeMap::new(),
+                seq_topics: BTreeMap::new(),
                 acked: BTreeMap::new(),
             }),
         }
@@ -119,12 +121,17 @@ impl ClusterEventBus for FencedEventBus {
                 "event bus capacity exceeded".to_owned(),
             ));
         }
+        let next_seq = guard
+            .next_seq
+            .checked_add(1)
+            .ok_or_else(|| HoldReason::TransportLost("event bus sequence exhausted".to_owned()))?;
         let seq = guard.next_seq;
-        guard.next_seq = guard.next_seq.saturating_add(1);
+        guard.next_seq = next_seq;
         guard.seen_keys.insert(
             env.idempotency_key.0,
             (seq, env.topic.clone(), env.payload_digest.0),
         );
+        guard.seq_topics.insert(seq, env.topic.clone());
         Ok(seq)
     }
 
@@ -143,6 +150,11 @@ impl ClusterEventBus for FencedEventBus {
         if seq == 0 || seq >= guard.next_seq {
             return Err(HoldReason::InvalidJobSpec(
                 "cannot ack unpublished sequence number".to_owned(),
+            ));
+        }
+        if guard.seq_topics.get(&seq).map(String::as_str) != Some(topic) {
+            return Err(HoldReason::InvalidJobSpec(
+                "cannot ack sequence number for mismatched topic".to_owned(),
             ));
         }
         let key = (topic.to_owned(), seq);

@@ -12,8 +12,46 @@ use thiserror::Error;
 
 /// Maximum offline artifact read cap for SHA-256 verification (`256 MiB`).
 pub const MAX_ONNX_ARTIFACT_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum byte length allowed for a workspace-relative ONNX artifact path.
+const MAX_ONNX_REL_PATH_BYTES: usize = 256;
 /// Required Unix mode for operator-owned offline model cache directories (`0o700`).
 pub const REQUIRED_MODEL_DIR_MODE: u32 = 0o700;
+
+const fn is_invisible_format(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn validate_cache_root_path(cache_root: &Path) -> Result<(), OnnxError> {
+    if cache_root.as_os_str().is_empty()
+        || cache_root
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || cache_root
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || is_invisible_format(c))
+    {
+        return Err(OnnxError::ConfinedIo(
+            "cache_root must be non-empty without parent traversal or control characters"
+                .to_owned(),
+        ));
+    }
+    Ok(())
+}
 /// Dimension of `BAAI/bge-small-en-v1.5` embeddings.
 pub const BGE_SMALL_DIM: usize = 384;
 /// Maximum allowed `intra_op_threads` count for ONNX session options.
@@ -175,6 +213,7 @@ impl OnnxRuntimeGuard {
 
     /// Verifies that `cache_root` is a real directory (not a symlink) with strict `0o700` mode on Unix.
     pub fn verify_cache_dir(&self, cache_root: &Path) -> Result<(), OnnxError> {
+        validate_cache_root_path(cache_root)?;
         let meta = std::fs::symlink_metadata(cache_root)
             .map_err(|e| OnnxError::ConfinedIo(e.to_string()))?;
         if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
@@ -213,18 +252,29 @@ impl OnnxRuntimeGuard {
         expected_sha256: &[u8; 32],
         max_bytes: u64,
     ) -> Result<[u8; 32], OnnxError> {
+        validate_cache_root_path(cache_root)?;
         if max_bytes == 0 || max_bytes > MAX_ONNX_ARTIFACT_BYTES {
             return Err(OnnxError::ConfinedIo(format!(
                 "max_bytes must be between 1 and {MAX_ONNX_ARTIFACT_BYTES}"
             )));
         }
-        if rel_path.trim().is_empty()
+        if rel_path.is_empty()
+            || rel_path.len() > MAX_ONNX_REL_PATH_BYTES
+            || rel_path.trim().len() != rel_path.len()
             || rel_path.starts_with('/')
             || rel_path.starts_with('\\')
             || rel_path.contains('\\')
-            || rel_path.as_bytes().get(1) == Some(&b':')
-            || rel_path.split('/').any(|seg| seg == "..")
-            || rel_path.chars().any(char::is_control)
+            || rel_path.contains(':')
+            || rel_path
+                .chars()
+                .any(|c| c.is_control() || is_invisible_format(c))
+            || rel_path.split('/').any(|seg| {
+                seg.is_empty()
+                    || seg == "."
+                    || seg == ".."
+                    || seg.ends_with('.')
+                    || seg.ends_with(' ')
+            })
         {
             return Err(OnnxError::ConfinedIo(
                 "rel_path must be safe workspace-relative without control characters".to_owned(),

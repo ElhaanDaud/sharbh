@@ -104,34 +104,142 @@ pub struct SigstorePin {
     pub expected_sha256: [u8; 32],
 }
 
-fn is_bidi_control(c: char) -> bool {
+fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn has_valid_percent_encoding(url: &str) -> bool {
+    let bytes = url.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let (Some(&hi), Some(&lo)) = (bytes.get(i + 1), bytes.get(i + 2)) else {
+                return false;
+            };
+            let (Some(hi_v), Some(lo_v)) = (hex_nibble(hi), hex_nibble(lo)) else {
+                return false;
+            };
+            let decoded = (hi_v << 4) | lo_v;
+            if decoded <= 0x1F
+                || decoded >= 0x7F
+                || matches!(
+                    decoded,
+                    b' ' | b'#' | b'%' | b'.' | b'/' | b':' | b'?' | b'@' | b'\\'
+                )
+            {
+                return false;
+            }
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    true
+}
+
+fn is_valid_https_host(host: &str) -> bool {
+    if host.is_empty()
+        || host.len() > 253
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.starts_with('-')
+        || host.ends_with('-')
+        || host.contains("..")
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')
+    {
+        return false;
+    }
+    host.split('.').all(|label| {
+        (1..=63).contains(&label.len()) && !label.starts_with('-') && !label.ends_with('-')
+    })
+}
+
 fn validate_https_url(val: &str, label: &str) -> Result<(), WitError> {
-    let Some(rest) = val.strip_prefix("https://") else {
+    let Some(after_scheme) = val.strip_prefix("https://") else {
         return Err(WitError::InvalidManifest(format!(
             "sigstore_pin.{label} must use https://"
         )));
     };
-    if val.contains('@') {
+    if !val.is_ascii()
+        || after_scheme.contains("//")
+        || val.contains('@')
+        || val.contains('?')
+        || val.contains('#')
+        || val.contains('\\')
+        || val.contains("..")
+        || !has_valid_percent_encoding(val)
+    {
         return Err(WitError::InvalidManifest(format!(
-            "sigstore_pin.{label} must not contain userinfo"
+            "sigstore_pin.{label} must be a strict ASCII https:// URL"
         )));
     }
-    let mut parts = rest.split(['/', '?', '#']);
-    let host = parts.next().unwrap_or("");
-    if host.is_empty() || host.starts_with('.') || host.ends_with('.') || host.starts_with(':') {
+    let (authority, path_opt) = match after_scheme.split_once('/') {
+        Some((auth, path)) => (auth, Some(path)),
+        None => (after_scheme, None),
+    };
+    if authority.is_empty() {
         return Err(WitError::InvalidManifest(format!(
             "sigstore_pin.{label} must contain a valid host"
         )));
     }
-    if parts.any(|seg| seg == "..") {
+    let host = match authority.split_once(':') {
+        Some((h, port_str)) => {
+            if port_str.is_empty()
+                || h.contains(':')
+                || !port_str.bytes().all(|b| b.is_ascii_digit())
+            {
+                return Err(WitError::InvalidManifest(format!(
+                    "sigstore_pin.{label} must contain a valid port"
+                )));
+            }
+            let port = port_str.parse::<u16>().map_err(|_| {
+                WitError::InvalidManifest(format!("sigstore_pin.{label} port out of range"))
+            })?;
+            if port == 0 {
+                return Err(WitError::InvalidManifest(format!(
+                    "sigstore_pin.{label} port must be non-zero"
+                )));
+            }
+            h
+        }
+        None => authority,
+    };
+    if !is_valid_https_host(host) {
         return Err(WitError::InvalidManifest(format!(
-            "sigstore_pin.{label} must not contain path traversal"
+            "sigstore_pin.{label} must contain a valid host"
+        )));
+    }
+    if let Some(path) = path_opt
+        && !path.is_empty()
+        && path.split('/').any(|seg| seg == "." || seg == "..")
+    {
+        return Err(WitError::InvalidManifest(format!(
+            "sigstore_pin.{label} must not contain dot path segments"
         )));
     }
     Ok(())
@@ -149,7 +257,7 @@ impl SigstorePin {
                 || val.len() > MAX_SIGSTORE_FIELD_BYTES
                 || val
                     .chars()
-                    .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
+                    .any(|c| c.is_control() || c.is_whitespace() || is_invisible_format(c))
             {
                 return Err(WitError::InvalidManifest(format!(
                     "sigstore_pin.{label} must be 1..={MAX_SIGSTORE_FIELD_BYTES} printable non-whitespace bytes"
@@ -242,13 +350,16 @@ pub fn verify_plugin_manifest(
 ) -> Result<WitCapabilitySet, WitError> {
     if manifest.plugin_id.is_empty()
         || manifest.plugin_id.len() > 64
+        || manifest.plugin_id == "."
+        || manifest.plugin_id.ends_with('.')
+        || manifest.plugin_id.contains(':')
         || manifest.plugin_id.contains('/')
         || manifest.plugin_id.contains('\\')
         || manifest.plugin_id.contains("..")
         || manifest
             .plugin_id
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
+            .any(|c| c.is_control() || c.is_whitespace() || is_invisible_format(c))
     {
         return Err(WitError::InvalidManifest(
             "plugin_id must be 1..=64 printable non-whitespace bytes without traversal".to_owned(),
@@ -259,7 +370,7 @@ pub fn verify_plugin_manifest(
         || manifest
             .version
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || is_bidi_control(c))
+            .any(|c| c.is_control() || c.is_whitespace() || is_invisible_format(c))
     {
         return Err(WitError::InvalidManifest(
             "version must be 1..=64 printable non-whitespace bytes".to_owned(),
@@ -310,11 +421,21 @@ pub fn verify_plugin_manifest(
 
     let vk = VerifyingKey::from_bytes(&manifest.signer_public_key)
         .map_err(|e| WitError::InvalidSignature(format!("invalid Ed25519 key: {e}")))?;
+    if vk.is_weak() {
+        return Err(WitError::InvalidSignature(
+            "weak small-order Ed25519 key rejected".to_owned(),
+        ));
+    }
     let sig_bytes: [u8; 64] = manifest
         .signature
         .as_slice()
         .try_into()
         .map_err(|_| WitError::InvalidSignature("signature must be 64 bytes".to_owned()))?;
+    if sig_bytes == [0u8; 64] {
+        return Err(WitError::InvalidSignature(
+            "signature must not be all-zero".to_owned(),
+        ));
+    }
     let sig = Signature::from_bytes(&sig_bytes);
     let digest = manifest_signing_digest(manifest)?;
     vk.verify_strict(&digest, &sig)

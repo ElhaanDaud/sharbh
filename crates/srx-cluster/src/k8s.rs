@@ -64,6 +64,59 @@ const VALID_QUANTITY_SUFFIXES: &[&str] = &[
     "", "m", "k", "M", "G", "T", "P", "E", "Ki", "Mi", "Gi", "Ti", "Pi", "Ei",
 ];
 
+fn validate_registry_host(authority: &str) -> bool {
+    let host = match authority.split_once(':') {
+        Some((h, port_str)) => {
+            if port_str.is_empty()
+                || port_str.contains(':')
+                || !port_str.bytes().all(|b| b.is_ascii_digit())
+            {
+                return false;
+            }
+            let Ok(port) = port_str.parse::<u16>() else {
+                return false;
+            };
+            if port == 0 {
+                return false;
+            }
+            h
+        }
+        None => authority,
+    };
+    if host.is_empty()
+        || host.len() > 253
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.starts_with('-')
+        || host.ends_with('-')
+        || host.contains("..")
+        || !host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'.' || b == b'-')
+    {
+        return false;
+    }
+    host.split('.').all(|label| {
+        (1..=63).contains(&label.len()) && !label.starts_with('-') && !label.ends_with('-')
+    })
+}
+
+fn validate_repo_segment(seg: &str) -> bool {
+    !seg.is_empty()
+        && seg != "."
+        && seg != ".."
+        && !seg.starts_with('.')
+        && !seg.ends_with('.')
+        && !seg.starts_with('-')
+        && !seg.ends_with('-')
+        && !seg.starts_with('_')
+        && !seg.ends_with('_')
+        && !seg.contains(':')
+        && seg.bytes().all(|b| {
+            b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'_' | b'-')
+        })
+}
+
 fn validate_pinned_image(image: &str) -> Result<(), HoldReason> {
     if image.len() > MAX_IMAGE_BYTES
         || image
@@ -89,12 +142,27 @@ fn validate_pinned_image(image: &str) -> Result<(), HoldReason> {
         || repo.contains("::")
         || repo.contains("//")
         || repo.contains("..")
-        || !repo
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/' | b':'))
     {
         return Err(HoldReason::InvalidJobSpec(format!(
             "invalid image repository in '{image}'"
+        )));
+    }
+    let segments: Vec<&str> = repo.split('/').collect();
+    let has_registry = segments.len() > 1
+        && (segments[0].contains('.') || segments[0].contains(':') || segments[0] == "localhost");
+    let path_segments = if has_registry {
+        if !validate_registry_host(segments[0]) {
+            return Err(HoldReason::InvalidJobSpec(format!(
+                "invalid image registry host in '{image}'"
+            )));
+        }
+        &segments[1..]
+    } else {
+        segments.as_slice()
+    };
+    if path_segments.is_empty() || !path_segments.iter().all(|seg| validate_repo_segment(seg)) {
+        return Err(HoldReason::InvalidJobSpec(format!(
+            "invalid image repository path in '{image}'"
         )));
     }
     if digest.len() != 64
@@ -183,6 +251,18 @@ impl K8sJobTarget {
 
         validate_dns_label(&spec.job_name, "job_name").map_err(|r| (75, r))?;
         validate_dns_label(&spec.namespace, "namespace").map_err(|r| (75, r))?;
+        if matches!(
+            spec.namespace.as_str(),
+            "kube-system" | "kube-public" | "kube-node-lease"
+        ) {
+            return Err((
+                75,
+                HoldReason::InvalidJobSpec(format!(
+                    "disallowed system namespace '{}'",
+                    spec.namespace
+                )),
+            ));
+        }
         validate_pinned_image(&spec.image).map_err(|r| (75, r))?;
         validate_dns_label(&spec.runtime_class, "runtime_class").map_err(|r| (75, r))?;
         validate_k8s_quantity(&spec.cpu_limit, "cpu_limit").map_err(|r| (75, r))?;
@@ -238,6 +318,7 @@ impl K8sJobTarget {
                     "spec": {
                         "restartPolicy": "Never",
                         "automountServiceAccountToken": false,
+                        "enableServiceLinks": false,
                         "hostNetwork": false,
                         "hostPID": false,
                         "hostIPC": false,

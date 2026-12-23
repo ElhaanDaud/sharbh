@@ -210,3 +210,62 @@ fn verify_artifact_rejects_zero_digest_empty_file_and_unsafe_paths() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn verify_artifact_and_cache_root_reject_ads_invisible_dots_and_fifo() {
+    let guard = OnnxRuntimeGuard::new();
+    let dir = unique_dir("strict-paths");
+    let valid_digest = compute_sha256(b"weights");
+    let long_rel = format!("{}.onnx", "a".repeat(252));
+    for bad_rel in [
+        "model.onnx:stream",
+        "model.onnx.",
+        "model.onnx ",
+        " model.onnx",
+        "mod\u{200B}el.onnx",
+        "a//b.onnx",
+        "./model.onnx",
+        long_rel.as_str(),
+    ] {
+        assert!(
+            matches!(
+                guard.verify_artifact_sha256_bounded(&dir, bad_rel, &valid_digest, 64),
+                Err(OnnxError::ConfinedIo(_))
+            ),
+            "expected ConfinedIo for rel_path {bad_rel:?}"
+        );
+    }
+
+    let parent_dir = dir.join("..");
+    let invisible_dir = dir.join("inv\u{200B}cache");
+    for bad_root in [
+        PathBuf::new().as_path(),
+        parent_dir.as_path(),
+        invisible_dir.as_path(),
+    ] {
+        assert!(matches!(
+            guard.verify_cache_dir(bad_root),
+            Err(OnnxError::ConfinedIo(_))
+        ));
+        assert!(matches!(
+            guard.verify_artifact_sha256_bounded(bad_root, "model.onnx", &valid_digest, 64),
+            Err(OnnxError::ConfinedIo(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    {
+        let fifo = dir.join("pipe.onnx");
+        let status = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap_or_else(|e| panic!("mkfifo failed: {e}"));
+        assert!(status.success());
+        assert!(matches!(
+            guard.verify_artifact_sha256_bounded(&dir, "pipe.onnx", &valid_digest, 64),
+            Err(OnnxError::ConfinedIo(_))
+        ));
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -282,3 +282,132 @@ fn sigstore_pin_and_manifest_enforce_https_traversal_world_and_nonzero_key()
     ));
     Ok(())
 }
+
+#[test]
+fn manifest_rejects_weak_key_zero_sig_invisible_urls_and_codemode_depth()
+-> Result<(), Box<dyn std::error::Error>> {
+    let wasm = b"\0asm\x01\x00\x00\x00";
+    let sk = SigningKey::from_bytes(&[0x61u8; 32]);
+    let pk = sk.verifying_key().to_bytes();
+
+    // Weak small-order Ed25519 identity point rejected even if listed in trusted_signers.
+    let mut weak_pk = [0u8; 32];
+    weak_pk[0] = 1;
+    let mut weak_manifest = base_manifest(wasm);
+    weak_manifest.signer_public_key = weak_pk;
+    weak_manifest.signature = vec![1u8; 64];
+    assert!(matches!(
+        verify_plugin_manifest(&weak_manifest, wasm, &[weak_pk]),
+        Err(WitError::InvalidSignature(_))
+    ));
+
+    // All-zero 64-byte signature rejected.
+    let mut zero_sig = base_manifest(wasm);
+    sign_plugin_manifest(&mut zero_sig, &sk)?;
+    zero_sig.signature = vec![0u8; 64];
+    assert!(matches!(
+        verify_plugin_manifest(&zero_sig, wasm, &[pk]),
+        Err(WitError::InvalidSignature(_))
+    ));
+
+    for ch in ['\u{200B}', '\u{FEFF}', '\u{2028}'] {
+        let mut m = base_manifest(wasm);
+        m.sigstore_pin.subject = format!("repo:Sharbh{ch}Dev/plugins");
+        sign_plugin_manifest(&mut m, &sk)?;
+        assert!(matches!(
+            verify_plugin_manifest(&m, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
+        ));
+
+        let mut m_id = base_manifest(wasm);
+        m_id.plugin_id = format!("demo{ch}id");
+        sign_plugin_manifest(&mut m_id, &sk)?;
+        assert!(matches!(
+            verify_plugin_manifest(&m_id, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
+        ));
+
+        let mut m_ver = base_manifest(wasm);
+        m_ver.version = format!("1.0{ch}0");
+        sign_plugin_manifest(&mut m_ver, &sk)?;
+        assert!(matches!(
+            verify_plugin_manifest(&m_ver, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
+        ));
+    }
+
+    for bad_id in ["demo:stream", "demo.", "."] {
+        let mut m = base_manifest(wasm);
+        m.plugin_id = bad_id.to_owned();
+        sign_plugin_manifest(&mut m, &sk)?;
+        assert!(matches!(
+            verify_plugin_manifest(&m, wasm, &[pk]),
+            Err(WitError::InvalidManifest(_))
+        ));
+    }
+
+    for bad_url in [
+        "https://github.com/SharbhDev/caf\u{00E9}",
+        "https://github.com/SharbhDev/plugins?q=1",
+        "https://github.com/SharbhDev/plugins#frag",
+        "https://github.com/./plugins",
+        "https://github.com:0/SharbhDev/plugins",
+        "https://github.com/SharbhDev/%252e",
+        "https://github.com/SharbhDev/%GG",
+    ] {
+        let mut m = base_manifest(wasm);
+        m.sigstore_pin.repo_uri = bad_url.to_owned();
+        sign_plugin_manifest(&mut m, &sk)?;
+        assert!(
+            matches!(
+                verify_plugin_manifest(&m, wasm, &[pk]),
+                Err(WitError::InvalidManifest(_))
+            ),
+            "expected InvalidManifest for {bad_url}"
+        );
+    }
+
+    let cap = WitCapability::ToolInvoke {
+        tool_name: "read_file".to_owned(),
+    };
+    let mut deep = json!(0);
+    for _ in 0..33 {
+        deep = json!({ "n": deep });
+    }
+    let deep_plan = CodemodePlan {
+        plan_id: "p1".to_owned(),
+        declared_capabilities: vec![cap.clone()],
+        steps: vec![CodemodeStep {
+            step_id: "s1".to_owned(),
+            capability: cap.clone(),
+            tool_name: "read_file".to_owned(),
+            args_json: deep,
+            bind_output_as: None,
+            requires_approval: false,
+        }],
+    };
+    assert!(matches!(
+        deep_plan.validate(),
+        Err(WitError::InvalidCodemodePlan(_))
+    ));
+
+    for (pid, sid) in [("plan.", "s1"), ("p1", "step.")] {
+        let p = CodemodePlan {
+            plan_id: pid.to_owned(),
+            declared_capabilities: vec![cap.clone()],
+            steps: vec![CodemodeStep {
+                step_id: sid.to_owned(),
+                capability: cap.clone(),
+                tool_name: "read_file".to_owned(),
+                args_json: json!({}),
+                bind_output_as: None,
+                requires_approval: false,
+            }],
+        };
+        assert!(matches!(
+            p.validate(),
+            Err(WitError::InvalidCodemodePlan(_))
+        ));
+    }
+    Ok(())
+}

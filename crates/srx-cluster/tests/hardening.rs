@@ -296,5 +296,92 @@ fn spiffe_and_k8s_enforce_derived_dns_image_colons_quantities_and_host_isolation
     assert_eq!(pod_spec["hostNetwork"], json!(false));
     assert_eq!(pod_spec["hostPID"], json!(false));
     assert_eq!(pod_spec["hostIPC"], json!(false));
+    assert_eq!(pod_spec["enableServiceLinks"], json!(false));
+    Ok(())
+}
+
+#[test]
+fn bus_ack_topic_cache_serde_image_pins_and_system_namespaces_fail_closed()
+-> Result<(), Box<dyn std::error::Error>> {
+    let bus = FencedEventBus::new(1);
+    let env = BusEnvelope {
+        idempotency_key: IdempotencyKey([0x42u8; 16]),
+        fence_token: 1,
+        topic: "srx.cluster.alpha".to_owned(),
+        payload_digest: sha256(b"msg"),
+        payload_bytes: b"msg".to_vec(),
+    };
+    let seq = bus.publish(&env)?;
+    assert!(matches!(
+        bus.ack("srx.cluster.beta", seq, 1),
+        Err(HoldReason::InvalidJobSpec(_))
+    ));
+    bus.ack("srx.cluster.alpha", seq, 1)?;
+
+    for bad_key in ["../../etc/passwd", "...", "trailing."] {
+        let j = json!({
+            "tenant": "acme",
+            "trust_rank": "ToolOutput",
+            "cache_key": bad_key
+        });
+        assert!(
+            serde_json::from_value::<CachePartitionKey>(j).is_err(),
+            "expected rejected CachePartitionKey: {bad_key}"
+        );
+    }
+    let store = TenantCacheStore::new();
+    let tenant = TenantId::parse("acme")?;
+    let manual_bad = CachePartitionKey {
+        tenant: tenant.clone(),
+        trust_rank: TrustRank::ToolOutput,
+        cache_key: "../bad".to_owned(),
+    };
+    assert!(matches!(
+        store.get(&tenant, TrustRank::ToolOutput, &manual_bad),
+        Err(HoldReason::TenantCacheViolation(_))
+    ));
+
+    let id_str = "spiffe://sharbh.internal/ns/srx/sa/worker";
+    let mut pins = SpiffePinRegistry::new();
+    pins.pin(SpiffeId::parse(id_str)?, digest(0xAB))?;
+    let target = K8sJobTarget::new(pins);
+    let mut fsm = ClusterOfflineFsm::new();
+    let hex = "d".repeat(64);
+    for bad_img in [
+        format!("ghcr.io/sharbhdev/worker:latest@sha256:{hex}"),
+        format!("ghcr.io:0/worker@sha256:{hex}"),
+        format!("ghcr.io:99999/worker@sha256:{hex}"),
+        format!("ghcr.io/Sharbh/Worker@sha256:{hex}"),
+        format!("ghcr.io/./worker@sha256:{hex}"),
+    ] {
+        let mut s = base_spec(TenantId::parse("tenant-a")?, id_str, digest(0xAB));
+        s.image = bad_img.clone();
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &s),
+                Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+            ),
+            "expected InvalidJobSpec for {bad_img}"
+        );
+    }
+    let mut good_port = base_spec(TenantId::parse("tenant-a")?, id_str, digest(0xAB));
+    good_port.image = format!("registry.local:5000/sharbh/worker@sha256:{hex}");
+    assert!(
+        target
+            .prepare_dispatch(&mut fsm, true, true, &good_port)
+            .is_ok()
+    );
+
+    for sys_ns in ["kube-system", "kube-public", "kube-node-lease"] {
+        let mut s = base_spec(TenantId::parse("tenant-a")?, id_str, digest(0xAB));
+        s.namespace = sys_ns.to_owned();
+        assert!(
+            matches!(
+                target.prepare_dispatch(&mut fsm, true, true, &s),
+                Err((HOLD_EXIT_CODE, HoldReason::InvalidJobSpec(_)))
+            ),
+            "expected InvalidJobSpec for namespace {sys_ns}"
+        );
+    }
     Ok(())
 }

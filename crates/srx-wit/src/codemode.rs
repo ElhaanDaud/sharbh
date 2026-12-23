@@ -12,6 +12,7 @@ pub const MAX_CODEMODE_STEPS: usize = 64;
 
 /// Hard upper bound on serialized Codemode IPC frame payloads (`256 KiB`).
 pub const MAX_CODEMODE_PAYLOAD_BYTES: usize = 256 * 1024;
+const MAX_CODEMODE_ARGS_JSON_DEPTH: usize = 32;
 
 /// Hard upper bound on [`PtcLimits::max_instruction_steps`].
 pub const HARD_MAX_PTC_STEPS: u64 = 1_000_000;
@@ -134,9 +135,35 @@ fn is_valid_plan_ident(s: &str) -> bool {
         && s.len() <= 64
         && s != "."
         && s != ".."
+        && !s.ends_with('.')
         && !s.contains("..")
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
+}
+
+fn validate_json_depth(value: &serde_json::Value, max_depth: usize) -> Result<(), WitError> {
+    let mut stack = vec![(value, 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth > max_depth {
+            return Err(WitError::InvalidCodemodePlan(format!(
+                "args_json nesting depth exceeds {max_depth}"
+            )));
+        }
+        match node {
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    stack.push((item, depth.saturating_add(1)));
+                }
+            }
+            serde_json::Value::Object(map) => {
+                for child in map.values() {
+                    stack.push((child, depth.saturating_add(1)));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 fn is_valid_tool_name(s: &str) -> bool {
@@ -193,6 +220,7 @@ impl CodemodePlan {
                     step.step_id
                 )));
             }
+            validate_json_depth(&step.args_json, MAX_CODEMODE_ARGS_JSON_DEPTH)?;
             if let Some(ref alias) = step.bind_output_as {
                 if !is_valid_output_alias(alias) {
                     return Err(WitError::InvalidCodemodePlan(format!(

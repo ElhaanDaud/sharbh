@@ -48,12 +48,25 @@ impl TenantId {
 }
 
 /// Strictly isolated cache partition key binding `(tenant, trust_rank, cache_key)`.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct CachePartitionKey {
     pub tenant: TenantId,
     pub trust_rank: TrustRank,
     pub cache_key: String,
+}
+
+impl<'de> Deserialize<'de> for CachePartitionKey {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct RawCachePartitionKey {
+            tenant: TenantId,
+            trust_rank: TrustRank,
+            cache_key: String,
+        }
+        let raw = RawCachePartitionKey::deserialize(deserializer)?;
+        Self::new(raw.tenant, raw.trust_rank, raw.cache_key).map_err(serde::de::Error::custom)
+    }
 }
 
 impl CachePartitionKey {
@@ -66,7 +79,9 @@ impl CachePartitionKey {
         if key.is_empty()
             || key.len() > 128
             || key == "."
+            || key.ends_with('.')
             || key.contains("..")
+            || key.bytes().all(|b| b == b'.')
             || !key
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
@@ -172,6 +187,7 @@ impl TenantCacheStore {
         caller_rank: TrustRank,
         key: &CachePartitionKey,
     ) -> Result<Option<&[u8]>, HoldReason> {
+        let _ = CachePartitionKey::new(key.tenant.clone(), key.trust_rank, &key.cache_key)?;
         if &key.tenant != caller_tenant || key.trust_rank != caller_rank {
             return Err(HoldReason::TenantCacheViolation(
                 "cross-tenant or cross-TrustRank cache access denied".to_owned(),

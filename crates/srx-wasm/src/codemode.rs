@@ -48,6 +48,13 @@ const HARD_MAX_PTC_HEAP_BYTES: u64 = 64 * 1024 * 1024;
 const HARD_MAX_PTC_WALL_TIMEOUT_MS: u64 = 60_000;
 const HARD_MAX_PTC_HOST_CALLS: u32 = 256;
 
+fn map_plan_validation_error(err: srx_wit::WitError) -> WasmError {
+    match err {
+        srx_wit::WitError::UndeclaredCapability(msg) => WasmError::UndeclaredCapability(msg),
+        other => WasmError::GuestTrap(other.to_string()),
+    }
+}
+
 fn validate_ptc_limits(limits: &PtcLimits) -> Result<(), WasmError> {
     if limits.max_instruction_steps == 0 || limits.max_instruction_steps > HARD_MAX_PTC_STEPS {
         return Err(WasmError::InvalidModule(format!(
@@ -331,8 +338,7 @@ impl PtcRuntime for CodemodeRunner {
         }
         let plan: CodemodePlan = serde_json::from_str(script)
             .map_err(|e| WasmError::InvalidModule(format!("invalid CodemodePlan JSON: {e}")))?;
-        plan.validate()
-            .map_err(|e| WasmError::UndeclaredCapability(e.to_string()))?;
+        plan.validate().map_err(map_plan_validation_error)?;
 
         let ckpt = CodemodeCheckpoint {
             session_id,
@@ -370,9 +376,7 @@ impl PtcRuntime for CodemodeRunner {
                 "checkpoint session_id does not match active session".to_owned(),
             ));
         }
-        ckpt.plan
-            .validate()
-            .map_err(|e| WasmError::UndeclaredCapability(e.to_string()))?;
+        ckpt.plan.validate().map_err(map_plan_validation_error)?;
         if ckpt.steps_used >= limits.max_instruction_steps {
             return Ok(PtcOutcome::BudgetExceeded {
                 kind: "instruction_steps".to_owned(),
