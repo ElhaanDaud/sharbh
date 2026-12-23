@@ -11,6 +11,8 @@ pub mod bluez;
 #[cfg(feature = "blob-bt")]
 pub mod bt;
 pub mod cob;
+#[cfg(feature = "compute-mesh")]
+pub mod compute;
 pub mod crdt;
 pub mod crl;
 #[cfg(feature = "proximity-ble")]

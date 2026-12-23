@@ -1,0 +1,371 @@
+#![forbid(unsafe_code)]
+
+//! Integration tests for `srx-mesh`, `sharbh/mesh/1` framing, lease reaping, and relay caps.
+
+#[test]
+fn mesh_iroh_mux_compiles_for_all_feature_sets() {
+    // Ensures this test target compiles with both `--no-default-features` and `--features compute-mesh`.
+}
+
+#[cfg(feature = "compute-mesh")]
+mod tests {
+    use iroh::RelayMode;
+    use srx_collab::compute::{
+        DefaultMeshFrameHandler, MAX_MESH_CONTROL_BYTES, MAX_MESH_PROMPT_BYTES,
+        MESH_HEARTBEAT_TTL_MS, MeshFrame, MeshLeaseTracker, MeshProtocolHandler, RelayUsageLedger,
+        decode_mesh_frame, encode_mesh_frame, read_mesh_frame, write_mesh_frame,
+    };
+    use srx_collab::iroh::{IrohBlobNode, relay_mode_for_egress};
+    use srx_proto::{
+        CapacityProbeReq, CapacityProbeResp, EgressTier, LeaseOrigin, MESH_FRAME_MAGIC,
+        MESH_FRAME_VERSION, MeshFrameKind, TryReserveReq, TryReserveResp,
+    };
+    use std::collections::BTreeSet;
+    use std::fs;
+    use std::process::Command;
+    use std::sync::Arc;
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    fn unique_temp_dir(label: &str) -> Result<std::path::PathBuf, String> {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        let dir = std::env::temp_dir().join(format!(
+            "srx-mesh-mux-{label}-{}-{nanos}",
+            std::process::id()
+        ));
+        fs::create_dir_all(&dir).map_err(|e| format!("create temp dir: {e}"))?;
+        Ok(dir)
+    }
+
+    #[tokio::test]
+    async fn single_endpoint_serves_blobs_and_mesh_alpn_and_rejects_unpaired_peer()
+    -> Result<(), String> {
+        let root = unique_temp_dir("mux")?;
+        let donor_dir = root.join("donor");
+        let client_a_dir = root.join("client-a");
+        let client_b_dir = root.join("client-b");
+        let stage_dir = root.join("stage");
+        fs::create_dir_all(&stage_dir).map_err(|e| format!("create stage: {e}"))?;
+
+        let client_a = IrohBlobNode::start(&client_a_dir)
+            .await
+            .map_err(|e| format!("start client_a: {e}"))?;
+        let client_b = IrohBlobNode::start(&client_b_dir)
+            .await
+            .map_err(|e| format!("start client_b: {e}"))?;
+
+        let mut allow = BTreeSet::new();
+        allow.insert(*client_a.endpoint_id().as_bytes());
+        let leases = Arc::new(MeshLeaseTracker::new());
+        let handler = MeshProtocolHandler::new(
+            leases.clone(),
+            Some(allow),
+            Arc::new(DefaultMeshFrameHandler),
+        );
+        let donor = IrohBlobNode::start_with_mesh(&donor_dir, handler, RelayMode::Disabled)
+            .await
+            .map_err(|e| format!("start donor: {e}"))?;
+
+        // 1. Verify iroh_blobs::ALPN transfer succeeds on the same endpoint.
+        let src_blob = root.join("artifact.bin");
+        let expected = b"sharbh-mesh-single-endpoint-blob-payload".repeat(64);
+        fs::write(&src_blob, &expected).map_err(|e| format!("write src_blob: {e}"))?;
+        let hash = donor
+            .import_file(&src_blob)
+            .await
+            .map_err(|e| format!("import_file: {e}"))?;
+        let staged = stage_dir.join("fetched.bin");
+        let fetched_len = client_a
+            .fetch_to_staging_slot(hash, donor.endpoint_addr(), &staged)
+            .await
+            .map_err(|e| format!("fetch_to_staging_slot: {e}"))?;
+        assert_eq!(fetched_len, expected.len() as u64);
+        let got = fs::read(&staged).map_err(|e| format!("read staged: {e}"))?;
+        assert_eq!(got, expected);
+
+        // 2. Verify paired client_a can run CapacityProbe, TryReserve, Heartbeat, and Cancel on sharbh/mesh/1.
+        let conn = client_a
+            .connect_mesh(donor.endpoint_addr())
+            .await
+            .map_err(|e| format!("connect_mesh client_a: {e}"))?;
+
+        let probe_req = CapacityProbeReq {
+            probe_id: [0x11; 16],
+            want_compute: true,
+            want_infer: true,
+            model_id: None,
+            prefix_hash: None,
+        };
+        let (mut s, mut r) = conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi probe: {e}"))?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::CapacityProbe,
+                flags: 0,
+                payload: serde_json::to_vec(&probe_req).map_err(|e| e.to_string())?,
+            },
+        )
+        .await
+        .map_err(|e| format!("write probe: {e}"))?;
+        let _ = s.finish();
+        let probe_resp_frame = read_mesh_frame(&mut r)
+            .await
+            .map_err(|e| format!("read probe resp: {e}"))?;
+        assert_eq!(probe_resp_frame.kind, MeshFrameKind::CapacityProbe);
+        let probe_resp: CapacityProbeResp =
+            serde_json::from_slice(&probe_resp_frame.payload).map_err(|e| e.to_string())?;
+        assert_eq!(probe_resp.probe_id, [0x11; 16]);
+
+        let lease_id = [0x22; 16];
+        let reserve_req = TryReserveReq {
+            lease_id,
+            peer_device_id: [0x33; 16],
+            origin: LeaseOrigin::PersonalMesh,
+            cpu_rss_bytes: 1024,
+            gpu_vram_bytes: 0,
+            ttl_ms: 15_000,
+            model_id: None,
+        };
+        let (mut s, mut r) = conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi reserve: {e}"))?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::TryReserve,
+                flags: 0,
+                payload: serde_json::to_vec(&reserve_req).map_err(|e| e.to_string())?,
+            },
+        )
+        .await
+        .map_err(|e| format!("write reserve: {e}"))?;
+        let _ = s.finish();
+        let reserve_resp_frame = read_mesh_frame(&mut r)
+            .await
+            .map_err(|e| format!("read reserve resp: {e}"))?;
+        let reserve_resp: TryReserveResp =
+            serde_json::from_slice(&reserve_resp_frame.payload).map_err(|e| e.to_string())?;
+        assert!(reserve_resp.granted);
+        assert!(leases.is_active(lease_id));
+
+        let (mut s, mut r) = conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi heartbeat: {e}"))?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::Heartbeat,
+                flags: 0,
+                payload: lease_id.to_vec(),
+            },
+        )
+        .await
+        .map_err(|e| format!("write heartbeat: {e}"))?;
+        let _ = s.finish();
+        let hb_resp = read_mesh_frame(&mut r)
+            .await
+            .map_err(|e| format!("read heartbeat resp: {e}"))?;
+        assert_eq!(hb_resp.flags, 1);
+
+        let (mut s, mut r) = conn
+            .open_bi()
+            .await
+            .map_err(|e| format!("open_bi cancel: {e}"))?;
+        write_mesh_frame(
+            &mut s,
+            &MeshFrame {
+                kind: MeshFrameKind::Cancel,
+                flags: 0,
+                payload: lease_id.to_vec(),
+            },
+        )
+        .await
+        .map_err(|e| format!("write cancel: {e}"))?;
+        let _ = s.finish();
+        let cancel_resp = read_mesh_frame(&mut r)
+            .await
+            .map_err(|e| format!("read cancel resp: {e}"))?;
+        assert_eq!(cancel_resp.flags, 1);
+        assert!(!leases.is_active(lease_id));
+
+        // 3. Verify unpaired client_b is rejected (zero TOFU).
+        let rejected = match client_b.connect_mesh(donor.endpoint_addr()).await {
+            Err(_) => true,
+            Ok(b_conn) => match b_conn.open_bi().await {
+                Err(_) => true,
+                Ok((mut bs, mut br)) => {
+                    let write_res = write_mesh_frame(
+                        &mut bs,
+                        &MeshFrame {
+                            kind: MeshFrameKind::Heartbeat,
+                            flags: 0,
+                            payload: lease_id.to_vec(),
+                        },
+                    )
+                    .await;
+                    let _ = bs.finish();
+                    write_res.is_err() || read_mesh_frame(&mut br).await.is_err()
+                }
+            },
+        };
+        assert!(
+            rejected,
+            "unpaired peer must be rejected by MeshProtocolHandler"
+        );
+
+        let _ = client_b.shutdown().await;
+        let _ = client_a.shutdown().await;
+        let _ = donor.shutdown().await;
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+
+    #[test]
+    fn mesh_frame_enforces_4mib_prompt_and_16mib_control_limits() -> Result<(), String> {
+        // Exact 4 MiB prompt frame passes; 4 MiB + 1 B fails.
+        let ok_prompt = MeshFrame {
+            kind: MeshFrameKind::InferStream,
+            flags: 0,
+            payload: vec![0xAB; MAX_MESH_PROMPT_BYTES],
+        };
+        let encoded_prompt = encode_mesh_frame(&ok_prompt).map_err(|e| e.to_string())?;
+        let decoded_prompt = decode_mesh_frame(&encoded_prompt).map_err(|e| e.to_string())?;
+        assert_eq!(decoded_prompt.payload.len(), MAX_MESH_PROMPT_BYTES);
+
+        let too_big_prompt = MeshFrame {
+            kind: MeshFrameKind::InferStream,
+            flags: 0,
+            payload: vec![0xAB; MAX_MESH_PROMPT_BYTES + 1],
+        };
+        assert!(encode_mesh_frame(&too_big_prompt).is_err());
+
+        // Exact 16 MiB control frame passes; 16 MiB + 1 B fails.
+        let ok_ctrl = MeshFrame {
+            kind: MeshFrameKind::JobSubmit,
+            flags: 0,
+            payload: vec![0xCD; MAX_MESH_CONTROL_BYTES],
+        };
+        let encoded_ctrl = encode_mesh_frame(&ok_ctrl).map_err(|e| e.to_string())?;
+        let decoded_ctrl = decode_mesh_frame(&encoded_ctrl).map_err(|e| e.to_string())?;
+        assert_eq!(decoded_ctrl.payload.len(), MAX_MESH_CONTROL_BYTES);
+
+        let too_big_ctrl = MeshFrame {
+            kind: MeshFrameKind::JobSubmit,
+            flags: 0,
+            payload: vec![0xCD; MAX_MESH_CONTROL_BYTES + 1],
+        };
+        assert!(encode_mesh_frame(&too_big_ctrl).is_err());
+
+        // Bad magic, bad version, and unknown kind are rejected.
+        let mut bad_magic = [0u8; 12];
+        bad_magic[0..4].copy_from_slice(b"NOPE");
+        bad_magic[4] = MESH_FRAME_VERSION;
+        assert!(decode_mesh_frame(&bad_magic).is_err());
+
+        let mut bad_ver = [0u8; 12];
+        bad_ver[0..4].copy_from_slice(&MESH_FRAME_MAGIC);
+        bad_ver[4] = 99;
+        assert!(decode_mesh_frame(&bad_ver).is_err());
+
+        let mut bad_kind = [0u8; 12];
+        bad_kind[0..4].copy_from_slice(&MESH_FRAME_MAGIC);
+        bad_kind[4] = MESH_FRAME_VERSION;
+        bad_kind[5] = 0x7F;
+        assert!(decode_mesh_frame(&bad_kind).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn lease_tracker_releases_on_cancel_and_15s_missed_heartbeat() {
+        let tracker = MeshLeaseTracker::new();
+        let l1 = [1u8; 16];
+        let l2 = [2u8; 16];
+        tracker.register(l1, 1_000);
+        tracker.register(l2, 1_000);
+        assert_eq!(tracker.active_count(), 2);
+
+        // Heartbeat keeps l2 alive while l1 expires at 15 s.
+        assert!(tracker.heartbeat(l2, 10_000));
+        let expired = tracker.reap_expired(1_000 + MESH_HEARTBEAT_TTL_MS, MESH_HEARTBEAT_TTL_MS);
+        assert_eq!(expired, vec![l1]);
+        assert!(!tracker.is_active(l1));
+        assert!(tracker.is_active(l2));
+
+        // Explicit cancel releases l2 immediately.
+        assert!(tracker.cancel(l2));
+        assert_eq!(tracker.active_count(), 0);
+        assert!(!tracker.cancel(l2));
+    }
+
+    #[test]
+    fn egress_and_relay_caps_enforce_airgap_lan_daily_rollover_and_bulk_override()
+    -> Result<(), String> {
+        assert!(relay_mode_for_egress(EgressTier::AirgapLocal, None).is_err());
+        let lan_mode =
+            relay_mode_for_egress(EgressTier::LanVpnMesh, None).map_err(|e| e.to_string())?;
+        assert!(matches!(lan_mode, RelayMode::Disabled));
+
+        let root = unique_temp_dir("relay-caps")?;
+        let ledger = RelayUsageLedger::new(&root);
+        let mib16 = 16 * 1024 * 1024u64;
+
+        // Per-transfer cap rejects 16 MiB + 1 B with cost estimate and --allow-relay-bulk hint.
+        let over_err = ledger
+            .check_and_record(mib16 + 1, "2026-12-24", false)
+            .err()
+            .ok_or_else(|| "expected per-transfer cap rejection".to_owned())?;
+        let over_msg = over_err.to_string();
+        assert!(
+            over_msg.contains("$0.09/GB"),
+            "missing cost rate: {over_msg}"
+        );
+        assert!(
+            over_msg.contains("--allow-relay-bulk"),
+            "missing override flag: {over_msg}"
+        );
+
+        // Allow 16 * 16 MiB = 256 MiB on one UTC day, then reject the next byte.
+        for _ in 0..16 {
+            let _ = ledger
+                .check_and_record(mib16, "2026-12-24", false)
+                .map_err(|e| e.to_string())?;
+        }
+        assert!(ledger.check_and_record(1, "2026-12-24", false).is_err());
+
+        // Single-transfer override allows bulk transfer past daily cap.
+        let bulk = ledger
+            .check_and_record(mib16 * 2, "2026-12-24", true)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(bulk.bytes, 256 * 1024 * 1024 + mib16 * 2);
+
+        // UTC-day rollover resets counter cleanly.
+        let next_day = ledger
+            .check_and_record(1024, "2026-12-25", false)
+            .map_err(|e| e.to_string())?;
+        assert_eq!(next_day.utc_day, "2026-12-25");
+        assert_eq!(next_day.bytes, 1024);
+
+        // Compiled srx-mesh binary exits cleanly without binding iroh under airgap-local.
+        let bin_path = env!("CARGO_BIN_EXE_srx-mesh");
+        let output = Command::new(bin_path)
+            .args(["--egress", "airgap-local"])
+            .output()
+            .map_err(|e| format!("run srx-mesh airgap-local: {e}"))?;
+        assert!(output.status.success());
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("\"airgap-local\""),
+            "unexpected stdout: {stdout}"
+        );
+
+        let _ = fs::remove_dir_all(&root);
+        Ok(())
+    }
+}

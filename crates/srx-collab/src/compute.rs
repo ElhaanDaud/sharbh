@@ -1,0 +1,664 @@
+//! Persistent `sharbh/mesh/1` binary framing, relay byte caps, heartbeat lease tracking,
+//! and `iroh::protocol::ProtocolHandler` multiplexing (`design/mesh.md`, `compute-mesh`).
+
+use crate::CollabError;
+use iroh::endpoint::{Connection, RecvStream, SendStream};
+use iroh::protocol::{AcceptError, ProtocolHandler};
+use serde::{Deserialize, Serialize};
+use srx_proto::{
+    CapacityProbeReq, CapacityProbeResp, DEFAULT_RELAY_DAILY_CAP_MIB,
+    DEFAULT_RELAY_TRANSFER_CAP_MIB, DonorProfile, HoldReason, MAX_MESH_CONTROL_FRAME_BYTES,
+    MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind, PressureLevel, TryReserveReq,
+    TryReserveResp,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Binary header size for `sharbh/mesh/1` frames:
+/// `[magic: 4B "SRXM"][ver: u8 = 1][kind: u8][flags: u16 BE][len: u32 BE]`.
+pub const MESH_HEADER_LEN: usize = 12;
+
+/// Maximum prompt payload size on `sharbh/mesh/1` (`4 MiB`).
+pub const MAX_MESH_PROMPT_BYTES: usize = 4 * 1024 * 1024;
+
+/// Maximum control or archive chunk payload size on `sharbh/mesh/1` (`16 MiB`).
+pub const MAX_MESH_CONTROL_BYTES: usize = MAX_MESH_CONTROL_FRAME_BYTES;
+
+/// Heartbeat send interval in milliseconds (`5 s`).
+pub const MESH_HEARTBEAT_INTERVAL_MS: u64 = 5_000;
+
+/// Heartbeat expiration TTL in milliseconds (`15 s`).
+pub const MESH_HEARTBEAT_TTL_MS: u64 = 15_000;
+
+/// Modeled `SelfHostedIrohRelay` egress cost in USD per GiB for user warnings.
+pub const RELAY_EGRESS_COST_USD_PER_GB: f64 = 0.09;
+
+/// Single framed message on the `sharbh/mesh/1` ALPN.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MeshFrame {
+    pub kind: MeshFrameKind,
+    pub flags: u16,
+    pub payload: Vec<u8>,
+}
+
+/// Returns the maximum permitted payload size in bytes for `kind`.
+pub const fn max_payload_for_kind(kind: MeshFrameKind) -> usize {
+    match kind {
+        MeshFrameKind::InferStream => MAX_MESH_PROMPT_BYTES,
+        MeshFrameKind::CapacityProbe
+        | MeshFrameKind::TryReserve
+        | MeshFrameKind::JobSubmit
+        | MeshFrameKind::TrailerOrAbort
+        | MeshFrameKind::Cancel
+        | MeshFrameKind::Heartbeat => MAX_MESH_CONTROL_BYTES,
+    }
+}
+
+/// Parses a `sharbh/mesh/1` frame `kind` discriminant byte.
+pub const fn frame_kind_from_byte(byte: u8) -> Option<MeshFrameKind> {
+    match byte {
+        0x00 => Some(MeshFrameKind::CapacityProbe),
+        0x01 => Some(MeshFrameKind::TryReserve),
+        0x02 => Some(MeshFrameKind::JobSubmit),
+        0x03 => Some(MeshFrameKind::InferStream),
+        0x04 => Some(MeshFrameKind::TrailerOrAbort),
+        0x05 => Some(MeshFrameKind::Cancel),
+        0x06 => Some(MeshFrameKind::Heartbeat),
+        _ => None,
+    }
+}
+
+fn validate_payload_len(kind: MeshFrameKind, len: usize) -> Result<(), CollabError> {
+    let max_len = max_payload_for_kind(kind);
+    if len > max_len {
+        return Err(CollabError::Transport(format!(
+            "mesh frame {kind:?} payload {len} exceeds cap {max_len}"
+        )));
+    }
+    Ok(())
+}
+
+fn decode_header(
+    header: &[u8; MESH_HEADER_LEN],
+) -> Result<(MeshFrameKind, u16, usize), CollabError> {
+    if header[0..4] != MESH_FRAME_MAGIC {
+        return Err(CollabError::Transport(
+            "invalid mesh frame magic".to_owned(),
+        ));
+    }
+    if header[4] != MESH_FRAME_VERSION {
+        return Err(CollabError::Transport(format!(
+            "unsupported mesh frame version {}",
+            header[4]
+        )));
+    }
+    let kind = frame_kind_from_byte(header[5]).ok_or_else(|| {
+        CollabError::Transport(format!("unknown mesh frame kind {:#04x}", header[5]))
+    })?;
+    let flags = u16::from_be_bytes([header[6], header[7]]);
+    let payload_len = u32::from_be_bytes([header[8], header[9], header[10], header[11]]) as usize;
+    validate_payload_len(kind, payload_len)?;
+    Ok((kind, flags, payload_len))
+}
+
+/// Encodes one [`MeshFrame`] into its `sharbh/mesh/1` binary wire format.
+pub fn encode_mesh_frame(frame: &MeshFrame) -> Result<Vec<u8>, CollabError> {
+    validate_payload_len(frame.kind, frame.payload.len())?;
+    let len_u32 = u32::try_from(frame.payload.len())
+        .map_err(|_| CollabError::Transport("mesh frame payload exceeds u32".to_owned()))?;
+    let total = MESH_HEADER_LEN
+        .checked_add(frame.payload.len())
+        .ok_or_else(|| CollabError::Transport("mesh frame size overflow".to_owned()))?;
+    let mut out = Vec::with_capacity(total);
+    out.extend_from_slice(&MESH_FRAME_MAGIC);
+    out.push(MESH_FRAME_VERSION);
+    out.push(frame.kind as u8);
+    out.extend_from_slice(&frame.flags.to_be_bytes());
+    out.extend_from_slice(&len_u32.to_be_bytes());
+    out.extend_from_slice(&frame.payload);
+    Ok(out)
+}
+
+/// Decodes one complete `sharbh/mesh/1` frame from `bytes`.
+pub fn decode_mesh_frame(bytes: &[u8]) -> Result<MeshFrame, CollabError> {
+    if bytes.len() < MESH_HEADER_LEN {
+        return Err(CollabError::Transport(
+            "truncated mesh frame header".to_owned(),
+        ));
+    }
+    let header: [u8; MESH_HEADER_LEN] = bytes[..MESH_HEADER_LEN]
+        .try_into()
+        .map_err(|_| CollabError::Transport("truncated mesh frame header".to_owned()))?;
+    let (kind, flags, payload_len) = decode_header(&header)?;
+    let expected = MESH_HEADER_LEN
+        .checked_add(payload_len)
+        .ok_or_else(|| CollabError::Transport("mesh frame length overflow".to_owned()))?;
+    if bytes.len() != expected {
+        return Err(CollabError::Transport(format!(
+            "mesh frame length mismatch: expected {expected}, got {}",
+            bytes.len()
+        )));
+    }
+    Ok(MeshFrame {
+        kind,
+        flags,
+        payload: bytes[MESH_HEADER_LEN..].to_vec(),
+    })
+}
+
+/// Writes one framed `sharbh/mesh/1` message onto an `iroh` QUIC [`SendStream`].
+pub async fn write_mesh_frame(send: &mut SendStream, frame: &MeshFrame) -> Result<(), CollabError> {
+    let wire = encode_mesh_frame(frame)?;
+    send.write_all(&wire)
+        .await
+        .map_err(|e| CollabError::Transport(format!("write mesh frame: {e}")))
+}
+
+/// Reads one framed `sharbh/mesh/1` message from an `iroh` QUIC [`RecvStream`].
+///
+/// Validates header magic, version, kind, and payload cap before allocating payload memory.
+pub async fn read_mesh_frame(recv: &mut RecvStream) -> Result<MeshFrame, CollabError> {
+    let mut header = [0u8; MESH_HEADER_LEN];
+    recv.read_exact(&mut header)
+        .await
+        .map_err(|e| CollabError::Transport(format!("read mesh header: {e}")))?;
+    let (kind, flags, payload_len) = decode_header(&header)?;
+    let mut payload = vec![0u8; payload_len];
+    if payload_len > 0 {
+        recv.read_exact(&mut payload)
+            .await
+            .map_err(|e| CollabError::Transport(format!("read mesh payload: {e}")))?;
+    }
+    Ok(MeshFrame {
+        kind,
+        flags,
+        payload,
+    })
+}
+
+/// Persisted UTC-day relay byte usage record (`<data_dir>/mesh-relay-usage.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelayUsageRecord {
+    pub utc_day: String,
+    pub bytes: u64,
+}
+
+fn validate_clean_usage_path(path: &Path) -> Result<(), CollabError> {
+    if path.as_os_str().is_empty()
+        || path.components().any(|c| matches!(c, Component::ParentDir))
+        || path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Io("invalid relay usage path".to_owned()));
+    }
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(CollabError::Io(
+            "relay usage path is a symlink or non-regular file".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+fn validate_utc_day(utc_day: &str) -> Result<(), CollabError> {
+    let bytes = utc_day.as_bytes();
+    if bytes.len() != 10
+        || bytes[4] != b'-'
+        || bytes[7] != b'-'
+        || !bytes
+            .iter()
+            .enumerate()
+            .all(|(i, b)| i == 4 || i == 7 || b.is_ascii_digit())
+    {
+        return Err(CollabError::Io(format!(
+            "invalid UTC day '{utc_day}': expected YYYY-MM-DD"
+        )));
+    }
+    Ok(())
+}
+
+/// Formats `SystemTime::now()` as a UTC calendar date `YYYY-MM-DD` without external crates.
+pub fn current_utc_day() -> String {
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let days = (secs / 86_400) as i64;
+    // Howard Hinnant's civil-from-days algorithm (Gregorian calendar).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02}")
+}
+
+/// Returns the current wall clock timestamp in milliseconds since Unix epoch.
+pub fn current_unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+        .unwrap_or(0)
+}
+
+/// Persistent UTC-day byte ledger enforcing `SelfHostedIrohRelay` transfer and daily caps.
+#[derive(Debug, Clone)]
+pub struct RelayUsageLedger {
+    path: PathBuf,
+    per_transfer_cap_bytes: u64,
+    daily_cap_bytes: u64,
+}
+
+impl RelayUsageLedger {
+    /// Opens a relay usage ledger at `<data_dir>/mesh-relay-usage.json` with default caps
+    /// (`16 MiB` per transfer, `256 MiB` per UTC day).
+    pub fn new(data_dir: &Path) -> Self {
+        Self::with_caps(
+            data_dir.join("mesh-relay-usage.json"),
+            u64::from(DEFAULT_RELAY_TRANSFER_CAP_MIB) * 1024 * 1024,
+            u64::from(DEFAULT_RELAY_DAILY_CAP_MIB) * 1024 * 1024,
+        )
+    }
+
+    /// Creates a relay usage ledger with explicit file path and byte caps.
+    pub fn with_caps(path: PathBuf, per_transfer_cap_bytes: u64, daily_cap_bytes: u64) -> Self {
+        Self {
+            path,
+            per_transfer_cap_bytes,
+            daily_cap_bytes,
+        }
+    }
+
+    /// Returns the persisted ledger file path.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Loads the current record from disk, or returns a zeroed record for `utc_day`.
+    pub fn load(&self, utc_day: &str) -> Result<RelayUsageRecord, CollabError> {
+        validate_utc_day(utc_day)?;
+        validate_clean_usage_path(&self.path)?;
+        if !self.path.exists() {
+            return Ok(RelayUsageRecord {
+                utc_day: utc_day.to_owned(),
+                bytes: 0,
+            });
+        }
+        let raw = fs::read_to_string(&self.path)
+            .map_err(|e| CollabError::Io(format!("read relay usage ledger: {e}")))?;
+        let record: RelayUsageRecord = serde_json::from_str(&raw)
+            .map_err(|e| CollabError::Storage(format!("parse relay usage ledger: {e}")))?;
+        validate_utc_day(&record.utc_day)?;
+        Ok(record)
+    }
+
+    fn save(&self, record: &RelayUsageRecord) -> Result<(), CollabError> {
+        validate_clean_usage_path(&self.path)?;
+        if let Some(parent) = self.path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent)
+                .map_err(|e| CollabError::Io(format!("create relay usage dir: {e}")))?;
+        }
+        let encoded = serde_json::to_vec(record)
+            .map_err(|e| CollabError::Storage(format!("encode relay usage ledger: {e}")))?;
+        let tmp_path = self.path.with_extension("json.tmp");
+        validate_clean_usage_path(&tmp_path)?;
+        {
+            let mut file = File::create(&tmp_path)
+                .map_err(|e| CollabError::Io(format!("create temp relay usage file: {e}")))?;
+            file.write_all(&encoded)
+                .and_then(|()| file.sync_all())
+                .map_err(|e| CollabError::Io(format!("write temp relay usage file: {e}")))?;
+        }
+        fs::rename(&tmp_path, &self.path)
+            .map_err(|e| CollabError::Io(format!("commit relay usage ledger: {e}")))?;
+        Ok(())
+    }
+
+    /// Checks transfer and UTC-day relay byte caps, records `transfer_bytes`, and persists.
+    ///
+    /// When `allow_relay_bulk` is `true`, the single-transfer and daily caps are bypassed for
+    /// this transfer while bytes remain counted toward the UTC-day total.
+    pub fn check_and_record(
+        &self,
+        transfer_bytes: u64,
+        utc_day: &str,
+        allow_relay_bulk: bool,
+    ) -> Result<RelayUsageRecord, CollabError> {
+        validate_utc_day(utc_day)?;
+        let mut record = self.load(utc_day)?;
+        if record.utc_day != utc_day {
+            record = RelayUsageRecord {
+                utc_day: utc_day.to_owned(),
+                bytes: 0,
+            };
+        }
+        let est_cost_usd =
+            (transfer_bytes as f64 / (1024.0 * 1024.0 * 1024.0)) * RELAY_EGRESS_COST_USD_PER_GB;
+        if !allow_relay_bulk {
+            if transfer_bytes > self.per_transfer_cap_bytes {
+                return Err(CollabError::Transport(format!(
+                    "relay transfer {transfer_bytes} B exceeds per-transfer cap {} B (est. egress ${est_cost_usd:.4} at ${RELAY_EGRESS_COST_USD_PER_GB:.2}/GB); pass --allow-relay-bulk to override",
+                    self.per_transfer_cap_bytes
+                )));
+            }
+            let next_total = record.bytes.saturating_add(transfer_bytes);
+            if next_total > self.daily_cap_bytes {
+                return Err(CollabError::Transport(format!(
+                    "relay daily total {next_total} B exceeds UTC-day cap {} B (est. egress ${est_cost_usd:.4} at ${RELAY_EGRESS_COST_USD_PER_GB:.2}/GB); pass --allow-relay-bulk to override",
+                    self.daily_cap_bytes
+                )));
+            }
+        }
+        record.bytes = record.bytes.saturating_add(transfer_bytes);
+        self.save(&record)?;
+        Ok(record)
+    }
+}
+
+/// Thread-safe active lease and heartbeat tracker for `srx-mesh`.
+#[derive(Debug, Default)]
+pub struct MeshLeaseTracker {
+    leases: Mutex<BTreeMap<[u8; 16], u64>>,
+}
+
+impl MeshLeaseTracker {
+    /// Creates an empty lease tracker.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Registers `lease_id` with an initial heartbeat timestamp `now_ms`.
+    pub fn register(&self, lease_id: [u8; 16], now_ms: u64) {
+        if let Ok(mut guard) = self.leases.lock() {
+            guard.insert(lease_id, now_ms);
+        }
+    }
+
+    /// Refreshes the heartbeat timestamp for an active `lease_id`.
+    pub fn heartbeat(&self, lease_id: [u8; 16], now_ms: u64) -> bool {
+        if let Ok(mut guard) = self.leases.lock()
+            && let Some(slot) = guard.get_mut(&lease_id)
+        {
+            *slot = now_ms;
+            return true;
+        }
+        false
+    }
+
+    /// Cancels and removes `lease_id` immediately.
+    pub fn cancel(&self, lease_id: [u8; 16]) -> bool {
+        if let Ok(mut guard) = self.leases.lock() {
+            return guard.remove(&lease_id).is_some();
+        }
+        false
+    }
+
+    /// Removes and returns all leases whose heartbeat age is at least `ttl_ms`.
+    pub fn reap_expired(&self, now_ms: u64, ttl_ms: u64) -> Vec<[u8; 16]> {
+        let Ok(mut guard) = self.leases.lock() else {
+            return Vec::new();
+        };
+        let expired: Vec<[u8; 16]> = guard
+            .iter()
+            .filter_map(|(id, last)| (now_ms.saturating_sub(*last) >= ttl_ms).then_some(*id))
+            .collect();
+        for id in &expired {
+            guard.remove(id);
+        }
+        expired
+    }
+
+    /// Returns whether `lease_id` is currently active.
+    pub fn is_active(&self, lease_id: [u8; 16]) -> bool {
+        self.leases
+            .lock()
+            .map(|g| g.contains_key(&lease_id))
+            .unwrap_or(false)
+    }
+
+    /// Returns the number of currently active leases.
+    pub fn active_count(&self) -> usize {
+        self.leases.lock().map(|g| g.len()).unwrap_or(0)
+    }
+}
+
+/// Dispatches decoded `sharbh/mesh/1` request frames to a response frame.
+pub trait MeshFrameHandler: Send + Sync + fmt::Debug + 'static {
+    fn handle_frame(
+        &self,
+        remote_peer: [u8; 32],
+        frame: MeshFrame,
+        leases: &MeshLeaseTracker,
+    ) -> MeshFrame;
+}
+
+/// Built-in fail-closed handler implementing `CapacityProbe`, `TryReserve`, `Heartbeat`, and `Cancel`.
+#[derive(Debug, Default)]
+pub struct DefaultMeshFrameHandler;
+
+impl MeshFrameHandler for DefaultMeshFrameHandler {
+    fn handle_frame(
+        &self,
+        _remote_peer: [u8; 32],
+        frame: MeshFrame,
+        leases: &MeshLeaseTracker,
+    ) -> MeshFrame {
+        let now_ms = current_unix_ms();
+        match frame.kind {
+            MeshFrameKind::CapacityProbe => {
+                let probe_id = serde_json::from_slice::<CapacityProbeReq>(&frame.payload)
+                    .map(|r| r.probe_id)
+                    .unwrap_or([0u8; 16]);
+                let resp = CapacityProbeResp {
+                    probe_id,
+                    free_ram_mib: 0,
+                    free_vram_mib: 0,
+                    gpu_backend: "none".to_owned(),
+                    donor_profile: DonorProfile::Off,
+                    pressure_level: PressureLevel::Nominal,
+                    cooldown_remaining_ms: 0,
+                    prefix_warm: false,
+                };
+                let payload = serde_json::to_vec(&resp).unwrap_or_default();
+                MeshFrame {
+                    kind: MeshFrameKind::CapacityProbe,
+                    flags: 1,
+                    payload,
+                }
+            }
+            MeshFrameKind::TryReserve => {
+                match serde_json::from_slice::<TryReserveReq>(&frame.payload) {
+                    Ok(req) => {
+                        leases.register(req.lease_id, now_ms);
+                        let resp = TryReserveResp {
+                            lease_id: req.lease_id,
+                            granted: true,
+                            hold_reason: None,
+                            cooldown_remaining_ms: 0,
+                        };
+                        MeshFrame {
+                            kind: MeshFrameKind::TryReserve,
+                            flags: 1,
+                            payload: serde_json::to_vec(&resp).unwrap_or_default(),
+                        }
+                    }
+                    Err(_) => {
+                        let resp = TryReserveResp {
+                            lease_id: [0u8; 16],
+                            granted: false,
+                            hold_reason: Some(HoldReason::PolicyDenied),
+                            cooldown_remaining_ms: 0,
+                        };
+                        MeshFrame {
+                            kind: MeshFrameKind::TryReserve,
+                            flags: 1,
+                            payload: serde_json::to_vec(&resp).unwrap_or_default(),
+                        }
+                    }
+                }
+            }
+            MeshFrameKind::Heartbeat => {
+                let ok = if frame.payload.len() == 16 {
+                    let mut id = [0u8; 16];
+                    id.copy_from_slice(&frame.payload);
+                    leases.heartbeat(id, now_ms)
+                } else {
+                    false
+                };
+                MeshFrame {
+                    kind: MeshFrameKind::Heartbeat,
+                    flags: u16::from(ok),
+                    payload: Vec::new(),
+                }
+            }
+            MeshFrameKind::Cancel => {
+                let ok = if frame.payload.len() == 16 {
+                    let mut id = [0u8; 16];
+                    id.copy_from_slice(&frame.payload);
+                    leases.cancel(id)
+                } else {
+                    false
+                };
+                MeshFrame {
+                    kind: MeshFrameKind::Cancel,
+                    flags: u16::from(ok),
+                    payload: Vec::new(),
+                }
+            }
+            MeshFrameKind::JobSubmit
+            | MeshFrameKind::InferStream
+            | MeshFrameKind::TrailerOrAbort => MeshFrame {
+                kind: MeshFrameKind::TrailerOrAbort,
+                flags: 1,
+                payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+            },
+        }
+    }
+}
+
+/// `iroh::protocol::ProtocolHandler` serving `sharbh/mesh/1` with strict paired-peer gating.
+#[derive(Debug, Clone)]
+pub struct MeshProtocolHandler {
+    leases: Arc<MeshLeaseTracker>,
+    allowed_peers: Arc<Mutex<Option<BTreeSet<[u8; 32]>>>>,
+    handler: Arc<dyn MeshFrameHandler>,
+}
+
+impl MeshProtocolHandler {
+    /// Creates a new protocol handler with optional pre-paired Ed25519 peer allowlist.
+    ///
+    /// Pass `Some(allowlist)` to enforce strict paired-only admission (zero `TOFU`).
+    pub fn new(
+        leases: Arc<MeshLeaseTracker>,
+        allowed_peers: Option<BTreeSet<[u8; 32]>>,
+        handler: Arc<dyn MeshFrameHandler>,
+    ) -> Self {
+        Self {
+            leases,
+            allowed_peers: Arc::new(Mutex::new(allowed_peers)),
+            handler,
+        }
+    }
+
+    /// Returns a reference to the shared active lease tracker.
+    pub fn leases(&self) -> &Arc<MeshLeaseTracker> {
+        &self.leases
+    }
+
+    /// Adds a paired peer Ed25519 public key to the allowlist.
+    pub fn allow_peer(&self, peer_id: [u8; 32]) {
+        if let Ok(mut guard) = self.allowed_peers.lock() {
+            guard.get_or_insert_with(BTreeSet::new).insert(peer_id);
+        }
+    }
+
+    fn is_peer_allowed(&self, peer_id: &[u8; 32]) -> bool {
+        match self.allowed_peers.lock() {
+            Ok(guard) => match guard.as_ref() {
+                Some(set) => set.contains(peer_id),
+                None => true,
+            },
+            Err(_) => false,
+        }
+    }
+}
+
+impl ProtocolHandler for MeshProtocolHandler {
+    async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
+        let remote_id = *connection.remote_id().as_bytes();
+        if !self.is_peer_allowed(&remote_id) {
+            connection.close(1u32.into(), b"unpaired_peer");
+            return Ok(());
+        }
+        while let Ok((mut send, mut recv)) = connection.accept_bi().await {
+            let frame = match read_mesh_frame(&mut recv).await {
+                Ok(f) => f,
+                Err(_) => {
+                    let _ = send.finish();
+                    break;
+                }
+            };
+            let resp = self.handler.handle_frame(remote_id, frame, &self.leases);
+            if write_mesh_frame(&mut send, &resp).await.is_err() {
+                let _ = send.finish();
+                break;
+            }
+            let _ = send.finish();
+        }
+        Ok(())
+    }
+}
+
+/// Flushes and closes `staged_file` BEFORE signaling `srxd` via `CMD_MESH_VERIFY_STAGED_BLOB`.
+#[cfg(unix)]
+pub fn notify_staged_blob_ready(
+    worker_sock: &Path,
+    staged_file: File,
+    payload_json: Vec<u8>,
+) -> Result<Vec<u8>, CollabError> {
+    staged_file
+        .sync_all()
+        .map_err(|e| CollabError::Io(format!("sync staged blob: {e}")))?;
+    drop(staged_file);
+    let mut client =
+        srx_proto::LocalRpcClient::connect(worker_sock, srx_proto::SocketPlane::Worker)
+            .map_err(|e| CollabError::Transport(format!("connect worker socket: {e}")))?;
+    client
+        .call_raw(
+            srx_proto::rpc_kind::CMD_MESH_VERIFY_STAGED_BLOB,
+            payload_json,
+        )
+        .map_err(|e| CollabError::Transport(format!("CMD_MESH_VERIFY_STAGED_BLOB: {e}")))
+}
+
+/// Non-Unix stub returning an explicit unsupported error.
+#[cfg(not(unix))]
+pub fn notify_staged_blob_ready(
+    _worker_sock: &Path,
+    staged_file: File,
+    _payload_json: Vec<u8>,
+) -> Result<Vec<u8>, CollabError> {
+    staged_file
+        .sync_all()
+        .map_err(|e| CollabError::Io(format!("sync staged blob: {e}")))?;
+    drop(staged_file);
+    Err(CollabError::Transport(
+        "UDS staged blob notification requires Unix".to_owned(),
+    ))
+}

@@ -22,6 +22,11 @@ path = "src/bin/blob.rs"
 required-features = ["blob-iroh"]
 
 [[bin]]
+name = "srx-mesh"
+path = "src/bin/mesh.rs"
+required-features = ["compute-mesh"]
+
+[[bin]]
 name = "srx-proximity"
 path = "src/bin/srx_proximity.rs"
 required-features = ["proximity-ble"]

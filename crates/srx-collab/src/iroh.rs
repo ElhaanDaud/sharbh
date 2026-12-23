@@ -2,11 +2,12 @@
 
 use crate::CollabError;
 use iroh::address_lookup::memory::MemoryLookup;
-use iroh::endpoint::presets;
-use iroh::protocol::Router;
-use iroh::{Endpoint, EndpointAddr, EndpointId};
+use iroh::endpoint::{Connection, presets};
+use iroh::protocol::{ProtocolHandler, Router};
+use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMap, RelayMode};
 use iroh_blobs::store::fs::FsStore;
 use iroh_blobs::{ALPN, BlobsProtocol, Hash};
+use srx_proto::{EgressTier, MESH_ALPN};
 use srx_sandbox_sys::{apply_nocache_hint, flush_and_drop_page_cache};
 use std::fs::{self, OpenOptions};
 use std::path::{Component, Path};
@@ -43,6 +44,22 @@ fn ensure_non_symlink_dir(path: &Path, label: &str) -> Result<(), CollabError> {
     Ok(())
 }
 
+/// Selects the fail-closed `iroh::RelayMode` for the active [`EgressTier`].
+///
+/// Public n0 relays (`RelayMode::Default`) are never used.
+pub fn relay_mode_for_egress(
+    tier: EgressTier,
+    custom_relay: Option<RelayMap>,
+) -> Result<RelayMode, CollabError> {
+    match tier {
+        EgressTier::AirgapLocal => Err(CollabError::RelayDeniedByEgress { tier }),
+        EgressTier::LanVpnMesh => Ok(RelayMode::Disabled),
+        EgressTier::InternetRelay => Ok(custom_relay
+            .map(RelayMode::Custom)
+            .unwrap_or(RelayMode::Disabled)),
+    }
+}
+
 /// Single host `iroh` endpoint and `FsStore` wrapper for `blob-iroh` private swarms.
 pub struct IrohBlobNode {
     endpoint: Endpoint,
@@ -76,6 +93,55 @@ impl IrohBlobNode {
             router,
             store,
         })
+    }
+
+    /// Starts a single host `iroh` endpoint multiplexing `iroh_blobs::ALPN` and `sharbh/mesh/1`.
+    pub async fn start_with_mesh<H>(
+        store_dir: &Path,
+        mesh_handler: H,
+        relay_mode: RelayMode,
+    ) -> Result<Self, CollabError>
+    where
+        H: ProtocolHandler,
+    {
+        validate_clean_path(store_dir, "store_dir")?;
+        ensure_non_symlink_dir(store_dir, "iroh store_dir")?;
+        let store = FsStore::load(store_dir)
+            .await
+            .map_err(|e| CollabError::Storage(format!("load iroh FsStore: {e}")))?;
+        let mem_lookup = MemoryLookup::new();
+        let endpoint = Endpoint::builder(presets::Minimal)
+            .address_lookup(mem_lookup.clone())
+            .relay_mode(relay_mode)
+            .bind()
+            .await
+            .map_err(|e| CollabError::Transport(format!("bind iroh mesh endpoint: {e}")))?;
+        let blobs = BlobsProtocol::new(&store, None);
+        let router = Router::builder(endpoint.clone())
+            .accept(ALPN, blobs)
+            .accept(MESH_ALPN, mesh_handler)
+            .spawn();
+        Ok(Self {
+            endpoint,
+            mem_lookup,
+            router,
+            store,
+        })
+    }
+
+    /// Registers a pre-paired peer's addressing information in the local memory lookup.
+    pub fn add_peer_addr(&self, remote: EndpointAddr) {
+        self.mem_lookup.add_endpoint_info(remote);
+    }
+
+    /// Opens an authenticated `sharbh/mesh/1` QUIC connection to a pre-paired peer.
+    pub async fn connect_mesh(&self, remote: EndpointAddr) -> Result<Connection, CollabError> {
+        let remote_id = remote.id;
+        self.mem_lookup.add_endpoint_info(remote);
+        self.endpoint
+            .connect(remote_id, MESH_ALPN)
+            .await
+            .map_err(|e| CollabError::Transport(format!("connect mesh peer: {e}")))
     }
 
     /// Returns this node's authenticated Ed25519 `EndpointId`.
