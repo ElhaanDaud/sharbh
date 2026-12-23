@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [ADR-0012](../adr/0012-font.md) | [Brand Design](./brand.md) | [Design System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Font Guide](../brand/fonts/README.md) | [Surfaces Spec](../specs/surfaces.md)
+* **References:** [ADR-0012](../adr/0012-font.md) | [Icon Spec](./icons.md) | [Brand Design](./brand.md) | [Design System](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Font Guide](../brand/fonts/README.md) | [Surfaces Spec](../specs/surfaces.md)
 
 ---
 
@@ -27,7 +27,7 @@ Core rules govern this suite:
 
 ```mermaid
 flowchart LR
-    Vec["First-Party Vector Geometry (24x24 SVG and 2048 UPEM)"] --> Gen["crates/srx-font (Zero-Dep Pure Rust)"]
+    Vec["Shared 0.25 px Packed Vector IR (srx-icons/src, Zero Deps)"] --> Gen["crates/srx-font (Zero-Dep Pure Rust)"]
     Base["Permissive Base TTF (BSD-3-Clause Go / Go Mono)"] --> Patch["srx-font patch (--strict-license)"]
     Gen --> Normal["Sharbh Nerd Font (Proportional UI, Regular/Bold)"]
     Gen --> MonoN["Sharbh Mono Nerd Font (Mono + Normal Icons + GSUB)"]

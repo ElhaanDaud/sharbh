@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Standard
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Design System](./DESIGN.md) | [Font Guide](./fonts/README.md) | [Font Spec](../design/font.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Design Index](../dossiers/README.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
+* **References:** [Design System](./DESIGN.md) | [Font Guide](./fonts/README.md) | [Font Spec](../design/font.md) | [Icon Spec](../design/icons.md) | [Design Spec](../design/brand.md) | [Surfaces Spec](../specs/surfaces.md) | [Design Index](../dossiers/README.md) | [Concept Brief](../design/sharbh.md) | [Plan Spec](../features/plan.md) | [ADR Index](../adr/README.md) | [Workspace Rules](../AGENTS.md) | [README](../README.md)
 
 This document defines the canonical visual grammar for Sharbh. It covers brand artwork, vector marks, color tokens, UI icons, terminal glyphs, and accessibility labels.
 
@@ -123,25 +123,30 @@ Store all `17` official Sharbh and shared Trinity assets in `brand/assets/`. Sto
 
 ### Standard UI Library
 
-Sharbh adopts **`Lucide`** (`ISC` license) as the sole third-party UI icon set. `ISC` satisfies the Sharbh license allowlist in [AGENTS.md](../AGENTS.md).
+Sharbh supersedes third-party **`Lucide`** (`ISC`) with a first-party, clean-room `MIT` icon system inside `crates/srx-icons`. All `726` glyphs share one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`crates/srx-icons/src/ir.rs`) across UI surfaces and `crates/srx-font` (see [Icon Spec](../design/icons.md)).
 
-Do not mix icon sets with different stroke weights, corner radii, or non-allowlisted licenses.
+* `55` Trinity icons (`1,430` B, `U+E900..=U+E936`): Brand, lifecycle, orthogonal axes, verification, voice, and plan task states.
+* `150` ADE UI icons (`3,436` B): Navigation, editor, Git, terminal, search, debug, and layout controls.
+* `100` File and Folder icons (`2,471` B): Clean-room geometric file-tree glyphs resolved by a zero-allocation, BiDi-demoting `FileIconResolver`.
+* `421` Nerd v3 compatibility glyphs (`7,530` unique B across `310` slices): Shared with `srx-font` for exact PUA parity.
+
+Do not mix third-party icon sets with different stroke weights, corner radii, or non-allowlisted licenses. `NOTICE` keeps a temporary `Lucide v0.511.0` entry strictly for `crates/srx-site` until portal cutover finishes.
 
 ### Optical Grid
 
 | Property | Standard Value | Notes |
 | :--- | :--- | :--- |
 | ViewBox | `24×24 px` | Keep `2 px` live padding inside every glyph. |
-| Stroke width | `1.5 px` | Drop to `1.25 px` at `16 px` display size. |
-| Linecaps and joins | `round` | Matches `Lucide` optical geometry across all panes. |
-| `16 px` display | Status bar, file tree, inline badges | Compact rows and diagnostic tags. |
-| `20 px` display | Tabs, pane headers, toolbars | Primary interactive controls. |
-| `24 px` display | Activity rail, command palette | Top-level workspace navigation. |
-| `40–64 dp` (`10-Foot` TV) | `srx-kit::tv` wallboard tiles, D-pad rail | Use `2.5 px` stroke weight for 3 m viewing distance. |
+| Stroke width | `1.5 px` (`Size24`) | `OpticalSize` compensates with `1.875` (`16 px`), `1.65` (`20 px`), `1.50` (`24 px`), and `1.25` (`48 dp` TV). |
+| Linecaps and joins | `round` | Unified optical geometry across all panes and compiled TTF glyphs. |
+| `16 px` display | Status bar, file tree, inline badges | Compact rows and diagnostic tags (`1.25 px` on screen). |
+| `20 px` display | Tabs, pane headers, toolbars | Primary interactive controls (`1.375 px` on screen). |
+| `24 px` display | Activity rail, command palette | Top-level workspace navigation (`1.50 px` on screen). |
+| `48 dp` (`10-Foot` TV) | `srx-kit::tv` wallboard tiles, D-pad rail | Renders at `2.50 dp` on screen for 3 m viewing distance. |
 
-### Custom First-Party Sharbh SVGs
+### Custom First-Party Sharbh Domain Icons
 
-Build domain icons that `Lucide` does not provide on the exact `24×24 px` / `1.5 px` stroke grid (`9` custom glyphs; `55` total catalog entries):
+All custom domain glyphs live natively in the same `24×24 px` quarter-pixel IR (`55` Trinity entries; `305` globally unique semantic IDs including UI and File icons):
 
 * `sharbh-trishula`: Represents `srxd` and the three-axis kernel posture.
 * `sharbh-change-id`: Represents a Git 3.0 or `jj` `ChangeId` node in history views.
@@ -178,7 +183,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 
 ### 5.1 `OSC 7501` Agent Lifecycle States
 
-| State | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| State | GPU UI Icon (Sharbh IR / Legacy Alias) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Idle` | `circle` | `○` | `o` | `muted-ash` | `Agent idle` |
 | `Thinking` | `sparkles` | `◐` | `~` | `storm-cobalt` | `Agent thinks` |
@@ -190,7 +195,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 
 ### 5.2 Three Orthogonal Control Axes
 
-| Axis Value | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| Axis Value | GPU UI Icon (Sharbh IR / Legacy Alias) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Manual` | `user` | `M` | `M` | `silver-crescent` | `Autonomy manual` |
 | `Pair/XP` | `users` | `P` | `P` | `storm-cobalt` | `Autonomy pair` |
@@ -206,7 +211,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 
 ### 5.3 Eight `VerificationEnvelope` Statuses
 
-| Status | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| Status | GPU UI Icon (Sharbh IR / Legacy Alias) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Pass` | `check` | `✓` | `OK` | `emerald-seal` | `Check pass` |
 | `Fail` | `x` | `✗` | `FL` | `crimson-fury` | `Check fail` |
@@ -219,7 +224,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 
 ### 5.4 Safety, Voice, Collaboration, and Cluster Badges
 
-| State | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| State | GPU UI Icon (Sharbh IR / Legacy Alias) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Circuit Breaker Open` | `zap-off` | `⚡` | `CB` | `crimson-fury` | `Breaker open` |
 | `Non-Reversible` | `flame` | `▲` | `NR` | `crimson-fury` | `Action irreversible` |
@@ -236,7 +241,7 @@ Every client (`gpui` desktop, `Ratatui` TUI, and future mobile clients) shares o
 
 These glyphs stay distinct from `OSC 7501` agent lifecycle glyphs so cards display plan status and live agent state without collision.
 
-| Task Status | GPU UI Icon (`Lucide` / Custom) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
+| Task Status | GPU UI Icon (Sharbh IR / Legacy Alias) | TUI Unicode | TUI ASCII | Color Token | `AccessKit` Label |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `Backlog` | `inbox` | `☐` | `BKLG` | `muted-ash` | `Task status backlog` |
 | `Todo` | `circle-dashed` | `□` | `TODO` | `silver-crescent` | `Task status todo` |
@@ -255,14 +260,14 @@ flowchart LR
     Tokens["brand/tokens.toml (Canonical Source)"] --> Docgen["srx-docgen (Zero-Dep Validator)"]
     Docgen --> Design["brand/DESIGN.md and ICONOGRAPHY.md"]
     Docgen --> GenRs["brand/generated/tokens.rs"]
-    Lib["Lucide Icons (ISC License)"] --> Crate["srx-icons Crate (0B Leaf at 0B)"]
-    Custom["First-Party Sharbh SVGs (24x24 Grid)"] --> Crate
+    Ir["Packed 0.25 px Vector IR (MIT)"] --> Crate["srx-icons Crate (0B Fonts, GPUI-Free)"]
     Glyphs["TUI Unicode and ASCII Tables"] --> Crate
     GenRs --> Crate
-    Crate --> Gpu["gpui Desktop Client (srx-ui)"]
+    Ir --> Font["srx-font (14 MIT TTF Variants)"]
+    Crate --> Gpu["gpui Desktop Client (srx-ui Cache)"]
     Crate --> Tui["Ratatui TUI (srx-tui)"]
-    Crate --> Mobile["CLI, Web, Mobile, and srx-kit::tv"]
+    Crate --> Mobile["CLI, Web Sprite (305), Mobile Export, and srx-kit::tv"]
     Crate --> A11y["AccessKit Tree (10-15 Hz STE-100 Labels)"]
 ```
 
-Build steps embed approved SVGs into `srx-icons` at compile time. CI checks that every glyph holds a license tag, a dark/light color token, and an `AccessKit` label.
+Build and check steps verify all `726` packed vector entries with `cargo xtask icons check`. CI checks that every semantic icon holds a dark/light color token, a BMP fallback, an ASCII fallback, and an `AccessKit` label.

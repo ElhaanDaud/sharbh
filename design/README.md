@@ -24,6 +24,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [shulini.md](./shulini.md) | Active Pointer to `shulni/design/shulni.md` (Track B language and SBC architecture). |
 | [brand.md](./brand.md) | Design-token system specification backing `brand/`. |
 | [font.md](./font.md) | First-party clean-room `MIT` Nerd Font suite (`Normal`, `Mono`, `Symbols`, patcher, `PUA`) and 6-framework analysis. |
+| [icons.md](./icons.md) | First-party clean-room `MIT` icon system (`0.25 px` vector IR, `726` icons, BiDi-safe `FileIconResolver`, mobile export). |
 | [portal.md](./portal.md) | Three-surface web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
 | [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |
