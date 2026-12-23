@@ -77,6 +77,12 @@ struct Cli {
     /// Override active font profile (system-native, sharbh-nf, sharbh-nf-mono, sharbh-go).
     #[arg(long, global = true)]
     font_profile: Option<String>,
+    /// Override adaptive fidelity profile (auto, terminal, embedded, flat, balanced, full).
+    #[arg(long, global = true)]
+    fidelity_profile: Option<String>,
+    /// Override window backdrop mode (auto, vibrancy, opaque).
+    #[arg(long, global = true)]
+    backdrop_mode: Option<String>,
     /// Start interactive TUI in compact single-pane mode for 80x24 SSH sessions.
     #[arg(long)]
     mini: bool,
@@ -1490,6 +1496,10 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         cli.font_profile.as_deref(),
         repo_hint,
     );
+    let (fidelity_req, backdrop_mode) = resolve_requested_fidelity(
+        cli.fidelity_profile.as_deref(),
+        cli.backdrop_mode.as_deref(),
+    )?;
     match *command {
         Commands::Core(core) => match core {
             CoreCommands::Doctor {
@@ -1509,7 +1519,14 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
                         &state_dir.unwrap_or_else(default_state_dir),
                         cli.safe_mode || cli.no_plugins,
                     );
-                    cmd_doctor(json, sarif, &theme_ctx, &plugin_summary)?;
+                    cmd_doctor(
+                        json,
+                        sarif,
+                        &theme_ctx,
+                        &plugin_summary,
+                        fidelity_req,
+                        backdrop_mode,
+                    )?;
                     Ok(ExitCode::SUCCESS)
                 }
             }
@@ -2825,13 +2842,71 @@ fn cmd_font_specimen(out: Option<PathBuf>) -> Result<ExitCode, String> {
     )
 }
 
+fn resolve_requested_fidelity(
+    cli_flag: Option<&str>,
+    cli_backdrop: Option<&str>,
+) -> Result<(&'static str, srx_kit::BackdropMode), String> {
+    let env_profile = std::env::var("SRX_RENDER_PROFILE").ok();
+    let raw_profile = cli_flag
+        .or(env_profile.as_deref())
+        .unwrap_or("auto")
+        .trim()
+        .to_ascii_lowercase();
+    let profile = match raw_profile.as_str() {
+        "" | "auto" => "auto",
+        "terminal" | "f0" => "terminal",
+        "embedded" | "f1" => "embedded",
+        "flat" | "f2" => "flat",
+        "balanced" | "f3" => "balanced",
+        "full" | "f4" => "full",
+        other => {
+            return Err(format!(
+                "invalid fidelity profile '{other}' (expected auto, terminal, embedded, flat, balanced, full)"
+            ));
+        }
+    };
+    let raw_backdrop = cli_backdrop.unwrap_or("auto").trim().to_ascii_lowercase();
+    let backdrop = match raw_backdrop.as_str() {
+        "" | "auto" => srx_kit::BackdropMode::Auto,
+        "vibrancy" => srx_kit::BackdropMode::Vibrancy,
+        "opaque" => srx_kit::BackdropMode::Opaque,
+        other => {
+            return Err(format!(
+                "invalid backdrop mode '{other}' (expected auto, vibrancy, opaque)"
+            ));
+        }
+    };
+    Ok((profile, backdrop))
+}
+
+fn raw_probe_status_str(status: srx_sys::RawProbeStatus) -> &'static str {
+    match status {
+        srx_sys::RawProbeStatus::Live => "live",
+        srx_sys::RawProbeStatus::Degraded => "degraded",
+        srx_sys::RawProbeStatus::Unsupported => "unsupported",
+    }
+}
+
+fn raw_remote_state_str(state: srx_sys::RawRemoteState) -> &'static str {
+    match state {
+        srx_sys::RawRemoteState::Local => "local",
+        srx_sys::RawRemoteState::Ssh => "ssh",
+        srx_sys::RawRemoteState::Rdp => "rdp",
+        srx_sys::RawRemoteState::VirtualDisplay => "virtual_display",
+        srx_sys::RawRemoteState::Unknown => "unknown",
+    }
+}
+
 fn cmd_doctor(
     json: bool,
     sarif: bool,
     theme_ctx: &CliThemeContext,
     plugin_summary: &plugin::DoctorPluginSummary,
+    fidelity_req: &str,
+    backdrop_mode: srx_kit::BackdropMode,
 ) -> Result<(), String> {
     let report = run_doctor_probes();
+    let hw_probes = srx_sys::detect_host_probes();
     if sarif {
         let mut results = Vec::new();
         if !report.can_enforce_airgap_alone {
@@ -2869,6 +2944,25 @@ fn cmd_doctor(
             obj.insert(
                 "plugins".to_owned(),
                 serde_json::to_value(plugin_summary).map_err(|e| e.to_string())?,
+            );
+            obj.insert(
+                "adaptive_fidelity".to_owned(),
+                serde_json::json!({
+                    "requested_profile": fidelity_req,
+                    "backdrop_mode": backdrop_mode.as_str(),
+                    "cpu_cores": hw_probes.cpu_cores,
+                    "total_ram_bytes": hw_probes.total_ram_bytes,
+                    "term_dumb": hw_probes.term_dumb,
+                    "no_color": hw_probes.no_color,
+                    "has_display": hw_probes.has_display,
+                    "remote_session": raw_remote_state_str(hw_probes.remote_state),
+                    "probe_health": {
+                        "memory": raw_probe_status_str(hw_probes.memory_status),
+                        "power": raw_probe_status_str(hw_probes.power_status),
+                        "thermal": raw_probe_status_str(hw_probes.thermal_status),
+                        "remote": raw_probe_status_str(hw_probes.remote_status),
+                    }
+                }),
             );
         }
         println!(
@@ -2929,6 +3023,14 @@ fn cmd_doctor(
     println!(
         "  icon_mode:          {}",
         icon_mode_slug(theme_ctx.icon_mode)
+    );
+    println!("  fidelity_profile:   {fidelity_req}");
+    println!("  backdrop_mode:      {}", backdrop_mode.as_str());
+    println!("  cpu_cores:          {}", hw_probes.cpu_cores);
+    println!("  term_dumb:          {}", hw_probes.term_dumb);
+    println!(
+        "  remote_session:     {}",
+        raw_remote_state_str(hw_probes.remote_state)
     );
     println!("  safety_lock:        true");
     if theme_ctx.resolved.deprecated_alias {
@@ -3942,37 +4044,46 @@ fn load_plan_workspace(
 
 fn cmd_surface(tui: bool, ui: bool, web: bool, kiosk_tv: bool, json: bool) -> Result<(), String> {
     let explicit = if tui {
-        Some("Tui")
+        Some(srx_kit::SurfaceChoice::Tui)
     } else if ui {
-        Some("Gui")
+        Some(srx_kit::SurfaceChoice::Gui)
     } else if web {
-        Some("Web")
+        Some(srx_kit::SurfaceChoice::Web)
     } else if kiosk_tv {
-        Some("TvKiosk")
+        Some(srx_kit::SurfaceChoice::TvKiosk)
     } else {
         None
     };
+    let probes = srx_sys::detect_host_probes();
     let is_tty = std::io::stdout().is_terminal();
-    let has_ssh =
-        std::env::var_os("SSH_CONNECTION").is_some() || std::env::var_os("SSH_TTY").is_some();
-    let has_display = cfg!(target_os = "macos")
-        || cfg!(target_os = "windows")
-        || std::env::var_os("DISPLAY").is_some()
-        || std::env::var_os("WAYLAND_DISPLAY").is_some();
-    let selected = if let Some(e) = explicit {
-        e
-    } else if !is_tty {
-        "Cli"
-    } else if has_ssh || !has_display {
-        "Tui"
-    } else {
-        "Gui"
+    let has_ssh = matches!(
+        probes.remote_state,
+        srx_sys::RawRemoteState::Ssh | srx_sys::RawRemoteState::Rdp
+    );
+    let has_display = probes.has_display;
+    let choice = srx_kit::SurfaceSelector::select_with_term_dumb(
+        explicit,
+        is_tty,
+        has_ssh,
+        has_display,
+        false,
+        probes.term_dumb,
+    );
+    let selected = match choice {
+        srx_kit::SurfaceChoice::Cli => "Cli",
+        srx_kit::SurfaceChoice::Tui => "Tui",
+        srx_kit::SurfaceChoice::Gui => "Gui",
+        srx_kit::SurfaceChoice::Web => "Web",
+        srx_kit::SurfaceChoice::TvKiosk => "TvKiosk",
     };
     let out = serde_json::json!({
         "selected": selected,
         "is_tty": is_tty,
         "has_ssh": has_ssh,
         "has_display": has_display,
+        "term_dumb": probes.term_dumb,
+        "no_color": probes.no_color,
+        "remote_session": raw_remote_state_str(probes.remote_state),
     });
     print_or_json(&out, json, selected)
 }
