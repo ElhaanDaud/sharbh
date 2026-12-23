@@ -643,3 +643,121 @@ fn package_manifests_escaping_and_symlink_hardening() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn backlog_hardening_rejects_bad_toml_and_symlinks() {
+    let dir = temp_dir("backlog-harden");
+    // Unterminated string in array and unescaped control char must fail parsing.
+    let tasks = dir.join("plan/tasks");
+    let _ = fs::create_dir_all(&tasks);
+    let bad_toml = "<!-- srx:plan:meta -->\n```toml\nschema_version = 1\nid = \"01950000-0000-7000-8000-000000000001\"\nkey = \"bad-task\"\nkind = \"task\"\ntitle = \"Bad\"\nstatus = \"todo\"\npriority = \"p1\"\nlabels = [\"unterminated]\n```\n\n# Bad\n";
+    let _ = fs::write(tasks.join("bad-task.md"), bad_toml);
+    assert!(srx_xtask::backlog::load_all_items(&dir).is_err());
+
+    // cmd_add rejects invalid epic key and control characters in title.
+    assert!(
+        srx_xtask::backlog::run(
+            &dir,
+            &[
+                "add".to_owned(),
+                "--key".to_owned(),
+                "good-task".to_owned(),
+                "--title".to_owned(),
+                "Bad\u{202E}Title".to_owned(),
+            ],
+        )
+        .is_err()
+    );
+    assert!(
+        srx_xtask::backlog::run(
+            &dir,
+            &[
+                "add".to_owned(),
+                "--key".to_owned(),
+                "good-task".to_owned(),
+                "--title".to_owned(),
+                "Good Title".to_owned(),
+                "--epic".to_owned(),
+                "../escape".to_owned(),
+            ],
+        )
+        .is_err()
+    );
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let outside = dir.join("outside.md");
+        let _ = fs::write(&outside, "outside");
+        let sym_dir = temp_dir("backlog-sym");
+        let sym_tasks = sym_dir.join("plan/tasks");
+        let _ = fs::create_dir_all(&sym_tasks);
+        let _ = symlink(&outside, sym_tasks.join("linked-task.md"));
+        assert!(srx_xtask::backlog::load_all_items(&sym_dir).is_err());
+        let _ = fs::remove_dir_all(&sym_dir);
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn package_reset_dir_and_sha256sums_hardening() {
+    assert!(srx_xtask::package::reset_dir(Path::new("/")).is_err());
+    assert!(srx_xtask::package::reset_dir(Path::new(".")).is_err());
+    assert!(srx_xtask::package::reset_dir(Path::new("a/../b")).is_err());
+
+    let dir = temp_dir("pkg-reset");
+    let fake_repo = dir.join("fake-repo");
+    let _ = fs::create_dir_all(fake_repo.join(".git"));
+    assert!(srx_xtask::package::reset_dir(&fake_repo).is_err());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+
+        let outside = dir.join("outside-dir");
+        let _ = fs::create_dir_all(&outside);
+        let sym_stage = dir.join("sym-stage");
+        let _ = symlink(&outside, &sym_stage);
+        assert!(srx_xtask::package::reset_dir(&sym_stage).is_err());
+
+        let out_file = dir.join("outside-sums.txt");
+        let _ = fs::write(&out_file, "untouched\n");
+        let dist = dir.join("dist");
+        let _ = fs::create_dir_all(&dist);
+        let _ = symlink(&out_file, dist.join("SHA256SUMS"));
+        assert!(srx_xtask::package::write_sha256sums(&dist).is_err());
+        assert_eq!(
+            fs::read_to_string(&out_file).unwrap_or_default(),
+            "untouched\n"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[cfg(unix)]
+#[test]
+fn hook_install_refuses_symlinked_hook() {
+    use std::os::unix::fs::symlink;
+    use std::process::Command;
+
+    let dir = temp_dir("hook-sym");
+    let init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&dir)
+        .status();
+    if !init.is_ok_and(|s| s.success()) {
+        let _ = fs::remove_dir_all(&dir);
+        return;
+    }
+    let hooks = dir.join(".githooks");
+    let _ = fs::create_dir_all(&hooks);
+    let outside = dir.join("outside-hook");
+    let _ = fs::write(&outside, "#!/bin/sh\n");
+    let _ = symlink(&outside, hooks.join("pre-commit"));
+
+    assert!(srx_xtask::hook::install_hooks(&dir).is_err());
+    let _ = fs::remove_dir_all(&dir);
+}

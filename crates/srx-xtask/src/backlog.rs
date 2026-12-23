@@ -1,7 +1,9 @@
 use crate::sha256::sha256_hex;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const MAX_META_SLICE_BYTES: usize = 8 * 1024;
@@ -11,6 +13,105 @@ pub const MAX_TITLE_BYTES: usize = 256;
 pub const MAX_LABELS: usize = 16;
 pub const MAX_LABEL_BYTES: usize = 48;
 pub const MAX_DEPENDS_ON: usize = 64;
+const MAX_PLAN_FILE_BYTES: u64 = 4 * 1024 * 1024;
+static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn has_control_or_bidi(s: &str) -> bool {
+    s.chars().any(|c| c.is_control() || is_bidi_control(c))
+}
+
+fn read_regular_bytes_capped(path: &Path, max_bytes: u64) -> Result<Vec<u8>, String> {
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!(
+            "Refusing symlink or non-regular file: {}",
+            path.display()
+        ));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| format!("Cannot stat {}: {e}", path.display()))?;
+    if !fmeta.file_type().is_file() {
+        return Err(format!(
+            "Opened path is not a regular file: {}",
+            path.display()
+        ));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (fmeta.dev(), fmeta.ino()) != (meta.dev(), meta.ino()) {
+            return Err(format!(
+                "Path changed between stat and open: {}",
+                path.display()
+            ));
+        }
+    }
+    let mut buf = Vec::new();
+    file.take(max_bytes.saturating_add(1))
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    if (buf.len() as u64) > max_bytes {
+        return Err(format!(
+            "File {} exceeds {max_bytes} byte limit.",
+            path.display()
+        ));
+    }
+    Ok(buf)
+}
+
+fn read_regular_utf8_capped(path: &Path, max_bytes: u64) -> Result<String, String> {
+    let bytes = read_regular_bytes_capped(path, max_bytes)?;
+    String::from_utf8(bytes).map_err(|e| format!("Non-UTF-8 file {}: {e}", path.display()))
+}
 
 const PLAN_DIR: &str = "plan";
 const EPICS_DIR: &str = "plan/epics";
@@ -523,14 +624,44 @@ fn cmd_add(repo_root: &Path, args: &[String]) -> Result<(), String> {
     if title.trim().is_empty() || title.len() > MAX_TITLE_BYTES {
         return Err(format!("Title must be 1..={MAX_TITLE_BYTES} bytes."));
     }
-    if labels.len() > MAX_LABELS || labels.iter().any(|l| l.len() > MAX_LABEL_BYTES) {
-        return Err("Labels exceed schema limits.".to_owned());
+    if has_control_or_bidi(&title) {
+        return Err("Title contains control or Unicode BiDi characters.".to_owned());
+    }
+    if let Some(ep) = &epic
+        && !is_valid_plan_key(ep)
+    {
+        return Err(format!("Invalid epic key '{ep}'."));
+    }
+    for dep in &depends_on {
+        if !is_valid_plan_key(dep) {
+            return Err(format!("Invalid depends_on key '{dep}'."));
+        }
+    }
+    if labels.len() > MAX_LABELS
+        || labels
+            .iter()
+            .any(|l| l.len() > MAX_LABEL_BYTES || has_control_or_bidi(l))
+    {
+        return Err("Labels exceed schema limits or contain unsafe characters.".to_owned());
     }
     if depends_on.len() > MAX_DEPENDS_ON {
         return Err("depends_on exceeds 64 entries.".to_owned());
     }
-    for k in ext.keys() {
+    for (k, v) in &ext {
         validate_ext_key(k)?;
+        match v {
+            ExtValue::Str(s) if has_control_or_bidi(s) => {
+                return Err(format!(
+                    "[ext].{k} contains control or Unicode BiDi characters."
+                ));
+            }
+            ExtValue::StrList(items) if items.iter().any(|s| has_control_or_bidi(s)) => {
+                return Err(format!(
+                    "[ext].{k} contains control or Unicode BiDi characters."
+                ));
+            }
+            _ => {}
+        }
     }
 
     let subdir = if kind == "epic" { EPICS_DIR } else { TASKS_DIR };
@@ -538,7 +669,7 @@ fn cmd_add(repo_root: &Path, args: &[String]) -> Result<(), String> {
     fs::create_dir_all(&target_dir)
         .map_err(|e| format!("Cannot create {}: {e}", target_dir.display()))?;
     let target_path = target_dir.join(format!("{key}.md"));
-    if target_path.exists() {
+    if fs::symlink_metadata(&target_path).is_ok() {
         return Err(format!("Backlog file already exists: {subdir}/{key}.md"));
     }
 
@@ -614,12 +745,19 @@ pub fn load_all_items(repo_root: &Path) -> Result<Vec<PlanItem>, String> {
             fs::read_dir(&dir).map_err(|e| format!("Cannot read {}: {e}", dir.display()))?
         {
             let entry = entry.map_err(|e| format!("Read dir entry error: {e}"))?;
+            let ft = entry
+                .file_type()
+                .map_err(|e| format!("Read file_type error: {e}"))?;
             let path = entry.path();
-            if path.is_file()
-                && let Some(name) = path.file_name().and_then(|n| n.to_str())
+            if let Some(name) = path.file_name().and_then(|n| n.to_str())
                 && name.ends_with(".md")
             {
-                names.push(name.to_owned());
+                if ft.is_symlink() {
+                    return Err(format!("Refusing symlink plan file: {dir_rel}/{name}"));
+                }
+                if ft.is_file() {
+                    names.push(name.to_owned());
+                }
             }
         }
         names.sort();
@@ -629,7 +767,8 @@ pub fn load_all_items(repo_root: &Path) -> Result<Vec<PlanItem>, String> {
             };
             let rel_path = format!("{dir_rel}/{name}");
             let abs_path = dir.join(&name);
-            let raw = fs::read(&abs_path).map_err(|e| format!("Cannot read {rel_path}: {e}"))?;
+            let raw = read_regular_bytes_capped(&abs_path, MAX_PLAN_FILE_BYTES)
+                .map_err(|e| format!("Cannot read {rel_path}: {e}"))?;
             let item = parse_plan_file(stem, &rel_path, &abs_path, &raw)?;
             if expect_epic && item.kind != "epic" {
                 return Err(format!(
@@ -983,9 +1122,27 @@ fn parse_toml_string(raw: &str) -> Result<String, String> {
                 Some('n') => out.push('\n'),
                 Some('r') => out.push('\r'),
                 Some('t') => out.push('\t'),
+                Some('u') => {
+                    let mut hex = String::with_capacity(4);
+                    for _ in 0..4 {
+                        let Some(hc) = chars.next() else {
+                            return Err("truncated \\uXXXX escape".to_owned());
+                        };
+                        hex.push(hc);
+                    }
+                    let code = u32::from_str_radix(&hex, 16)
+                        .map_err(|_| format!("invalid \\u escape '\\u{hex}'"))?;
+                    let decoded = char::from_u32(code)
+                        .ok_or_else(|| format!("invalid Unicode scalar '\\u{hex}'"))?;
+                    out.push(decoded);
+                }
                 Some(other) => return Err(format!("unsupported escape '\\{other}'")),
                 None => return Err("dangling backslash escape".to_owned()),
             }
+        } else if ch == '"' {
+            return Err("unescaped quote inside TOML string".to_owned());
+        } else if ((ch as u32) < 0x20 && ch != '\t') || ch == '\u{7F}' {
+            return Err("unescaped control character inside TOML string".to_owned());
         } else {
             out.push(ch);
         }
@@ -1028,6 +1185,9 @@ fn parse_toml_str_array(raw: &str) -> Result<Vec<String>, String> {
         } else {
             cur.push(ch);
         }
+    }
+    if in_quotes {
+        return Err("unterminated string inside TOML array".to_owned());
     }
     let tail = cur.trim();
     if !tail.is_empty() {
@@ -1224,7 +1384,8 @@ fn find_next_ready<'a>(
 
 pub fn update_status_in_file(path: &Path, new_status: &str) -> Result<(), String> {
     validate_status(new_status)?;
-    let raw = fs::read(path).map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
+    let raw = read_regular_bytes_capped(path, MAX_PLAN_FILE_BYTES)
+        .map_err(|e| format!("Cannot read {}: {e}", path.display()))?;
     let (toml_start, toml_end, _) =
         find_meta_block(&raw).map_err(|e| format!("{}: {e}", path.display()))?;
 
@@ -1263,12 +1424,47 @@ pub fn update_status_in_file(path: &Path, new_status: &str) -> Result<(), String
 }
 
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err(format!(
+                "Refusing to overwrite symlink or non-regular file: {}",
+                path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot stat {}: {e}", path.display())),
+    }
     let parent = path
         .parent()
         .ok_or_else(|| format!("Cannot determine parent dir for {}.", path.display()))?;
+    if let Ok(pmeta) = fs::symlink_metadata(parent)
+        && (pmeta.file_type().is_symlink() || !pmeta.file_type().is_dir())
+    {
+        return Err(format!(
+            "Refusing symlink or non-directory parent: {}",
+            parent.display()
+        ));
+    }
     let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or("plan");
-    let tmp = parent.join(format!(".{file_name}.tmp.{}", std::process::id()));
-    fs::write(&tmp, bytes).map_err(|e| format!("Cannot write {}: {e}", tmp.display()))?;
+    let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!(".{file_name}.tmp.{}.{seq}", std::process::id()));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW);
+    }
+    let mut file = opts
+        .open(&tmp)
+        .map_err(|e| format!("Cannot create temp file {}: {e}", tmp.display()))?;
+    if let Err(e) = file.write_all(bytes).and_then(|()| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("Cannot write {}: {e}", tmp.display()));
+    }
+    drop(file);
     fs::rename(&tmp, path).map_err(|e| {
         let _ = fs::remove_file(&tmp);
         format!("Cannot rename {} to {}: {e}", tmp.display(), path.display())
@@ -1520,15 +1716,20 @@ pub fn sync_repo(repo_root: &Path) -> Result<bool, String> {
         .map_err(|e| format!("Cannot create {PLAN_DIR}/: {e}"))?;
     let readme_path = repo_root.join(README_REL_PATH);
     let version = crate::dispatch::read_version(repo_root).unwrap_or_else(|_| "0.0.1".to_owned());
-    let existing = if readme_path.is_file() {
-        fs::read_to_string(&readme_path)
-            .map_err(|e| format!("Cannot read {README_REL_PATH}: {e}"))?
-    } else {
-        default_readme_template(&version)
+    let (exists, existing) = match fs::symlink_metadata(&readme_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            (false, default_readme_template(&version))
+        }
+        Err(e) => return Err(format!("Cannot stat {README_REL_PATH}: {e}")),
+        Ok(_) => (
+            true,
+            read_regular_utf8_capped(&readme_path, MAX_PLAN_FILE_BYTES)
+                .map_err(|e| format!("Cannot read {README_REL_PATH}: {e}"))?,
+        ),
     };
     let synced_header = sync_readme_version_header(&existing, &version);
     let updated = apply_guarded_blocks(&synced_header, &blocks)?;
-    if readme_path.is_file() && updated == existing {
+    if exists && updated == existing {
         return Ok(false);
     }
     write_atomic(&readme_path, updated.as_bytes())?;
@@ -1539,12 +1740,16 @@ pub fn check_repo(repo_root: &Path) -> Result<(), String> {
     let items = load_all_items(repo_root)?;
     validate_graph(&items)?;
     let readme_path = repo_root.join(README_REL_PATH);
-    if !readme_path.is_file() {
-        return Err(format!(
-            "Missing {README_REL_PATH}. Run `cargo xtask backlog sync`."
-        ));
+    match fs::symlink_metadata(&readme_path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "Missing {README_REL_PATH}. Run `cargo xtask backlog sync`."
+            ));
+        }
+        Err(e) => return Err(format!("Cannot stat {README_REL_PATH}: {e}")),
+        Ok(_) => {}
     }
-    let existing = fs::read_to_string(&readme_path)
+    let existing = read_regular_utf8_capped(&readme_path, MAX_PLAN_FILE_BYTES)
         .map_err(|e| format!("Cannot read {README_REL_PATH}: {e}"))?;
     let blocks = render_blocks(&items);
     let staged = if repo_root.join("VERSION").is_file() {
@@ -1608,11 +1813,21 @@ fn generate_uuid_v7(key: &str) -> String {
 }
 
 fn escape_toml_str(s: &str) -> String {
-    s.replace('\\', "\\\\")
-        .replace('"', "\\\"")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t")
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            '"' => out.push_str("\\\""),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 || c == '\u{7F}' => {
+                out.push_str(&format!("\\u{:04x}", c as u32));
+            }
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 fn escape_json_str(s: &str) -> String {

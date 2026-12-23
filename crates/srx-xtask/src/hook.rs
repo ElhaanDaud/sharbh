@@ -1,7 +1,7 @@
 use crate::dispatch::{run_tool, run_tool_capture};
 use std::env;
 use std::fs;
-use std::path::Path;
+use std::path::{Component, Path};
 use std::process::Command;
 
 pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
@@ -35,14 +35,38 @@ pub fn install_hooks(repo_root: &Path) -> Result<(), String> {
         use std::os::unix::fs::PermissionsExt;
         for name in ["pre-commit", "pre-push", "reference-transaction"] {
             let path = repo_root.join(".githooks").join(name);
-            if path.is_file() {
-                fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
-                    .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))?;
+            match fs::symlink_metadata(&path) {
+                Ok(meta) if meta.file_type().is_symlink() => {
+                    return Err(format!("Refusing to chmod symlink hook {}", path.display()));
+                }
+                Ok(meta) if meta.file_type().is_file() => {
+                    fs::set_permissions(&path, fs::Permissions::from_mode(0o755))
+                        .map_err(|e| format!("Cannot chmod 0755 {}: {e}", path.display()))?;
+                }
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(format!("Cannot stat {}: {e}", path.display())),
             }
         }
     }
     println!("OK: Configured core.hooksPath=.githooks");
     Ok(())
+}
+
+fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+fn is_safe_staged_rel_path(rel: &str) -> bool {
+    !rel.is_empty()
+        && !rel.starts_with('-')
+        && !rel.chars().any(|c| c.is_control() || is_bidi_control(c))
+        && Path::new(rel)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
 }
 
 fn pre_commit(repo_root: &Path) -> Result<(), String> {
@@ -80,6 +104,9 @@ fn pre_commit(repo_root: &Path) -> Result<(), String> {
     if !files.is_empty() {
         println!("srx-docgen: updated synced documentation files:");
         for rel in files {
+            if !is_safe_staged_rel_path(rel) {
+                return Err(format!("Refusing to stage unsafe path '{rel}'."));
+            }
             println!("  - {rel}");
             let status = Command::new("git")
                 .args(["add", "--", rel])

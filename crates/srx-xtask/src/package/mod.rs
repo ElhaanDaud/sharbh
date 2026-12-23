@@ -539,6 +539,19 @@ fn validate_cli_path(path: &Path, label: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_regular_safe_path(path: &Path, label: &str) -> Result<(), String> {
+    validate_cli_path(path, label)?;
+    if path.to_string_lossy().starts_with('-') {
+        return Err(format!("Invalid {label} path: starts with '-'."));
+    }
+    let meta = fs::symlink_metadata(path)
+        .map_err(|e| format!("Cannot inspect {label} {}: {e}", path.display()))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(format!("{label} must be a regular file (not a symlink)."));
+    }
+    Ok(())
+}
+
 pub fn sign_sha256sums_if_configured(out_dir: &Path) -> Result<(), String> {
     if let Ok(key) = env::var("SHARBH_SIGNING_KEY")
         && !key.is_empty()
@@ -553,6 +566,7 @@ pub fn sign_sha256sums_if_configured(out_dir: &Path) -> Result<(), String> {
             return Err("SHARBH_SIGNING_KEY must be a regular file (not a symlink).".to_owned());
         }
         let sums_path = out_dir.join("SHA256SUMS");
+        ensure_regular_safe_path(&sums_path, "SHA256SUMS")?;
         let status = Command::new("ssh-keygen")
             .args(["-Y", "sign", "-f", &key, "-n", "file"])
             .arg(&sums_path)
@@ -581,15 +595,9 @@ pub fn verify_sha256sums_sig(
     }
     let sums_path = out_dir.join("SHA256SUMS");
     let sig_path = out_dir.join("SHA256SUMS.sig");
-    if !sums_path.is_file() {
-        return Err(format!("Missing {}", sums_path.display()));
-    }
-    if !sig_path.is_file() {
-        return Err(format!("Missing {}", sig_path.display()));
-    }
-    if !allowed_signers.is_file() {
-        return Err(format!("Missing {}", allowed_signers.display()));
-    }
+    ensure_regular_safe_path(&sums_path, "SHA256SUMS")?;
+    ensure_regular_safe_path(&sig_path, "SHA256SUMS.sig")?;
+    ensure_regular_safe_path(allowed_signers, "allowed_signers")?;
     let sums_file = fs::File::open(&sums_path)
         .map_err(|e| format!("Cannot open {}: {e}", sums_path.display()))?;
     let status = Command::new("ssh-keygen")
@@ -641,8 +649,38 @@ pub fn write_sha256sums(out_dir: &Path) -> Result<(), String> {
             sha256_file(&path).map_err(|e| format!("Cannot hash {}: {e}", path.display()))?;
         content.push_str(&format!("{hash}  {name}\n"));
     }
-    fs::write(out_dir.join("SHA256SUMS"), content)
-        .map_err(|e| format!("Cannot write SHA256SUMS: {e}"))
+    let sums_path = out_dir.join("SHA256SUMS");
+    match fs::symlink_metadata(&sums_path) {
+        Ok(meta) if meta.file_type().is_symlink() || !meta.file_type().is_file() => {
+            return Err(format!(
+                "Refusing to overwrite symlink or non-regular file {}",
+                sums_path.display()
+            ));
+        }
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot stat {}: {e}", sums_path.display())),
+    }
+    static SUMS_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let seq = SUMS_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp_path = out_dir.join(format!(".SHA256SUMS.tmp.{}.{seq}", std::process::id()));
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&tmp_path)
+        .map_err(|e| format!("Cannot create {}: {e}", tmp_path.display()))?;
+    if let Err(e) =
+        std::io::Write::write_all(&mut file, content.as_bytes()).and_then(|()| file.sync_all())
+    {
+        drop(file);
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("Cannot write {}: {e}", tmp_path.display()));
+    }
+    drop(file);
+    fs::rename(&tmp_path, &sums_path).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        format!("Cannot rename {} to SHA256SUMS: {e}", tmp_path.display())
+    })
 }
 
 pub fn run_cmd(mut cmd: Command, label: &str) -> Result<(), String> {
@@ -793,6 +831,19 @@ pub fn run_three_pass_cli_build(
 }
 
 pub fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
+    let src_meta = fs::symlink_metadata(src)
+        .map_err(|e| format!("Cannot inspect source {}: {e}", src.display()))?;
+    if src_meta.file_type().is_dir() {
+        return Err(format!("Refusing to copy directory {}", src.display()));
+    }
+    if let Ok(dst_meta) = fs::symlink_metadata(dst)
+        && dst_meta.file_type().is_symlink()
+    {
+        return Err(format!(
+            "Refusing to overwrite symlink destination {}",
+            dst.display()
+        ));
+    }
     if let Some(parent) = dst.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("Cannot create {}: {e}", parent.display()))?;
@@ -803,8 +854,49 @@ pub fn copy_file(src: &Path, dst: &Path) -> Result<(), String> {
 }
 
 pub fn reset_dir(path: &Path) -> Result<(), String> {
-    if path.exists() {
-        fs::remove_dir_all(path).map_err(|e| format!("Cannot remove {}: {e}", path.display()))?;
+    validate_cli_path(path, "staging dir")?;
+    if path.as_os_str().is_empty() {
+        return Err("Refusing to reset empty staging dir path.".to_owned());
+    }
+    let mut normal_count = 0usize;
+    for comp in path.components() {
+        match comp {
+            std::path::Component::ParentDir => {
+                return Err(format!(
+                    "Refusing to reset staging dir containing '..': {}",
+                    path.display()
+                ));
+            }
+            std::path::Component::Normal(_) => normal_count += 1,
+            _ => {}
+        }
+    }
+    let min_normals = if path.is_absolute() { 2 } else { 1 };
+    if normal_count < min_normals {
+        return Err(format!(
+            "Refusing to reset shallow staging dir: {}",
+            path.display()
+        ));
+    }
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(format!(
+                    "Refusing to reset symlink or non-directory path: {}",
+                    path.display()
+                ));
+            }
+            if path.join(".git").exists() {
+                return Err(format!(
+                    "Refusing to reset directory containing .git: {}",
+                    path.display()
+                ));
+            }
+            fs::remove_dir_all(path)
+                .map_err(|e| format!("Cannot remove {}: {e}", path.display()))?;
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(format!("Cannot stat {}: {e}", path.display())),
     }
     fs::create_dir_all(path).map_err(|e| format!("Cannot create {}: {e}", path.display()))
 }
