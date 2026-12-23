@@ -1067,3 +1067,13 @@ CI enforces every row below before merging changes to `srx-policy`, `srx-sandbox
 | [`2407.16741v3`](https://arxiv.org/abs/2407.16741v3) | `adopt` | [agents](../research/agents.md) | OpenHands grounds strict separation between agent logic and sandboxed execution lanes. |
 | [`2612.13381v1`](https://arxiv.org/abs/2612.13381v1) | `threat` | [memory](../research/memory.md) | Stealthily poisoned memory motivates provenance tagging and taint-aware memory isolation. |
 | [`2612.21492v1`](https://arxiv.org/abs/2612.21492v1) | `threat` | [memory](../research/memory.md) | Uproot re-derivation attacks require redacting sensitive facts across all derived caches. |
+| [`2306.05499v3`](https://arxiv.org/abs/2306.05499v3) | `threat` | [security](../research/security.md) | Marks every external file, web page, and tool output as untrusted `Bucket N` data. |
+| [`2406.13352v3`](https://arxiv.org/abs/2406.13352v3) | `baseline` | [security](../research/security.md) | Adds AgentDojo indirect-injection regression tests to `srx-verify` security lanes. |
+| [`2507.13169v1`](https://arxiv.org/abs/2507.13169v1) | `threat` | [security](../research/security.md) | Pairs `Cedar` capability rules with OS confinement instead of text-only guardrails. |
+| [`2510.12252v2`](https://arxiv.org/abs/2510.12252v2) | `validate` | [security](../research/security.md) | Tags quarantined input spans with provenance metadata inside `srx-audit.db`. |
+| [`2510.19207v2`](https://arxiv.org/abs/2510.19207v2) | `counterpoint` | [security](../research/security.md) | Uses content filters strictly as defense-in-depth behind OS and `Cedar` walls. |
+| [`2611.26221v1`](https://arxiv.org/abs/2611.26221v1) | `validate` | [security](../research/security.md) | Applies conservative taint tracking when untrusted data feeds privileged tool calls. |
+| [`2612.24445v2`](https://arxiv.org/abs/2612.24445v2) | `threat` | [security](../research/security.md) | Mandates daemon circuit breakers, egress allowlists, and `srx-jail` kill controls. |
+| [`2612.26660v1`](https://arxiv.org/abs/2612.26660v1) | `threat` | [security](../research/security.md) | Marks external issue text as untrusted before `srx-verify` security lanes run. |
+| [`2612.19426v1`](https://arxiv.org/abs/2612.19426v1) | `baseline` | [terminal](../research/terminal.md) | Emits redacted `srx-pty` command-trace events for offline `Cedar` policy audits. |
+| [`2612.22547v1`](https://arxiv.org/abs/2612.22547v1) | `threat` | [editor](../research/editor.md) | Runs Sharbh plugins inside `WASI 0.3` sandboxes instead of Node extension hosts. |

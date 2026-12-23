@@ -63,6 +63,7 @@ Minimize net tokens per *verified completed task*, never single-turn prompt leng
 | [`2406.18665v4`](https://arxiv.org/abs/2406.18665v4) | ICLR 2025 | [decoding](../research/decoding.md) | `RouteLLM` validates routing simple turns to lower-cost models with preference data. |
 | [`10.1145/1571941.1572114`](https://doi.org/10.1145/1571941.1572114) | SIGIR 2009 | [memory](../research/memory.md) | Reciprocal Rank Fusion merges BM25 and semantic retrieval cleanly inside `srx-index`. |
 | [`2612.21797v1`](https://arxiv.org/abs/2612.21797v1) | arXiv 2026 | [memory](../research/memory.md) | Diagnoses information loss between retrieval and prompt construction, backing lossless `CAS`. |
+| [`2612.28759v1`](https://arxiv.org/abs/2612.28759v1) | arXiv 2026 | [orchestration](../research/orchestration.md) | Limits parallel worker dispatch to disjoint tasks or cold-context reviews, not trivial edits. |
 
 ### 6.2 Counter-Evidence and Limits
 

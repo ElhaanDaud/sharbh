@@ -1174,3 +1174,16 @@ pub trait ForgeProvider: Send + Sync + 'static {
 | [`2501.13956`](https://arxiv.org/abs/2501.13956) | `adopt` | [memory](../research/memory.md) | Zep temporal knowledge graph informs event-timestamped agent memory in `srx-kernel.db`. |
 | [`2310.08560v2`](https://arxiv.org/abs/2310.08560v2) | `baseline` | [memory](../research/memory.md) | MemGPT hierarchical memory paging provides an OS-style context management baseline. |
 | [`2611.36401v1`](https://arxiv.org/abs/2611.36401v1) | `validate` | [memory](../research/memory.md) | Provenance-gated memory benchmarks guide forgetting and repair overhead budgets. |
+| [`2412.21139`](https://arxiv.org/abs/2412.21139) | `baseline` | [agents](../research/agents.md) | Keeps Sharbh task runners hermetic and unit-test checked for offline evaluation logs. |
+| [`2503.18455v1`](https://arxiv.org/abs/2503.18455v1) | `baseline` | [agents](../research/agents.md) | Records turn-by-turn tool traces in `srx-kernel.db` for future policy evaluation. |
+| [`2507.00014v1`](https://arxiv.org/abs/2507.00014v1) | `baseline` | [agents](../research/agents.md) | Guides incremental `srx-index` invalidation tests across multi-issue sequences. |
+| [`2609.01603v1`](https://arxiv.org/abs/2609.01603v1) | `validate` | [agents](../research/agents.md) | Uses trace-based task diversity metrics when Sharbh samples `ADEMark` suites. |
+| [`10.1145/3796507`](https://doi.org/10.1145/3796507) | `baseline` | [agents](../research/agents.md) | Tracks harness, memory, and verification metrics independently in internal checks. |
+| [`2612.05645v1`](https://arxiv.org/abs/2612.05645v1) | `validate` | [memory](../research/memory.md) | Consolidates episodic tool logs into semantic summaries during `srx-dream` passes. |
+| [`2612.11982v1`](https://arxiv.org/abs/2612.11982v1) | `validate` | [memory](../research/memory.md) | Compacts old transcripts into `CAS` spans (`read_cas_span`) to curb idle prompt size. |
+| [`10.1145/3534678.3539081`](https://doi.org/10.1145/3534678.3539081) | `baseline` | [memory](../research/memory.md) | Grounds `srx-dream` memory decay in stability curves rather than flat TTLs. |
+| [`2305.13971v6`](https://arxiv.org/abs/2305.13971v6) | `baseline` | [decoding](../research/decoding.md) | Restricts `srx-llm` grammar masks to typed tool-call and schema outputs. |
+| [`2601.04426v4`](https://arxiv.org/abs/2601.04426v4) | `validate` | [decoding](../research/decoding.md) | Guides `llguidance` cache-hit benchmarks under dynamic MCP schema churn. |
+| [`2608.05493v1`](https://arxiv.org/abs/2608.05493v1) | `baseline` | [decoding](../research/decoding.md) | Permits optional repo grammars for structured outputs behind strict size limits. |
+| [`2608.10137v2`](https://arxiv.org/abs/2608.10137v2) | `validate` | [decoding](../research/decoding.md) | Tracks lightweight bias-correction options for future `srx-llm` structured decode. |
+| [`2609.39869v1`](https://arxiv.org/abs/2609.39869v1) | `baseline` | [decoding](../research/decoding.md) | Favors explicit schema prompts until local models need grammar-aligned decoding. |

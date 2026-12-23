@@ -63,6 +63,14 @@ Read-only planning proposals reuse existing `rpc_kind::PLAN_PROPOSE` (`0x0133`) 
 
 Fork `opencode-ai`, build `srx-transport`, or switch to `genai` if `opencode-ai` stalls for 90 days, weakens `#![forbid(unsafe_code)]`, or adds non-permissive dependencies.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`2603.03305v2`](https://arxiv.org/abs/2603.03305v2) | `adopt` | [decoding](../research/decoding.md) | Constrained decoding limits restrict grammar masks to typed tool-call schemas. |
+| [`RFC 9220`](https://www.rfc-editor.org/rfc/rfc9220) | `adopt` | [transport](../research/transport.md) | HTTP/3 WebSocket bootstrapping supports `srx-relay` fallback when proxies block WebTransport. |
+| [`2608.02264v2`](https://arxiv.org/abs/2608.02264v2) | `threat` | [transport](../research/transport.md) | QUIC handshake-flood risks require rate limits and stateless Retry tokens on `srx-relay`. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

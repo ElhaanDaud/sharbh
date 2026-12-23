@@ -1964,3 +1964,6 @@ pub trait PlanEngine: Send + Sync {
 | [`2611.19140v1`](https://arxiv.org/abs/2611.19140v1) | `validate` | [orchestration](../research/orchestration.md) | Coordination-overhead analysis bounds parallel worker fan-out inside agentic swarms. |
 | [`2611.35056v1`](https://arxiv.org/abs/2611.35056v1) | `validate` | [orchestration](../research/orchestration.md) | Design-intent capture supports Git-native `plan/` specifications before code edits. |
 | [`10.18653/v1/2024.acl-long.810`](https://doi.org/10.18653/v1/2024.acl-long.810) | `baseline` | [orchestration](../research/orchestration.md) | ChatDev informs phased role decomposition while `srx-kernel` enforces deterministic Task DAG gates. |
+| [`2611.29942v1`](https://arxiv.org/abs/2611.29942v1) | `baseline` | [orchestration](../research/orchestration.md) | Requires full integration builds inside `Refinery` instead of isolated module diffs. |
+| [`2612.24280v1`](https://arxiv.org/abs/2612.24280v1) | `counterpoint` | [orchestration](../research/orchestration.md) | Keeps `EGM` Goldfish reviewers cold-context and isolated until final synthesis. |
+| [`2612.24188v1`](https://arxiv.org/abs/2612.24188v1) | `baseline` | [orchestration](../research/orchestration.md) | Ranks and suppresses low-signal `EGM` findings before showing inline annotations. |

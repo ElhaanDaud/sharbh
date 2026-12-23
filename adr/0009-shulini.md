@@ -69,6 +69,14 @@ Track B develops `srx-sn` and `srx-sbc` cleanly under `MIT` inside Sharbh. Audit
 
 Archive Track B and revert excluded `shulni/crates/srx-sn` and `prangri/wave2/sbc` submodule links if `G2` and `G14` fail their stop-loss thresholds, or if any Track B gate slips two consecutive review cycles. Re-open this ADR after Wave 3 to close `OQ-5` (native emitters compared with permanent ISO C11).
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.4204/eptcs.459.16`](https://doi.org/10.4204/eptcs.459.16) | `adopt` | [verification](../research/verification.md) | Aeneas-verified Rust keeps security-critical Track A crates pure and provable. |
+| [`2612.29125v1`](https://arxiv.org/abs/2612.29125v1) | `baseline` | [verification](../research/verification.md) | Agentic kernel verification motivates deterministic equivalence checks on generated code. |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | `Cedar` enforces strict policy isolation between Track A and excluded Track B tooling. |
+
 ## Cross-References
 
 * [ADR Index](./README.md)

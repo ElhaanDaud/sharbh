@@ -1351,3 +1351,5 @@ pub trait ComputerControl: Send + Sync {
 | [`10.1145/2642937.2642982`](https://doi.org/10.1145/2642937.2642982) | `adopt` | [editor](../research/editor.md) | GumTree grounds optional `tree-sitter` structural AST diffs for move-aware code review. |
 | [`10.1017/s0956796820000088`](https://doi.org/10.1017/s0956796820000088) | `adopt` | [editor](../research/editor.md) | Build-system taxonomy guides explicit invalidation rules for derived diagnostics and query caches. |
 | [`2607.25130v3`](https://arxiv.org/abs/2607.25130v3) | `validate` | [editor](../research/editor.md) | DECODE motivates fast-reject inline previews and spans that protect manual edits. |
+| [`2111.00169v2`](https://arxiv.org/abs/2111.00169v2) | `threat` | [editor](../research/editor.md) | Flags invisible bidi controls inside `srx-editor`, diff views, and `srx-verify` checks. |
+| [`2611.33314v1`](https://arxiv.org/abs/2611.33314v1) | `validate` | [editor](../research/editor.md) | Guides cache-friendly next-edit prediction prompts with strict latency budgets. |

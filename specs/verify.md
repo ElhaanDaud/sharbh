@@ -906,3 +906,11 @@ Every invariant below is mandatory and fail-closed.
 | [`10.1145/3243734.3243804`](https://doi.org/10.1145/3243734.3243804) | `counterpoint` | [fuzzing](../research/fuzzing.md) | Fuzzing evaluation pitfalls require multi-trial statistical reporting inside `srx-verify`. |
 | [`2604.12232v1`](https://arxiv.org/abs/2604.12232v1) | `threat` | [fuzzing](../research/fuzzing.md) | Chat-template fuzzing exposes prompt-framing jailbreaks that require out-of-band policy gates. |
 | [`2611.06358v2`](https://arxiv.org/abs/2611.06358v2) | `validate` | [fuzzing](../research/fuzzing.md) | Continuous fuzz-harness build repair informs automated harness health checks. |
+| [`2612.05192v1`](https://arxiv.org/abs/2612.05192v1) | `validate` | [agents](../research/agents.md) | Runs diverse unit and property tests inside `VerifyLane 1` before `Refinery` handoff. |
+| [`2610.41536v3`](https://arxiv.org/abs/2610.41536v3) | `baseline` | [verification](../research/verification.md) | Favors graph-dependency ranking over embedding similarity for spec proof retrieval. |
+| [`2612.29125v1`](https://arxiv.org/abs/2612.29125v1) | `baseline` | [verification](../research/verification.md) | Requires equivalence checks or formal proofs on agent-generated performance code. |
+| [`10.4204/eptcs.459.16`](https://doi.org/10.4204/eptcs.459.16) | `adopt` | [verification](../research/verification.md) | Keeps critical `srx` crates pure safe Rust for Aeneas, Kani, and Verus checks. |
+| [`2612.03700v1`](https://arxiv.org/abs/2612.03700v1) | `validate` | [fuzzing](../research/fuzzing.md) | Derives static lint rules and review checklists from verified security fixes. |
+| [`2612.18102v1`](https://arxiv.org/abs/2612.18102v1) | `baseline` | [fuzzing](../research/fuzzing.md) | Evaluates `VVAH` scanners on controllable synthetic faults with `two-halves` checks. |
+| [`2612.28153v1`](https://arxiv.org/abs/2612.28153v1) | `baseline` | [fuzzing](../research/fuzzing.md) | Emits read-only scanner results as `SARIF` plus `VerificationEnvelope` records. |
+| [`2612.25697v1`](https://arxiv.org/abs/2612.25697v1) | `threat` | [orchestration](../research/orchestration.md) | Demands deterministic `VerificationEnvelope` test evidence before merging security fixes. |

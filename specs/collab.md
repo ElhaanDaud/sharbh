@@ -964,3 +964,9 @@ pub trait RelayPushTransport: Send + Sync {
 | [`2410.00037v2`](https://arxiv.org/abs/2410.00037v2) | `adopt` | [voice](../research/voice.md) | Moshi full-duplex speech-text modeling sets real-time dialogue latency targets. |
 | [`2005.08100v1`](https://arxiv.org/abs/2005.08100v1) | `adopt` | [voice](../research/voice.md) | Conformer encoder blocks underpin low-WER local speech recognition workers. |
 | [`2612.05869v1`](https://arxiv.org/abs/2612.05869v1) | `counterpoint` | [voice](../research/voice.md) | TurnBench v1 audit requires validating `srx-vad` barge-in on held-out multi-speaker flows. |
+| [`1207.5990v1`](https://arxiv.org/abs/1207.5990v1) | `baseline` | [crdt](../research/crdt.md) | Delegates file-tree snapshots to Git commits while reserving CRDTs for live buffers. |
+| [`10.1145/3098822.3098842`](https://doi.org/10.1145/3098822.3098842) | `validate` | [transport](../research/transport.md) | Sets QUIC reconnection expectations on `srx-mobile` Wi-Fi to cellular handoffs. |
+| [`RFC 9297`](https://www.rfc-editor.org/rfc/rfc9297) | `adopt` | [transport](../research/transport.md) | Supplies HTTP datagram capsules for `srx-relay` WebTransport traversal through proxies. |
+| [`2612.15937v1`](https://arxiv.org/abs/2612.15937v1) | `validate` | [transport](../research/transport.md) | Tests `srx-collab` and `srx-mobile` handoffs against delayed path-validation packets. |
+| [`2210.13438`](https://arxiv.org/abs/2210.13438) | `baseline` | [voice](../research/voice.md) | Informs low-bandwidth voice transport budgets between `srx-mobile` and `srx-voice`. |
+| [`2212.04356v1`](https://arxiv.org/abs/2212.04356v1) | `baseline` | [voice](../research/voice.md) | Keeps quantized Whisper ONNX models as an accuracy baseline beside FastConformer TDT. |

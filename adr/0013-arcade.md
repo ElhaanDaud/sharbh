@@ -38,6 +38,15 @@ Sharbh needs short interactive games on `sharbh.dev/learn/play/cedar/` that teac
 
 Promote Titles 2 to 4 (`undo`, `tokens`, `lattice`) only after `CEDAR: BREACH` shows positive developer referral metrics. Trigger WebGPU only if profiling shows WebGL2 limits on target laptops. Trigger submodule aggregation when `SharbhDev/shulni` or `SharbhDev/prangri` publishes its first playable crate.
 
+## Research Evidence Base
+
+| Paper | Relation | Domain | Grounding in This Decision |
+| :--- | :--- | :--- | :--- |
+| [`10.1145/3649835`](https://doi.org/10.1145/3649835) | `adopt` | [security](../research/security.md) | `Cedar` policy semantics define the containment invariants taught in `CEDAR: BREACH`. |
+| [`2503.18813v2`](https://arxiv.org/abs/2503.18813v2) | `adopt` | [security](../research/security.md) | `CaMeL` capability separation models the route-scoped security airlock for 3D WASM. |
+| [`2406.13352v3`](https://arxiv.org/abs/2406.13352v3) | `baseline` | [security](../research/security.md) | AgentDojo provides an indirect-injection baseline for security drill scenarios. |
+| [`2306.05499v3`](https://arxiv.org/abs/2306.05499v3) | `threat` | [security](../research/security.md) | Indirect prompt injection motivates strict `script-src 'none'` isolation on docs routes. |
+
 ## Cross-References
 
 * [Arcade Design Document](../design/arcade.md)
