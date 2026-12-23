@@ -45,10 +45,10 @@ use srx_proto::{
     McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq,
     PairingTicket, PeerRole, PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier,
     ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq, SubagentMessageReq,
-    SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank, WorkDispatchManifest,
-    WorkDispatchRequest, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCreateReq,
-    WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
+    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq,
+    SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank,
+    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
+    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -6548,7 +6548,14 @@ fn dispatch(
                 kill_daemon_subagent(sd, &req_body)
             }) {
                 Ok(resp) => {
-                    record_audit(auth, now_ns, "subagent_kill", &session.role, "subagents", "OK");
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "subagent_kill",
+                        &session.role,
+                        "subagents",
+                        "OK",
+                    );
                     HttpResponse::json(200, json!(resp))
                 }
                 Err(err) => {

@@ -343,9 +343,7 @@ pub fn dispatch_submitted_line(
                     let (Some(ty), Some(role), Some(prompt)) =
                         (parts.next(), parts.next(), parts.next())
                     else {
-                        app.push_chat_line(
-                            "[agents] usage: /agents spawn <type> <role> <prompt>",
-                        );
+                        app.push_chat_line("[agents] usage: /agents spawn <type> <role> <prompt>");
                         return TuiLoopAction::Continue;
                     };
                     match b.subagent_spawn(&srx_proto::SubagentSpawnReq {
@@ -372,9 +370,7 @@ pub fn dispatch_submitted_line(
                         },
                         kill_all,
                     }) {
-                        Ok(r) => {
-                            app.push_chat_line(&format!("[agents] killed {}", r.killed_count))
-                        }
+                        Ok(r) => app.push_chat_line(&format!("[agents] killed {}", r.killed_count)),
                         Err(e) => app.push_chat_line(&format!("[agents] {e}")),
                     }
                 }
@@ -658,7 +654,8 @@ pub fn dispatch_submitted_line(
                     }
                 }
             }
-            SlashCommandResult::LearnCmd(arg) => {
+            SlashCommandResult::LearnCmd(arg) =>
+            {
                 #[cfg(unix)]
                 if let Some(b) = bridge {
                     let mut parts = arg.splitn(3, ' ');

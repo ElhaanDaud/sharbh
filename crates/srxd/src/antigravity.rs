@@ -896,7 +896,9 @@ impl DaemonRuntime {
             || prompt.len() > 8192
             || type_name.chars().any(char::is_control)
             || role.chars().any(char::is_control)
-            || prompt.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
+            || prompt
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t')
         {
             return Err(DaemonError::BadRequest(
                 "Subagent type_name, role, and prompt must be non-empty and bounded.".to_owned(),
@@ -961,7 +963,9 @@ impl DaemonRuntime {
         let msg = req.message.trim();
         if msg.is_empty()
             || msg.len() > 8192
-            || msg.chars().any(|c| c.is_control() && c != '\n' && c != '\t')
+            || msg
+                .chars()
+                .any(|c| c.is_control() && c != '\n' && c != '\t')
         {
             return Err(DaemonError::BadRequest(
                 "Subagent message must be 1..=8192 printable bytes.".to_owned(),
@@ -1699,12 +1703,15 @@ mod tests {
     }
 
     #[test]
-    fn subagent_lifecycle_cap_and_learn_draft_confirm_apply() -> Result<(), Box<dyn std::error::Error>> {
+    fn subagent_lifecycle_cap_and_learn_draft_confirm_apply()
+    -> Result<(), Box<dyn std::error::Error>> {
         let base = std::env::temp_dir().join(format!("srxd-sa-learn-{}", uuid::Uuid::now_v7()));
         let ws_dir = base.join("ws");
         std::fs::create_dir_all(&ws_dir)?;
-        let runtime =
-            DaemonRuntime::open(DaemonConfig::zero_config(base.join("state"), ws_dir.clone()))?;
+        let runtime = DaemonRuntime::open(DaemonConfig::zero_config(
+            base.join("state"),
+            ws_dir.clone(),
+        ))?;
 
         // Spawn, list, message, kill subagents and verify cap 16.
         let mut first_id = String::new();
@@ -1720,14 +1727,16 @@ mod tests {
             }
         }
         assert_eq!(runtime.handle_subagent_list()?.len(), MAX_ACTIVE_SUBAGENTS);
-        assert!(runtime
-            .handle_subagent_spawn(&SubagentSpawnReq {
-                type_name: "research".to_owned(),
-                role: "Overflow".to_owned(),
-                prompt: "Should fail".to_owned(),
-                workspace_mode: None,
-            })
-            .is_err());
+        assert!(
+            runtime
+                .handle_subagent_spawn(&SubagentSpawnReq {
+                    type_name: "research".to_owned(),
+                    role: "Overflow".to_owned(),
+                    prompt: "Should fail".to_owned(),
+                    workspace_mode: None,
+                })
+                .is_err()
+        );
 
         let msg_resp = runtime.handle_subagent_message(&SubagentMessageReq {
             conversation_id: first_id.clone(),
@@ -1757,7 +1766,11 @@ mod tests {
         })?;
         assert_eq!(rule_draft.target_rel_path, ".agents/rules/retry-policy.md");
         assert!(rule_draft.redaction_count >= 1);
-        assert!(!rule_draft.markdown.contains("sk-1234567890abcdefghijklmnop"));
+        assert!(
+            !rule_draft
+                .markdown
+                .contains("sk-1234567890abcdefghijklmnop")
+        );
 
         let bad_apply = runtime.handle_learn_apply(&LearnApplyReq {
             kind: "rule".to_owned(),
@@ -1795,7 +1808,11 @@ mod tests {
             applied_skill.target_rel_path,
             ".agents/skills/audit-helper/SKILL.md"
         );
-        assert!(ws_dir.join(".agents/skills/audit-helper/SKILL.md").is_file());
+        assert!(
+            ws_dir
+                .join(".agents/skills/audit-helper/SKILL.md")
+                .is_file()
+        );
 
         let _ = std::fs::remove_dir_all(&base);
         Ok(())

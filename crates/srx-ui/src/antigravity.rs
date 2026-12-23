@@ -256,7 +256,11 @@ impl AntigravityDeskState {
         worktree_id: Option<String>,
     ) {
         let prompt_title = prompt_title.into();
-        if let Some(existing) = self.provenance.iter_mut().find(|p| p.change_id == change_id) {
+        if let Some(existing) = self
+            .provenance
+            .iter_mut()
+            .find(|p| p.change_id == change_id)
+        {
             existing.turn_id = turn_id;
             existing.prompt_title = prompt_title;
             existing.worktree_id = worktree_id;
@@ -292,7 +296,11 @@ impl AntigravityDeskState {
         target_worktree_id: Option<String>,
         target_label: impl Into<String>,
     ) -> Option<ThreadForkRecord> {
-        if !self.thread_cards.iter().any(|c| c.turn_id == source_turn_id) {
+        if !self
+            .thread_cards
+            .iter()
+            .any(|c| c.turn_id == source_turn_id)
+        {
             return None;
         }
         let target_label = target_label.into();
@@ -2045,8 +2053,9 @@ mod gpui_views {
                             .text_color(rgba8_to_gpui(chrome.fg_primary))
                             .cursor_pointer()
                             .on_click(cx.listener(|this, _, _, cx| {
-                                if let Ok(DesktopLiveResult::Subagents(rows)) =
-                                    this.shell.dispatch_live_action(DesktopLiveAction::SubagentList)
+                                if let Ok(DesktopLiveResult::Subagents(rows)) = this
+                                    .shell
+                                    .dispatch_live_action(DesktopLiveAction::SubagentList)
                                 {
                                     this.ag.subagents = rows;
                                     this.status_message = "Subagents refreshed.".to_owned();
@@ -2113,13 +2122,14 @@ mod gpui_views {
                                     ))
                                     .is_ok()
                                 {
-                                    this.ag
-                                        .subagents
-                                        .retain(|s| s.conversation_id != cid);
+                                    this.ag.subagents.retain(|s| s.conversation_id != cid);
                                 }
                                 cx.notify();
                             }))
-                            .child(format!("Kill {}", &sa.conversation_id[..sa.conversation_id.len().min(6)])),
+                            .child(format!(
+                                "Kill {}",
+                                &sa.conversation_id[..sa.conversation_id.len().min(6)]
+                            )),
                     );
                 }
                 body_box = body_box.child(sa_controls);

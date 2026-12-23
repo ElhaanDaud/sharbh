@@ -9,19 +9,18 @@ use srx_proto::{
     ApprovalDecideReq, BrowserActReq, BrowserAddToChatReq, BrowserLogsPayload, BrowserLogsReq,
     BrowserNavigateReq, BrowserOpenReq, BrowserSelectionPayload, BrowserSnapshotPayload,
     BrowserSnapshotReq, CustomizationEntryDto, CustomizationListResp, GateRecord, GateResolveReq,
-    GateResolveResp, IndexStatusResp, LiveSessionInfo, LoopStartRequest, LoopStartResponse,
-    McpCallReq, McpCallResp, McpGrantDto, McpGrantReq, McpGrantsListReq, McpGrantsListResp,
-    McpProbeReq, McpProbeResp, McpRevokeReq, McpRevokeResp, McpStatusResp, PairCreateReq,
-    PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, PlanGetResponse, PlanListResponse,
-    LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp, PlanMutationOp,
-    PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq,
-    SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
-    SessionWriteReq, SubagentDto, SubagentKillReq, SubagentKillResp, SubagentMessageReq,
-    SubagentMessageResp, SubagentSpawnReq, SwarmEventSubscribeRequest, SwarmPushEvent,
-    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
-    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq,
-    WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
+    LiveSessionInfo, LoopStartRequest, LoopStartResponse, McpCallReq, McpCallResp, McpGrantDto,
+    McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
+    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    PendingApprovalRecord, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
+    RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq,
+    ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto,
+    SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, UsageSummaryResp, VerifySelfTestResp,
+    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -918,10 +917,11 @@ mod unix {
         MAX_PLAN_LIST_ITEMS, MAX_PTY_READ_BYTES, MAX_PTY_WRITE_BYTES, MAX_WORKER_SUMMARY_BYTES,
         MAX_WORKTREE_DIFF_BYTES, sanitize_browser_logs, sanitize_browser_selection,
         sanitize_browser_snapshot, sanitize_customization_list, sanitize_gate_record,
-        sanitize_inline_label, sanitize_mcp_call, sanitize_mcp_grant, sanitize_mcp_grants_list,
-        sanitize_mcp_probe, sanitize_mcp_status, sanitize_pair_record, sanitize_schedule_record,
-        sanitize_learn_apply, sanitize_learn_draft, sanitize_session_fork, sanitize_subagent_dto,
-        sanitize_terminal_output, sanitize_usage_summary, truncate_utf8_bytes,
+        sanitize_inline_label, sanitize_learn_apply, sanitize_learn_draft, sanitize_mcp_call,
+        sanitize_mcp_grant, sanitize_mcp_grants_list, sanitize_mcp_probe, sanitize_mcp_status,
+        sanitize_pair_record, sanitize_schedule_record, sanitize_session_fork,
+        sanitize_subagent_dto, sanitize_terminal_output, sanitize_usage_summary,
+        truncate_utf8_bytes,
     };
     use crate::error::WebError;
     use serde::de::DeserializeOwned;
@@ -1858,10 +1858,7 @@ mod unix {
         call_json(&mut client, CMD_SUBAGENT_KILL, &body)
     }
 
-    pub fn draft_learn(
-        state_dir: &Path,
-        req: &LearnDraftReq,
-    ) -> Result<LearnDraftResp, WebError> {
+    pub fn draft_learn(state_dir: &Path, req: &LearnDraftReq) -> Result<LearnDraftResp, WebError> {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid learn draft payload: {e}")))?;
@@ -1870,10 +1867,7 @@ mod unix {
         Ok(resp)
     }
 
-    pub fn apply_learn(
-        state_dir: &Path,
-        req: &LearnApplyReq,
-    ) -> Result<LearnApplyResp, WebError> {
+    pub fn apply_learn(state_dir: &Path, req: &LearnApplyReq) -> Result<LearnApplyResp, WebError> {
         let mut client = connect(state_dir)?;
         let body = serde_json::to_vec(req)
             .map_err(|e| WebError::BadRequest(format!("Invalid learn apply payload: {e}")))?;
