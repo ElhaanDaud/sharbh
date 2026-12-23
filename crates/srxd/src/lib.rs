@@ -69,18 +69,22 @@ pub use srx_proto::{
     CMD_DOCTOR, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_HOOK_STATUS,
     CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MACHINE_LIST, CMD_MACHINE_MANAGE,
     CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE,
-    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH, CMD_POLICY_EVAL,
-    CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE,
-    CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE,
+    CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH,
+    CMD_POLICY_EVAL, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
+    CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
+    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
+    CMD_SESSION_WRITE, CMD_SHUTDOWN, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
+    CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE,
+    CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
+    CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
+    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
     CMD_VERIFY_STATUS, CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START,
-    CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto,
-    IndexStatusResp, RelayProbeResp, RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
+    CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF,
+    CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiagBundleDto, IndexStatusResp, RelayProbeResp,
+    RelayStatusResp, VerifySelfTestResp, VerifyStatusResp,
 };
 use srx_sandbox::{DoctorReport, LocalSandboxProvider, run_doctor_probes};
 use srx_store::{
@@ -649,6 +653,47 @@ impl DaemonRuntime {
                 let req: WorktreeApplyPatchReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.orch.worktree_apply_patch(&req)?)
             }
+            CMD_WORKTREE_COMMIT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_WORKTREE_COMMIT));
+                }
+                let req: srx_proto::WorktreeCommitReq = decode_json(&env.body_bytes)?;
+                let resp = self.orch.worktree_commit(&req)?;
+                self.record_t3_audit(
+                    "operator",
+                    "worktree_commit",
+                    &serde_json::json!({
+                        "worktree_id": resp.worktree_id,
+                        "commit_oid": resp.commit_oid,
+                        "branch": resp.branch
+                    })
+                    .to_string(),
+                );
+                encode_json(&resp)
+            }
+            CMD_WORKTREE_PUSH => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_WORKTREE_PUSH));
+                }
+                let req: srx_proto::WorktreePushReq = decode_json(&env.body_bytes)?;
+                let airgap = self.axes.egress == EgressTier::AirgapLocal;
+                let resp = self.orch.worktree_push(&req, airgap)?;
+                self.record_t3_audit(
+                    req.approval_actor.as_deref().unwrap_or("operator"),
+                    "worktree_push",
+                    &serde_json::json!({
+                        "worktree_id": resp.worktree_id,
+                        "remote": resp.remote,
+                        "branch": resp.branch
+                    })
+                    .to_string(),
+                );
+                encode_json(&resp)
+            }
+            CMD_WORKTREE_PR_DRAFT => {
+                let req: srx_proto::WorktreePrDraftReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.worktree_pr_draft(&req)?)
+            }
             CMD_RUN_CREATE => {
                 let req: RunCreateReq = decode_json(&env.body_bytes)?;
                 encode_json(&self.orch.run_create(&req)?)
@@ -773,6 +818,120 @@ impl DaemonRuntime {
                 let req: PairRevokeReq = decode_json(&env.body_bytes)?;
                 self.orch.pair_revoke(&req)?;
                 Ok((b"{\"revoked\":true}".to_vec(), false))
+            }
+            CMD_PAIR_APPROVE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_PAIR_APPROVE));
+                }
+                let req: srx_proto::PairApproveReq = decode_json(&env.body_bytes)?;
+                let rec = self.orch.pair_approve(&req)?;
+                self.record_t3_audit(
+                    &req.actor,
+                    "pair_approve",
+                    &serde_json::json!({
+                        "device_id": rec.id,
+                        "approved": rec.approved,
+                        "revoked": rec.revoked
+                    })
+                    .to_string(),
+                );
+                encode_json(&rec)
+            }
+            CMD_THREAD_CREATE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_CREATE));
+                }
+                let req: srx_proto::ThreadCreateReq = decode_json(&env.body_bytes)?;
+                let rec = self.orch.thread_create(&req)?;
+                self.record_t3_audit(
+                    "operator",
+                    "thread_create",
+                    &serde_json::json!({
+                        "thread_id": rec.id,
+                        "provider": rec.provider,
+                        "model": rec.model
+                    })
+                    .to_string(),
+                );
+                encode_json(&rec)
+            }
+            CMD_THREAD_LIST => encode_json(&self.orch.thread_list()?),
+            CMD_THREAD_SWITCH_MODEL => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_SWITCH_MODEL));
+                }
+                let req: srx_proto::ThreadSwitchModelReq = decode_json(&env.body_bytes)?;
+                let rec = self.orch.thread_switch_model(&req)?;
+                self.record_t3_audit(
+                    "operator",
+                    "thread_switch_model",
+                    &serde_json::json!({
+                        "thread_id": rec.id,
+                        "provider": rec.provider,
+                        "model": rec.model
+                    })
+                    .to_string(),
+                );
+                encode_json(&rec)
+            }
+            CMD_THREAD_QUEUE_PUSH => {
+                let req: srx_proto::ThreadQueuePushReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.thread_queue_push(&req)?)
+            }
+            CMD_THREAD_QUEUE_LIST => {
+                let req: srx_proto::ThreadQueueListReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.thread_queue_list(&req)?)
+            }
+            CMD_THREAD_HANDOFF => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_HANDOFF));
+                }
+                let req: srx_proto::ThreadHandoffReq = decode_json(&env.body_bytes)?;
+                let resp = self.orch.thread_handoff(&req)?;
+                self.record_t3_audit(
+                    "operator",
+                    "thread_handoff",
+                    &serde_json::json!({
+                        "source_thread_id": resp.source_thread_id,
+                        "target_thread_id": resp.target_thread.id,
+                        "target_provider": resp.target_thread.provider
+                    })
+                    .to_string(),
+                );
+                encode_json(&resp)
+            }
+            CMD_THREAD_CHECKPOINT_CREATE => {
+                let req: srx_proto::ThreadCheckpointCreateReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.thread_checkpoint_create(&req)?)
+            }
+            CMD_THREAD_CHECKPOINT_LIST => {
+                let req: srx_proto::ThreadCheckpointListReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.thread_checkpoint_list(&req)?)
+            }
+            CMD_THREAD_CHECKPOINT_REVERT => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_CHECKPOINT_REVERT));
+                }
+                let req: srx_proto::ThreadCheckpointRevertReq = decode_json(&env.body_bytes)?;
+                let resp = self.orch.thread_checkpoint_revert(&req)?;
+                self.record_t3_audit(
+                    "operator",
+                    "thread_checkpoint_revert",
+                    &serde_json::json!({
+                        "thread_id": resp.thread_id,
+                        "checkpoint_id": resp.checkpoint_id,
+                        "reverted_files": resp.reverted_files
+                    })
+                    .to_string(),
+                );
+                encode_json(&resp)
+            }
+            CMD_THREAD_ARCHIVE => {
+                if plane == SocketPlane::Worker {
+                    return Err(DaemonError::UnauthorizedPlane(CMD_THREAD_ARCHIVE));
+                }
+                let req: srx_proto::ThreadArchiveReq = decode_json(&env.body_bytes)?;
+                encode_json(&self.orch.thread_archive(&req)?)
             }
             CMD_SCHEDULE_CREATE => {
                 if plane == SocketPlane::Worker {
@@ -3428,6 +3587,23 @@ impl DaemonRuntime {
             .append_idempotent(&entry)
             .map_err(|e| DaemonError::Store(e.to_string()))?;
         Ok(decision)
+    }
+
+    fn record_t3_audit(&self, actor: &str, event: &str, payload_jcs: &str) {
+        let now_ns = SystemClock.now_ns();
+        let seq = self.next_audit_seq.fetch_add(1, Ordering::AcqRel);
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(seq),
+            event_id: uuid::Uuid::now_v7(),
+            category: AuditCategory::TaskLifecycle,
+            actor: actor.to_owned(),
+            payload_jcs: payload_jcs.to_owned(),
+            created_ns: now_ns,
+        };
+        if let Ok(audit) = self.audit_db.lock() {
+            let _ = audit
+                .append_event_with_ext(&entry, &serde_json::json!({ "event": event }).to_string());
+        }
     }
 
     /// Drains pending `audit_outbox` rows from `srx-kernel.db` into `srx-audit.db`.

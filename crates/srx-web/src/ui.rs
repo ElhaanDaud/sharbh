@@ -1597,7 +1597,26 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
     };
     let mut pair_rows = String::new();
     for pair in &view.daemon.paired_devices {
-        let state_label = if pair.revoked { "Revoked" } else { "Active" };
+        let state_label = if pair.revoked {
+            "Revoked"
+        } else if !pair.approved {
+            "Pending Approval"
+        } else {
+            "Active"
+        };
+        let approve_btn = if is_operator && !pair.revoked && !pair.approved {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pair/approve\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"device_id\" value=\"{}\">\
+<input type=\"hidden\" name=\"approve\" value=\"true\">\
+<button class=\"btn btn-primary\" type=\"submit\">Approve</button></form>",
+                html_escape(&pair.id),
+            )
+        } else {
+            String::new()
+        };
         let revoke_btn = if is_operator && !pair.revoked {
             format!(
                 "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/pair/revoke\">\
@@ -1611,7 +1630,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
             String::new()
         };
         pair_rows.push_str(&format!(
-            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{state_label}</span></span>{revoke_btn}</div>",
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}</span><span class=\"plan-title\">{state_label}</span></span>{approve_btn}{revoke_btn}</div>",
             html_escape(&pair.surface),
         ));
     }
@@ -2245,9 +2264,14 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <button class=\"btn btn-primary\" type=\"submit\">Mint /r/&lt;slug&gt; Invite</button>\
 </div>\
 </form>\
-{invite_html}\
-</div>\n\
-</div>\n",
+{invite_html}
+</div>\n
+</div>\n
+<section class=\"panel\" aria-label=\"Multi-Agent Thread Hub\">\
+<h2>Multi-Agent Thread Hub (T3 Code Parity)</h2>\
+<p class=\"badge\">Pending device approvals: {t3_pending} · Active threads: {t3_count}</p>\
+{t3_hub_html}\
+</section>\n",
         view.active_sessions,
         html_escape(&view.session.sas_code),
         html_escape(&view.session.role),
@@ -2263,6 +2287,9 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         html_escape(&view.session.gpu_backend),
         view.active_sessions,
         fbar = family_bar(),
+        t3_pending = view.daemon.pending_device_approvals,
+        t3_count = view.daemon.threads.len(),
+        t3_hub_html = render_thread_hub_html(&view.daemon.threads, &tok, &cur_dir_esc, is_operator),
     );
     page_shell("Workspace", view.egress, &body)
 }
@@ -2503,6 +2530,66 @@ pub fn render_tv_wallboard(view: &TvWallboardView<'_>) -> String {
         tile_attrs(4),
         render_icon_use("server", OpticalSize::Size20, "srx-icon-accent"),
     )
+}
+
+/// Renders the T3-parity Multi-Agent Thread Hub panel (`FF-189`..`FF-194`).
+fn render_thread_hub_html(
+    threads: &[srx_proto::ThreadRecord],
+    tok: &str,
+    cur_dir_esc: &str,
+    is_operator: bool,
+) -> String {
+    let mut rows = String::new();
+    for t in threads {
+        let model_form = if is_operator {
+            format!(
+                "<form class=\"file-form\" method=\"post\" action=\"/workspace/daemon/thread/model\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"hidden\" name=\"thread_id\" value=\"{}\">\
+<select name=\"provider\">\
+<option value=\"claude\">claude</option>\
+<option value=\"codex\">codex</option>\
+<option value=\"cursor\">cursor</option>\
+<option value=\"grok\">grok</option>\
+<option value=\"opencode\">opencode</option>\
+<option value=\"antigravity\">antigravity</option>\
+<option value=\"local\">local</option>\
+</select>\
+<input type=\"text\" name=\"model\" value=\"{}\" placeholder=\"model\">\
+<button class=\"btn\" type=\"submit\">Swap</button></form>",
+                html_escape(&t.id),
+                html_escape(&t.model),
+            )
+        } else {
+            String::new()
+        };
+        rows.push_str(&format!(
+            "<div class=\"plan-row\"><span class=\"plan-meta\"><span class=\"plan-key\">{}/{}</span><span class=\"plan-title\">{} (turns={}, queued={})</span></span>{model_form}</div>",
+            html_escape(&t.provider),
+            html_escape(&t.model),
+            html_escape(&t.title),
+            t.turn_count,
+            t.queued_count,
+        ));
+    }
+    if rows.is_empty() {
+        rows.push_str("<p class=\"badge\">No threads yet. Use srx thread create or POST /api/v1/daemon/threads.</p>");
+    }
+    let create_form = if is_operator {
+        format!(
+            "<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/thread/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<input type=\"text\" name=\"title\" placeholder=\"Thread title\" required>\
+<select name=\"provider\"><option value=\"claude\">claude</option><option value=\"codex\">codex</option><option value=\"opencode\">opencode</option><option value=\"local\">local</option></select>\
+<input type=\"text\" name=\"model\" value=\"default\" placeholder=\"model\">\
+<button class=\"btn btn-primary\" type=\"submit\">New Thread</button></form>"
+        )
+    } else {
+        String::new()
+    };
+    format!("{rows}{create_form}")
 }
 
 /// Renders a fail-closed error page carrying the exact `SRX-WEB-E0*` code.

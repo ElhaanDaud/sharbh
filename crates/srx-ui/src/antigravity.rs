@@ -11,7 +11,8 @@ use srx_kit::{
 };
 use srx_proto::{
     BrowserElementRefDto, ChangeId, CustomizationListResp, LearnDraftResp, ScheduleRecord,
-    SubagentDto, UsageSummaryResp,
+    SubagentDto, ThreadCheckpointRecord, ThreadQueueItem, ThreadRecord, UsageSummaryResp,
+    WorktreePrDraftResp,
 };
 
 const MAX_CHAT_HISTORY: usize = 128;
@@ -94,6 +95,11 @@ pub struct AntigravityDeskState {
     pub inline_diff: Option<InlineDiffOverlay>,
     pub diagnostics: Vec<EditorDiagnostic>,
     pub code_lenses: Vec<CodeLensItem>,
+    pub threads: Vec<ThreadRecord>,
+    pub active_thread_id: Option<String>,
+    pub thread_queue: Vec<ThreadQueueItem>,
+    pub thread_checkpoints: Vec<ThreadCheckpointRecord>,
+    pub last_pr_draft: Option<WorktreePrDraftResp>,
 }
 
 impl Default for AntigravityDeskState {
@@ -144,6 +150,11 @@ impl Default for AntigravityDeskState {
             inline_diff: None,
             diagnostics: Vec::new(),
             code_lenses: Vec::new(),
+            threads: Vec::new(),
+            active_thread_id: None,
+            thread_queue: Vec::new(),
+            thread_checkpoints: Vec::new(),
+            last_pr_draft: None,
         }
     }
 }

@@ -1,0 +1,948 @@
+//! T3 Code parity lifecycle CLI (`srx up`, `serve`, `status`, `connect`, `thread`, `import-t3`)
+//! (`FF-188`..`FF-194`).
+
+use crate::client::{rpc_call, rpc_call_empty};
+use crate::{default_state_dir, print_or_json};
+use clap::Subcommand;
+use serde::Serialize;
+use srx_kernel::{WorkspaceTrustDecision, import_t3_json};
+use srx_proto::{
+    CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PING, CMD_RELAY_STATUS, CMD_SESSION_LIST,
+    CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST,
+    CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
+    CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY,
+    CMD_WORKTREE_LIST, EgressTier, LiveSessionInfo, PairCreateReq, PairedDeviceRecord,
+    RelayStatusResp, SocketPlane, ThreadArchiveReq, ThreadCheckpointCreateReq,
+    ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
+    ThreadCheckpointRevertResp, ThreadCreateReq, ThreadEnvMode, ThreadHandoffReq,
+    ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq, ThreadQueueMode, ThreadQueuePushReq,
+    ThreadRecord, ThreadSwitchModelReq, UsageSummaryResp, WorktreeRecord,
+};
+use std::net::IpAddr;
+use std::path::{Path, PathBuf};
+
+/// Default loopback port for `srx up` and `srx serve` (T3 Code ergonomics).
+pub const DEFAULT_SRX_PORT: u16 = 3773;
+/// Maximum allowed `SRX_PORT_OFFSET`.
+pub const MAX_PORT_OFFSET: u16 = 1_000;
+
+/// CLI arguments for `srx up` (boxed in `Commands` to keep stack frames small).
+#[derive(Debug, clap::Args)]
+pub struct UpArgs {
+    #[arg(long)]
+    pub connect: bool,
+    #[arg(long)]
+    pub lan: bool,
+    #[arg(long)]
+    pub port: Option<u16>,
+    #[arg(long)]
+    pub host: Option<String>,
+    #[arg(long)]
+    pub no_browser: bool,
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    #[arg(long)]
+    pub dry_run: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// CLI arguments for `srx serve` (boxed in `Commands` to keep stack frames small).
+#[derive(Debug, clap::Args)]
+pub struct ServeArgs {
+    #[arg(long)]
+    pub port: Option<u16>,
+    #[arg(long)]
+    pub host: Option<String>,
+    #[arg(long)]
+    pub no_browser: bool,
+    #[arg(long)]
+    pub lan: bool,
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    #[arg(long)]
+    pub workspace: Option<PathBuf>,
+}
+
+/// CLI arguments for `srx status` (boxed in `Commands` to keep stack frames small).
+#[derive(Debug, clap::Args)]
+pub struct StatusArgs {
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// CLI arguments for `srx connect` (boxed in `Commands` to keep stack frames small).
+#[derive(Debug, clap::Args)]
+pub struct ConnectArgs {
+    #[arg(long = "for")]
+    pub target_label: Option<String>,
+    #[arg(long)]
+    pub ttl_secs: Option<u32>,
+    #[arg(long)]
+    pub lan: bool,
+    #[arg(long)]
+    pub relay_hint: Option<String>,
+    #[arg(long)]
+    pub state_dir: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// CLI arguments for `srx import-t3` (boxed in `Commands` to keep stack frames small).
+#[derive(Debug, clap::Args)]
+pub struct ImportT3Args {
+    pub path: PathBuf,
+    #[arg(long)]
+    pub trust: bool,
+    #[arg(long)]
+    pub write_tasks: Option<PathBuf>,
+    #[arg(long)]
+    pub json: bool,
+}
+
+/// Resolved host/port/instance binding derived from CLI flags and `SRX_*` env vars.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ResolvedBind {
+    pub host: String,
+    pub port: u16,
+    pub bind_addr: String,
+    pub instance: Option<String>,
+    pub allow_remote: bool,
+    pub egress: String,
+}
+
+fn is_valid_instance_slug(raw: &str) -> bool {
+    !raw.is_empty()
+        && raw.len() <= 32
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim();
+    if h.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    h.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
+/// Resolves `host`, `port`, and `instance` from explicit CLI flags and environment overrides
+/// (`SRX_HOST`, `SRX_PORT`, `SRX_PORT_OFFSET`, `SRX_INSTANCE`), failing closed on non-loopback
+/// bindings without `--lan` or `--allow-remote`.
+pub fn resolve_host_port(
+    cli_host: Option<&str>,
+    cli_port: Option<u16>,
+    allow_lan: bool,
+    connect: bool,
+) -> Result<ResolvedBind, String> {
+    let env_host = std::env::var("SRX_HOST")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let env_port = std::env::var("SRX_PORT")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let env_offset = std::env::var("SRX_PORT_OFFSET")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let env_instance = std::env::var("SRX_INSTANCE")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    resolve_host_port_from(
+        cli_host,
+        cli_port,
+        env_host.as_deref(),
+        env_port.as_deref(),
+        env_offset.as_deref(),
+        env_instance.as_deref(),
+        allow_lan,
+        connect,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn resolve_host_port_from(
+    cli_host: Option<&str>,
+    cli_port: Option<u16>,
+    env_host: Option<&str>,
+    env_port: Option<&str>,
+    env_offset: Option<&str>,
+    env_instance: Option<&str>,
+    allow_lan: bool,
+    connect: bool,
+) -> Result<ResolvedBind, String> {
+    let host = cli_host
+        .or(env_host)
+        .unwrap_or("127.0.0.1")
+        .trim()
+        .to_owned();
+    if host.is_empty() || host.chars().any(char::is_control) {
+        return Err("invalid host value".to_owned());
+    }
+    let base_port = match (cli_port, env_port) {
+        (Some(p), _) => p,
+        (None, Some(raw)) => raw
+            .trim()
+            .parse::<u16>()
+            .map_err(|_| format!("invalid SRX_PORT '{raw}'"))?,
+        (None, None) => DEFAULT_SRX_PORT,
+    };
+    let offset = match env_offset {
+        Some(raw) => {
+            let v = raw
+                .trim()
+                .parse::<u16>()
+                .map_err(|_| format!("invalid SRX_PORT_OFFSET '{raw}'"))?;
+            if v > MAX_PORT_OFFSET {
+                return Err(format!(
+                    "SRX_PORT_OFFSET {v} exceeds maximum {MAX_PORT_OFFSET}"
+                ));
+            }
+            v
+        }
+        None => 0,
+    };
+    let port = base_port
+        .checked_add(offset)
+        .filter(|&p| p > 0)
+        .ok_or_else(|| format!("resolved port overflowed from {base_port}+{offset}"))?;
+    let instance = match env_instance {
+        Some(raw) => {
+            let t = raw.trim();
+            if !is_valid_instance_slug(t) {
+                return Err(format!(
+                    "invalid SRX_INSTANCE '{t}' (expected 1..=32 ASCII [A-Za-z0-9_-])"
+                ));
+            }
+            Some(t.to_owned())
+        }
+        None => None,
+    };
+    if !is_loopback_host(&host) && !allow_lan {
+        return Err(format!(
+            "refusing non-loopback host '{host}' without --lan or --allow-remote"
+        ));
+    }
+    let bind_addr = if host.contains(':') {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let egress = if connect {
+        "InternetRelay"
+    } else if allow_lan {
+        "LanVpnMesh"
+    } else {
+        "AirgapLocal"
+    };
+    Ok(ResolvedBind {
+        host,
+        port,
+        bind_addr,
+        instance,
+        allow_remote: allow_lan,
+        egress: egress.to_owned(),
+    })
+}
+
+fn instance_state_dir(base: Option<PathBuf>, instance: Option<&str>) -> PathBuf {
+    let dir = base.unwrap_or_else(default_state_dir);
+    if let Some(slug) = instance {
+        dir.join("instances").join(slug)
+    } else {
+        dir
+    }
+}
+
+fn parse_egress_tier(raw: &str) -> EgressTier {
+    match raw {
+        "InternetRelay" => EgressTier::InternetRelay,
+        "LanVpnMesh" => EgressTier::LanVpnMesh,
+        _ => EgressTier::AirgapLocal,
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ThreadAction {
+    /// Create a Multi-Agent Thread Hub thread.
+    Create {
+        title: String,
+        #[arg(long, default_value = "claude")]
+        provider: String,
+        #[arg(long, default_value = "default")]
+        model: String,
+        #[arg(long, default_value = "worktree")]
+        env: String,
+        #[arg(long)]
+        worktree: Option<String>,
+        #[arg(long)]
+        branch: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List Thread Hub threads.
+    List {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Swap provider and model mid-thread.
+    SwitchModel {
+        id: String,
+        #[arg(long)]
+        provider: String,
+        #[arg(long)]
+        model: String,
+        #[arg(long)]
+        reason: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Steer or queue a prompt onto an active thread.
+    Queue {
+        id: String,
+        prompt: String,
+        #[arg(long, default_value = "queue")]
+        mode: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List queued or steering prompts for a thread.
+    QueueList {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Hand off a thread to another provider/model with secret-scrubbed summary.
+    Handoff {
+        id: String,
+        #[arg(long)]
+        to_provider: String,
+        #[arg(long)]
+        to_model: String,
+        #[arg(long)]
+        summary: Option<String>,
+        #[arg(long)]
+        new_worktree: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Save a turn-by-turn Git tree checkpoint for a thread.
+    Checkpoint {
+        id: String,
+        #[arg(long)]
+        turn: u32,
+        #[arg(long)]
+        label: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// List checkpoints saved for a thread.
+    Checkpoints {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Revert a thread to a checkpoint (with optional file rollback and expected tree guard).
+    Revert {
+        id: String,
+        checkpoint_id: String,
+        #[arg(long)]
+        revert_files: bool,
+        #[arg(long)]
+        expected_tree: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Archive a thread.
+    Archive {
+        id: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// Executes `srx up`.
+#[allow(clippy::too_many_arguments)]
+pub fn cmd_up(
+    connect: bool,
+    lan: bool,
+    port: Option<u16>,
+    host: Option<String>,
+    no_browser: bool,
+    state_dir: Option<PathBuf>,
+    dry_run: bool,
+    json: bool,
+) -> Result<(), String> {
+    let bind = resolve_host_port(host.as_deref(), port, lan, connect)?;
+    let dir = instance_state_dir(state_dir, bind.instance.as_deref());
+    let daemon_ok =
+        rpc_call_empty::<serde_json::Value>(&dir, SocketPlane::Client, CMD_PING).is_ok();
+    let pairing = if connect && daemon_ok && !dry_run {
+        rpc_call::<_, PairedDeviceRecord>(
+            &dir,
+            SocketPlane::Client,
+            CMD_PAIR_CREATE,
+            &PairCreateReq {
+                surface: "mobile".to_owned(),
+                ttl_secs: Some(120),
+            },
+        )
+        .ok()
+    } else {
+        None
+    };
+
+    if dry_run {
+        let val = serde_json::json!({
+            "mode": "up",
+            "bind_addr": bind.bind_addr,
+            "url": format!("http://{}/", bind.bind_addr),
+            "egress": bind.egress,
+            "allow_remote": bind.allow_remote,
+            "no_browser": no_browser,
+            "state_dir": dir.display().to_string(),
+            "daemon_reachable": daemon_ok,
+            "instance": bind.instance,
+        });
+        let human = format!(
+            "srx up (dry-run): url=http://{}/ egress={} daemon={} state_dir={}",
+            bind.bind_addr,
+            bind.egress,
+            if daemon_ok { "online" } else { "offline" },
+            dir.display()
+        );
+        return print_or_json(&val, json, &human);
+    }
+
+    if let Some(p) = &pairing {
+        eprintln!(
+            "Pairing ticket created (pending approval): id={} code={} — run: srx pair approve {}",
+            p.id, p.ticket_code, p.id
+        );
+    }
+    let _ = no_browser;
+    cmd_serve_inner(bind, dir, None)
+}
+
+/// Executes `srx serve`.
+pub fn cmd_serve(
+    port: Option<u16>,
+    host: Option<String>,
+    no_browser: bool,
+    lan: bool,
+    state_dir: Option<PathBuf>,
+    workspace: Option<PathBuf>,
+) -> Result<(), String> {
+    let bind = resolve_host_port(host.as_deref(), port, lan, false)?;
+    let dir = instance_state_dir(state_dir, bind.instance.as_deref());
+    let _ = no_browser;
+    cmd_serve_inner(bind, dir, workspace)
+}
+
+fn cmd_serve_inner(
+    bind: ResolvedBind,
+    state_dir: PathBuf,
+    workspace: Option<PathBuf>,
+) -> Result<(), String> {
+    let workspace_dir = workspace.or_else(|| std::env::current_dir().ok());
+    let cfg = srx_web::WebSecurityConfig {
+        bind: bind.bind_addr.clone(),
+        root_dir: None,
+        workspace_dir,
+        state_dir: Some(state_dir.clone()),
+        relay_urls: Vec::new(),
+        egress: parse_egress_tier(&bind.egress),
+        allow_remote: bind.allow_remote,
+    };
+    srx_web::validate_config(&cfg).map_err(|e| e.to_string())?;
+    let server = srx_web::WebServer::bind(cfg).map_err(|e| e.to_string())?;
+    let addr = server.local_addr();
+    println!(
+        "srx control plane listening on http://{addr}/ (egress={}, state_dir={})",
+        bind.egress,
+        state_dir.display()
+    );
+    server.serve_forever().map_err(|e| e.to_string())
+}
+
+/// Executes `srx status`.
+pub fn cmd_status(state_dir: Option<PathBuf>, json: bool) -> Result<(), String> {
+    let env_instance = std::env::var("SRX_INSTANCE")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let dir = instance_state_dir(state_dir, env_instance.as_deref());
+    let ping = rpc_call_empty::<serde_json::Value>(&dir, SocketPlane::Client, CMD_PING).ok();
+    let threads: Vec<ThreadRecord> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_THREAD_LIST).unwrap_or_default();
+    let worktrees: Vec<WorktreeRecord> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_WORKTREE_LIST).unwrap_or_default();
+    let sessions: Vec<LiveSessionInfo> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_SESSION_LIST).unwrap_or_default();
+    let pairs: Vec<PairedDeviceRecord> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_PAIR_LIST).unwrap_or_default();
+    let usage: Option<UsageSummaryResp> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_USAGE_SUMMARY).ok();
+    let relay: Option<RelayStatusResp> =
+        rpc_call_empty(&dir, SocketPlane::Client, CMD_RELAY_STATUS).ok();
+    let pending_approvals = pairs.iter().filter(|p| !p.revoked && !p.approved).count();
+    let val = serde_json::json!({
+        "daemon_online": ping.is_some(),
+        "state_dir": dir.display().to_string(),
+        "threads": threads.len(),
+        "worktrees": worktrees.len(),
+        "sessions": sessions.len(),
+        "paired_devices": pairs.len(),
+        "pending_device_approvals": pending_approvals,
+        "usage": usage,
+        "relay": relay,
+    });
+    let human = format!(
+        "daemon: {}\nstate_dir: {}\nthreads: {}\nworktrees: {}\nsessions: {}\ndevices: {} (pending approval: {})",
+        if ping.is_some() { "online" } else { "offline" },
+        dir.display(),
+        threads.len(),
+        worktrees.len(),
+        sessions.len(),
+        pairs.len(),
+        pending_approvals
+    );
+    print_or_json(&val, json, &human)
+}
+
+/// Executes `srx connect`.
+pub fn cmd_connect(
+    target_label: Option<String>,
+    ttl_secs: Option<u32>,
+    lan: bool,
+    relay_hint: Option<String>,
+    state_dir: Option<PathBuf>,
+    json: bool,
+) -> Result<(), String> {
+    let dir = state_dir.unwrap_or_else(default_state_dir);
+    let surface = if lan { "web" } else { "mobile" }.to_owned();
+    let rec: PairedDeviceRecord = rpc_call(
+        &dir,
+        SocketPlane::Client,
+        CMD_PAIR_CREATE,
+        &PairCreateReq { surface, ttl_secs },
+    )?;
+    let val = serde_json::json!({
+        "device_id": rec.id,
+        "surface": rec.surface,
+        "ticket_code": rec.ticket_code,
+        "approved": rec.approved,
+        "expires_ns": rec.expires_ns,
+        "for_label": target_label,
+        "relay_hint": relay_hint,
+        "approve_cmd": format!("srx pair approve {}", rec.id),
+    });
+    let human = format!(
+        "Pairing ticket created (approval required)\n  device_id: {}\n  code:      {}\n  approved:  {}\n  next:      srx pair approve {}",
+        rec.id, rec.ticket_code, rec.approved, rec.id
+    );
+    print_or_json(&val, json, &human)
+}
+
+/// Executes `srx thread ...`.
+pub fn cmd_thread(action: ThreadAction) -> Result<(), String> {
+    match action {
+        ThreadAction::Create {
+            title,
+            provider,
+            model,
+            env,
+            worktree,
+            branch,
+            state_dir,
+            json,
+        } => {
+            let env_mode = ThreadEnvMode::parse_slug(&env)
+                .ok_or_else(|| format!("invalid env mode '{env}' (expected local|worktree)"))?;
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: ThreadRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_CREATE,
+                &ThreadCreateReq {
+                    title,
+                    provider,
+                    model,
+                    env_mode,
+                    worktree_id: worktree,
+                    branch,
+                },
+            )?;
+            emit(
+                &rec,
+                json,
+                &format!(
+                    "created thread {} [{}/{}] {}",
+                    rec.id, rec.provider, rec.model, rec.title
+                ),
+            )
+        }
+        ThreadAction::List { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let items: Vec<ThreadRecord> =
+                rpc_call_empty(&dir, SocketPlane::Client, CMD_THREAD_LIST)?;
+            let human = items
+                .iter()
+                .map(|t| {
+                    format!(
+                        "{}  {}/{}  {:?}  turns={}  queued={}  {}",
+                        t.id, t.provider, t.model, t.status, t.turn_count, t.queued_count, t.title
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            emit(
+                &items,
+                json,
+                if human.is_empty() {
+                    "(no threads)"
+                } else {
+                    &human
+                },
+            )
+        }
+        ThreadAction::SwitchModel {
+            id,
+            provider,
+            model,
+            reason,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: ThreadRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_SWITCH_MODEL,
+                &ThreadSwitchModelReq {
+                    thread_id: id,
+                    provider,
+                    model,
+                    reason,
+                },
+            )?;
+            emit(
+                &rec,
+                json,
+                &format!("thread {} -> {}/{}", rec.id, rec.provider, rec.model),
+            )
+        }
+        ThreadAction::Queue {
+            id,
+            prompt,
+            mode,
+            state_dir,
+            json,
+        } => {
+            let q_mode = ThreadQueueMode::parse_slug(&mode)
+                .ok_or_else(|| format!("invalid queue mode '{mode}' (expected steer|queue)"))?;
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let item: ThreadQueueItem = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_QUEUE_PUSH,
+                &ThreadQueuePushReq {
+                    thread_id: id,
+                    mode: q_mode,
+                    prompt,
+                },
+            )?;
+            emit(
+                &item,
+                json,
+                &format!(
+                    "queued {} ({}) on {}",
+                    item.id,
+                    item.mode.as_str(),
+                    item.thread_id
+                ),
+            )
+        }
+        ThreadAction::QueueList {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let items: Vec<ThreadQueueItem> = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_QUEUE_LIST,
+                &ThreadQueueListReq { thread_id: id },
+            )?;
+            let human = items
+                .iter()
+                .map(|i| {
+                    format!(
+                        "{}  {}  delivered={}  {}",
+                        i.id,
+                        i.mode.as_str(),
+                        i.delivered,
+                        i.prompt
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            emit(
+                &items,
+                json,
+                if human.is_empty() {
+                    "(queue empty)"
+                } else {
+                    &human
+                },
+            )
+        }
+        ThreadAction::Handoff {
+            id,
+            to_provider,
+            to_model,
+            summary,
+            new_worktree,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: ThreadHandoffResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_HANDOFF,
+                &ThreadHandoffReq {
+                    source_thread_id: id,
+                    target_provider: to_provider,
+                    target_model: to_model,
+                    summary,
+                    create_worktree: new_worktree,
+                },
+            )?;
+            emit(
+                &resp,
+                json,
+                &format!(
+                    "handoff {} -> {} [{}/{}]",
+                    resp.source_thread_id,
+                    resp.target_thread.id,
+                    resp.target_thread.provider,
+                    resp.target_thread.model
+                ),
+            )
+        }
+        ThreadAction::Checkpoint {
+            id,
+            turn,
+            label,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let cp: ThreadCheckpointRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_CHECKPOINT_CREATE,
+                &ThreadCheckpointCreateReq {
+                    thread_id: id,
+                    turn_index: turn,
+                    label,
+                },
+            )?;
+            emit(
+                &cp,
+                json,
+                &format!(
+                    "checkpoint {} turn={} tree={}",
+                    cp.id, cp.turn_index, cp.tree_oid
+                ),
+            )
+        }
+        ThreadAction::Checkpoints {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let items: Vec<ThreadCheckpointRecord> = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_CHECKPOINT_LIST,
+                &ThreadCheckpointListReq { thread_id: id },
+            )?;
+            let human = items
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{}  turn={}  reverted={}  tree={}  {}",
+                        c.id, c.turn_index, c.reverted, c.tree_oid, c.label
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            emit(
+                &items,
+                json,
+                if human.is_empty() {
+                    "(no checkpoints)"
+                } else {
+                    &human
+                },
+            )
+        }
+        ThreadAction::Revert {
+            id,
+            checkpoint_id,
+            revert_files,
+            expected_tree,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: ThreadCheckpointRevertResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_CHECKPOINT_REVERT,
+                &ThreadCheckpointRevertReq {
+                    thread_id: id,
+                    checkpoint_id,
+                    revert_files,
+                    expected_tree_oid: expected_tree,
+                },
+            )?;
+            emit(
+                &resp,
+                json,
+                &format!(
+                    "reverted {} (files={}) tree={}",
+                    resp.checkpoint_id, resp.reverted_files, resp.restored_tree_oid
+                ),
+            )
+        }
+        ThreadAction::Archive {
+            id,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: ThreadRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_THREAD_ARCHIVE,
+                &ThreadArchiveReq { thread_id: id },
+            )?;
+            emit(&rec, json, &format!("archived thread {}", rec.id))
+        }
+    }
+}
+
+/// Executes `srx import-t3 <path>`.
+pub fn cmd_import_t3(
+    path: &Path,
+    trust: bool,
+    write_tasks: Option<&Path>,
+    json: bool,
+) -> Result<(), String> {
+    let raw = std::fs::read_to_string(path)
+        .map_err(|e| format!("failed reading {}: {e}", path.display()))?;
+    let decision = if trust {
+        WorkspaceTrustDecision::Trusted
+    } else {
+        WorkspaceTrustDecision::Restricted
+    };
+    let report = import_t3_json(&raw, decision).map_err(|e| e.to_string())?;
+    if let Some(out_path) = write_tasks {
+        let toml_text = toml::to_string_pretty(&report.manifest)
+            .map_err(|e| format!("failed serializing tasks manifest: {e}"))?;
+        if let Some(parent) = out_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)
+                .map_err(|e| format!("failed creating {}: {e}", parent.display()))?;
+        }
+        std::fs::write(out_path, toml_text)
+            .map_err(|e| format!("failed writing {}: {e}", out_path.display()))?;
+    }
+    let human = format!(
+        "imported {} script(s) from {} (trust={:?}, hooks_neutralized={}, warnings={})",
+        report.scripts.len(),
+        path.display(),
+        report.trust,
+        report.lifecycle.auto_hooks_neutralized,
+        report.warnings.len()
+    );
+    emit(&report, json, &human)
+}
+
+fn emit<T: Serialize>(value: &T, json: bool, human: &str) -> Result<(), String> {
+    let v = serde_json::to_value(value).map_err(|e| e.to_string())?;
+    print_or_json(&v, json, human)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_bind_defaults_offset_and_rejects_remote_without_flag() {
+        let def = resolve_host_port_from(None, None, None, None, None, None, false, false)
+            .unwrap_or_else(|e| panic!("default failed: {e}"));
+        assert_eq!(def.host, "127.0.0.1");
+        assert_eq!(def.port, 3773);
+        assert_eq!(def.egress, "AirgapLocal");
+
+        let off = resolve_host_port_from(
+            None,
+            None,
+            None,
+            Some("3773"),
+            Some("10"),
+            Some("dev-1"),
+            false,
+            false,
+        )
+        .unwrap_or_else(|e| panic!("offset failed: {e}"));
+        assert_eq!(off.port, 3783);
+        assert_eq!(off.instance.as_deref(), Some("dev-1"));
+
+        assert!(
+            resolve_host_port_from(Some("0.0.0.0"), None, None, None, None, None, false, false)
+                .is_err()
+        );
+        let lan =
+            resolve_host_port_from(Some("0.0.0.0"), None, None, None, None, None, true, false)
+                .unwrap_or_else(|e| panic!("lan failed: {e}"));
+        assert_eq!(lan.egress, "LanVpnMesh");
+        assert!(lan.allow_remote);
+        assert!(
+            resolve_host_port_from(None, None, None, None, Some("5000"), None, false, false)
+                .is_err()
+        );
+        assert!(
+            resolve_host_port_from(None, None, None, None, None, Some("../bad"), false, false)
+                .is_err()
+        );
+    }
+}

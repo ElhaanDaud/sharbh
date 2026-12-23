@@ -901,6 +901,7 @@ mod unix_desktop_tests {
                                     surface: req.surface,
                                     ticket_code: "SRX-DESK-1".to_owned(),
                                     revoked: false,
+                                    approved: false,
                                     created_ns: 1,
                                     expires_ns: 100,
                                 };

@@ -90,6 +90,7 @@ mod unix_gateway_tests {
                                     surface: "mobile".to_owned(),
                                     ticket_code: "SRX-PAIR-OK".to_owned(),
                                     revoked: false,
+                                    approved: true,
                                     created_ns: 0,
                                     expires_ns: i64::MAX / 2,
                                 };
@@ -700,6 +701,7 @@ mod unix_gateway_tests {
                                 surface: "tv".to_owned(),
                                 ticket_code: "SRX-TV-KIOSK".to_owned(),
                                 revoked: false,
+                                approved: true,
                                 created_ns: 0,
                                 expires_ns: i64::MAX / 2,
                             }])
@@ -870,6 +872,121 @@ mod unix_gateway_tests {
         assert!(
             big_resp.starts_with("HTTP/1.1 413 Payload Too Large"),
             "big_resp={big_resp}"
+        );
+
+        shutdown.notify_waiters();
+        let _ = srv.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+    }
+
+    #[tokio::test]
+    async fn unapproved_pair_ticket_rejected_by_gateway() {
+        let state_dir = temp_dir("unap");
+        let _ = std::fs::create_dir_all(&state_dir);
+        let sock = state_dir.join("client.sock");
+        let listener_sock = std::os::unix::net::UnixListener::bind(&sock)
+            .unwrap_or_else(|e| panic!("bind sock: {e}"));
+        std::thread::spawn(move || {
+            for conn in listener_sock.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut stream = conn;
+                    let mut recv_seq = StreamSeqTracker::new();
+                    let Ok((_h, hello_env)) = read_wire_frame(&mut stream, true, &mut recv_seq)
+                    else {
+                        return;
+                    };
+                    if hello_env.kind != KIND_CLIENT_HELLO {
+                        return;
+                    }
+                    let sh = ServerHello {
+                        negotiated: ProtoVersion::CURRENT,
+                        daemon_nonce: [7u8; 32],
+                        requires_reconnect_mac: false,
+                        session_caps: 0,
+                    };
+                    let Ok(bytes) = postcard::to_allocvec(&sh) else {
+                        return;
+                    };
+                    let env = RpcEnvelope {
+                        proto_version: ProtoVersion::CURRENT,
+                        kind: KIND_SERVER_HELLO,
+                        body_bytes: bytes,
+                        ext_bytes: Vec::new(),
+                    };
+                    if write_wire_frame(
+                        &mut stream,
+                        SocketPlane::Client,
+                        FrameFlags::empty(),
+                        0,
+                        &env,
+                        true,
+                    )
+                    .is_err()
+                    {
+                        return;
+                    }
+                    if read_wire_frame(&mut stream, true, &mut recv_seq).is_err() {
+                        return;
+                    }
+                    let mut send_seq = 1u64;
+                    while let Ok((_h, env)) = read_wire_frame(&mut stream, false, &mut recv_seq) {
+                        let body = match env.kind {
+                            CMD_PAIR_LIST => serde_json::to_vec(&vec![PairedDeviceRecord {
+                                id: "dev-pending".to_owned(),
+                                surface: "mobile".to_owned(),
+                                ticket_code: "SRX-PENDING-1".to_owned(),
+                                revoked: false,
+                                approved: false,
+                                created_ns: 0,
+                                expires_ns: i64::MAX / 2,
+                            }])
+                            .unwrap_or_default(),
+                            _ => b"[]".to_vec(),
+                        };
+                        let resp_env = RpcEnvelope {
+                            proto_version: ProtoVersion::CURRENT,
+                            kind: env.kind,
+                            body_bytes: body,
+                            ext_bytes: Vec::new(),
+                        };
+                        if write_wire_frame(
+                            &mut stream,
+                            SocketPlane::Client,
+                            FrameFlags::RESPONSE,
+                            send_seq,
+                            &resp_env,
+                            false,
+                        )
+                        .is_err()
+                        {
+                            break;
+                        }
+                        send_seq = send_seq.saturating_add(1);
+                    }
+                });
+            }
+        });
+
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .unwrap_or_else(|e| panic!("bind http: {e}"));
+        let port = listener
+            .local_addr()
+            .unwrap_or_else(|e| panic!("addr: {e}"))
+            .port();
+        let mut cfg = GatewayConfig::loopback(state_dir.clone());
+        cfg.listen_addr = format!("127.0.0.1:{port}");
+        let shutdown = Arc::new(Notify::new());
+        let srv = tokio::spawn(serve_gateway(cfg, listener, Arc::clone(&shutdown)));
+
+        let resp = http_call(
+            port,
+            "GET /api/v1/threads HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer SRX-PENDING-1\r\n\r\n",
+        )
+        .await;
+        assert!(
+            resp.starts_with("HTTP/1.1 401 Unauthorized"),
+            "expected 401 for unapproved pair ticket, got: {resp}"
         );
 
         shutdown.notify_waiters();

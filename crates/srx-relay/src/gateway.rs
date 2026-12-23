@@ -12,15 +12,20 @@ use srx_proto::{
     CMD_DIFF_COMMENT_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
     CMD_MACHINE_LIST, CMD_MACHINE_MANAGE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_MCP_CALL,
     CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS,
-    CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PIN_SYNC, CMD_PING,
-    CMD_PLAN_GRAPH, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL, CMD_SESSION_LIST,
-    CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_VOICE_SESSION,
-    CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+    CMD_PAIR_APPROVE, CMD_PAIR_CREATE, CMD_PAIR_EXCHANGE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
+    CMD_PIN_SYNC, CMD_PING, CMD_PLAN_GRAPH, CMD_PUSH_CLEAR, CMD_PUSH_REGISTER, CMD_RELAY_PROBE,
+    CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_THREAD_ARCHIVE,
+    CMD_THREAD_CHECKPOINT_CREATE, CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT,
+    CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST,
+    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_VOICE_SESSION, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH,
     CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD, DiffCommentListReq,
     GateListReq, McpGrantsListReq, PairedDeviceRecord, PinSyncReq, PlanGetRequest, SessionReadReq,
-    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq, rpc_kind,
+    SessionReadResp, SessionResizeReq, SessionWriteReq, SwarmPushEvent, TaskListReq,
+    ThreadCheckpointListReq, ThreadQueueListReq, rpc_kind,
 };
 #[cfg(unix)]
 use srx_proto::{LocalRpcClient, SocketPlane, SwarmEventSubscribeRequest};
@@ -757,6 +762,32 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
         ("POST", "/api/v1/auth/provider") => Some((CMD_AUTH_PROVIDER, req.body.clone())),
         ("GET", "/api/v1/machines") => Some((CMD_MACHINE_LIST, Vec::new())),
         ("POST", "/api/v1/machines") => Some((CMD_MACHINE_MANAGE, req.body.clone())),
+        ("POST", "/api/v1/pairs/approve") => Some((CMD_PAIR_APPROVE, req.body.clone())),
+        ("POST", "/api/v1/worktrees/commit") => Some((CMD_WORKTREE_COMMIT, req.body.clone())),
+        ("POST", "/api/v1/worktrees/push") => Some((CMD_WORKTREE_PUSH, req.body.clone())),
+        ("POST", "/api/v1/worktrees/pr-draft") => Some((CMD_WORKTREE_PR_DRAFT, req.body.clone())),
+        ("GET", "/api/v1/threads") => Some((CMD_THREAD_LIST, Vec::new())),
+        ("POST", "/api/v1/threads") => Some((CMD_THREAD_CREATE, req.body.clone())),
+        ("POST", "/api/v1/threads/model") => Some((CMD_THREAD_SWITCH_MODEL, req.body.clone())),
+        ("POST", "/api/v1/threads/queue") => Some((CMD_THREAD_QUEUE_PUSH, req.body.clone())),
+        ("GET", "/api/v1/threads/queue") => {
+            let thread_id = req.query.get("thread_id")?.clone();
+            let bytes = serde_json::to_vec(&ThreadQueueListReq { thread_id }).ok()?;
+            Some((CMD_THREAD_QUEUE_LIST, bytes))
+        }
+        ("POST", "/api/v1/threads/handoff") => Some((CMD_THREAD_HANDOFF, req.body.clone())),
+        ("POST", "/api/v1/threads/checkpoints") => {
+            Some((CMD_THREAD_CHECKPOINT_CREATE, req.body.clone()))
+        }
+        ("GET", "/api/v1/threads/checkpoints") => {
+            let thread_id = req.query.get("thread_id")?.clone();
+            let bytes = serde_json::to_vec(&ThreadCheckpointListReq { thread_id }).ok()?;
+            Some((CMD_THREAD_CHECKPOINT_LIST, bytes))
+        }
+        ("POST", "/api/v1/threads/checkpoints/revert") => {
+            Some((CMD_THREAD_CHECKPOINT_REVERT, req.body.clone()))
+        }
+        ("POST", "/api/v1/threads/archive") => Some((CMD_THREAD_ARCHIVE, req.body.clone())),
         ("GET", "/api/v1/mcp/status") => Some((CMD_MCP_STATUS, Vec::new())),
         ("POST", "/api/v1/mcp/probe") => Some((CMD_MCP_PROBE, req.body.clone())),
         ("GET", "/api/v1/mcp/grants") => {
@@ -842,7 +873,7 @@ async fn authorize_token(config: &GatewayConfig, presented: &str) -> Option<Auth
     let mut is_kiosk = false;
     for p in &pairs {
         let eq = constant_time_str_eq(presented, &p.ticket_code);
-        let active = !p.revoked && p.expires_ns >= now_ns;
+        let active = !p.revoked && p.approved && p.expires_ns >= now_ns;
         if active && eq {
             matched = true;
             let surf = p.surface.to_ascii_lowercase();

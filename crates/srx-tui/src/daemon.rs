@@ -576,6 +576,83 @@ impl DaemonBridge {
         self.call_json(srx_proto::CMD_LEARN_DRAFT, req)
     }
 
+    #[cfg(unix)]
+    pub fn thread_list(&self) -> Result<Vec<srx_proto::ThreadRecord>, String> {
+        self.call_json_empty(srx_proto::CMD_THREAD_LIST)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_create(
+        &self,
+        req: &srx_proto::ThreadCreateReq,
+    ) -> Result<srx_proto::ThreadRecord, String> {
+        self.call_json(srx_proto::CMD_THREAD_CREATE, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_switch_model(
+        &self,
+        req: &srx_proto::ThreadSwitchModelReq,
+    ) -> Result<srx_proto::ThreadRecord, String> {
+        self.call_json(srx_proto::CMD_THREAD_SWITCH_MODEL, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_queue_push(
+        &self,
+        req: &srx_proto::ThreadQueuePushReq,
+    ) -> Result<srx_proto::ThreadQueueItem, String> {
+        self.call_json(srx_proto::CMD_THREAD_QUEUE_PUSH, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_handoff(
+        &self,
+        req: &srx_proto::ThreadHandoffReq,
+    ) -> Result<srx_proto::ThreadHandoffResp, String> {
+        self.call_json(srx_proto::CMD_THREAD_HANDOFF, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_checkpoint_create(
+        &self,
+        req: &srx_proto::ThreadCheckpointCreateReq,
+    ) -> Result<srx_proto::ThreadCheckpointRecord, String> {
+        self.call_json(srx_proto::CMD_THREAD_CHECKPOINT_CREATE, req)
+    }
+
+    #[cfg(unix)]
+    pub fn thread_checkpoint_revert(
+        &self,
+        req: &srx_proto::ThreadCheckpointRevertReq,
+    ) -> Result<srx_proto::ThreadCheckpointRevertResp, String> {
+        self.call_json(srx_proto::CMD_THREAD_CHECKPOINT_REVERT, req)
+    }
+
+    #[cfg(unix)]
+    pub fn worktree_commit(
+        &self,
+        req: &srx_proto::WorktreeCommitReq,
+    ) -> Result<srx_proto::WorktreeCommitResp, String> {
+        self.call_json(srx_proto::CMD_WORKTREE_COMMIT, req)
+    }
+
+    #[cfg(unix)]
+    pub fn worktree_pr_draft(
+        &self,
+        req: &srx_proto::WorktreePrDraftReq,
+    ) -> Result<srx_proto::WorktreePrDraftResp, String> {
+        self.call_json(srx_proto::CMD_WORKTREE_PR_DRAFT, req)
+    }
+
+    #[cfg(unix)]
+    pub fn pair_approve(
+        &self,
+        req: &srx_proto::PairApproveReq,
+    ) -> Result<srx_proto::PairedDeviceRecord, String> {
+        self.call_json(srx_proto::CMD_PAIR_APPROVE, req)
+    }
+
     #[cfg(not(unix))]
     pub fn plan_graph(&self) -> Result<String, String> {
         Err("live UDS TUI client requires Unix".to_owned())

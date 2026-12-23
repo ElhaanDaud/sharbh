@@ -84,6 +84,38 @@ pub const SLASH_COMMAND_CATALOG: &[SlashCommandSpec] = &[
         summary: "Control isolated browser worker",
     },
     SlashCommandSpec {
+        command: "/thread",
+        summary: "Create or list Multi-Agent Thread Hub threads",
+    },
+    SlashCommandSpec {
+        command: "/model",
+        summary: "Switch provider and model mid-thread",
+    },
+    SlashCommandSpec {
+        command: "/handoff",
+        summary: "Hand off thread to another provider/model",
+    },
+    SlashCommandSpec {
+        command: "/checkpoint",
+        summary: "Save a turn-by-turn Git tree checkpoint",
+    },
+    SlashCommandSpec {
+        command: "/revert",
+        summary: "Revert thread to a saved checkpoint",
+    },
+    SlashCommandSpec {
+        command: "/commit",
+        summary: "Commit changes inside active worktree",
+    },
+    SlashCommandSpec {
+        command: "/pr",
+        summary: "Draft offline Pull Request summary",
+    },
+    SlashCommandSpec {
+        command: "/connect",
+        summary: "Create pairing ticket pending device approval",
+    },
+    SlashCommandSpec {
         command: "/context",
         summary: "Toggle context window breakdown",
     },

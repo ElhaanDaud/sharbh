@@ -23,6 +23,9 @@ pub const CMD_WORKTREE_UPDATE_CARD: u16 = 0x0023;
 pub const CMD_WORKTREE_REMOVE: u16 = 0x0024;
 pub const CMD_WORKTREE_DIFF: u16 = 0x0025;
 pub const CMD_WORKTREE_APPLY_PATCH: u16 = 0x0026;
+pub const CMD_WORKTREE_COMMIT: u16 = 0x0027;
+pub const CMD_WORKTREE_PUSH: u16 = 0x0028;
+pub const CMD_WORKTREE_PR_DRAFT: u16 = 0x0029;
 
 // Orchestration RPC opcodes (0x0030..=0x003F).
 pub const CMD_RUN_CREATE: u16 = 0x0030;
@@ -53,6 +56,7 @@ pub const CMD_APPROVAL_DECIDE: u16 = 0x0051;
 pub const CMD_PAIR_CREATE: u16 = 0x0052;
 pub const CMD_PAIR_LIST: u16 = 0x0053;
 pub const CMD_PAIR_REVOKE: u16 = 0x0054;
+pub const CMD_PAIR_APPROVE: u16 = 0x0055;
 
 // Schedule, browser, usage, customization, and fork RPC opcodes (0x0060..=0x006F).
 pub const CMD_SCHEDULE_CREATE: u16 = 0x0060;
@@ -79,6 +83,18 @@ pub const CMD_LEARN_DRAFT: u16 = 0x0074;
 pub const CMD_LEARN_APPLY: u16 = 0x0075;
 pub const CMD_AUDIT_EXPORT: u16 = 0x0076;
 pub const CMD_DIAG_BUNDLE: u16 = 0x0077;
+
+// T3-parity Multi-Agent Thread Hub, prompt queue, handoff, and turn checkpoint opcodes (0x00A0..=0x00AF).
+pub const CMD_THREAD_CREATE: u16 = 0x00A0;
+pub const CMD_THREAD_LIST: u16 = 0x00A1;
+pub const CMD_THREAD_SWITCH_MODEL: u16 = 0x00A2;
+pub const CMD_THREAD_QUEUE_PUSH: u16 = 0x00A3;
+pub const CMD_THREAD_QUEUE_LIST: u16 = 0x00A4;
+pub const CMD_THREAD_HANDOFF: u16 = 0x00A5;
+pub const CMD_THREAD_CHECKPOINT_CREATE: u16 = 0x00A6;
+pub const CMD_THREAD_CHECKPOINT_LIST: u16 = 0x00A7;
+pub const CMD_THREAD_CHECKPOINT_REVERT: u16 = 0x00A8;
+pub const CMD_THREAD_ARCHIVE: u16 = 0x00A9;
 
 // Out-of-process worker RPC opcodes (scoped in reserved `rpc_kind` ranges).
 pub const CMD_MCP_STATUS: u16 = 0x0340;
@@ -524,8 +540,18 @@ pub struct PairedDeviceRecord {
     pub surface: String,
     pub ticket_code: String,
     pub revoked: bool,
+    #[serde(default)]
+    pub approved: bool,
     pub created_ns: i64,
     pub expires_ns: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PairApproveReq {
+    pub device_id: String,
+    pub approve: bool,
+    pub actor: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1724,4 +1750,316 @@ pub struct MachineManageReq {
     pub host: String,
     #[serde(default)]
     pub user: Option<String>,
+}
+
+// ============================================================================
+// T3 Code parity Thread Hub & worktree RPC DTOs (`0x0027..=0x0029`, `0x00A0..=0x00A9`)
+// ============================================================================
+
+/// Default workspace environment mode for a Thread Hub thread (`FF-189`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThreadEnvMode {
+    Local,
+    #[default]
+    Worktree,
+}
+
+impl ThreadEnvMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Worktree => "worktree",
+        }
+    }
+
+    pub fn parse_slug(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "local" => Some(Self::Local),
+            "worktree" | "wt" => Some(Self::Worktree),
+            _ => None,
+        }
+    }
+}
+
+/// Delivery mode for a prompt sent to an active thread (`FF-190`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThreadQueueMode {
+    Steer,
+    #[default]
+    Queue,
+}
+
+impl ThreadQueueMode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Steer => "steer",
+            Self::Queue => "queue",
+        }
+    }
+
+    pub fn parse_slug(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "steer" => Some(Self::Steer),
+            "queue" => Some(Self::Queue),
+            _ => None,
+        }
+    }
+}
+
+/// Lifecycle state of a Thread Hub thread (`FF-189`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ThreadStatus {
+    #[default]
+    Active,
+    Idle,
+    Settled,
+    Archived,
+}
+
+impl ThreadStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Idle => "idle",
+            Self::Settled => "settled",
+            Self::Archived => "archived",
+        }
+    }
+
+    pub fn parse_slug(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "active" => Some(Self::Active),
+            "idle" => Some(Self::Idle),
+            "settled" => Some(Self::Settled),
+            "archived" => Some(Self::Archived),
+            _ => None,
+        }
+    }
+}
+
+/// Request payload for `CMD_THREAD_CREATE` (`0x00A0`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCreateReq {
+    pub title: String,
+    pub provider: String,
+    pub model: String,
+    #[serde(default)]
+    pub env_mode: ThreadEnvMode,
+    #[serde(default)]
+    pub worktree_id: Option<String>,
+    #[serde(default)]
+    pub branch: Option<String>,
+}
+
+/// Persisted Thread Hub record (`FF-189`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadRecord {
+    pub id: String,
+    pub title: String,
+    pub provider: String,
+    pub model: String,
+    pub env_mode: ThreadEnvMode,
+    pub worktree_id: Option<String>,
+    pub session_id: Option<String>,
+    pub status: ThreadStatus,
+    pub turn_count: u32,
+    pub queued_count: u32,
+    pub created_ns: i64,
+    pub updated_ns: i64,
+}
+
+/// Request payload for `CMD_THREAD_SWITCH_MODEL` (`0x00A2`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadSwitchModelReq {
+    pub thread_id: String,
+    pub provider: String,
+    pub model: String,
+    #[serde(default)]
+    pub reason: Option<String>,
+}
+
+/// Request payload for `CMD_THREAD_QUEUE_PUSH` (`0x00A3`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadQueuePushReq {
+    pub thread_id: String,
+    #[serde(default)]
+    pub mode: ThreadQueueMode,
+    pub prompt: String,
+}
+
+/// One queued or steering prompt bound to a thread (`FF-190`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadQueueItem {
+    pub id: String,
+    pub thread_id: String,
+    pub mode: ThreadQueueMode,
+    pub prompt: String,
+    pub delivered: bool,
+    pub created_ns: i64,
+}
+
+/// Request payload for `CMD_THREAD_QUEUE_LIST` (`0x00A4`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadQueueListReq {
+    pub thread_id: String,
+}
+
+/// Request payload for `CMD_THREAD_HANDOFF` (`0x00A5`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadHandoffReq {
+    pub source_thread_id: String,
+    pub target_provider: String,
+    pub target_model: String,
+    #[serde(default)]
+    pub summary: Option<String>,
+    #[serde(default)]
+    pub create_worktree: bool,
+}
+
+/// Response returned by `CMD_THREAD_HANDOFF` (`0x00A5`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadHandoffResp {
+    pub source_thread_id: String,
+    pub target_thread: ThreadRecord,
+    pub scrubbed_summary: String,
+}
+
+/// Request payload for `CMD_THREAD_CHECKPOINT_CREATE` (`0x00A6`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCheckpointCreateReq {
+    pub thread_id: String,
+    pub turn_index: u32,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+/// Persisted turn-by-turn Git checkpoint (`FF-191`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCheckpointRecord {
+    pub id: String,
+    pub thread_id: String,
+    pub turn_index: u32,
+    pub label: String,
+    pub tree_oid: String,
+    pub diff_summary: String,
+    pub created_ns: i64,
+    pub reverted: bool,
+}
+
+/// Request payload for `CMD_THREAD_CHECKPOINT_LIST` (`0x00A7`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCheckpointListReq {
+    pub thread_id: String,
+}
+
+/// Request payload for `CMD_THREAD_CHECKPOINT_REVERT` (`0x00A8`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCheckpointRevertReq {
+    pub thread_id: String,
+    pub checkpoint_id: String,
+    #[serde(default)]
+    pub revert_files: bool,
+    #[serde(default)]
+    pub expected_tree_oid: Option<String>,
+}
+
+/// Response returned by `CMD_THREAD_CHECKPOINT_REVERT` (`0x00A8`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadCheckpointRevertResp {
+    pub checkpoint_id: String,
+    pub thread_id: String,
+    pub reverted_files: bool,
+    pub restored_tree_oid: String,
+}
+
+/// Request payload for `CMD_THREAD_ARCHIVE` (`0x00A9`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadArchiveReq {
+    pub thread_id: String,
+}
+
+/// Request payload for `CMD_WORKTREE_COMMIT` (`0x0027`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeCommitReq {
+    pub worktree_id: String,
+    pub message: String,
+    #[serde(default)]
+    pub stage_all: bool,
+}
+
+/// Response returned by `CMD_WORKTREE_COMMIT` (`0x0027`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreeCommitResp {
+    pub worktree_id: String,
+    pub commit_oid: String,
+    pub branch: String,
+    pub summary: String,
+}
+
+/// Request payload for `CMD_WORKTREE_PUSH` (`0x0028`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreePushReq {
+    pub worktree_id: String,
+    #[serde(default)]
+    pub remote: Option<String>,
+    #[serde(default)]
+    pub set_upstream: bool,
+    #[serde(default)]
+    pub approval_actor: Option<String>,
+}
+
+/// Response returned by `CMD_WORKTREE_PUSH` (`0x0028`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreePushResp {
+    pub worktree_id: String,
+    pub remote: String,
+    pub branch: String,
+    pub pushed: bool,
+    pub message: String,
+}
+
+/// Request payload for `CMD_WORKTREE_PR_DRAFT` (`0x0029`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreePrDraftReq {
+    pub worktree_id: String,
+    #[serde(default)]
+    pub base_branch: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+}
+
+/// Offline structured Pull Request draft returned by `CMD_WORKTREE_PR_DRAFT` (`0x0029`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorktreePrDraftResp {
+    pub worktree_id: String,
+    pub head_branch: String,
+    pub base_branch: String,
+    pub title: String,
+    pub body_markdown: String,
+    pub files_changed: u32,
+    pub insertions: u32,
+    pub deletions: u32,
 }

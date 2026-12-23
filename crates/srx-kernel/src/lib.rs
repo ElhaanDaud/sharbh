@@ -16,6 +16,7 @@ mod plugin;
 mod report;
 mod swarm;
 mod sync_queue;
+mod t3_import;
 mod tasks;
 
 pub(crate) const fn is_bidi_override(ch: char) -> bool {
@@ -96,4 +97,5 @@ pub use plugin::*;
 pub use report::*;
 pub use swarm::*;
 pub use sync_queue::*;
+pub use t3_import::*;
 pub use tasks::*;

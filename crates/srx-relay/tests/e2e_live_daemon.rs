@@ -371,8 +371,29 @@ mod unix_e2e_tests {
             "tv pair head={tv_head} body={tv_body}"
         );
         let tv_json: Value = serde_json::from_str(&tv_body).unwrap_or_else(|e| panic!("{e}"));
+        let tv_id = tv_json["id"].as_str().unwrap_or("");
         let tv_token = tv_json["ticket_code"].as_str().unwrap_or("");
         assert!(!tv_token.is_empty(), "empty tv token: {tv_body}");
+        assert_eq!(
+            tv_json["approved"], false,
+            "pair must start unapproved: {tv_body}"
+        );
+        let (unapproved_get, _) = http_get(port, "/api/v1/plan/items", Some(tv_token)).await;
+        assert!(
+            unapproved_get.starts_with("HTTP/1.1 401 Unauthorized"),
+            "unapproved kiosk must get 401, got {unapproved_get}"
+        );
+        let (ap_head, ap_body) = http_post(
+            port,
+            "/api/v1/pairs/approve",
+            root_token,
+            &format!(r#"{{"device_id":"{tv_id}","approve":true,"actor":"operator"}}"#),
+        )
+        .await;
+        assert!(
+            ap_head.starts_with("HTTP/1.1 200 OK"),
+            "pair approve head={ap_head} body={ap_body}"
+        );
         let (tk_get, _) = http_get(port, "/api/v1/plan/items", Some(tv_token)).await;
         assert!(
             tk_get.starts_with("HTTP/1.1 200 OK"),
@@ -534,6 +555,23 @@ mod unix_e2e_tests {
             .as_str()
             .unwrap_or_else(|| panic!("missing ticket_code: {pair_body}"))
             .to_owned();
+
+        let (unap_head, _) = http_get(port, "/api/v1/status", Some(&ticket_code)).await;
+        assert!(
+            unap_head.starts_with("HTTP/1.1 401 Unauthorized"),
+            "unapproved pair ticket must get 401: {unap_head}"
+        );
+        let (ap_head, ap_body) = http_post(
+            port,
+            "/api/v1/pairs/approve",
+            root_token,
+            &format!(r#"{{"device_id":"{pair_id}","approve":true,"actor":"operator"}}"#),
+        )
+        .await;
+        assert!(
+            ap_head.starts_with("HTTP/1.1 200 OK"),
+            "pair approve={ap_head} {ap_body}"
+        );
 
         let (ps_head, _) = http_get(port, "/api/v1/status", Some(&ticket_code)).await;
         assert!(
@@ -891,8 +929,24 @@ done\n",
             "tv pair head={tv_head} body={tv_body}"
         );
         let tv_json: Value = serde_json::from_str(&tv_body).unwrap_or_else(|e| panic!("{e}"));
+        let tv_id = tv_json["id"].as_str().unwrap_or("");
         let tv_token = tv_json["ticket_code"].as_str().unwrap_or("");
         assert!(!tv_token.is_empty(), "empty tv token: {tv_body}");
+        assert_eq!(
+            tv_json["approved"], false,
+            "pair must start unapproved: {tv_body}"
+        );
+        let (ap_head, ap_body) = http_post(
+            port,
+            "/api/v1/pairs/approve",
+            root_token,
+            &format!(r#"{{"device_id":"{tv_id}","approve":true,"actor":"operator"}}"#),
+        )
+        .await;
+        assert!(
+            ap_head.starts_with("HTTP/1.1 200 OK"),
+            "pair approve head={ap_head} body={ap_body}"
+        );
 
         // 1. Initial status (kiosk allowed) and probe (operator).
         let (st_head, st_body) = http_get(port, "/api/v1/mcp/status", Some(tv_token)).await;

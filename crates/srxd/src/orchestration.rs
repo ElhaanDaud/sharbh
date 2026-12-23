@@ -2,14 +2,20 @@
 
 use crate::DaemonError;
 use rusqlite::{Connection, OpenFlags, OptionalExtension, TransactionBehavior, params};
+use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
 use srx_proto::{
     ApprovalDecideReq, DispatchRecord, GateCreateReq, GateListReq, GateRecord, GateResolveReq,
     GateResolveResp, GateStatus, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
-    PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord, RunCreateReq,
-    RunRecord, RunUpdateReq, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq, WorkerDoneReq,
+    PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+    RunCreateReq, RunRecord, RunUpdateReq, TaskCreateReq, TaskListReq, TaskRecord, TaskUpdateReq,
+    ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq, ThreadCheckpointRecord,
+    ThreadCheckpointRevertReq, ThreadCheckpointRevertResp, ThreadCreateReq, ThreadEnvMode,
+    ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq, ThreadQueueMode,
+    ThreadQueuePushReq, ThreadRecord, ThreadStatus, ThreadSwitchModelReq, WorkerDoneReq,
     WorkerStartReq, WorktreeApplyPatchReq, WorktreeApplyPatchResp, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
-    WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
+    WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCommitResp, WorktreeCreateReq,
+    WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePrDraftResp, WorktreePushReq,
+    WorktreePushResp, WorktreeRecord, WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
 use srx_sys::{CowClone, NativeCowClone, OsClock, SystemClock};
 use std::ffi::OsString;
@@ -181,8 +187,43 @@ CREATE TABLE IF NOT EXISTS paired_devices (
     surface     TEXT NOT NULL,
     ticket_code TEXT NOT NULL,
     revoked     INTEGER NOT NULL DEFAULT 0 CHECK (revoked IN (0, 1)),
+    approved    INTEGER NOT NULL DEFAULT 0 CHECK (approved IN (0, 1)),
     created_ns  INTEGER NOT NULL,
     expires_ns  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS threads (
+    id          TEXT PRIMARY KEY,
+    title       TEXT NOT NULL,
+    provider    TEXT NOT NULL,
+    model       TEXT NOT NULL,
+    env_mode    TEXT NOT NULL CHECK (env_mode IN ('local', 'worktree')),
+    worktree_id TEXT,
+    session_id  TEXT,
+    status      TEXT NOT NULL CHECK (status IN ('active', 'idle', 'settled', 'archived')),
+    turn_count  INTEGER NOT NULL DEFAULT 0,
+    created_ns  INTEGER NOT NULL,
+    updated_ns  INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS thread_queue (
+    id         TEXT PRIMARY KEY,
+    thread_id  TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    mode       TEXT NOT NULL CHECK (mode IN ('steer', 'queue')),
+    prompt     TEXT NOT NULL,
+    delivered  INTEGER NOT NULL DEFAULT 0 CHECK (delivered IN (0, 1)),
+    created_ns INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS thread_checkpoints (
+    id           TEXT PRIMARY KEY,
+    thread_id    TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
+    turn_index   INTEGER NOT NULL,
+    label        TEXT NOT NULL,
+    tree_oid     TEXT NOT NULL,
+    diff_summary TEXT NOT NULL,
+    reverted     INTEGER NOT NULL DEFAULT 0 CHECK (reverted IN (0, 1)),
+    created_ns   INTEGER NOT NULL
 ) STRICT;
 "#;
 
@@ -240,6 +281,7 @@ impl OrchestrationStore {
         )
         .map_err(store_err)?;
         conn.execute_batch(ORCH_SCHEMA_SQL).map_err(store_err)?;
+        ensure_paired_devices_approved_col(&conn)?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -1330,13 +1372,14 @@ impl OrchestrationStore {
             surface: req.surface.clone(),
             ticket_code,
             revoked: false,
+            approved: false,
             created_ns: now_ns,
             expires_ns: now_ns.saturating_add(i64::from(ttl) * 1_000_000_000),
         };
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         conn.execute(
-            "INSERT INTO paired_devices (id, surface, ticket_code, revoked, created_ns, expires_ns)
-             VALUES (?1, ?2, ?3, 0, ?4, ?5)",
+            "INSERT INTO paired_devices (id, surface, ticket_code, revoked, approved, created_ns, expires_ns)
+             VALUES (?1, ?2, ?3, 0, 0, ?4, ?5)",
             params![
                 rec.id,
                 rec.surface,
@@ -1353,7 +1396,7 @@ impl OrchestrationStore {
         let conn = self.conn.lock().map_err(|_| lock_err())?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, surface, ticket_code, revoked, created_ns, expires_ns
+                "SELECT id, surface, ticket_code, revoked, approved, created_ns, expires_ns
                  FROM paired_devices ORDER BY created_ns DESC",
             )
             .map_err(store_err)?;
@@ -1364,12 +1407,657 @@ impl OrchestrationStore {
                     surface: r.get(1)?,
                     ticket_code: r.get(2)?,
                     revoked: r.get::<_, i64>(3)? == 1,
-                    created_ns: r.get(4)?,
-                    expires_ns: r.get(5)?,
+                    approved: r.get::<_, i64>(4)? == 1,
+                    created_ns: r.get(5)?,
+                    expires_ns: r.get(6)?,
                 })
             })
             .map_err(store_err)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    pub fn pair_approve(&self, req: &PairApproveReq) -> Result<PairedDeviceRecord, DaemonError> {
+        validate_t3_text("actor", &req.actor, 128)?;
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = if req.approve {
+            conn.execute(
+                "UPDATE paired_devices SET approved = 1 WHERE id = ?1 AND revoked = 0",
+                params![req.device_id],
+            )
+            .map_err(store_err)?
+        } else {
+            conn.execute(
+                "UPDATE paired_devices SET approved = 0, revoked = 1 WHERE id = ?1",
+                params![req.device_id],
+            )
+            .map_err(store_err)?
+        };
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "paired device not found or already revoked: {}",
+                req.device_id
+            )));
+        }
+        conn.query_row(
+            "SELECT id, surface, ticket_code, revoked, approved, created_ns, expires_ns
+             FROM paired_devices WHERE id = ?1",
+            params![req.device_id],
+            |r| {
+                Ok(PairedDeviceRecord {
+                    id: r.get(0)?,
+                    surface: r.get(1)?,
+                    ticket_code: r.get(2)?,
+                    revoked: r.get::<_, i64>(3)? == 1,
+                    approved: r.get::<_, i64>(4)? == 1,
+                    created_ns: r.get(5)?,
+                    expires_ns: r.get(6)?,
+                })
+            },
+        )
+        .map_err(store_err)
+    }
+
+    /// Creates a Multi-Agent Thread Hub thread (`CMD_THREAD_CREATE`).
+    pub fn thread_create(&self, req: &ThreadCreateReq) -> Result<ThreadRecord, DaemonError> {
+        validate_t3_text("title", &req.title, 200)?;
+        let provider = normalize_thread_provider(&req.provider)?;
+        validate_t3_text("model", &req.model, 128)?;
+        reject_secret("title", &req.title)?;
+        let worktree_id = match (&req.worktree_id, req.env_mode) {
+            (Some(wt), _) => {
+                let rec = self.find_worktree(wt)?;
+                Some(rec.id)
+            }
+            (None, ThreadEnvMode::Worktree) if req.branch.is_some() => {
+                let raw_slug = format!("th-{}", &uuid::Uuid::now_v7().simple().to_string()[..8]);
+                let wt = self.worktree_create(&WorktreeCreateReq {
+                    slug: raw_slug,
+                    branch: req.branch.clone(),
+                    base_ref: None,
+                    cow_seed: false,
+                })?;
+                Some(wt.id)
+            }
+            _ => None,
+        };
+        let now_ns = SystemClock.now_ns();
+        let id = uuid::Uuid::now_v7().to_string();
+        let rec = ThreadRecord {
+            id,
+            title: req.title.trim().to_owned(),
+            provider,
+            model: req.model.trim().to_owned(),
+            env_mode: req.env_mode,
+            worktree_id,
+            session_id: None,
+            status: ThreadStatus::Active,
+            turn_count: 0,
+            queued_count: 0,
+            created_ns: now_ns,
+            updated_ns: now_ns,
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO threads (id, title, provider, model, env_mode, worktree_id, session_id, status, turn_count, created_ns, updated_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10)",
+            params![
+                rec.id,
+                rec.title,
+                rec.provider,
+                rec.model,
+                rec.env_mode.as_str(),
+                rec.worktree_id,
+                rec.session_id,
+                rec.status.as_str(),
+                rec.created_ns,
+                rec.updated_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    /// Lists Thread Hub threads ordered by most recently updated.
+    pub fn thread_list(&self) -> Result<Vec<ThreadRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT t.id, t.title, t.provider, t.model, t.env_mode, t.worktree_id, t.session_id,
+                        t.status, t.turn_count,
+                        (SELECT COUNT(*) FROM thread_queue q WHERE q.thread_id = t.id AND q.delivered = 0),
+                        t.created_ns, t.updated_ns
+                 FROM threads t ORDER BY t.updated_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt.query_map([], map_thread_row).map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    /// Swaps provider and model mid-thread (`CMD_THREAD_SWITCH_MODEL`).
+    pub fn thread_switch_model(
+        &self,
+        req: &ThreadSwitchModelReq,
+    ) -> Result<ThreadRecord, DaemonError> {
+        let provider = normalize_thread_provider(&req.provider)?;
+        validate_t3_text("model", &req.model, 128)?;
+        if let Some(reason) = req.reason.as_deref() {
+            validate_t3_text("reason", reason, 256)?;
+        }
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE threads SET provider = ?1, model = ?2, updated_ns = ?3 WHERE id = ?4",
+                params![provider, req.model.trim(), now_ns, req.thread_id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "thread not found: {}",
+                req.thread_id
+            )));
+        }
+        get_thread(&conn, &req.thread_id)
+    }
+
+    /// Enqueues or steers a live prompt onto an active thread (`CMD_THREAD_QUEUE_PUSH`).
+    pub fn thread_queue_push(
+        &self,
+        req: &ThreadQueuePushReq,
+    ) -> Result<ThreadQueueItem, DaemonError> {
+        const MAX_QUEUE_PER_THREAD: i64 = 64;
+        const MAX_PROMPT_BYTES: usize = 16 * 1024;
+        let prompt = req.prompt.trim();
+        if prompt.is_empty() || prompt.len() > MAX_PROMPT_BYTES {
+            return Err(DaemonError::BadRequest(format!(
+                "prompt length must be in 1..={MAX_PROMPT_BYTES}"
+            )));
+        }
+        if prompt
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(DaemonError::BadRequest(
+                "prompt contains disallowed control characters".to_owned(),
+            ));
+        }
+        let now_ns = SystemClock.now_ns();
+        let item = ThreadQueueItem {
+            id: uuid::Uuid::now_v7().to_string(),
+            thread_id: req.thread_id.clone(),
+            mode: req.mode,
+            prompt: prompt.to_owned(),
+            delivered: false,
+            created_ns: now_ns,
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let _ = get_thread(&conn, &req.thread_id)?;
+        let pending: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM thread_queue WHERE thread_id = ?1 AND delivered = 0",
+                params![req.thread_id],
+                |r| r.get(0),
+            )
+            .map_err(store_err)?;
+        if pending >= MAX_QUEUE_PER_THREAD {
+            return Err(DaemonError::BadRequest(format!(
+                "thread queue cap reached ({MAX_QUEUE_PER_THREAD})"
+            )));
+        }
+        conn.execute(
+            "INSERT INTO thread_queue (id, thread_id, mode, prompt, delivered, created_ns)
+             VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+            params![
+                item.id,
+                item.thread_id,
+                item.mode.as_str(),
+                item.prompt,
+                item.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        conn.execute(
+            "UPDATE threads SET updated_ns = ?1 WHERE id = ?2",
+            params![now_ns, req.thread_id],
+        )
+        .map_err(store_err)?;
+        Ok(item)
+    }
+
+    /// Lists queued/steering prompts for a thread (`CMD_THREAD_QUEUE_LIST`).
+    pub fn thread_queue_list(
+        &self,
+        req: &ThreadQueueListReq,
+    ) -> Result<Vec<ThreadQueueItem>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let _ = get_thread(&conn, &req.thread_id)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, thread_id, mode, prompt, delivered, created_ns
+                 FROM thread_queue WHERE thread_id = ?1 ORDER BY created_ns ASC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map(params![req.thread_id], |r| {
+                let mode_str: String = r.get(2)?;
+                Ok(ThreadQueueItem {
+                    id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    mode: ThreadQueueMode::parse_slug(&mode_str).unwrap_or_default(),
+                    prompt: r.get(3)?,
+                    delivered: r.get::<_, i64>(4)? == 1,
+                    created_ns: r.get(5)?,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    /// Hands off a thread to another provider/model with secret-scrubbed summary (`CMD_THREAD_HANDOFF`).
+    pub fn thread_handoff(&self, req: &ThreadHandoffReq) -> Result<ThreadHandoffResp, DaemonError> {
+        let target_provider = normalize_thread_provider(&req.target_provider)?;
+        validate_t3_text("target_model", &req.target_model, 128)?;
+        let raw_summary = req.summary.as_deref().unwrap_or("Cross-agent handoff");
+        if raw_summary.len() > 8 * 1024 {
+            return Err(DaemonError::BadRequest(
+                "handoff summary exceeds 8 KiB cap".to_owned(),
+            ));
+        }
+        let scrubbed_summary = scrub_secrets(raw_summary);
+        let source = {
+            let conn = self.conn.lock().map_err(|_| lock_err())?;
+            get_thread(&conn, &req.source_thread_id)?
+        };
+        let env_mode = if req.create_worktree {
+            ThreadEnvMode::Worktree
+        } else {
+            source.env_mode
+        };
+        let branch = if req.create_worktree {
+            Some(format!(
+                "handoff/{}",
+                &uuid::Uuid::now_v7().simple().to_string()[..8]
+            ))
+        } else {
+            None
+        };
+        let target = self.thread_create(&ThreadCreateReq {
+            title: format!("{} -> {target_provider}", source.title),
+            provider: target_provider,
+            model: req.target_model.clone(),
+            env_mode,
+            worktree_id: if req.create_worktree {
+                None
+            } else {
+                source.worktree_id.clone()
+            },
+            branch,
+        })?;
+        Ok(ThreadHandoffResp {
+            source_thread_id: source.id,
+            target_thread: target,
+            scrubbed_summary,
+        })
+    }
+
+    /// Archives a thread (`CMD_THREAD_ARCHIVE`).
+    pub fn thread_archive(&self, req: &ThreadArchiveReq) -> Result<ThreadRecord, DaemonError> {
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let changed = conn
+            .execute(
+                "UPDATE threads SET status = 'archived', updated_ns = ?1 WHERE id = ?2",
+                params![now_ns, req.thread_id],
+            )
+            .map_err(store_err)?;
+        if changed == 0 {
+            return Err(DaemonError::BadRequest(format!(
+                "thread not found: {}",
+                req.thread_id
+            )));
+        }
+        get_thread(&conn, &req.thread_id)
+    }
+
+    /// Captures a turn-by-turn Git tree checkpoint for a thread (`CMD_THREAD_CHECKPOINT_CREATE`).
+    pub fn thread_checkpoint_create(
+        &self,
+        req: &ThreadCheckpointCreateReq,
+    ) -> Result<ThreadCheckpointRecord, DaemonError> {
+        let thread = {
+            let conn = self.conn.lock().map_err(|_| lock_err())?;
+            get_thread(&conn, &req.thread_id)?
+        };
+        let cwd = self.thread_git_dir(&thread)?;
+        let tree_oid = capture_tree_oid(&cwd)?;
+        let diff_summary = capture_diff_stat(&cwd)?;
+        let label = req
+            .label
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("turn checkpoint");
+        validate_t3_text("label", label, 128)?;
+        let now_ns = SystemClock.now_ns();
+        let rec = ThreadCheckpointRecord {
+            id: uuid::Uuid::now_v7().to_string(),
+            thread_id: thread.id.clone(),
+            turn_index: req.turn_index,
+            label: label.to_owned(),
+            tree_oid,
+            diff_summary,
+            created_ns: now_ns,
+            reverted: false,
+        };
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "INSERT INTO thread_checkpoints (id, thread_id, turn_index, label, tree_oid, diff_summary, reverted, created_ns)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0, ?7)",
+            params![
+                rec.id,
+                rec.thread_id,
+                i64::from(rec.turn_index),
+                rec.label,
+                rec.tree_oid,
+                rec.diff_summary,
+                rec.created_ns,
+            ],
+        )
+        .map_err(store_err)?;
+        conn.execute(
+            "UPDATE threads SET turn_count = MAX(turn_count, ?1), updated_ns = ?2 WHERE id = ?3",
+            params![i64::from(rec.turn_index), now_ns, rec.thread_id],
+        )
+        .map_err(store_err)?;
+        Ok(rec)
+    }
+
+    /// Lists turn checkpoints recorded for a thread (`CMD_THREAD_CHECKPOINT_LIST`).
+    pub fn thread_checkpoint_list(
+        &self,
+        req: &ThreadCheckpointListReq,
+    ) -> Result<Vec<ThreadCheckpointRecord>, DaemonError> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let _ = get_thread(&conn, &req.thread_id)?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, thread_id, turn_index, label, tree_oid, diff_summary, created_ns, reverted
+                 FROM thread_checkpoints WHERE thread_id = ?1 ORDER BY created_ns DESC",
+            )
+            .map_err(store_err)?;
+        let rows = stmt
+            .query_map(params![req.thread_id], |r| {
+                Ok(ThreadCheckpointRecord {
+                    id: r.get(0)?,
+                    thread_id: r.get(1)?,
+                    turn_index: u32::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                    label: r.get(3)?,
+                    tree_oid: r.get(4)?,
+                    diff_summary: r.get(5)?,
+                    created_ns: r.get(6)?,
+                    reverted: r.get::<_, i64>(7)? == 1,
+                })
+            })
+            .map_err(store_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(store_err)
+    }
+
+    /// Reverts a thread to a saved checkpoint with `expected_tree_oid` guard (`CMD_THREAD_CHECKPOINT_REVERT`).
+    pub fn thread_checkpoint_revert(
+        &self,
+        req: &ThreadCheckpointRevertReq,
+    ) -> Result<ThreadCheckpointRevertResp, DaemonError> {
+        let (thread, cp) = {
+            let conn = self.conn.lock().map_err(|_| lock_err())?;
+            let t = get_thread(&conn, &req.thread_id)?;
+            let c: ThreadCheckpointRecord = conn
+                .query_row(
+                    "SELECT id, thread_id, turn_index, label, tree_oid, diff_summary, created_ns, reverted
+                     FROM thread_checkpoints WHERE id = ?1 AND thread_id = ?2",
+                    params![req.checkpoint_id, req.thread_id],
+                    |r| {
+                        Ok(ThreadCheckpointRecord {
+                            id: r.get(0)?,
+                            thread_id: r.get(1)?,
+                            turn_index: u32::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
+                            label: r.get(3)?,
+                            tree_oid: r.get(4)?,
+                            diff_summary: r.get(5)?,
+                            created_ns: r.get(6)?,
+                            reverted: r.get::<_, i64>(7)? == 1,
+                        })
+                    },
+                )
+                .optional()
+                .map_err(store_err)?
+                .ok_or_else(|| {
+                    DaemonError::BadRequest(format!("checkpoint not found: {}", req.checkpoint_id))
+                })?;
+            (t, c)
+        };
+        if req.revert_files {
+            let cwd = self.thread_git_dir(&thread)?;
+            if let Some(expected) = req.expected_tree_oid.as_deref() {
+                let current = capture_tree_oid(&cwd)?;
+                if current != expected.trim() {
+                    return Err(DaemonError::BadRequest(format!(
+                        "checkpoint revert conflict: expected tree {expected}, found {current}"
+                    )));
+                }
+            }
+            let out = hardened_git_command(&cwd)
+                .args(["read-tree", "--reset", "-u", &cp.tree_oid])
+                .output()
+                .map_err(|e| DaemonError::Io(format!("git read-tree: {e}")))?;
+            if !out.status.success() {
+                return Err(DaemonError::Io(format!(
+                    "git read-tree failed: {}",
+                    String::from_utf8_lossy(&out.stderr).trim()
+                )));
+            }
+        }
+        let now_ns = SystemClock.now_ns();
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        conn.execute(
+            "UPDATE thread_checkpoints SET reverted = 1 WHERE id = ?1",
+            params![cp.id],
+        )
+        .map_err(store_err)?;
+        conn.execute(
+            "UPDATE threads SET updated_ns = ?1 WHERE id = ?2",
+            params![now_ns, thread.id],
+        )
+        .map_err(store_err)?;
+        Ok(ThreadCheckpointRevertResp {
+            checkpoint_id: cp.id,
+            thread_id: thread.id,
+            reverted_files: req.revert_files,
+            restored_tree_oid: cp.tree_oid,
+        })
+    }
+
+    /// Commits changes inside a managed worktree with hooks disabled (`CMD_WORKTREE_COMMIT`).
+    pub fn worktree_commit(
+        &self,
+        req: &WorktreeCommitReq,
+    ) -> Result<WorktreeCommitResp, DaemonError> {
+        let msg = req.message.trim();
+        if msg.is_empty() || msg.len() > 4_096 {
+            return Err(DaemonError::BadRequest(
+                "commit message must be 1..=4096 bytes".to_owned(),
+            ));
+        }
+        if msg
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+        {
+            return Err(DaemonError::BadRequest(
+                "commit message contains disallowed control characters".to_owned(),
+            ));
+        }
+        reject_secret("message", msg)?;
+        let wt = self.find_worktree(&req.worktree_id)?;
+        let cwd = PathBuf::from(&wt.path);
+        if req.stage_all {
+            let add = hardened_git_command(&cwd)
+                .args(["add", "-A"])
+                .output()
+                .map_err(|e| DaemonError::Io(format!("git add: {e}")))?;
+            if !add.status.success() {
+                return Err(DaemonError::Io(format!(
+                    "git add failed: {}",
+                    String::from_utf8_lossy(&add.stderr).trim()
+                )));
+            }
+        }
+        let commit = hardened_git_command(&cwd)
+            .args([
+                "-c",
+                "user.name=Sharbh Operator",
+                "-c",
+                "user.email=operator@sharbh.local",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-m",
+                msg,
+            ])
+            .output()
+            .map_err(|e| DaemonError::Io(format!("git commit: {e}")))?;
+        if !commit.status.success() {
+            return Err(DaemonError::BadRequest(format!(
+                "git commit failed: {}",
+                String::from_utf8_lossy(&commit.stderr).trim()
+            )));
+        }
+        let oid = run_git_stdout(&cwd, &["rev-parse", "HEAD"])?;
+        let summary = run_git_stdout(&cwd, &["show", "--stat", "--oneline", "-n", "1"])?;
+        Ok(WorktreeCommitResp {
+            worktree_id: wt.id,
+            commit_oid: oid,
+            branch: wt.branch,
+            summary,
+        })
+    }
+
+    /// Pushes a managed worktree branch without `--force`, gated by `AirgapLocal` and `approval_actor` (`CMD_WORKTREE_PUSH`).
+    pub fn worktree_push(
+        &self,
+        req: &WorktreePushReq,
+        airgap: bool,
+    ) -> Result<WorktreePushResp, DaemonError> {
+        if airgap {
+            return Err(DaemonError::Policy(
+                "worktree push blocked in AirgapLocal egress tier".to_owned(),
+            ));
+        }
+        let actor = req.approval_actor.as_deref().unwrap_or("").trim();
+        if actor.is_empty() {
+            return Err(DaemonError::Policy(
+                "explicit approval_actor is required before git push".to_owned(),
+            ));
+        }
+        validate_t3_text("approval_actor", actor, 128)?;
+        let remote = req.remote.as_deref().unwrap_or("origin").trim();
+        validate_git_ref(remote, "remote")?;
+        let wt = self.find_worktree(&req.worktree_id)?;
+        let cwd = PathBuf::from(&wt.path);
+        let mut cmd = hardened_git_command(&cwd);
+        cmd.arg("push");
+        if req.set_upstream {
+            cmd.arg("-u");
+        }
+        cmd.arg(remote).arg(&wt.branch);
+        let out = cmd
+            .output()
+            .map_err(|e| DaemonError::Io(format!("git push: {e}")))?;
+        if !out.status.success() {
+            return Err(DaemonError::BadRequest(format!(
+                "git push failed: {}",
+                String::from_utf8_lossy(&out.stderr).trim()
+            )));
+        }
+        Ok(WorktreePushResp {
+            worktree_id: wt.id,
+            remote: remote.to_owned(),
+            branch: wt.branch,
+            pushed: true,
+            message: format!("pushed with approval by {actor}"),
+        })
+    }
+
+    /// Generates an offline structured Pull Request draft from a worktree (`CMD_WORKTREE_PR_DRAFT`).
+    pub fn worktree_pr_draft(
+        &self,
+        req: &WorktreePrDraftReq,
+    ) -> Result<WorktreePrDraftResp, DaemonError> {
+        let wt = self.find_worktree(&req.worktree_id)?;
+        let cwd = PathBuf::from(&wt.path);
+        let base_branch = req
+            .base_branch
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&wt.base_ref)
+            .to_owned();
+        validate_git_ref(&base_branch, "base_branch")?;
+        let range = format!("{base_branch}..HEAD");
+        let log =
+            run_git_stdout(&cwd, &["log", "--oneline", "-n", "20", &range]).unwrap_or_default();
+        let numstat = run_git_stdout(&cwd, &["diff", "--numstat", &range]).unwrap_or_default();
+        let (mut files_changed, mut insertions, mut deletions) = (0u32, 0u32, 0u32);
+        for line in numstat.lines() {
+            let mut cols = line.split('\t');
+            let (Some(ins), Some(del), Some(_)) = (cols.next(), cols.next(), cols.next()) else {
+                continue;
+            };
+            files_changed = files_changed.saturating_add(1);
+            if let Ok(v) = ins.parse::<u32>() {
+                insertions = insertions.saturating_add(v);
+            }
+            if let Ok(v) = del.parse::<u32>() {
+                deletions = deletions.saturating_add(v);
+            }
+        }
+        let title = req
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned)
+            .unwrap_or_else(|| format!("Merge {} into {base_branch}", wt.branch));
+        validate_t3_text("title", &title, 200)?;
+        let commits_md = if log.trim().is_empty() {
+            "* (no commits ahead of base)".to_owned()
+        } else {
+            log.lines()
+                .map(|l| format!("* {l}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        let body_markdown = format!(
+            "## Summary\n\nBranch `{}` into `{base_branch}` (`{files_changed}` files, `+{insertions}` / `-{deletions}`).\n\n## Commits\n\n{commits_md}\n",
+            wt.branch
+        );
+        Ok(WorktreePrDraftResp {
+            worktree_id: wt.id,
+            head_branch: wt.branch,
+            base_branch,
+            title,
+            body_markdown,
+            files_changed,
+            insertions,
+            deletions,
+        })
+    }
+
+    fn thread_git_dir(&self, thread: &ThreadRecord) -> Result<PathBuf, DaemonError> {
+        if let Some(wt_id) = thread.worktree_id.as_deref() {
+            let wt = self.find_worktree(wt_id)?;
+            Ok(PathBuf::from(wt.path))
+        } else {
+            Ok(self.workspace_root.clone())
+        }
     }
 
     pub fn pair_revoke(&self, req: &PairRevokeReq) -> Result<(), DaemonError> {
@@ -1650,6 +2338,145 @@ fn validate_patch_payload(patch: &str) -> Result<(), DaemonError> {
 
 fn lock_err() -> DaemonError {
     DaemonError::Store("orchestration mutex poisoned".to_owned())
+}
+
+fn ensure_paired_devices_approved_col(conn: &Connection) -> Result<(), DaemonError> {
+    let mut stmt = conn
+        .prepare("PRAGMA table_info(paired_devices)")
+        .map_err(store_err)?;
+    let cols = stmt
+        .query_map([], |r| r.get::<_, String>(1))
+        .map_err(store_err)?;
+    let mut has_approved = false;
+    for col in cols {
+        if col.map_err(store_err)? == "approved" {
+            has_approved = true;
+            break;
+        }
+    }
+    if !has_approved {
+        conn.execute(
+            "ALTER TABLE paired_devices ADD COLUMN approved INTEGER NOT NULL DEFAULT 0 CHECK (approved IN (0, 1))",
+            [],
+        )
+        .map_err(store_err)?;
+    }
+    Ok(())
+}
+
+fn validate_t3_text(field: &str, value: &str, max_bytes: usize) -> Result<(), DaemonError> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() || trimmed.len() > max_bytes {
+        return Err(DaemonError::BadRequest(format!(
+            "{field} length must be in 1..={max_bytes}"
+        )));
+    }
+    if value.chars().any(char::is_control) {
+        return Err(DaemonError::BadRequest(format!(
+            "{field} contains control characters"
+        )));
+    }
+    Ok(())
+}
+
+fn normalize_thread_provider(raw: &str) -> Result<String, DaemonError> {
+    let lower = raw.trim().to_ascii_lowercase();
+    match lower.as_str() {
+        "claude" | "codex" | "cursor" | "grok" | "opencode" | "antigravity" | "acp" | "local" => {
+            Ok(lower)
+        }
+        _ => Err(DaemonError::BadRequest(format!(
+            "unsupported thread provider '{raw}' (expected claude|codex|cursor|grok|opencode|antigravity|acp|local)"
+        ))),
+    }
+}
+
+fn reject_secret(field: &str, value: &str) -> Result<(), DaemonError> {
+    let matcher = LinearSecretMatcher::default();
+    if matches!(
+        matcher.scan(value.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) {
+        return Err(DaemonError::Policy(format!("secret detected in {field}")));
+    }
+    Ok(())
+}
+
+fn scrub_secrets(raw: &str) -> String {
+    let matcher = LinearSecretMatcher::default();
+    matcher.redact(raw).0
+}
+
+fn map_thread_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<ThreadRecord> {
+    let env_str: String = r.get(4)?;
+    let status_str: String = r.get(7)?;
+    Ok(ThreadRecord {
+        id: r.get(0)?,
+        title: r.get(1)?,
+        provider: r.get(2)?,
+        model: r.get(3)?,
+        env_mode: ThreadEnvMode::parse_slug(&env_str).unwrap_or_default(),
+        worktree_id: r.get(5)?,
+        session_id: r.get(6)?,
+        status: ThreadStatus::parse_slug(&status_str).unwrap_or_default(),
+        turn_count: u32::try_from(r.get::<_, i64>(8)?).unwrap_or(0),
+        queued_count: u32::try_from(r.get::<_, i64>(9)?).unwrap_or(0),
+        created_ns: r.get(10)?,
+        updated_ns: r.get(11)?,
+    })
+}
+
+fn get_thread(conn: &Connection, id: &str) -> Result<ThreadRecord, DaemonError> {
+    conn.query_row(
+        "SELECT t.id, t.title, t.provider, t.model, t.env_mode, t.worktree_id, t.session_id,
+                t.status, t.turn_count,
+                (SELECT COUNT(*) FROM thread_queue q WHERE q.thread_id = t.id AND q.delivered = 0),
+                t.created_ns, t.updated_ns
+         FROM threads t WHERE t.id = ?1",
+        params![id],
+        map_thread_row,
+    )
+    .optional()
+    .map_err(store_err)?
+    .ok_or_else(|| DaemonError::BadRequest(format!("thread not found: {id}")))
+}
+
+fn run_git_stdout(cwd: &Path, args: &[&str]) -> Result<String, DaemonError> {
+    let out = hardened_git_command(cwd)
+        .args(args)
+        .output()
+        .map_err(|e| DaemonError::Io(format!("git {}: {e}", args.join(" "))))?;
+    if !out.status.success() {
+        return Err(DaemonError::Io(format!(
+            "git {} failed: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
+}
+
+fn capture_tree_oid(cwd: &Path) -> Result<String, DaemonError> {
+    if let Ok(oid) = run_git_stdout(cwd, &["write-tree"])
+        && !oid.is_empty()
+    {
+        return Ok(oid);
+    }
+    run_git_stdout(cwd, &["rev-parse", "HEAD^{tree}"])
+}
+
+fn capture_diff_stat(cwd: &Path) -> Result<String, DaemonError> {
+    let mut stat = run_git_stdout(cwd, &["diff", "--shortstat"]).unwrap_or_default();
+    if stat.is_empty() {
+        stat = run_git_stdout(cwd, &["diff", "--cached", "--shortstat"]).unwrap_or_default();
+    }
+    if stat.is_empty() {
+        stat = "clean working tree".to_owned();
+    }
+    if stat.len() > 256 {
+        stat.truncate(256);
+    }
+    Ok(stat)
 }
 
 #[cfg(test)]

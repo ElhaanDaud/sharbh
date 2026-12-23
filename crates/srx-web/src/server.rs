@@ -1,21 +1,26 @@
 //! Pure-Rust HTTP/1.1 loopback server implementing `specs/surfaces.md` §6.8 (`VER-SURF-67`).
 
 use crate::daemon::{
-    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, apply_daemon_learn, browser_daemon_act,
-    browser_daemon_add_to_chat, browser_daemon_logs, browser_daemon_navigate, browser_daemon_open,
-    browser_daemon_snapshot, call_daemon_mcp_tool, create_daemon_pair, create_daemon_run,
-    create_daemon_schedule, create_daemon_worktree, decide_daemon_approval, delete_daemon_schedule,
-    dispatch_daemon_work, draft_daemon_learn, explain_daemon_plugin, fetch_daemon_usage,
+    DaemonSnapshot, MAX_PTY_WRITE_BYTES, MAX_SWARM_EVENTS, apply_daemon_learn, approve_daemon_pair,
+    archive_daemon_thread, browser_daemon_act, browser_daemon_add_to_chat, browser_daemon_logs,
+    browser_daemon_navigate, browser_daemon_open, browser_daemon_snapshot, call_daemon_mcp_tool,
+    commit_daemon_worktree, create_daemon_pair, create_daemon_run, create_daemon_schedule,
+    create_daemon_thread, create_daemon_thread_checkpoint, create_daemon_worktree,
+    decide_daemon_approval, delete_daemon_schedule, dispatch_daemon_work, draft_daemon_learn,
+    draft_daemon_worktree_pr, explain_daemon_plugin, fetch_daemon_usage,
     fetch_daemon_worktree_diff, fork_daemon_session, get_daemon_plan_item, grant_daemon_mcp_tool,
-    kill_daemon_session, kill_daemon_subagent, list_daemon_customizations, list_daemon_gates,
-    list_daemon_pairs, list_daemon_plan_items, list_daemon_plugins, list_daemon_schedules,
-    list_daemon_subagents, message_daemon_subagent, mutate_daemon_plan, query_daemon_mcp_grants,
+    handoff_daemon_thread, kill_daemon_session, kill_daemon_subagent, list_daemon_customizations,
+    list_daemon_gates, list_daemon_pairs, list_daemon_plan_items, list_daemon_plugins,
+    list_daemon_schedules, list_daemon_subagents, list_daemon_thread_checkpoints,
+    list_daemon_thread_queue, list_daemon_threads, message_daemon_subagent, mutate_daemon_plan,
+    push_daemon_thread_queue, push_daemon_worktree, query_daemon_mcp_grants,
     query_daemon_mcp_status, query_daemon_snapshot, query_daemon_swarm_events, read_daemon_session,
-    remove_daemon_worktree, resolve_daemon_gate, revoke_daemon_mcp_tool, revoke_daemon_pair,
-    run_daemon_mcp_probe, run_daemon_relay_probe, run_daemon_schedule_now,
-    run_daemon_verify_self_test, sanitize_terminal_output, spawn_daemon_session,
-    spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events, toggle_daemon_schedule,
-    update_daemon_run, update_daemon_worktree_card, write_daemon_session,
+    remove_daemon_worktree, resolve_daemon_gate, revert_daemon_thread_checkpoint,
+    revoke_daemon_mcp_tool, revoke_daemon_pair, run_daemon_mcp_probe, run_daemon_relay_probe,
+    run_daemon_schedule_now, run_daemon_verify_self_test, sanitize_terminal_output,
+    spawn_daemon_session, spawn_daemon_subagent, start_daemon_loop, stream_daemon_swarm_events,
+    switch_daemon_thread_model, toggle_daemon_schedule, update_daemon_run,
+    update_daemon_worktree_card, write_daemon_session,
 };
 use crate::error::WebError;
 use crate::market::{
@@ -47,13 +52,17 @@ use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, BrowserActReq, BrowserAddToChatReq,
     BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSnapshotReq, EgressTier,
     GateResolveReq, LearnApplyReq, LearnDraftReq, LoopConfigDto, LoopStartRequest, McpCallReq,
-    McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairCreateReq, PairRevokeReq,
-    PairingTicket, PeerRole, PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier,
-    ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq,
-    SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq,
-    SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest, TrustRank,
-    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRemoveReq,
+    McpGrantReq, McpGrantsListReq, McpProbeReq, McpRevokeReq, PairApproveReq, PairCreateReq,
+    PairRevokeReq, PairingTicket, PeerRole, PlanMutationOp, RunCreateReq, RunUpdateReq,
+    SandboxTier, ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId,
+    SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq,
+    SubagentKillReq, SubagentMessageReq, SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest,
+    ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
+    ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode, ThreadHandoffReq,
+    ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank, WorkDispatchManifest,
+    WorkDispatchRequest, WorkTaskSpec, WorktreeCardState, WorktreeCardUpdateReq, WorktreeCommitReq,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePushReq,
+    WorktreeRemoveReq,
 };
 use std::collections::BTreeMap;
 use std::fs;
@@ -4877,6 +4886,240 @@ fn dispatch(
                 }
             }
         }
+        ("POST", "/workspace/daemon/pair/approve") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can approve devices.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let device_id = form.get("device_id").cloned().unwrap_or_default();
+            let approve = form.get("approve").map(String::as_str) != Some("false");
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match approve_daemon_pair(
+                    sd,
+                    &PairApproveReq {
+                        device_id,
+                        approve,
+                        actor: format!("web:{}", session.sas_code),
+                    },
+                ) {
+                    Ok(rec) => (
+                        "alert-ok",
+                        format!(
+                            "Device {} approved={} revoked={}.",
+                            rec.id, rec.approved, rec.revoked
+                        ),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/create") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can create threads.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let title = form.get("title").cloned().unwrap_or_default();
+            let provider = form
+                .get("provider")
+                .cloned()
+                .unwrap_or_else(|| "claude".to_owned());
+            let model = form
+                .get("model")
+                .cloned()
+                .unwrap_or_else(|| "default".to_owned());
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match create_daemon_thread(
+                    sd,
+                    &ThreadCreateReq {
+                        title,
+                        provider,
+                        model,
+                        env_mode: ThreadEnvMode::Worktree,
+                        worktree_id: None,
+                        branch: None,
+                    },
+                ) {
+                    Ok(t) => (
+                        "alert-ok",
+                        format!("Created thread {} [{}/{}].", t.id, t.provider, t.model),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
+        ("POST", "/workspace/daemon/thread/model") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can switch models.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let thread_id = form.get("thread_id").cloned().unwrap_or_default();
+            let provider = form
+                .get("provider")
+                .cloned()
+                .unwrap_or_else(|| "claude".to_owned());
+            let model = form
+                .get("model")
+                .cloned()
+                .unwrap_or_else(|| "default".to_owned());
+            let notice = match cfg.state_dir.as_deref() {
+                Some(sd) => match switch_daemon_thread_model(
+                    sd,
+                    &ThreadSwitchModelReq {
+                        thread_id,
+                        provider,
+                        model,
+                        reason: Some("web ui swap".to_owned()),
+                    },
+                ) {
+                    Ok(t) => (
+                        "alert-ok",
+                        format!("Thread {} switched to {}/{}.", t.id, t.provider, t.model),
+                    ),
+                    Err(e) => ("alert-bad", e.to_string()),
+                },
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
+        }
         ("POST", "/api/v1/daemon/pairs/revoke") => {
             let Some(token) = bearer_token(&req.headers) else {
                 return HttpResponse::err_json(&WebError::Unauthorized(
@@ -4936,6 +5179,460 @@ fn dispatch(
                     );
                     HttpResponse::err_json(&err)
                 }
+            }
+        }
+        ("POST", "/api/v1/daemon/pairs/approve") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can approve devices.".to_owned(),
+                ));
+            }
+            let parsed: Result<PairApproveReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid pair approve JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                approve_daemon_pair(sd, &body)
+            }) {
+                Ok(rec) => {
+                    record_audit(
+                        auth,
+                        now_ns,
+                        "daemon_pair_approve",
+                        &session.role,
+                        "api",
+                        "OK",
+                    );
+                    HttpResponse::json(200, json!(rec))
+                }
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/worktrees/commit") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can commit worktrees.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreeCommitReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree commit JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                commit_daemon_worktree(sd, &body)
+            }) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/worktrees/push") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can push branches.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreePushReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid worktree push JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                push_daemon_worktree(sd, &body)
+            }) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/worktrees/pr-draft") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let parsed: Result<WorktreePrDraftReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid PR draft JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                draft_daemon_worktree_pr(sd, &body)
+            }) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/daemon/threads") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_threads(sd) {
+                    Ok(items) => HttpResponse::json(200, json!(items)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can create threads.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadCreateReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid thread JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_thread(sd, &body)
+            }) {
+                Ok(rec) => HttpResponse::json(200, json!(rec)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/model") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can switch models.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadSwitchModelReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid switch-model JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                switch_daemon_thread_model(sd, &body)
+            }) {
+                Ok(rec) => HttpResponse::json(200, json!(rec)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/queue") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can queue thread prompts.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadQueuePushReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid thread queue JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                push_daemon_thread_queue(sd, &body)
+            }) {
+                Ok(item) => HttpResponse::json(200, json!(item)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/daemon/threads/queue") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let thread_id = req.query.get("thread_id").cloned().unwrap_or_default();
+            match &cfg.state_dir {
+                Some(sd) => match list_daemon_thread_queue(sd, &ThreadQueueListReq { thread_id }) {
+                    Ok(items) => HttpResponse::json(200, json!(items)),
+                    Err(err) => HttpResponse::err_json(&err),
+                },
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/handoff") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can hand off threads.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadHandoffReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid handoff JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                handoff_daemon_thread(sd, &body)
+            }) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/checkpoints") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can create checkpoints.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadCheckpointCreateReq, WebError> =
+                serde_json::from_slice(&req.body)
+                    .map_err(|e| WebError::BadRequest(format!("Invalid checkpoint JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                create_daemon_thread_checkpoint(sd, &body)
+            }) {
+                Ok(rec) => HttpResponse::json(200, json!(rec)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("GET", "/api/v1/daemon/threads/checkpoints") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            if auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+                .is_none()
+            {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            }
+            let thread_id = req.query.get("thread_id").cloned().unwrap_or_default();
+            match &cfg.state_dir {
+                Some(sd) => {
+                    match list_daemon_thread_checkpoints(sd, &ThreadCheckpointListReq { thread_id })
+                    {
+                        Ok(items) => HttpResponse::json(200, json!(items)),
+                        Err(err) => HttpResponse::err_json(&err),
+                    }
+                }
+                None => HttpResponse::err_json(&WebError::BadRequest(
+                    "No --state-dir configured.".to_owned(),
+                )),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/checkpoints/revert") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can revert checkpoints.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadCheckpointRevertReq, WebError> =
+                serde_json::from_slice(&req.body)
+                    .map_err(|e| WebError::BadRequest(format!("Invalid revert JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                revert_daemon_thread_checkpoint(sd, &body)
+            }) {
+                Ok(resp) => HttpResponse::json(200, json!(resp)),
+                Err(err) => HttpResponse::err_json(&err),
+            }
+        }
+        ("POST", "/api/v1/daemon/threads/archive") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            if session.role != "Operator" {
+                return HttpResponse::err_json(&WebError::Forbidden(
+                    "Only Operator sessions can archive threads.".to_owned(),
+                ));
+            }
+            let parsed: Result<ThreadArchiveReq, WebError> = serde_json::from_slice(&req.body)
+                .map_err(|e| WebError::BadRequest(format!("Invalid archive JSON: {e}")));
+            match parsed.and_then(|body| {
+                let sd = cfg
+                    .state_dir
+                    .as_deref()
+                    .ok_or_else(|| WebError::BadRequest("No --state-dir configured.".to_owned()))?;
+                archive_daemon_thread(sd, &body)
+            }) {
+                Ok(rec) => HttpResponse::json(200, json!(rec)),
+                Err(err) => HttpResponse::err_json(&err),
             }
         }
         ("POST", "/api/v1/daemon/verify/self-test") => {

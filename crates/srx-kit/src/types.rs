@@ -1058,6 +1058,7 @@ pub struct WorkspaceSettingsModel {
     pub browser_allowlist: Vec<String>,
     pub notifications_enabled: bool,
     pub keep_awake: bool,
+    pub require_approval_for_new_devices: bool,
     pub appearance_theme: String,
 }
 
@@ -1075,6 +1076,7 @@ impl Default for WorkspaceSettingsModel {
             browser_allowlist: Vec::new(),
             notifications_enabled: true,
             keep_awake: false,
+            require_approval_for_new_devices: true,
             appearance_theme: "sharbh-dark".to_owned(),
         }
     }
@@ -1181,6 +1183,11 @@ impl WorkspaceSettingsModel {
                 "Keep Computer Awake",
                 self.keep_awake.to_string(),
             ),
+            (
+                SettingsSection::System,
+                "Require Approval For New Devices",
+                self.require_approval_for_new_devices.to_string(),
+            ),
         ];
         all.into_iter()
             .filter(|(_, label, val)| {
@@ -1271,5 +1278,7 @@ mod antigravity_kit_tests {
         assert_eq!(eff2.non_workspace_file_access, AccessPolicyMode::Deny);
         assert_eq!(eff2.preset, PermissionPreset::Strict);
         assert!(!eff2.search_settings("sandbox").is_empty());
+        assert!(global.require_approval_for_new_devices);
+        assert!(!eff2.search_settings("device").is_empty());
     }
 }

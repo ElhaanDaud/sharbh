@@ -7,18 +7,20 @@ use clap::Subcommand;
 use serde::Serialize;
 use srx_proto::{
     ApprovalDecideReq, CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_GATE_CREATE, CMD_GATE_LIST,
-    CMD_GATE_RESOLVE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_CREATE, CMD_PAIR_LIST,
-    CMD_PAIR_REVOKE, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
+    CMD_GATE_RESOLVE, CMD_MAILBOX_CHECK, CMD_MAILBOX_SEND, CMD_PAIR_APPROVE, CMD_PAIR_CREATE,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SESSION_KILL,
     CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE,
-    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS,
-    CMD_WORKTREE_UPDATE_CARD, DispatchRecord, GateCreateReq, GateListReq, GateRecord,
-    GateResolveReq, GateResolveResp, LiveSessionInfo, MailboxCheckReq, MailboxMessage,
-    MailboxSendReq, OrchTaskStatus, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-    PendingApprovalRecord, RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq,
-    SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq,
-    TaskRecord, TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardState,
-    WorktreeCardUpdateReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord,
+    CMD_TASK_LIST, CMD_TASK_UPDATE, CMD_WORKER_DONE, CMD_WORKER_START, CMD_WORKTREE_COMMIT,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT,
+    CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_STATUS, CMD_WORKTREE_UPDATE_CARD,
+    DispatchRecord, GateCreateReq, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
+    LiveSessionInfo, MailboxCheckReq, MailboxMessage, MailboxSendReq, OrchTaskStatus,
+    PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord, PendingApprovalRecord,
+    RunCreateReq, RunRecord, RunUpdateReq, SessionKillReq, SessionReadReq, SessionReadResp,
+    SessionSpawnReq, SessionWriteReq, SocketPlane, TaskCreateReq, TaskListReq, TaskRecord,
+    TaskUpdateReq, WorkerDoneReq, WorkerStartReq, WorktreeCardState, WorktreeCardUpdateReq,
+    WorktreeCommitReq, WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+    WorktreePrDraftReq, WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord,
     WorktreeRemoveReq, WorktreeStatusReq, WorktreeStatusResp,
 };
 use std::path::PathBuf;
@@ -78,6 +80,44 @@ pub enum WorktreeAction {
         id: String,
         #[arg(long)]
         cached: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Commit changes inside a managed worktree (hooks disabled).
+    Commit {
+        id: String,
+        #[arg(short = 'm', long)]
+        message: String,
+        #[arg(long)]
+        all: bool,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Push a worktree branch without --force (requires approval actor; blocked in AirgapLocal).
+    Push {
+        id: String,
+        #[arg(long)]
+        remote: Option<String>,
+        #[arg(short = 'u', long)]
+        set_upstream: bool,
+        #[arg(long)]
+        actor: Option<String>,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Draft a structured Pull Request summary offline for one worktree.
+    PrDraft {
+        id: String,
+        #[arg(long)]
+        base: Option<String>,
+        #[arg(long)]
+        title: Option<String>,
         #[arg(long)]
         state_dir: Option<PathBuf>,
         #[arg(long)]
@@ -383,6 +423,18 @@ pub enum PairAction {
         #[arg(long)]
         json: bool,
     },
+    /// Approve or reject a newly paired remote device.
+    Approve {
+        id: String,
+        #[arg(long)]
+        reject: bool,
+        #[arg(long, default_value = "operator")]
+        actor: String,
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub fn cmd_worktree(action: WorktreeAction) -> Result<(), String> {
@@ -526,6 +578,83 @@ pub fn cmd_worktree(action: WorktreeAction) -> Result<(), String> {
                 } else {
                     &resp.diff_utf8
                 },
+            )
+        }
+        WorktreeAction::Commit {
+            id,
+            message,
+            all,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: WorktreeCommitResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_WORKTREE_COMMIT,
+                &WorktreeCommitReq {
+                    worktree_id: id,
+                    message,
+                    stage_all: all,
+                },
+            )?;
+            emit(
+                &resp,
+                json,
+                &format!(
+                    "committed {} on {}: {}",
+                    resp.commit_oid, resp.branch, resp.summary
+                ),
+            )
+        }
+        WorktreeAction::Push {
+            id,
+            remote,
+            set_upstream,
+            actor,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: WorktreePushResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_WORKTREE_PUSH,
+                &WorktreePushReq {
+                    worktree_id: id,
+                    remote,
+                    set_upstream,
+                    approval_actor: actor,
+                },
+            )?;
+            emit(
+                &resp,
+                json,
+                &format!("pushed {}/{} ({})", resp.remote, resp.branch, resp.message),
+            )
+        }
+        WorktreeAction::PrDraft {
+            id,
+            base,
+            title,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let resp: WorktreePrDraftResp = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_WORKTREE_PR_DRAFT,
+                &WorktreePrDraftReq {
+                    worktree_id: id,
+                    base_branch: base,
+                    title,
+                },
+            )?;
+            emit(
+                &resp,
+                json,
+                &format!("# {}\n\n{}", resp.title, resp.body_markdown),
             )
         }
     }
@@ -1141,6 +1270,33 @@ pub fn cmd_pair(action: PairAction) -> Result<(), String> {
                 },
             )?;
             print_or_json(&val, json, &format!("revoked device {id}"))
+        }
+        PairAction::Approve {
+            id,
+            reject,
+            actor,
+            state_dir,
+            json,
+        } => {
+            let dir = state_dir.unwrap_or_else(default_state_dir);
+            let rec: PairedDeviceRecord = rpc_call(
+                &dir,
+                SocketPlane::Client,
+                CMD_PAIR_APPROVE,
+                &PairApproveReq {
+                    device_id: id,
+                    approve: !reject,
+                    actor,
+                },
+            )?;
+            emit(
+                &rec,
+                json,
+                &format!(
+                    "device {} approved={} revoked={}",
+                    rec.id, rec.approved, rec.revoked
+                ),
+            )
         }
     }
 }

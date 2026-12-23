@@ -24,16 +24,18 @@ use srx_proto::{
     CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
     CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
     CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
-    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
-    CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
-    CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
-    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
-    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-    CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
-    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
-    CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
-    CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane,
-    rpc_kind,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE, CMD_PAIR_CREATE,
+    CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
+    CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
+    CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
+    CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN,
+    CMD_SESSION_WRITE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
+    CMD_SUBAGENT_SPAWN, CMD_TASK_CREATE, CMD_TASK_LIST, CMD_THREAD_CHECKPOINT_CREATE,
+    CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE, CMD_THREAD_HANDOFF, CMD_THREAD_LIST,
+    CMD_THREAD_QUEUE_PUSH, CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST,
+    CMD_VERIFY_STATUS, CMD_WORKTREE_APPLY_PATCH, CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE,
+    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -182,6 +184,7 @@ pub struct DesktopLiveState {
     pub approvals: Vec<PendingApprovalRecord>,
     pub gates: Vec<GateRecord>,
     pub paired_devices: Vec<PairedDeviceRecord>,
+    pub threads: Vec<srx_proto::ThreadRecord>,
     pub pending_approval_count: usize,
     pub open_gate_count: usize,
 }
@@ -197,6 +200,7 @@ impl Default for DesktopLiveState {
             approvals: Vec::new(),
             gates: Vec::new(),
             paired_devices: Vec::new(),
+            threads: Vec::new(),
             pending_approval_count: 0,
             open_gate_count: 0,
         }
@@ -318,6 +322,15 @@ pub enum DesktopLiveAction {
     SubagentKill(srx_proto::SubagentKillReq),
     LearnDraft(srx_proto::LearnDraftReq),
     LearnApply(srx_proto::LearnApplyReq),
+    CreateThread(srx_proto::ThreadCreateReq),
+    SwitchThreadModel(srx_proto::ThreadSwitchModelReq),
+    QueueThreadPrompt(srx_proto::ThreadQueuePushReq),
+    HandoffThread(srx_proto::ThreadHandoffReq),
+    CreateCheckpoint(srx_proto::ThreadCheckpointCreateReq),
+    RevertCheckpoint(srx_proto::ThreadCheckpointRevertReq),
+    CommitWorktree(srx_proto::WorktreeCommitReq),
+    DraftWorktreePr(srx_proto::WorktreePrDraftReq),
+    ApprovePairDevice(srx_proto::PairApproveReq),
 }
 
 impl DesktopLiveAction {
@@ -346,7 +359,8 @@ impl DesktopLiveAction {
             | Self::CustomizationList
             | Self::BrowserSnapshot(_)
             | Self::BrowserLogs(_)
-            | Self::SubagentList => false,
+            | Self::SubagentList
+            | Self::DraftWorktreePr(_) => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -385,7 +399,15 @@ impl DesktopLiveAction {
             | Self::SubagentMessage(_)
             | Self::SubagentKill(_)
             | Self::LearnDraft(_)
-            | Self::LearnApply(_) => true,
+            | Self::LearnApply(_)
+            | Self::CreateThread(_)
+            | Self::SwitchThreadModel(_)
+            | Self::QueueThreadPrompt(_)
+            | Self::HandoffThread(_)
+            | Self::CreateCheckpoint(_)
+            | Self::RevertCheckpoint(_)
+            | Self::CommitWorktree(_)
+            | Self::ApprovePairDevice(_) => true,
         }
     }
 }
@@ -444,6 +466,13 @@ pub enum DesktopLiveResult {
     SubagentKilled(srx_proto::SubagentKillResp),
     LearnDrafted(srx_proto::LearnDraftResp),
     LearnApplied(srx_proto::LearnApplyResp),
+    Thread(srx_proto::ThreadRecord),
+    ThreadQueueItem(srx_proto::ThreadQueueItem),
+    ThreadHandoff(srx_proto::ThreadHandoffResp),
+    ThreadCheckpoint(srx_proto::ThreadCheckpointRecord),
+    ThreadReverted(srx_proto::ThreadCheckpointRevertResp),
+    WorktreeCommitted(srx_proto::WorktreeCommitResp),
+    WorktreePrDraft(srx_proto::WorktreePrDraftResp),
     Ack,
 }
 
@@ -498,6 +527,8 @@ impl DesktopDaemonClient {
             .iter()
             .filter(|g| g.status == GateStatus::Open)
             .count();
+        let threads: Vec<srx_proto::ThreadRecord> =
+            call_empty(&mut client, CMD_THREAD_LIST).unwrap_or_default();
         Ok(DesktopLiveState {
             connected: true,
             daemon_proto,
@@ -507,6 +538,7 @@ impl DesktopDaemonClient {
             approvals,
             gates,
             paired_devices,
+            threads,
             pending_approval_count,
             open_gate_count,
         })
@@ -838,6 +870,39 @@ impl DesktopDaemonClient {
             DesktopLiveAction::LearnApply(req) => Ok(DesktopLiveResult::LearnApplied(call_json(
                 &mut client,
                 CMD_LEARN_APPLY,
+                &req,
+            )?)),
+            DesktopLiveAction::CreateThread(req) => Ok(DesktopLiveResult::Thread(call_json(
+                &mut client,
+                CMD_THREAD_CREATE,
+                &req,
+            )?)),
+            DesktopLiveAction::SwitchThreadModel(req) => Ok(DesktopLiveResult::Thread(call_json(
+                &mut client,
+                CMD_THREAD_SWITCH_MODEL,
+                &req,
+            )?)),
+            DesktopLiveAction::QueueThreadPrompt(req) => Ok(DesktopLiveResult::ThreadQueueItem(
+                call_json(&mut client, CMD_THREAD_QUEUE_PUSH, &req)?,
+            )),
+            DesktopLiveAction::HandoffThread(req) => Ok(DesktopLiveResult::ThreadHandoff(
+                call_json(&mut client, CMD_THREAD_HANDOFF, &req)?,
+            )),
+            DesktopLiveAction::CreateCheckpoint(req) => Ok(DesktopLiveResult::ThreadCheckpoint(
+                call_json(&mut client, CMD_THREAD_CHECKPOINT_CREATE, &req)?,
+            )),
+            DesktopLiveAction::RevertCheckpoint(req) => Ok(DesktopLiveResult::ThreadReverted(
+                call_json(&mut client, CMD_THREAD_CHECKPOINT_REVERT, &req)?,
+            )),
+            DesktopLiveAction::CommitWorktree(req) => Ok(DesktopLiveResult::WorktreeCommitted(
+                call_json(&mut client, CMD_WORKTREE_COMMIT, &req)?,
+            )),
+            DesktopLiveAction::DraftWorktreePr(req) => Ok(DesktopLiveResult::WorktreePrDraft(
+                call_json(&mut client, CMD_WORKTREE_PR_DRAFT, &req)?,
+            )),
+            DesktopLiveAction::ApprovePairDevice(req) => Ok(DesktopLiveResult::Pair(call_json(
+                &mut client,
+                CMD_PAIR_APPROVE,
                 &req,
             )?)),
         }

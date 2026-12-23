@@ -12,15 +12,20 @@ use srx_proto::{
     GateResolveResp, IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
     LiveSessionInfo, LoopStartRequest, LoopStartResponse, McpCallReq, McpCallResp, McpGrantDto,
     McpGrantReq, McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-    McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
+    McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
     PendingApprovalRecord, PlanGetResponse, PlanListResponse, PlanMutationOp, PlanMutationResponse,
     RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq,
     ScheduleIdReq, ScheduleRecord, ScheduleToggleReq, SessionForkReq, SessionForkResp,
     SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentDto,
     SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
-    SwarmEventSubscribeRequest, SwarmPushEvent, UsageSummaryResp, VerifySelfTestResp,
-    VerifyStatusResp, WorkDispatchRequest, WorkDispatchResponse, WorktreeCardUpdateReq,
-    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
+    SwarmEventSubscribeRequest, SwarmPushEvent, ThreadArchiveReq, ThreadCheckpointCreateReq,
+    ThreadCheckpointListReq, ThreadCheckpointRecord, ThreadCheckpointRevertReq,
+    ThreadCheckpointRevertResp, ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp,
+    ThreadQueueItem, ThreadQueueListReq, ThreadQueuePushReq, ThreadRecord, ThreadSwitchModelReq,
+    UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorkDispatchRequest,
+    WorkDispatchResponse, WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCommitResp,
+    WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreePrDraftReq, WorktreePrDraftResp,
+    WorktreePushReq, WorktreePushResp, WorktreeRecord, WorktreeRemoveReq,
 };
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -379,6 +384,8 @@ pub struct DaemonSnapshot {
     pub customization_count: usize,
     pub plugins_safe_mode: bool,
     pub plugins: Vec<srx_proto::PluginSummaryDto>,
+    pub threads: Vec<ThreadRecord>,
+    pub pending_device_approvals: usize,
 }
 
 fn is_forbidden_web_glob(glob: &str) -> bool {
@@ -935,28 +942,37 @@ mod unix {
         CMD_BROWSER_ADD_TO_CHAT, CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN,
         CMD_BROWSER_SNAPSHOT, CMD_CUSTOMIZATION_LIST, CMD_GATE_LIST, CMD_GATE_RESOLVE,
         CMD_INDEX_STATUS, CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT,
-        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE,
-        CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE, CMD_RELAY_STATUS,
-        CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE,
-        CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK,
-        CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
-        CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
-        CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
-        CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
+        CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_APPROVE,
+        CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_RELAY_PROBE,
+        CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE,
+        CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE,
+        CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_SPAWN,
+        CMD_SESSION_WRITE, CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE,
+        CMD_SUBAGENT_SPAWN, CMD_THREAD_ARCHIVE, CMD_THREAD_CHECKPOINT_CREATE,
+        CMD_THREAD_CHECKPOINT_LIST, CMD_THREAD_CHECKPOINT_REVERT, CMD_THREAD_CREATE,
+        CMD_THREAD_HANDOFF, CMD_THREAD_LIST, CMD_THREAD_QUEUE_LIST, CMD_THREAD_QUEUE_PUSH,
+        CMD_THREAD_SWITCH_MODEL, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+        CMD_WORKTREE_COMMIT, CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST,
+        CMD_WORKTREE_PR_DRAFT, CMD_WORKTREE_PUSH, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
         CustomizationListResp, GateListReq, GateRecord, GateResolveReq, GateResolveResp,
         IndexStatusResp, LearnApplyReq, LearnApplyResp, LearnDraftReq, LearnDraftResp,
         LiveSessionInfo, LocalRpcClient, McpCallReq, McpCallResp, McpGrantDto, McpGrantReq,
         McpGrantsListReq, McpGrantsListResp, McpProbeReq, McpProbeResp, McpRevokeReq,
-        McpRevokeResp, McpStatusResp, PairCreateReq, PairRevokeReq, PairedDeviceRecord,
-        PendingApprovalRecord, PlanGetRequest, PlanGetResponse, PlanListResponse, PlanMutationOp,
-        PlanMutationResponse, RelayProbeResp, RelayStatusResp, RunCreateReq, RunRecord,
-        RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord, ScheduleToggleReq,
-        SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq, SessionReadResp,
-        SessionSpawnReq, SessionWriteReq, SocketPlane, SubagentDto, SubagentKillReq,
-        SubagentKillResp, SubagentMessageReq, SubagentMessageResp, SubagentSpawnReq,
-        UsageSummaryResp, VerifySelfTestResp, VerifyStatusResp, WorktreeCardUpdateReq,
-        WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp, WorktreeRecord, WorktreeRemoveReq,
-        rpc_kind,
+        McpRevokeResp, McpStatusResp, PairApproveReq, PairCreateReq, PairRevokeReq,
+        PairedDeviceRecord, PendingApprovalRecord, PlanGetRequest, PlanGetResponse,
+        PlanListResponse, PlanMutationOp, PlanMutationResponse, RelayProbeResp, RelayStatusResp,
+        RunCreateReq, RunRecord, RunUpdateReq, ScheduleCreateReq, ScheduleIdReq, ScheduleRecord,
+        ScheduleToggleReq, SessionForkReq, SessionForkResp, SessionKillReq, SessionReadReq,
+        SessionReadResp, SessionSpawnReq, SessionWriteReq, SocketPlane, SubagentDto,
+        SubagentKillReq, SubagentKillResp, SubagentMessageReq, SubagentMessageResp,
+        SubagentSpawnReq, ThreadArchiveReq, ThreadCheckpointCreateReq, ThreadCheckpointListReq,
+        ThreadCheckpointRecord, ThreadCheckpointRevertReq, ThreadCheckpointRevertResp,
+        ThreadCreateReq, ThreadHandoffReq, ThreadHandoffResp, ThreadQueueItem, ThreadQueueListReq,
+        ThreadQueuePushReq, ThreadRecord, ThreadSwitchModelReq, UsageSummaryResp,
+        VerifySelfTestResp, VerifyStatusResp, WorktreeCardUpdateReq, WorktreeCommitReq,
+        WorktreeCommitResp, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
+        WorktreePrDraftReq, WorktreePrDraftResp, WorktreePushReq, WorktreePushResp, WorktreeRecord,
+        WorktreeRemoveReq, rpc_kind,
     };
     use std::os::unix::fs::FileTypeExt;
     use std::path::{Component, Path};
@@ -1160,6 +1176,18 @@ mod unix {
                 }
                 Err(_) => (false, Vec::new()),
             };
+        let mut threads: Vec<ThreadRecord> =
+            call_json(&mut client, CMD_THREAD_LIST, &[]).unwrap_or_default();
+        threads.truncate(MAX_DAEMON_ITEMS);
+        for t in &mut threads {
+            t.title = sanitize_inline_label(&t.title, MAX_WORKER_SUMMARY_BYTES);
+            t.provider = sanitize_inline_label(&t.provider, 64);
+            t.model = sanitize_inline_label(&t.model, MAX_ID_BYTES);
+        }
+        let pending_device_approvals = paired_devices
+            .iter()
+            .filter(|p| !p.revoked && !p.approved)
+            .count();
         DaemonSnapshot {
             connected: true,
             status_message: "Connected to srxd (client.sock)".to_owned(),
@@ -1182,6 +1210,8 @@ mod unix {
             customization_count,
             plugins_safe_mode,
             plugins,
+            threads,
+            pending_device_approvals,
         }
     }
 
@@ -1923,6 +1953,387 @@ mod unix {
         let mut resp: LearnApplyResp = call_json(&mut client, CMD_LEARN_APPLY, &body)?;
         sanitize_learn_apply(&mut resp);
         Ok(resp)
+    }
+
+    pub fn list_threads(state_dir: &Path) -> Result<Vec<ThreadRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let mut items: Vec<ThreadRecord> = call_json(&mut client, CMD_THREAD_LIST, &[])?;
+        items.truncate(MAX_DAEMON_ITEMS);
+        for t in &mut items {
+            t.title = sanitize_inline_label(&t.title, MAX_WORKER_SUMMARY_BYTES);
+            t.provider = sanitize_inline_label(&t.provider, 64);
+            t.model = sanitize_inline_label(&t.model, MAX_ID_BYTES);
+        }
+        Ok(items)
+    }
+
+    pub fn create_thread(
+        state_dir: &Path,
+        req: &ThreadCreateReq,
+    ) -> Result<ThreadRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid thread payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_CREATE, &body)
+    }
+
+    pub fn switch_thread_model(
+        state_dir: &Path,
+        req: &ThreadSwitchModelReq,
+    ) -> Result<ThreadRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid switch-model payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_SWITCH_MODEL, &body)
+    }
+
+    pub fn push_thread_queue(
+        state_dir: &Path,
+        req: &ThreadQueuePushReq,
+    ) -> Result<ThreadQueueItem, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid thread queue payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_QUEUE_PUSH, &body)
+    }
+
+    pub fn list_thread_queue(
+        state_dir: &Path,
+        req: &ThreadQueueListReq,
+    ) -> Result<Vec<ThreadQueueItem>, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid queue list payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_QUEUE_LIST, &body)
+    }
+
+    pub fn handoff_thread(
+        state_dir: &Path,
+        req: &ThreadHandoffReq,
+    ) -> Result<ThreadHandoffResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid handoff payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_HANDOFF, &body)
+    }
+
+    pub fn create_thread_checkpoint(
+        state_dir: &Path,
+        req: &ThreadCheckpointCreateReq,
+    ) -> Result<ThreadCheckpointRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid checkpoint payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_CHECKPOINT_CREATE, &body)
+    }
+
+    pub fn list_thread_checkpoints(
+        state_dir: &Path,
+        req: &ThreadCheckpointListReq,
+    ) -> Result<Vec<ThreadCheckpointRecord>, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid checkpoint list payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_CHECKPOINT_LIST, &body)
+    }
+
+    pub fn revert_thread_checkpoint(
+        state_dir: &Path,
+        req: &ThreadCheckpointRevertReq,
+    ) -> Result<ThreadCheckpointRevertResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid revert payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_CHECKPOINT_REVERT, &body)
+    }
+
+    pub fn archive_thread(
+        state_dir: &Path,
+        req: &ThreadArchiveReq,
+    ) -> Result<ThreadRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid archive payload: {e}")))?;
+        call_json(&mut client, CMD_THREAD_ARCHIVE, &body)
+    }
+
+    pub fn commit_worktree(
+        state_dir: &Path,
+        req: &WorktreeCommitReq,
+    ) -> Result<WorktreeCommitResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid commit payload: {e}")))?;
+        call_json(&mut client, CMD_WORKTREE_COMMIT, &body)
+    }
+
+    pub fn push_worktree(
+        state_dir: &Path,
+        req: &WorktreePushReq,
+    ) -> Result<WorktreePushResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid push payload: {e}")))?;
+        call_json(&mut client, CMD_WORKTREE_PUSH, &body)
+    }
+
+    pub fn draft_worktree_pr(
+        state_dir: &Path,
+        req: &WorktreePrDraftReq,
+    ) -> Result<WorktreePrDraftResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid PR draft payload: {e}")))?;
+        call_json(&mut client, CMD_WORKTREE_PR_DRAFT, &body)
+    }
+
+    pub fn approve_pair(
+        state_dir: &Path,
+        req: &PairApproveReq,
+    ) -> Result<PairedDeviceRecord, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(req)
+            .map_err(|e| WebError::BadRequest(format!("Invalid pair approve payload: {e}")))?;
+        let mut rec: PairedDeviceRecord = call_json(&mut client, CMD_PAIR_APPROVE, &body)?;
+        sanitize_pair_record(&mut rec, true);
+        Ok(rec)
+    }
+}
+
+pub fn list_daemon_threads(state_dir: &Path) -> Result<Vec<ThreadRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_threads(state_dir)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = state_dir;
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn create_daemon_thread(
+    state_dir: &Path,
+    req: &ThreadCreateReq,
+) -> Result<ThreadRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::create_thread(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn switch_daemon_thread_model(
+    state_dir: &Path,
+    req: &ThreadSwitchModelReq,
+) -> Result<ThreadRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::switch_thread_model(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn push_daemon_thread_queue(
+    state_dir: &Path,
+    req: &ThreadQueuePushReq,
+) -> Result<ThreadQueueItem, WebError> {
+    #[cfg(unix)]
+    {
+        unix::push_thread_queue(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn list_daemon_thread_queue(
+    state_dir: &Path,
+    req: &ThreadQueueListReq,
+) -> Result<Vec<ThreadQueueItem>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_thread_queue(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn handoff_daemon_thread(
+    state_dir: &Path,
+    req: &ThreadHandoffReq,
+) -> Result<ThreadHandoffResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::handoff_thread(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn create_daemon_thread_checkpoint(
+    state_dir: &Path,
+    req: &ThreadCheckpointCreateReq,
+) -> Result<ThreadCheckpointRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::create_thread_checkpoint(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn list_daemon_thread_checkpoints(
+    state_dir: &Path,
+    req: &ThreadCheckpointListReq,
+) -> Result<Vec<ThreadCheckpointRecord>, WebError> {
+    #[cfg(unix)]
+    {
+        unix::list_thread_checkpoints(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn revert_daemon_thread_checkpoint(
+    state_dir: &Path,
+    req: &ThreadCheckpointRevertReq,
+) -> Result<ThreadCheckpointRevertResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::revert_thread_checkpoint(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn archive_daemon_thread(
+    state_dir: &Path,
+    req: &ThreadArchiveReq,
+) -> Result<ThreadRecord, WebError> {
+    #[cfg(unix)]
+    {
+        unix::archive_thread(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn commit_daemon_worktree(
+    state_dir: &Path,
+    req: &WorktreeCommitReq,
+) -> Result<WorktreeCommitResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::commit_worktree(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn push_daemon_worktree(
+    state_dir: &Path,
+    req: &WorktreePushReq,
+) -> Result<WorktreePushResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::push_worktree(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn draft_daemon_worktree_pr(
+    state_dir: &Path,
+    req: &WorktreePrDraftReq,
+) -> Result<WorktreePrDraftResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::draft_worktree_pr(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+pub fn approve_daemon_pair(
+    state_dir: &Path,
+    req: &PairApproveReq,
+) -> Result<PairedDeviceRecord, WebError> {
+    validate_identifier(&req.device_id, "device_id")?;
+    validate_identifier(&req.actor, "actor")?;
+    #[cfg(unix)]
+    {
+        unix::approve_pair(state_dir, req)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, req);
+        Err(WebError::Forbidden(
+            "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
     }
 }
 

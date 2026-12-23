@@ -18,6 +18,7 @@ mod opencode_cli;
 mod orca_cli;
 mod plugin;
 mod report;
+mod t3_cli;
 mod update;
 mod workers;
 
@@ -565,6 +566,21 @@ enum Commands {
         #[arg(long)]
         manifest: Option<PathBuf>,
     },
+    /// Start the local daemon check, optional pairing ticket, and web control plane (default port 3773).
+    Up(Box<t3_cli::UpArgs>),
+    /// Serve the single-host pure-Rust control plane (loopback default port 3773).
+    Serve(Box<t3_cli::ServeArgs>),
+    /// Show live daemon, thread, worktree, session, device, and usage status.
+    Status(Box<t3_cli::StatusArgs>),
+    /// Create a short-lived pairing ticket pending explicit device approval.
+    Connect(Box<t3_cli::ConnectArgs>),
+    /// Manage Multi-Agent Thread Hub threads, queues, handoffs, and checkpoints.
+    Thread {
+        #[command(subcommand)]
+        action: Box<t3_cli::ThreadAction>,
+    },
+    /// Import a repository t3.json project config (fail-closed, one-way).
+    ImportT3(Box<t3_cli::ImportT3Args>),
 }
 
 #[derive(Debug, Subcommand)]
@@ -1684,6 +1700,62 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         }
         Commands::Upgrade { manifest } => {
             opencode_cli::run_upgrade_check(manifest)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Up(args) => {
+            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+            t3_cli::cmd_up(
+                args.connect,
+                args.lan,
+                args.port,
+                args.host,
+                args.no_browser,
+                args.state_dir,
+                args.dry_run,
+                use_json,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Serve(args) => {
+            t3_cli::cmd_serve(
+                args.port,
+                args.host,
+                args.no_browser,
+                args.lan,
+                args.state_dir,
+                args.workspace,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Status(args) => {
+            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+            t3_cli::cmd_status(args.state_dir, use_json)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Connect(args) => {
+            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+            t3_cli::cmd_connect(
+                args.target_label,
+                args.ttl_secs,
+                args.lan,
+                args.relay_hint,
+                args.state_dir,
+                use_json,
+            )?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::Thread { action } => {
+            t3_cli::cmd_thread(*action)?;
+            Ok(ExitCode::SUCCESS)
+        }
+        Commands::ImportT3(args) => {
+            let use_json = args.json || cli.output_format.eq_ignore_ascii_case("json");
+            t3_cli::cmd_import_t3(
+                &args.path,
+                args.trust,
+                args.write_tasks.as_deref(),
+                use_json,
+            )?;
             Ok(ExitCode::SUCCESS)
         }
     }
