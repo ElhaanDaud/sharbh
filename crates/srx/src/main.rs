@@ -3669,6 +3669,7 @@ fn cmd_model(action: ModelAction) -> ExitCode {
             let dir = state_dir.unwrap_or_else(default_state_dir);
             let req = srx_proto::ModelImportRequest {
                 source_path: path.display().to_string(),
+                move_from_staging: None,
             };
             let resp: srx_proto::ModelImportResponse = match client::rpc_call_structured(
                 &dir,

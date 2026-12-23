@@ -28,6 +28,7 @@ pub fn classify_pressure(sample: &MemoryPressureSample) -> PressureLevel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum ResourcePriority {
+    BackgroundIo = 0,
     Batch = 1,
     Foreground = 2,
     Interactive = 3,

@@ -25,6 +25,8 @@ namespace Srx {
         roomShared: Bool,
         scrubbedClean: Bool,
         crlState: String,
+        blobIsPublic: Bool,
+        blobPointerPath: Bool,
     };
 
     entity User;
@@ -65,7 +67,8 @@ namespace Srx {
            InvokeTool, CallMcp, CallA2a, ReadProvenance,
            SuppressFinding, IngestInbox, MountWidget, ReadWallboard,
            MutatePlan, DispatchPlanTask, PqcKem, PqcSign, Entropy,
-           ApproveRepoPlugin, RunPluginHook, MountPluginSlot appliesTo {
+           ApproveRepoPlugin, RunPluginHook, MountPluginSlot,
+           FetchBlob, SeedBlob appliesTo {
         principal: [User, Agent, Worker, Plugin, Peer],
         resource: [File, Repo, Tool, Endpoint, SecretSlot, Plugin],
         context: SecurityContext

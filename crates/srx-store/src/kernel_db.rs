@@ -2446,6 +2446,7 @@ fn row_to_dag_node(r: &rusqlite::Row<'_>) -> rusqlite::Result<Result<DagNode, Ke
                 max_attempts_per_generation: max_att as u32,
             },
             priority: match prio {
+                0 => ResourcePriority::BackgroundIo,
                 1 => ResourcePriority::Batch,
                 2 => ResourcePriority::Foreground,
                 _ => ResourcePriority::Interactive,
@@ -2566,6 +2567,7 @@ fn audit_category_name(cat: srx_kernel::AuditCategory) -> &'static str {
         AuditCategory::ConfigDrift => "ConfigDrift",
         AuditCategory::Attestation => "Attestation",
         AuditCategory::Tombstone => "Tombstone",
+        AuditCategory::BlobTransfer => "BlobTransfer",
     }
 }
 
@@ -2584,6 +2586,7 @@ fn parse_audit_category(s: &str) -> Result<srx_kernel::AuditCategory, KernelErro
         "ConfigDrift" => Ok(AuditCategory::ConfigDrift),
         "Attestation" => Ok(AuditCategory::Attestation),
         "Tombstone" => Ok(AuditCategory::Tombstone),
+        "BlobTransfer" => Ok(AuditCategory::BlobTransfer),
         other => Err(KernelError::Storage(format!(
             "unknown AuditCategory `{other}`"
         ))),
@@ -2603,6 +2606,7 @@ fn parse_lease_state(s: &str) -> Result<LeaseState, KernelError> {
 
 fn priority_from_i64(val: i64) -> Result<ResourcePriority, KernelError> {
     match val {
+        0 => Ok(ResourcePriority::BackgroundIo),
         1 => Ok(ResourcePriority::Batch),
         2 => Ok(ResourcePriority::Foreground),
         3 => Ok(ResourcePriority::Interactive),
@@ -2733,7 +2737,7 @@ impl ResourceLeaseBroker for KernelStore {
         level: PressureLevel,
         now_ns: i64,
     ) -> Result<Vec<WorkerId>, KernelError> {
-        let max_prio: i64 = match level {
+        let mut max_prio: i64 = match level {
             PressureLevel::Nominal => return Ok(Vec::new()),
             PressureLevel::Elevated => i64::from(ResourcePriority::Batch as u8),
             PressureLevel::Critical => i64::from(ResourcePriority::Foreground as u8),
@@ -2743,12 +2747,29 @@ impl ResourceLeaseBroker for KernelStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|e| KernelError::Storage(format!("begin update_pressure tx: {e}")))?;
 
+        // Staged eviction under Critical pressure: revoke BackgroundIo (0) first to spare
+        // resident Foreground local LLMs before escalating to Foreground grants.
+        if level == PressureLevel::Critical {
+            let bg_count: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM resource_grants
+                     WHERE state = 'Active' AND expires_ns > ?1 AND effective_priority = ?2",
+                    params![now_ns, i64::from(ResourcePriority::BackgroundIo as u8)],
+                    |r| r.get(0),
+                )
+                .map_err(|e| KernelError::Storage(format!("count background_io grants: {e}")))?;
+            if bg_count > 0 {
+                max_prio = i64::from(ResourcePriority::BackgroundIo as u8);
+            }
+        }
+
         let mut workers = Vec::new();
         {
             let mut stmt = tx
                 .prepare(
                     "SELECT holder_id FROM resource_grants
-                     WHERE state = 'Active' AND expires_ns > ?1 AND effective_priority <= ?2",
+                     WHERE state = 'Active' AND expires_ns > ?1 AND effective_priority <= ?2
+                     ORDER BY effective_priority ASC, granted_ns ASC",
                 )
                 .map_err(|e| KernelError::Storage(format!("prepare pressure holders: {e}")))?;
             let rows = stmt

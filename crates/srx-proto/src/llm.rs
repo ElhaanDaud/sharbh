@@ -364,6 +364,8 @@ pub struct RouteExplainResponse {
 #[serde(deny_unknown_fields)]
 pub struct ModelImportRequest {
     pub source_path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub move_from_staging: Option<String>,
 }
 
 /// Wire DTO for `CMD_LLM_MODEL_IMPORT` response.

@@ -197,6 +197,7 @@ bitflags! {
         const SWARM_V1              = 1 << 16;
         const PQC_ENVELOPE_V2       = 1 << 17;
         const PLUGIN_V1             = 1 << 18;
+        const BLOB_SWARM_V1         = 1 << 19;
     }
 }
 
@@ -288,6 +289,18 @@ pub mod rpc_kind {
     pub const CMD_VERIFY_SELF_TEST: u16 = crate::daemon_rpc::CMD_VERIFY_SELF_TEST;
     pub const CMD_VERIFY_STATUS: u16 = crate::daemon_rpc::CMD_VERIFY_STATUS;
     pub const COLLAB_START: u16 = 0x0A01;
+    // Content-verified blob and torrent distribution (`ADR-0016`, `0x0A10..=0x0A1A`).
+    pub const CMD_BLOB_IMPORT: u16 = 0x0A10;
+    pub const CMD_BLOB_EXPORT: u16 = 0x0A11;
+    pub const CMD_BLOB_FETCH: u16 = 0x0A12;
+    pub const CMD_BLOB_SEED: u16 = 0x0A13;
+    pub const CMD_BLOB_STATUS: u16 = 0x0A14;
+    pub const CMD_BLOB_STOP: u16 = 0x0A15;
+    pub const CMD_BLOB_EXPLAIN: u16 = 0x0A16;
+    pub const CMD_BLOB_WORKER_FETCH: u16 = 0x0A17;
+    pub const CMD_BLOB_WORKER_SEED: u16 = 0x0A18;
+    pub const CMD_BLOB_WORKER_PROGRESS: u16 = 0x0A19;
+    pub const CMD_BLOB_WORKER_SOFT_UNLOAD: u16 = 0x0A1A;
     pub const VOICE_START: u16 = 0x0A20;
     pub const DREAM_START: u16 = 0x0BE0;
     pub const DESIGN_RANGE_START: u16 = 0x0C00;

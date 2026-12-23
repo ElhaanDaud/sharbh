@@ -1,6 +1,6 @@
 //! `Cedar` policy evaluator, `@advice("require_approval")` middleware, and receipt verification.
 
-use crate::paths::is_protected_path;
+use crate::paths::{is_blob_pointer_path, is_protected_path};
 use cedar_policy::{
     Authorizer, Context, Decision, Entities, Entity, EntityId, EntityTypeName, EntityUid,
     PolicySet, Request, RestrictedExpression, Schema,
@@ -409,11 +409,19 @@ impl CedarPolicyEngine {
         req: &PolicyRequest,
         declassified: bool,
         crl_state: PluginCrlState,
+        blob_is_public: bool,
     ) -> Result<Context, PolicyError> {
         let protected_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
             && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
         {
             is_protected_path(&req.resource_id)
+        } else {
+            false
+        };
+        let blob_pointer_path = if matches!(req.resource_type.as_str(), "File" | "Repo")
+            && matches!(req.action.as_str(), "WriteFile" | "MutatePlan")
+        {
+            is_blob_pointer_path(&req.resource_id)
         } else {
             false
         };
@@ -500,6 +508,14 @@ impl CedarPolicyEngine {
                 "crlState".to_owned(),
                 RestrictedExpression::new_string(crl_state.as_cedar_str().into()),
             ),
+            (
+                "blobIsPublic".to_owned(),
+                RestrictedExpression::new_bool(blob_is_public),
+            ),
+            (
+                "blobPointerPath".to_owned(),
+                RestrictedExpression::new_bool(blob_pointer_path),
+            ),
         ]);
 
         Context::from_pairs(ctx_map).map_err(|e| PolicyError::EntityParse(e.to_string()))
@@ -513,6 +529,33 @@ impl CedarPolicyEngine {
         request: &PolicyRequest,
         plugin_attrs: Option<&PluginEntityAttrs>,
         crl_state: PluginCrlState,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_internal(request, plugin_attrs, crl_state, false, now_ns)
+    }
+
+    /// Evaluates a policy request with blob publicity classification (`ADR-0016`).
+    pub fn evaluate_with_blob_attrs(
+        &self,
+        request: &PolicyRequest,
+        blob_is_public: bool,
+        now_ns: i64,
+    ) -> Result<PolicyDecision, PolicyError> {
+        self.evaluate_internal(
+            request,
+            None,
+            PluginCrlState::UnboundLocal,
+            blob_is_public,
+            now_ns,
+        )
+    }
+
+    fn evaluate_internal(
+        &self,
+        request: &PolicyRequest,
+        plugin_attrs: Option<&PluginEntityAttrs>,
+        crl_state: PluginCrlState,
+        blob_is_public: bool,
         now_ns: i64,
     ) -> Result<PolicyDecision, PolicyError> {
         let mut declassified = false;
@@ -539,7 +582,7 @@ impl CedarPolicyEngine {
         let a_uid = make_uid("Action", &request.action)?;
         let r_uid = make_uid(&request.resource_type, &request.resource_id)?;
         let entities = self.build_entities(request, plugin_attrs)?;
-        let context = self.build_context(request, declassified, crl_state)?;
+        let context = self.build_context(request, declassified, crl_state, blob_is_public)?;
 
         let cedar_req = Request::new(p_uid, a_uid, r_uid, context, Some(&self.schema))
             .map_err(|e| PolicyError::EntityParse(e.to_string()))?;

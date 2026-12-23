@@ -62,6 +62,6 @@ pub use hub::{
     mirror_locator, sha256_hex_lower, sign_dsse_envelope, validate_wasi_capability_proof,
     verify_dsse_threshold, verify_static_hub_snapshot, verify_wasi_plugin_capability_proof,
 };
-pub use paths::is_protected_path;
+pub use paths::{is_blob_pointer_path, is_protected_path};
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
 pub use secrets::{LinearSecretMatcher, PolicySecretBytes, ScrubStatus, SecretMatcher};

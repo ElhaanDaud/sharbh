@@ -698,6 +698,7 @@ async fn e2e_serve_local_infer_stream_reuse_and_cancel() {
     // 1. Import the GGUF stub into WeightCasStore.
     let import_req = ModelImportRequest {
         source_path: model_file.to_string_lossy().into_owned(),
+        move_from_staging: None,
     };
     to_serve_tx
         .send((
@@ -1794,6 +1795,7 @@ async fn e2e_fullstack_real_srxd_serve_local_gguf_status_and_rollback() {
         .unwrap_or_else(|e| panic!("admin timeout: {e}"));
     let import_body = serde_json::to_vec(&ModelImportRequest {
         source_path: gguf_path.to_string_lossy().into_owned(),
+        move_from_staging: None,
     })
     .unwrap_or_default();
     let imp_bytes = admin

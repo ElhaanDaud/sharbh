@@ -926,12 +926,13 @@ impl DaemonRuntime {
                 }
                 let dto: ResourceRequestDto = decode_json(&env.body_bytes)?;
                 let priority = match dto.priority {
+                    0 => ResourcePriority::BackgroundIo,
                     1 => ResourcePriority::Batch,
                     2 => ResourcePriority::Foreground,
                     3 => ResourcePriority::Interactive,
                     _ => {
                         return Err(DaemonError::BadRequest(
-                            "ResourceRequestDto.priority must be in 1..=3".to_owned(),
+                            "ResourceRequestDto.priority must be in 0..=3".to_owned(),
                         ));
                     }
                 };

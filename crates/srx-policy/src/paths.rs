@@ -116,3 +116,47 @@ pub fn is_protected_path(rel_path: &str) -> bool {
             | ".mcp.json"
     )
 }
+
+/// Returns `true` when `rel_path` targets `.srx/blobs` (or contains `.srx` + `blobs` with
+/// unsafe canonicalization characters/segments). Leaves unrelated paths as `false`.
+pub fn is_blob_pointer_path(rel_path: &str) -> bool {
+    let lower_raw = rel_path.to_ascii_lowercase();
+    let mentions_blob_dir = lower_raw.contains(".srx") && lower_raw.contains("blobs");
+    if rel_path
+        .chars()
+        .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return mentions_blob_dir;
+    }
+    let trimmed = rel_path.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    if trimmed.contains('\0') || trimmed.contains('\\') || trimmed.contains(':') {
+        return mentions_blob_dir;
+    }
+
+    let mut normalized = trimmed;
+    while let Some(rest) = normalized
+        .strip_prefix("./")
+        .or_else(|| normalized.strip_prefix('/'))
+    {
+        normalized = rest;
+    }
+    if normalized.is_empty() {
+        return false;
+    }
+
+    let lower = normalized.to_ascii_lowercase();
+    let segments: Vec<&str> = lower.split('/').collect();
+    if segments
+        .iter()
+        .any(|s| s.is_empty() || *s == "." || *s == ".." || s.ends_with('.') || s.ends_with(' '))
+    {
+        return mentions_blob_dir;
+    }
+
+    segments
+        .windows(2)
+        .any(|w| w[0] == ".srx" && w[1] == "blobs")
+}

@@ -34,7 +34,9 @@ forbid (
         Srx::Action::"CallMcp",
         Srx::Action::"CallA2a",
         Srx::Action::"InvokeTool",
-        Srx::Action::"InjectSecret"
+        Srx::Action::"InjectSecret",
+        Srx::Action::"FetchBlob",
+        Srx::Action::"SeedBlob"
     ],
     resource
 ) when {
@@ -126,7 +128,9 @@ forbid (
         Srx::Action::"PromoteTier",
         Srx::Action::"ConfirmDestructive",
         Srx::Action::"MutatePlan",
-        Srx::Action::"DispatchPlanTask"
+        Srx::Action::"DispatchPlanTask",
+        Srx::Action::"FetchBlob",
+        Srx::Action::"SeedBlob"
     ],
     resource
 ) when {
@@ -161,7 +165,9 @@ permit (
         Srx::Action::"EgressHttp",
         Srx::Action::"CallA2a",
         Srx::Action::"InjectSecret",
-        Srx::Action::"InstallPlugin"
+        Srx::Action::"InstallPlugin",
+        Srx::Action::"FetchBlob",
+        Srx::Action::"SeedBlob"
     ],
     resource
 ) when {
@@ -227,7 +233,9 @@ forbid (
         Srx::Action::"InstallPlugin",
         Srx::Action::"ConfirmDestructive",
         Srx::Action::"MutatePlan",
-        Srx::Action::"DispatchPlanTask"
+        Srx::Action::"DispatchPlanTask",
+        Srx::Action::"FetchBlob",
+        Srx::Action::"SeedBlob"
     ],
     resource
 ) when {
@@ -343,6 +351,53 @@ forbid (
 ) when {
     context.crlState == "Stale" &&
     context.actionRisk >= 2 &&
+    !context.humanApproved
+};
+
+// Invariant 12a (`ADR-0016`): Forbid FetchBlob and SeedBlob for ALL principals under AirgapLocal.
+@id("inv-12a-blob-airgap-forbid")
+forbid (
+    principal,
+    action in [Srx::Action::"FetchBlob", Srx::Action::"SeedBlob"],
+    resource
+) when {
+    context.axes.egressTier == "AirgapLocal"
+};
+
+// Invariant 12b (`ADR-0016`): Restrict non-human FetchBlob to trusted HEAD+SSHSIG or human approval,
+// and forbid SeedBlob unconditionally for Agent, Worker, and Plugin principals.
+@id("inv-12b-blob-nonhuman-trust")
+forbid (
+    principal,
+    action in [Srx::Action::"FetchBlob", Srx::Action::"SeedBlob"],
+    resource
+) when {
+    (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
+    (action == Srx::Action::"SeedBlob" ||
+     !(context.pinnedAllowlistMatch || context.humanApproved))
+};
+
+// Invariant 12c (`ADR-0016`): Gate public blobs strictly to InternetRelay with approval or allowlist.
+@id("inv-12c-blob-public-gate")
+forbid (
+    principal,
+    action in [Srx::Action::"FetchBlob", Srx::Action::"SeedBlob"],
+    resource
+) when {
+    context.blobIsPublic &&
+    (context.axes.egressTier != "InternetRelay" ||
+     !(context.humanApproved || context.pinnedAllowlistMatch))
+};
+
+// Invariant 12d (`ADR-0016`): Protect .srx/blobs/** from non-human writes regardless of taint state.
+@id("inv-12d-blob-protected-pointer")
+forbid (
+    principal,
+    action == Srx::Action::"WriteFile",
+    resource
+) when {
+    context.blobPointerPath &&
+    (principal is Srx::Agent || principal is Srx::Worker || principal is Srx::Plugin) &&
     !context.humanApproved
 };
 

@@ -616,7 +616,7 @@ CREATE TABLE inbox_events (
 CREATE TABLE resource_grants (
     grant_id BLOB PRIMARY KEY CHECK (length(grant_id) = 16),
     holder_id BLOB NOT NULL CHECK (length(holder_id) = 16),
-    effective_priority INTEGER NOT NULL CHECK (effective_priority IN (1, 2, 3)),
+    effective_priority INTEGER NOT NULL CHECK (effective_priority IN (0, 1, 2, 3)),
     cpu_rss_bytes INTEGER NOT NULL CHECK (cpu_rss_bytes >= 0),
     gpu_vram_bytes INTEGER NOT NULL CHECK (gpu_vram_bytes >= 0),
     codec_slots INTEGER NOT NULL CHECK (codec_slots >= 0),

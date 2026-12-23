@@ -496,7 +496,201 @@ fn apply_llm_layer(
     Ok(())
 }
 
-/// Flattens nested `[llm]` TOML keys into dotted canonical RFC 8785 JCS JSON.
+/// Minimum and maximum broker-tracked blob ring buffer bounds (`16 MiB..=32 MiB`).
+const MIN_BLOB_RING_BUFFER_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_BLOB_RING_BUFFER_BYTES: u64 = 32 * 1024 * 1024;
+/// Hard ceiling for `soft_unload` grace period aligned to `ADR-0011` (`5000 ms`).
+const MAX_BLOB_SOFT_UNLOAD_GRACE_MS: u32 = 5000;
+
+/// Resolved `[collab.blob]` configuration (`schema_version == 1`, `ADR-0016`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BlobConfig {
+    pub schema_version: u32,
+    pub enabled: bool,
+    pub max_fetch_bytes: u64,
+    pub cas_quota_bytes: u64,
+    pub ring_buffer_bytes: u64,
+    pub max_concurrent_swarms: u32,
+    pub max_peers_per_swarm: u32,
+    pub public_inflight_upload_ratio_bps: u32,
+    pub private_seed_idle_timeout_s: u32,
+    pub soft_unload_grace_ms: u32,
+}
+
+impl Default for BlobConfig {
+    fn default() -> Self {
+        Self {
+            schema_version: 1,
+            enabled: true,
+            max_fetch_bytes: 16 * 1024 * 1024 * 1024,
+            cas_quota_bytes: 50 * 1024 * 1024 * 1024,
+            ring_buffer_bytes: 24 * 1024 * 1024,
+            max_concurrent_swarms: 2,
+            max_peers_per_swarm: 64,
+            public_inflight_upload_ratio_bps: 10_000,
+            private_seed_idle_timeout_s: 300,
+            soft_unload_grace_ms: 2000,
+        }
+    }
+}
+
+#[derive(Default, Deserialize)]
+struct PartialBlobConfig {
+    schema_version: Option<u32>,
+    #[serde(rename = "collab.blob.enabled")]
+    enabled: Option<bool>,
+    #[serde(rename = "collab.blob.max_fetch_bytes")]
+    max_fetch_bytes: Option<u64>,
+    #[serde(rename = "collab.blob.cas_quota_bytes")]
+    cas_quota_bytes: Option<u64>,
+    #[serde(rename = "collab.blob.ring_buffer_bytes")]
+    ring_buffer_bytes: Option<u64>,
+    #[serde(rename = "collab.blob.max_concurrent_swarms")]
+    max_concurrent_swarms: Option<u32>,
+    #[serde(rename = "collab.blob.max_peers_per_swarm")]
+    max_peers_per_swarm: Option<u32>,
+    #[serde(rename = "collab.blob.public_inflight_upload_ratio_bps")]
+    public_inflight_upload_ratio_bps: Option<u32>,
+    #[serde(rename = "collab.blob.private_seed_idle_timeout_s")]
+    private_seed_idle_timeout_s: Option<u32>,
+    #[serde(rename = "collab.blob.soft_unload_grace_ms")]
+    soft_unload_grace_ms: Option<u32>,
+}
+
+fn apply_blob_layer(
+    cfg: &mut BlobConfig,
+    raw_json: &str,
+    mode: LayerMode,
+) -> Result<(), KernelError> {
+    let parsed: PartialBlobConfig = serde_json::from_str(raw_json).map_err(|e| {
+        KernelError::ConfigWeakenDenied(format!("malformed blob config layer: {e}"))
+    })?;
+
+    let tighten_only = mode != LayerMode::Unrestricted;
+    let sv = parsed.schema_version.unwrap_or(1);
+    if sv != 1 {
+        return Err(KernelError::ConfigWeakenDenied(
+            "unsupported schema_version".into(),
+        ));
+    }
+
+    if let Some(enabled) = parsed.enabled {
+        if tighten_only && !cfg.enabled && enabled {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.enabled".into(),
+            ));
+        }
+        cfg.enabled = enabled;
+    }
+
+    if let Some(v) = parsed.max_fetch_bytes {
+        if v == 0 {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_fetch_bytes must be >= 1".into(),
+            ));
+        }
+        if tighten_only && v > cfg.max_fetch_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_fetch_bytes".into(),
+            ));
+        }
+        cfg.max_fetch_bytes = v;
+    }
+
+    if let Some(v) = parsed.cas_quota_bytes {
+        if v == 0 {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.cas_quota_bytes must be >= 1".into(),
+            ));
+        }
+        if tighten_only && v > cfg.cas_quota_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.cas_quota_bytes".into(),
+            ));
+        }
+        cfg.cas_quota_bytes = v;
+    }
+
+    if let Some(v) = parsed.ring_buffer_bytes {
+        if !(MIN_BLOB_RING_BUFFER_BYTES..=MAX_BLOB_RING_BUFFER_BYTES).contains(&v) {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.ring_buffer_bytes out of 16 MiB..=32 MiB range".into(),
+            ));
+        }
+        if tighten_only && v > cfg.ring_buffer_bytes {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.ring_buffer_bytes".into(),
+            ));
+        }
+        cfg.ring_buffer_bytes = v;
+    }
+
+    if let Some(v) = parsed.max_concurrent_swarms {
+        if v == 0 {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_concurrent_swarms must be >= 1".into(),
+            ));
+        }
+        if tighten_only && v > cfg.max_concurrent_swarms {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_concurrent_swarms".into(),
+            ));
+        }
+        cfg.max_concurrent_swarms = v;
+    }
+
+    if let Some(v) = parsed.max_peers_per_swarm {
+        if v == 0 {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_peers_per_swarm must be >= 1".into(),
+            ));
+        }
+        if tighten_only && v > cfg.max_peers_per_swarm {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.max_peers_per_swarm".into(),
+            ));
+        }
+        cfg.max_peers_per_swarm = v;
+    }
+
+    if let Some(v) = parsed.public_inflight_upload_ratio_bps {
+        if tighten_only && v > cfg.public_inflight_upload_ratio_bps {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.public_inflight_upload_ratio_bps".into(),
+            ));
+        }
+        cfg.public_inflight_upload_ratio_bps = v;
+    }
+
+    if let Some(v) = parsed.private_seed_idle_timeout_s {
+        if tighten_only && v > cfg.private_seed_idle_timeout_s {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.private_seed_idle_timeout_s".into(),
+            ));
+        }
+        cfg.private_seed_idle_timeout_s = v;
+    }
+
+    if let Some(v) = parsed.soft_unload_grace_ms {
+        if v > MAX_BLOB_SOFT_UNLOAD_GRACE_MS {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.soft_unload_grace_ms exceeds 5000 ms".into(),
+            ));
+        }
+        if tighten_only && v > cfg.soft_unload_grace_ms {
+            return Err(KernelError::ConfigWeakenDenied(
+                "collab.blob.soft_unload_grace_ms".into(),
+            ));
+        }
+        cfg.soft_unload_grace_ms = v;
+    }
+
+    cfg.schema_version = sv;
+    Ok(())
+}
+
+/// Flattens nested `[llm]` and `[collab.blob]` TOML keys into dotted canonical RFC 8785 JCS JSON.
 pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
     if raw_toml.len() > MAX_CONFIG_TOML_BYTES {
         return Err(KernelError::ConfigWeakenDenied(format!(
@@ -513,10 +707,39 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
             map.insert("schema_version".to_owned(), json_sv);
         }
         for (k, v) in root {
-            if k.starts_with("llm.") || k == "hub" || k.starts_with("hub.") {
+            if k.starts_with("llm.")
+                || k.starts_with("collab.blob.")
+                || k == "hub"
+                || k.starts_with("hub.")
+            {
                 let json_v = serde_json::to_value(v)
                     .map_err(|e| KernelError::ConfigWeakenDenied(format!("{k}: {e}")))?;
                 map.insert(k.clone(), json_v);
+            }
+        }
+        if let Some(blob_tbl) = root
+            .get("collab")
+            .and_then(toml::Value::as_table)
+            .and_then(|t| t.get("blob"))
+            .and_then(toml::Value::as_table)
+        {
+            for key in [
+                "enabled",
+                "max_fetch_bytes",
+                "cas_quota_bytes",
+                "ring_buffer_bytes",
+                "max_concurrent_swarms",
+                "max_peers_per_swarm",
+                "public_inflight_upload_ratio_bps",
+                "private_seed_idle_timeout_s",
+                "soft_unload_grace_ms",
+            ] {
+                if let Some(v) = blob_tbl.get(key) {
+                    let json_v = serde_json::to_value(v).map_err(|e| {
+                        KernelError::ConfigWeakenDenied(format!("collab.blob.{key}: {e}"))
+                    })?;
+                    map.insert(format!("collab.blob.{key}"), json_v);
+                }
             }
         }
         if let Some(llm_tbl) = root.get("llm").and_then(toml::Value::as_table) {
@@ -599,6 +822,31 @@ pub trait ConfigResolver: Send + Sync {
         }
         if let Some(raw) = org_mdm_jcs {
             apply_llm_layer(&mut cfg, raw, LayerMode::OrgMdmTightenOnly)?;
+        }
+        Ok(cfg)
+    }
+
+    /// Resolves `BlobConfig` across fail-closed layer precedence (`TrustedRepo` and `OrgMdm` tighten-only).
+    fn resolve_blob(
+        &self,
+        org_mdm_jcs: Option<&str>,
+        cli_jcs: Option<&str>,
+        trusted_repo_head_jcs: Option<&str>,
+        user_global_jcs: Option<&str>,
+        repo_trusted: bool,
+    ) -> Result<BlobConfig, KernelError> {
+        let mut cfg = BlobConfig::default();
+        if let Some(raw) = user_global_jcs {
+            apply_blob_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if repo_trusted && let Some(raw) = trusted_repo_head_jcs {
+            apply_blob_layer(&mut cfg, raw, LayerMode::TrustedRepoTightenOnly)?;
+        }
+        if let Some(raw) = cli_jcs {
+            apply_blob_layer(&mut cfg, raw, LayerMode::Unrestricted)?;
+        }
+        if let Some(raw) = org_mdm_jcs {
+            apply_blob_layer(&mut cfg, raw, LayerMode::OrgMdmTightenOnly)?;
         }
         Ok(cfg)
     }
@@ -1247,6 +1495,63 @@ index_url = "https://hub.sharbh.dev/index.cbor.zst"
                 "expected ConfigWeakenDenied for: {forbidden_toml}, got: {res:?}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn blob_config_tighten_only_and_bounds() -> Result<(), KernelError> {
+        let resolver = DefaultConfigResolver;
+        let def = resolver.resolve_blob(None, None, None, None, false)?;
+        assert_eq!(def.max_fetch_bytes, 16 * 1024 * 1024 * 1024);
+        assert_eq!(def.ring_buffer_bytes, 24 * 1024 * 1024);
+        assert_eq!(def.public_inflight_upload_ratio_bps, 10_000);
+        assert_eq!(def.soft_unload_grace_ms, 2000);
+
+        let user_jcs = toml_to_jcs(
+            "schema_version = 1\n[collab.blob]\nenabled = true\nmax_fetch_bytes = 8589934592\nring_buffer_bytes = 20971520\n",
+        )?;
+        assert!(user_jcs.contains("\"collab.blob.max_fetch_bytes\":8589934592"));
+        let user_cfg = resolver.resolve_blob(None, None, None, Some(&user_jcs), false)?;
+        assert_eq!(user_cfg.max_fetch_bytes, 8589934592);
+
+        // TrustedRepo cannot widen max_fetch_bytes.
+        let widen_repo = toml_to_jcs("[collab.blob]\nmax_fetch_bytes = 17179869184\n")?;
+        assert!(
+            resolver
+                .resolve_blob(None, None, Some(&widen_repo), Some(&user_jcs), true)
+                .is_err()
+        );
+
+        // TrustedRepo and OrgMdm can tighten.
+        let tighten_repo = toml_to_jcs("[collab.blob]\nmax_fetch_bytes = 4294967296\n")?;
+        let tightened =
+            resolver.resolve_blob(None, None, Some(&tighten_repo), Some(&user_jcs), true)?;
+        assert_eq!(tightened.max_fetch_bytes, 4294967296);
+
+        let mdm_disable = toml_to_jcs("[collab.blob]\nenabled = false\n")?;
+        let disabled =
+            resolver.resolve_blob(Some(&mdm_disable), None, None, Some(&user_jcs), false)?;
+        assert!(!disabled.enabled);
+
+        // Bounds checks.
+        let bad_ring = toml_to_jcs("[collab.blob]\nring_buffer_bytes = 1048576\n")?;
+        assert!(
+            resolver
+                .resolve_blob(None, None, None, Some(&bad_ring), false)
+                .is_err()
+        );
+        let bad_grace = toml_to_jcs("[collab.blob]\nsoft_unload_grace_ms = 6000\n")?;
+        assert!(
+            resolver
+                .resolve_blob(None, None, None, Some(&bad_grace), false)
+                .is_err()
+        );
+        let bad_sv = toml_to_jcs("schema_version = 2\n")?;
+        assert!(
+            resolver
+                .resolve_blob(None, None, None, Some(&bad_sv), false)
+                .is_err()
+        );
         Ok(())
     }
 }

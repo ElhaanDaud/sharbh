@@ -20,6 +20,7 @@ pub enum AuditCategory {
     ConfigDrift,
     Attestation,
     Tombstone,
+    BlobTransfer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
