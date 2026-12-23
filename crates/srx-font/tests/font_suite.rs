@@ -81,13 +81,13 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
                 a.audit.gsub_scripts
             );
             if a.spec.include_ligatures {
-                assert_eq!(a.audit.gsub_lookup_count, 7);
+                assert_eq!(a.audit.gsub_lookup_count, 9);
                 assert!(a.audit.gsub_scripts.iter().any(|s| s == "latn"));
             } else {
-                assert_eq!(a.audit.gsub_lookup_count, 6);
+                assert_eq!(a.audit.gsub_lookup_count, 8);
                 assert!(!a.audit.gsub_scripts.iter().any(|s| s == "latn"));
             }
-            for req in ["akhn", "blwf", "cjct", "half", "rphf", "vatu"] {
+            for req in ["akhn", "blwf", "cjct", "half", "pres", "rphf", "vatu"] {
                 assert!(
                     a.audit.gsub_features.iter().any(|f| f == req),
                     "{}: missing GSUB feature {req} in {:?}",
@@ -100,11 +100,12 @@ fn builds_all_14_variants_deterministically_with_mit_metadata() {
             assert!(a.audit.gdef_mark_count >= 13);
             assert!(a.audit.has_gpos, "{}: missing GPOS", a.spec.filename);
             assert!(a.audit.gpos_features.iter().any(|f| f == "mark"));
+            assert!(a.audit.gpos_features.iter().any(|f| f == "mkmk"));
             if a.spec.include_kern {
-                assert_eq!(a.audit.gpos_lookup_count, 2);
+                assert_eq!(a.audit.gpos_lookup_count, 3);
                 assert!(a.audit.gpos_features.iter().any(|f| f == "kern"));
             } else {
-                assert_eq!(a.audit.gpos_lookup_count, 1);
+                assert_eq!(a.audit.gpos_lookup_count, 2);
                 assert!(!a.audit.gpos_features.iter().any(|f| f == "kern"));
             }
             assert!(
@@ -245,9 +246,9 @@ fn normal_proportional_and_mono_metrics_are_distinct_and_accurate() {
         .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
     assert!(!normal.audit.is_fixed_pitch);
     assert!(normal.audit.has_gsub);
-    assert_eq!(normal.audit.gsub_lookup_count, 6);
+    assert_eq!(normal.audit.gsub_lookup_count, 8);
     assert!(!normal.audit.gsub_scripts.iter().any(|s| s == "latn"));
-    assert!(normal.audit.has_gpos && normal.audit.gpos_lookup_count == 2);
+    assert!(normal.audit.has_gpos && normal.audit.gpos_lookup_count == 3);
     assert!(normal.audit.has_kern && normal.audit.kern_pair_count >= 40);
     let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let cmap = parse_cmap_map(table_slice(&normal.bytes, &tables, b"cmap").unwrap_or(&[]))
@@ -766,8 +767,8 @@ fn stage4_per_glyph_bytecode_hinting_and_devanagari_conjuncts_verify_cleanly() {
         assert_eq!(c.glyph.advance, MONO_ADVANCE);
         assert!(!c.glyph.outline.contours.is_empty());
     }
-    assert_eq!(normal.audit.glyph_count, 1209);
-    assert_eq!(strict.audit.glyph_count, 1228);
+    assert_eq!(normal.audit.glyph_count, 1210);
+    assert_eq!(strict.audit.glyph_count, 1229);
     assert_eq!(normal.audit.pua_total_present, 516);
 }
 
@@ -789,27 +790,31 @@ fn stage5_gpos_kern_mark_and_devanagari_half_forms_verify_cleanly() {
         .find(|v| v.spec.filename == "SharbhSymbolsNerdFont-Regular.ttf")
         .unwrap_or_else(|| panic!("missing SharbhSymbolsNerdFont-Regular.ttf"));
 
-    // Normal carries GPOS PairPos (kern, type 2) + MarkBasePos (mark, type 4).
+    // Normal carries GPOS PairPos (kern, type 2) + MarkBasePos (mark, type 4) + MarkMarkPos (mkmk, type 6).
     assert!(normal.audit.has_gpos);
-    assert_eq!(normal.audit.gpos_lookup_count, 2);
-    assert_eq!(normal.audit.gpos_features, vec!["kern", "mark"]);
+    assert_eq!(normal.audit.gpos_lookup_count, 3);
+    assert_eq!(normal.audit.gpos_features, vec!["kern", "mark", "mkmk"]);
     let nt = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let ng = table_slice(&normal.bytes, &nt, b"GPOS").unwrap_or(&[]);
     let n_ll = read_u16(ng, 8).unwrap_or(0) as usize;
     let n_l0 = n_ll + read_u16(ng, n_ll + 2).unwrap_or(0) as usize;
     let n_l1 = n_ll + read_u16(ng, n_ll + 4).unwrap_or(0) as usize;
+    let n_l2 = n_ll + read_u16(ng, n_ll + 6).unwrap_or(0) as usize;
     assert_eq!(read_u16(ng, n_l0).unwrap_or(0), 2); // PairPos
     assert_eq!(read_u16(ng, n_l1).unwrap_or(0), 4); // MarkBasePos
+    assert_eq!(read_u16(ng, n_l2).unwrap_or(0), 6); // MarkMarkPos
 
-    // Strict Mono carries GPOS MarkBasePos (mark, type 4) only (no kern).
+    // Strict Mono carries GPOS MarkBasePos (mark, type 4) + MarkMarkPos (mkmk, type 6) only (no kern).
     assert!(strict.audit.has_gpos);
-    assert_eq!(strict.audit.gpos_lookup_count, 1);
-    assert_eq!(strict.audit.gpos_features, vec!["mark"]);
+    assert_eq!(strict.audit.gpos_lookup_count, 2);
+    assert_eq!(strict.audit.gpos_features, vec!["mark", "mkmk"]);
     let st = parse_sfnt_tables(&strict.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
     let sg = table_slice(&strict.bytes, &st, b"GPOS").unwrap_or(&[]);
     let s_ll = read_u16(sg, 8).unwrap_or(0) as usize;
     let s_l0 = s_ll + read_u16(sg, s_ll + 2).unwrap_or(0) as usize;
+    let s_l1 = s_ll + read_u16(sg, s_ll + 4).unwrap_or(0) as usize;
     assert_eq!(read_u16(sg, s_l0).unwrap_or(0), 4); // MarkBasePos
+    assert_eq!(read_u16(sg, s_l1).unwrap_or(0), 6); // MarkMarkPos
 
     // Symbols-only fallback has neither GSUB nor GPOS.
     assert!(!symbols.audit.has_gsub);
@@ -878,17 +883,53 @@ fn stage6_gdef_and_devanagari_repha_rakar_tables_verify_cleanly() {
         assert!(!rf.glyph.outline.contours.is_empty());
     }
 
-    // Normal carries 6 Devanagari GSUB lookups; Mono adds coding ligatures (7 total).
-    assert_eq!(normal.audit.gsub_lookup_count, 6);
-    assert_eq!(mono.audit.gsub_lookup_count, 7);
+    // Normal carries 8 Devanagari GSUB lookups; Mono adds coding ligatures (9 total).
+    assert_eq!(normal.audit.gsub_lookup_count, 8);
+    assert_eq!(mono.audit.gsub_lookup_count, 9);
     assert_eq!(
         normal.audit.gsub_features,
-        vec!["akhn", "blwf", "cjct", "half", "rphf", "vatu"]
+        vec!["akhn", "blwf", "cjct", "half", "pres", "rphf", "vatu"]
     );
     assert_eq!(
         mono.audit.gsub_features,
         vec![
-            "akhn", "blwf", "calt", "cjct", "half", "liga", "rphf", "vatu"
+            "akhn", "blwf", "calt", "cjct", "half", "liga", "pres", "rphf", "vatu"
         ]
     );
+}
+
+#[test]
+fn stage7_pres_matra_i_wide_and_gpos_mkmk_tables_verify_cleanly() {
+    use srx_font::build_devanagari_matra_i_wide;
+
+    let prop = build_devanagari_matra_i_wide(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Proportional,
+    );
+    let mono_g = build_devanagari_matra_i_wide(
+        FontWeight::Regular,
+        FontStyle::Upright,
+        GlyphMetricMode::Mono,
+    );
+    assert_eq!(prop.advance, 620);
+    assert_eq!(mono_g.advance, MONO_ADVANCE);
+    assert!(!prop.outline.contours.is_empty());
+    assert!(!mono_g.outline.contours.is_empty());
+
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build failed: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let tables = parse_sfnt_tables(&normal.bytes).unwrap_or_else(|e| panic!("tables: {e}"));
+    let gsub = table_slice(&normal.bytes, &tables, b"GSUB").unwrap_or(&[]);
+    let ll = read_u16(gsub, 8).unwrap_or(0) as usize;
+    assert_eq!(read_u16(gsub, ll).unwrap_or(0), 8);
+    let mut lk_types = Vec::new();
+    for i in 0..8usize {
+        let off = ll + read_u16(gsub, ll + 2 + i * 2).unwrap_or(0) as usize;
+        lk_types.push(read_u16(gsub, off).unwrap_or(0));
+    }
+    assert_eq!(lk_types, vec![4, 4, 4, 4, 4, 4, 1, 6]);
 }

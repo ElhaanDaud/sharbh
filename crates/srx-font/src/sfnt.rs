@@ -58,7 +58,24 @@ pub struct BaseAnchorSpec {
     pub anchors: [Option<(i16, i16)>; 2],
 }
 
-/// Grouped `GSUB` Lookup Type 4 inputs across Latin coding ligatures and Devanagari `dev2` shaping.
+/// OpenType `GPOS` Lookup Type 6 (`MarkMarkPosFormat1`) single-class anchor entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MarkMarkAnchorSpec {
+    pub gid: u16,
+    pub x: i16,
+    pub y: i16,
+}
+
+/// OpenType `GSUB` Lookup Type 6 (`ChainContextSubstFormat3`) lookahead substitution rule
+/// that substitutes `input_gid` with `replacement_gid` via a helper Lookup Type 1 table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GsubChainRule {
+    pub input_gid: u16,
+    pub replacement_gid: u16,
+    pub lookahead_sets: Vec<Vec<u16>>,
+}
+
+/// Grouped `GSUB` inputs across Latin coding ligatures and Devanagari `dev2` shaping.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct GsubTables<'a> {
     pub coding: &'a [GsubLigatureRule],
@@ -68,6 +85,7 @@ pub struct GsubTables<'a> {
     pub deva_half: &'a [GsubLigatureRule],
     pub deva_vatu: &'a [GsubLigatureRule],
     pub deva_cjct: &'a [GsubLigatureRule],
+    pub deva_pres: &'a [GsubChainRule],
 }
 
 /// Audit report emitted by the independent SFNT parser/verifier.
@@ -246,15 +264,18 @@ pub fn build_ttf_with_gsub(
         &[],
         &[],
         &[],
+        &[],
+        &[],
     )
 }
 
 /// Assembles a deterministic TrueType `.ttf` binary with optional OpenType `GDEF` v1.0,
-/// multi-script `GSUB` (coding plus Devanagari `akhn`, `rphf`, `blwf`, `half`, `vatu`, `cjct`),
-/// OpenType `GPOS` (`kern` + `mark`), legacy `kern` Format 0, and per-glyph Y-axis bytecode hinting.
+/// multi-script `GSUB` (coding plus Devanagari `akhn`, `rphf`, `blwf`, `half`, `vatu`, `cjct`, `pres`),
+/// OpenType `GPOS` (`kern`, `mark`, `mkmk`), legacy `kern` Format 0, and per-glyph Y-axis bytecode hinting.
 ///
 /// # Errors
 /// Returns an error if glyph counts exceed TrueType limits or OpenType tables overflow `u16`.
+#[allow(clippy::too_many_arguments)]
 pub fn build_ttf_full(
     meta: &FontMetadata,
     glyphs: &[GeneratedGlyph],
@@ -262,6 +283,8 @@ pub fn build_ttf_full(
     kern_pairs: &[KernPair],
     marks: &[MarkAnchorSpec],
     bases: &[BaseAnchorSpec],
+    mkmk_mark1: &[MarkMarkAnchorSpec],
+    mkmk_mark2: &[MarkMarkAnchorSpec],
     gdef_classes: &[(u16, u16)],
 ) -> Result<Vec<u8>, String> {
     if glyphs.is_empty() {
@@ -422,12 +445,16 @@ pub fn build_ttf_full(
         || !gsub_inputs.deva_half.is_empty()
         || !gsub_inputs.deva_vatu.is_empty()
         || !gsub_inputs.deva_cjct.is_empty()
+        || !gsub_inputs.deva_pres.is_empty()
     {
         let gsub = encode_gsub_tables(gsub_inputs)?;
         tables.push((*b"GSUB", gsub));
     }
-    if !kern_pairs.is_empty() || (!marks.is_empty() && !bases.is_empty()) {
-        let gpos = encode_gpos_tables(kern_pairs, marks, bases)?;
+    if !kern_pairs.is_empty()
+        || (!marks.is_empty() && !bases.is_empty())
+        || (!mkmk_mark1.is_empty() && !mkmk_mark2.is_empty())
+    {
+        let gpos = encode_gpos_tables(kern_pairs, marks, bases, mkmk_mark1, mkmk_mark2)?;
         tables.push((*b"GPOS", gpos));
     }
     if !kern_pairs.is_empty() {
@@ -1395,11 +1422,136 @@ fn encode_gdef(glyph_classes: &[(u16, u16)]) -> Result<Vec<u8>, String> {
     Ok(buf)
 }
 
-/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with multi-script Lookup Type 4 tables:
-/// `latn` (`calt`, `liga`) for coding ligatures, `dev2`/`deva` (`akhn`, `blwf`, `cjct`, `half`,
-/// `rphf`, `vatu`) for Devanagari shaping, and `DFLT` exposing all active features.
+/// Encodes an OpenType Coverage Format 1 table from sorted/deduped glyph IDs.
+fn encode_coverage_format1(gids: &[u16]) -> Result<Vec<u8>, String> {
+    let mut sorted: Vec<u16> = gids.to_vec();
+    sorted.sort_unstable();
+    sorted.dedup();
+    let count =
+        u16::try_from(sorted.len()).map_err(|_| "Coverage glyph count overflow.".to_owned())?;
+    let mut buf = Vec::with_capacity(4 + sorted.len() * 2);
+    buf.extend_from_slice(&1u16.to_be_bytes());
+    buf.extend_from_slice(&count.to_be_bytes());
+    for g in sorted {
+        buf.extend_from_slice(&g.to_be_bytes());
+    }
+    Ok(buf)
+}
+
+/// Encodes an OpenType `GSUB` Lookup Type 1 (`SingleSubstFormat2`) substitution table.
+fn encode_single_subst_lookup(pairs: &[(u16, u16)]) -> Result<Vec<u8>, String> {
+    let mut map: BTreeMap<u16, u16> = BTreeMap::new();
+    for &(inp, out) in pairs {
+        map.insert(inp, out);
+    }
+    let inputs: Vec<u16> = map.keys().copied().collect();
+    let outputs: Vec<u16> = map.values().copied().collect();
+    let cov = encode_coverage_format1(&inputs)?;
+    let cov_off = u16::try_from(6 + outputs.len() * 2)
+        .map_err(|_| "GSUB SingleSubst coverage offset overflow.".to_owned())?;
+    let mut subtable = Vec::with_capacity(usize::from(cov_off) + cov.len());
+    subtable.extend_from_slice(&2u16.to_be_bytes()); // substFormat = 2
+    subtable.extend_from_slice(&cov_off.to_be_bytes());
+    subtable.extend_from_slice(&(outputs.len() as u16).to_be_bytes());
+    for g in outputs {
+        subtable.extend_from_slice(&g.to_be_bytes());
+    }
+    subtable.extend_from_slice(&cov);
+
+    let mut lookup = Vec::with_capacity(8 + subtable.len());
+    lookup.extend_from_slice(&1u16.to_be_bytes()); // lookupType = 1 (SingleSubst)
+    lookup.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag = 0
+    lookup.extend_from_slice(&1u16.to_be_bytes()); // subTableCount = 1
+    lookup.extend_from_slice(&8u16.to_be_bytes()); // subtableOffset = 8
+    lookup.extend_from_slice(&subtable);
+    Ok(lookup)
+}
+
+/// Encodes an OpenType `GSUB` Lookup Type 6 (`ChainContextSubstFormat3`) lookahead lookup
+/// referencing `single_subst_lookup_idx` at `sequenceIndex = 0`.
+fn encode_chain_context_subst_lookup(
+    rules: &[GsubChainRule],
+    single_subst_lookup_idx: u16,
+) -> Result<Vec<u8>, String> {
+    let mut subtables: Vec<Vec<u8>> = Vec::with_capacity(rules.len());
+    for rule in rules {
+        let input_cov = encode_coverage_format1(&[rule.input_gid])?;
+        let mut la_covs: Vec<Vec<u8>> = Vec::with_capacity(rule.lookahead_sets.len());
+        for set in &rule.lookahead_sets {
+            la_covs.push(encode_coverage_format1(set)?);
+        }
+        let la_count = u16::try_from(la_covs.len())
+            .map_err(|_| "GSUB ChainContext lookahead count overflow.".to_owned())?;
+        let hdr_len = 2 + 2 + 2 + 2 + 2 + la_covs.len() * 2 + 2 + 4;
+        let mut off = u16::try_from(hdr_len)
+            .map_err(|_| "GSUB ChainContext header offset overflow.".to_owned())?;
+        let input_cov_off = off;
+        off = off
+            .checked_add(
+                u16::try_from(input_cov.len())
+                    .map_err(|_| "GSUB ChainContext input coverage overflow.".to_owned())?,
+            )
+            .ok_or_else(|| "GSUB ChainContext offset overflow.".to_owned())?;
+        let mut la_offs = Vec::with_capacity(la_covs.len());
+        for c in &la_covs {
+            la_offs.push(off);
+            off = off
+                .checked_add(
+                    u16::try_from(c.len())
+                        .map_err(|_| "GSUB ChainContext lookahead coverage overflow.".to_owned())?,
+                )
+                .ok_or_else(|| "GSUB ChainContext offset overflow.".to_owned())?;
+        }
+        let mut st = Vec::with_capacity(usize::from(off));
+        st.extend_from_slice(&3u16.to_be_bytes()); // substFormat = 3
+        st.extend_from_slice(&0u16.to_be_bytes()); // backtrackGlyphCount = 0
+        st.extend_from_slice(&1u16.to_be_bytes()); // inputGlyphCount = 1
+        st.extend_from_slice(&input_cov_off.to_be_bytes());
+        st.extend_from_slice(&la_count.to_be_bytes());
+        for lo in la_offs {
+            st.extend_from_slice(&lo.to_be_bytes());
+        }
+        st.extend_from_slice(&1u16.to_be_bytes()); // seqLookupCount = 1
+        st.extend_from_slice(&0u16.to_be_bytes()); // sequenceIndex = 0
+        st.extend_from_slice(&single_subst_lookup_idx.to_be_bytes());
+        st.extend_from_slice(&input_cov);
+        for c in la_covs {
+            st.extend_from_slice(&c);
+        }
+        subtables.push(st);
+    }
+
+    let lk_hdr_len = 6 + subtables.len() * 2;
+    let mut off = u16::try_from(lk_hdr_len)
+        .map_err(|_| "GSUB ChainContext lookup header overflow.".to_owned())?;
+    let mut st_offs = Vec::with_capacity(subtables.len());
+    for st in &subtables {
+        st_offs.push(off);
+        off = off
+            .checked_add(
+                u16::try_from(st.len())
+                    .map_err(|_| "GSUB ChainContext subtable length overflow.".to_owned())?,
+            )
+            .ok_or_else(|| "GSUB ChainContext lookup offset overflow.".to_owned())?;
+    }
+    let mut lookup = Vec::with_capacity(usize::from(off));
+    lookup.extend_from_slice(&6u16.to_be_bytes()); // lookupType = 6 (ChainContextSubst)
+    lookup.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag = 0
+    lookup.extend_from_slice(&(subtables.len() as u16).to_be_bytes());
+    for o in st_offs {
+        lookup.extend_from_slice(&o.to_be_bytes());
+    }
+    for st in subtables {
+        lookup.extend_from_slice(&st);
+    }
+    Ok(lookup)
+}
+
+/// Encodes a spec-compliant OpenType `GSUB` v1.0 table with multi-script Lookup Type 4, 1, and 6
+/// tables: `latn` (`calt`, `liga`) for coding ligatures, `dev2`/`deva` (`akhn`, `blwf`, `cjct`,
+/// `half`, `pres`, `rphf`, `vatu`) for Devanagari shaping, and `DFLT` exposing all active features.
 fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
-    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(7);
+    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(9);
     let mut push_opt = |rules: &[GsubLigatureRule]| -> Result<Option<u16>, String> {
         if rules.is_empty() {
             Ok(None)
@@ -1409,6 +1561,7 @@ fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
             Ok(Some(idx))
         }
     };
+
     let coding_idx = push_opt(inputs.coding)?;
     let akhn_idx = push_opt(inputs.deva_akhn)?;
     let rphf_idx = push_opt(inputs.deva_rphf)?;
@@ -1416,8 +1569,25 @@ fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
     let half_idx = push_opt(inputs.deva_half)?;
     let vatu_idx = push_opt(inputs.deva_vatu)?;
     let cjct_idx = push_opt(inputs.deva_cjct)?;
+    let pres_idx = if !inputs.deva_pres.is_empty() {
+        let single_pairs: Vec<(u16, u16)> = inputs
+            .deva_pres
+            .iter()
+            .map(|r| (r.input_gid, r.replacement_gid))
+            .collect();
+        let single_idx = lookups.len() as u16;
+        lookups.push(encode_single_subst_lookup(&single_pairs)?);
+        let idx = lookups.len() as u16;
+        lookups.push(encode_chain_context_subst_lookup(
+            inputs.deva_pres,
+            single_idx,
+        )?);
+        Some(idx)
+    } else {
+        None
+    };
 
-    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(8);
+    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(9);
     if let Some(i) = akhn_idx {
         features.push((*b"akhn", vec![i]));
     }
@@ -1435,6 +1605,9 @@ fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
     }
     if let Some(i) = coding_idx {
         features.push((*b"liga", vec![i]));
+    }
+    if let Some(i) = pres_idx {
+        features.push((*b"pres", vec![i]));
     }
     if let Some(i) = rphf_idx {
         features.push((*b"rphf", vec![i]));
@@ -1456,14 +1629,17 @@ fn encode_gsub_tables(inputs: GsubTables<'_>) -> Result<Vec<u8>, String> {
         || blwf_idx.is_some()
         || half_idx.is_some()
         || vatu_idx.is_some()
-        || cjct_idx.is_some();
+        || cjct_idx.is_some()
+        || pres_idx.is_some();
 
     let mut scripts: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(4);
     let all_feat_idxs: Vec<u16> = (0..features.len() as u16).collect();
     scripts.push((*b"DFLT", all_feat_idxs));
     if has_deva {
-        let mut deva_feats = Vec::with_capacity(6);
-        for tag in [b"akhn", b"blwf", b"cjct", b"half", b"rphf", b"vatu"] {
+        let mut deva_feats = Vec::with_capacity(7);
+        for tag in [
+            b"akhn", b"blwf", b"cjct", b"half", b"pres", b"rphf", b"vatu",
+        ] {
             if let Some(fi) = find_feat(tag) {
                 deva_feats.push(fi);
             }
@@ -1657,13 +1833,103 @@ fn encode_mark_base_pos_lookup(
     Ok(lookup)
 }
 
-/// Encodes an OpenType `GPOS` v1.0 table with `kern` (`PairPosFormat1`) and `mark` (`MarkBasePosFormat1`).
+/// Encodes an OpenType `GPOS` Lookup Type 6 (`MarkMarkPosFormat1`) table with 1 mark class.
+fn encode_mark_mark_pos_lookup(
+    mark1_in: &[MarkMarkAnchorSpec],
+    mark2_in: &[MarkMarkAnchorSpec],
+) -> Result<Vec<u8>, String> {
+    let mut m1_map: BTreeMap<u16, (i16, i16)> = BTreeMap::new();
+    for &m in mark1_in {
+        m1_map.insert(m.gid, (m.x, m.y));
+    }
+    let mut m2_map: BTreeMap<u16, (i16, i16)> = BTreeMap::new();
+    for &m in mark2_in {
+        m2_map.insert(m.gid, (m.x, m.y));
+    }
+    let m1_gids: Vec<u16> = m1_map.keys().copied().collect();
+    let m2_gids: Vec<u16> = m2_map.keys().copied().collect();
+    let m1_cov = encode_coverage_format1(&m1_gids)?;
+    let m2_cov = encode_coverage_format1(&m2_gids)?;
+
+    // Mark1Array: markCount + MarkRecord[count] (class=0, anchorOffset) + AnchorFormat1 tables.
+    let m1_hdr_len = 2 + m1_map.len() * 4;
+    let mut m1_anchors = Vec::with_capacity(m1_map.len() * 6);
+    let mut m1_array = Vec::with_capacity(m1_hdr_len + m1_map.len() * 6);
+    m1_array.extend_from_slice(&(m1_map.len() as u16).to_be_bytes());
+    for &(x, y) in m1_map.values() {
+        let rel = u16::try_from(m1_hdr_len + m1_anchors.len())
+            .map_err(|_| "GPOS Mark1Array anchor offset overflow.".to_owned())?;
+        m1_array.extend_from_slice(&0u16.to_be_bytes()); // markClass = 0
+        m1_array.extend_from_slice(&rel.to_be_bytes());
+        m1_anchors.extend_from_slice(&1u16.to_be_bytes()); // AnchorFormat1
+        m1_anchors.extend_from_slice(&x.to_be_bytes());
+        m1_anchors.extend_from_slice(&y.to_be_bytes());
+    }
+    m1_array.extend_from_slice(&m1_anchors);
+
+    // Mark2Array: mark2Count + Mark2Record[count] (1 anchorOffset per mark2) + AnchorFormat1 tables.
+    let m2_hdr_len = 2 + m2_map.len() * 2;
+    let mut m2_anchors = Vec::with_capacity(m2_map.len() * 6);
+    let mut m2_array = Vec::with_capacity(m2_hdr_len + m2_map.len() * 6);
+    m2_array.extend_from_slice(&(m2_map.len() as u16).to_be_bytes());
+    for &(x, y) in m2_map.values() {
+        let rel = u16::try_from(m2_hdr_len + m2_anchors.len())
+            .map_err(|_| "GPOS Mark2Array anchor offset overflow.".to_owned())?;
+        m2_array.extend_from_slice(&rel.to_be_bytes());
+        m2_anchors.extend_from_slice(&1u16.to_be_bytes()); // AnchorFormat1
+        m2_anchors.extend_from_slice(&x.to_be_bytes());
+        m2_anchors.extend_from_slice(&y.to_be_bytes());
+    }
+    m2_array.extend_from_slice(&m2_anchors);
+
+    let m1_cov_off = 12u16;
+    let m2_cov_off = m1_cov_off
+        .checked_add(
+            u16::try_from(m1_cov.len()).map_err(|_| "GPOS Mark1Coverage overflow.".to_owned())?,
+        )
+        .ok_or_else(|| "GPOS mark2CoverageOffset overflow.".to_owned())?;
+    let m1_arr_off = m2_cov_off
+        .checked_add(
+            u16::try_from(m2_cov.len()).map_err(|_| "GPOS Mark2Coverage overflow.".to_owned())?,
+        )
+        .ok_or_else(|| "GPOS mark1ArrayOffset overflow.".to_owned())?;
+    let m2_arr_off = m1_arr_off
+        .checked_add(
+            u16::try_from(m1_array.len()).map_err(|_| "GPOS Mark1Array overflow.".to_owned())?,
+        )
+        .ok_or_else(|| "GPOS mark2ArrayOffset overflow.".to_owned())?;
+
+    let mut subtable = Vec::with_capacity(usize::from(m2_arr_off) + m2_array.len());
+    subtable.extend_from_slice(&1u16.to_be_bytes()); // posFormat = 1
+    subtable.extend_from_slice(&m1_cov_off.to_be_bytes());
+    subtable.extend_from_slice(&m2_cov_off.to_be_bytes());
+    subtable.extend_from_slice(&1u16.to_be_bytes()); // markClassCount = 1
+    subtable.extend_from_slice(&m1_arr_off.to_be_bytes());
+    subtable.extend_from_slice(&m2_arr_off.to_be_bytes());
+    subtable.extend_from_slice(&m1_cov);
+    subtable.extend_from_slice(&m2_cov);
+    subtable.extend_from_slice(&m1_array);
+    subtable.extend_from_slice(&m2_array);
+
+    let mut lookup = Vec::with_capacity(8 + subtable.len());
+    lookup.extend_from_slice(&6u16.to_be_bytes()); // lookupType = 6 (MarkMarkPos)
+    lookup.extend_from_slice(&0u16.to_be_bytes()); // lookupFlag = 0
+    lookup.extend_from_slice(&1u16.to_be_bytes()); // subTableCount = 1
+    lookup.extend_from_slice(&8u16.to_be_bytes()); // subtableOffset = 8
+    lookup.extend_from_slice(&subtable);
+    Ok(lookup)
+}
+
+/// Encodes an OpenType `GPOS` v1.0 table with `kern` (`PairPosFormat1`),
+/// `mark` (`MarkBasePosFormat1`), and `mkmk` (`MarkMarkPosFormat1`).
 fn encode_gpos_tables(
     kern_pairs: &[KernPair],
     marks: &[MarkAnchorSpec],
     bases: &[BaseAnchorSpec],
+    mkmk_mark1: &[MarkMarkAnchorSpec],
+    mkmk_mark2: &[MarkMarkAnchorSpec],
 ) -> Result<Vec<u8>, String> {
-    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(2);
+    let mut lookups: Vec<Vec<u8>> = Vec::with_capacity(3);
     let kern_idx = if !kern_pairs.is_empty() {
         let idx = lookups.len() as u16;
         lookups.push(encode_pair_pos_lookup(kern_pairs)?);
@@ -1678,13 +1944,23 @@ fn encode_gpos_tables(
     } else {
         None
     };
+    let mkmk_idx = if !mkmk_mark1.is_empty() && !mkmk_mark2.is_empty() {
+        let idx = lookups.len() as u16;
+        lookups.push(encode_mark_mark_pos_lookup(mkmk_mark1, mkmk_mark2)?);
+        Some(idx)
+    } else {
+        None
+    };
 
-    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(2);
+    let mut features: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(3);
     if let Some(ki) = kern_idx {
         features.push((*b"kern", vec![ki]));
     }
     if let Some(mi) = mark_idx {
         features.push((*b"mark", vec![mi]));
+    }
+    if let Some(mm) = mkmk_idx {
+        features.push((*b"mkmk", vec![mm]));
     }
     features.sort_by_key(|(tag, _)| *tag);
 
@@ -1698,9 +1974,16 @@ fn encode_gpos_tables(
     let mut scripts: Vec<([u8; 4], Vec<u16>)> = Vec::with_capacity(4);
     let all_feats: Vec<u16> = (0..features.len() as u16).collect();
     scripts.push((*b"DFLT", all_feats));
-    if let Some(mi) = find_feat(b"mark") {
-        scripts.push((*b"dev2", vec![mi]));
-        scripts.push((*b"deva", vec![mi]));
+    let mut deva_feats = Vec::with_capacity(2);
+    for tag in [b"mark", b"mkmk"] {
+        if let Some(fi) = find_feat(tag) {
+            deva_feats.push(fi);
+        }
+    }
+    if !deva_feats.is_empty() {
+        deva_feats.sort_unstable();
+        scripts.push((*b"dev2", deva_feats.clone()));
+        scripts.push((*b"deva", deva_feats));
     }
     if let Some(ki) = find_feat(b"kern") {
         scripts.push((*b"latn", vec![ki]));

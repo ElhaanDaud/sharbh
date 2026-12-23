@@ -171,6 +171,15 @@ fn skrifa_parses_all_14_variants_gdef_gsub_gpos_and_outlines() {
                     v.spec.filename
                 );
             }
+            let wide_gid = *names
+                .get("deva_matra_i_wide")
+                .unwrap_or_else(|| panic!("{}: missing deva_matra_i_wide", v.spec.filename));
+            assert_eq!(
+                class_def.get(skrifa::GlyphId16::new(wide_gid as u16)),
+                1,
+                "{}: expected Base class for deva_matra_i_wide",
+                v.spec.filename
+            );
         }
     }
 }
@@ -358,5 +367,156 @@ fn harfrust_shapes_devanagari_repha_rakar_conjuncts_half_and_marks() {
             .unwrap_or_else(|| panic!("{label}: missing deva_matra_uu in `शूलिनी`: {sn:?}"));
         assert_eq!(shulini.glyph_positions()[uu_idx].x_advance, 0);
         assert_ne!(shulini.glyph_positions()[uu_idx].x_offset, 0);
+    }
+}
+
+#[test]
+fn harfrust_shapes_devanagari_pres_matra_i_and_mkmk_stacking() {
+    let variants = build_all_variants().unwrap_or_else(|e| panic!("build_all_variants: {e}"));
+    let normal = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhNerdFont-Regular.ttf"));
+    let mono = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFont-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFont-Regular.ttf"));
+    let strict = variants
+        .iter()
+        .find(|v| v.spec.filename == "SharbhMonoNerdFontMono-Regular.ttf")
+        .unwrap_or_else(|| panic!("missing SharbhMonoNerdFontMono-Regular.ttf"));
+
+    for v in [normal, mono, strict] {
+        let label = v.spec.filename;
+
+        // 1. Pre-base matra ि (`pres` ChainContextSubstFormat3): narrow on single base, wide on clusters.
+        for (word, expected) in [
+            ("कि", vec!["deva_matra_i", "deva_ka"]),
+            ("शि", vec!["deva_matra_i", "deva_sha"]),
+            ("स्वि", vec!["deva_matra_i_wide", "deva_sa_half", "deva_va"]),
+            ("त्वि", vec!["deva_matra_i_wide", "deva_ta_half", "deva_va"]),
+            ("श्वि", vec!["deva_matra_i_wide", "deva_sha_half", "deva_va"]),
+            ("न्मि", vec!["deva_matra_i_wide", "deva_na_half", "deva_ma"]),
+            (
+                "अग्नि",
+                vec!["deva_a", "deva_matra_i_wide", "deva_ga_half", "deva_na"],
+            ),
+        ] {
+            let shaped = shape(&v.bytes, word);
+            let names = shaped_names(&v.bytes, &shaped);
+            assert_eq!(names, expected, "{label}: `{word}`");
+            if v.spec.is_fixed_pitch {
+                for pos in shaped.glyph_positions() {
+                    if pos.x_advance != 0 {
+                        assert_eq!(
+                            pos.x_advance,
+                            i32::from(MONO_ADVANCE),
+                            "{label}: `{word}` strict mono advance"
+                        );
+                    }
+                }
+            }
+        }
+
+        // In `प्रत्यङ्गिरा`, `ङ` keeps explicit halant (`deva_nga` + `deva_virama`), so `dev2`
+        // places narrow `deva_matra_i` directly before `deva_ga`.
+        let praty = shape(&v.bytes, "प्रत्यङ्गिरा");
+        let pn = shaped_names(&v.bytes, &praty);
+        assert_eq!(
+            pn,
+            vec![
+                "deva_pra",
+                "deva_ta_half",
+                "deva_ya",
+                "deva_nga",
+                "deva_virama",
+                "deva_matra_i",
+                "deva_ga",
+                "deva_ra",
+                "deva_matra_aa",
+            ],
+            "{label}: unexpected `प्रत्यङ्गिरा` shaping"
+        );
+
+        // 2. GPOS `mkmk` mark-to-mark stacking above Shirorekha.
+        for (word, expected) in [
+            ("में", vec!["deva_ma", "deva_matra_e", "deva_anusvara"]),
+            ("हैं", vec!["deva_ha", "deva_matra_ai", "deva_anusvara"]),
+            ("केँ", vec!["deva_ka", "deva_matra_e", "deva_candrabindu"]),
+            ("कॅं", vec!["deva_ka", "deva_matra_ecandra", "deva_anusvara"]),
+            (
+                "कर्मं",
+                vec!["deva_ka", "deva_ma", "deva_repha", "deva_anusvara"],
+            ),
+            (
+                "धर्मे",
+                vec!["deva_dha", "deva_ma", "deva_matra_e", "deva_repha"],
+            ),
+        ] {
+            let shaped = shape(&v.bytes, word);
+            let names = shaped_names(&v.bytes, &shaped);
+            assert_eq!(names, expected, "{label}: `{word}`");
+            let n = names.len();
+            let top = &shaped.glyph_positions()[n - 1];
+            let host = &shaped.glyph_positions()[n - 2];
+            assert_eq!(top.x_advance, 0, "{label}: `{word}` top mark advance");
+            assert!(
+                top.y_offset > host.y_offset,
+                "{label}: `{word}` expected mkmk vertical lift ({} <= {})",
+                top.y_offset,
+                host.y_offset
+            );
+        }
+
+        // Triple above-base stack: `धर्में` (`े` + `repha` + `ं`).
+        let dharmen = shape(&v.bytes, "धर्में");
+        let dn = shaped_names(&v.bytes, &dharmen);
+        assert_eq!(
+            dn,
+            vec![
+                "deva_dha",
+                "deva_ma",
+                "deva_matra_e",
+                "deva_repha",
+                "deva_anusvara"
+            ],
+            "{label}: `धर्में`"
+        );
+        let p = dharmen.glyph_positions();
+        assert!(
+            p[4].y_offset > p[3].y_offset && p[3].y_offset > p[2].y_offset,
+            "{label}: `धर्में` expected monotonic mkmk stack: e={}, repha={}, anusvara={}",
+            p[2].y_offset,
+            p[3].y_offset,
+            p[4].y_offset
+        );
+
+        // 3. Multi-syllable Sanskrit/Hindi regression words (zero .notdef).
+        for word in ["आशीर्वाद", "सूर्य", "शरभेश्वर"] {
+            let shaped = shape(&v.bytes, word);
+            for info in shaped.glyph_infos() {
+                assert_ne!(info.glyph_id, 0, "{label}: `.notdef` in `{word}`");
+            }
+        }
+        let ashir = shape(&v.bytes, "आशीर्वाद");
+        assert!(
+            shaped_names(&v.bytes, &ashir)
+                .iter()
+                .any(|n| n == "deva_repha"),
+            "{label}: missing deva_repha in `आशीर्वाद`"
+        );
+        let surya = shape(&v.bytes, "सूर्य");
+        let sun = shaped_names(&v.bytes, &surya);
+        assert!(
+            sun.iter().any(|n| n == "deva_matra_uu") && sun.iter().any(|n| n == "deva_repha"),
+            "{label}: unexpected `सूर्य` shaping: {sun:?}"
+        );
+        let sharabheshvara = shape(&v.bytes, "शरभेश्वर");
+        assert!(
+            shaped_names(&v.bytes, &sharabheshvara)
+                .iter()
+                .any(|n| n == "deva_sha_half"),
+            "{label}: missing deva_sha_half in `शरभेश्वर`"
+        );
     }
 }

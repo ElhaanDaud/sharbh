@@ -2,8 +2,8 @@
 
 use crate::devanagari::{
     DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DEVA_RAKAR_ANCHOR, DEVA_REPHA_ANCHOR, build_devanagari,
-    build_devanagari_conjuncts, build_devanagari_half_forms, build_devanagari_rakar_forms,
-    build_devanagari_rakar_mark, build_devanagari_repha_mark,
+    build_devanagari_conjuncts, build_devanagari_half_forms, build_devanagari_matra_i_wide,
+    build_devanagari_rakar_forms, build_devanagari_rakar_mark, build_devanagari_repha_mark,
 };
 use crate::latin::{
     FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode, build_latin_and_symbols, build_notdef,
@@ -12,8 +12,8 @@ use crate::ligatures::build_coding_ligatures;
 use crate::nerd::build_nerd_font_glyphs;
 use crate::scripts::build_extended_scripts;
 use crate::sfnt::{
-    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubLigatureRule, GsubTables, KernPair,
-    MarkAnchorSpec, build_ttf_full, verify_ttf,
+    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubChainRule, GsubLigatureRule, GsubTables,
+    KernPair, MarkAnchorSpec, MarkMarkAnchorSpec, build_ttf_full, verify_ttf,
 };
 use crate::svg::IconWidthMode;
 use std::collections::BTreeMap;
@@ -360,8 +360,11 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
     let mut deva_half_rules = Vec::new();
     let mut deva_vatu_rules = Vec::new();
     let mut deva_cjct_rules = Vec::new();
+    let mut deva_pres_rules: Vec<GsubChainRule> = Vec::new();
     let mut mark_anchors: Vec<MarkAnchorSpec> = Vec::new();
     let mut base_anchors: Vec<BaseAnchorSpec> = Vec::new();
+    let mut mkmk_mark1: Vec<MarkMarkAnchorSpec> = Vec::new();
+    let mut mkmk_mark2: Vec<MarkMarkAnchorSpec> = Vec::new();
     if spec.include_latin {
         let repha_gid = glyphs.len() as u16;
         gdef_classes.push((repha_gid, 3)); // Mark
@@ -521,6 +524,68 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
                 anchors: [Some((cx, 1220)), Some((cx, 80))],
             });
         }
+
+        // Pre-base matra ि (`pres` ChainContextSubstFormat3) widens over half-forms and halant clusters.
+        let matra_i_wide_gid = glyphs.len() as u16;
+        gdef_classes.push((matra_i_wide_gid, 1)); // Base
+        glyphs.push(build_devanagari_matra_i_wide(
+            spec.weight,
+            spec.style,
+            spec.metric_mode,
+        ));
+        if let Some(&matra_i_gid) = cp_to_gid.get(&0x093F) {
+            let mut half_gids: Vec<u16> = half_by_cp.values().copied().collect();
+            half_gids.sort_unstable();
+            half_gids.dedup();
+            if !half_gids.is_empty() {
+                deva_pres_rules.push(GsubChainRule {
+                    input_gid: matra_i_gid,
+                    replacement_gid: matra_i_wide_gid,
+                    lookahead_sets: vec![half_gids],
+                });
+            }
+            if let Some(&virama_gid) = cp_to_gid.get(&0x094D) {
+                let mut cons_gids: Vec<u16> = (0x0915u32..=0x0939)
+                    .chain(0x0958u32..=0x095F)
+                    .filter_map(|cp| cp_to_gid.get(&cp).copied())
+                    .collect();
+                cons_gids.sort_unstable();
+                cons_gids.dedup();
+                if !cons_gids.is_empty() {
+                    deva_pres_rules.push(GsubChainRule {
+                        input_gid: matra_i_gid,
+                        replacement_gid: matra_i_wide_gid,
+                        lookahead_sets: vec![cons_gids, vec![virama_gid]],
+                    });
+                }
+            }
+        }
+
+        // GPOS Lookup Type 6 (`mkmk`) mark-to-mark stacking above Shirorekha.
+        for (cp, x, y) in [(0x0902u32, -580i16, 1220i16), (0x0901, -580, 1220)] {
+            if let Some(&gid) = cp_to_gid.get(&cp) {
+                mkmk_mark1.push(MarkMarkAnchorSpec { gid, x, y });
+            }
+        }
+        mkmk_mark1.push(MarkMarkAnchorSpec {
+            gid: repha_gid,
+            x: DEVA_REPHA_ANCHOR.0,
+            y: DEVA_REPHA_ANCHOR.1,
+        });
+        for (cp, x, y) in [
+            (0x0947u32, -180i16, 1280i16),
+            (0x0948, -110, 1300),
+            (0x0945, -580, 1460),
+        ] {
+            if let Some(&gid) = cp_to_gid.get(&cp) {
+                mkmk_mark2.push(MarkMarkAnchorSpec { gid, x, y });
+            }
+        }
+        mkmk_mark2.push(MarkMarkAnchorSpec {
+            gid: repha_gid,
+            x: -190,
+            y: 1310,
+        });
     }
 
     let mut kern_pairs = Vec::new();
@@ -575,10 +640,13 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
             deva_half: &deva_half_rules,
             deva_vatu: &deva_vatu_rules,
             deva_cjct: &deva_cjct_rules,
+            deva_pres: &deva_pres_rules,
         },
         &kern_pairs,
         &mark_anchors,
         &base_anchors,
+        &mkmk_mark1,
+        &mkmk_mark2,
         &gdef_classes,
     )?;
     let audit = verify_ttf(&bytes, true)?;
@@ -637,7 +705,7 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
                 spec.filename, audit.gsub_scripts
             ));
         }
-        for req_feat in ["akhn", "blwf", "cjct", "half", "rphf", "vatu"] {
+        for req_feat in ["akhn", "blwf", "cjct", "half", "pres", "rphf", "vatu"] {
             if !audit.gsub_features.iter().any(|f| f == req_feat) {
                 return Err(format!(
                     "{}: missing Devanagari GSUB feature `{req_feat}` in {:?}",
@@ -645,33 +713,43 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
                 ));
             }
         }
-        let expected_min_gsub = if spec.include_ligatures { 7 } else { 6 };
+        let expected_min_gsub = if spec.include_ligatures { 9 } else { 8 };
         if audit.gsub_lookup_count < expected_min_gsub {
             return Err(format!(
                 "{}: expected >= {expected_min_gsub} GSUB lookups, found {}",
                 spec.filename, audit.gsub_lookup_count
             ));
         }
-        if !audit.has_gpos || !audit.gpos_features.iter().any(|f| f == "mark") {
+        if !audit.has_gpos
+            || !audit.gpos_features.iter().any(|f| f == "mark")
+            || !audit.gpos_features.iter().any(|f| f == "mkmk")
+        {
             return Err(format!(
-                "{}: expected GPOS mark positioning table, found {:?}",
+                "{}: expected GPOS mark + mkmk positioning tables, found {:?}",
                 spec.filename, audit.gpos_features
+            ));
+        }
+        let expected_min_gpos = if spec.include_kern { 3 } else { 2 };
+        if audit.gpos_lookup_count < expected_min_gpos {
+            return Err(format!(
+                "{}: expected >= {expected_min_gpos} GPOS lookups, found {}",
+                spec.filename, audit.gpos_lookup_count
             ));
         }
     }
     if spec.include_ligatures
-        && (audit.gsub_lookup_count < 7 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
+        && (audit.gsub_lookup_count < 9 || !audit.gsub_scripts.iter().any(|s| s == "latn"))
     {
         return Err(format!(
-            "{}: expected coding + Devanagari GSUB lookups (>= 7, latn), found {} ({:?})",
+            "{}: expected coding + Devanagari GSUB lookups (>= 9, latn), found {} ({:?})",
             spec.filename, audit.gsub_lookup_count, audit.gsub_scripts
         ));
     }
     if spec.include_kern
-        && (audit.gpos_lookup_count < 2 || !audit.gpos_features.iter().any(|f| f == "kern"))
+        && (audit.gpos_lookup_count < 3 || !audit.gpos_features.iter().any(|f| f == "kern"))
     {
         return Err(format!(
-            "{}: expected GPOS kern + mark lookups (>= 2), found {} ({:?})",
+            "{}: expected GPOS kern + mark + mkmk lookups (>= 3), found {} ({:?})",
             spec.filename, audit.gpos_lookup_count, audit.gpos_features
         ));
     }

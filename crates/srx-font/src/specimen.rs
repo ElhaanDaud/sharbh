@@ -92,6 +92,7 @@ th, td { border-bottom: 1px solid #30363D; padding: 6px 8px; text-align: left; }
 <div class="row">Devanagari: शरभ · शूलिनी · प्रत्यङ्गिरा · ॐ · नमः शिवाय · अ आ इ ई उ ऊ ए ऐ ओ औ · ०१२३४५६७८९ । ॥</div>
 <div class="row">Devanagari Conjuncts (GSUB akhn/cjct): क्ष त्र ज्ञ श्र द्व क्त प्र क्र स्त द्र द्य न्त</div>
 <div class="row">Devanagari Repha, Rakar &amp; Marks (GDEF + rphf/blwf/vatu/half): शर्भ · धर्म · कर्म · ग्रह · ब्रह्म · भ्रम · म्र · स्वागत · सत्य · प्रत्यङ्गिरा · शूलिनी</div>
+<div class="row">Devanagari pres Matra-i &amp; mkmk Stacking: कि · शि · स्वि · त्वि · श्वि · में · हैं · केँ · कॅं · कर्मं · धर्में · आशीर्वाद · सूर्य · शरभेश्वर</div>
 </section>
 
 <section>

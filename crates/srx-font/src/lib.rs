@@ -19,7 +19,8 @@ pub mod variants;
 pub use devanagari::{
     DEVA_ABOVE_MARKS, DEVA_BELOW_MARKS, DEVA_RAKAR_ANCHOR, DEVA_REPHA_ANCHOR, DevanagariLigature,
     build_devanagari, build_devanagari_conjuncts, build_devanagari_half_forms,
-    build_devanagari_rakar_forms, build_devanagari_rakar_mark, build_devanagari_repha_mark,
+    build_devanagari_matra_i_wide, build_devanagari_rakar_forms, build_devanagari_rakar_mark,
+    build_devanagari_repha_mark,
 };
 pub use latin::{FontStyle, FontWeight, GeneratedGlyph, GlyphMetricMode};
 pub use nerd::{NERD_V3_COMPAT_SPECS, SHARBH_PUA_END, SHARBH_PUA_SPECS, SHARBH_PUA_START};
@@ -32,8 +33,8 @@ pub use patch::{
 };
 pub use scripts::build_extended_scripts;
 pub use sfnt::{
-    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubTables, KernPair, MarkAnchorSpec, build_ttf,
-    build_ttf_full, build_ttf_with_gsub, verify_ttf,
+    BaseAnchorSpec, FontAuditReport, FontMetadata, GsubChainRule, GsubTables, KernPair,
+    MarkAnchorSpec, MarkMarkAnchorSpec, build_ttf, build_ttf_full, build_ttf_with_gsub, verify_ttf,
 };
 pub use specimen::render_specimen_html;
 pub use svg::IconWidthMode;

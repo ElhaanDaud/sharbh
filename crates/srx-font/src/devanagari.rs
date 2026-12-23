@@ -1883,6 +1883,44 @@ pub fn build_devanagari_rakar_forms(
     out
 }
 
+/// Builds the context-widened pre-base Devanagari vowel sign `ि` (`GSUB` `pres` feature)
+/// whose sweeping top arch spans across a half-form or halant cluster plus following base consonant.
+#[must_use]
+pub fn build_devanagari_matra_i_wide(
+    weight: FontWeight,
+    style: FontStyle,
+    metric_mode: GlyphMetricMode,
+) -> GeneratedGlyph {
+    let s = weight.stroke();
+    let pivot_y = f64::from(X_HEIGHT) * 0.35;
+    let mut o = GlyphOutline::empty();
+    let (adv, shiro_w, span) = match metric_mode {
+        GlyphMetricMode::Mono => (MONO_ADVANCE, f64::from(MONO_ADVANCE), 1650.0),
+        GlyphMetricMode::Proportional => (620, 620.0, 1260.0),
+    };
+    add_shirorekha(&mut o, 0.0, shiro_w, s);
+    add_stem(&mut o, 310.0, BASE_Y, SHIRO_Y, s);
+    o.add_stroke_arc(
+        310.0 + span * 0.5,
+        SHIRO_Y + 115.0,
+        span * 0.5,
+        240.0,
+        0.0,
+        PI,
+        s * 0.80,
+        18,
+    );
+    if style.is_italic() {
+        o.shear_italic(ITALIC_SLANT_TAN * 0.65, pivot_y);
+    }
+    GeneratedGlyph {
+        name: "deva_matra_i_wide".to_owned(),
+        codepoints: Vec::new(),
+        advance: adv,
+        outline: o,
+    }
+}
+
 /// Builds 16 canonical Devanagari half-forms (`GSUB` `half` feature, `C + Virama`)
 /// with unified Shirorekha headline bar at `y = 1220` and right vertical stem omitted.
 #[must_use]
