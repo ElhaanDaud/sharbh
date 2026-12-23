@@ -102,7 +102,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/morph.md](./design/morph.md) — Core auto-detected Morphing UI (`F0`–`F4`), uncapped VRR refresh, and dual `UiCore`/`UiGlamour` leases.\n\
              * [design/voice.md](./design/voice.md) — Trinity verbal identity kit (`brand/VOICE.md`), locked taglines, phonetics, and `Apache-2.0` copy rules.\n\
              * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.\n\
-             * [design/showcase.md](./design/showcase.md) — \"Attack vs. Contain\" live showcase (`sharbh.dev/showcase/` and `srx demo`).\n\
+             * [design/showcase.md](./design/showcase.md) — \"Attack vs. Contain\" live showcase (`sharbh.dev/contain/` and `srx demo`).\n\
              * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.\n\
              * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.\n\
              * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.\n\

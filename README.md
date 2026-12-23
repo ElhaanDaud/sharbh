@@ -404,7 +404,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/morph.md](./design/morph.md) — Core auto-detected Morphing UI (`F0`–`F4`), uncapped VRR refresh, and dual `UiCore`/`UiGlamour` leases.
 * [design/voice.md](./design/voice.md) — Trinity verbal identity kit (`brand/VOICE.md`), locked taglines, phonetics, and `Apache-2.0` copy rules.
 * [design/t3code.md](./design/t3code.md) — `0.1.0` T3 Code full parity specification.
-* [design/showcase.md](./design/showcase.md) — "Attack vs. Contain" live showcase (`sharbh.dev/showcase/` and `srx demo`).
+* [design/showcase.md](./design/showcase.md) — "Attack vs. Contain" live showcase (`sharbh.dev/contain/` and `srx demo`).
 * [design/testing.md](./design/testing.md) — Trinity TDD and real-surface UI testing standard across `sharbh`, `prangri`, and `shulni`.
 * [design/workflows.md](./design/workflows.md) — Parallel agentic development workflows and merge choreography.
 * [design/brand.md](./design/brand.md) — Dedicated design system specification backing `./brand/`.

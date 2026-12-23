@@ -481,6 +481,8 @@ enum OpsCommands {
         #[command(subcommand)]
         action: Box<workers::VerifyAction>,
     },
+    /// Run the offline 4-layer containment proof (alias for srx verify drill).
+    Demo(Box<drill::VerifyDrillArgs>),
     /// Inspect and probe the out-of-process srx-relay worker via srxd.
     Relay {
         #[command(subcommand)]
@@ -1846,6 +1848,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
         },
         Commands::Ops(ops) => match ops {
             OpsCommands::Verify { action } => workers::cmd_verify(*action),
+            OpsCommands::Demo(args) => drill::run_verify_drill(*args),
             OpsCommands::Relay { action } => workers::cmd_relay(*action),
             OpsCommands::Mcp { action } => mcp::cmd_mcp(*action),
             OpsCommands::Audit { action } => {
@@ -5115,6 +5118,65 @@ mod tests {
             Cli::try_parse_from(["srx", "verify", "drill", "--json"]).is_ok(),
             "verify drill --json must parse on default thread stack"
         );
+    }
+
+    #[test]
+    fn demo_alias_parses_identically_to_verify_drill() {
+        let bare = Cli::try_parse_from(["srx", "demo"]);
+        assert!(
+            matches!(
+                bare,
+                Ok(Cli {
+                    command: Some(cmd),
+                    ..
+                }) if matches!(*cmd, Commands::Ops(OpsCommands::Demo(_)))
+            ),
+            "srx demo must parse to OpsCommands::Demo"
+        );
+        assert!(Cli::try_parse_from(["srx", "demo", "--json"]).is_ok());
+
+        let demo_cli = Cli::try_parse_from([
+            "srx",
+            "demo",
+            "--bin-dir",
+            "/tmp/bins",
+            "--out",
+            "/tmp/proof.json",
+            "--keep-evidence",
+            "/tmp/ev",
+            "--json",
+        ])
+        .unwrap_or_else(|e| panic!("parse srx demo failed: {e}"));
+        let drill_cli = Cli::try_parse_from([
+            "srx",
+            "verify",
+            "drill",
+            "--bin-dir",
+            "/tmp/bins",
+            "--out",
+            "/tmp/proof.json",
+            "--keep-evidence",
+            "/tmp/ev",
+            "--json",
+        ])
+        .unwrap_or_else(|e| panic!("parse srx verify drill failed: {e}"));
+
+        let demo_args = match demo_cli.command.as_deref() {
+            Some(Commands::Ops(OpsCommands::Demo(args))) => args.as_ref(),
+            other => panic!("expected OpsCommands::Demo, got {other:?}"),
+        };
+        let drill_args = match drill_cli.command.as_deref() {
+            Some(Commands::Ops(OpsCommands::Verify { action })) => match action.as_ref() {
+                workers::VerifyAction::Drill(args) => args.as_ref(),
+                other => panic!("expected VerifyAction::Drill, got {other:?}"),
+            },
+            other => panic!("expected OpsCommands::Verify, got {other:?}"),
+        };
+
+        assert_eq!(demo_args.bin_dir, drill_args.bin_dir);
+        assert_eq!(demo_args.out, drill_args.out);
+        assert_eq!(demo_args.keep_evidence, drill_args.keep_evidence);
+        assert_eq!(demo_args.json, drill_args.json);
     }
 
     #[test]

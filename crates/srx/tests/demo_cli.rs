@@ -1,0 +1,97 @@
+#![forbid(unsafe_code)]
+#![deny(rust_2018_idioms)]
+
+//! CLI integration tests for the `srx demo` alias over `srx verify drill`.
+
+use std::path::PathBuf;
+use std::process::Command;
+
+const SRX_BIN: &str = env!("CARGO_BIN_EXE_srx");
+
+fn empty_temp_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("srx-demo-cli-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir failed: {e}"));
+    dir
+}
+
+#[test]
+fn demo_help_matches_verify_drill_flags() {
+    let demo_out = Command::new(SRX_BIN)
+        .args(["demo", "--help"])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx demo --help failed: {e}"));
+    let drill_out = Command::new(SRX_BIN)
+        .args(["verify", "drill", "--help"])
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx verify drill --help failed: {e}"));
+
+    assert!(
+        demo_out.status.success(),
+        "demo --help failed: {}",
+        String::from_utf8_lossy(&demo_out.stderr)
+    );
+    assert!(
+        drill_out.status.success(),
+        "verify drill --help failed: {}",
+        String::from_utf8_lossy(&drill_out.stderr)
+    );
+
+    let demo_help = String::from_utf8_lossy(&demo_out.stdout);
+    let drill_help = String::from_utf8_lossy(&drill_out.stdout);
+
+    for flag in ["--bin-dir", "--out", "--keep-evidence", "--json"] {
+        assert!(
+            demo_help.contains(flag),
+            "demo --help missing {flag}:\n{demo_help}"
+        );
+        assert!(
+            drill_help.contains(flag),
+            "verify drill --help missing {flag}:\n{drill_help}"
+        );
+    }
+    assert!(
+        demo_help.contains("srx verify drill"),
+        "demo --help must mention srx verify drill:\n{demo_help}"
+    );
+}
+
+#[test]
+fn demo_delegates_to_verify_drill_missing_bin_dir_error() {
+    let dir = empty_temp_dir("missing-bin");
+
+    let demo_out = Command::new(SRX_BIN)
+        .args(["demo", "--bin-dir"])
+        .arg(&dir)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx demo failed: {e}"));
+    let drill_out = Command::new(SRX_BIN)
+        .args(["verify", "drill", "--bin-dir"])
+        .arg(&dir)
+        .arg("--json")
+        .output()
+        .unwrap_or_else(|e| panic!("spawn srx verify drill failed: {e}"));
+
+    let _ = std::fs::remove_dir_all(&dir);
+
+    assert!(
+        !demo_out.status.success(),
+        "srx demo must fail without sibling binaries"
+    );
+    assert!(
+        !drill_out.status.success(),
+        "srx verify drill must fail without sibling binaries"
+    );
+
+    let demo_err = String::from_utf8_lossy(&demo_out.stderr);
+    let drill_err = String::from_utf8_lossy(&drill_out.stderr);
+    assert!(
+        demo_err.contains("missing sibling binary 'srx-proxy'"),
+        "unexpected srx demo stderr: {demo_err}"
+    );
+    assert_eq!(
+        demo_err, drill_err,
+        "srx demo stderr must match srx verify drill"
+    );
+}

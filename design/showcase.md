@@ -18,7 +18,7 @@ The scope is one lean Phase 1 static web feature:
 * **Static routes (`0 B` JS, `0 B` WASM):** Publish `/contain/` and four static scenario permalinks: `/contain/exfil/`, `/contain/shell/`, `/contain/poison/`, and `/contain/force-push/`. Use pure HTML and CSS under `script-src 'none'`.
 * **Build-time policy parity:** Check every browser scenario against `CedarPolicyEngine` and `policies/baseline.cedar` before publication.
 * **Zero new crates:** Add zero crates to the `38 + 3 + 0 + 3 = 44` core crate partition or the excluded workspace set.
-* **Local containment proof:** Point Result Cards to `srx verify drill` in [Proof Design](./proof.md) for local OS containment checks.
+* **Local containment proof:** Point Result Cards to `srx verify drill` (or its thin `srx demo` alias) in [Proof Design](./proof.md) for local OS containment checks.
 
 This document owns the `/contain/*` route contract and `scenarios/showcase.yaml` (plus its canonical JSON mirror `scenarios/showcase.json`). [Morph Design](./morph.md) owns `/showcase/*` and `FidelityProfile` (`F0`–`F4`). [Proof Design](./proof.md) owns `srx verify drill` and signed `sharbh.attack-proof/v1` receipts. [Portal Design](./portal.md) owns `/` and `#live-playground`.
 
@@ -200,7 +200,6 @@ Parity requirements against `crates/srx-policy/src/engine.rs`:
 
 ## Future Improvements
 
-* Consider a thin `srx demo` alias over `srx verify drill` after signed release receipts land in [Proof Design](./proof.md).
 * Require a separate RFC before any future client-side WASM, replay hash, or Canvas export work starts.
 
 ---
