@@ -15,6 +15,10 @@ path = "src/lib.rs"
 name = "srx-wasm"
 path = "src/main.rs"
 
+[features]
+default = []
+aot-wasmtime = ["dep:wasmtime"]
+
 [lints]
 workspace = true
 
@@ -26,6 +30,7 @@ sha2 = { workspace = true, features = ["std"] }
 serde = { workspace = true, features = ["std"] }
 serde_json.workspace = true
 thiserror = { workspace = true, features = ["std"] }
+wasmtime = { version = "=48.0.12", optional = true, default-features = false, features = ["cranelift", "runtime", "std"] }
 
 [dev-dependencies]
 ed25519-dalek.workspace = true

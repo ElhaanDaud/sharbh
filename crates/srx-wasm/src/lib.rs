@@ -4,6 +4,8 @@
 //! Standalone `WASI 0.3` plugin host with fuel/memory ceilings and Codemode `PtcRuntime`
 //! (`specs/sandbox.md` §2.5, `FF-039`, `FF-116`).
 
+#[cfg(feature = "aot-wasmtime")]
+pub mod aot;
 pub mod archive;
 pub mod codemode;
 pub mod error;
@@ -36,6 +38,8 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
         )
 }
 
+#[cfg(feature = "aot-wasmtime")]
+pub use aot::{WASMTIME_LTS_BASELINE, WasmtimeAotHost};
 pub use archive::{
     ExtractedExtensionArchive, MAX_TAR_ENTRIES, MAX_TAR_ENTRY_BYTES, MAX_TAR_PATH_BYTES,
     MAX_TAR_PATH_DEPTH, MAX_TAR_TOTAL_BYTES, build_test_tar, extract_extension_tar_confined,

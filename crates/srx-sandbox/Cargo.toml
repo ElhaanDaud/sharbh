@@ -23,6 +23,7 @@ proxy = [
     "dep:hyper-util",
     "dep:http-body-util",
 ]
+oci-fetch = ["proxy"]
 
 [[bin]]
 name = "srx-proxy"
