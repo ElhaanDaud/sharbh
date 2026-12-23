@@ -418,6 +418,11 @@ fn verify_arcade_script_tag(
             )));
         }
     }
+    if !tag.contains("crossorigin=\"anonymous\"") {
+        return Err(SiteError::SecurityViolation(format!(
+            "{rel_out}: missing expected 'crossorigin=\"anonymous\"' attribute."
+        )));
+    }
     let expected_gid = match rel_out {
         "learn/play/undo/index.html" => "data-game-id=\"2\"",
         "learn/play/tokens/index.html" => "data-game-id=\"3\"",

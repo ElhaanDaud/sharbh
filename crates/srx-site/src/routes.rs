@@ -326,9 +326,9 @@ fn page_shell_compact(
         SiteTarget::Website => ("/tools/", "Tool Explorer"),
         SiteTarget::GhPages => ("/audit/", "Audit Index"),
     };
-    let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\n";
+    let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\n";
     let mobile_nav = format!(
         "<nav id=\"mobile-nav\" class=\"mobile-nav\" popover=\"auto\" aria-label=\"Mobile\">\
 <div class=\"pop-head\"><strong>Navigation</strong><button type=\"button\" class=\"pop-close\" popovertarget=\"mobile-nav\" popovertargetaction=\"hide\">Esc</button></div>\
@@ -511,7 +511,7 @@ fn page_shell(
                 html_escape(&resolver.asset("arcade.css"))
             ),
             format!(
-                "<script type=\"module\" src=\"{}\" integrity=\"{}\" data-game-id=\"{game_id}\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
+                "<script type=\"module\" src=\"{}\" integrity=\"{}\" crossorigin=\"anonymous\" data-game-id=\"{game_id}\" data-wasm-url=\"{}\" data-wasm-integrity=\"{}\"></script>\n",
                 html_escape(&resolver.asset("arcade/boot.js")),
                 html_escape(&sri.boot_js_sri),
                 html_escape(&resolver.asset("arcade/srx_arcade.wasm")),
@@ -537,9 +537,9 @@ fn page_shell(
     let short_sha: String = git_sha.chars().take(7).collect();
     let canonical = resolver.canonical(route);
 
-    let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\n";
+    let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\n";
 
     let footer_tools = match target {
         SiteTarget::Website => resolver.href("/tools/"),
