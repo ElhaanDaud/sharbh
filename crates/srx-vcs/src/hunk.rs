@@ -122,28 +122,47 @@ impl HostingProvider {
     }
 }
 
-fn is_bidi(c: char) -> bool {
+const fn is_invisible_format(c: char) -> bool {
     matches!(
         c,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
 fn has_bad_chars(s: &str, allow_newlines: bool) -> bool {
     s.chars().any(|c| {
-        is_bidi(c) || (c.is_control() && (!allow_newlines || !matches!(c, '\n' | '\r' | '\t')))
+        is_invisible_format(c)
+            || (c.is_control() && (!allow_newlines || !matches!(c, '\n' | '\r' | '\t')))
     })
 }
 
 fn validate_rel_path(rel_path: &str) -> Result<String, VcsError> {
-    if rel_path.trim().is_empty() || rel_path.len() > MAX_REL_PATH_BYTES {
+    if rel_path.trim().is_empty()
+        || rel_path.trim() != rel_path
+        || rel_path.len() > MAX_REL_PATH_BYTES
+    {
         return Err(VcsError::Io(
-            "relative path must be 1..=1024 bytes".to_owned(),
+            "relative path must be 1..=1024 trimmed bytes".to_owned(),
         ));
     }
     if rel_path.starts_with('/')
         || rel_path.starts_with('\\')
+        || rel_path.starts_with('-')
         || rel_path.contains('\\')
+        || rel_path
+            .chars()
+            .any(|c| c.is_whitespace() || matches!(c, ':' | '?' | '#' | '%'))
         || has_bad_chars(rel_path, false)
     {
         return Err(VcsError::Io(
@@ -151,13 +170,40 @@ fn validate_rel_path(rel_path: &str) -> Result<String, VcsError> {
         ));
     }
     for seg in rel_path.split('/') {
-        if seg.is_empty() || seg == "." || seg == ".." {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.eq_ignore_ascii_case(".git")
+            || seg.ends_with('.')
+        {
             return Err(VcsError::Io(format!(
                 "invalid path segment in `{rel_path}`"
             )));
         }
     }
     Ok(rel_path.to_owned())
+}
+
+fn validate_hunk_payload(hunk: &GutterDiffHunk) -> Result<(), VcsError> {
+    if hunk.old_count != hunk.old_lines.len() || hunk.new_count != hunk.new_lines.len() {
+        return Err(VcsError::Io(
+            "hunk line count does not match line vector length".to_owned(),
+        ));
+    }
+    if hunk.old_lines.len() > MAX_GUTTER_DIFF_LINES || hunk.new_lines.len() > MAX_GUTTER_DIFF_LINES
+    {
+        return Err(VcsError::Io(
+            "hunk line count exceeds MAX_GUTTER_DIFF_LINES".to_owned(),
+        ));
+    }
+    for line in hunk.old_lines.iter().chain(hunk.new_lines.iter()) {
+        if line.contains('\n') || line.contains('\r') || line.contains('\0') {
+            return Err(VcsError::Io(
+                "hunk line contains forbidden newline or NUL byte".to_owned(),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn split_lines(text: &str) -> Vec<&str> {
@@ -276,6 +322,10 @@ pub fn compute_gutter_hunks(base: &str, working: &str) -> Vec<GutterDiffHunk> {
 /// Builds a unified patch suitable for `git apply --cached` staging a single hunk.
 pub fn build_hunk_stage_patch(rel_path: &str, hunk: &GutterDiffHunk) -> Result<String, VcsError> {
     let clean = validate_rel_path(rel_path)?;
+    validate_hunk_payload(hunk)?;
+    if hunk.old_lines.is_empty() && hunk.new_lines.is_empty() {
+        return Err(VcsError::Io("cannot build patch for empty hunk".to_owned()));
+    }
     let mut patch = String::new();
     let _ = writeln!(patch, "diff --git a/{clean} b/{clean}");
     let _ = writeln!(patch, "--- a/{clean}");
@@ -301,6 +351,7 @@ pub fn build_line_stage_patch(
     selected_new_lines: &[usize],
 ) -> Result<String, VcsError> {
     let clean = validate_rel_path(rel_path)?;
+    validate_hunk_payload(hunk)?;
     let mut kept_new = Vec::new();
     for (offset, line) in hunk.new_lines.iter().enumerate() {
         let line_no = hunk.new_start.saturating_add(offset);
@@ -339,6 +390,12 @@ pub fn build_line_stage_patch(
 
 /// Reverts a single [`GutterDiffHunk`] inside `working` back to its `old_lines`.
 pub fn revert_hunk_in_text(working: &str, hunk: &GutterDiffHunk) -> Result<String, VcsError> {
+    validate_hunk_payload(hunk)?;
+    if hunk.new_count > 0 && hunk.new_start == 0 {
+        return Err(VcsError::Io(
+            "invalid hunk new_start 0 for non-empty new_count".to_owned(),
+        ));
+    }
     let trailing_nl = working.ends_with('\n');
     let mut lines: Vec<String> = working.lines().map(str::to_owned).collect();
     let start_idx = if hunk.new_count == 0 {
@@ -350,6 +407,11 @@ pub fn revert_hunk_in_text(working: &str, hunk: &GutterDiffHunk) -> Result<Strin
     if end_idx > lines.len() {
         return Err(VcsError::Io(
             "hunk range exceeds working buffer line count".to_owned(),
+        ));
+    }
+    if lines[start_idx..end_idx] != *hunk.new_lines.as_slice() {
+        return Err(VcsError::Io(
+            "working buffer lines do not match hunk new_lines".to_owned(),
         ));
     }
     lines.splice(start_idx..end_idx, hunk.old_lines.clone());
@@ -364,19 +426,56 @@ fn validate_rev(rev: &str) -> Result<&str, VcsError> {
     if rev.trim().is_empty()
         || rev.len() > 128
         || rev.starts_with('-')
+        || rev.starts_with('/')
+        || rev.ends_with('/')
+        || rev.starts_with('.')
+        || rev.ends_with('.')
+        || rev.ends_with(".lock")
+        || rev.contains("..")
+        || rev.contains("//")
         || has_bad_chars(rev, false)
         || !rev
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '/'))
+        || rev.split('/').any(|seg| seg == "." || seg == "..")
     {
         return Err(VcsError::Io(format!("invalid revision `{rev}`")));
     }
     Ok(rev)
 }
 
+fn is_disallowed_remote_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_unspecified()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (a == 100 && (64..=127).contains(&b))
+        }
+        std::net::IpAddr::V6(v6) => {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                return is_disallowed_remote_ip(std::net::IpAddr::V4(v4));
+            }
+            let seg0 = v6.segments()[0];
+            v6.is_loopback()
+                || v6.is_unspecified()
+                || (seg0 & 0xfe00) == 0xfc00
+                || (seg0 & 0xffc0) == 0xfe80
+        }
+    }
+}
+
 fn parse_remote_host_and_repo(remote_url: &str) -> Result<(String, String), VcsError> {
     let trimmed = remote_url.trim();
-    if trimmed.is_empty() || has_bad_chars(trimmed, false) {
+    if trimmed.is_empty()
+        || trimmed.len() > 2_048
+        || trimmed.contains('\\')
+        || trimmed.contains('%')
+        || trimmed.chars().any(char::is_whitespace)
+        || has_bad_chars(trimmed, false)
+    {
         return Err(VcsError::Io("invalid remote URL".to_owned()));
     }
     let (host, raw_repo) = if let Some(rest) = trimmed.strip_prefix("https://") {
@@ -406,6 +505,9 @@ fn parse_remote_host_and_repo(remote_url: &str) -> Result<(String, String), VcsE
         let (host, path) = rest
             .split_once(':')
             .ok_or_else(|| VcsError::Io("SCP-style remote URL missing ':'".to_owned()))?;
+        if host.contains('@') {
+            return Err(VcsError::Io("invalid SCP-style remote host".to_owned()));
+        }
         (host.to_owned(), path.to_owned())
     } else {
         return Err(VcsError::Io(
@@ -416,15 +518,64 @@ fn parse_remote_host_and_repo(remote_url: &str) -> Result<(String, String), VcsE
     let clean_host = host.trim().to_ascii_lowercase();
     if clean_host.is_empty()
         || clean_host.starts_with('-')
-        || clean_host.contains(['/', ' ', '?', '#'])
+        || clean_host.contains(['/', ' ', '?', '#', '[', ']', '@', '%', '\\'])
+        || has_bad_chars(&clean_host, false)
     {
         return Err(VcsError::Io("invalid remote host".to_owned()));
     }
+    let bare_host = match clean_host.split_once(':') {
+        Some((h, port)) => {
+            if port.contains(':') || port.is_empty() || !port.parse::<u16>().is_ok_and(|p| p > 0) {
+                return Err(VcsError::Io("invalid remote port".to_owned()));
+            }
+            h
+        }
+        None => clean_host.as_str(),
+    };
+    if bare_host.is_empty()
+        || bare_host.len() > 253
+        || bare_host.starts_with('.')
+        || bare_host.ends_with('.')
+        || bare_host.contains("..")
+        || !bare_host
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+        || bare_host
+            .split('.')
+            .any(|l| l.is_empty() || l.len() > 63 || l.starts_with('-') || l.ends_with('-'))
+    {
+        return Err(VcsError::Io("invalid remote hostname".to_owned()));
+    }
+    if bare_host == "localhost" || bare_host.ends_with(".localhost") {
+        return Err(VcsError::Io(
+            "localhost remote host rejected for permalink".to_owned(),
+        ));
+    }
+    if let Ok(ip) = bare_host.parse::<std::net::IpAddr>()
+        && is_disallowed_remote_ip(ip)
+    {
+        return Err(VcsError::Io(
+            "non-public IP remote host rejected for permalink".to_owned(),
+        ));
+    }
+
     let repo = raw_repo
         .trim_matches('/')
         .strip_suffix(".git")
         .unwrap_or_else(|| raw_repo.trim_matches('/'));
-    if repo.is_empty() || repo.contains("..") || repo.contains(['?', '#']) {
+    if repo.is_empty()
+        || repo.len() > 256
+        || repo.contains("..")
+        || repo.contains("//")
+        || repo.contains(['\\', '%', '?', '#'])
+        || repo.chars().any(char::is_whitespace)
+        || !repo
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '~' | '/' | '-'))
+        || repo
+            .split('/')
+            .any(|seg| seg.is_empty() || seg == "." || seg == ".." || seg.starts_with('-'))
+    {
         return Err(VcsError::Io("invalid repository path".to_owned()));
     }
     Ok((clean_host, repo.to_owned()))

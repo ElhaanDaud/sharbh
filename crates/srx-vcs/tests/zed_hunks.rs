@@ -108,3 +108,83 @@ fn hosting_permalinks_cover_five_providers_and_reject_unsafe_urls() -> Result<()
     );
     Ok(())
 }
+
+#[test]
+fn hunk_patch_revert_and_permalink_deep_hardening() {
+    use srx_vcs::GutterDiffHunk;
+
+    let valid = GutterDiffHunk {
+        old_start: 1,
+        old_count: 1,
+        new_start: 1,
+        new_count: 1,
+        kind: GutterHunkKind::Modified,
+        old_lines: vec!["old".to_owned()],
+        new_lines: vec!["new".to_owned()],
+    };
+    for bad_path in [".git/hooks/pre-commit", "-flag", "a:stream", "foo."] {
+        assert!(
+            build_hunk_stage_patch(bad_path, &valid).is_err(),
+            "expected path rejection for {bad_path}"
+        );
+        assert!(build_line_stage_patch(bad_path, &valid, &[1]).is_err());
+    }
+
+    let injected = GutterDiffHunk {
+        old_start: 1,
+        old_count: 1,
+        new_start: 1,
+        new_count: 1,
+        kind: GutterHunkKind::Modified,
+        old_lines: vec!["a\n+++ b/evil".to_owned()],
+        new_lines: vec!["b\r".to_owned()],
+    };
+    assert!(build_hunk_stage_patch("src/lib.rs", &injected).is_err());
+    assert!(build_line_stage_patch("src/lib.rs", &injected, &[1]).is_err());
+
+    let mismatch = GutterDiffHunk {
+        old_count: 2,
+        ..valid.clone()
+    };
+    assert!(build_hunk_stage_patch("src/lib.rs", &mismatch).is_err());
+
+    let empty = GutterDiffHunk {
+        old_start: 0,
+        old_count: 0,
+        new_start: 0,
+        new_count: 0,
+        kind: GutterHunkKind::Added,
+        old_lines: Vec::new(),
+        new_lines: Vec::new(),
+    };
+    assert!(build_hunk_stage_patch("src/lib.rs", &empty).is_err());
+
+    // revert_hunk_in_text rejects stale buffer mismatch and new_start == 0 with non-empty new_count.
+    assert!(revert_hunk_in_text("different\n", &valid).is_err());
+    let zero_start = GutterDiffHunk {
+        new_start: 0,
+        ..valid
+    };
+    assert!(revert_hunk_in_text("new\n", &zero_start).is_err());
+
+    for (remote, rev, path) in [
+        (
+            "https://github.com/org/repo.git",
+            "main/../../settings",
+            "a.rs",
+        ),
+        ("https://localhost/org/repo.git", "main", "a.rs"),
+        ("https://127.0.0.1/org/repo.git", "main", "a.rs"),
+        ("https://169.254.169.254/org/repo.git", "main", "a.rs"),
+        ("git@evil@github.com:org/repo.git", "main", "a.rs"),
+        ("https://github.com\\evil/org/repo.git", "main", "a.rs"),
+        ("https://github.com/org%2fevil/repo.git", "main", "a.rs"),
+        ("https://github.com/org/repo.git", "main\u{200B}", "a.rs"),
+        ("https://github.com/org/repo.git", "main", "a\u{E0001}.rs"),
+    ] {
+        assert!(
+            build_hosting_permalink(remote, rev, path, None).is_err(),
+            "expected permalink rejection for ({remote:?}, {rev:?}, {path:?})"
+        );
+    }
+}

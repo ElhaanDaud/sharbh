@@ -14,6 +14,13 @@ pub const MAX_COLLAB_CHANNELS: usize = 128;
 pub const MAX_CHANNEL_MESSAGES: usize = 512;
 /// Maximum participants permitted in one [`AudioCallRoom`].
 pub const MAX_CALL_PARTICIPANTS: usize = 32;
+/// Maximum peers tracked in [`FollowModeState`].
+pub const MAX_FOLLOW_PEERS: usize = 256;
+/// Maximum members permitted in one [`CollabChannel`].
+pub const MAX_CHANNEL_MEMBERS: usize = 256;
+/// Maximum nesting depth permitted in [`CollabChannelTree`].
+pub const MAX_CHANNEL_DEPTH: usize = 16;
+const MAX_ENDPOINT_URL_BYTES: usize = 2_048;
 
 fn has_bad_text(s: &str, allow_newlines: bool) -> bool {
     s.chars().any(|c| {
@@ -31,10 +38,91 @@ fn validate_label(field: &str, s: &str, max_len: usize) -> Result<(), CollabErro
     Ok(())
 }
 
-/// Rejects external Zed Cloud relay URLs (`zed.dev` / `collab.zed.dev`) under clean-room rules.
+/// Rejects external Zed Cloud relay URLs (`zed.dev` / `zed.industries`) under clean-room rules.
 pub fn reject_zed_cloud_endpoint(url: &str) -> Result<(), CollabError> {
-    let lower = url.to_ascii_lowercase();
-    if lower.contains("zed.dev") || lower.contains("zed.industries") {
+    if url.is_empty()
+        || url.len() > MAX_ENDPOINT_URL_BYTES
+        || url.contains('\\')
+        || url
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Transport(
+            "invalid collaboration endpoint URL".to_owned(),
+        ));
+    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Err(CollabError::Transport(
+            "collaboration endpoint must use https:// or wss://".to_owned(),
+        ));
+    };
+    let lower_scheme = scheme.to_ascii_lowercase();
+    if lower_scheme != "https" && lower_scheme != "wss" {
+        return Err(CollabError::Transport(
+            "collaboration endpoint must use https:// or wss://".to_owned(),
+        ));
+    }
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') || authority.contains('%') {
+        return Err(CollabError::Transport(
+            "invalid or credentialed collaboration endpoint authority".to_owned(),
+        ));
+    }
+    let host_raw = if let Some(after_open) = authority.strip_prefix('[') {
+        let Some((v6, trailing)) = after_open.split_once(']') else {
+            return Err(CollabError::Transport(
+                "malformed IPv6 collaboration endpoint host".to_owned(),
+            ));
+        };
+        if v6.parse::<std::net::Ipv6Addr>().is_err() {
+            return Err(CollabError::Transport(
+                "invalid IPv6 collaboration endpoint host".to_owned(),
+            ));
+        }
+        if !trailing.is_empty() {
+            let Some(port) = trailing.strip_prefix(':') else {
+                return Err(CollabError::Transport(
+                    "malformed IPv6 collaboration endpoint authority".to_owned(),
+                ));
+            };
+            if port.is_empty() || !port.parse::<u16>().is_ok_and(|p| p > 0) {
+                return Err(CollabError::Transport(
+                    "invalid collaboration endpoint port".to_owned(),
+                ));
+            }
+        }
+        v6
+    } else {
+        match authority.split_once(':') {
+            Some((h, port)) => {
+                if h.is_empty()
+                    || port.contains(':')
+                    || port.is_empty()
+                    || !port.parse::<u16>().is_ok_and(|p| p > 0)
+                {
+                    return Err(CollabError::Transport(
+                        "invalid collaboration endpoint host or port".to_owned(),
+                    ));
+                }
+                h
+            }
+            None => authority,
+        }
+    };
+    let host = host_raw.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return Err(CollabError::Transport(
+            "empty collaboration endpoint host".to_owned(),
+        ));
+    }
+    let lower_url = url.to_ascii_lowercase();
+    if host == "zed.dev"
+        || host.ends_with(".zed.dev")
+        || host == "zed.industries"
+        || host.ends_with(".zed.industries")
+        || lower_url.contains("zed.dev")
+        || lower_url.contains("zed.industries")
+    {
         return Err(CollabError::Transport(
             "external Zed Cloud endpoints are refused; use self-hosted P2P relay".to_owned(),
         ));
@@ -77,10 +165,27 @@ impl FollowModeState {
         self.following
     }
 
-    /// Updates a peer's follow edge, rejecting cycles.
+    /// Updates a peer's follow edge, rejecting zero IDs, cycles, and unbounded peer growth.
     pub fn set_peer_follow(&mut self, follower: [u8; 32], target: Option<[u8; 32]>) {
+        if follower == [0u8; 32] {
+            self.peer_follows.remove(&follower);
+            return;
+        }
         match target {
-            Some(t) if t != follower => {
+            Some(t) if t != follower && t != [0u8; 32] => {
+                if !self.peer_follows.contains_key(&follower)
+                    && self.peer_follows.len() >= MAX_FOLLOW_PEERS
+                {
+                    return;
+                }
+                let mut cursor = Some(t);
+                let mut visited = BTreeSet::new();
+                while let Some(node) = cursor {
+                    if node == follower || !visited.insert(node) {
+                        return;
+                    }
+                    cursor = self.peer_follows.get(&node).copied();
+                }
                 self.peer_follows.insert(follower, t);
             }
             _ => {
@@ -89,8 +194,13 @@ impl FollowModeState {
         }
     }
 
-    /// Begins following `target` if doing so does not introduce a self-follow or cycle.
+    /// Begins following `target` if doing so does not introduce a zero peer, self-follow, or cycle.
     pub fn start_following(&mut self, target: [u8; 32]) -> Result<(), CollabError> {
+        if target == [0u8; 32] {
+            return Err(CollabError::Transport(
+                "cannot follow zero node_id".to_owned(),
+            ));
+        }
         if target == self.local_node_id {
             return Err(CollabError::Transport("cannot follow self".to_owned()));
         }
@@ -130,8 +240,18 @@ impl FollowModeState {
 
     /// Applies an incoming peer cursor update (last-writer-wins by `updated_lamport`).
     pub fn update_cursor(&mut self, cursor: PeerCursorState) -> Result<bool, CollabError> {
+        if cursor.node_id == [0u8; 32] {
+            return Err(CollabError::Transport(
+                "zero node_id rejected in cursor update".to_owned(),
+            ));
+        }
         validate_label("device_label", &cursor.device_label, 128)?;
         validate_label("doc_id", &cursor.doc_id, 256)?;
+        if !self.cursors.contains_key(&cursor.node_id) && self.cursors.len() >= MAX_FOLLOW_PEERS {
+            return Err(CollabError::Transport(format!(
+                "follow cursor peer cap exceeded ({MAX_FOLLOW_PEERS})"
+            )));
+        }
         let replace = self
             .cursors
             .get(&cursor.node_id)
@@ -202,12 +322,34 @@ impl CollabChannelTree {
         let nm = name.into();
         validate_label("channel_id", &cid, 64)?;
         validate_label("channel_name", &nm, 128)?;
-        if let Some(pid) = parent_id.as_deref()
-            && !self.channels.contains_key(pid)
-        {
+        if self.channels.contains_key(&cid) {
             return Err(CollabError::Transport(format!(
-                "parent channel `{pid}` not found"
+                "channel `{cid}` already exists"
             )));
+        }
+        if parent_id.as_deref() == Some(cid.as_str()) {
+            return Err(CollabError::Transport(
+                "channel cannot be its own parent".to_owned(),
+            ));
+        }
+        if let Some(pid) = parent_id.as_deref() {
+            if !self.channels.contains_key(pid) {
+                return Err(CollabError::Transport(format!(
+                    "parent channel `{pid}` not found"
+                )));
+            }
+            let mut depth = 1usize;
+            let mut cur = Some(pid);
+            let mut visited = BTreeSet::new();
+            while let Some(id) = cur {
+                if !visited.insert(id) || depth >= MAX_CHANNEL_DEPTH {
+                    return Err(CollabError::Transport(format!(
+                        "channel depth limit exceeded ({MAX_CHANNEL_DEPTH})"
+                    )));
+                }
+                cur = self.channels.get(id).and_then(|c| c.parent_id.as_deref());
+                depth += 1;
+            }
         }
         let notes_doc_id = format!("srx:channel:{cid}:notes");
         self.channels.insert(
@@ -224,10 +366,20 @@ impl CollabChannelTree {
     }
 
     pub fn join_channel(&mut self, channel_id: &str, peer: [u8; 32]) -> Result<(), CollabError> {
+        if peer == [0u8; 32] {
+            return Err(CollabError::Transport(
+                "zero node_id rejected in join_channel".to_owned(),
+            ));
+        }
         let ch = self
             .channels
             .get_mut(channel_id)
             .ok_or_else(|| CollabError::Transport(format!("channel `{channel_id}` not found")))?;
+        if !ch.members.contains(&peer) && ch.members.len() >= MAX_CHANNEL_MEMBERS {
+            return Err(CollabError::Transport(format!(
+                "channel member cap exceeded ({MAX_CHANNEL_MEMBERS})"
+            )));
+        }
         ch.members.insert(peer);
         Ok(())
     }
@@ -239,9 +391,18 @@ impl CollabChannelTree {
         body: impl Into<String>,
         lamport: u64,
     ) -> Result<u64, CollabError> {
-        if !self.channels.contains_key(channel_id) {
+        if sender_node_id == [0u8; 32] {
+            return Err(CollabError::Transport(
+                "zero node_id rejected in post_message".to_owned(),
+            ));
+        }
+        let ch = self
+            .channels
+            .get(channel_id)
+            .ok_or_else(|| CollabError::Transport(format!("channel `{channel_id}` not found")))?;
+        if !ch.members.contains(&sender_node_id) {
             return Err(CollabError::Transport(format!(
-                "channel `{channel_id}` not found"
+                "sender is not a member of channel `{channel_id}`"
             )));
         }
         let body = body.into();
@@ -312,6 +473,17 @@ impl AudioCallRoom {
     }
 
     pub fn join(&mut self, peer: &PeerIdentity) -> Result<(), CollabError> {
+        if peer.revoked {
+            return Err(CollabError::Transport(
+                "revoked peer cannot join audio call".to_owned(),
+            ));
+        }
+        if peer.node_id == [0u8; 32] {
+            return Err(CollabError::Transport(
+                "zero node_id cannot join audio call".to_owned(),
+            ));
+        }
+        validate_label("device_label", &peer.device_label, 128)?;
         if self.participants.len() >= MAX_CALL_PARTICIPANTS
             && !self.participants.contains_key(&peer.node_id)
         {

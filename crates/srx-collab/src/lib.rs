@@ -32,8 +32,9 @@ pub use crdt::{
 };
 pub use live::{
     AudioCallParticipant, AudioCallRoom, ChannelChatMessage, CollabChannel, CollabChannelTree,
-    FollowModeState, MAX_CALL_PARTICIPANTS, MAX_CHANNEL_MESSAGES, MAX_COLLAB_CHANNELS,
-    PeerCursorState, reject_zed_cloud_endpoint,
+    FollowModeState, MAX_CALL_PARTICIPANTS, MAX_CHANNEL_DEPTH, MAX_CHANNEL_MEMBERS,
+    MAX_CHANNEL_MESSAGES, MAX_COLLAB_CHANNELS, MAX_FOLLOW_PEERS, PeerCursorState,
+    reject_zed_cloud_endpoint,
 };
 pub use mesh::{
     DEFAULT_MAILBOX_TTL_NS, DEFAULT_TRANSFER_TTL_NS, LocalAvRoomTransport, LocalMeshTransport,
@@ -372,12 +373,17 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
     matches!(
         ch,
         '\u{00AD}'
+            | '\u{034F}'
             | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
             | '\u{200B}'..='\u{200F}'
-            | '\u{2028}'..='\u{2029}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{2069}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
             | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
