@@ -266,6 +266,9 @@ pub struct DaemonRuntime {
     swarm_event_seq: AtomicU64,
     swarm_tx: tokio::sync::broadcast::Sender<SwarmPushEvent>,
     swarm_recent: Mutex<VecDeque<SwarmPushEvent>>,
+    ui_pressure_seq: Arc<AtomicU64>,
+    ui_pressure_tx: tokio::sync::broadcast::Sender<srx_proto::UiPressurePush>,
+    ui_pressure_last: Arc<Mutex<Option<srx_proto::UiPressurePush>>>,
     mcp_state: Mutex<mcp_diag::McpRuntimeState>,
     org_mdm_sha256: Option<String>,
     policy_bundle_sha256: String,
@@ -428,6 +431,9 @@ impl DaemonRuntime {
             AtomicBool::new(false),
             tokio::sync::Notify::new(),
         ));
+        let (ui_pressure_tx, _) = tokio::sync::broadcast::channel(64);
+        let ui_pressure_seq = Arc::new(AtomicU64::new(0));
+        let ui_pressure_last = Arc::new(Mutex::new(None));
         let sup = sup::SupHandle::spawn(sup::SupInit {
             kernel_db: Arc::clone(&kernel_arc),
             audit_db: Arc::clone(&audit_arc),
@@ -438,6 +444,9 @@ impl DaemonRuntime {
             host_total_bytes,
             llm_serve_spawn: Arc::clone(&llm_serve_spawn),
             last_pressure: Arc::clone(&last_pressure_arc),
+            ui_pressure_seq: Arc::clone(&ui_pressure_seq),
+            ui_pressure_tx: ui_pressure_tx.clone(),
+            ui_pressure_last: Arc::clone(&ui_pressure_last),
         })
         .map_err(DaemonError::Io)?;
 
@@ -468,6 +477,9 @@ impl DaemonRuntime {
             swarm_event_seq: AtomicU64::new(0),
             swarm_tx,
             swarm_recent: Mutex::new(VecDeque::new()),
+            ui_pressure_seq,
+            ui_pressure_tx,
+            ui_pressure_last,
             mcp_state: Mutex::new(mcp_diag::McpRuntimeState::default()),
             org_mdm_sha256,
             policy_bundle_sha256,
@@ -511,10 +523,33 @@ impl DaemonRuntime {
         (recent, rx)
     }
 
+    /// Publishes one advisory `UiPressurePush` event with a monotonic sequence number.
+    pub fn publish_ui_pressure(&self, mut ev: srx_proto::UiPressurePush) {
+        ev.seq = self
+            .ui_pressure_seq
+            .fetch_add(1, Ordering::AcqRel)
+            .saturating_add(1);
+        if let Ok(mut last) = self.ui_pressure_last.lock() {
+            *last = Some(ev.clone());
+        }
+        let _ = self.ui_pressure_tx.send(ev);
+    }
+
+    /// Subscribes to live advisory `UiPressurePush` events and returns the latest cached snapshot.
+    pub fn subscribe_ui_pressure(
+        &self,
+    ) -> (
+        Option<srx_proto::UiPressurePush>,
+        tokio::sync::broadcast::Receiver<srx_proto::UiPressurePush>,
+    ) {
+        let rx = self.ui_pressure_tx.subscribe();
+        let last = self.ui_pressure_last.lock().ok().and_then(|g| g.clone());
+        (last, rx)
+    }
+
     /// Capability bits currently implemented by `srxd`.
     ///
-    /// Bits beyond this mask (such as reserved `MORPH_FIDELITY_V1` until the daemon wires
-    /// `CMD_UI_PRESSURE_SUBSCRIBE`) are masked out during handshake intersection.
+    /// Bits beyond this mask are masked out during handshake intersection.
     pub const DAEMON_SUPPORTED_CAPS: CapFlags = CapFlags::from_bits_truncate(
         CapFlags::EXT_TLV_V1.bits()
             | CapFlags::SHM_VIEWPORT_V1.bits()
@@ -538,7 +573,8 @@ impl DaemonRuntime {
             | CapFlags::BLOB_SWARM_V1.bits()
             | CapFlags::MARKET_V1.bits()
             | CapFlags::AIRGAP_BUNDLE_V1.bits()
-            | CapFlags::PROXIMITY_V1.bits(),
+            | CapFlags::PROXIMITY_V1.bits()
+            | CapFlags::MORPH_FIDELITY_V1.bits(),
     );
 
     /// Evaluates the two-step greeting for local IPC connections.

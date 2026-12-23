@@ -3530,4 +3530,100 @@ done\n",
         let _ = std::fs::remove_dir_all(&state_dir);
         let _ = std::fs::remove_dir_all(&work_dir);
     }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn live_ui_pressure_subscribe_streams_push_and_rejects_worker_plane() {
+        use srx_proto::rpc_kind;
+
+        let state_dir = temp_dir("uip-s");
+        let work_dir = temp_dir("uip-w");
+        std::fs::create_dir_all(&work_dir).unwrap_or_else(|e| panic!("mkdir ws: {e}"));
+
+        let rt = Arc::new(
+            DaemonRuntime::open(DaemonConfig::zero_config(
+                state_dir.clone(),
+                work_dir.clone(),
+            ))
+            .unwrap_or_else(|e| panic!("open runtime: {e}")),
+        );
+        let client_sock = rt.client_sock.clone();
+        let worker_sock = rt.worker_sock.clone();
+        let admin_sock = rt.admin_sock.clone();
+        let shutdown = Arc::new(Notify::new());
+        let task = tokio::spawn(serve_daemon(Arc::clone(&rt), Arc::clone(&shutdown)));
+
+        for _ in 0..40 {
+            if client_sock.exists() && admin_sock.exists() && worker_sock.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+
+        let runtime_pub = Arc::clone(&rt);
+        tokio::task::spawn_blocking(move || {
+            // Worker plane must be rejected.
+            let worker_env = srx_proto::RpcEnvelope {
+                proto_version: srx_proto::ProtoVersion::CURRENT,
+                kind: rpc_kind::CMD_UI_PRESSURE_SUBSCRIBE,
+                body_bytes: Vec::new(),
+                ext_bytes: Vec::new(),
+            };
+            assert!(
+                runtime_pub
+                    .handle_rpc(SocketPlane::Worker, &worker_env)
+                    .is_err(),
+                "expected Worker plane reject"
+            );
+
+            // Client plane subscribes and receives live CMD_UI_PRESSURE_PUSH.
+            let mut sub_client = LocalRpcClient::connect(&client_sock, SocketPlane::Client)
+                .unwrap_or_else(|e| panic!("connect sub: {e}"));
+            let ack = sub_client
+                .call_raw(rpc_kind::CMD_UI_PRESSURE_SUBSCRIBE, Vec::new())
+                .unwrap_or_else(|e| panic!("subscribe ack: {e}"));
+            let ack_json: serde_json::Value =
+                serde_json::from_slice(&ack).unwrap_or_else(|e| panic!("ack json: {e}"));
+            assert_eq!(ack_json["subscribed"], true);
+            sub_client
+                .set_read_timeout(Some(Duration::from_millis(500)))
+                .unwrap_or_else(|e| panic!("set timeout: {e}"));
+
+            runtime_pub.publish_ui_pressure(srx_proto::UiPressurePush {
+                seq: 0,
+                pressure: srx_proto::PressureLevel::Elevated,
+                psi_some_avg10_bps: 600,
+                available_bytes: 2 * 1024 * 1024 * 1024,
+                llm_active: true,
+            });
+
+            let mut received = None;
+            for _ in 0..10 {
+                if let Some((_hdr, env)) = sub_client
+                    .try_recv_push()
+                    .unwrap_or_else(|e| panic!("recv push: {e}"))
+                {
+                    assert_eq!(env.kind, rpc_kind::CMD_UI_PRESSURE_PUSH);
+                    let push: srx_proto::UiPressurePush = serde_json::from_slice(&env.body_bytes)
+                        .unwrap_or_else(|e| panic!("decode push: {e}"));
+                    received = Some(push);
+                    break;
+                }
+            }
+            let push = received.unwrap_or_else(|| panic!("expected CMD_UI_PRESSURE_PUSH frame"));
+            assert_eq!(push.pressure, srx_proto::PressureLevel::Elevated);
+            assert_eq!(push.psi_some_avg10_bps, 600);
+            assert!(push.llm_active);
+
+            let mut admin = LocalRpcClient::connect(&admin_sock, SocketPlane::Admin)
+                .unwrap_or_else(|e| panic!("connect admin: {e}"));
+            let _ = admin.call_raw(CMD_SHUTDOWN, Vec::new());
+        })
+        .await
+        .unwrap_or_else(|e| panic!("join: {e}"));
+
+        shutdown.notify_waiters();
+        let _ = task.await;
+        let _ = std::fs::remove_dir_all(&state_dir);
+        let _ = std::fs::remove_dir_all(&work_dir);
+    }
 }

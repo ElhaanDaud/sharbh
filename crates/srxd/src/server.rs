@@ -12,8 +12,9 @@ use srx_proto::rpc_kind::{
     CMD_LLM_DOCTOR_LOCAL, CMD_LLM_INFER, CMD_LLM_MODEL_IMPORT, CMD_LLM_POOL_SYNC, CMD_LLM_REGISTER,
     CMD_LLM_RESET_QUARANTINE, CMD_LLM_ROLLBACK, CMD_LLM_ROUTE_EXPLAIN, CMD_LLM_STATUS,
     CMD_PRESSURE_UPDATE, CMD_SUP_SPAWN_LLAMA, CMD_SUP_SPAWN_LOCAL, CMD_SUP_STOP_WORKER,
-    CMD_SUP_VERIFY_PORT, CMD_WORKER_CANCEL, CMD_WORKER_HEADROOM, CMD_WORKER_INFER,
-    CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD, SWARM_EVENT_PUSH, SWARM_EVENT_SUBSCRIBE,
+    CMD_SUP_VERIFY_PORT, CMD_UI_PRESSURE_PUSH, CMD_UI_PRESSURE_SUBSCRIBE, CMD_WORKER_CANCEL,
+    CMD_WORKER_HEADROOM, CMD_WORKER_INFER, CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
+    SWARM_EVENT_PUSH, SWARM_EVENT_SUBSCRIBE,
 };
 #[cfg(unix)]
 use srx_proto::{
@@ -967,6 +968,108 @@ fn dispatch_inbound(
                     &shutdown_notify,
                 )
                 .await;
+            }
+            CMD_UI_PRESSURE_SUBSCRIBE => {
+                if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "unauthorized_plane",
+                        "CMD_UI_PRESSURE_SUBSCRIBE requires Client or Admin plane",
+                    )
+                    .await;
+                    return;
+                }
+                let Ok(sub_permit) = swarm_subs.try_acquire_owned() else {
+                    send_err(
+                        &out_tx,
+                        proto_ver,
+                        env.kind,
+                        orig_req_id,
+                        "too_many_subscriptions",
+                        "per-connection subscription cap reached",
+                    )
+                    .await;
+                    return;
+                };
+                let (last_ev, mut rx) = runtime.subscribe_ui_pressure();
+                send_json(
+                    &out_tx,
+                    proto_ver,
+                    env.kind,
+                    orig_req_id,
+                    &serde_json::json!({ "subscribed": true }),
+                )
+                .await;
+
+                let push_tx = out_tx.clone();
+                let push_shutdown = Arc::clone(&shutdown_notify);
+                let push_conn_closed = Arc::clone(&conn_closed);
+                tokio::spawn(async move {
+                    let _sub_permit = sub_permit;
+                    let closed_fut = push_conn_closed.notified();
+                    tokio::pin!(closed_fut);
+                    if push_tx.is_closed() {
+                        return;
+                    }
+                    let mut last_seq = 0u64;
+                    if let Some(ev) = last_ev
+                        && let Ok(body_bytes) = serde_json::to_vec(&ev)
+                    {
+                        match push_tx.try_send(OutboundFrame {
+                            flags: FrameFlags::empty(),
+                            env: RpcEnvelope {
+                                proto_version: proto_ver,
+                                kind: CMD_UI_PRESSURE_PUSH,
+                                body_bytes,
+                                ext_bytes: Vec::new(),
+                            },
+                        }) {
+                            Ok(()) => last_seq = ev.seq,
+                            Err(mpsc::error::TrySendError::Full(_)) => last_seq = ev.seq,
+                            Err(mpsc::error::TrySendError::Closed(_)) => return,
+                        }
+                    }
+                    loop {
+                        if push_tx.is_closed() {
+                            break;
+                        }
+                        tokio::select! {
+                            _ = push_shutdown.notified() => break,
+                            _ = &mut closed_fut => break,
+                            res = rx.recv() => {
+                                match res {
+                                    Ok(ev) => {
+                                        if ev.seq <= last_seq {
+                                            continue;
+                                        }
+                                        let Ok(body_bytes) = serde_json::to_vec(&ev) else {
+                                            continue;
+                                        };
+                                        match push_tx.try_send(OutboundFrame {
+                                            flags: FrameFlags::empty(),
+                                            env: RpcEnvelope {
+                                                proto_version: proto_ver,
+                                                kind: CMD_UI_PRESSURE_PUSH,
+                                                body_bytes,
+                                                ext_bytes: Vec::new(),
+                                            },
+                                        }) {
+                                            Ok(()) | Err(mpsc::error::TrySendError::Full(_)) => {
+                                                last_seq = ev.seq;
+                                            }
+                                            Err(mpsc::error::TrySendError::Closed(_)) => break,
+                                        }
+                                    }
+                                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                                    Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                                }
+                            }
+                        }
+                    }
+                });
             }
             SWARM_EVENT_SUBSCRIBE => {
                 if !matches!(plane, SocketPlane::Client | SocketPlane::Admin) {

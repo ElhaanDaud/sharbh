@@ -170,9 +170,15 @@ fn handshake_nonce_version_range_symlink_state_dir_and_hook_validation()
     assert_ne!(sh1.daemon_nonce, sh2.daemon_nonce);
 
     let mut caps_probe = hello.clone();
-    caps_probe.client_caps = srx_proto::CapFlags::EXT_TLV_V1.bits() | (1u64 << 63) | (1u64 << 24);
+    caps_probe.client_caps = srx_proto::CapFlags::EXT_TLV_V1.bits()
+        | srx_proto::CapFlags::MORPH_FIDELITY_V1.bits()
+        | (1u64 << 63)
+        | (1u64 << 24);
     let (sh_caps, _) = DaemonRuntime::handshake(&caps_probe)?;
-    assert_eq!(sh_caps.session_caps, srx_proto::CapFlags::EXT_TLV_V1.bits());
+    assert_eq!(
+        sh_caps.session_caps,
+        srx_proto::CapFlags::EXT_TLV_V1.bits() | srx_proto::CapFlags::MORPH_FIDELITY_V1.bits()
+    );
 
     let mut inverted = hello.clone();
     inverted.min_ver = srx_proto::ProtoVersion { major: 1, minor: 2 };
@@ -379,6 +385,50 @@ fn daemon_audit_export_and_diag_bundle_enforce_plane_redaction_and_allowlist()
     assert!(diag.audit_db_present);
     assert!(diag.audit_chain_ok);
     assert_eq!(diag.policy_bundle_sha256.len(), 64);
+
+    drop(rt);
+    let _ = std::fs::remove_dir_all(&state_dir);
+    let _ = std::fs::remove_dir_all(&workspace);
+    Ok(())
+}
+
+#[test]
+fn ui_pressure_publish_assigns_monotonic_seq_and_caches_last()
+-> Result<(), Box<dyn std::error::Error>> {
+    let state_dir = temp_dir("ui-press-state");
+    let workspace = temp_dir("ui-press-ws");
+    std::fs::create_dir_all(&workspace)?;
+    let rt = DaemonRuntime::open(DaemonConfig::zero_config(
+        state_dir.clone(),
+        workspace.clone(),
+    ))?;
+
+    let (empty_last, mut rx) = rt.subscribe_ui_pressure();
+    assert!(empty_last.is_none());
+
+    rt.publish_ui_pressure(srx_proto::UiPressurePush {
+        seq: 0,
+        pressure: srx_proto::PressureLevel::Elevated,
+        psi_some_avg10_bps: 750,
+        available_bytes: 2 * 1024 * 1024 * 1024,
+        llm_active: true,
+    });
+    let ev1 = rx.try_recv()?;
+    assert_eq!(ev1.seq, 1);
+    assert!(ev1.llm_active);
+    assert_eq!(ev1.psi_some_avg10_bps, 750);
+
+    rt.publish_ui_pressure(srx_proto::UiPressurePush {
+        seq: 0,
+        pressure: srx_proto::PressureLevel::Nominal,
+        psi_some_avg10_bps: 10,
+        available_bytes: 10 * 1024 * 1024 * 1024,
+        llm_active: false,
+    });
+    let ev2 = rx.try_recv()?;
+    assert_eq!(ev2.seq, 2);
+    let (cached, _rx2) = rt.subscribe_ui_pressure();
+    assert_eq!(cached, Some(ev2));
 
     drop(rt);
     let _ = std::fs::remove_dir_all(&state_dir);

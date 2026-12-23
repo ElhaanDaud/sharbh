@@ -25,7 +25,7 @@ use srx_sys::{OsClock, SystemClock};
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, mpsc, oneshot};
@@ -310,6 +310,9 @@ pub struct SupInit {
     pub host_total_bytes: Option<u64>,
     pub llm_serve_spawn: LlmServeSpawnState,
     pub last_pressure: Arc<Mutex<Option<PressureLevel>>>,
+    pub ui_pressure_seq: Arc<AtomicU64>,
+    pub ui_pressure_tx: tokio::sync::broadcast::Sender<srx_proto::UiPressurePush>,
+    pub ui_pressure_last: Arc<Mutex<Option<srx_proto::UiPressurePush>>>,
 }
 
 /// Handle to the dedicated supervisor actor thread (`mpsc` bounded to `64`).
@@ -399,6 +402,11 @@ struct Supervisor {
     build_safety_deadline: Option<Instant>,
     last_pressure: Option<PressureLevel>,
     last_elevated_push: Option<Instant>,
+    ui_pressure_seq: Arc<AtomicU64>,
+    ui_pressure_tx: tokio::sync::broadcast::Sender<srx_proto::UiPressurePush>,
+    ui_pressure_last: Arc<Mutex<Option<srx_proto::UiPressurePush>>>,
+    last_ui_pressure: Option<PressureLevel>,
+    last_ui_llm_active: Option<bool>,
 }
 
 /// Computes host usable memory budget in bytes given optional total physical memory.
@@ -436,6 +444,11 @@ async fn run_supervisor(init: SupInit, mut rx: mpsc::Receiver<SupCmd>) {
         build_safety_deadline: None,
         last_pressure: None,
         last_elevated_push: None,
+        ui_pressure_seq: init.ui_pressure_seq,
+        ui_pressure_tx: init.ui_pressure_tx,
+        ui_pressure_last: init.ui_pressure_last,
+        last_ui_pressure: None,
+        last_ui_llm_active: None,
     };
 
     let mut next_tick = Instant::now() + Duration::from_millis(sup.poll_interval_ms);
@@ -575,6 +588,28 @@ impl Supervisor {
         self.last_pressure = Some(level);
         if let Ok(mut shared) = self.last_pressure_shared.lock() {
             *shared = Some(level);
+        }
+
+        let llm_active = self.children.contains_key(&WORKER_ID_LLM_LOCAL)
+            || self.children.contains_key(&WORKER_ID_LLAMA_SERVER);
+        if self.last_ui_pressure != Some(level) || self.last_ui_llm_active != Some(llm_active) {
+            self.last_ui_pressure = Some(level);
+            self.last_ui_llm_active = Some(llm_active);
+            let seq = self
+                .ui_pressure_seq
+                .fetch_add(1, Ordering::AcqRel)
+                .saturating_add(1);
+            let push = srx_proto::UiPressurePush {
+                seq,
+                pressure: level,
+                psi_some_avg10_bps: sample.psi_some_avg10_bps,
+                available_bytes: sample.available_bytes,
+                llm_active,
+            };
+            if let Ok(mut last) = self.ui_pressure_last.lock() {
+                *last = Some(push.clone());
+            }
+            let _ = self.ui_pressure_tx.send(push);
         }
 
         let advisory_reclaim = if level == PressureLevel::Elevated {
