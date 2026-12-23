@@ -14,6 +14,7 @@ mod diag;
 mod drill;
 mod gateway;
 mod hub;
+mod icons;
 mod mcp;
 mod open_cli;
 mod opencode_cli;
@@ -273,6 +274,11 @@ enum OrchCommands {
     Font {
         #[command(subcommand)]
         action: Box<FontAction>,
+    },
+    /// Inspect, verify, resolve, or export Sharbh Apache-2.0 vector icons.
+    Icons {
+        #[command(subcommand)]
+        action: Box<icons::IconsAction>,
     },
     /// Run a read-only two-stage blind hyperplan over IPC (zero srx-agent linkage).
     Hyperplan {
@@ -1529,6 +1535,7 @@ fn run(cli: Cli) -> Result<ExitCode, String> {
             OrchCommands::Bots { action } => Ok(bots::handle_bots_command(*action)),
             OrchCommands::Theme { action } => cmd_theme(*action, &theme_ctx),
             OrchCommands::Font { action } => cmd_font(*action, &theme_ctx),
+            OrchCommands::Icons { action } => icons::cmd_icons(*action, theme_ctx.icon_mode),
             OrchCommands::Hyperplan {
                 state_dir,
                 apply,
