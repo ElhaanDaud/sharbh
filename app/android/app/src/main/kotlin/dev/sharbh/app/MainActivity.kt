@@ -213,7 +213,7 @@ class MainActivity : FragmentActivity() {
                 if (!ok) {
                     mainHandler.post { daemonConnected = false }
                 }
-                runCatching { Thread.sleep(backoffMs) }.onFailure { break }
+                if (runCatching { Thread.sleep(backoffMs) }.isFailure) break
                 backoffMs = (backoffMs * 2L).coerceAtMost(30_000L)
             }
         }.apply {

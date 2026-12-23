@@ -784,7 +784,10 @@ mod tests {
     #[test]
     fn ver_surf_64_audits_mit_and_rejects_ofl_and_digest_mismatch() {
         let mit = synthetic_ttf("Apache-2.0 License");
-        assert_eq!(audit_ttf_cleanroom(&mit).as_deref(), Ok("Apache-2.0 License"));
+        assert_eq!(
+            audit_ttf_cleanroom(&mit).as_deref(),
+            Ok("Apache-2.0 License")
+        );
 
         let ofl = synthetic_ttf("SIL Open Font License 1.1 (OFL-1.1)");
         assert!(audit_ttf_cleanroom(&ofl).is_err());

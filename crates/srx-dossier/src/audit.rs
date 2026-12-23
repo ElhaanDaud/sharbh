@@ -439,7 +439,9 @@ pub fn audit_dossier_text(
     let has_adr_or_ff = text.contains("ADR-000") || text.contains("FF-");
     let bad_core_license = has_bad_core_license(&lines);
     let sharbh_mapping = if bad_core_license {
-        issues.push("core Sharbh license listed as MIT OR Apache-2.0 (must be Apache-2.0)".to_owned());
+        issues.push(
+            "core Sharbh license listed as MIT OR Apache-2.0 (must be Apache-2.0)".to_owned(),
+        );
         0
     } else if has_how_h2 && has_sub_1 && has_sub_2 && has_sub_3 {
         5 + if has_crate_refs { 2 } else { 0 } + if has_adr_or_ff { 2 } else { 0 }
@@ -688,7 +690,8 @@ pub fn check_dossiers_with_check_options(
                     file: rel.clone(),
                     line: idx + 1,
                     code: "CORE_LICENSE",
-                    message: "Sharbh core license is `Apache-2.0`, not `MIT OR Apache-2.0`.".to_owned(),
+                    message: "Sharbh core license is `Apache-2.0`, not `MIT OR Apache-2.0`."
+                        .to_owned(),
                 });
             }
         }

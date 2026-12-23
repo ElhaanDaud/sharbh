@@ -305,7 +305,11 @@ fn package_dry_runs_succeed_and_invalid_target_fails() {
     let bad_arch: Vec<String> = vec!["--arch".to_owned(), "mips".to_owned()];
     assert!(parse_opts(&dir, "0.0.1", &bad_arch).is_err());
 
-    let skip_icons_args = vec!["--target".to_owned(), "all".to_owned(), "--skip-icons".to_owned()];
+    let skip_icons_args = vec![
+        "--target".to_owned(),
+        "all".to_owned(),
+        "--skip-icons".to_owned(),
+    ];
     let parsed_icons = parse_opts(&dir, "0.0.1", &skip_icons_args);
     assert!(parsed_icons.is_ok_and(|o| o.skip_icons));
 
@@ -1780,8 +1784,7 @@ fn bench_hooks_out_and_release_assemble_receipt() {
         passed: true,
     };
     assert!(write_hooks_receipt(&receipt_path, &report).is_ok());
-    let written =
-        fs::read_to_string(&receipt_path).unwrap_or_else(|e| panic!("read receipt: {e}"));
+    let written = fs::read_to_string(&receipt_path).unwrap_or_else(|e| panic!("read receipt: {e}"));
     assert!(written.ends_with('\n'));
     assert!(written.contains("\"schema\":\"sharbh.bench-hooks/v1\""));
     assert!(parse_json(&written).is_ok());

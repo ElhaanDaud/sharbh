@@ -622,8 +622,9 @@ pub fn build_variant(spec: FontVariantSpec) -> Result<BuiltVariant, String> {
         copyright: "Copyright (c) 2026 Sarvex Jatasra and Sharbh Contributors".to_owned(),
         manufacturer: "Sharbh".to_owned(),
         designer: "Sarvex Jatasra".to_owned(),
-        description: "Clean-room pure-Rust Apache-2.0 Nerd Font suite with Sharbh Trinity PUA glyphs."
-            .to_owned(),
+        description:
+            "Clean-room pure-Rust Apache-2.0 Nerd Font suite with Sharbh Trinity PUA glyphs."
+                .to_owned(),
         vendor_url: "https://github.com/SharbhDev/sharbh".to_owned(),
         license_desc: "Apache-2.0 License".to_owned(),
         license_url: "https://www.apache.org/licenses/LICENSE-2.0".to_owned(),
@@ -803,7 +804,10 @@ pub fn build_all_variants() -> Result<Vec<BuiltVariant>, String> {
 pub fn render_manifest_toml(variants: &[BuiltVariant]) -> String {
     let version = env!("CARGO_PKG_VERSION");
     let mut out = String::new();
-    let _ = writeln!(out, "# Sharbh clean-room Apache-2.0 Nerd Font build manifest.");
+    let _ = writeln!(
+        out,
+        "# Sharbh clean-room Apache-2.0 Nerd Font build manifest."
+    );
     let _ = writeln!(
         out,
         "# Generated deterministically by `cargo xtask font sync-manifest`."

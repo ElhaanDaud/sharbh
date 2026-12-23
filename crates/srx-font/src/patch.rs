@@ -652,9 +652,9 @@ fn rewrite_patched_name(
     preserved.insert(6, ps);
     preserved.insert(16, new_family.to_owned());
     preserved.insert(17, subfamily.to_owned());
-    preserved
-        .entry(10)
-        .or_insert_with(|| "Patched with clean-room Apache-2.0 Sharbh Nerd Font glyphs.".to_owned());
+    preserved.entry(10).or_insert_with(|| {
+        "Patched with clean-room Apache-2.0 Sharbh Nerd Font glyphs.".to_owned()
+    });
 
     struct Rec {
         plat: u16,

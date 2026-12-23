@@ -1783,9 +1783,7 @@ impl SharbhDesktopView {
             }
             "Open Proposals" => self.select_tab(DesktopTab::Proposals),
             "Open Pairing Console" => self.open_settings_section(SettingsSection::Pairing),
-            "Open Diagnostics & Report" => {
-                self.open_settings_section(SettingsSection::Diagnostics)
-            }
+            "Open Diagnostics & Report" => self.open_settings_section(SettingsSection::Diagnostics),
             "Open Report Composer" => self.open_settings_section(SettingsSection::Report),
             "Cycle Color Theme" => {
                 self.cycle_theme();
@@ -10881,7 +10879,10 @@ diff --git a/src/net.rs b/src/net.rs
         let init_insp = view.inspector_width_px;
 
         run_palette(&mut view, "Workspace: Grow Left Rail");
-        assert_eq!(view.rail_width_px, (init_rail + 32.0).min(MAX_RAIL_WIDTH_PX));
+        assert_eq!(
+            view.rail_width_px,
+            (init_rail + 32.0).min(MAX_RAIL_WIDTH_PX)
+        );
         run_palette(&mut view, "Workspace: Shrink Left Rail");
         assert_eq!(view.rail_width_px, init_rail);
 

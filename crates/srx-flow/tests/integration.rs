@@ -158,10 +158,8 @@ fn commit_env_guard_blocks_identity_override_and_allows_xdg() -> TestResult {
     let mut env_ws = HashMap::new();
     env_ws.insert("GIT_AUTHOR_EMAIL", "   ");
     assert!(
-        check_commit_env_with(&fix.repo, false, |k| env_ws
-            .get(k)
-            .map(|s| (*s).to_owned()))
-        .is_err()
+        check_commit_env_with(&fix.repo, false, |k| env_ws.get(k).map(|s| (*s).to_owned()))
+            .is_err()
     );
 
     let mut env_bad = HashMap::new();

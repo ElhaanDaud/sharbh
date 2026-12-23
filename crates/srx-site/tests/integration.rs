@@ -1924,12 +1924,12 @@ fn dual_targets_emit_latest_five_design_guides() {
         (
             "mesh",
             "Guide &middot; Compute Mesh",
-            "Decentralized Distributed Compute",
+            "Compute and Inference Mesh for Sharbh",
         ),
         (
             "narrative",
             "Guide &middot; Narrative Playbook",
-            "Trinity Canonical Narrative Playbook",
+            "Sharbh Trinity Narrative Architecture",
         ),
         (
             "pitch",

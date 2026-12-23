@@ -41,7 +41,9 @@ pub fn package_icons(
     if dry_run {
         println!("[icons v{version}] Dry-run plan:");
         println!("  - Validate all 734 clean-room Apache-2.0 vector IR icons");
-        println!("  - Export 313 SVGs, 313 mobile pairs (Android XML + Apple SVG), and preview.html");
+        println!(
+            "  - Export 313 SVGs, 313 mobile pairs (Android XML + Apple SVG), and preview.html"
+        );
         println!(
             "  - Bundle {}/sharbh-icons-v{version}.tar.gz (and .zip when zip is available)",
             out_dir.display()

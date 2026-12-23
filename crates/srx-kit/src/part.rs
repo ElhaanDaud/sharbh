@@ -165,11 +165,7 @@ impl PartViewHost {
             ]
         };
 
-        for ((vis, dirty), next_vis) in self
-            .visible
-            .iter_mut()
-            .zip(self.dirty.iter_mut())
-            .zip(next)
+        for ((vis, dirty), next_vis) in self.visible.iter_mut().zip(self.dirty.iter_mut()).zip(next)
         {
             if !*vis && next_vis {
                 *dirty = true;

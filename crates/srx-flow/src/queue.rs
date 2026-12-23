@@ -883,9 +883,8 @@ pub fn step_queue(
 }
 
 pub fn promote_manifest(repo: &Path, json: bool) -> Result<String, String> {
-    let tip = git_output(repo, &["rev-parse", "--verify", VERIFIED_REF]).map_err(|_| {
-        "no refs/refinery/staging/verified tip found. Run `srx-flow step` first."
-    })?;
+    let tip = git_output(repo, &["rev-parse", "--verify", VERIFIED_REF])
+        .map_err(|_| "no refs/refinery/staging/verified tip found. Run `srx-flow step` first.")?;
     let tip = tip.trim();
     let tree = git_output(repo, &["rev-parse", &format!("{tip}^{{tree}}")])?
         .trim()
