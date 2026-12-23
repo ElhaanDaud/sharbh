@@ -57,16 +57,17 @@ use srx_proto::{
     ActionRisk, AgentMode, ApprovalDecideReq, AutonomyMode, BrowserActReq, BrowserAddToChatReq,
     BrowserLogsReq, BrowserNavigateReq, BrowserOpenReq, BrowserSnapshotReq, ChatCompactReq,
     ChatPromptReq, ChatRevertReq, ChatSessionCreateReq, ChatSessionIdReq, DiffCommentAddReq,
-    DiffCommentListReq, EgressTier, GateResolveReq, LearnApplyReq, LearnDraftReq, LoopConfigDto,
-    LoopStartRequest, MachineManageReq, McpCallReq, McpGrantReq, McpGrantsListReq, McpProbeReq,
-    McpRevokeReq, PairApproveReq, PairCreateReq, PairRevokeReq, PairingTicket, PeerRole,
-    PinSyncReq, PlanMutationOp, RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq,
-    ScheduleIdReq, ScheduleToggleReq, SessionForkReq, SessionId, SessionKillReq, SessionReadReq,
-    SessionReadResp, SessionSpawnReq, SessionWriteReq, SubagentKillReq, SubagentMessageReq,
-    SubagentSpawnReq, SurfaceKind, SwarmEventSubscribeRequest, ThreadArchiveReq,
-    ThreadCheckpointCreateReq, ThreadCheckpointListReq, ThreadCheckpointRevertReq, ThreadCreateReq,
-    ThreadEnvMode, ThreadHandoffReq, ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq,
-    TrustRank, WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
+    DiffCommentListReq, EgressTier, GateResolveReq, InboxDeliveryMode, LearnApplyReq,
+    LearnDraftReq, LoopConfigDto, LoopStartRequest, MachineManageReq, McpCallReq, McpGrantReq,
+    McpGrantsListReq, McpProbeReq, McpRevokeReq, PairApproveReq, PairCreateReq, PairRevokeReq,
+    PairingTicket, PeerRole, PinSyncAction, PinSyncReq, PlanMutationOp, RevertPhaseDto,
+    RunCreateReq, RunUpdateReq, SandboxTier, ScheduleCreateReq, ScheduleIdReq, ScheduleToggleReq,
+    SessionForkReq, SessionId, SessionKillReq, SessionReadReq, SessionReadResp, SessionSpawnReq,
+    SessionWriteReq, SubagentKillReq, SubagentMessageReq, SubagentSpawnReq, SurfaceKind,
+    SwarmEventSubscribeRequest, ThreadArchiveReq, ThreadCheckpointCreateReq,
+    ThreadCheckpointListReq, ThreadCheckpointRevertReq, ThreadCreateReq, ThreadEnvMode,
+    ThreadHandoffReq, ThreadQueueListReq, ThreadQueuePushReq, ThreadSwitchModelReq, TrustRank,
+    WorkDispatchManifest, WorkDispatchRequest, WorkTaskSpec, WorktreeCardState,
     WorktreeCardUpdateReq, WorktreeCommitReq, WorktreeCreateReq, WorktreeDiffReq, WorktreeDiffResp,
     WorktreePrDraftReq, WorktreePushReq, WorktreeRemoveReq,
 };
@@ -7639,6 +7640,322 @@ fn dispatch(
                 }
                 Err(err) => HttpResponse::err_json(&err),
             }
+        }
+        ("GET", "/api/v1/daemon/models") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(_session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let providers: Vec<_> = crate::ui::OPENCODE_WEB_PROVIDERS
+                .iter()
+                .map(|(id, category, capabilities)| {
+                    json!({
+                        "id": id,
+                        "category": category,
+                        "capabilities": capabilities.split(',').collect::<Vec<_>>(),
+                    })
+                })
+                .collect();
+            HttpResponse::json(
+                200,
+                json!({
+                    "count": providers.len(),
+                    "providers": providers,
+                }),
+            )
+        }
+        ("GET", "/api/v1/daemon/settings") => {
+            let Some(token) = bearer_token(&req.headers) else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Missing Bearer session token.".to_owned(),
+                ));
+            };
+            let Some(_session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::err_json(&WebError::Unauthorized(
+                    "Invalid or revoked session token.".to_owned(),
+                ));
+            };
+            let categories: Vec<_> = crate::ui::OPENCODE_WEB_SETTINGS_CATEGORIES
+                .iter()
+                .map(|(name, description)| {
+                    json!({
+                        "name": name,
+                        "description": description,
+                    })
+                })
+                .collect();
+            let slash_commands: Vec<_> = crate::ui::OPENCODE_WEB_SLASH_COMMANDS
+                .iter()
+                .map(|(command, description)| {
+                    json!({
+                        "command": command,
+                        "description": description,
+                    })
+                })
+                .collect();
+            HttpResponse::json(
+                200,
+                json!({
+                    "categories": categories,
+                    "slash_commands": slash_commands,
+                    "compaction_buffer_pct": 20,
+                    "browser_storage_enabled": false,
+                    "secret_storage": "os_keyring_only",
+                    "ct_log_leaks": false,
+                }),
+            )
+        }
+        ("POST", "/workspace/daemon/chat/create")
+        | ("POST", "/workspace/daemon/chat/prompt")
+        | ("POST", "/workspace/daemon/chat/btw")
+        | ("POST", "/workspace/daemon/chat/revert")
+        | ("POST", "/workspace/daemon/chat/compact")
+        | ("POST", "/workspace/daemon/pins/sync")
+        | ("POST", "/workspace/daemon/diff-comments/add")
+        | ("POST", "/workspace/daemon/machines/manage") => {
+            let form = parse_form(&req.body);
+            let Some(token) = form.get("session_token").map(String::as_str) else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Missing session token."),
+                );
+            };
+            let Some(session) = auth
+                .lock()
+                .ok()
+                .and_then(|mut a| a.get_session(token, now_ns))
+            else {
+                return HttpResponse::html(
+                    401,
+                    render_error_page(cfg.egress, "SRX-WEB-E03", "Invalid or revoked session."),
+                );
+            };
+            if session.role != "Operator" {
+                return HttpResponse::html(
+                    403,
+                    render_error_page(
+                        cfg.egress,
+                        "SRX-WEB-E05",
+                        "Only Operator sessions can mutate OpenCode workbench state.",
+                    ),
+                );
+            }
+            let dir = form.get("dir").map(String::as_str).unwrap_or("");
+            let entries = load_dir_entries(cfg, dir).unwrap_or_default();
+            let probe = PolicyProbeInput::default();
+            let notice: (&str, String) = match cfg.state_dir.as_deref() {
+                None => ("alert-warn", "No --state-dir configured.".to_owned()),
+                Some(sd) => match req.path.as_str() {
+                    "/workspace/daemon/chat/create" => {
+                        let agent_mode = form
+                            .get("agent_mode")
+                            .cloned()
+                            .unwrap_or_else(|| "Build".to_owned());
+                        match create_daemon_chat_session(
+                            sd,
+                            &ChatSessionCreateReq {
+                                agent_mode: Some(agent_mode),
+                                ..ChatSessionCreateReq::default()
+                            },
+                        ) {
+                            Ok(s) => (
+                                "alert-ok",
+                                format!("Created chat session {}.", s.session_id),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/prompt" | "/workspace/daemon/chat/btw" => {
+                        let is_btw = req.path == "/workspace/daemon/chat/btw";
+                        let delivery = if form.get("delivery").map(String::as_str) == Some("queue")
+                        {
+                            InboxDeliveryMode::Queue
+                        } else {
+                            InboxDeliveryMode::Steer
+                        };
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        let prompt = form.get("prompt").cloned().unwrap_or_default();
+                        let agent_mode = form
+                            .get("agent_mode")
+                            .cloned()
+                            .unwrap_or_else(|| "Build".to_owned());
+                        let model_id = form
+                            .get("model_id")
+                            .cloned()
+                            .filter(|s| !s.trim().is_empty());
+                        match send_daemon_chat_prompt(
+                            sd,
+                            &ChatPromptReq {
+                                session_id,
+                                prompt,
+                                delivery,
+                                agent_mode,
+                                model_id,
+                                attachments: Vec::new(),
+                                btw: is_btw,
+                            },
+                        ) {
+                            Ok(r) => (
+                                "alert-ok",
+                                if r.btw {
+                                    format!("/btw answer: {}", r.assistant_text)
+                                } else {
+                                    format!("Prompt sent ({:?}): {}", delivery, r.assistant_text)
+                                },
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/revert" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        let phase = match form.get("phase").map(String::as_str) {
+                            Some("stage") => RevertPhaseDto::Stage,
+                            Some("clear") => RevertPhaseDto::Clear,
+                            Some("commit") => RevertPhaseDto::Commit,
+                            Some("redo") => RevertPhaseDto::Redo,
+                            _ => RevertPhaseDto::Undo,
+                        };
+                        match revert_daemon_chat(
+                            sd,
+                            &ChatRevertReq {
+                                session_id,
+                                phase,
+                                target_node_id: None,
+                            },
+                        ) {
+                            Ok(r) => ("alert-ok", format!("Revert completed: phase={}.", r.phase)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/chat/compact" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        match compact_daemon_chat(
+                            sd,
+                            &ChatCompactReq {
+                                session_id,
+                                target_ratio_pct: None,
+                            },
+                        ) {
+                            Ok(r) => ("alert-ok", format!("Compacted session {}.", r.session_id)),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/pins/sync" => {
+                        let session_id = form.get("session_id").cloned().unwrap_or_default();
+                        let action = if form.get("action").map(String::as_str) == Some("replace") {
+                            PinSyncAction::Replace
+                        } else {
+                            PinSyncAction::Toggle
+                        };
+                        match sync_daemon_pins(
+                            sd,
+                            &PinSyncReq {
+                                action,
+                                session_ids: vec![session_id],
+                            },
+                        ) {
+                            Ok(r) => (
+                                "alert-ok",
+                                format!("Synced pins: {} pinned.", r.pinned_ids.len()),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    "/workspace/daemon/diff-comments/add" => {
+                        let file_path = form.get("file_path").cloned().unwrap_or_default();
+                        let line_start = form
+                            .get("line_start")
+                            .and_then(|s| s.parse::<u32>().ok())
+                            .unwrap_or(1);
+                        let line_end = form
+                            .get("line_end")
+                            .and_then(|s| s.parse::<u32>().ok())
+                            .unwrap_or(line_start);
+                        let body = form.get("body").cloned().unwrap_or_default();
+                        match add_daemon_diff_comment(
+                            sd,
+                            &DiffCommentAddReq {
+                                worktree_id: None,
+                                file_path,
+                                content_hash: "0".repeat(64),
+                                line_start,
+                                line_end,
+                                author: session.sas_code.clone(),
+                                body,
+                            },
+                        ) {
+                            Ok(c) => (
+                                "alert-ok",
+                                format!("Added diff comment {}.", c.annotation_id),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                    _ => {
+                        let action = form
+                            .get("action")
+                            .cloned()
+                            .unwrap_or_else(|| "add".to_owned());
+                        let label = form.get("label").cloned().unwrap_or_default();
+                        let transport = form
+                            .get("transport")
+                            .cloned()
+                            .unwrap_or_else(|| "ssh".to_owned());
+                        let host = form.get("host").cloned().unwrap_or_default();
+                        match manage_daemon_machine(
+                            sd,
+                            &MachineManageReq {
+                                action,
+                                machine_id: None,
+                                label,
+                                transport,
+                                host,
+                                user: None,
+                            },
+                        ) {
+                            Ok(list) => (
+                                "alert-ok",
+                                format!("Machines updated ({} total).", list.len()),
+                            ),
+                            Err(e) => ("alert-bad", e.to_string()),
+                        }
+                    }
+                },
+            };
+            render_ws_html(
+                cfg,
+                auth,
+                now_ns,
+                &session,
+                dir,
+                &entries,
+                None,
+                None,
+                None,
+                None,
+                None,
+                "",
+                false,
+                &[],
+                &probe,
+                None,
+                None,
+                Some((notice.0, &notice.1)),
+            )
         }
         ("GET", "/api/v1/daemon/machines") => {
             let Some(token) = bearer_token(&req.headers) else {

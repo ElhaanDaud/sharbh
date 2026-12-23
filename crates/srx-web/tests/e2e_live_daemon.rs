@@ -2825,6 +2825,78 @@ done\n",
             );
         }
 
+        // Verify read-only OpenCode models (42 providers) and settings (14 categories) JSON APIs.
+        let h = spawn_one_shot(Arc::clone(&server));
+        let models_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/models",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(models_resp.status, 200, "{}", models_resp.body);
+        let models_json: Value =
+            serde_json::from_str(&models_resp.body).unwrap_or_else(|e| panic!("models json: {e}"));
+        assert_eq!(models_json["count"], 42);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let settings_resp = send_http(
+            addr,
+            "GET",
+            "/api/v1/daemon/settings",
+            &[("Authorization", &op_bearer)],
+            "",
+        );
+        let _ = h.join();
+        assert_eq!(settings_resp.status, 200, "{}", settings_resp.body);
+        let settings_json: Value = serde_json::from_str(&settings_resp.body)
+            .unwrap_or_else(|e| panic!("settings json: {e}"));
+        assert_eq!(
+            settings_json["categories"].as_array().map(Vec::len),
+            Some(14)
+        );
+        assert_eq!(
+            settings_json["slash_commands"].as_array().map(Vec::len),
+            Some(16)
+        );
+        assert_eq!(settings_json["browser_storage_enabled"], false);
+
+        // Verify zero-JS SSR OpenCode workbench HTML contains no forbidden browser storage APIs.
+        assert!(op_page.body.contains("OpenCode Workbench"));
+        assert!(op_page.body.contains("opencode-zen"));
+        assert!(op_page.body.contains("opencode-go"));
+        assert!(op_page.body.contains("gateway"));
+        assert!(!op_page.body.contains("localStorage"));
+        assert!(!op_page.body.contains("IndexedDB"));
+        assert!(!op_page.body.contains("serviceWorker"));
+
+        // Verify SSR POST chat create succeeds for Operator (200) and blocks Observer/Viewer (403).
+        let op_tok = extract_form_token(&op_page.body);
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ssr_create = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/create",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={op_tok}&dir=&agent_mode=Build"),
+        );
+        let _ = h.join();
+        assert_eq!(ssr_create.status, 200, "{}", ssr_create.body);
+        assert!(ssr_create.body.contains("Created chat session"));
+
+        let obs_tok = extract_form_token(&obs_page.body);
+        let h = spawn_one_shot(Arc::clone(&server));
+        let ssr_denied = send_http(
+            addr,
+            "POST",
+            "/workspace/daemon/chat/create",
+            &[("Content-Type", "application/x-www-form-urlencoded")],
+            &format!("session_token={obs_tok}&dir=&agent_mode=Build"),
+        );
+        let _ = h.join();
+        assert_eq!(ssr_denied.status, 403, "{}", ssr_denied.body);
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

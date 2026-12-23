@@ -2291,7 +2291,8 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <h2>Multi-Agent Thread Hub (T3 Code Parity)</h2>\
 <p class=\"badge\">Pending device approvals: {t3_pending} · Active threads: {t3_count}</p>\
 {t3_hub_html}\
-</section>\n",
+</section>\n\
+{oc_hub_html}",
         view.active_sessions,
         html_escape(&view.session.sas_code),
         html_escape(&view.session.role),
@@ -2310,6 +2311,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         t3_pending = view.daemon.pending_device_approvals,
         t3_count = view.daemon.threads.len(),
         t3_hub_html = render_thread_hub_html(&view.daemon.threads, &tok, &cur_dir_esc, is_operator),
+        oc_hub_html = render_opencode_hub_html(&tok, &cur_dir_esc, is_operator),
     );
     page_shell("Workspace", view.egress, &body)
 }
@@ -2610,6 +2612,287 @@ fn render_thread_hub_html(
         String::new()
     };
     format!("{rows}{create_form}")
+}
+
+/// Canonical 42-provider offline catalog exposed across `srx-web` SSR and JSON APIs.
+pub const OPENCODE_WEB_PROVIDERS: &[(&str, &str, &str)] = &[
+    ("anthropic", "Cloud Frontier", "tools,vision,reasoning"),
+    ("openai", "Cloud Frontier", "tools,vision,reasoning"),
+    ("google", "Cloud Frontier", "tools,vision,reasoning"),
+    ("google-vertex", "Enterprise Cloud", "tools,vision,iam"),
+    ("xai", "Cloud Frontier", "tools,reasoning"),
+    ("deepseek", "Cloud Frontier", "tools,reasoning"),
+    ("mistral", "Cloud Frontier", "tools,vision"),
+    ("qwen", "Cloud Frontier", "tools,reasoning"),
+    ("meta-llama", "Cloud Frontier", "tools"),
+    ("amazon-bedrock", "Enterprise Cloud", "tools,vision,iam"),
+    ("azure-openai", "Enterprise Cloud", "tools,vision,iam"),
+    ("azure-ai-foundry", "Enterprise Cloud", "tools,iam"),
+    ("cohere", "Cloud Frontier", "tools,rag"),
+    ("groq", "Fast Inference", "tools"),
+    ("cerebras", "Fast Inference", "tools"),
+    ("verda", "Fast Inference", "tools"),
+    ("fireworks", "Fast Inference", "tools,vision"),
+    ("together", "Fast Inference", "tools,vision"),
+    ("openrouter", "Router", "tools,vision,reasoning"),
+    ("perplexity", "Search", "web,reasoning"),
+    ("nvidia-nim", "Enterprise Cloud", "tools,vision"),
+    ("huggingface", "Router", "tools"),
+    ("replicate", "Fast Inference", "tools"),
+    ("deepinfra", "Fast Inference", "tools"),
+    ("sambanova", "Fast Inference", "tools"),
+    ("hyperbolic", "Fast Inference", "tools"),
+    ("nebius", "Fast Inference", "tools"),
+    ("chutes", "Fast Inference", "tools"),
+    ("baseten", "Enterprise Cloud", "tools"),
+    ("novita", "Fast Inference", "tools"),
+    ("moonshot", "Cloud Frontier", "tools,reasoning"),
+    ("zhipu", "Cloud Frontier", "tools,vision"),
+    ("minimax", "Cloud Frontier", "tools,reasoning"),
+    ("yi", "Cloud Frontier", "tools"),
+    ("ollama", "Local Airgap", "tools,airgap"),
+    ("llama-cpp", "Local Airgap", "tools,airgap"),
+    ("mlx-lm", "Local Airgap", "tools,airgap"),
+    ("lm-studio", "Local Airgap", "tools,airgap"),
+    ("vllm", "Local Airgap", "tools,airgap"),
+    ("opencode-zen", "Router", "tools,vision,reasoning"),
+    ("opencode-go", "Router", "tools,reasoning"),
+    ("gateway", "Router", "tools,policy-gated"),
+];
+
+/// Canonical 14 OpenCode settings categories mirrored across Desktop, Web, TUI, and Mobile.
+pub const OPENCODE_WEB_SETTINGS_CATEGORIES: &[(&str, &str)] = &[
+    (
+        "General",
+        "Locale, startup mode, and safe workspace defaults.",
+    ),
+    (
+        "Appearance",
+        "11 Trinity theme families, CVD-safe mode, and <768 px compact layout.",
+    ),
+    (
+        "Providers",
+        "42 offline providers using keychain:// references only.",
+    ),
+    (
+        "Models",
+        "Favorites, recents, reasoning effort, and 20% compaction buffer.",
+    ),
+    (
+        "Agents",
+        "Build, Plan, General, and Explore modes with custom roles.",
+    ),
+    (
+        "Permissions",
+        "Ordered allow/ask/deny rules and Cedar repo -> user -> org hierarchy.",
+    ),
+    (
+        "Timeline",
+        "Two-phase shadow-Git revert, thinking blocks, and tool metadata.",
+    ),
+    (
+        "Shortcuts",
+        "Mod+Enter send, CUA/Vim/Helix keymaps, and 16 slash commands.",
+    ),
+    (
+        "Servers",
+        "Local srxd plus SSH, WSL, and Iroh remote machines.",
+    ),
+    (
+        "Worktrees",
+        "Shadow-Git 2 MiB untracked cap and Git 3.0 ChangeId provenance.",
+    ),
+    (
+        "MCP",
+        "StreamableHTTP and stdio MCP servers plus WASI 0.3 plugin slots.",
+    ),
+    (
+        "Notifications",
+        "Desktop alerts, E2EE push boxes, and local voice safety gate.",
+    ),
+    (
+        "Secrets",
+        "OS keyring storage; zero browser storage or plaintext SQLite secrets.",
+    ),
+    (
+        "About",
+        "Pure-Rust v0.0.1 pre-GA runtime with automated tests across crates.",
+    ),
+];
+
+/// Canonical 16 OpenCode slash commands rendered inside the Web DX reference.
+pub const OPENCODE_WEB_SLASH_COMMANDS: &[(&str, &str)] = &[
+    ("/new", "Create a durable chat session"),
+    ("/compact", "Compact older turns with 20% buffer"),
+    ("/undo", "Revert the last turn via shadow Git"),
+    ("/redo", "Restore the reverted turn"),
+    ("/btw", "Ask a read-only side question"),
+    ("/models", "Select from 42 offline providers"),
+    ("/agent", "Switch Build / Plan / General / Explore"),
+    ("/themes", "Switch theme (36 JSON + 10 Sharbh)"),
+    ("/sessions", "List, search, or resume sessions"),
+    ("/pins", "Toggle or reorder pinned sessions"),
+    ("/review", "Open diff review and inline comments"),
+    ("/machines", "Switch local, SSH, WSL, or Iroh host"),
+    ("/pair", "Generate expiring mobile QR ticket"),
+    ("/voice", "Toggle local safety-gated dictation"),
+    ("/settings", "Open the 14-category Settings hub"),
+    ("/export", "Export secret-sanitized session JSON"),
+];
+
+/// Renders the zero-JS, strict-CSP OpenCode Full-Parity Workbench (Chat, Pins, Diff Comments,
+/// Machines, and 14-Category Settings & DX Hub).
+pub fn render_opencode_hub_html(tok: &str, cur_dir_esc: &str, is_operator: bool) -> String {
+    let mut provider_rows = String::new();
+    for (id, cat, caps) in OPENCODE_WEB_PROVIDERS {
+        provider_rows.push_str(&format!(
+            "<tr><td><code>{}</code></td><td>{}</td><td>{}</td></tr>",
+            html_escape(id),
+            html_escape(cat),
+            html_escape(caps)
+        ));
+    }
+    let mut settings_rows = String::new();
+    for (name, desc) in OPENCODE_WEB_SETTINGS_CATEGORIES {
+        settings_rows.push_str(&format!(
+            "<tr><td><strong>{}</strong></td><td>{}</td></tr>",
+            html_escape(name),
+            html_escape(desc)
+        ));
+    }
+    let mut slash_rows = String::new();
+    for (cmd, desc) in OPENCODE_WEB_SLASH_COMMANDS {
+        slash_rows.push_str(&format!(
+            "<tr><td><code>{}</code></td><td>{}</td></tr>",
+            html_escape(cmd),
+            html_escape(desc)
+        ));
+    }
+
+    let op_forms = if is_operator {
+        format!(
+            "<div class=\"grid grid-2\">\
+<div class=\"card\">\
+<h3>Chat Session &amp; Durable Inbox</h3>\
+<form class=\"btn-row\" method=\"post\" action=\"/workspace/daemon/chat/create\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<select name=\"agent_mode\"><option value=\"Build\">Build</option><option value=\"Plan\">Plan</option><option value=\"General\">General</option><option value=\"Explore\">Explore</option></select>\
+<button class=\"btn btn-primary\" type=\"submit\">New Chat Session</button>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/chat/prompt\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<label class=\"field-lbl\" for=\"oc_sid\">Session ID</label>\
+<input id=\"oc_sid\" type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<label class=\"field-lbl\" for=\"oc_prompt\">Prompt</label>\
+<input id=\"oc_prompt\" type=\"text\" name=\"prompt\" placeholder=\"Prompt, /command, or @file\" required>\
+<div class=\"row\">\
+<select name=\"delivery\"><option value=\"steer\">Steer</option><option value=\"queue\">Queue</option></select>\
+<select name=\"agent_mode\"><option value=\"Build\">Build</option><option value=\"Plan\">Plan</option><option value=\"General\">General</option><option value=\"Explore\">Explore</option></select>\
+<input type=\"text\" name=\"model_id\" value=\"claude-sonnet-4\" placeholder=\"model\">\
+</div>\
+<div class=\"btn-row\"><button class=\"btn btn-primary\" type=\"submit\">Send Prompt</button></div>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/chat/btw\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<input type=\"text\" name=\"prompt\" placeholder=\"Read-only /btw question\" required>\
+<button class=\"btn\" type=\"submit\">Ask /btw</button>\
+</div>\
+</form>\
+</div>\
+<div class=\"card\">\
+<h3>Two-Phase Revert, Compact &amp; Pin Sync</h3>\
+<form method=\"post\" action=\"/workspace/daemon/chat/revert\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<select name=\"phase\"><option value=\"stage\">Stage</option><option value=\"clear\">Clear</option><option value=\"commit\">Commit</option><option value=\"undo\">Undo</option><option value=\"redo\">Redo</option></select>\
+<button class=\"btn\" type=\"submit\">Run Revert</button>\
+</div>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/chat/compact\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<button class=\"btn\" type=\"submit\">Compact (20% Buffer)</button>\
+</div>\
+</form>\
+<form method=\"post\" action=\"/workspace/daemon/pins/sync\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"session_id\" placeholder=\"session-id\" required>\
+<select name=\"action\"><option value=\"toggle\">Toggle Pin</option><option value=\"replace\">Replace Order</option></select>\
+<button class=\"btn\" type=\"submit\">Sync Pins</button>\
+</div>\
+</form>\
+</div>\
+</div>\
+<div class=\"grid grid-2 card-spacer\">\
+<div class=\"card\">\
+<h3>Inline Diff Comment</h3>\
+<form method=\"post\" action=\"/workspace/daemon/diff-comments/add\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"row\">\
+<input type=\"text\" name=\"file_path\" placeholder=\"src/lib.rs\" required>\
+<input type=\"text\" name=\"line_start\" value=\"1\" placeholder=\"start\">\
+<input type=\"text\" name=\"line_end\" value=\"1\" placeholder=\"end\">\
+</div>\
+<div class=\"btn-row\">\
+<input type=\"text\" name=\"body\" placeholder=\"Comment body (secret-scrubbed)\" required>\
+<button class=\"btn\" type=\"submit\">Add Comment</button>\
+</div>\
+</form>\
+</div>\
+<div class=\"card\">\
+<h3>Remote Machines (Local / SSH / WSL / Iroh)</h3>\
+<form method=\"post\" action=\"/workspace/daemon/machines/manage\">\
+<input type=\"hidden\" name=\"session_token\" value=\"{tok}\">\
+<input type=\"hidden\" name=\"dir\" value=\"{cur_dir_esc}\">\
+<div class=\"row\">\
+<select name=\"action\"><option value=\"add\">Add</option><option value=\"remove\">Remove</option></select>\
+<input type=\"text\" name=\"label\" placeholder=\"buildbox\" required>\
+<select name=\"transport\"><option value=\"ssh\">ssh</option><option value=\"wsl\">wsl</option><option value=\"iroh\">iroh</option></select>\
+<input type=\"text\" name=\"host\" placeholder=\"buildbox.local\" required>\
+</div>\
+<div class=\"btn-row\"><button class=\"btn\" type=\"submit\">Update Machine</button></div>\
+</form>\
+</div>\
+</div>"
+        )
+    } else {
+        "<p class=\"badge\">Read-only Viewer session. Operator role required for chat, pin, diff-comment, and machine mutations.</p>".to_owned()
+    };
+
+    format!(
+        "<section class=\"panel card-spacer\" aria-label=\"OpenCode Full-Parity Workbench\">\
+<h2>OpenCode Workbench (Chat, Pins, Diff Comments, Machines &amp; Settings)</h2>\
+<p class=\"badge\">0 B JS · strict CSP · 0 browser storage · 42 providers · 14 settings categories · 16 slash commands</p>\
+<nav class=\"btn-row\" aria-label=\"Workbench Sections\">\
+<a class=\"btn\" href=\"#oc-workflows\">Chat &amp; Inbox</a>\
+<a class=\"btn\" href=\"#oc-settings\">Settings (14)</a>\
+<a class=\"btn\" href=\"#oc-providers\">Providers (42)</a>\
+<a class=\"btn\" href=\"#oc-dx\">Slash &amp; DX (16)</a>\
+</nav>\
+<div id=\"oc-workflows\">{op_forms}</div>\
+<details id=\"oc-settings\" class=\"card card-spacer\" open><summary><strong>Settings &amp; Security Hub (14 Categories)</strong></summary>\
+<table class=\"code-table\"><tbody>{settings_rows}</tbody></table>\
+</details>\
+<details id=\"oc-providers\" class=\"card card-spacer\"><summary><strong>Curated Offline Provider Catalog (42 Providers)</strong></summary>\
+<table class=\"code-table\"><tbody>{provider_rows}</tbody></table>\
+</details>\
+<details id=\"oc-dx\" class=\"card card-spacer\"><summary><strong>Slash Commands &amp; DX Reference (16 Commands)</strong></summary>\
+<table class=\"code-table\"><tbody>{slash_rows}</tbody></table>\
+</details>\
+</section>\n"
+    )
 }
 
 /// Renders a fail-closed error page carrying the exact `SRX-WEB-E0*` code.
