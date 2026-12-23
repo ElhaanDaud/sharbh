@@ -209,6 +209,37 @@ fn rel_for_policy(path: &Path) -> String {
     trimmed.to_owned()
 }
 
+fn is_protected_local_open_path(path: &Path) -> bool {
+    let raw_rel = rel_for_policy(path);
+    #[cfg(windows)]
+    {
+        let mut norm = raw_rel.replace('\\', "/");
+        let bytes = norm.as_bytes();
+        if bytes.len() >= 3
+            && bytes[0].is_ascii_alphabetic()
+            && bytes[1] == b':'
+            && bytes[2] == b'/'
+        {
+            norm = norm[3..].to_owned();
+        }
+        srx_policy::is_protected_write_path(&norm, ActorPrincipal::HumanExplicitCli)
+    }
+    #[cfg(not(windows))]
+    {
+        if !raw_rel.contains(':') {
+            return srx_policy::is_protected_write_path(&raw_rel, ActorPrincipal::HumanExplicitCli);
+        }
+        let underscore = raw_rel.replace(':', "_");
+        let prefix_only = raw_rel
+            .split('/')
+            .map(|seg| seg.split(':').next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("/");
+        srx_policy::is_protected_write_path(&underscore, ActorPrincipal::HumanExplicitCli)
+            || srx_policy::is_protected_write_path(&prefix_only, ActorPrincipal::HumanExplicitCli)
+    }
+}
+
 fn check_linked_worktree_ancestor(path: &Path) -> Result<(), String> {
     let raw = path.to_string_lossy();
     let Some(idx) = raw.find("/.git/") else {
@@ -231,10 +262,53 @@ fn check_linked_worktree_ancestor(path: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn open_regular_under_confined(
+    confined: &ConfinedDir,
+    file_name: &str,
+    display_path: &Path,
+) -> Result<std::fs::File, String> {
+    #[cfg(unix)]
+    if file_name.contains(':') {
+        use std::os::unix::fs::OpenOptionsExt;
+        if file_name.is_empty()
+            || file_name == "."
+            || file_name == ".."
+            || file_name.contains('/')
+            || file_name.contains('\\')
+            || file_name.contains('\0')
+            || file_name
+                .chars()
+                .any(|c| c.is_control() || is_bidi_or_invisible(c))
+        {
+            return Err(format!(
+                "invalid target file name: `{}`",
+                display_path.display()
+            ));
+        }
+        return std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(crate::audit::unix_o_nofollow() | crate::audit::unix_o_nonblock())
+            .open(confined.as_path().join(file_name))
+            .map_err(|e| {
+                format!(
+                    "cannot open regular target `{}`: {e}",
+                    display_path.display()
+                )
+            });
+    }
+    NativeFs
+        .open_read_nofollow_under(confined, file_name)
+        .map_err(|e| {
+            format!(
+                "cannot open regular target `{}`: {e}",
+                display_path.display()
+            )
+        })
+}
+
 /// Validates one local open target with `O_NOFOLLOW | O_NONBLOCK`, regular-file, and policy checks.
 pub fn validate_local_open_target(path: &Path) -> Result<(), String> {
-    let policy_rel = rel_for_policy(path);
-    if srx_policy::is_protected_write_path(&policy_rel, ActorPrincipal::HumanExplicitCli) {
+    if is_protected_local_open_path(path) {
         return Err(format!(
             "protected path rejected for CLI open: `{}`",
             path.display()
@@ -260,9 +334,7 @@ pub fn validate_local_open_target(path: &Path) -> Result<(), String> {
                 .ok_or_else(|| format!("invalid target file name: `{}`", path.display()))?;
             let confined = ConfinedDir::open(parent)
                 .map_err(|e| format!("invalid target parent `{}`: {e}", parent.display()))?;
-            let file = NativeFs
-                .open_read_nofollow_under(&confined, file_name)
-                .map_err(|e| format!("cannot open regular target `{}`: {e}", path.display()))?;
+            let file = open_regular_under_confined(&confined, file_name, path)?;
             let fmeta = file
                 .metadata()
                 .map_err(|e| format!("stat target `{}`: {e}", path.display()))?;
@@ -1016,6 +1088,18 @@ mod tests {
         assert!(validate_local_open_target(&dir.join("new-file.txt")).is_ok());
         assert!(validate_local_open_target(&commit_msg).is_ok());
         assert!(validate_local_open_target(&git_cfg).is_err());
+
+        #[cfg(not(windows))]
+        {
+            let colon_log = dir.join("log:12");
+            std::fs::write(&colon_log, b"literal\n").map_err(|e| e.to_string())?;
+            assert!(validate_local_open_target(&colon_log).is_ok());
+            assert!(validate_local_open_target(&dir.join(".env:12")).is_err());
+            assert!(validate_local_open_target(&dir.join("Cargo.toml:12")).is_err());
+            assert!(
+                validate_local_open_target(&dir.join(".git").join("COMMIT_EDITMSG:1")).is_err()
+            );
+        }
 
         #[cfg(unix)]
         {
