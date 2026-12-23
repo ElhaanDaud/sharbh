@@ -28,7 +28,10 @@ pub use cas::{
     WeightCasStore, WeightSidecar, default_weights_dir, estimate_model_mib, import_model,
     verify_model,
 };
-pub use catalog::{CatalogEntry, STATIC_PROVIDERS, StaticModelCatalog};
+pub use catalog::{
+    CatalogEntry, ProviderProfile, STATIC_PROVIDERS, StaticModelCatalog,
+    has_dynamic_aggregator_suffix,
+};
 #[cfg(unix)]
 pub use client::{SrxdWorkerClient, WorkerFrame, encode_req_id, extract_req_id};
 pub use fit::{
@@ -63,9 +66,9 @@ pub use probe::{
 pub use quota::{
     DEFAULT_FALLBACK_RESET_MS, DEFAULT_LOW_RATIO_BPS, DEFAULT_MAX_PAUSE_MS,
     DEFAULT_MAX_TRACKED_KEYS, DEFAULT_MIN_REMAINING_REQUESTS, DEFAULT_MIN_REMAINING_TOKENS,
-    MAX_HEADER_VALUE_BYTES, MAX_PARSED_DURATION_MS, MAX_QUOTA_KEY_BYTES, QuotaDecision,
-    QuotaPolicy, QuotaSnapshot, QuotaTracker, QuotaWindow, RateLimitHeaders, parse_duration_ms,
-    parse_reset_delay_ms, quota_key,
+    MAX_HEADER_VALUE_BYTES, MAX_PARSED_DURATION_MS, MAX_QUOTA_KEY_BYTES, MAX_QUOTA_WINDOW_MS,
+    QuotaDecision, QuotaPolicy, QuotaSnapshot, QuotaTracker, QuotaWindow, RateLimitHeaders,
+    parse_duration_ms, parse_limit_kind, parse_quota_window_ms, parse_reset_delay_ms, quota_key,
 };
 pub use router::{
     CacheSwitchEstimate, DEFAULT_CACHE_WRITE_SURCHARGE_BPS, DEFAULT_CACHED_INPUT_DISCOUNT_BPS,
@@ -78,8 +81,9 @@ pub use sse::{
     build_provider_request_body, merge_stream_usage, parse_non_stream_response, parse_sse_event,
 };
 pub use types::{
-    AccountHandle, AccountLeaseGuard, AuthKind, BlobDigest, CacheMissReason, CacheRetention,
-    CancelToken, CredentialPool, EngineCapabilities, GrammarConstraint, KvResidencyStats,
-    LeaseRevoke, LeaseRevokeAck, LlmError, LlmRequest, LlmTransport, LlmUsage, ModelCatalog,
-    ModelIntent, QuarantineState, RotationStrategy, RuntimeClass, StreamChunk, WorkerInferReq,
+    AccountHandle, AccountLeaseGuard, AuthKind, BillingClass, BlobDigest, CacheMissReason,
+    CacheRetention, CancelToken, CredentialPool, EngineCapabilities, GrammarConstraint,
+    KvResidencyStats, LeaseRevoke, LeaseRevokeAck, LlmError, LlmRequest, LlmTransport, LlmUsage,
+    ModelCatalog, ModelIntent, QuarantineState, QuotaWindowKind, RotationStrategy, RuntimeClass,
+    StreamChunk, WorkerInferReq, ZdrAssurance,
 };

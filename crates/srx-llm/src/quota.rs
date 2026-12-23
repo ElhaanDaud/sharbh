@@ -1,6 +1,6 @@
 //! Rate-limit header parser and bounded quota tracker (`FF-031`).
 
-use crate::AccountHandle;
+use crate::{AccountHandle, QuotaWindowKind};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -20,6 +20,8 @@ pub const DEFAULT_LOW_RATIO_BPS: u16 = 500;
 pub const DEFAULT_MAX_PAUSE_MS: u64 = 15_000;
 /// Maximum parsed reset duration (`24 h`) to reject hostile headers.
 pub const MAX_PARSED_DURATION_MS: u64 = 86_400_000;
+/// Maximum rolling subscription quota window (`31 d`) for `QuotaPack` tiers (`ADR-0014`).
+pub const MAX_QUOTA_WINDOW_MS: u64 = 31 * 86_400_000;
 /// Fallback reset window (`60 s`) when `remaining` arrives without a reset header.
 pub const DEFAULT_FALLBACK_RESET_MS: u64 = 60_000;
 /// Maximum byte length of one quota key.
@@ -37,6 +39,10 @@ pub struct RateLimitHeaders {
     pub limit_tokens: Option<u64>,
     pub remaining_tokens: Option<u64>,
     pub reset_tokens_ms: Option<u64>,
+    #[serde(default)]
+    pub quota_reset_ms: Option<u64>,
+    #[serde(default)]
+    pub limit_kind: Option<QuotaWindowKind>,
 }
 
 /// Point-in-time quota record stored inside [`QuotaTracker`].
@@ -127,6 +133,43 @@ pub fn quota_key(provider: &str, account: &AccountHandle) -> String {
 
 /// Parses durations (`500ms`, `1m30s`, `1.5s`, `1d`) or seconds with integer math.
 pub fn parse_duration_ms(raw: &str) -> Option<u64> {
+    parse_duration_ms_capped(raw, MAX_PARSED_DURATION_MS)
+}
+
+/// Parses rolling quota window durations up to [`MAX_QUOTA_WINDOW_MS`] (`31 d`).
+pub fn parse_quota_window_ms(raw: &str) -> Option<u64> {
+    if raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
+        return None;
+    }
+    let s = raw.trim();
+    if s.is_empty() || s.len() > MAX_HEADER_VALUE_BYTES || s.starts_with('-') || s.starts_with('+')
+    {
+        return None;
+    }
+    if s.bytes().all(|b| b.is_ascii_digit()) {
+        let val: u128 = s.parse().ok()?;
+        let ms = if val >= 1_000_000_000_000 {
+            val
+        } else {
+            val.saturating_mul(1_000)
+        };
+        return Some(ms.min(u128::from(MAX_QUOTA_WINDOW_MS)) as u64);
+    }
+    parse_duration_ms_capped(s, MAX_QUOTA_WINDOW_MS)
+}
+
+/// Parses `x-srx-limit-kind` strings into [`QuotaWindowKind`].
+pub fn parse_limit_kind(raw: &str) -> Option<QuotaWindowKind> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "burst" => Some(QuotaWindowKind::Burst),
+        "rolling_5h" | "5h" => Some(QuotaWindowKind::Rolling5h),
+        "rolling_7d" | "7d" => Some(QuotaWindowKind::Rolling7d),
+        "rolling_30d" | "30d" => Some(QuotaWindowKind::Rolling30d),
+        _ => None,
+    }
+}
+
+fn parse_duration_ms_capped(raw: &str, cap_ms: u64) -> Option<u64> {
     if raw.bytes().any(|b| b < 0x20 || b == 0x7f) {
         return None;
     }
@@ -205,7 +248,7 @@ pub fn parse_duration_ms(raw: &str) -> Option<u64> {
     if !saw_part {
         return None;
     }
-    Some(total_ms.min(u128::from(MAX_PARSED_DURATION_MS)) as u64)
+    Some(total_ms.min(u128::from(cap_ms)) as u64)
 }
 
 /// Parses RFC 3339 UTC timestamps, IMF-fixdate HTTP-dates, Unix epoch values, or relative durations.
@@ -437,6 +480,8 @@ impl RateLimitHeaders {
             && self.limit_tokens.is_none()
             && self.remaining_tokens.is_none()
             && self.reset_tokens_ms.is_none()
+            && self.quota_reset_ms.is_none()
+            && self.limit_kind.is_none()
     }
 
     /// Parses rate-limit metadata from `(name, value)` header pairs.
@@ -551,6 +596,20 @@ impl RateLimitHeaders {
                 && let Some(v) = parse_reset_delay_ms(val, now_ns)
             {
                 rst_tok_fallback = Some(rst_tok_fallback.map_or(v, |prev| prev.max(v)));
+            } else if name.eq_ignore_ascii_case("x-srx-quota-reset-ms") {
+                if let Some(v) = parse_u64_header(val) {
+                    let clamped = v.min(MAX_QUOTA_WINDOW_MS);
+                    out.quota_reset_ms =
+                        Some(out.quota_reset_ms.map_or(clamped, |p| p.max(clamped)));
+                }
+            } else if name.eq_ignore_ascii_case("x-srx-limit-kind") {
+                if let Some(kind) = parse_limit_kind(val) {
+                    out.limit_kind = Some(kind);
+                }
+            } else if name.eq_ignore_ascii_case("ratelimit-reset")
+                && let Some(v) = parse_quota_window_ms(val)
+            {
+                out.quota_reset_ms = Some(out.quota_reset_ms.map_or(v, |p| p.max(v)));
             }
         }
 

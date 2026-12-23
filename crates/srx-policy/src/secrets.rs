@@ -45,6 +45,11 @@ pub trait SecretMatcher: Send + Sync {
 const SECRET_PREFIXES: &[&str] = &[
     "AKIA",
     "ASIA",
+    "hf_",
+    "srx_gw_",
+    "srx_hub_",
+    "srx_zen_",
+    "srx_go_",
     "ghp_",
     "gho_",
     "ghs_",
@@ -168,8 +173,12 @@ fn has_left_boundary(bytes: &[u8], start: usize, matched: &[u8]) -> bool {
     if start == 0 {
         return true;
     }
+    let prev = bytes[start - 1];
+    if matched == b"hf_" {
+        return !prev.is_ascii_alphanumeric() && prev != b'_';
+    }
     match matched.first() {
-        Some(first) if first.is_ascii_alphanumeric() => !bytes[start - 1].is_ascii_alphanumeric(),
+        Some(first) if first.is_ascii_alphanumeric() => !prev.is_ascii_alphanumeric(),
         _ => true,
     }
 }
@@ -239,6 +248,38 @@ impl SecretMatcher for LinearSecretMatcher {
             (stripped_out, stripped_count)
         } else {
             (raw_out, raw_count)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn detects_and_redacts_platform_and_hf_prefixes() {
+        let matcher = LinearSecretMatcher::new();
+        for token in [
+            "hf_abc123def456",
+            "srx_gw_secret_01",
+            "srx_hub_secret_02",
+            "srx_zen_secret_03",
+            "srx_go_secret_04",
+        ] {
+            let line = format!("Authorization: Bearer {token}");
+            assert_eq!(
+                matcher.scan(line.as_bytes()),
+                ScrubStatus::SecretFound { match_count: 1 },
+                "expected secret match for {token}"
+            );
+            let (redacted, count) = matcher.redact(&line);
+            assert_eq!(count, 1);
+            assert!(!redacted.contains(token));
+            assert!(redacted.contains(REDACTION_TOKEN));
+        }
+
+        for benign in ["my_hf_notes", "cargo_build_flag", "sharbh_gateway_mode"] {
+            assert_eq!(matcher.scan(benign.as_bytes()), ScrubStatus::Clean);
         }
     }
 }

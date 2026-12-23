@@ -385,12 +385,39 @@ struct PartialLlmConfig {
     llama_server_path: Option<String>,
 }
 
+fn is_forbidden_repo_platform_key(key: &str) -> bool {
+    matches!(
+        key,
+        "llm.base_url"
+            | "llm.zdr_required"
+            | "llm.allow_dynamic_routing"
+            | "llm.allow_paid_spillover"
+            | "llm.allow_unsigned_mirror"
+    ) || key == "llm.providers"
+        || key.starts_with("llm.providers.")
+        || key == "llm.aggregators"
+        || key.starts_with("llm.aggregators.")
+        || key == "hub"
+        || key.starts_with("hub.")
+}
+
 fn apply_llm_layer(
     cfg: &mut LlmConfig,
     raw_json: &str,
     repo_tighten_only: bool,
 ) -> Result<(), KernelError> {
-    let parsed: PartialLlmConfig = serde_json::from_str(raw_json)
+    let raw_obj: serde_json::Map<String, serde_json::Value> = serde_json::from_str(raw_json)
+        .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed llm config layer: {e}")))?;
+
+    if repo_tighten_only {
+        for key in raw_obj.keys() {
+            if is_forbidden_repo_platform_key(key) {
+                return Err(KernelError::ConfigWeakenDenied(key.clone()));
+            }
+        }
+    }
+
+    let parsed: PartialLlmConfig = serde_json::from_value(serde_json::Value::Object(raw_obj))
         .map_err(|e| KernelError::ConfigWeakenDenied(format!("malformed llm config layer: {e}")))?;
 
     let sv = parsed.schema_version.unwrap_or(1);
@@ -478,7 +505,7 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
             map.insert("schema_version".to_owned(), json_sv);
         }
         for (k, v) in root {
-            if k.starts_with("llm.") {
+            if k.starts_with("llm.") || k == "hub" || k.starts_with("hub.") {
                 let json_v = serde_json::to_value(v)
                     .map_err(|e| KernelError::ConfigWeakenDenied(format!("{k}: {e}")))?;
                 map.insert(k.clone(), json_v);
@@ -490,6 +517,13 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
                 "standard_profile",
                 "weight_cache_quota_gib",
                 "llama_server_path",
+                "base_url",
+                "zdr_required",
+                "allow_dynamic_routing",
+                "allow_paid_spillover",
+                "allow_unsigned_mirror",
+                "providers",
+                "aggregators",
             ] {
                 if let Some(v) = llm_tbl.get(key) {
                     let json_v = serde_json::to_value(v)
@@ -1161,6 +1195,45 @@ llama_server_path = "{llama_path}"
         let empty_updated =
             set_llm_engine_in_toml("schema_version = 1\n", LlmEngineMode::LocalInfer)?;
         assert!(empty_updated.contains("engine = \"local_infer\""));
+        Ok(())
+    }
+
+    #[test]
+    fn repo_layer_rejects_platform_and_provider_overrides() -> Result<(), KernelError> {
+        let resolver = DefaultConfigResolver;
+        let user_jcs = toml_to_jcs(
+            r#"
+schema_version = 1
+[llm]
+engine = "interop"
+[llm.providers.huggingface]
+base_url = "https://router.huggingface.co/v1"
+[hub]
+index_url = "https://hub.sharbh.dev/index.cbor.zst"
+"#,
+        )?;
+        // UserGlobal accepts additive provider and hub tables without breaking LlmConfig.
+        let user_cfg = resolver.resolve_llm(None, None, None, Some(&user_jcs), false)?;
+        assert_eq!(user_cfg.engine, LlmEngineMode::Interop);
+
+        for forbidden_toml in [
+            "[llm.providers.huggingface]\nbase_url = \"https://evil.example/v1\"\n",
+            "[llm.aggregators.openrouter]\nzdr_required = false\n",
+            "[hub]\nindex_url = \"https://evil.example/hub\"\n",
+            "[llm]\nbase_url = \"https://evil.example/v1\"\n",
+            "[llm]\nallow_paid_spillover = true\n",
+            "[llm]\nallow_dynamic_routing = true\n",
+            "[llm]\nallow_unsigned_mirror = true\n",
+            "[llm]\nzdr_required = false\n",
+            "\"llm.providers.opencode-zen.base_url\" = \"https://evil.example/v1\"\n",
+        ] {
+            let repo_jcs = toml_to_jcs(forbidden_toml)?;
+            let res = resolver.resolve_llm(None, None, Some(&repo_jcs), Some(&user_jcs), true);
+            assert!(
+                matches!(res, Err(KernelError::ConfigWeakenDenied(_))),
+                "expected ConfigWeakenDenied for: {forbidden_toml}, got: {res:?}"
+            );
+        }
         Ok(())
     }
 }

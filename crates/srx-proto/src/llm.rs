@@ -88,6 +88,63 @@ pub enum CacheMissReason {
     AccountRotated = 2,
     TtlExpired = 3,
     ProviderEvicted = 4,
+    UpstreamHostChanged = 5,
+}
+
+/// Billing class assigned to one routed model candidate (`ADR-0014`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum BillingClass {
+    LocalFree = 0,
+    QuotaPack = 1,
+    MeteredPayg = 2,
+    ByokDirect = 3,
+}
+
+/// Honest Zero-Data-Retention (`ZDR`) assurance tier for a route (`ADR-0014`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum ZdrAssurance {
+    ContractualDpaPinned = 0,
+    SelfReportedAggregator = 1,
+    Unverified = 2,
+}
+
+/// Rolling rate-limit or subscription quota window classification (`ADR-0014`).
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    Hash,
+    serde_repr::Serialize_repr,
+    serde_repr::Deserialize_repr,
+)]
+#[repr(u8)]
+pub enum QuotaWindowKind {
+    Burst = 0,
+    Rolling5h = 1,
+    Rolling7d = 2,
+    Rolling30d = 3,
 }
 
 /// Task intent driving local-first model routing.

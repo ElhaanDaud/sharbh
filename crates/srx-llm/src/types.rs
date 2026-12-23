@@ -3,7 +3,8 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 pub use srx_proto::{
-    AccountHandle, BlobDigest, CacheMissReason, CacheRetention, LlmUsage, ModelIntent, StreamChunk,
+    AccountHandle, BillingClass, BlobDigest, CacheMissReason, CacheRetention, LlmUsage,
+    ModelIntent, QuotaWindowKind, StreamChunk, ZdrAssurance,
 };
 use srx_proto::{IdempotencyKey, SessionId};
 use std::fmt;
@@ -89,9 +90,20 @@ pub struct KvResidencyStats {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum QuarantineState {
     Active,
-    Cooldown { until_ns: i64, retry_count: u8 },
-    AuthExpired { refresh_in_flight: bool },
-    Quarantined { reason_code: u16 },
+    Cooldown {
+        until_ns: i64,
+        retry_count: u8,
+    },
+    QuotaDepleted {
+        until_ns: i64,
+        window: QuotaWindowKind,
+    },
+    AuthExpired {
+        refresh_in_flight: bool,
+    },
+    Quarantined {
+        reason_code: u16,
+    },
 }
 
 /// Output grammar constraint enforced outside tool policy evaluation.
@@ -221,6 +233,13 @@ pub enum LlmError {
     PoolExhausted { provider: String },
     #[error("rate limited with retry delay {retry_after_ms} ms")]
     RateLimited { retry_after_ms: u64 },
+    #[error("quota window {window:?} exhausted until {reset_at_ns}")]
+    QuotaWindowExhausted {
+        window: QuotaWindowKind,
+        reset_at_ns: i64,
+    },
+    #[error("dynamic aggregator suffix blocked for model {model_id}")]
+    DynamicAggregatorSuffixBlocked { model_id: String },
     #[error("retry cap reached after {attempts} attempts")]
     RetryCapExceeded { attempts: u8 },
     #[error("billing cap reached")]
@@ -296,6 +315,16 @@ pub trait CredentialPool: Send + Sync + 'static {
         http_status: u16,
         retry_after_ms: Option<u64>,
     ) -> QuarantineState;
+
+    async fn report_quota_window_exhausted(
+        &self,
+        account: &AccountHandle,
+        window: QuotaWindowKind,
+        reset_after_ms: u64,
+    ) -> QuarantineState {
+        let _ = (account, window, reset_after_ms);
+        QuarantineState::Active
+    }
 
     async fn refresh_once(&self, account: &AccountHandle) -> Result<(), LlmError>;
 }

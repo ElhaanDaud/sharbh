@@ -2,10 +2,10 @@
 
 use crate::quota::system_now_ns;
 use crate::{
-    AccountHandle, AirgapLlmGate, BlobDigest, CacheMissReason, CacheRetention, CancelToken,
-    CredentialPool, EngineKind, GrammarValidator, LlmError, LlmRequest, LlmTransport, LlmUsage,
-    MAX_RETRY_WALL_MS, ModelCatalog, ModelIntent, QuotaDecision, QuotaTracker, RotationStrategy,
-    RuntimeClass, StreamChunk, quota_key,
+    AccountHandle, AirgapLlmGate, BillingClass, BlobDigest, CacheMissReason, CacheRetention,
+    CancelToken, CredentialPool, EngineKind, GrammarValidator, LlmError, LlmRequest, LlmTransport,
+    LlmUsage, MAX_RETRY_WALL_MS, ModelCatalog, ModelIntent, QuotaDecision, QuotaTracker,
+    RotationStrategy, RuntimeClass, StreamChunk, has_dynamic_aggregator_suffix, quota_key,
 };
 use serde::{Deserialize, Serialize};
 use srx_proto::{EgressTier, StandardProfile};
@@ -29,6 +29,10 @@ pub const MAX_TRACKED_SESSIONS: usize = 1_024;
 
 const SCALE_PER_MTOK_BPS: u128 = 10_000_000_000;
 
+const fn default_billing_class() -> BillingClass {
+    BillingClass::MeteredPayg
+}
+
 /// One model candidate inside a [`FallbackLadder`] tier.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RouteCandidate {
@@ -37,6 +41,10 @@ pub struct RouteCandidate {
     pub family: String,
     pub is_local: bool,
     pub strategy: RotationStrategy,
+    #[serde(default = "default_billing_class")]
+    pub billing_class: BillingClass,
+    #[serde(default)]
+    pub allow_dynamic_routing: bool,
 }
 
 impl RouteCandidate {
@@ -53,12 +61,30 @@ impl RouteCandidate {
             family: family.into(),
             is_local,
             strategy: RotationStrategy::StickyCache,
+            billing_class: if is_local {
+                BillingClass::LocalFree
+            } else {
+                BillingClass::MeteredPayg
+            },
+            allow_dynamic_routing: false,
         }
     }
 
     /// Overrides the account-pool [`RotationStrategy`] for this candidate.
     pub fn with_strategy(mut self, strategy: RotationStrategy) -> Self {
         self.strategy = strategy;
+        self
+    }
+
+    /// Overrides the [`BillingClass`] assigned to this candidate (`ADR-0014`).
+    pub fn with_billing_class(mut self, billing_class: BillingClass) -> Self {
+        self.billing_class = billing_class;
+        self
+    }
+
+    /// Explicitly permits dynamic aggregator suffixes (`:fastest`, `:cheapest`, `:auto`).
+    pub fn with_allow_dynamic_routing(mut self, allow: bool) -> Self {
+        self.allow_dynamic_routing = allow;
         self
     }
 }
@@ -325,6 +351,7 @@ pub struct LlmRouter {
     quota: Arc<QuotaTracker>,
     ladder: FallbackLadder,
     egress_tier: EgressTier,
+    allow_paid_spillover: bool,
     cache_ttl_ns: i64,
     now_ns_fn: Arc<dyn Fn() -> i64 + Send + Sync>,
     affinity: Mutex<BTreeMap<[u8; 16], SessionAffinity>>,
@@ -364,6 +391,7 @@ impl LlmRouter {
             quota,
             ladder,
             egress_tier,
+            allow_paid_spillover: false,
             cache_ttl_ns: DEFAULT_TTL_EXPIRY_NS,
             now_ns_fn: Arc::new(system_now_ns),
             affinity: Mutex::new(BTreeMap::new()),
@@ -387,6 +415,12 @@ impl LlmRouter {
     /// Attaches a dedicated transport for `is_local` candidates.
     pub fn with_local_transport(mut self, local_transport: Arc<dyn LlmTransport>) -> Self {
         self.local_transport = Some(local_transport);
+        self
+    }
+
+    /// Controls whether an exhausted [`BillingClass::QuotaPack`] may spill to paid candidates.
+    pub fn with_allow_paid_spillover(mut self, allow: bool) -> Self {
+        self.allow_paid_spillover = allow;
         self
     }
 
@@ -562,6 +596,7 @@ impl LlmRouter {
         let mut attempts: u8 = 0;
         let mut wall_waited_ms: u64 = 0;
         let mut refreshed_accounts: HashSet<String> = HashSet::new();
+        let mut quota_pack_exhausted = false;
 
         'candidates: for candidate in &candidates {
             if attempts >= MAX_ROUTE_ATTEMPTS as u8 {
@@ -570,6 +605,26 @@ impl LlmRouter {
                     LlmError::RetryCapExceeded { attempts },
                 );
                 break;
+            }
+            if quota_pack_exhausted
+                && !self.allow_paid_spillover
+                && matches!(
+                    candidate.billing_class,
+                    BillingClass::MeteredPayg | BillingClass::ByokDirect
+                )
+            {
+                continue;
+            }
+            if has_dynamic_aggregator_suffix(&candidate.model_id)
+                && !candidate.allow_dynamic_routing
+            {
+                set_root_error(
+                    &mut last_root_error,
+                    LlmError::DynamicAggregatorSuffixBlocked {
+                        model_id: candidate.model_id.clone(),
+                    },
+                );
+                continue;
             }
             let class = candidate.is_local.then_some(RuntimeClass::SupervisedAirgap);
             if let Err(err) = gate.check_remote_allowed(effective_intent, class) {
@@ -779,6 +834,30 @@ impl LlmRouter {
                         Err(LlmError::BillingExhausted) => {
                             let _ = self.pool.report_status(&account, 402, None).await;
                             set_root_error(&mut last_root_error, LlmError::BillingExhausted);
+                        }
+                        Err(LlmError::QuotaWindowExhausted {
+                            window,
+                            reset_at_ns,
+                        }) => {
+                            let now_ns = (self.now_ns_fn)();
+                            let reset_after_ms =
+                                ((reset_at_ns.saturating_sub(now_ns).max(1) as u128)
+                                    .div_ceil(1_000_000))
+                                .min(u128::from(u64::MAX)) as u64;
+                            let _ = self
+                                .pool
+                                .report_quota_window_exhausted(&account, window, reset_after_ms)
+                                .await;
+                            if candidate.billing_class == BillingClass::QuotaPack {
+                                quota_pack_exhausted = true;
+                            }
+                            set_root_error(
+                                &mut last_root_error,
+                                LlmError::QuotaWindowExhausted {
+                                    window,
+                                    reset_at_ns,
+                                },
+                            );
                         }
                         Err(LlmError::RateLimited { retry_after_ms }) => {
                             let _ = self

@@ -264,13 +264,17 @@ fn v_llm_07_08_grammar_and_airgap_gate() {
     ));
 
     let catalog = StaticModelCatalog::new();
-    assert_eq!(catalog.provider_count(), 39);
+    assert_eq!(catalog.provider_count(), 42);
     assert_eq!(catalog.context_window("claude-sonnet-4"), Some(200_000));
     assert_eq!(catalog.provider_for_model("qwen-3-32b"), Some("cerebras"));
     assert_eq!(
         catalog.provider_for_model("qwen3-coder-30b-a3b"),
         Some("verda")
     );
+    assert!(catalog.providers().contains(&"huggingface"));
+    assert!(catalog.providers().contains(&"opencode-zen"));
+    assert!(catalog.providers().contains(&"opencode-go"));
+    assert!(catalog.providers().contains(&"sharbh-gateway"));
     assert_eq!(
         catalog.catalog_digest(),
         StaticModelCatalog::new().catalog_digest()
@@ -2031,4 +2035,313 @@ fn wave1_prompt_cache_breakpoints_anthropic_usage_merge_and_write_cost() {
     // Exclusive: 100 uncached ($300), 800 cached ($240), 200 write ($750) -> 1290 micros.
     let cost = estimate_cost_micros_with_cache_write(&catalog, "claude-sonnet-4", 100, 800, 200, 0);
     assert_eq!(cost, 1_290);
+}
+
+#[tokio::test]
+async fn adr_0014_platforms_family_normalization_quota_window_and_spillover_guard() {
+    use srx_llm::{
+        BillingClass, PoolSyncSink, PoolSyncUpdate, QuotaWindowKind, RateLimitHeaders,
+        ZdrAssurance, has_dynamic_aggregator_suffix, parse_quota_window_ms,
+    };
+    use std::sync::Mutex;
+    use std::sync::atomic::AtomicI64;
+
+    // 1) Catalog profiles and family normalization across <org>/<model>[:<provider>].
+    let catalog = StaticModelCatalog::new();
+    assert_eq!(
+        catalog.family_for_model("deepseek-ai/DeepSeek-V3:together"),
+        Some("deepseek")
+    );
+    assert_eq!(
+        catalog.family_for_model("zai-org/GLM-5:fastest"),
+        Some("glm")
+    );
+    assert_eq!(catalog.family_for_model("moonshotai/Kimi-K2"), Some("kimi"));
+    assert_eq!(
+        catalog.family_for_model("minimax/MiniMax-M2"),
+        Some("minimax")
+    );
+    assert_eq!(
+        catalog.family_for_model("opencode-go/qwen3-coder"),
+        Some("qwen")
+    );
+    assert!(has_dynamic_aggregator_suffix("zai-org/GLM-5:fastest"));
+    assert!(has_dynamic_aggregator_suffix(
+        "deepseek-ai/DeepSeek-V3:CHEAPEST"
+    ));
+    assert!(has_dynamic_aggregator_suffix("meta-llama/Llama-3:auto"));
+    assert!(!has_dynamic_aggregator_suffix(
+        "deepseek-ai/DeepSeek-V3:together"
+    ));
+
+    let hf = catalog
+        .provider_profile("huggingface")
+        .unwrap_or_else(|| panic!("hf profile"));
+    assert!(hf.is_aggregator);
+    assert_eq!(hf.default_zdr, ZdrAssurance::SelfReportedAggregator);
+    let go = catalog
+        .provider_profile("opencode-go")
+        .unwrap_or_else(|| panic!("go profile"));
+    assert_eq!(go.default_billing, BillingClass::QuotaPack);
+    assert_eq!(go.default_zdr, ZdrAssurance::Unverified);
+
+    // 2) Rolling quota window headers parse durations up to 31 days.
+    assert_eq!(parse_quota_window_ms("5h"), Some(5 * 3_600_000));
+    assert_eq!(parse_quota_window_ms("7d"), Some(7 * 86_400_000));
+    assert_eq!(parse_quota_window_ms("40d"), Some(31 * 86_400_000));
+    let hdrs = RateLimitHeaders::from_http_lines(
+        [
+            "X-Srx-Quota-Reset-Ms: 18000000",
+            "X-Srx-Limit-Kind: rolling_5h",
+        ],
+        0,
+    );
+    assert_eq!(hdrs.quota_reset_ms, Some(18_000_000));
+    assert_eq!(hdrs.limit_kind, Some(QuotaWindowKind::Rolling5h));
+
+    // 3) QuotaDepleted preserves status='cooldown', reason_code='quota_5h', consecutive_faults=0, and auto-recovers.
+    struct CaptureSink(Arc<Mutex<Vec<PoolSyncUpdate>>>);
+    impl PoolSyncSink for CaptureSink {
+        fn sync_account(&self, row: PoolSyncUpdate) {
+            self.0.lock().unwrap_or_else(|e| e.into_inner()).push(row);
+        }
+    }
+    struct NoopRefresher;
+    #[async_trait]
+    impl TokenRefresher for NoopRefresher {
+        async fn refresh(&self, _account: &AccountHandle) -> Result<(), LlmError> {
+            Ok(())
+        }
+    }
+    let clock = Arc::new(AtomicI64::new(1_000_000_000));
+    let clock_clone = Arc::clone(&clock);
+    let pool = Arc::new(StickyCredentialPool::with_clock(
+        Arc::new(NoopRefresher),
+        Arc::new(move || clock_clone.load(Ordering::SeqCst)),
+    ));
+    let updates = Arc::new(Mutex::new(Vec::new()));
+    pool.set_sync_sink(Arc::new(CaptureSink(Arc::clone(&updates))));
+    let go_acct = AccountHandle("go-acct-1".to_owned());
+    let payg_acct = AccountHandle("zen-acct-1".to_owned());
+    let local_acct = AccountHandle("local-acct-1".to_owned());
+    pool.add_account("opencode-go", go_acct.clone(), 1).await;
+    pool.add_account("opencode-zen", payg_acct.clone(), 1).await;
+    pool.add_account("ollama", local_acct.clone(), 1).await;
+
+    let five_hours_ms = 5 * 3_600_000u64;
+    let state = pool
+        .report_quota_window_exhausted(&go_acct, QuotaWindowKind::Rolling5h, five_hours_ms)
+        .await;
+    assert!(matches!(
+        state,
+        QuarantineState::QuotaDepleted {
+            window: QuotaWindowKind::Rolling5h,
+            ..
+        }
+    ));
+    let last = updates
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .last()
+        .cloned()
+        .unwrap_or_else(|| panic!("expected sync update"));
+    assert_eq!(last.status_wire(), "cooldown");
+    assert_eq!(last.reason_code.as_deref(), Some("quota_5h"));
+    assert_eq!(last.consecutive_faults, 0);
+    assert!(
+        pool.select(
+            "opencode-go",
+            RotationStrategy::StickyCache,
+            BlobDigest(srx_proto::ContentDigest([1u8; 32])),
+        )
+        .await
+        .is_err()
+    );
+
+    // Advance past 5h window and confirm automatic recovery.
+    clock.store(
+        1_000_000_000 + (five_hours_ms as i64) * 1_000_000,
+        Ordering::SeqCst,
+    );
+    let recovered = pool
+        .select(
+            "opencode-go",
+            RotationStrategy::StickyCache,
+            BlobDigest(srx_proto::ContentDigest([1u8; 32])),
+        )
+        .await
+        .unwrap_or_else(|e| panic!("expected recovery: {e}"));
+    assert_eq!(recovered.handle(), &go_acct);
+    drop(recovered);
+
+    // 4) LlmRouter blocks silent QuotaPack -> MeteredPayg spillover by default and blocks :fastest.
+    struct ScriptedTransport {
+        seen_models: Arc<Mutex<Vec<String>>>,
+        fail_go_until_ns: i64,
+    }
+    #[async_trait]
+    impl LlmTransport for ScriptedTransport {
+        async fn complete(
+            &self,
+            _account: &AccountHandle,
+            req: LlmRequest,
+        ) -> Result<(String, LlmUsage), LlmError> {
+            self.seen_models
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(req.model_id.clone());
+            if req.model_id == "opencode-go/qwen3-coder" {
+                return Err(LlmError::QuotaWindowExhausted {
+                    window: QuotaWindowKind::Rolling5h,
+                    reset_at_ns: self.fail_go_until_ns,
+                });
+            }
+            Ok((
+                "ok".to_owned(),
+                LlmUsage {
+                    input_tokens: 10,
+                    cached_input_tokens: 0,
+                    cache_creation_input_tokens: 0,
+                    output_tokens: 5,
+                    cache_miss_reason: None,
+                    estimated_usd_micros: 0,
+                },
+            ))
+        }
+        async fn stream(
+            &self,
+            _account: &AccountHandle,
+            _req: LlmRequest,
+            _cancel: CancelToken,
+        ) -> Result<mpsc::Receiver<Result<StreamChunk, LlmError>>, LlmError> {
+            Err(LlmError::TransportFailed {
+                detail: "unused".to_owned(),
+            })
+        }
+        async fn soft_unload(&self, _timeout_ms: u64) -> Result<(), LlmError> {
+            Ok(())
+        }
+    }
+
+    let seen_default = Arc::new(Mutex::new(Vec::new()));
+    let ladder_spill = FallbackLadder::default_ladder().with_candidates(
+        ModelIntent::Standard,
+        vec![
+            RouteCandidate::new("huggingface", "zai-org/GLM-5:fastest", "glm", false),
+            RouteCandidate::new("opencode-go", "opencode-go/qwen3-coder", "qwen", false)
+                .with_billing_class(BillingClass::QuotaPack),
+            RouteCandidate::new(
+                "opencode-zen",
+                "opencode-zen/claude-sonnet-4",
+                "claude",
+                false,
+            )
+            .with_billing_class(BillingClass::MeteredPayg),
+            RouteCandidate::new("ollama", "qwen2.5-coder:7b", "qwen", true)
+                .with_billing_class(BillingClass::LocalFree),
+        ],
+    );
+    let clock_router = Arc::new(AtomicI64::new(10_000_000_000));
+    let cr_clone = Arc::clone(&clock_router);
+    let transport_default = Arc::new(ScriptedTransport {
+        seen_models: Arc::clone(&seen_default),
+        fail_go_until_ns: 10_000_000_000 + (five_hours_ms as i64) * 1_000_000,
+    });
+    let router_no_spill = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        Arc::clone(&pool) as Arc<dyn CredentialPool>,
+        transport_default.clone() as Arc<dyn LlmTransport>,
+        Arc::new(QuotaTracker::default()),
+        ladder_spill.clone(),
+        EgressTier::InternetRelay,
+    )
+    .with_clock(Arc::new(move || cr_clone.load(Ordering::SeqCst)))
+    .with_local_transport(transport_default as Arc<dyn LlmTransport>);
+
+    let out = router_no_spill
+        .route_complete(
+            make_req(
+                99,
+                1,
+                7,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("expected local fallback: {e}"));
+    assert_eq!(out.provider, "ollama");
+    let seen = seen_default
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
+    assert_eq!(
+        seen,
+        vec![
+            "opencode-go/qwen3-coder".to_owned(),
+            "qwen2.5-coder:7b".to_owned()
+        ]
+    );
+
+    // Explicit opt-in allows dynamic suffix and paid spillover.
+    let pool_opt_in = Arc::new(StickyCredentialPool::with_clock(
+        Arc::new(NoopRefresher),
+        Arc::new(|| 10_000_000_000),
+    ));
+    pool_opt_in
+        .add_account("opencode-go", go_acct.clone(), 1)
+        .await;
+    pool_opt_in
+        .add_account("opencode-zen", payg_acct.clone(), 1)
+        .await;
+    pool_opt_in
+        .add_account("ollama", local_acct.clone(), 1)
+        .await;
+    let seen_paid = Arc::new(Mutex::new(Vec::new()));
+    let transport_paid = Arc::new(ScriptedTransport {
+        seen_models: Arc::clone(&seen_paid),
+        fail_go_until_ns: 10_000_000_000 + (five_hours_ms as i64) * 1_000_000,
+    });
+    let ladder_paid = FallbackLadder::default_ladder().with_candidates(
+        ModelIntent::Standard,
+        vec![
+            RouteCandidate::new("opencode-go", "opencode-go/qwen3-coder", "qwen", false)
+                .with_billing_class(BillingClass::QuotaPack),
+            RouteCandidate::new(
+                "opencode-zen",
+                "opencode-zen/claude-sonnet-4",
+                "claude",
+                false,
+            )
+            .with_billing_class(BillingClass::MeteredPayg),
+        ],
+    );
+    let router_paid = LlmRouter::new(
+        Arc::new(StaticModelCatalog::new()),
+        pool_opt_in as Arc<dyn CredentialPool>,
+        transport_paid as Arc<dyn LlmTransport>,
+        Arc::new(QuotaTracker::default()),
+        ladder_paid,
+        EgressTier::InternetRelay,
+    )
+    .with_clock(Arc::new(|| 10_000_000_000))
+    .with_allow_paid_spillover(true);
+
+    let out_paid = router_paid
+        .route_complete(
+            make_req(
+                99,
+                2,
+                8,
+                ModelIntent::Standard,
+                CacheRetention::Default,
+                GrammarConstraint::None,
+            ),
+            None,
+        )
+        .await
+        .unwrap_or_else(|e| panic!("expected paid spillover when opted in: {e}"));
+    assert_eq!(out_paid.provider, "opencode-zen");
 }

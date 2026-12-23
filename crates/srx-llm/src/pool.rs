@@ -2,7 +2,7 @@
 
 use crate::{
     AccountHandle, AccountLeaseGuard, AuthKind, BlobDigest, CredentialPool, LlmError,
-    QuarantineState, RotationStrategy,
+    MAX_QUOTA_WINDOW_MS, QuarantineState, QuotaWindowKind, RotationStrategy,
 };
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
@@ -46,7 +46,7 @@ impl PoolSyncUpdate {
     pub const fn status_wire(&self) -> &'static str {
         match self.status {
             QuarantineState::Active => "healthy",
-            QuarantineState::Cooldown { .. } => "cooldown",
+            QuarantineState::Cooldown { .. } | QuarantineState::QuotaDepleted { .. } => "cooldown",
             QuarantineState::AuthExpired { .. } => "auth_expired",
             QuarantineState::Quarantined { .. } => "quarantined",
         }
@@ -60,10 +60,11 @@ impl PoolSyncUpdate {
         }
     }
 
-    /// Extracts optional `cooldown_until_ns` when in [`QuarantineState::Cooldown`].
+    /// Extracts optional `cooldown_until_ns` when in [`QuarantineState::Cooldown`] or [`QuarantineState::QuotaDepleted`].
     pub const fn cooldown_until_ns(&self) -> Option<i64> {
         match self.status {
-            QuarantineState::Cooldown { until_ns, .. } => Some(until_ns),
+            QuarantineState::Cooldown { until_ns, .. }
+            | QuarantineState::QuotaDepleted { until_ns, .. } => Some(until_ns),
             _ => None,
         }
     }
@@ -105,6 +106,15 @@ impl AccountSlot {
         let reason_code = match self.state {
             QuarantineState::Quarantined { reason_code } => Some(reason_code.to_string()),
             QuarantineState::AuthExpired { .. } => Some("401".to_owned()),
+            QuarantineState::QuotaDepleted { window, .. } => Some(
+                match window {
+                    QuotaWindowKind::Burst => "quota_burst",
+                    QuotaWindowKind::Rolling5h => "quota_5h",
+                    QuotaWindowKind::Rolling7d => "quota_7d",
+                    QuotaWindowKind::Rolling30d => "quota_30d",
+                }
+                .to_owned(),
+            ),
             _ => None,
         };
         PoolSyncUpdate {
@@ -327,7 +337,8 @@ impl StickyCredentialPool {
     fn is_selectable(slot: &mut AccountSlot, now_ns: i64) -> bool {
         match slot.state {
             QuarantineState::Active => true,
-            QuarantineState::Cooldown { until_ns, .. } => {
+            QuarantineState::Cooldown { until_ns, .. }
+            | QuarantineState::QuotaDepleted { until_ns, .. } => {
                 if now_ns >= until_ns {
                     slot.state = QuarantineState::Active;
                     true
@@ -538,6 +549,39 @@ impl CredentialPool for StickyCredentialPool {
                     _ => {}
                 }
                 let sync = should_sync.then(|| slot.to_sync_update(provider));
+                out = (slot.state, sync);
+                break;
+            }
+            out
+        };
+        self.emit_sync(sync_update);
+        state_out
+    }
+
+    async fn report_quota_window_exhausted(
+        &self,
+        account: &AccountHandle,
+        window: QuotaWindowKind,
+        reset_after_ms: u64,
+    ) -> QuarantineState {
+        let now_ns = (self.now_ns_fn)();
+        let clamped_ms = reset_after_ms.clamp(1, MAX_QUOTA_WINDOW_MS);
+        let delay_ns = i64::try_from(clamped_ms)
+            .unwrap_or(i64::MAX)
+            .saturating_mul(1_000_000);
+        let until_ns = now_ns.saturating_add(delay_ns);
+
+        let (state_out, sync_update) = {
+            let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+            let mut out = (QuarantineState::Quarantined { reason_code: 404 }, None);
+            for (provider, slots) in &mut inner.providers {
+                let Some(slot) = slots.iter_mut().find(|s| &s.handle == account) else {
+                    continue;
+                };
+                // Rolling-window exhaustion never increments `consecutive_faults`
+                // and never trips permanent quarantine (`ADR-0014`).
+                slot.state = QuarantineState::QuotaDepleted { until_ns, window };
+                let sync = Some(slot.to_sync_update(provider));
                 out = (slot.state, sync);
                 break;
             }
