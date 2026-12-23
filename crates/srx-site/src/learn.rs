@@ -400,7 +400,7 @@ pub fn render_games_arcade(
         "<p class=\"breadcrumb\">{breadcrumb_prefix}Games</p>\n\
 <div class=\"eyebrow\">{} SHARBH TRINITY ARCADE &middot; SCOPED WEBGL2 + PURE-CSS FALLBACK</div>\n\
 <h1>Interactive Sharbh Simulators</h1>\n\
-<p class=\"lead\">Operate a live Cedar Firewall Console, 6-stage Token Compressor, 3-axis Trishula Control Deck, and CAS <code>/undo</code> Time-Machine across <strong>{total_rounds} rounds</strong>.</p>\n{}\
+<p class=\"lead\">Operate a live Cedar Firewall Console, 6-stage Token Compressor, 3-axis Trishula Control Deck, CAS <code>/undo</code> Time-Machine, Swarm Refinery, and Voice Guard across <strong>{total_rounds} rounds</strong>.</p>\n{}\
 <section class=\"trinity-arcades\">\n\
 <div class=\"section-head\"><div><div class=\"eyebrow\">SHARBH TRINITY 3D WEBGL2 ARCADES</div><h2>Play Across All Three Repositories</h2></div></div>\n\
 <div class=\"grid grid-3\">\n\
@@ -706,6 +706,26 @@ pub fn render_drill(
     let spec_url = resolve_doc_ref(&scenario.spec_ref, doc_route_map, href);
     let (category, eyebrow_word, ic, _chip_cls) = game_meta(&scenario.game);
     let use_arcade = arcade_enabled && ARCADE_ENABLED_GAMES.contains(&scenario.game.as_str());
+    let mut switcher = String::from("<nav class=\"arcade-switcher\" aria-label=\"Switch arcade game\">");
+    for (slug, label) in [
+        ("cedar", "CEDAR: BREACH"),
+        ("undo", "UNDO: REWIND"),
+        ("tokens", "TOKENS: CRUSH"),
+        ("lattice", "LATTICE: TRISHULA"),
+        ("swarm", "SWARM: REFINERY"),
+        ("voice", "VOICE: GUARD"),
+    ] {
+        let cur = if slug == scenario.game {
+            " aria-current=\"page\""
+        } else {
+            ""
+        };
+        switcher.push_str(&format!(
+            "<a href=\"{}\"{cur}>{label}</a>",
+            href(&format!("{base}/{slug}/"))
+        ));
+    }
+    switcher.push_str("</nav>\n");
 
     let meta_pills = if use_arcade {
         "<span class=\"status-pill status-pill--accent\"><span class=\"nowrap\">WebGL2 WASM</span></span>\
@@ -820,6 +840,7 @@ pub fn render_drill(
 <span>Score <strong id=\"arcade-score\">0</strong></span>\
 <span>Focus <strong id=\"arcade-focus\">0</strong></span>\
 <span>Streak <strong id=\"arcade-streak\">0</strong></span>\
+<span>Mult <strong id=\"arcade-mult\">1x</strong></span>\
 <span>Grade <strong id=\"arcade-grade\">D</strong></span>\
 </div>\
 <span class=\"status-pill status-pill--warn\">Daily Seed (UTC)</span>\
@@ -855,6 +876,7 @@ pub fn render_drill(
 <p><strong>Active Rule:</strong> <code id=\"arcade-rule\"></code></p>\n\
 <p><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">sharbh source</a> &middot; <a href=\"https://github.com/SharbhDev/shulni\" rel=\"noopener noreferrer\">SharbhDev/shulni</a> &middot; <a href=\"https://github.com/SharbhDev/prangri\" rel=\"noopener noreferrer\">SharbhDev/prangri</a></p>\n\
 </aside>\n\
+{switcher}\
 </section>\n\
 <div class=\"arcade-classic-wrap\">\n",
         ));
