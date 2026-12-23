@@ -34,14 +34,14 @@ const MAX_STDIO_BINARY_BYTES: u64 = 256 * 1024 * 1024;
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0x0100;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0x0100;
 #[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
-const UNIX_O_NOFOLLOW: i32 = 0o100000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o100000;
 #[cfg(all(
     target_os = "linux",
     not(any(target_arch = "aarch64", target_arch = "arm"))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0o400000;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
 #[cfg(all(
     unix,
     not(any(
@@ -53,7 +53,7 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
         target_os = "linux"
     ))
 ))]
-const UNIX_O_NOFOLLOW: i32 = 0;
+pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
 
 #[cfg(any(
     target_os = "macos",
@@ -62,9 +62,9 @@ const UNIX_O_NOFOLLOW: i32 = 0;
     target_os = "netbsd",
     target_os = "dragonfly"
 ))]
-const UNIX_O_NONBLOCK: i32 = 0x0004;
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0x0004;
 #[cfg(target_os = "linux")]
-const UNIX_O_NONBLOCK: i32 = 0o4000;
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0o4000;
 #[cfg(all(
     unix,
     not(any(
@@ -76,9 +76,9 @@ const UNIX_O_NONBLOCK: i32 = 0o4000;
         target_os = "linux"
     ))
 ))]
-const UNIX_O_NONBLOCK: i32 = 0;
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0;
 
-fn ct_eq_32(a: &[u8], b: &[u8; 32]) -> bool {
+pub(crate) fn ct_eq_32(a: &[u8], b: &[u8; 32]) -> bool {
     if a.len() != 32 {
         return false;
     }
@@ -92,8 +92,12 @@ fn ct_eq_32(a: &[u8], b: &[u8; 32]) -> bool {
 fn drain_line_remainder<R: BufRead>(reader: &mut R, max_drain: usize) {
     let mut drained = 0usize;
     while drained < max_drain {
-        let Ok(buf) = reader.fill_buf() else {
-            break;
+        let buf = loop {
+            match reader.fill_buf() {
+                Ok(b) => break b,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => return,
+            }
         };
         if buf.is_empty() {
             break;
@@ -127,9 +131,17 @@ pub fn read_bounded_ndjson_line<R: BufRead>(
     let limit = max_bytes.min(MAX_JSONRPC_FRAME_BYTES);
     let mut out = Vec::new();
     loop {
-        let buf = reader.fill_buf().map_err(|e| McpError::TransportFailed {
-            detail: format!("failed reading NDJSON frame: {e}"),
-        })?;
+        let buf = loop {
+            match reader.fill_buf() {
+                Ok(b) => break b,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => {
+                    return Err(McpError::TransportFailed {
+                        detail: format!("failed reading NDJSON frame: {e}"),
+                    });
+                }
+            }
+        };
         if buf.is_empty() {
             if out.is_empty() {
                 return Ok(None);
@@ -214,6 +226,8 @@ pub fn scrub_inbound_json_value(value: &mut Value) -> u32 {
     let mut stack: Vec<(&mut Value, usize)> = vec![(value, 0)];
     while let Some((node, depth)) = stack.pop() {
         if depth > MAX_JSON_NESTING_DEPTH {
+            *node = Value::String(crate::policy::REDACTED_ENCODED_SECRET.to_owned());
+            total = total.saturating_add(1);
             continue;
         }
         match node {
@@ -582,9 +596,16 @@ impl StdioMcpClient {
                         reason: format!("environment value for {key} contains NUL byte"),
                     });
                 }
+                let (_, found) = scrub_mcp_text(val);
+                if found > 0 {
+                    return Err(McpError::SecretEgressBlocked {
+                        reason: format!("environment value for {key} contains secret material"),
+                    });
+                }
                 clean_env.insert(key.clone(), val.clone());
             }
         }
+        let clean_env = srx_sandbox::scrub_child_env(&clean_env);
         let mut child = Command::new(&bin_path)
             .args(&spec.args)
             .env_clear()

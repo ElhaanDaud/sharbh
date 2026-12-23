@@ -241,8 +241,10 @@ pub fn validate_remote_endpoint(
     let host = ep.host.trim();
     if host.is_empty()
         || host != ep.host
+        || !host.is_ascii()
         || host.ends_with('.')
         || host.contains('@')
+        || host.contains('%')
         || host.contains('/')
         || host.contains('\\')
         || host.contains('?')
@@ -322,6 +324,9 @@ pub fn validate_remote_endpoint(
 }
 
 fn has_bad_remote_path(path: &str) -> bool {
+    if !path.is_ascii() {
+        return true;
+    }
     let lower = path.to_ascii_lowercase();
     if lower.contains('\\')
         || lower.contains('?')
@@ -332,6 +337,9 @@ fn has_bad_remote_path(path: &str) -> bool {
         || lower.contains("%0d")
         || lower.contains("%0a")
         || lower.contains("%25")
+        || lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
         || lower.contains("/./")
         || lower.ends_with("/.")
         || lower.contains('\0')
@@ -468,11 +476,22 @@ impl McpManager {
         match &cfg.transport {
             McpTransportKind::Stdio => {
                 validate_launcher(&cfg.spec)?;
-                if cfg.require_binary_digest && cfg.spec.expected_sha256.is_none() {
-                    return Err(McpError::BinaryNotPinned {
-                        server_id,
-                        reason: "stdio MCP server requires expected_sha256".to_owned(),
-                    });
+                if cfg.require_binary_digest {
+                    match cfg.spec.expected_sha256 {
+                        None => {
+                            return Err(McpError::BinaryNotPinned {
+                                server_id,
+                                reason: "stdio MCP server requires expected_sha256".to_owned(),
+                            });
+                        }
+                        Some(d) if d.0 == [0u8; 32] => {
+                            return Err(McpError::BinaryNotPinned {
+                                server_id,
+                                reason: "expected_sha256 digest must not be all-zero".to_owned(),
+                            });
+                        }
+                        Some(_) => {}
+                    }
                 }
                 if cfg.requested_tier == SandboxTier::Tier3WorktreeOnly
                     && cfg.tier3_override.is_none()
@@ -1346,6 +1365,12 @@ fn verify_pinned_binary_on_disk(cfg: &ManagedServerConfig) -> Result<(), McpErro
             reason: "expected_sha256 is required for on-disk verification".to_owned(),
         });
     };
+    if expected.0 == [0u8; 32] {
+        return Err(McpError::BinaryNotPinned {
+            server_id: cfg.spec.server_id.clone(),
+            reason: "expected_sha256 digest must not be all-zero".to_owned(),
+        });
+    }
     let bin_path = Path::new(&cfg.spec.binary_path);
     let parent = match bin_path.parent() {
         Some(p) if !p.as_os_str().is_empty() => p,
@@ -1374,19 +1399,62 @@ fn verify_pinned_binary_on_disk(cfg: &ManagedServerConfig) -> Result<(), McpErro
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::MetadataExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
         if meta.nlink() != 1 {
             return Err(McpError::BinaryNotPinned {
                 server_id: cfg.spec.server_id.clone(),
                 reason: "binary must be a regular file with one link and no symlink".to_owned(),
             });
         }
+        if meta.permissions().mode() & 0o002 != 0 {
+            return Err(McpError::BinaryNotPinned {
+                server_id: cfg.spec.server_id.clone(),
+                reason: "binary must not be world-writable".to_owned(),
+            });
+        }
     }
-    // Stream SHA-256 without loading 256 MiB into memory.
-    let mut file = std::fs::File::open(&resolved).map_err(|e| McpError::BinaryNotPinned {
+    // Open with O_NOFOLLOW | O_NONBLOCK and verify identity to close TOCTOU and FIFO hangs.
+    let mut opts = std::fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(crate::stdio::UNIX_O_NOFOLLOW | crate::stdio::UNIX_O_NONBLOCK);
+    }
+    let mut file = opts
+        .open(&resolved)
+        .map_err(|e| McpError::BinaryNotPinned {
+            server_id: cfg.spec.server_id.clone(),
+            reason: e.to_string(),
+        })?;
+    let file_meta = file.metadata().map_err(|e| McpError::BinaryNotPinned {
         server_id: cfg.spec.server_id.clone(),
         reason: e.to_string(),
     })?;
+    if !file_meta.file_type().is_file() {
+        return Err(McpError::BinaryNotPinned {
+            server_id: cfg.spec.server_id.clone(),
+            reason: "opened binary is not a regular file".to_owned(),
+        });
+    }
+    if file_meta.len() > MAX_LAUNCHER_BINARY_BYTES {
+        return Err(McpError::BinaryNotPinned {
+            server_id: cfg.spec.server_id.clone(),
+            reason: "binary exceeds maximum verification size".to_owned(),
+        });
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (file_meta.dev(), file_meta.ino()) != (meta.dev(), meta.ino()) || file_meta.nlink() != 1
+        {
+            return Err(McpError::BinaryNotPinned {
+                server_id: cfg.spec.server_id.clone(),
+                reason: "binary changed between stat and open".to_owned(),
+            });
+        }
+    }
+    // Stream SHA-256 without loading 256 MiB into memory.
     let mut hasher = Sha256::new();
     let mut buf = [0u8; 64 * 1024];
     let mut total = 0u64;
@@ -1408,7 +1476,7 @@ fn verify_pinned_binary_on_disk(cfg: &ManagedServerConfig) -> Result<(), McpErro
         hasher.update(&buf[..n]);
     }
     let digest = hasher.finalize();
-    if digest.as_slice() != expected.0 {
+    if !crate::stdio::ct_eq_32(digest.as_slice(), &expected.0) {
         return Err(McpError::BinaryDigestMismatch {
             server_id: cfg.spec.server_id.clone(),
         });

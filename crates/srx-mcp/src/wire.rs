@@ -466,7 +466,8 @@ fn is_valid_header_name(name: &str) -> bool {
 }
 
 fn is_valid_header_value(val: &str) -> bool {
-    val.bytes().all(|b| b == b'\t' || (b >= 0x20 && b != 0x7f))
+    val.bytes()
+        .all(|b| b == b'\t' || (0x20..=0x7e).contains(&b))
 }
 
 /// Builds outbound HTTP headers without spoofed fields after policy approval (`V-21`).
@@ -496,6 +497,18 @@ pub fn build_remote_mcp_headers(
         });
     }
 
+    let mut connection_hop_headers = BTreeSet::new();
+    for (k, v) in incoming {
+        if k.trim().eq_ignore_ascii_case("connection") {
+            for tok in v.split(',') {
+                let t = tok.trim().to_ascii_lowercase();
+                if !t.is_empty() {
+                    connection_hop_headers.insert(t);
+                }
+            }
+        }
+    }
+
     let mut seen_lower = BTreeSet::new();
     let mut pairs: Vec<(String, String)> = Vec::new();
     for (k, v) in incoming {
@@ -506,10 +519,15 @@ pub fn build_remote_mcp_headers(
                 reason: format!("header name or value exceeds {MAX_REMOTE_HEADER_LEN} bytes"),
             });
         }
+        if !is_valid_header_value(val) {
+            return Err(McpError::FrameInvalid {
+                reason: "header name or value contains invalid characters".to_owned(),
+            });
+        }
         if name.starts_with(':') {
             continue;
         }
-        if !is_valid_header_name(name) || !is_valid_header_value(val) {
+        if !is_valid_header_name(name) {
             return Err(McpError::FrameInvalid {
                 reason: "header name or value contains invalid characters".to_owned(),
             });
@@ -561,6 +579,8 @@ pub fn build_remote_mcp_headers(
                 | "transfer-encoding"
         ) || lower.starts_with("x-forwarded-")
             || lower.starts_with("srx.")
+            || lower.starts_with("srx-")
+            || connection_hop_headers.contains(&lower)
         {
             continue;
         }

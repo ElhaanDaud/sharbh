@@ -67,10 +67,17 @@ pub struct ReadOnlyDbGuard;
 /// Maximum SQL statement length accepted by [`ReadOnlyDbGuard::validate_read_only_sql`].
 pub const MAX_SQL_BYTES: usize = 16 * 1024;
 
-const fn is_bidi_override(ch: char) -> bool {
+const fn is_bidi_or_invisible_control(ch: char) -> bool {
     matches!(
         ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
     )
 }
 
@@ -99,6 +106,9 @@ impl ReadOnlyDbGuard {
         if trimmed.is_empty()
             || trimmed == "."
             || trimmed == ".."
+            || trimmed.starts_with('.')
+            || trimmed.ends_with('.')
+            || trimmed.contains("..")
             || trimmed.len() > 128
             || !trimmed
                 .bytes()
@@ -112,15 +122,19 @@ impl ReadOnlyDbGuard {
     /// Rejects multi-statement SQL, comments, dollar-quoting, and all DDL/DML/filesystem keywords.
     pub fn validate_read_only_sql(sql: &str) -> Result<(), DbIntrospectError> {
         let trimmed = sql.trim();
+        let lower_sql = trimmed.to_ascii_lowercase();
         if trimmed.is_empty()
             || trimmed.len() > MAX_SQL_BYTES
             || trimmed.chars().any(|c| {
-                (c.is_control() && !matches!(c, '\t' | '\n' | '\r')) || is_bidi_override(c)
+                (c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+                    || is_bidi_or_invisible_control(c)
             })
             || trimmed.contains("--")
             || trimmed.contains("/*")
             || trimmed.contains("*/")
             || trimmed.contains('#')
+            || lower_sql.contains("u&\"")
+            || lower_sql.contains("u&'")
             || contains_dollar_quote(trimmed)
         {
             return Err(DbIntrospectError::ReadOnlyViolation);
@@ -235,6 +249,49 @@ impl ReadOnlyDbGuard {
             "lo_open",
             "lo_truncate",
             "lo_truncate64",
+            "lo_creat",
+            "lo_write",
+            "lo_lseek",
+            "lo_lseek64",
+            "lo_close",
+            "lo_tell",
+            "pg_sleep_for",
+            "pg_sleep_until",
+            "pg_export_snapshot",
+            "pg_logical_emit_message",
+            "pg_start_backup",
+            "pg_stop_backup",
+            "pg_backup_start",
+            "pg_backup_stop",
+            "pg_promote",
+            "load_file",
+            "outfile",
+            "dumpfile",
+            "sleep",
+            "benchmark",
+            "get_lock",
+            "release_lock",
+            "release_all_locks",
+            "parquet_scan",
+            "csv_scan",
+            "iceberg_scan",
+            "delta_scan",
+            "sqlite_scan",
+            "postgres_scan",
+            "mysql_scan",
+            "read_xlsx",
+            "http_get",
+            "http_post",
+            "http_put",
+            "http_delete",
+            "http_head",
+            "export",
+            "install",
+            "force_install",
+            "sniff_csv",
+            "current_env",
+            "sqlite_dbpage",
+            "sqlite_dbdata",
             "query_to_xml_and_xmlschema",
             "table_to_xml",
             "database_to_xml",
@@ -247,7 +304,13 @@ impl ReadOnlyDbGuard {
                 continue;
             }
             let lower = token.to_ascii_lowercase();
-            if FORBIDDEN.contains(&lower.as_str()) || lower.starts_with("dblink_") {
+            if FORBIDDEN.contains(&lower.as_str())
+                || lower.starts_with("dblink_")
+                || lower.starts_with("pg_advisory_")
+                || lower.starts_with("pg_try_advisory_")
+                || lower.starts_with("pg_ls_")
+                || lower.starts_with("pg_stat_reset")
+            {
                 return Err(DbIntrospectError::ReadOnlyViolation);
             }
             if (prev_lower == "for" || prev_lower == "key")

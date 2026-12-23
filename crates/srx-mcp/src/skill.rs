@@ -353,21 +353,19 @@ pub fn compute_bundle_manifest_digest(
 /// Rejects Unicode Bidi Trojan-Source, zero-width, C1, tag-smuggling, and ANSI control characters.
 fn contains_dangerous_control(text: &str) -> bool {
     text.chars().any(|c| {
-        matches!(
-            c,
-            '\0'
-                | '\x1b'
-                | '\x7f'
-                | '\u{0080}'..='\u{009F}'
-                | '\u{00AD}'
-                | '\u{061C}'
-                | '\u{200B}'..='\u{200F}'
-                | '\u{2028}'..='\u{202E}'
-                | '\u{2060}'
-                | '\u{2066}'..='\u{2069}'
-                | '\u{FEFF}'
-                | '\u{E0000}'..='\u{E007F}'
-        )
+        (c.is_control() && !matches!(c, '\t' | '\n' | '\r'))
+            || matches!(
+                c,
+                '\u{0080}'..='\u{009F}'
+                    | '\u{00AD}'
+                    | '\u{061C}'
+                    | '\u{200B}'..='\u{200F}'
+                    | '\u{2028}'..='\u{202E}'
+                    | '\u{2060}'
+                    | '\u{2066}'..='\u{2069}'
+                    | '\u{FEFF}'
+                    | '\u{E0000}'..='\u{E007F}'
+            )
     })
 }
 
@@ -385,6 +383,11 @@ pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError
         ));
     }
     let text = raw.replace("\r\n", "\n");
+    if text.contains('\r') {
+        return Err(SkillError::InvalidFrontmatter(
+            "bare carriage return is blocked".to_owned(),
+        ));
+    }
     let (delim, after_open) = if let Some(rest) = text.strip_prefix("---\n") {
         ("---", rest)
     } else if let Some(rest) = text.strip_prefix("+++\n") {
@@ -468,15 +471,19 @@ pub fn parse_skill_frontmatter(raw: &str) -> Result<SkillFrontmatter, SkillError
         )));
     }
     let triggers = lists.remove("triggers").unwrap_or_default();
-    if triggers.len() > 16 || triggers.iter().any(|t| t.len() > 48) {
+    if triggers.len() > 16 || triggers.iter().any(|t| t.trim().is_empty() || t.len() > 48) {
         return Err(SkillError::InvalidFrontmatter(
             "triggers list exceeds count or length limit".to_owned(),
         ));
     }
     let allowed_tools = lists.remove("allowed_tools").unwrap_or_default();
-    if allowed_tools.len() > 32 {
+    if allowed_tools.len() > 32
+        || allowed_tools
+            .iter()
+            .any(|t| t.trim().is_empty() || t.len() > 128)
+    {
         return Err(SkillError::InvalidFrontmatter(
-            "allowed_tools list exceeds 32 entries".to_owned(),
+            "allowed_tools list exceeds count or length limit".to_owned(),
         ));
     }
     let cas_scripts = lists.remove("cas_scripts").unwrap_or_default();
@@ -778,7 +785,13 @@ impl SkillInstaller {
         clock: Box<dyn OsClock>,
         policy: Option<Box<dyn PolicyEngine>>,
     ) -> Result<Self, SkillError> {
-        if !root.exists() {
+        if let Ok(meta) = fs::symlink_metadata(root) {
+            if meta.file_type().is_symlink() {
+                return Err(SkillError::PathRejected {
+                    path: root.display().to_string(),
+                });
+            }
+        } else {
             fs::create_dir_all(root).map_err(|e| SkillError::Io {
                 detail: format!("create skills root failed: {e}"),
             })?;
@@ -948,6 +961,26 @@ impl SkillInstaller {
                 return Err(SkillError::UndeclaredFile { path: rel.clone() });
             }
         }
+        let mut actual_total_bytes = 0u64;
+        for entry in &manifest.files {
+            let Some(payload) = req.files.get(&entry.rel_path) else {
+                return Err(SkillError::DigestMismatch {
+                    path: entry.rel_path.clone(),
+                });
+            };
+            if payload.len() as u64 != entry.byte_len {
+                return Err(SkillError::DigestMismatch {
+                    path: entry.rel_path.clone(),
+                });
+            }
+            actual_total_bytes = actual_total_bytes.saturating_add(payload.len() as u64);
+            if actual_total_bytes > MAX_SKILL_BUNDLE_TOTAL_BYTES {
+                return Err(SkillError::BundleTooLarge {
+                    max_bytes: MAX_SKILL_BUNDLE_TOTAL_BYTES,
+                    actual_bytes: actual_total_bytes,
+                });
+            }
+        }
 
         // Phase: Staging (non-executable writes inside a fresh exclusive stage directory).
         fs::create_dir(stage_abs).map_err(|e| SkillError::Io {
@@ -990,7 +1023,7 @@ impl SkillInstaller {
             path: e.to_string(),
         })?;
         let mut actual_files = BTreeSet::new();
-        collect_regular_files(stage_abs, stage_abs, &mut actual_files)?;
+        collect_regular_files(stage_abs, stage_abs, 0, &mut actual_files)?;
         for found in &actual_files {
             if found != "manifest.json" && !declared.contains_key(found.as_str()) {
                 return Err(SkillError::UndeclaredFile {
@@ -1145,9 +1178,21 @@ impl SkillInstaller {
                 detail: format!("atomic CAS publish rename failed: {e}"),
             })?;
         } else {
-            // Re-verify existing CAS directory so idempotent re-installs fail closed on tamper.
-            let (_existing_manifest, _existing_skill) =
+            // Re-verify existing CAS directory and all companion files so idempotent re-installs fail closed on tamper.
+            let (existing_manifest, _existing_skill) =
                 self.load_and_verify_cas_entry(&manifest.skill_id, &computed_hex)?;
+            let cas_dir = ConfinedDir::open(&cas_abs).map_err(|e| SkillError::PathRejected {
+                path: e.to_string(),
+            })?;
+            for entry in &existing_manifest.files {
+                let bytes =
+                    read_verified_regular(&cas_abs, &cas_dir, &entry.rel_path, entry.byte_len)?;
+                if bytes.len() as u64 != entry.byte_len || sha256_hex(&bytes) != entry.sha256_hex {
+                    return Err(SkillError::DigestMismatch {
+                        path: entry.rel_path.clone(),
+                    });
+                }
+            }
         }
 
         // Phase: Swapping (atomic active pointer file, never symlinks).
@@ -1293,30 +1338,33 @@ impl SkillInstaller {
         if !acquired {
             return Err(SkillError::InstallLockBusy);
         }
-        let staging_dir = self.root.as_path().join(".staging");
-        let mut removed = 0usize;
-        let entries = fs::read_dir(&staging_dir).map_err(|e| SkillError::Io {
-            detail: e.to_string(),
-        })?;
-        for entry in entries {
-            let entry = entry.map_err(|e| SkillError::Io {
+        let res = (|| -> Result<usize, SkillError> {
+            let staging_dir = self.root.as_path().join(".staging");
+            let mut removed = 0usize;
+            let entries = fs::read_dir(&staging_dir).map_err(|e| SkillError::Io {
                 detail: e.to_string(),
             })?;
-            let p = entry.path();
-            let meta = fs::symlink_metadata(&p).map_err(|e| SkillError::Io {
-                detail: e.to_string(),
-            })?;
-            let deleted = if meta.file_type().is_dir() {
-                fs::remove_dir_all(&p).is_ok()
-            } else {
-                fs::remove_file(&p).is_ok()
-            };
-            if deleted {
-                removed = removed.saturating_add(1);
+            for entry in entries {
+                let entry = entry.map_err(|e| SkillError::Io {
+                    detail: e.to_string(),
+                })?;
+                let p = entry.path();
+                let meta = fs::symlink_metadata(&p).map_err(|e| SkillError::Io {
+                    detail: e.to_string(),
+                })?;
+                let deleted = if meta.file_type().is_dir() {
+                    fs::remove_dir_all(&p).is_ok()
+                } else {
+                    fs::remove_file(&p).is_ok()
+                };
+                if deleted {
+                    removed = removed.saturating_add(1);
+                }
             }
-        }
+            Ok(removed)
+        })();
         let _ = self.lock.unlock(&lock_str);
-        Ok(removed)
+        res
     }
 
     /// Loads `SKILL.md` only from immutable CAS storage and verifies SHA-256 again (`V-INV-14`).
@@ -1420,6 +1468,11 @@ impl SkillInstaller {
             "explore" => AgentMode::Explore,
             _ => AgentMode::Plan,
         };
+        if matches!(agent_mode, AgentMode::Plan | AgentMode::Explore) {
+            return Err(SkillError::PolicyDenied {
+                reason: "read-only agent mode forbids skill script execution".to_owned(),
+            });
+        }
         let req = PolicyRequest {
             principal_type: "Agent".to_owned(),
             principal_id: skill_id.to_owned(),
@@ -1534,6 +1587,20 @@ impl SkillInstaller {
                 "active pointer cannot assert OperatorSigned trust rank".to_owned(),
             ));
         }
+        if contains_dangerous_control(&ptr.summary_stub)
+            || ptr.triggers.iter().any(|t| contains_dangerous_control(t))
+        {
+            return Err(SkillError::InvalidFrontmatter(
+                "control or bidirectional characters are blocked".to_owned(),
+            ));
+        }
+        let actual_tokens = compute_stub_tokens(&ptr.skill_id, &ptr.summary_stub, &ptr.triggers);
+        if actual_tokens > MAX_SINGLE_SKILL_STUB_TOKENS {
+            return Err(SkillError::StubTooLarge {
+                max_tokens: MAX_SINGLE_SKILL_STUB_TOKENS,
+                actual_tokens,
+            });
+        }
         Ok(ptr)
     }
 
@@ -1626,6 +1693,15 @@ impl SkillRegistry {
     /// Inserts one stub entry after it checks the recomputed single-stub token cap.
     pub fn insert(&mut self, mut stub: SkillStubEntry) -> Result<(), SkillError> {
         validate_skill_id(&stub.skill_id)?;
+        if contains_dangerous_control(&stub.summary_stub)
+            || stub.triggers.iter().any(|t| contains_dangerous_control(t))
+        {
+            return Err(SkillError::InvalidFrontmatter(
+                "control or bidirectional characters are blocked".to_owned(),
+            ));
+        }
+        let (clean_summary, _) = scrub_mcp_text(&stub.summary_stub);
+        stub.summary_stub = clean_summary;
         let actual_tokens = compute_stub_tokens(&stub.skill_id, &stub.summary_stub, &stub.triggers);
         if actual_tokens > MAX_SINGLE_SKILL_STUB_TOKENS {
             return Err(SkillError::StubTooLarge {
@@ -1779,11 +1855,19 @@ fn set_non_executable_readonly(path: &Path) -> Result<(), SkillError> {
     Ok(())
 }
 
+const MAX_SKILL_DIR_DEPTH: usize = 16;
+
 fn collect_regular_files(
     root: &Path,
     dir: &Path,
+    depth: usize,
     out: &mut BTreeSet<String>,
 ) -> Result<(), SkillError> {
+    if depth > MAX_SKILL_DIR_DEPTH {
+        return Err(SkillError::PathRejected {
+            path: dir.display().to_string(),
+        });
+    }
     let entries = fs::read_dir(dir).map_err(|e| SkillError::Io {
         detail: e.to_string(),
     })?;
@@ -1801,8 +1885,14 @@ fn collect_regular_files(
             });
         }
         if meta.is_dir() {
-            collect_regular_files(root, &p, out)?;
+            collect_regular_files(root, &p, depth.saturating_add(1), out)?;
         } else if meta.is_file() {
+            if out.len() >= MAX_SKILL_BUNDLE_FILES * 4 {
+                return Err(SkillError::TooManyFiles {
+                    max_files: MAX_SKILL_BUNDLE_FILES,
+                    actual_files: out.len().saturating_add(1),
+                });
+            }
             let rel = p
                 .strip_prefix(root)
                 .map_err(|e| SkillError::PathRejected {

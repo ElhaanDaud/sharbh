@@ -147,6 +147,20 @@ pub fn compute_schema_digest(schema_json: &str) -> ContentDigest {
     ContentDigest(out)
 }
 
+pub(crate) const fn is_bidi_or_invisible_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'
+            | '\u{2066}'..='\u{2069}'
+            | '\u{FEFF}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
 /// Computes a canonical tool fingerprint with domain separation over metadata and sorted schema keys.
 pub fn compute_tool_fingerprint(
     server_id: &str,
@@ -155,9 +169,18 @@ pub fn compute_tool_fingerprint(
     schema_json: &str,
     action_risk: ActionRisk,
 ) -> ContentDigest {
-    let canonical_schema = match serde_json::from_str::<serde_json::Value>(schema_json) {
-        Ok(val) => canonicalize_json(&val),
-        Err(_) => schema_json.to_owned(),
+    let canonical_schema = if crate::wire::precheck_json_depth(
+        schema_json.as_bytes(),
+        crate::wire::MAX_JSON_NESTING_DEPTH,
+    )
+    .is_ok()
+    {
+        match serde_json::from_str::<serde_json::Value>(schema_json) {
+            Ok(val) => canonicalize_json(&val),
+            Err(_) => schema_json.to_owned(),
+        }
+    } else {
+        schema_json.to_owned()
     };
     let mut hasher = Sha256::new();
     hasher.update(b"srx.mcp.tool.v1\0");
@@ -456,9 +479,13 @@ pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
     let id = &spec.server_id;
     if id.is_empty()
         || id != id.trim()
-        || id
-            .chars()
-            .any(|c| c == '\0' || c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\'))
+        || id.chars().any(|c| {
+            c == '\0'
+                || c.is_whitespace()
+                || c.is_control()
+                || is_bidi_or_invisible_control(c)
+                || matches!(c, '/' | '\\')
+        })
     {
         return Err(McpError::UnpinnedLauncher {
             reason: "server id is empty or contains invalid characters".to_owned(),
@@ -468,9 +495,9 @@ pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
     let bin = &spec.binary_path;
     if bin.is_empty()
         || bin != bin.trim()
-        || bin
-            .chars()
-            .any(|c| c == '\0' || c.is_whitespace() || c.is_control())
+        || bin.chars().any(|c| {
+            c == '\0' || c.is_whitespace() || c.is_control() || is_bidi_or_invisible_control(c)
+        })
     {
         return Err(McpError::UnpinnedLauncher {
             reason: "binary path is empty or contains invalid characters".to_owned(),
@@ -514,8 +541,9 @@ pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
         }
     }
     if spec.args.iter().any(|a| {
-        a.chars()
-            .any(|c| c == '\0' || c == '\r' || c == '\n' || c.is_control())
+        a.chars().any(|c| {
+            c == '\0' || c == '\r' || c == '\n' || c.is_control() || is_bidi_or_invisible_control(c)
+        })
     }) {
         return Err(McpError::UnpinnedLauncher {
             reason: "launcher argument contains control characters".to_owned(),
@@ -611,6 +639,22 @@ pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
         "perl",
         "ruby",
         "php",
+        "ssh",
+        "scp",
+        "sftp",
+        "rsync",
+        "su",
+        "pkexec",
+        "chroot",
+        "nsenter",
+        "unshare",
+        "expect",
+        "tmux",
+        "screen",
+        "strace",
+        "ltrace",
+        "gdb",
+        "lldb",
     ];
     if BANNED_WRAPPERS.contains(&base) || is_versioned_interpreter(base) {
         return Err(McpError::UnpinnedLauncher {
@@ -676,7 +720,7 @@ pub fn validate_launcher(spec: &McpServerSpec) -> Result<(), McpError> {
 }
 
 fn is_versioned_interpreter(base: &str) -> bool {
-    if base.starts_with("ld-linux") {
+    if base.starts_with("ld-linux") || base.starts_with("ld-musl") {
         return true;
     }
     const PREFIXES: &[&str] = &[
@@ -754,30 +798,63 @@ pub struct McpAppManifest {
 
 /// Validates an [`McpAppManifest`]: requires `ui://` scheme, title, and non-empty TUI fallback.
 pub fn validate_app_manifest(manifest: &McpAppManifest) -> Result<(), McpError> {
+    if manifest.uri.len() > 256 {
+        return Err(McpError::InvalidAppManifest {
+            reason: "manifest URI exceeds 256 bytes".to_owned(),
+        });
+    }
+    if manifest.title.len() > 256 {
+        return Err(McpError::InvalidAppManifest {
+            reason: "manifest title exceeds 256 bytes".to_owned(),
+        });
+    }
+    if manifest.tui_fallback.len() > 16 * 1024 {
+        return Err(McpError::InvalidAppManifest {
+            reason: "manifest tui_fallback exceeds 16 KiB".to_owned(),
+        });
+    }
     let Some(rest) = manifest.uri.strip_prefix("ui://") else {
         return Err(McpError::InvalidAppManifest {
             reason: "manifest URI must start with ui://".to_owned(),
         });
     };
+    let lower_rest = rest.to_ascii_lowercase();
     if rest.is_empty()
         || rest.starts_with('/')
-        || rest
-            .chars()
-            .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '\\' | '@'))
-        || rest.split('/').any(|seg| seg == "..")
+        || rest.contains("//")
+        || rest.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || is_bidi_or_invisible_control(c)
+                || matches!(c, '\\' | '@')
+        })
+        || lower_rest.contains("%2e")
+        || lower_rest.contains("%2f")
+        || lower_rest.contains("%5c")
+        || lower_rest.contains("%00")
+        || rest.split('/').any(|seg| seg == ".." || seg == ".")
     {
         return Err(McpError::InvalidAppManifest {
             reason: "manifest URI contains invalid host or path characters".to_owned(),
         });
     }
-    if manifest.title.trim().is_empty() {
+    if manifest.title.trim().is_empty()
+        || manifest
+            .title
+            .chars()
+            .any(|c| c.is_control() || is_bidi_or_invisible_control(c))
+    {
         return Err(McpError::InvalidAppManifest {
-            reason: "manifest title is empty".to_owned(),
+            reason: "manifest title is empty or contains invalid characters".to_owned(),
         });
     }
-    if manifest.tui_fallback.trim().is_empty() {
+    if manifest.tui_fallback.trim().is_empty()
+        || manifest.tui_fallback.chars().any(|c| {
+            (c.is_control() && !matches!(c, '\t' | '\n')) || is_bidi_or_invisible_control(c)
+        })
+    {
         return Err(McpError::InvalidAppManifest {
-            reason: "manifest requires structured tui_fallback text".to_owned(),
+            reason: "manifest tui_fallback is empty or contains invalid characters".to_owned(),
         });
     }
     Ok(())
@@ -1034,7 +1111,12 @@ impl McpRouter {
         Ok(server
             .tools
             .values()
-            .map(|t| t.entry.stub.clone())
+            .map(|t| {
+                let mut stub = t.entry.stub.clone();
+                let (clean_summary, _) = scrub_mcp_text(&stub.summary_stub);
+                stub.summary_stub = clean_summary;
+                stub
+            })
             .collect())
     }
 
@@ -1371,6 +1453,10 @@ impl McpRouter {
                 reason: "permit TTL must be positive".to_owned(),
             });
         }
+        crate::wire::precheck_json_depth(
+            args_json.as_bytes(),
+            crate::wire::MAX_JSON_NESTING_DEPTH,
+        )?;
         let parsed: serde_json::Value =
             serde_json::from_str(args_json).map_err(|_| McpError::TransportFailed {
                 detail: "invalid JSON arguments".to_owned(),
@@ -1668,14 +1754,33 @@ impl McpRouter {
                 tool_name: permit.tool_name.clone(),
             });
         }
-        serde_json::from_str::<serde_json::Value>(args_json).map_err(|_| {
-            McpError::TransportFailed {
+        crate::wire::precheck_json_depth(
+            args_json.as_bytes(),
+            crate::wire::MAX_JSON_NESTING_DEPTH,
+        )?;
+        let parsed: serde_json::Value =
+            serde_json::from_str(args_json).map_err(|_| McpError::TransportFailed {
                 detail: "invalid JSON arguments".to_owned(),
-            }
-        })?;
+            })?;
+        crate::wire::check_json_depth(&parsed, crate::wire::MAX_JSON_NESTING_DEPTH)?;
         let raw = transport
             .call(&permit.server_id, &permit.tool_name, args_json)
-            .await?;
+            .await
+            .map_err(|err| match err {
+                McpError::TransportFailed { detail } => McpError::TransportFailed {
+                    detail: scrub_mcp_text(&detail).0,
+                },
+                McpError::PolicyDenied { reason } => McpError::PolicyDenied {
+                    reason: scrub_mcp_text(&reason).0,
+                },
+                McpError::FrameInvalid { reason } => McpError::FrameInvalid {
+                    reason: scrub_mcp_text(&reason).0,
+                },
+                McpError::SandboxFailed { detail } => McpError::SandboxFailed {
+                    detail: scrub_mcp_text(&detail).0,
+                },
+                other => other,
+            })?;
         let (content, redacted_secrets) = scrub_mcp_text(&raw);
         Ok(McpToolOutput {
             content,
