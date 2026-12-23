@@ -286,6 +286,8 @@ fn package_dry_runs_succeed_and_invalid_target_fails() {
             "--dry-run",
         ],
         vec!["--target", "tablet", "--dry-run"],
+        vec!["--target", "mobile", "--dry-run"],
+        vec!["--target", "icons", "--dry-run"],
         vec!["--target", "tv", "--dry-run"],
         vec!["--target", "windows", "--arch", "arm64", "--dry-run"],
     ] {
@@ -302,6 +304,10 @@ fn package_dry_runs_succeed_and_invalid_target_fails() {
 
     let bad_arch: Vec<String> = vec!["--arch".to_owned(), "mips".to_owned()];
     assert!(parse_opts(&dir, "0.0.1", &bad_arch).is_err());
+
+    let skip_icons_args = vec!["--target".to_owned(), "all".to_owned(), "--skip-icons".to_owned()];
+    let parsed_icons = parse_opts(&dir, "0.0.1", &skip_icons_args);
+    assert!(parsed_icons.is_ok_and(|o| o.skip_icons));
 
     let _ = fs::remove_dir_all(&dir);
 }
@@ -2627,4 +2633,54 @@ fn srx_update_default_allowed_signers_matches_repo_allowed_signers() {
         checked > 0,
         "expected at least one key in .srx/allowed_signers"
     );
+}
+
+#[test]
+fn package_icons_emits_tarball_with_svgs_mobile_and_preview() {
+    use srx_xtask::package::icons;
+
+    let repo_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .and_then(|p| p.parent())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("resolve repo root"));
+
+    let dir = temp_dir("icons-pkg");
+    let out_dir = dir.join("dist/v0.0.1");
+
+    icons::package_icons(&repo_root, "0.0.1", &out_dir, true)
+        .unwrap_or_else(|e| panic!("icons dry-run failed: {e}"));
+    assert!(!out_dir.join("sharbh-icons-v0.0.1.tar.gz").exists());
+
+    icons::package_icons(&repo_root, "0.0.1", &out_dir, false)
+        .unwrap_or_else(|e| panic!("icons package failed: {e}"));
+    let tar_path = out_dir.join("sharbh-icons-v0.0.1.tar.gz");
+    assert!(tar_path.is_file(), "missing sharbh-icons-v0.0.1.tar.gz");
+    let header = fs::read(&tar_path).unwrap_or_else(|e| panic!("read tarball: {e}"));
+    assert!(header.len() > 2 && header[0] == 0x1F && header[1] == 0x8B);
+
+    let tar_list_out = std::process::Command::new("tar")
+        .args(["-tzf"])
+        .arg(&tar_path)
+        .output()
+        .unwrap_or_else(|e| panic!("tar -tzf failed: {e}"));
+    assert!(tar_list_out.status.success());
+    let listing = String::from_utf8_lossy(&tar_list_out.stdout);
+    for needle in [
+        "preview.html",
+        "LICENSE",
+        "NOTICE",
+        "README.md",
+        "svg/sharbh-mark.svg",
+        "svg/file-rust.svg",
+        "mobile/android/ic_srx_sharbh_mark.xml",
+        "mobile/apple/sharbh-mark.svg",
+    ] {
+        assert!(
+            listing.contains(needle),
+            "sharbh-icons tarball missing {needle}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
 }

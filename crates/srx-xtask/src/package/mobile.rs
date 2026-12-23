@@ -52,6 +52,9 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
         println!(
             "  - Verify ELF LOAD p_align >= 16384 (drops legacy armeabi-v7a) -> sharbh-android-jniLibs-v{version}.tar.gz"
         );
+        println!(
+            "  - Export 313 clean-room Apache-2.0 mobile icon pairs (Android VectorDrawable XML + Apple SVG) -> sharbh-mobile-icons-v{version}.tar.gz"
+        );
         return Ok(());
     }
 
@@ -171,6 +174,18 @@ pub fn run(repo_root: &Path, version: &str, opts: &PackageOpts) -> Result<(), St
             "Neither xcodebuild (macOS) nor cargo-ndk found. Cannot build mobile targets."
                 .to_owned(),
         );
+    }
+
+    if repo_root.join("crates/srx-font/Cargo.toml").is_file() {
+        let icons_stage = opts.out_dir.join("stage-mobile-icons");
+        super::icons::stage_mobile_icons(repo_root, &icons_stage)?;
+        create_tar_gz(
+            &icons_stage,
+            &opts
+                .out_dir
+                .join(format!("sharbh-mobile-icons-v{version}.tar.gz")),
+        )?;
+        let _ = fs::remove_dir_all(&icons_stage);
     }
     Ok(())
 }

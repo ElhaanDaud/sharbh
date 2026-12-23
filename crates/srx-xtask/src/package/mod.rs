@@ -1,6 +1,7 @@
 pub mod cli;
 pub mod deb;
 pub mod fonts;
+pub mod icons;
 pub mod linux;
 pub mod macos;
 pub mod manifests;
@@ -170,6 +171,7 @@ pub struct PackageOpts {
     pub skip_manifests: bool,
     pub skip_relay: bool,
     pub skip_fonts: bool,
+    pub skip_icons: bool,
 }
 
 impl PackageOpts {
@@ -188,6 +190,7 @@ impl PackageOpts {
             skip_manifests: false,
             skip_relay: false,
             skip_fonts: false,
+            skip_icons: false,
         }
     }
 }
@@ -206,6 +209,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
     let mut skip_manifests = false;
     let mut skip_relay = false;
     let mut skip_fonts = false;
+    let mut skip_icons = false;
 
     let mut i = 0;
     while i < args.len() {
@@ -282,6 +286,10 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
                 skip_fonts = true;
                 i += 1;
             }
+            "--skip-icons" => {
+                skip_icons = true;
+                i += 1;
+            }
             "--dry-run" => {
                 dry_run = true;
                 i += 1;
@@ -310,6 +318,7 @@ pub fn parse_opts(repo_root: &Path, version: &str, args: &[String]) -> Result<Pa
         skip_manifests,
         skip_relay,
         skip_fonts,
+        skip_icons,
     })
 }
 
@@ -510,6 +519,9 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
             if !opts.skip_fonts {
                 fonts::run(repo_root, &version, &opts)?;
             }
+            if !opts.skip_icons {
+                icons::run(repo_root, &version, &opts)?;
+            }
             if !opts.skip_manifests {
                 manifests::generate_all(repo_root, &version, &opts)?;
             }
@@ -528,13 +540,14 @@ pub fn run(repo_root: &Path, args: &[String]) -> Result<(), String> {
         "tv" => tv::run(repo_root, &version, &opts)?,
         "relay" => relay::run(repo_root, &version, &opts)?,
         "fonts" => fonts::run(repo_root, &version, &opts)?,
+        "icons" => icons::run(repo_root, &version, &opts)?,
         "manifests" => {
             manifests::generate_all(repo_root, &version, &opts)?;
             return Ok(());
         }
         other => {
             return Err(format!(
-                "Invalid target '{other}'. Use all|cli|macos|macos-universal|linux|windows|web|mobile|tablet|tv|relay|fonts|manifests."
+                "Invalid target '{other}'. Use all|cli|macos|macos-universal|linux|windows|web|mobile|tablet|tv|relay|fonts|icons|manifests."
             ));
         }
     }
