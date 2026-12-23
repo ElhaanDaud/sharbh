@@ -2,10 +2,10 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Implemented (Phase 1; ADR-0022 deferred pending ADR-0021)
+* **Status:** Accepted (Phase 1 Implemented; ADR-0022)
 * **Date:** `2026-12-23`
 * **Standard:** ASD-STE100 Issue 9
-* **Target Release:** `v0.4.0+` (proposed `adr/0022-mesh.md`; amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
+* **Target Release:** `v0.4.0+` ([ADR-0022](../adr/0022-mesh.md); amends [ADR-0011](../adr/0011-inference.md) and extends [ADR-0016](../adr/0016-blobs.md); follows `v0.4.0` `srx-remote`)
 * **Cross-References:** [Workspace Rules](../AGENTS.md) | [Compute Spec](../specs/compute.md) | [Collaboration Spec](../specs/collab.md) | [Local Inference Design](./inference.md) | [Blob Distribution](./blobs.md) | [Air-Gap Operation](./airgap.md) | [Proximity Mesh](./proximity.md) | [ADR-0006](../adr/0006-transport.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0011](../adr/0011-inference.md) | [ADR-0016](../adr/0016-blobs.md) | [ADR-0017](../adr/0017-airgap.md) | [ADR-0018](../adr/0018-proximity.md) | [P-02](../principles/confinement.md) | [P-07](../principles/frugality.md) | [P-08](../principles/offline.md) | [P-13](../principles/inference.md)
 
 ---
@@ -699,7 +699,7 @@ Build Phase 1 whole-job and whole-request offload solely on `ssh` and direct TLS
 * `specs/collab.md` (`Modify`): Update `sharbh/mesh/1` frame format and persistent `srx-mesh` lifecycle.
 * `specs/proto.md` (`Modify`): Update `CapFlags`, `EXT_TAG_MESH_JOB_CTX`, `0x0B00..=0x0B0F`, and `WORKER_ID_MESH_NET_BYTES`.
 * `specs/kernel.md` (`Modify`): Update `v7` schema, `request_slot_or_preempt`, and `AuditCategory::MeshEvent`.
-* `features/freeze.md` (`Modify`): Append `FF-208..=FF-212`. `features/ledger.yaml` tracks dossier and wishlist items via `srx-track` only. `adr/0022-mesh.md` waits for `adr/0021-morph.md` to avoid a numbering gap in `srx-docgen`.
+* `features/freeze.md` (`Modify`): Append `FF-208..=FF-212`. `features/ledger.yaml` tracks dossier and wishlist items via `srx-track` only. [ADR-0022](../adr/0022-mesh.md) is accepted in `adr/0022-mesh.md`.
 
 ### Deferred Roadmap Targets (Phase 1.5 and Phase 2)
 
