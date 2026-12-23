@@ -6,6 +6,7 @@
 
 //! Pure-Rust router for MCP JSON-RPC 2.0, shared manager, `SKILL.md` installer, and DB guard.
 
+pub mod customizations;
 pub mod db;
 pub mod manager;
 pub mod policy;
@@ -13,6 +14,12 @@ pub mod skill;
 pub mod stdio;
 pub mod wire;
 
+pub use customizations::{
+    CustomizationKind, CustomizationLayer, CustomizationSnapshot, DiscoveredCustomization,
+    HookDecision, LifecycleHookEvent, LifecycleHookRule, MAX_CUSTOMIZATION_MANIFEST_BYTES,
+    MAX_DISCOVERY_ANCESTORS, PluginBundleManifest, PluginRegistry, RuleTrigger, SidecarManifest,
+    discover_customizations, evaluate_hooks_for_event, validate_sidecar_manifest,
+};
 pub use db::{
     DbIntrospect, DbIntrospectError, DbObjectKind, DbObjectSummary, DbSchemaSnapshot,
     MAX_SQL_BYTES, ReadOnlyDbGuard,

@@ -12,6 +12,7 @@ pub mod goal;
 #[cfg(unix)]
 pub mod ipc;
 pub mod loop_exec;
+pub mod orchestrator;
 pub mod prompt;
 pub mod providers;
 pub mod runtime;
@@ -49,6 +50,13 @@ pub use ipc::{AgentIpcClient, default_worker_sock};
 pub use loop_exec::{
     AgentLoopConfig, AgentLoopRunner, AgentRunOutcome, AgentToolCall, AgentTurnEvent,
     BuiltinWorkspaceTools, extract_tool_calls,
+};
+pub use orchestrator::{
+    AskQuestionAnswer, AskQuestionBatch, AskQuestionItem, ForkLineage, ForkTarget,
+    LearnArtifactKind, LearnProposal, MAX_ACTIVE_SUBAGENTS, MAX_ASK_OPTIONS,
+    MAX_SUBAGENT_INBOX_MESSAGES, MIN_ASK_OPTIONS, PlanExecuteSession, PlanHandoffArtifact,
+    PlanPhase, SubagentInstance, SubagentManager, SubagentState, SubagentTypeDef,
+    SubagentWorkspaceMode, distill_learn_proposal, fork_session_snapshot, is_tool_allowed_in_phase,
 };
 pub use prompt::{
     AssembledPrompt, BtwResponse, BtwRunner, CrossAgentDiscovery, DiscoveredProfile,
