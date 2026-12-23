@@ -418,6 +418,7 @@ fn icon_btn(
 /// Renders the calm 24 px bottom status bar with sealed pending-approval signal.
 pub fn render_status_bar(
     view: &SharbhDesktopView,
+    narrow_desktop: bool,
     cx: &mut Context<'_, SharbhDesktopView>,
 ) -> impl IntoElement {
     let theme_id = view.shell.theme_id();
@@ -726,7 +727,7 @@ pub fn render_status_bar(
                             this.toggle_morph_popover();
                             cx.notify();
                         }))
-                        .child(view.shell.morph_status_chip(false)),
+                        .child(view.shell.morph_status_chip(narrow_desktop)),
                 )
                 .when_some(view.workspace.active_doc.as_ref(), |el, doc| {
                     let km = match doc.modal.mode() {

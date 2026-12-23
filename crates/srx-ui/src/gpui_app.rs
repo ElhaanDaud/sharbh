@@ -12556,6 +12556,7 @@ impl Render for SharbhDesktopView {
             middle = middle.child(self.render_aux_pane(cx));
         }
 
+        let narrow_desktop = f32::from(window.bounds().size.width) < 768.0;
         root = root
             .child(crate::gpui::chrome::render_titlebar(
                 self,
@@ -12563,7 +12564,11 @@ impl Render for SharbhDesktopView {
                 cx,
             ))
             .child(middle)
-            .child(crate::gpui::chrome::render_status_bar(self, cx));
+            .child(crate::gpui::chrome::render_status_bar(
+                self,
+                narrow_desktop,
+                cx,
+            ));
 
         if let Some(handle) = self.focus_handle.clone() {
             let entity = cx.entity();
