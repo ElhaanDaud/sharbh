@@ -33,7 +33,7 @@ This directory contains Sharbh architecture and technical design documents. Exte
 | [inference.md](./inference.md) | Local-first hybrid inference architecture design. |
 | [swarm.md](./swarm.md) | Multi-agent swarm execution and coordination design. |
 | [arcade.md](./arcade.md) | Procedural 3D WebGPU/WebGL2 developer arcade (`srx-arcade`) and Trinity game-ownership architecture. |
-| [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed hybrid, `alacritty_terminal`, progressive disclosure). |
+| [workbench.md](./workbench.md) | Native GPUI desktop workbench redesign RFC (ORCA + Zed + Zed Delta + Antigravity 2.0 hybrid, `alacritty_terminal`, `ThreadFirst` / `IdeFull` morph, Wave 2 polish). |
 | [platforms.md](./platforms.md) | Opt-in sibling-repo `Sharbh Hub`, `Sharbh Gateway` (`metered`/`pack`), and Hugging Face / OpenCode Zen & Go `Interop`. |
 | [sovereignty.md](./sovereignty.md) | Hostile-takeover and copyright-claim defense (`Apache-2.0`, `sn-base` `LLVM-exception`, DCO-only, Zone 1/2 clean-room, custody, and CI). |
 

@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Draft RFC (Team Feedback)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Brand Design](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Surfaces Spec](../specs/surfaces.md) | [ADR-0001](../adr/0001-ui.md) | [ADR-0005](../adr/0005-vt.md) | [Design Index](./README.md)
+* **References:** [Brand Design](../brand/DESIGN.md) | [Iconography](../brand/ICONOGRAPHY.md) | [Icons Spec](./icons.md) | [Surfaces Spec](../specs/surfaces.md) | [ADR-0001](../adr/0001-ui.md) | [ADR-0005](../adr/0005-vt.md) | [Zed Dossier](../dossiers/zed/README.md) | [Zed Delta Dossier](../dossiers/zed-delta/README.md) | [Google Antigravity Dossier](../dossiers/google-antigravity/README.md) | [Design Index](./README.md)
 
 ## Overview
 
@@ -100,6 +100,46 @@ Seven parallel Goldfish reviews (`egm-design`, `egm-codebase-details`, `egm-zoom
 4. **Phase 3 — `alacritty_terminal` Adapter and Batched Terminal Element:** Wrap `alacritty_terminal` in `terminal.rs`, paint with one custom GPUI `Element` (`shape_line` + `paint_quad`), add selection, `DropPasteGuard`-sanitized copy/paste, wheel scrollback, and debounced `CMD_SESSION_RESIZE`.
 5. **Phase 4 — Code Pane, `Cmd+K` Palette, and Daemon Isolation:** Wire multi-tab syntax-highlighted `code.rs`, route `Cmd+K` and `Settings` through `OverlayDispatcher` (with `Cmd` vs `Ctrl` separation and `kiosk_tv` gating), and move direct `Command::new("git")` calls into `srxd` RPCs.
 6. **Phase 5 — Layout Persistence and Live Test Parity:** Persist layout in additive `workbench-layout.v1.json` and add `CMD_SESSION_RESIZE` handling and assertions to `crates/srx-ui/tests/live_desktop.rs`.
+
+## Wave 2 Polish & Antigravity / Zed Delta Parity (Audited Against `4e18a26f`)
+
+An audit of `origin/main` (`4e18a26f`) confirmed that Phase 1 modules under `crates/srx-ui/src/gpui/` now exist alongside `crates/srx-ui/src/antigravity.rs` (`2,266` lines) and `design/icons.md` (clean-room `MIT` icon IR that supersedes Lucide `ISC`). Eight verified polish and architecture gaps remain before the desktop workbench matches Zed, Zed Delta, and Google Antigravity 2.0 craft.
+
+### Verified `origin/main` (`4e18a26f`) Polish Gaps
+
+1. **Broken brand icon and static titlebar inset (`gpui/chrome.rs`, `gpui/assets.rs`):** `icon("sharbh-mark", ...)` falls through `resolve_ui_icon` to `UiIcon::Info`. Map `"sharbh-mark"` to `IconId::Trinity(TrinityIcon::SharbhMark)` with monochrome fill for titlebar clarity. Compute the macOS traffic-light inset dynamically (`76 px` windowed, `12 px` fullscreen via `window.is_fullscreen()`). Keep the native OS titlebar plus slim top bar through Checkpoint `0D` Phase B1 (`W1`–`W4`). Defer 3-OS custom CSD titlebars until `gpui 0.3.0` passes `0D`.
+2. **Flat file rail without `FileIconResolver` (`gpui/rail.rs`):** `rail.rs` renders a flat 48-item list with generic `icon("file", ...)`. It bypasses the `100` clean-room `MIT` file icons and BiDi-safe `FileIconResolver` specified in [icons.md](./icons.md). Upgrade the rail to a collapsible directory tree with `FileIconResolver` icons. Tint file icons with `SyntaxTokens` roles only (zero alarm colors per `INV-SURF-13`).
+3. **Legacy 13-tab dead end (`gpui_app.rs`, `9,679` lines):** `Board`, `Chat`, `Preview`, `Diff`, `Roadmap`, `Proposals`, `Approvals`, `Pairing`, `Report`, `Schedules`, `Plugins`, `Browser`, and `Settings` replace the center stage with unstyled legacy views (`0` `.hover()` states) under a `"<- Back to Workbench"` bar. Move `Chat`, `/btw`, `Schedules`, `Plugins`, `Browser`, and `Settings Search` (`antigravity.rs::filtered_settings()`, unused in `gpui/palette.rs`) into the modular `gpui/` shell and searchable `Cmd+,` Settings overlay (`Appearance`, `Editor & Keymap`, `Agent & Permissions`, `Devices & Pairing` with `< 1 s` `Revoke`, and `Diagnostics & Report`).
+4. **True `ThreadFirst <-> IdeFull` dual-mode morph (`WorkspaceMode`):** Wire `WorkspaceMode::ThreadFirst` (default) and `WorkspaceMode::IdeFull` as an `O(1)` visibility, ratio, and `DensityProfile` (`Spacious` vs `Compact`) preset over `6` long-lived `PartRegion` GPUI sub-entities (`TopBar`, `WorkspaceRail`, `MainStage`, `DiffDrawer`, `TerminalDock`, `StatusBar`). This preserves cursor, PTY, and `ChangeId` state with `0` leaked observers (`VER-SURF-26`). Ship `ThreadFirst` immediately over live `srxd` worktrees, runs, plans, proposals, artifacts, diffs, and PTY sessions. Upgrade smoothly when `ThreadTimeline` turn-streaming RPCs land. Keep collapsible fixed-ratio docks (`Cmd+B`, `Cmd+J`, `Cmd+Alt+B`) through `0D` Phase B1.
+5. **Zed Delta structured cards and `Agent Blame` provenance:** Replace plain `Vec<String>` chat transcripts with typed `ThreadCard` views (`Prompt`, `ToolCall`, `CommandBlock`, `DiffSummary`, `Approval`, `Handoff`). Add worktree-scoped conversation forking. Remove `hunk_index` from `compute_hunk_change_id` so hunk acceptance does not shift downstream IDs. Render clickable `ChangeId` provenance chips (`Turn N · title · short_id`) that jump from diff hunks to the source prompt.
+6. **Real `EntityInputHandler`, virtualization, and visual craft:** Replace fake `"|"` `on_key_down` buffers (`gpui/palette.rs`, `InputTarget`) with one reusable GPUI `EntityInputHandler` `TextInput` wired to `srx_editor::ImePreedit`, `DefaultModalEngine::ime_suspended()`, and `DropPasteGuard` (`VER-SURF-36`). Replace the `MAX_CODE_RENDER_LINES = 600` cap in `gpui/code.rs` with `uniform_list` or `srx-grid` virtualization. Add typography hierarchy (`FontWeight::SEMIBOLD` headings and active tabs), active-pane border indicators, contrast-checked `focus_ring`, `shunya-dark` zero-shadow rules, `hc-*` `border_default`, and `:focus-within` parity for hover actions.
+7. **Two-tier non-stealing `Cedar` approval contract and `OverlayDispatcher` dismiss API:** Pending approvals appear in a non-stealing titlebar Approval Beacon (`Alt+A`) without stealing keyboard focus. Opening the sealed `SafetyCapsule` (`SealedDark`, `SealedLight`, `SealedHcDark`, `SealedHcLight`) keeps `Esc` strictly blocked (`VER-SURF-27`) and shows this micro-hint: `"Approval pending. Press Alt+A to minimize, or choose Allow or Deny."` `Alt+A` minimizes the card back to the beacon without approval or denial. Add explicit `dismiss(kind)` and `pop_protected()` methods to `srx_kit::OverlayDispatcher`.
+8. **Kiosk isolation, `RenderGuard` / `0 Hz` dormant, and `deny.toml` `gpui-native` gate:** Implement `gpui/kiosk.rs` as a separate read-only `TvWallboardView` (`NormalizedTileGrid`, `5%` overscan, `2 Hz` max). Wire `PartViewHost::flush_dirty` and `RenderGuard` per `PartRegion` entity with `AdaptiveFramePacer` `Dormant0Hz` timer halt. Pass a real `GpuiSurfaceBackend` descriptor into `DesktopShell::new`. Gate CI on `cargo deny check --features srx-ui/gpui-native`, because `all-features = false` in `deny.toml` currently skips optional `gpui-native` crates.
+
+```mermaid
+flowchart TD
+    Daemon["srxd Daemon (Background Async Worker via srx-proto)"]
+    Store["WorkbenchController + DesktopShell (srx-kit StranglerSeam)"]
+    Icons["srx-icons (Clean-Room MIT IR + 22 Themes + 4 SafetyCapsules)"]
+    Daemon -->|"Snapshots + Wakeups"| Store
+    Icons --> Shell["6 Long-Lived PartRegion Entities (ThreadFirst / IdeFull)"]
+    Store --> Shell
+    Store --> Overlays["OverlayHost (Palette, Searchable Settings, SafetyCapsule)"]
+    Store --> Kiosk["Read-Only TvWallboardView (--kiosk-tv, 2 Hz max)"]
+    Shell --> Top["TopBar (Brand Mark, Mode Toggle, Beacon, Health)"]
+    Shell --> Rail["WorkspaceRail (Worktrees, Dir Tree, FileIconResolver)"]
+    Shell --> Stage["MainStage (ThreadCard, Code, Terminal, PlanDag)"]
+    Shell --> Right["DiffDrawer (ChangeId Agent Blame, Hunk Review)"]
+    Shell --> Bottom["TerminalDock (alacritty_terminal, PTY Raw Lock)"]
+    Shell --> Foot["StatusBar (Posture, Keymap, Cursor, Health)"]
+```
+
+### Wave 2 Delivery Phases (Phases 6–9)
+
+6. **Phase 6 — Visual Craft, Brand Icon, Tree Rail, and Focus Hierarchy:** Fix `"sharbh-mark"` resolution in `gpui/assets.rs`, add dynamic macOS fullscreen inset in `gpui/chrome.rs`, upgrade `gpui/rail.rs` to a collapsible tree with `FileIconResolver`, and apply `FontWeight::SEMIBOLD` hierarchy, `focus_ring`, `shunya-dark` zero-shadow rules, `hc-*` `border_default`, and `:focus-within` parity.
+7. **Phase 7 — Six-Region `ThreadFirst / IdeFull` Morph and Provenance:** Mount `6` long-lived `PartRegion` entities with `DensityProfile` morphing and collapsible fixed-ratio docks (`Cmd+B`, `Cmd+J`, `Cmd+Alt+B`). Replace plain chat strings with typed `ThreadCard` views, add worktree-scoped conversation forking, remove `hunk_index` from `compute_hunk_change_id`, and render clickable `ChangeId` provenance chips.
+8. **Phase 8 — `EntityInputHandler`, Searchable Settings, and Non-Stealing `SafetyCapsule`:** Build the reusable `EntityInputHandler` `TextInput` (`ImePreedit`, `DropPasteGuard`), consolidate legacy views into the searchable `Cmd+,` Settings overlay (with `antigravity.rs::filtered_settings()` and `< 1 s` device `Revoke`), add `dismiss` / `pop_protected` to `OverlayDispatcher`, and enforce the non-stealing `Alt+A` Approval Beacon plus `Esc`-blocked `SafetyCapsule` micro-hint.
+9. **Phase 9 — Kiosk, Virtualization, `0 Hz` Pacing, and Verification Gates:** Implement `gpui/kiosk.rs`, wire `RenderGuard`, `AdaptiveFramePacer` `Dormant0Hz` halt, and `GpuiSurfaceBackend` telemetry, replace the `600`-line code cap with `uniform_list` / `srx-grid`, add `#[gpui::test]` (`VisualTestContext`) checks, and enforce `cargo deny check --features srx-ui/gpui-native` in CI.
 
 ---
 
