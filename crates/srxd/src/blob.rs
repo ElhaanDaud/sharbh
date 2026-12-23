@@ -33,16 +33,272 @@ use srx_sandbox_sys::{
     spawn_confined_process, terminate_process_group,
 };
 use srx_store::AuditStore;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use uuid::Uuid;
 
 const DEFAULT_SOFT_UNLOAD_DEADLINE_MS: u64 = 2_000;
+const MAX_ACTIVE_FETCHES: usize = 64;
+const MAX_ACTIVE_SEEDERS: usize = 64;
+const MAX_TRACKED_WORKERS: usize = 64;
+const MAX_AUDIT_TRACKER_HOSTS: usize = 32;
+const MAX_SINGLE_FILE_MERKLE_MEM_BYTES: usize = 64 * 1024 * 1024;
+
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x0100;
+#[cfg(any(
+    target_os = "macos",
+    target_os = "ios",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(all(target_os = "linux", any(target_arch = "aarch64", target_arch = "arm")))]
+const UNIX_O_NOFOLLOW: i32 = 0x10000;
+#[cfg(all(
+    target_os = "linux",
+    not(any(target_arch = "aarch64", target_arch = "arm"))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0x20000;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0x0800;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NOFOLLOW: i32 = 0;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
+fn is_invisible_format(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn validate_clean_path(path: &Path, label: &str) -> Result<(), BlobError> {
+    if path.as_os_str().is_empty() {
+        return Err(BlobError::InvalidPath(format!("{label} must not be empty")));
+    }
+    let raw = path.to_string_lossy();
+    if raw.chars().any(is_invisible_format) {
+        return Err(BlobError::InvalidPath(format!(
+            "{label} contains control or invisible characters"
+        )));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(BlobError::InvalidPath(format!(
+            "{label} must not contain parent traversal"
+        )));
+    }
+    Ok(())
+}
+
+fn ensure_non_symlink_dir(dir: &Path, label: &str) -> Result<(), BlobError> {
+    validate_clean_path(dir, label)?;
+    match fs::symlink_metadata(dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(BlobError::InvalidPath(format!(
+                    "{label} must be a regular non-symlink directory"
+                )));
+            }
+            Ok(())
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(dir)
+                .map_err(|err| BlobError::Io(format!("create {label}: {err}")))?;
+            let meta = fs::symlink_metadata(dir)
+                .map_err(|err| BlobError::Io(format!("stat {label}: {err}")))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(BlobError::InvalidPath(format!(
+                    "{label} must be a regular non-symlink directory"
+                )));
+            }
+            Ok(())
+        }
+        Err(e) => Err(BlobError::Io(format!("stat {label}: {e}"))),
+    }
+}
+
+fn open_read_nofollow_nonblock(
+    path: &Path,
+    label: &str,
+) -> Result<(fs::File, fs::Metadata), BlobError> {
+    let meta =
+        fs::symlink_metadata(path).map_err(|e| BlobError::Io(format!("stat {label}: {e}")))?;
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return Err(BlobError::InvalidPath(format!(
+            "{label} must be a regular non-symlink file"
+        )));
+    }
+    let mut opts = OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
+    }
+    let file = opts
+        .open(path)
+        .map_err(|e| BlobError::Io(format!("open {label}: {e}")))?;
+    let fmeta = file
+        .metadata()
+        .map_err(|e| BlobError::Io(format!("fstat {label}: {e}")))?;
+    if !fmeta.file_type().is_file() {
+        return Err(BlobError::InvalidPath(format!(
+            "{label} must be a regular file"
+        )));
+    }
+    Ok((file, fmeta))
+}
+
+fn write_atomic_private_file(
+    path: &Path,
+    bytes: &[u8],
+    mode: u32,
+    label: &str,
+) -> Result<(), BlobError> {
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .ok_or_else(|| BlobError::InvalidPath(format!("{label} has no parent directory")))?;
+    if let Ok(meta) = fs::symlink_metadata(path)
+        && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+    {
+        return Err(BlobError::InvalidPath(format!(
+            "{label} must not be a symlink or directory"
+        )));
+    }
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| BlobError::InvalidPath(format!("{label} has invalid filename")))?;
+    let tmp_path = parent.join(format!(".{file_name}.tmp-{}", Uuid::now_v7()));
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(mode);
+        let _ = UNIX_O_NOFOLLOW;
+    }
+    #[cfg(not(unix))]
+    let _ = mode;
+    let mut tmp = opts
+        .open(&tmp_path)
+        .map_err(|e| BlobError::Io(format!("create temp {label}: {e}")))?;
+    let write_res = tmp
+        .write_all(bytes)
+        .and_then(|()| tmp.sync_all())
+        .map_err(|e| BlobError::Io(format!("write temp {label}: {e}")));
+    drop(tmp);
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+    if let Err(e) = fs::rename(&tmp_path, path) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(BlobError::Io(format!("rename temp {label}: {e}")));
+    }
+    Ok(())
+}
+
+fn is_valid_piece_length(piece_len: u32) -> bool {
+    (MIN_BLOB_PIECE_LENGTH..=srx_proto::MAX_BLOB_PIECE_LENGTH).contains(&piece_len)
+        && piece_len.is_power_of_two()
+}
+
+fn validate_hex_field(s: &str, label: &str) -> Result<[u8; 32], BlobError> {
+    decode_hex_32(s)
+        .map_err(|_| BlobError::InvalidPath(format!("{label} must be 64-hex non-zero lowercase")))
+}
+
+fn has_single_hardlink(meta: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        meta.nlink() == 1
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = meta;
+        true
+    }
+}
+
+fn move_verified_slot_to_dest(slot_path: &Path, dest: &Path, label: &str) -> Result<(), BlobError> {
+    if let Ok(meta) = fs::symlink_metadata(dest) {
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            return Err(BlobError::InvalidPath(format!(
+                "{label} destination must not be a symlink or directory"
+            )));
+        }
+        // If an identical content-addressed regular file already exists, remove the redundant slot.
+        #[cfg(not(unix))]
+        {
+            fs::remove_file(slot_path)
+                .map_err(|e| BlobError::Io(format!("remove duplicate {label}: {e}")))?;
+            return Ok(());
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(slot_path, fs::Permissions::from_mode(0o400))
+            .map_err(|e| BlobError::Io(format!("chmod 0400 {label}: {e}")))?;
+    }
+    fs::rename(slot_path, dest).map_err(|e| BlobError::Io(format!("atomic rename to {label}: {e}")))
+}
 
 /// Resolves `srx-blob` from validated `SRX_BLOB_BIN` override or `srx_sys::resolve_helper_bin`.
 pub fn resolve_blob_worker_bin() -> Result<PathBuf, String> {
@@ -275,6 +531,12 @@ impl BlobRuntime {
     /// Opens `<state_dir>/srx-collab.db` and removes orphaned staging slots under
     /// `<state_dir>/blobs/.staging/`.
     pub fn open(state_dir: PathBuf, config: BlobConfig) -> Result<Self, String> {
+        validate_clean_path(&state_dir, "state_dir").map_err(|e| format!("{e:?}"))?;
+        if let Ok(meta) = fs::symlink_metadata(&state_dir)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_dir())
+        {
+            return Err("state_dir must be a regular non-symlink directory".to_owned());
+        }
         let collab_path = state_dir.join("srx-collab.db");
         let collab_db =
             CollabDb::open(&collab_path).map_err(|e| format!("open srx-collab.db: {e}"))?;
@@ -289,6 +551,70 @@ impl BlobRuntime {
         };
         let _ = runtime.gc_orphan_staging()?;
         Ok(runtime)
+    }
+
+    fn verify_confined_staging_slot(&self, slot_path: &Path) -> Result<PathBuf, BlobError> {
+        validate_clean_path(slot_path, "staging slot")?;
+        let staging_root = self.staging_root();
+        let staging_meta = fs::symlink_metadata(&staging_root)
+            .map_err(|e| BlobError::Io(format!("stat staging root: {e}")))?;
+        if staging_meta.file_type().is_symlink() || !staging_meta.file_type().is_dir() {
+            return Err(BlobError::InvalidPath(
+                "staging root must be a regular non-symlink directory".to_owned(),
+            ));
+        }
+        let slot_meta = fs::symlink_metadata(slot_path)
+            .map_err(|e| BlobError::Io(format!("stat staging slot: {e}")))?;
+        if slot_meta.file_type().is_symlink() || !slot_meta.file_type().is_file() {
+            return Err(BlobError::InvalidPath(
+                "staging slot must be a regular non-symlink file".to_owned(),
+            ));
+        }
+        let parent = slot_path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .ok_or_else(|| BlobError::InvalidPath("staging slot missing parent".to_owned()))?;
+        let file_name = slot_path
+            .file_name()
+            .ok_or_else(|| BlobError::InvalidPath("staging slot missing filename".to_owned()))?;
+        let staging_root_canon = fs::canonicalize(&staging_root)
+            .map_err(|e| BlobError::Io(format!("canonicalize staging root: {e}")))?;
+        let parent_canon = fs::canonicalize(parent)
+            .map_err(|e| BlobError::Io(format!("canonicalize staging slot parent: {e}")))?;
+        if !parent_canon.starts_with(&staging_root_canon) {
+            return Err(BlobError::InvalidPath(
+                "staging slot escapes staging root".to_owned(),
+            ));
+        }
+        // Reject symlinks on every component strictly beneath staging_root.
+        let rel = slot_path
+            .strip_prefix(&staging_root)
+            .or_else(|_| slot_path.strip_prefix(&staging_root_canon))
+            .map_err(|_| {
+                BlobError::InvalidPath("staging slot must be under staging root".to_owned())
+            })?;
+        let base_for_walk = if slot_path.starts_with(&staging_root) {
+            &staging_root
+        } else {
+            &staging_root_canon
+        };
+        let mut cur = base_for_walk.to_path_buf();
+        for comp in rel.components() {
+            let Component::Normal(seg) = comp else {
+                return Err(BlobError::InvalidPath(
+                    "staging slot contains non-normal component".to_owned(),
+                ));
+            };
+            cur.push(seg);
+            let m = fs::symlink_metadata(&cur)
+                .map_err(|e| BlobError::Io(format!("stat staging path component: {e}")))?;
+            if m.file_type().is_symlink() {
+                return Err(BlobError::InvalidPath(
+                    "staging slot path contains symlink component".to_owned(),
+                ));
+            }
+        }
+        Ok(parent_canon.join(file_name))
     }
 
     /// Unified platform data directory for general CAS blobs (`<state_dir>/blobs`).
@@ -385,12 +711,22 @@ impl BlobRuntime {
 
     /// Registers an active fetch keyed by `root_digest`. Returns `false` if already in flight.
     pub fn begin_fetch_dedup(&self, summary: BlobSwarmSummary) -> Result<bool, String> {
+        if summary.name.is_empty()
+            || summary.name.len() > 256
+            || summary.name.chars().any(is_invisible_format)
+        {
+            return Err("invalid fetch summary name".to_owned());
+        }
+        let _ = decode_hex_32(&summary.root_digest).map_err(|e| format!("{e:?}"))?;
         let mut map = self
             .active_fetches
             .lock()
             .map_err(|_| "active_fetches poisoned".to_owned())?;
         if map.contains_key(&summary.root_digest) {
             return Ok(false);
+        }
+        if map.len() >= MAX_ACTIVE_FETCHES {
+            return Err(format!("active fetch limit ({MAX_ACTIVE_FETCHES}) reached"));
         }
         map.insert(summary.root_digest.clone(), summary);
         Ok(true)
@@ -439,12 +775,26 @@ impl BlobRuntime {
 
     /// Records a worker crash keyed independently by `worker_id` (`5` crashes in `60 s`).
     pub fn record_worker_crash(&self, worker_id: [u8; 16], now_ns: i64) -> Result<bool, String> {
+        if worker_id == [0u8; 16] {
+            return Err("zero worker_id is invalid".to_owned());
+        }
         let mut map = self
             .crash_windows
             .lock()
             .map_err(|_| "crash_windows poisoned".to_owned())?;
-        let history = map.entry(worker_id).or_default();
         let cutoff = now_ns.saturating_sub(CRASH_WINDOW_NS);
+        if !map.contains_key(&worker_id) && map.len() >= MAX_TRACKED_WORKERS {
+            map.retain(|_, ts_list| {
+                ts_list.retain(|ts| *ts > cutoff);
+                !ts_list.is_empty()
+            });
+            if map.len() >= MAX_TRACKED_WORKERS {
+                return Err(format!(
+                    "tracked worker crash limit ({MAX_TRACKED_WORKERS}) reached"
+                ));
+            }
+        }
+        let history = map.entry(worker_id).or_default();
         history.retain(|ts| *ts > cutoff);
         history.push(now_ns);
         Ok(history.len() >= CRASH_QUARANTINE_LIMIT)
@@ -464,7 +814,7 @@ impl BlobRuntime {
     }
 
     /// Exit-before-verify promotion (`ADR-0016`): ensures `worker` has exited (reaped) before
-    /// verifying staged digests in one cache-bypassed pass, applying `0400`, moving atomically
+    /// verifying all staged files in one cache-bypassed pass, applying `0400`, moving atomically
     /// into `<state_dir>/blobs/blake3/<hex>`, persisting `srx-collab.db` file-tree rows, and
     /// appending `AuditCategory::BlobTransfer` to `srx-audit.db`.
     pub fn promote_staged_blob(
@@ -484,37 +834,114 @@ impl BlobRuntime {
                 .map_err(|e| BlobError::Io(format!("reap worker before verify: {e}")))?;
         }
 
-        let cas_root = self.blobs_dir().join("blake3");
-        fs::create_dir_all(&cas_root).map_err(|e| BlobError::Io(format!("create CAS dir: {e}")))?;
+        if report.files.is_empty() || report.files.len() > srx_proto::MAX_BLOB_FILE_COUNT as usize {
+            return Err(BlobError::InvalidPath(format!(
+                "staged file count must be 1..={}",
+                srx_proto::MAX_BLOB_FILE_COUNT
+            )));
+        }
+        if report.manifest.file_count as usize != report.files.len() {
+            return Err(BlobError::PointerEquivocation);
+        }
+        if !is_valid_piece_length(report.manifest.piece_length) {
+            return Err(BlobError::InvalidPath(
+                "invalid manifest piece_length".to_owned(),
+            ));
+        }
+        let max_bytes = self.config.max_fetch_bytes.min(self.config.cas_quota_bytes);
+        if report.manifest.total_bytes > max_bytes {
+            return Err(BlobError::QuotaExceeded {
+                requested_bytes: report.manifest.total_bytes,
+                cap_bytes: max_bytes,
+            });
+        }
 
-        let manifest_root_bytes = decode_hex_32(&report.manifest.digests.btmh_sha256)?;
+        let manifest_root_bytes =
+            validate_hex_field(&report.manifest.digests.btmh_sha256, "btmh_sha256")?;
+        let _ = validate_hex_field(&report.manifest.digests.iroh_blake3, "iroh_blake3")?;
+        if let Some(expected_sha) = &report.manifest.digests.file_sha256 {
+            let _ = validate_hex_field(expected_sha, "file_sha256")?;
+        }
         let meta_b3 = match &report.manifest.torrent_meta_blake3 {
-            Some(h) => Some(decode_hex_32(h)?),
+            Some(h) => Some(validate_hex_field(h, "torrent_meta_blake3")?),
             None => None,
         };
 
-        let mut db_rows = Vec::with_capacity(report.files.len());
-        let mut promoted = Vec::with_capacity(report.files.len());
+        ensure_non_symlink_dir(&self.blobs_dir(), "blobs dir")?;
+        let cas_root = self.blobs_dir().join("blake3");
+        ensure_non_symlink_dir(&cas_root, "CAS dir")?;
+
+        struct VerifiedSlot {
+            slot_path: PathBuf,
+            file_idx: u32,
+            clean_rel: String,
+            file_bytes: u64,
+            file_digest: [u8; 32],
+            dest: PathBuf,
+        }
+
+        let mut verified: Vec<VerifiedSlot> = Vec::with_capacity(report.files.len());
+        let mut seen_idxs = BTreeSet::new();
+        let mut seen_rel_lower = BTreeSet::new();
         let mut whole_b3 = blake3::Hasher::new();
         let mut whole_sha = Sha256::new();
         let mut total_bytes = 0u64;
         let single_file = report.files.len() == 1;
 
+        // Phase 1: confine, open without following symlinks, and verify all staged files before
+        // promoting any file into CAS.
         for sf in &report.files {
-            let clean_rel = validate_torrent_rel_path(&sf.rel_path)
-                .map_err(|e| BlobError::InvalidPath(e.to_string()))?;
-            let slot_path = Path::new(&sf.staging_slot);
-            let meta = fs::symlink_metadata(slot_path)
-                .map_err(|e| BlobError::Io(format!("stat staging slot: {e}")))?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            if !seen_idxs.insert(sf.file_idx) {
+                for v in &verified {
+                    let _ = fs::remove_file(&v.slot_path);
+                }
                 return Err(BlobError::InvalidPath(
-                    "staging slot must be a regular non-symlink file".to_owned(),
+                    "duplicate staged file_idx".to_owned(),
                 ));
             }
-            let mut f = OpenOptions::new()
-                .read(true)
-                .open(slot_path)
-                .map_err(|e| BlobError::Io(format!("open staging slot: {e}")))?;
+            let clean_rel = match validate_torrent_rel_path(&sf.rel_path) {
+                Ok(r) => r,
+                Err(e) => {
+                    for v in &verified {
+                        let _ = fs::remove_file(&v.slot_path);
+                    }
+                    return Err(BlobError::InvalidPath(e.to_string()));
+                }
+            };
+            if !seen_rel_lower.insert(clean_rel.to_ascii_lowercase()) {
+                for v in &verified {
+                    let _ = fs::remove_file(&v.slot_path);
+                }
+                return Err(BlobError::InvalidPath(
+                    "duplicate or case-colliding staged rel_path".to_owned(),
+                ));
+            }
+            let slot_path = match self.verify_confined_staging_slot(Path::new(&sf.staging_slot)) {
+                Ok(p) => p,
+                Err(e) => {
+                    for v in &verified {
+                        let _ = fs::remove_file(&v.slot_path);
+                    }
+                    return Err(e);
+                }
+            };
+            let (mut f, fmeta) = match open_read_nofollow_nonblock(&slot_path, "staging slot") {
+                Ok(res) => res,
+                Err(e) => {
+                    for v in &verified {
+                        let _ = fs::remove_file(&v.slot_path);
+                    }
+                    return Err(e);
+                }
+            };
+            if !has_single_hardlink(&fmeta) {
+                for v in &verified {
+                    let _ = fs::remove_file(&v.slot_path);
+                }
+                return Err(BlobError::InvalidPath(
+                    "staging slot must not be hard-linked".to_owned(),
+                ));
+            }
             let _ = apply_nocache_hint(&f);
 
             let mut file_b3 = blake3::Hasher::new();
@@ -529,82 +956,120 @@ impl BlobRuntime {
             } else {
                 Vec::new()
             };
-            loop {
-                let n = f
-                    .read(&mut buf)
-                    .map_err(|e| BlobError::Io(format!("read staging slot: {e}")))?;
-                if n == 0 {
-                    break;
+            let read_res = (|| -> Result<(), BlobError> {
+                loop {
+                    let n = f
+                        .read(&mut buf)
+                        .map_err(|e| BlobError::Io(format!("read staging slot: {e}")))?;
+                    if n == 0 {
+                        break;
+                    }
+                    file_bytes = file_bytes
+                        .checked_add(n as u64)
+                        .ok_or(BlobError::PointerEquivocation)?;
+                    let next_total = total_bytes
+                        .checked_add(file_bytes)
+                        .ok_or(BlobError::PointerEquivocation)?;
+                    if file_bytes > max_bytes || next_total > max_bytes {
+                        return Err(BlobError::QuotaExceeded {
+                            requested_bytes: file_bytes.max(next_total),
+                            cap_bytes: max_bytes,
+                        });
+                    }
+                    if file_bytes > sf.byte_len {
+                        return Err(BlobError::PointerEquivocation);
+                    }
+                    file_b3.update(&buf[..n]);
+                    whole_b3.update(&buf[..n]);
+                    whole_sha.update(&buf[..n]);
+                    if single_file && raw_single.len() + n <= MAX_SINGLE_FILE_MERKLE_MEM_BYTES {
+                        raw_single.extend_from_slice(&buf[..n]);
+                    }
                 }
-                file_b3.update(&buf[..n]);
-                whole_b3.update(&buf[..n]);
-                whole_sha.update(&buf[..n]);
-                if single_file && raw_single.len() + n <= 64 * 1024 * 1024 {
-                    raw_single.extend_from_slice(&buf[..n]);
-                }
-                file_bytes = file_bytes.saturating_add(n as u64);
-            }
+                Ok(())
+            })();
             let _ = flush_and_drop_page_cache(&f, 0, file_bytes);
             drop(f);
 
+            if let Err(e) = read_res {
+                let _ = fs::remove_file(&slot_path);
+                for v in &verified {
+                    let _ = fs::remove_file(&v.slot_path);
+                }
+                return Err(e);
+            }
             if file_bytes != sf.byte_len {
-                let _ = fs::remove_file(slot_path);
+                let _ = fs::remove_file(&slot_path);
+                for v in &verified {
+                    let _ = fs::remove_file(&v.slot_path);
+                }
                 return Err(BlobError::PointerEquivocation);
             }
 
+            let file_digest = *file_b3.finalize().as_bytes();
+            let digest_hex = hex_lower(&file_digest);
             if single_file {
-                let actual_b3 = hex_lower(file_b3.finalize().as_bytes());
-                if actual_b3 != report.manifest.digests.iroh_blake3 {
-                    let _ = fs::remove_file(slot_path);
+                if digest_hex != report.manifest.digests.iroh_blake3 {
+                    let _ = fs::remove_file(&slot_path);
                     return Err(BlobError::PointerEquivocation);
                 }
-                if !raw_single.is_empty() || file_bytes == 0 {
-                    let actual_merkle = hex_lower(&compute_bep52_merkle_root(
+                if (raw_single.len() as u64 == file_bytes) || file_bytes == 0 {
+                    let actual_merkle = compute_bep52_merkle_root(
                         &raw_single,
                         report.manifest.piece_length as usize,
-                    ));
-                    if actual_merkle != report.manifest.digests.btmh_sha256 {
-                        let _ = fs::remove_file(slot_path);
+                    );
+                    if actual_merkle != manifest_root_bytes {
+                        let _ = fs::remove_file(&slot_path);
                         return Err(BlobError::PointerEquivocation);
                     }
                 }
             }
 
-            let file_digest = *file_b3.finalize().as_bytes();
-            let digest_hex = hex_lower(&file_digest);
-            let dest = cas_root.join(&digest_hex);
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(slot_path, fs::Permissions::from_mode(0o400))
-                    .map_err(|e| BlobError::Io(format!("chmod 0400 staging slot: {e}")))?;
-            }
-            fs::rename(slot_path, &dest)
-                .map_err(|e| BlobError::Io(format!("atomic rename to CAS: {e}")))?;
-
-            db_rows.push(BlobManifestFileRow {
-                manifest_root: manifest_root_bytes,
+            total_bytes = total_bytes
+                .checked_add(file_bytes)
+                .ok_or(BlobError::PointerEquivocation)?;
+            verified.push(VerifiedSlot {
+                slot_path,
                 file_idx: sf.file_idx,
-                rel_path: clean_rel,
-                byte_len: file_bytes,
-                cas_digest: file_digest,
-                torrent_meta_blake3: meta_b3,
+                clean_rel,
+                file_bytes,
+                file_digest,
+                dest: cas_root.join(&digest_hex),
             });
-            promoted.push(dest);
-            total_bytes = total_bytes.saturating_add(file_bytes);
         }
 
         let agg_b3 = hex_lower(whole_b3.finalize().as_bytes());
         let agg_sha = hex_lower(&whole_sha.finalize());
+        let sha_mismatch = report
+            .manifest
+            .digests
+            .file_sha256
+            .as_deref()
+            .is_some_and(|expected_sha| agg_sha != expected_sha);
         if total_bytes != report.manifest.total_bytes
             || agg_b3 != report.manifest.digests.iroh_blake3
+            || sha_mismatch
         {
+            for v in &verified {
+                let _ = fs::remove_file(&v.slot_path);
+            }
             return Err(BlobError::PointerEquivocation);
         }
-        if let Some(expected_sha) = &report.manifest.digests.file_sha256
-            && &agg_sha != expected_sha
-        {
-            return Err(BlobError::PointerEquivocation);
+
+        // Phase 2: promote all verified files into CAS.
+        let mut db_rows = Vec::with_capacity(verified.len());
+        let mut promoted = Vec::with_capacity(verified.len());
+        for v in verified {
+            move_verified_slot_to_dest(&v.slot_path, &v.dest, "CAS")?;
+            db_rows.push(BlobManifestFileRow {
+                manifest_root: manifest_root_bytes,
+                file_idx: v.file_idx,
+                rel_path: v.clean_rel,
+                byte_len: v.file_bytes,
+                cas_digest: v.file_digest,
+                torrent_meta_blake3: meta_b3,
+            });
+            promoted.push(v.dest);
         }
 
         self.collab_db
@@ -615,6 +1080,7 @@ impl BlobRuntime {
             .audit
             .tracker_hosts_sanitized
             .iter()
+            .take(MAX_AUDIT_TRACKER_HOSTS)
             .map(|h| sanitize_url_for_audit(h))
             .collect();
         let ext_val = serde_json::json!({
@@ -650,33 +1116,56 @@ impl BlobRuntime {
         req: &BlobImportRequest,
     ) -> Result<BlobPointerManifest, String> {
         let src = Path::new(&req.source_path);
-        let meta = fs::symlink_metadata(src).map_err(|e| format!("stat import source: {e}"))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err("import source must be a regular non-symlink file".to_owned());
+        validate_clean_path(src, "import source").map_err(|e| format!("{e:?}"))?;
+        let clean_name = validate_torrent_rel_path(&req.name).map_err(|e| e.to_string())?;
+        let byte_cap = self.config.max_fetch_bytes.min(self.config.cas_quota_bytes);
+        let (file, fmeta) =
+            open_read_nofollow_nonblock(src, "import source").map_err(|e| format!("{e:?}"))?;
+        if fmeta.len() > byte_cap {
+            return Err(format!(
+                "import source exceeds quota ({} > {byte_cap} bytes)",
+                fmeta.len()
+            ));
         }
-        let bytes = fs::read(src).map_err(|e| format!("read import source: {e}"))?;
+        let mut bytes = Vec::with_capacity(
+            usize::try_from(fmeta.len())
+                .unwrap_or(0)
+                .min(16 * 1024 * 1024),
+        );
+        file.take(byte_cap.saturating_add(1))
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("read import source: {e}"))?;
+        if bytes.len() as u64 > byte_cap {
+            return Err(format!("import source exceeds quota ({byte_cap} bytes)"));
+        }
+
         let b3 = *blake3::hash(&bytes).as_bytes();
         let merkle = compute_bep52_merkle_root(&bytes, MIN_BLOB_PIECE_LENGTH as usize);
         let sha_hex = hex_lower(&Sha256::digest(&bytes));
         let b3_hex = hex_lower(&b3);
         let merkle_hex = hex_lower(&merkle);
 
+        ensure_non_symlink_dir(&self.blobs_dir(), "blobs dir").map_err(|e| format!("{e:?}"))?;
         let cas_root = self.blobs_dir().join("blake3");
-        fs::create_dir_all(&cas_root).map_err(|e| format!("create CAS dir: {e}"))?;
+        ensure_non_symlink_dir(&cas_root, "CAS dir").map_err(|e| format!("{e:?}"))?;
         let dest = cas_root.join(&b3_hex);
-        if !dest.exists() {
-            fs::write(&dest, &bytes).map_err(|e| format!("write CAS blob: {e}"))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = fs::set_permissions(&dest, fs::Permissions::from_mode(0o400));
+        match fs::symlink_metadata(&dest) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                    return Err("CAS destination must be a regular non-symlink file".to_owned());
+                }
             }
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                write_atomic_private_file(&dest, &bytes, 0o400, "CAS blob")
+                    .map_err(|err| format!("{err:?}"))?;
+            }
+            Err(e) => return Err(format!("stat CAS destination: {e}")),
         }
 
         let row = BlobManifestFileRow {
             manifest_root: merkle,
             file_idx: 0,
-            rel_path: validate_torrent_rel_path(&req.name).map_err(|e| e.to_string())?,
+            rel_path: clean_name.clone(),
             byte_len: bytes.len() as u64,
             cas_digest: b3,
             torrent_meta_blake3: None,
@@ -687,7 +1176,7 @@ impl BlobRuntime {
 
         let manifest = BlobPointerManifest {
             schema_version: BLOB_POINTER_SCHEMA_VERSION,
-            name: req.name.clone(),
+            name: clean_name,
             private: req.private,
             total_bytes: bytes.len() as u64,
             piece_length: MIN_BLOB_PIECE_LENGTH,
@@ -710,6 +1199,13 @@ impl BlobRuntime {
     /// Exports a deterministic `BEP 52` `.torrent` file from persisted `srx-collab.db` rows.
     pub fn export_torrent(&self, req: &BlobExportRequest) -> Result<BlobExportResponse, String> {
         let root = decode_hex_32(&req.name).map_err(|e| format!("{e:?}"))?;
+        let out_path = Path::new(&req.out_path);
+        validate_clean_path(out_path, "export out_path").map_err(|e| format!("{e:?}"))?;
+        if let Ok(meta) = fs::symlink_metadata(out_path)
+            && (meta.file_type().is_symlink() || !meta.file_type().is_file())
+        {
+            return Err("export out_path must not be a symlink or directory".to_owned());
+        }
         let rows = self
             .collab_db
             .list_blob_manifest_files(&root)
@@ -717,6 +1213,11 @@ impl BlobRuntime {
         if rows.is_empty() {
             return Err("manifest not found in srx-collab.db".to_owned());
         }
+        let torrent_name = rows[0]
+            .rel_path
+            .rsplit('/')
+            .next()
+            .unwrap_or(&rows[0].rel_path);
         let files: Vec<Bep52FileEntry> = rows
             .iter()
             .map(|r| Bep52FileEntry {
@@ -726,14 +1227,15 @@ impl BlobRuntime {
             })
             .collect();
         let torrent_bytes = encode_bep52_torrent_v2(
-            &rows[0].rel_path,
+            torrent_name,
             true,
             MIN_BLOB_PIECE_LENGTH,
             &files,
             &BTreeMap::new(),
         )
         .map_err(|e| format!("encode_bep52_torrent_v2: {e}"))?;
-        fs::write(&req.out_path, &torrent_bytes).map_err(|e| format!("write .torrent: {e}"))?;
+        write_atomic_private_file(out_path, &torrent_bytes, 0o600, ".torrent")
+            .map_err(|e| format!("{e:?}"))?;
         Ok(BlobExportResponse {
             out_path: req.out_path.clone(),
             bytes: torrent_bytes.len() as u64,
@@ -749,7 +1251,10 @@ impl BlobRuntime {
         policy: &CedarPolicyEngine,
         now_ns: i64,
     ) -> Result<BlobExplainResponse, String> {
-        let is_public = req.target.starts_with("magnet:") || req.target.starts_with("https://");
+        let lower = req.target.to_ascii_lowercase();
+        let is_public = lower.starts_with("magnet:")
+            || lower.starts_with("https://")
+            || lower.starts_with("http://");
         let ctx = PolicyContext {
             session_id: SessionId([0u8; 16]),
             autonomy_mode: AutonomyMode::PairXp,
@@ -798,7 +1303,16 @@ impl BlobRuntime {
             PolicyVerdict::RequireDeclassification { rule_id, .. } => (false, rule_id),
             PolicyVerdict::Forbid { rule_id } => (false, rule_id),
         };
-        let stripped_hints = u32::from(req.target.contains("tr="));
+        let stripped_hints = lower
+            .split_once('?')
+            .map(|(_, query)| {
+                query
+                    .split('&')
+                    .filter(|part| part.starts_with("tr=") || part.starts_with("ws="))
+                    .count()
+            })
+            .unwrap_or(0);
+        let stripped_hints = u32::try_from(stripped_hints).unwrap_or(u32::MAX);
         Ok(BlobExplainResponse {
             target: sanitize_url_for_audit(&req.target),
             egress_tier,
@@ -873,7 +1387,21 @@ impl BlobRuntime {
             return Err(BlobError::WorkerQuarantined);
         }
 
+        if self
+            .active_seeders
+            .lock()
+            .map_err(|_| BlobError::Io("active_seeders poisoned".to_owned()))?
+            .len()
+            >= MAX_ACTIVE_SEEDERS
+        {
+            return Err(BlobError::Io(format!(
+                "active seeder limit ({MAX_ACTIVE_SEEDERS}) reached"
+            )));
+        }
+
+        ensure_non_symlink_dir(&self.blobs_dir(), "blobs dir")?;
         let cas_root = self.blobs_dir().join("blake3");
+        ensure_non_symlink_dir(&cas_root, "CAS dir")?;
         let (root_digest, iroh_blake3, cas_file_path) =
             if let Ok(root_bytes) = decode_hex_32(&req.name) {
                 let rows = self
@@ -883,32 +1411,37 @@ impl BlobRuntime {
                 if let Some(first) = rows.first() {
                     let b3_hex = hex_lower(&first.cas_digest);
                     let path = cas_root.join(&b3_hex);
-                    if !path.is_file() {
-                        return Err(BlobError::Io(format!(
-                            "CAS blob missing at {}",
-                            path.display()
-                        )));
+                    let meta = fs::symlink_metadata(&path)
+                        .map_err(|e| BlobError::Io(format!("stat CAS blob: {e}")))?;
+                    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                        return Err(BlobError::InvalidPath(
+                            "CAS blob must be a regular non-symlink file".to_owned(),
+                        ));
                     }
                     (req.name.clone(), b3_hex, path)
                 } else {
                     let path = cas_root.join(&req.name);
-                    if !path.is_file() {
+                    let meta = fs::symlink_metadata(&path).map_err(|_| {
+                        BlobError::InvalidPath("manifest root or CAS digest not found".to_owned())
+                    })?;
+                    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
                         return Err(BlobError::InvalidPath(
-                            "manifest root or CAS digest not found".to_owned(),
+                            "CAS blob must be a regular non-symlink file".to_owned(),
                         ));
                     }
                     (req.name.clone(), req.name.clone(), path)
                 }
             } else {
                 return Err(BlobError::InvalidPath(
-                    "seed target must be a 64-hex btmh_sha256 or iroh_blake3 digest".to_owned(),
-                ));
+                "seed target must be a 64-hex non-zero lowercase btmh_sha256 or iroh_blake3 digest"
+                    .to_owned(),
+            ));
             };
 
         let bin_path = resolve_blob_worker_bin().map_err(BlobError::Io)?;
+        ensure_non_symlink_dir(&self.staging_root(), "staging root")?;
         let staging_dir = self.staging_root().join(format!("seed-{}", Uuid::now_v7()));
-        fs::create_dir_all(&staging_dir)
-            .map_err(|e| BlobError::Io(format!("create seed staging dir: {e}")))?;
+        ensure_non_symlink_dir(&staging_dir, "seed staging dir")?;
 
         let plan = build_worker_jail_plan(
             BlobWorkerMode::IrohPrivate,
@@ -1028,24 +1561,41 @@ impl BlobRuntime {
             m
         } else if req.target.ends_with(".toml") {
             let path = Path::new(&req.target);
-            let meta = fs::symlink_metadata(path)
-                .map_err(|e| BlobError::Io(format!("stat pointer manifest: {e}")))?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-                return Err(BlobError::InvalidPath(
-                    "pointer manifest must be a regular non-symlink file".to_owned(),
-                ));
-            }
-            if meta.len() > MAX_BLOB_POINTER_BYTES as u64 {
+            validate_clean_path(path, "pointer manifest")?;
+            let (file, fmeta) = open_read_nofollow_nonblock(path, "pointer manifest")?;
+            if fmeta.len() > MAX_BLOB_POINTER_BYTES as u64 {
                 return Err(BlobError::PointerOversized);
             }
-            let raw = fs::read_to_string(path)
+            let mut raw_bytes = Vec::with_capacity(
+                usize::try_from(fmeta.len())
+                    .unwrap_or(0)
+                    .min(MAX_BLOB_POINTER_BYTES),
+            );
+            file.take(MAX_BLOB_POINTER_BYTES as u64 + 1)
+                .read_to_end(&mut raw_bytes)
                 .map_err(|e| BlobError::Io(format!("read pointer manifest: {e}")))?;
-            parse_blob_pointer_toml(&raw).map_err(|e| BlobError::InvalidPath(e.to_string()))?
+            if raw_bytes.len() > MAX_BLOB_POINTER_BYTES {
+                return Err(BlobError::PointerOversized);
+            }
+            let raw = std::str::from_utf8(&raw_bytes)
+                .map_err(|e| BlobError::InvalidPath(format!("pointer manifest UTF-8: {e}")))?;
+            parse_blob_pointer_toml(raw).map_err(|e| BlobError::InvalidPath(e.to_string()))?
         } else {
             return Err(BlobError::InvalidPath(
                 "fetch requires inline manifest or .srx/blobs/<name>.toml pointer path".to_owned(),
             ));
         };
+
+        if !is_valid_piece_length(manifest.piece_length) {
+            return Err(BlobError::InvalidPath(
+                "invalid manifest piece_length".to_owned(),
+            ));
+        }
+        let _ = validate_hex_field(&manifest.digests.btmh_sha256, "btmh_sha256")?;
+        let _ = validate_hex_field(&manifest.digests.iroh_blake3, "iroh_blake3")?;
+        if let Some(ref s) = manifest.digests.file_sha256 {
+            let _ = validate_hex_field(s, "file_sha256")?;
+        }
 
         let (mode, worker_id) = if manifest.private {
             (BlobWorkerMode::IrohPrivate, WORKER_ID_BLOB_IROH_BYTES)
@@ -1094,11 +1644,11 @@ impl BlobRuntime {
             .staging_root()
             .join(format!("fetch-{}", Uuid::now_v7()));
         let res = (|| -> Result<BlobFetchResponse, BlobError> {
+            ensure_non_symlink_dir(&self.blobs_dir(), "blobs dir")?;
             let cas_root = self.blobs_dir().join("blake3");
-            fs::create_dir_all(&cas_root)
-                .map_err(|e| BlobError::Io(format!("create CAS dir: {e}")))?;
-            fs::create_dir_all(&staging_dir)
-                .map_err(|e| BlobError::Io(format!("create fetch staging dir: {e}")))?;
+            ensure_non_symlink_dir(&cas_root, "CAS dir")?;
+            ensure_non_symlink_dir(&self.staging_root(), "staging root")?;
+            ensure_non_symlink_dir(&staging_dir, "fetch staging dir")?;
             let bin_path = resolve_blob_worker_bin().map_err(BlobError::Io)?;
 
             let plan = build_worker_jail_plan(
@@ -1194,6 +1744,17 @@ impl BlobRuntime {
                     "srx-blob exited without StagedBlobReport".to_owned(),
                 ));
             };
+            // Never let the untrusted worker substitute its own manifest digests or bounds.
+            if report.transfer_id != transfer_id
+                || report.manifest.digests != manifest.digests
+                || report.manifest.total_bytes != manifest.total_bytes
+                || report.manifest.piece_length != manifest.piece_length
+                || report.manifest.file_count != manifest.file_count
+                || report.manifest.name != manifest.name
+            {
+                let _ = self.record_worker_crash(WORKER_ID_BLOB_IROH_BYTES, now_ns);
+                return Err(BlobError::PointerEquivocation);
+            }
 
             // Acquire audit_db lock only after worker exit during fast promotion/audit append.
             let audit_guard = audit_db
@@ -1253,80 +1814,105 @@ impl BlobRuntime {
         audit: &AuditStore,
         now_ns: i64,
     ) -> Result<PathBuf, BlobError> {
-        if report.files.len() != 1 {
+        if report.files.len() != 1 || report.manifest.file_count != 1 {
             return Err(BlobError::InvalidPath(
                 "to_model fetch requires exactly one GGUF file".to_owned(),
             ));
         }
-        let sf = &report.files[0];
-        let slot_path = Path::new(&sf.staging_slot);
-        let meta = fs::symlink_metadata(slot_path)
-            .map_err(|e| BlobError::Io(format!("stat staging slot: {e}")))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if !is_valid_piece_length(report.manifest.piece_length) {
             return Err(BlobError::InvalidPath(
-                "staging slot must be a regular non-symlink file".to_owned(),
+                "invalid manifest piece_length".to_owned(),
             ));
         }
-        let mut f = OpenOptions::new()
-            .read(true)
-            .open(slot_path)
-            .map_err(|e| BlobError::Io(format!("open staging slot: {e}")))?;
+        let max_bytes = self.config.max_fetch_bytes.min(self.config.cas_quota_bytes);
+        if report.manifest.total_bytes > max_bytes {
+            return Err(BlobError::QuotaExceeded {
+                requested_bytes: report.manifest.total_bytes,
+                cap_bytes: max_bytes,
+            });
+        }
+        let manifest_root_bytes =
+            validate_hex_field(&report.manifest.digests.btmh_sha256, "btmh_sha256")?;
+        let _ = validate_hex_field(&report.manifest.digests.iroh_blake3, "iroh_blake3")?;
+        if let Some(ref s) = report.manifest.digests.file_sha256 {
+            let _ = validate_hex_field(s, "file_sha256")?;
+        }
+        let sf = &report.files[0];
+        let slot_path = self.verify_confined_staging_slot(Path::new(&sf.staging_slot))?;
+        let (mut f, fmeta) = open_read_nofollow_nonblock(&slot_path, "staging slot")?;
+        if !has_single_hardlink(&fmeta) {
+            return Err(BlobError::InvalidPath(
+                "staging slot must not be hard-linked".to_owned(),
+            ));
+        }
         let _ = apply_nocache_hint(&f);
         let mut b3 = blake3::Hasher::new();
         let mut sha = Sha256::new();
         let mut raw = Vec::new();
         let mut buf = [0u8; VERIFY_BUF_BYTES];
         let mut total = 0u64;
-        loop {
-            let n = f
-                .read(&mut buf)
-                .map_err(|e| BlobError::Io(format!("read staging slot: {e}")))?;
-            if n == 0 {
-                break;
+        let read_res = (|| -> Result<(), BlobError> {
+            loop {
+                let n = f
+                    .read(&mut buf)
+                    .map_err(|e| BlobError::Io(format!("read staging slot: {e}")))?;
+                if n == 0 {
+                    break;
+                }
+                total = total
+                    .checked_add(n as u64)
+                    .ok_or(BlobError::PointerEquivocation)?;
+                if total > max_bytes {
+                    return Err(BlobError::QuotaExceeded {
+                        requested_bytes: total,
+                        cap_bytes: max_bytes,
+                    });
+                }
+                if total > sf.byte_len || total > report.manifest.total_bytes {
+                    return Err(BlobError::PointerEquivocation);
+                }
+                b3.update(&buf[..n]);
+                sha.update(&buf[..n]);
+                if raw.len() + n <= MAX_SINGLE_FILE_MERKLE_MEM_BYTES {
+                    raw.extend_from_slice(&buf[..n]);
+                }
             }
-            b3.update(&buf[..n]);
-            sha.update(&buf[..n]);
-            if raw.len() + n <= 64 * 1024 * 1024 {
-                raw.extend_from_slice(&buf[..n]);
-            }
-            total = total.saturating_add(n as u64);
-        }
+            Ok(())
+        })();
         let _ = flush_and_drop_page_cache(&f, 0, total);
         drop(f);
+        if let Err(e) = read_res {
+            let _ = fs::remove_file(&slot_path);
+            return Err(e);
+        }
 
         let b3_hex = hex_lower(b3.finalize().as_bytes());
         let sha_hex = hex_lower(&sha.finalize());
-        if total != report.manifest.total_bytes || b3_hex != report.manifest.digests.iroh_blake3 {
-            let _ = fs::remove_file(slot_path);
+        if total != sf.byte_len
+            || total != report.manifest.total_bytes
+            || b3_hex != report.manifest.digests.iroh_blake3
+        {
+            let _ = fs::remove_file(&slot_path);
             return Err(BlobError::PointerEquivocation);
         }
-        let merkle_hex = hex_lower(&compute_bep52_merkle_root(
-            &raw,
-            report.manifest.piece_length as usize,
-        ));
-        if merkle_hex != report.manifest.digests.btmh_sha256 {
-            let _ = fs::remove_file(slot_path);
-            return Err(BlobError::PointerEquivocation);
+        if (raw.len() as u64 == total) || total == 0 {
+            let merkle = compute_bep52_merkle_root(&raw, report.manifest.piece_length as usize);
+            if merkle != manifest_root_bytes {
+                let _ = fs::remove_file(&slot_path);
+                return Err(BlobError::PointerEquivocation);
+            }
         }
         if let Some(expected_sha) = &report.manifest.digests.file_sha256
             && &sha_hex != expected_sha
         {
-            let _ = fs::remove_file(slot_path);
+            let _ = fs::remove_file(&slot_path);
             return Err(BlobError::PointerEquivocation);
         }
 
         let staging_root = self.staging_root();
-        fs::create_dir_all(&staging_root)
-            .map_err(|e| BlobError::Io(format!("create staging root: {e}")))?;
+        ensure_non_symlink_dir(&staging_root, "staging root")?;
         let dest = staging_root.join(format!("verified-{b3_hex}.gguf"));
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(slot_path, fs::Permissions::from_mode(0o400))
-                .map_err(|e| BlobError::Io(format!("chmod 0400 staged model: {e}")))?;
-        }
-        fs::rename(slot_path, &dest)
-            .map_err(|e| BlobError::Io(format!("rename verified staged model: {e}")))?;
+        move_verified_slot_to_dest(&slot_path, &dest, "staged model")?;
 
         let ext_val = serde_json::json!({
             "manifest_name": report.manifest.name,
@@ -1351,13 +1937,22 @@ impl BlobRuntime {
 }
 
 fn decode_hex_32(s: &str) -> Result<[u8; 32], BlobError> {
-    if s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err(BlobError::InvalidPath("expected 64-hex digest".to_owned()));
+    if s.len() != 64
+        || !s
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(BlobError::InvalidPath(
+            "expected 64-hex lowercase digest".to_owned(),
+        ));
     }
     let mut out = [0u8; 32];
     for (i, slot) in out.iter_mut().enumerate() {
         *slot = u8::from_str_radix(&s[i * 2..i * 2 + 2], 16)
             .map_err(|_| BlobError::InvalidPath("invalid hex byte".to_owned()))?;
+    }
+    if out.iter().all(|&b| b == 0) {
+        return Err(BlobError::InvalidPath("zero digest rejected".to_owned()));
     }
     Ok(out)
 }

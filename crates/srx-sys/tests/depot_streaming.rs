@@ -5,10 +5,14 @@
 
 use srx_sys::{
     ConfinedDir, DEPOT_COMPSIG_BYTES, DEPOT_MANIFEST_FILE, DEPOT_MAX_MANIFEST_BYTES,
-    DEPOT_SIG_FILE, DepotInputSpec, DepotSigSigner, DepotSigVerifier, SysError,
-    cleanup_stale_staging_dirs, copy_depot_dir, export_depot_local, import_depot_manifest_first,
-    stream_digest_pair,
+    DEPOT_SIG_FILE, DepotEntry, DepotInputSpec, DepotManifest, DepotSigSigner, DepotSigVerifier,
+    DepotSlice, SysError, cleanup_stale_staging_dirs, copy_depot_dir, export_depot_local,
+    import_depot_manifest_first, stream_digest_pair,
 };
+use std::fs;
+use std::io::Cursor;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 struct FixedSigner;
 impl DepotSigSigner for FixedSigner {
@@ -16,10 +20,6 @@ impl DepotSigSigner for FixedSigner {
         Ok([0x5Au8; DEPOT_COMPSIG_BYTES])
     }
 }
-use std::fs;
-use std::io::Cursor;
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 struct AcceptSig;
 impl DepotSigVerifier for AcceptSig {
@@ -252,6 +252,139 @@ fn export_copy_import_round_trip_and_staging_cleanup() -> Result<(), SysError> {
     assert_eq!(removed, 1);
     assert!(!stage.exists());
     assert!(locked.is_dir());
+
+    let _ = fs::remove_dir_all(&base);
+    Ok(())
+}
+
+fn valid_manifest() -> DepotManifest {
+    DepotManifest {
+        format_version: 1,
+        bundle_id: "bnd-sec-001".to_owned(),
+        created_unix_ns: 1_000,
+        export_ttl_ns: 5_000,
+        export_scan_class: "Clean".to_owned(),
+        manifest_commitment_xof48: "ab".repeat(48),
+        crl_epoch: 1,
+        slices: vec![DepotSlice {
+            name: "part-0001.bin".to_owned(),
+            byte_len: 16,
+            blake3_hex: "cd".repeat(32),
+            sha256_hex: "ef".repeat(32),
+        }],
+        entries: vec![DepotEntry {
+            kind: "git".to_owned(),
+            path: "repo.bundle".to_owned(),
+            license_spdx: "MIT".to_owned(),
+            slice_ref: "part-0001.bin".to_owned(),
+        }],
+    }
+}
+
+#[test]
+fn manifest_validate_rejects_zero_hashes_duplicates_unsafe_names_and_bad_entries() {
+    let base = valid_manifest();
+    assert!(base.validate(2_000).is_ok());
+
+    let mut zero_commit = base.clone();
+    zero_commit.manifest_commitment_xof48 = "0".repeat(96);
+    assert!(zero_commit.validate(2_000).is_err());
+
+    let mut zero_b3 = base.clone();
+    zero_b3.slices[0].blake3_hex = "0".repeat(64);
+    assert!(zero_b3.validate(2_000).is_err());
+
+    let mut zero_sha = base.clone();
+    zero_sha.slices[0].sha256_hex = "0".repeat(64);
+    assert!(zero_sha.validate(2_000).is_err());
+
+    let mut empty_slices = base.clone();
+    empty_slices.slices.clear();
+    assert!(empty_slices.validate(2_000).is_err());
+
+    let mut dup_case = base.clone();
+    let mut second = dup_case.slices[0].clone();
+    second.name = "PART-0001.BIN".to_owned();
+    dup_case.slices.push(second);
+    assert!(dup_case.validate(2_000).is_err());
+
+    for bad_slice in [".hidden", "part.", "CON", "LPT1.bin"] {
+        let mut m = base.clone();
+        m.slices[0].name = bad_slice.to_owned();
+        m.entries[0].slice_ref = bad_slice.to_owned();
+        assert!(m.validate(2_000).is_err(), "expected {bad_slice} rejected");
+    }
+
+    for bad_path in ["../x", ".git/config", "a:b", "foo./bar", "/abs", "a\\b"] {
+        let mut m = base.clone();
+        m.entries[0].path = bad_path.to_owned();
+        assert!(m.validate(2_000).is_err(), "expected {bad_path} rejected");
+    }
+
+    let mut unknown_ref = base.clone();
+    unknown_ref.entries[0].slice_ref = "missing.bin".to_owned();
+    assert!(unknown_ref.validate(2_000).is_err());
+
+    let mut bad_bundle = base.clone();
+    bad_bundle.bundle_id = "bnd\u{200B}001".to_owned();
+    assert!(bad_bundle.validate(2_000).is_err());
+}
+
+#[test]
+fn import_rejects_zero_sig_traversal_and_preserves_symlink_quarantine() -> Result<(), SysError> {
+    let base = temp_dir("sec-import");
+    let src = base.join("src");
+    write_valid_depot(&src, b"depot-security-payload")?;
+
+    // All-zero manifest.sig must be rejected even if verifier would accept length.
+    let src_zero = base.join("src_zero");
+    write_valid_depot(&src_zero, b"depot-security-payload")?;
+    fs::write(
+        src_zero.join(DEPOT_SIG_FILE),
+        vec![0u8; DEPOT_COMPSIG_BYTES],
+    )
+    .map_err(|e| SysError::Io(e.to_string()))?;
+    let q_zero = base.join("q_zero");
+    assert!(
+        import_depot_manifest_first(&src_zero, &q_zero, &AcceptSig, 0, u64::MAX, 2_000).is_err()
+    );
+    assert!(!q_zero.exists());
+
+    // Parent traversal in quarantine_dir rejected.
+    let q_trav = base.join("sub").join("..").join("q_trav");
+    assert!(import_depot_manifest_first(&src, &q_trav, &AcceptSig, 0, u64::MAX, 2_000).is_err());
+
+    // Symlink quarantine_dir rejected without deleting target contents.
+    #[cfg(unix)]
+    {
+        let real_target = base.join("real_target");
+        fs::create_dir_all(&real_target).map_err(|e| SysError::Io(e.to_string()))?;
+        let sentinel = real_target.join("keep.txt");
+        fs::write(&sentinel, b"do-not-delete").map_err(|e| SysError::Io(e.to_string()))?;
+        let q_sym = base.join("q_sym");
+        std::os::unix::fs::symlink(&real_target, &q_sym)
+            .map_err(|e| SysError::Io(e.to_string()))?;
+        assert!(import_depot_manifest_first(&src, &q_sym, &AcceptSig, 0, u64::MAX, 2_000).is_err());
+        assert!(sentinel.is_file());
+        assert_eq!(fs::read(&sentinel).ok(), Some(b"do-not-delete".to_vec()));
+
+        // Valid import creates 0600 files inside 0700 quarantine directory.
+        use std::os::unix::fs::PermissionsExt;
+        let q_ok = base.join("q_ok");
+        let _ = import_depot_manifest_first(&src, &q_ok, &AcceptSig, 0, u64::MAX, 2_000)?;
+        for f in [
+            q_ok.join("slices/part-0001.bin"),
+            q_ok.join(DEPOT_MANIFEST_FILE),
+            q_ok.join(DEPOT_SIG_FILE),
+        ] {
+            let mode = fs::metadata(&f)
+                .map_err(|e| SysError::Io(e.to_string()))?
+                .permissions()
+                .mode()
+                & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+    }
 
     let _ = fs::remove_dir_all(&base);
     Ok(())

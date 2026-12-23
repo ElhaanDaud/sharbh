@@ -5,9 +5,10 @@
 use crate::{ConfinedDir, NativeFs, OsFs, SysError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
-use std::fs::{self, File};
-use std::io::{Read, Write};
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Read, Write};
+use std::path::{Component, Path};
 
 /// Canonical manifest filename inside a `.srx-depot/` directory.
 pub const DEPOT_MANIFEST_FILE: &str = "manifest.toml";
@@ -25,6 +26,13 @@ pub const DEPOT_STREAM_BUF_BYTES: usize = 64 * 1024;
 pub const DEPOT_COMMITMENT_CONTEXT: &str = "SRX-BUNDLE-MANIFEST-COMMITMENT-V1";
 /// Optional signed plaintext waterline summary filename inside `.srx-depot/`.
 pub const DEPOT_SYNC_FRONTIER_FILE: &str = "sync-frontier.toml";
+/// Maximum permitted slice count inside a depot manifest.
+pub const DEPOT_MAX_SLICES: usize = 256;
+/// Maximum permitted entry count inside a depot manifest.
+pub const DEPOT_MAX_ENTRIES: usize = 4_096;
+const DEPOT_MAX_PATH_BYTES: usize = 512;
+const DEPOT_MAX_KIND_BYTES: usize = 64;
+const DEPOT_MAX_SPDX_BYTES: usize = 128;
 
 /// Streaming `BLAKE3` + `SHA-256` digest summary for one immutable slice.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +78,7 @@ pub struct DepotManifest {
 }
 
 impl DepotManifest {
-    /// Validates format version, TTL bounds, scan class, commitment length, and slice limits.
+    /// Validates format version, TTL bounds, scan class, commitment, slice limits, and entries.
     pub fn validate(&self, now_ns: i64) -> Result<u64, SysError> {
         if self.format_version != 1 {
             return Err(SysError::Io(format!(
@@ -78,8 +86,10 @@ impl DepotManifest {
                 self.format_version
             )));
         }
-        if self.bundle_id.is_empty() || self.bundle_id.len() > 128 {
-            return Err(SysError::Io("bundle_id must be 1..=128 bytes".to_owned()));
+        if !is_safe_bundle_id(&self.bundle_id) {
+            return Err(SysError::Io(
+                "bundle_id must be 1..=128 clean non-traversal bytes".to_owned(),
+            ));
         }
         if self.export_ttl_ns <= 0 || self.created_unix_ns <= 0 || self.created_unix_ns > now_ns {
             return Err(SysError::Io("manifest timing bounds invalid".to_owned()));
@@ -100,17 +110,26 @@ impl DepotManifest {
                 self.export_scan_class
             )));
         }
-        if self.manifest_commitment_xof48.len() != 96
-            || !self
-                .manifest_commitment_xof48
-                .bytes()
-                .all(|b| b.is_ascii_hexdigit())
-        {
+        if !is_nonzero_hex(&self.manifest_commitment_xof48, 96) {
             return Err(SysError::Io(
-                "manifest_commitment_xof48 must be 96 ASCII hex chars".to_owned(),
+                "manifest_commitment_xof48 must be 96 non-zero ASCII hex chars".to_owned(),
             ));
         }
+        if self.slices.is_empty() || self.slices.len() > DEPOT_MAX_SLICES {
+            return Err(SysError::Io(format!(
+                "slice count {} outside 1..={DEPOT_MAX_SLICES}",
+                self.slices.len()
+            )));
+        }
+        if self.entries.len() > DEPOT_MAX_ENTRIES {
+            return Err(SysError::Io(format!(
+                "entry count {} exceeds {DEPOT_MAX_ENTRIES}",
+                self.entries.len()
+            )));
+        }
         let mut total_bytes = 0u64;
+        let mut seen_slices_exact = BTreeSet::new();
+        let mut seen_slices_lower = BTreeSet::new();
         for slice in &self.slices {
             if slice.byte_len > DEPOT_MAX_SLICE_BYTES {
                 return Err(SysError::Io(format!(
@@ -124,15 +143,57 @@ impl DepotManifest {
                     slice.name
                 )));
             }
-            if slice.blake3_hex.len() != 64 || slice.sha256_hex.len() != 64 {
+            if !seen_slices_lower.insert(slice.name.to_ascii_lowercase()) {
+                return Err(SysError::PathTraversal(format!(
+                    "duplicate or case-colliding slice name `{}`",
+                    slice.name
+                )));
+            }
+            seen_slices_exact.insert(slice.name.as_str());
+            if !is_nonzero_hex(&slice.blake3_hex, 64) || !is_nonzero_hex(&slice.sha256_hex, 64) {
                 return Err(SysError::Io(format!(
-                    "slice `{}` digests must be 64 hex chars",
+                    "slice `{}` digests must be 64 non-zero ASCII hex chars",
                     slice.name
                 )));
             }
             total_bytes = total_bytes
                 .checked_add(slice.byte_len)
                 .ok_or_else(|| SysError::Io("depot total byte count overflow".to_owned()))?;
+        }
+        for entry in &self.entries {
+            if entry.kind.is_empty()
+                || entry.kind.len() > DEPOT_MAX_KIND_BYTES
+                || entry.kind.chars().any(is_invisible_format)
+                || !entry
+                    .kind
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+            {
+                return Err(SysError::Io(format!("invalid entry kind `{}`", entry.kind)));
+            }
+            if !is_safe_entry_path(&entry.path) {
+                return Err(SysError::PathTraversal(format!(
+                    "unsafe entry path `{}`",
+                    entry.path
+                )));
+            }
+            if entry.license_spdx.is_empty()
+                || entry.license_spdx.len() > DEPOT_MAX_SPDX_BYTES
+                || entry.license_spdx.chars().any(is_invisible_format)
+            {
+                return Err(SysError::Io(format!(
+                    "invalid entry license_spdx `{}`",
+                    entry.license_spdx
+                )));
+            }
+            if !is_safe_slice_name(&entry.slice_ref)
+                || !seen_slices_exact.contains(entry.slice_ref.as_str())
+            {
+                return Err(SysError::Io(format!(
+                    "entry `{}` references unknown slice `{}`",
+                    entry.path, entry.slice_ref
+                )));
+            }
         }
         Ok(total_bytes)
     }
@@ -624,6 +685,8 @@ pub fn import_depot_manifest_first(
     available_bytes: u64,
     now_ns: i64,
 ) -> Result<DepotImportReport, SysError> {
+    validate_clean_dir_path(src_dir, "src_dir")?;
+    validate_clean_dir_path(quarantine_dir, "quarantine_dir")?;
     let src_root = ConfinedDir::open(src_dir)?;
     let (manifest_raw, manifest) = parse_manifest_capped(&src_root)?;
     let total_bytes = manifest.validate(now_ns)?;
@@ -636,6 +699,11 @@ pub fn import_depot_manifest_first(
         return Err(SysError::Io(format!(
             "manifest.sig must be exactly {DEPOT_COMPSIG_BYTES} bytes"
         )));
+    }
+    if sig_raw.iter().all(|&b| b == 0) {
+        return Err(SysError::Io(
+            "manifest.sig must not be all zeros".to_owned(),
+        ));
     }
     sig_verifier.verify_manifest(&manifest_raw, &sig_raw)?;
 
@@ -651,8 +719,31 @@ pub fn import_depot_manifest_first(
         )));
     }
 
-    fs::create_dir_all(quarantine_dir)
-        .map_err(|e| SysError::Io(format!("create quarantine dir failed: {e}")))?;
+    let created_quarantine = match fs::symlink_metadata(quarantine_dir) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::PathTraversal(
+                    "quarantine_dir must be a regular non-symlink directory".to_owned(),
+                ));
+            }
+            false
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => {
+            fs::create_dir_all(quarantine_dir)
+                .map_err(|err| SysError::Io(format!("create quarantine dir failed: {err}")))?;
+            let meta = fs::symlink_metadata(quarantine_dir)
+                .map_err(|err| SysError::Io(format!("stat quarantine dir failed: {err}")))?;
+            if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                return Err(SysError::PathTraversal(
+                    "quarantine_dir must be a regular non-symlink directory".to_owned(),
+                ));
+            }
+            true
+        }
+        Err(e) => {
+            return Err(SysError::Io(format!("stat quarantine dir failed: {e}")));
+        }
+    };
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -662,8 +753,29 @@ pub fn import_depot_manifest_first(
 
     let copy_res = (|| -> Result<DepotImportReport, SysError> {
         let slices_dst = quarantine_dir.join("slices");
-        fs::create_dir_all(&slices_dst)
-            .map_err(|e| SysError::Io(format!("create slices dir failed: {e}")))?;
+        match fs::symlink_metadata(&slices_dst) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(SysError::PathTraversal(
+                        "quarantine slices dir must be a regular non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                fs::create_dir_all(&slices_dst)
+                    .map_err(|err| SysError::Io(format!("create slices dir failed: {err}")))?;
+                let meta = fs::symlink_metadata(&slices_dst)
+                    .map_err(|err| SysError::Io(format!("stat slices dir failed: {err}")))?;
+                if meta.file_type().is_symlink() || !meta.file_type().is_dir() {
+                    return Err(SysError::PathTraversal(
+                        "quarantine slices dir must be a regular non-symlink directory".to_owned(),
+                    ));
+                }
+            }
+            Err(e) => {
+                return Err(SysError::Io(format!("stat slices dir failed: {e}")));
+            }
+        }
 
         let mut buf = vec![0u8; DEPOT_STREAM_BUF_BYTES];
         let mut copied_total = 0u64;
@@ -671,8 +783,7 @@ pub fn import_depot_manifest_first(
             let rel = format!("slices/{}", slice.name);
             let mut src_file = fs.open_read_nofollow_under(&src_root, &rel)?;
             let dst_path = slices_dst.join(&slice.name);
-            let mut dst_file = File::create(&dst_path)
-                .map_err(|e| SysError::Io(format!("create slice `{}` failed: {e}", slice.name)))?;
+            let mut dst_file = open_new_private_file(&dst_path, &slice.name)?;
 
             let mut blake = blake3::Hasher::new();
             let mut sha = Sha256::new();
@@ -725,10 +836,16 @@ pub fn import_depot_manifest_first(
         }
 
         // Write verified manifest and signature into quarantine after all slices succeed.
-        fs::write(quarantine_dir.join(DEPOT_MANIFEST_FILE), &manifest_raw)
-            .map_err(|e| SysError::Io(format!("write quarantine manifest failed: {e}")))?;
-        fs::write(quarantine_dir.join(DEPOT_SIG_FILE), &sig_raw)
-            .map_err(|e| SysError::Io(format!("write quarantine sig failed: {e}")))?;
+        write_new_private_file(
+            &quarantine_dir.join(DEPOT_MANIFEST_FILE),
+            &manifest_raw,
+            DEPOT_MANIFEST_FILE,
+        )?;
+        write_new_private_file(
+            &quarantine_dir.join(DEPOT_SIG_FILE),
+            &sig_raw,
+            DEPOT_SIG_FILE,
+        )?;
 
         Ok(DepotImportReport {
             bundle_id: manifest.bundle_id,
@@ -738,18 +855,154 @@ pub fn import_depot_manifest_first(
         })
     })();
 
-    if copy_res.is_err() {
+    if copy_res.is_err() && created_quarantine {
         let _ = fs::remove_dir_all(quarantine_dir);
     }
     copy_res
 }
 
+fn is_invisible_format(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{061C}'
+                | '\u{115F}'
+                | '\u{1160}'
+                | '\u{17B4}'
+                | '\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200F}'
+                | '\u{2028}'..='\u{202E}'
+                | '\u{2060}'..='\u{206F}'
+                | '\u{3164}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{FFF9}'..='\u{FFFB}'
+        )
+}
+
+fn validate_clean_dir_path(path: &Path, label: &str) -> Result<(), SysError> {
+    if path.as_os_str().is_empty() {
+        return Err(SysError::PathTraversal(format!(
+            "{label} must not be empty"
+        )));
+    }
+    if path.to_string_lossy().chars().any(is_invisible_format) {
+        return Err(SysError::PathTraversal(format!(
+            "{label} contains control or invisible characters"
+        )));
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err(SysError::PathTraversal(format!(
+            "{label} must not contain parent traversal"
+        )));
+    }
+    Ok(())
+}
+
+fn open_new_private_file(path: &Path, label: &str) -> Result<std::fs::File, SysError> {
+    let mut opts = OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path)
+        .map_err(|e| SysError::Io(format!("create `{label}` failed: {e}")))
+}
+
+fn write_new_private_file(path: &Path, bytes: &[u8], label: &str) -> Result<(), SysError> {
+    let mut file = open_new_private_file(path, label)?;
+    file.write_all(bytes)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| SysError::Io(format!("write `{label}` failed: {e}")))
+}
+
+fn is_windows_reserved_stem(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).to_ascii_uppercase();
+    matches!(
+        stem.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
+fn is_nonzero_hex(s: &str, expected_len: usize) -> bool {
+    s.len() == expected_len
+        && s.bytes().all(|b| b.is_ascii_hexdigit())
+        && s.bytes().any(|b| b != b'0')
+}
+
+fn is_safe_bundle_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && !id.starts_with('.')
+        && !id.contains('/')
+        && !id.contains('\\')
+        && !id.contains("..")
+        && !id
+            .chars()
+            .any(|c| is_invisible_format(c) || c.is_whitespace())
+}
+
+fn is_safe_entry_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > DEPOT_MAX_PATH_BYTES
+        || path.starts_with('/')
+        || path.starts_with('\\')
+        || path.contains('\\')
+        || path.contains(':')
+        || path.chars().any(is_invisible_format)
+    {
+        return false;
+    }
+    for seg in path.split('/') {
+        if seg.is_empty()
+            || seg == "."
+            || seg == ".."
+            || seg.eq_ignore_ascii_case(".git")
+            || seg.ends_with('.')
+            || seg.ends_with(' ')
+            || is_windows_reserved_stem(seg)
+        {
+            return false;
+        }
+    }
+    true
+}
+
 fn is_safe_slice_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
+        && !name.starts_with('.')
+        && !name.ends_with('.')
         && !name.contains('/')
         && !name.contains('\\')
         && !name.contains("..")
+        && !is_windows_reserved_stem(name)
         && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.')

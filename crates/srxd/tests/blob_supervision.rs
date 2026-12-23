@@ -392,6 +392,346 @@ fn gc_dedup_stop_import_export_and_explain_round_trip() {
 }
 
 #[test]
+fn promote_rejects_escape_hardlink_symlink_partial_multi_file_and_bad_metadata() {
+    let dir = unique_temp_dir("promote-hardening");
+    let runtime = match BlobRuntime::open(dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open runtime: {e}"),
+    };
+    let staging_dir = runtime.staging_root().join("slot-sec");
+    assert!(fs::create_dir_all(&staging_dir).is_ok());
+    let audit = match AuditStore::open_in_memory(BreakerConfig::default()) {
+        Ok(a) => a,
+        Err(e) => panic!("open audit: {e}"),
+    };
+
+    // 1. Out-of-staging staging_slot must be rejected without touching the external file.
+    let outside = dir.join("secret.bin");
+    let payload = b"do-not-steal-me";
+    assert!(fs::write(&outside, payload).is_ok());
+    let b3 = blake3::hash(payload).to_hex().to_string();
+    let merkle = hex_lower(&compute_bep52_merkle_root(
+        payload,
+        MIN_BLOB_PIECE_LENGTH as usize,
+    ));
+    let base_report = StagedBlobReport {
+        transfer_id: [1u8; 16],
+        manifest: BlobPointerManifest {
+            schema_version: BLOB_POINTER_SCHEMA_VERSION,
+            name: "sec-blob".to_owned(),
+            private: true,
+            total_bytes: payload.len() as u64,
+            piece_length: MIN_BLOB_PIECE_LENGTH,
+            file_count: 1,
+            artifact_kind: BlobArtifactKind::Dataset,
+            digests: BlobDigestSet {
+                btmh_sha256: merkle.clone(),
+                iroh_blake3: b3.clone(),
+                btih_sha1: None,
+                file_sha256: None,
+            },
+            torrent_meta_blake3: None,
+            hints: BlobHints::default(),
+            sshsig: None,
+        },
+        staging_dir: staging_dir.to_string_lossy().into_owned(),
+        files: vec![StagedBlobFile {
+            file_idx: 0,
+            rel_path: "sec/file.bin".to_owned(),
+            byte_len: payload.len() as u64,
+            staging_slot: outside.to_string_lossy().into_owned(),
+        }],
+        audit: BlobAuditCounters::default(),
+    };
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &base_report, &audit, 1_000),
+        Err(BlobError::InvalidPath(_))
+    ));
+    assert!(outside.is_file());
+    assert_eq!(fs::read(&outside).ok(), Some(payload.to_vec()));
+
+    // 2. Symlink and hardlink staging slots must be rejected on Unix.
+    #[cfg(unix)]
+    {
+        let sym_slot = staging_dir.join("sym.part");
+        assert!(std::os::unix::fs::symlink(&outside, &sym_slot).is_ok());
+        let mut sym_report = base_report.clone();
+        sym_report.files[0].staging_slot = sym_slot.to_string_lossy().into_owned();
+        assert!(matches!(
+            runtime.promote_staged_blob(None, &sym_report, &audit, 1_100),
+            Err(BlobError::InvalidPath(_))
+        ));
+        assert!(outside.is_file());
+
+        let hard_slot = staging_dir.join("hard.part");
+        assert!(fs::hard_link(&outside, &hard_slot).is_ok());
+        let mut hard_report = base_report.clone();
+        hard_report.files[0].staging_slot = hard_slot.to_string_lossy().into_owned();
+        assert!(matches!(
+            runtime.promote_staged_blob(None, &hard_report, &audit, 1_200),
+            Err(BlobError::InvalidPath(_))
+        ));
+        assert!(outside.is_file());
+        let _ = fs::remove_file(&sym_slot);
+        let _ = fs::remove_file(&hard_slot);
+    }
+
+    // 3. Empty files, file_count mismatch, non-power-of-two piece_length, and zero digest rejected.
+    let mut empty_report = base_report.clone();
+    empty_report.files.clear();
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &empty_report, &audit, 1_300),
+        Err(BlobError::InvalidPath(_))
+    ));
+    let mut count_mismatch = base_report.clone();
+    count_mismatch.manifest.file_count = 2;
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &count_mismatch, &audit, 1_350),
+        Err(BlobError::PointerEquivocation)
+    ));
+    let mut bad_piece = base_report.clone();
+    bad_piece.manifest.piece_length = MIN_BLOB_PIECE_LENGTH + 1;
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &bad_piece, &audit, 1_400),
+        Err(BlobError::InvalidPath(_))
+    ));
+    let mut zero_digest = base_report.clone();
+    zero_digest.manifest.digests.btmh_sha256 = "0".repeat(64);
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &zero_digest, &audit, 1_450),
+        Err(BlobError::InvalidPath(_))
+    ));
+
+    // 4. Multi-file promotion is two-phase: failure on file 1 leaves CAS untouched for file 0.
+    let f0_bytes = b"file-zero-valid-bytes";
+    let f1_bytes = b"file-one-tampered!";
+    let f0_slot = staging_dir.join("0.part");
+    let f1_slot = staging_dir.join("1.part");
+    assert!(fs::write(&f0_slot, f0_bytes).is_ok());
+    assert!(fs::write(&f1_slot, f1_bytes).is_ok());
+    let f0_b3 = blake3::hash(f0_bytes).to_hex().to_string();
+    let mut agg_b3 = blake3::Hasher::new();
+    agg_b3.update(f0_bytes);
+    agg_b3.update(b"file-one-expected!");
+    let multi_report = StagedBlobReport {
+        transfer_id: [2u8; 16],
+        manifest: BlobPointerManifest {
+            schema_version: BLOB_POINTER_SCHEMA_VERSION,
+            name: "multi-blob".to_owned(),
+            private: true,
+            total_bytes: (f0_bytes.len() + f1_bytes.len()) as u64,
+            piece_length: MIN_BLOB_PIECE_LENGTH,
+            file_count: 2,
+            artifact_kind: BlobArtifactKind::Dataset,
+            digests: BlobDigestSet {
+                btmh_sha256: "cc".repeat(32),
+                iroh_blake3: agg_b3.finalize().to_hex().to_string(),
+                btih_sha1: None,
+                file_sha256: None,
+            },
+            torrent_meta_blake3: None,
+            hints: BlobHints::default(),
+            sshsig: None,
+        },
+        staging_dir: staging_dir.to_string_lossy().into_owned(),
+        files: vec![
+            StagedBlobFile {
+                file_idx: 0,
+                rel_path: "multi/a.bin".to_owned(),
+                byte_len: f0_bytes.len() as u64,
+                staging_slot: f0_slot.to_string_lossy().into_owned(),
+            },
+            StagedBlobFile {
+                file_idx: 1,
+                rel_path: "multi/b.bin".to_owned(),
+                byte_len: f1_bytes.len() as u64,
+                staging_slot: f1_slot.to_string_lossy().into_owned(),
+            },
+        ],
+        audit: BlobAuditCounters::default(),
+    };
+    assert!(matches!(
+        runtime.promote_staged_blob(None, &multi_report, &audit, 1_500),
+        Err(BlobError::PointerEquivocation)
+    ));
+    assert!(!runtime.blobs_dir().join("blake3").join(&f0_b3).exists());
+    assert!(!f0_slot.exists());
+    assert!(!f1_slot.exists());
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn explain_caps_crash_id_import_and_export_hardening() {
+    let dir = unique_temp_dir("misc-hardening");
+    let runtime = match BlobRuntime::open(dir.clone(), BlobConfig::default()) {
+        Ok(r) => r,
+        Err(e) => panic!("open runtime: {e}"),
+    };
+
+    // Zero worker_id rejected.
+    assert!(runtime.record_worker_crash([0u8; 16], 1_000).is_err());
+
+    // begin_fetch_dedup rejects zero/uppercase digests and invisible names, caps at 64.
+    assert!(
+        runtime
+            .begin_fetch_dedup(BlobSwarmSummary {
+                name: "bad\u{200B}name".to_owned(),
+                root_digest: "aa".repeat(32),
+                mode: BlobWorkerMode::BtPublic,
+                state: BlobStageState::Staging,
+                bytes_done: 0,
+                total_bytes: 1,
+                peers: 0,
+            })
+            .is_err()
+    );
+    assert!(
+        runtime
+            .begin_fetch_dedup(BlobSwarmSummary {
+                name: "zero".to_owned(),
+                root_digest: "0".repeat(64),
+                mode: BlobWorkerMode::BtPublic,
+                state: BlobStageState::Staging,
+                bytes_done: 0,
+                total_bytes: 1,
+                peers: 0,
+            })
+            .is_err()
+    );
+    for i in 1..=64u8 {
+        let digest = format!("{i:02x}").repeat(32);
+        assert_eq!(
+            runtime.begin_fetch_dedup(BlobSwarmSummary {
+                name: format!("fetch-{i}"),
+                root_digest: digest,
+                mode: BlobWorkerMode::BtPublic,
+                state: BlobStageState::Staging,
+                bytes_done: 0,
+                total_bytes: 1,
+                peers: 0,
+            }),
+            Ok(true)
+        );
+    }
+    assert!(
+        runtime
+            .begin_fetch_dedup(BlobSwarmSummary {
+                name: "overflow".to_owned(),
+                root_digest: "ff".repeat(32),
+                mode: BlobWorkerMode::BtPublic,
+                state: BlobStageState::Staging,
+                bytes_done: 0,
+                total_bytes: 1,
+                peers: 0,
+            })
+            .is_err()
+    );
+
+    // Case-insensitive MAGNET:/HTTPS:// and multiple tr=/ws= hints counted accurately.
+    let policy = match CedarPolicyEngine::new([0u8; 32]) {
+        Ok(p) => p,
+        Err(e) => panic!("baseline policy: {e}"),
+    };
+    let explained = match runtime.explain_target(
+        &BlobExplainRequest {
+            target: "MAGNET:?xt=urn:btmh:1220dead&TR=https://a&ws=https://b&tr=https://c"
+                .to_owned(),
+        },
+        EgressTier::AirgapLocal,
+        &policy,
+        1_000,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("explain_target: {e}"),
+    };
+    assert!(!explained.allowed);
+    assert_eq!(explained.stripped_hints, 3);
+
+    let explained_http = match runtime.explain_target(
+        &BlobExplainRequest {
+            target: "HTTP://insecure.example/blob.bin?ws=https://cdn.example".to_owned(),
+        },
+        EgressTier::AirgapLocal,
+        &policy,
+        1_000,
+    ) {
+        Ok(r) => r,
+        Err(e) => panic!("explain_target http: {e}"),
+    };
+    assert!(!explained_http.allowed);
+    assert_eq!(explained_http.stripped_hints, 1);
+
+    // Nested rel_path import + export succeeds (single-segment basename passed to BEP 52).
+    let src = dir.join("nested-src.bin");
+    assert!(fs::write(&src, b"nested-payload").is_ok());
+    let manifest = match runtime.import_local_artifact(&BlobImportRequest {
+        source_path: src.to_string_lossy().into_owned(),
+        name: "nested/weights.bin".to_owned(),
+        private: true,
+        artifact_kind: BlobArtifactKind::Dataset,
+        sign_sshsig: false,
+    }) {
+        Ok(m) => m,
+        Err(e) => panic!("import nested: {e}"),
+    };
+    let nested_out = dir.join("nested.torrent");
+    assert!(
+        runtime
+            .export_torrent(&BlobExportRequest {
+                name: manifest.digests.btmh_sha256.clone(),
+                out_path: nested_out.to_string_lossy().into_owned(),
+            })
+            .is_ok()
+    );
+    assert!(nested_out.is_file());
+
+    // Traversal out_path rejected.
+    let bad_out = dir.join("sub").join("..").join("escape.torrent");
+    assert!(
+        runtime
+            .export_torrent(&BlobExportRequest {
+                name: manifest.digests.btmh_sha256.clone(),
+                out_path: bad_out.to_string_lossy().into_owned(),
+            })
+            .is_err()
+    );
+
+    #[cfg(unix)]
+    {
+        let target = dir.join("target.txt");
+        assert!(fs::write(&target, b"keep-me").is_ok());
+        let sym_out = dir.join("sym.torrent");
+        assert!(std::os::unix::fs::symlink(&target, &sym_out).is_ok());
+        assert!(
+            runtime
+                .export_torrent(&BlobExportRequest {
+                    name: manifest.digests.btmh_sha256.clone(),
+                    out_path: sym_out.to_string_lossy().into_owned(),
+                })
+                .is_err()
+        );
+        assert_eq!(fs::read(&target).ok(), Some(b"keep-me".to_vec()));
+
+        let sym_src = dir.join("sym-src.bin");
+        assert!(std::os::unix::fs::symlink(&src, &sym_src).is_ok());
+        assert!(
+            runtime
+                .import_local_artifact(&BlobImportRequest {
+                    source_path: sym_src.to_string_lossy().into_owned(),
+                    name: "sym.bin".to_owned(),
+                    private: true,
+                    artifact_kind: BlobArtifactKind::Dataset,
+                    sign_sshsig: false,
+                })
+                .is_err()
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn build_worker_jail_plan_enforces_egress_and_writable_staging_only() {
     let bin = Path::new("/opt/sharbh/bin/srx-blob");
     let cas = Path::new("/var/sharbh/blobs/blake3");
