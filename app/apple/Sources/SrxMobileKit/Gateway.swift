@@ -761,6 +761,23 @@ public final class GatewayClient: @unchecked Sendable {
         return try decoder.decode(GatewaySettingsResp.self, from: data)
     }
 
+    /// Archives/deletes a durable chat session (blocked in TV kiosk mode).
+    public func deleteChatSession(sessionId: String) async throws {
+        _ = try await postData("/api/v1/chat/sessions/delete", body: ["session_id": sessionId])
+    }
+
+    /// Exports a secret-sanitized chat session snapshot (blocked in TV kiosk mode).
+    public func exportChatSession(sessionId: String) async throws -> ChatSessionExportResp {
+        let data = try await postData("/api/v1/chat/sessions/export", body: ["session_id": sessionId])
+        return try decoder.decode(ChatSessionExportResp.self, from: data)
+    }
+
+    /// Lists OS-keychain provider account references (read-only list action).
+    public func listAuthProviders() async throws -> AuthProviderResp {
+        let data = try await postData("/api/v1/auth/provider", body: ["action": "list"], allowInKiosk: true)
+        return try decoder.decode(AuthProviderResp.self, from: data)
+    }
+
     // MARK: - T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`)
 
     public func listThreads() async throws -> [ThreadRecord] {

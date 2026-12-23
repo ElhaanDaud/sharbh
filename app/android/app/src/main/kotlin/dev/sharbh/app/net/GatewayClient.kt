@@ -475,6 +475,22 @@ class GatewayClient(
     fun compactChat(sessionId: String): JSONObject =
         JSONObject(postRaw("/api/v1/chat/compact", JSONObject().put("session_id", sessionId)))
 
+    fun interruptChat(sessionId: String): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/interrupt", JSONObject().put("session_id", sessionId)))
+
+    fun deleteChatSession(sessionId: String): JSONObject =
+        JSONObject(postRaw("/api/v1/chat/sessions/delete", JSONObject().put("session_id", sessionId)))
+
+    fun exportChatSession(sessionId: String): ChatSessionExportResp =
+        ChatSessionExportResp.fromJson(
+            JSONObject(postRaw("/api/v1/chat/sessions/export", JSONObject().put("session_id", sessionId))),
+        )
+
+    fun listAuthProviders(): AuthProviderResp =
+        AuthProviderResp.fromJson(
+            JSONObject(postRaw("/api/v1/auth/provider", JSONObject().put("action", "list"), allowInKiosk = true)),
+        )
+
     fun getPins(): PinSyncResp = PinSyncResp.fromJson(JSONObject(getRaw("/api/v1/pins")))
 
     fun syncPins(action: Int, sessionIds: List<String>): PinSyncResp {

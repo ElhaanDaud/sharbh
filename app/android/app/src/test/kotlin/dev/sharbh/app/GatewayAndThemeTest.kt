@@ -504,6 +504,23 @@ class GatewayAndThemeTest {
         assertThrows(IllegalStateException::class.java) {
             client.voiceSession(action = "dictate", transcriptUtf8 = "status")
         }
+        assertThrows(IllegalStateException::class.java) { client.interruptChat("s1") }
+        assertThrows(IllegalStateException::class.java) { client.exportChatSession("s1") }
+        assertThrows(IllegalStateException::class.java) { client.deleteChatSession("s1") }
+
+        val exp = dev.sharbh.app.net.ChatSessionExportResp.fromJson(
+            JSONObject("""{"schema_version":1,"sanitized":true,"sha256_hex":"abcd1234","nodes":[{"node_id":"n1"}]}"""),
+        )
+        assertTrue(exp.sanitized)
+        assertEquals(1, exp.nodeCount)
+        assertEquals("abcd1234", exp.sha256Hex)
+
+        val auth = dev.sharbh.app.net.AuthProviderResp.fromJson(
+            JSONObject("""{"status":"ok","accounts":[{"provider":"openai","handle_label":"work","auth_kind":"keychain","status":"configured"}]}"""),
+        )
+        assertEquals("ok", auth.status)
+        assertEquals(1, auth.accounts.size)
+        assertEquals("openai", auth.accounts[0].provider)
     }
 
     @Test

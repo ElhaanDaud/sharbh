@@ -2502,6 +2502,8 @@ fn build_website(
 </tbody></table></div>\n\
 <h2>16 Slash Commands &amp; T3 Code Thread Hub Commands</h2>\n\
 <p class=\"prose\"><code>/new</code> <code>/compact</code> <code>/undo</code> <code>/redo</code> <code>/btw</code> <code>/models</code> <code>/agent</code> <code>/themes</code> <code>/sessions</code> <code>/pins</code> <code>/review</code> <code>/machines</code> <code>/pair</code> <code>/voice</code> <code>/settings</code> <code>/export</code> <code>/thread</code> <code>/model</code> <code>/handoff</code> <code>/checkpoint</code> <code>/revert</code> <code>/commit</code> <code>/pr</code> <code>/connect</code></p>\n\
+<h2>Parity CLI Commands</h2>\n\
+<p class=\"prose\"><code>srx pins</code> &middot; <code>srx diff-comments</code> &middot; <code>srx voice check</code> &middot; <code>srx settings catalog</code> &middot; <code>srx import-opencode</code></p>\n\
 <h2>Static JSON Schemas</h2>\n\
 <p class=\"prose\"><a href=\"{}\"><code>/schema/sharbh.json</code></a> &middot; <a href=\"{}\"><code>/schema/cli.json</code></a> &middot; <a href=\"{}\"><code>/schema/t3code.json</code></a></p>\n",
         resolver.href("/schema/sharbh.json"),
@@ -2528,6 +2530,12 @@ fn build_website(
 <tr><td>Policy Engine</td><td>Prompt rules (unsandboxed plugins)</td><td>Z3-checked Cedar + Landlock / microVM</td></tr>\
 <tr><td>Migration Bridge</td><td><code>opencode acp</code></td><td>Optional BYO-subscription ACP interop</td></tr>\
 </tbody></table></div>\n\
+<h2>Quick Migration Checklist</h2>\n\
+<ol class=\"prose\">\
+<li>Preview JSONC configs and custom agents safely: <code>srx import-opencode</code> (dry-run by default; add <code>--apply</code> to write <code>.srx/opencode-import.yaml</code>).</li>\
+<li>Register provider credentials via OS keyring refs: <code>srx auth login openai --keyring-ref keychain://openai/default</code>.</li>\
+<li>Verify cross-surface parity commands: <code>srx pins list</code>, <code>srx diff-comments list</code>, <code>srx voice check &quot;status&quot;</code>, and <code>srx settings catalog</code>.</li>\
+</ol>\n\
 <p><a class=\"btn\" href=\"{}\">Enterprise Security {}</a> <a class=\"btn\" href=\"{}\">Model Catalog {}</a></p>\n",
         resolver.href("/enterprise/"),
         icon("arrow-right"),

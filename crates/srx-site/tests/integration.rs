@@ -144,6 +144,24 @@ fn opencode_parity_website_routes_and_schemas_stay_zero_js() {
             "downloads/index.html missing {marker}"
         );
     }
+
+    let migrate_html =
+        fs::read_to_string(out.join("migrate/opencode/index.html")).unwrap_or_default();
+    for marker in [
+        "srx import-opencode",
+        "srx pins",
+        "srx diff-comments",
+        "srx voice check",
+        "srx settings catalog",
+    ] {
+        assert!(
+            migrate_html.contains(marker),
+            "migrate/opencode/index.html missing {marker}"
+        );
+    }
+    let config_html = fs::read_to_string(out.join("config/index.html")).unwrap_or_default();
+    assert!(config_html.contains("srx import-opencode"));
+    assert!(config_html.contains("srx settings catalog"));
     let _ = fs::remove_dir_all(&out);
 }
 

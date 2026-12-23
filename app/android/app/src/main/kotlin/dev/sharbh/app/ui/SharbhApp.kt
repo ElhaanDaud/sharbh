@@ -1863,6 +1863,43 @@ private fun ChatScreen(
                                 Thread { runCatching { client.compactChat(sid) } }.start()
                             }) { Text("Compact") }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread {
+                                    val res = runCatching { client.interruptChat(sid) }
+                                    mainHandler.post {
+                                        res.onSuccess { status = "Interrupted $sid" }
+                                            .onFailure { status = it.message ?: "Interrupt failed" }
+                                    }
+                                }.start()
+                            }) { Text("Interrupt") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread {
+                                    val res = runCatching { client.exportChatSession(sid) }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            status = "sanitized=${it.sanitized} nodes=${it.nodeCount} sha256=${it.sha256Hex.take(12)}"
+                                        }.onFailure { status = it.message ?: "Export failed" }
+                                    }
+                                }.start()
+                            }) { Text("Export") }
+                            OutlinedButton(onClick = {
+                                val sid = activeSessionId ?: return@OutlinedButton
+                                Thread {
+                                    val res = runCatching { client.deleteChatSession(sid) }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            activeSessionId = null
+                                            activeDetail = null
+                                            status = "Archived $sid"
+                                            refreshChat()
+                                        }.onFailure { status = it.message ?: "Archive failed" }
+                                    }
+                                }.start()
+                            }) { Text("Archive") }
+                        }
                     }
                 }
             }
@@ -1885,6 +1922,7 @@ private fun SettingsScreen(
     var machines by remember { mutableStateOf<List<MachineRecord>>(emptyList()) }
     var providerCount by remember { mutableIntStateOf(42) }
     var runtimeSettings by remember { mutableStateOf<GatewaySettingsResp?>(null) }
+    var authAccounts by remember { mutableStateOf<List<AuthAccountSummaryDto>>(emptyList()) }
     var newLabel by remember { mutableStateOf("") }
     var newHost by remember { mutableStateOf("") }
 
@@ -1894,10 +1932,12 @@ private fun SettingsScreen(
                 val m = runCatching { client.listMachines() }.getOrDefault(emptyList())
                 val count = runCatching { client.fetchModelsCatalog().size }.getOrDefault(42)
                 val rt = runCatching { client.fetchSettingsSnapshot() }.getOrNull()
+                val auth = runCatching { client.listAuthProviders().accounts }.getOrDefault(emptyList())
                 mainHandler.post {
                     machines = m
                     providerCount = count
                     runtimeSettings = rt
+                    authAccounts = auth
                 }
             }.start()
         }
@@ -1936,6 +1976,16 @@ private fun SettingsScreen(
                             fontFamily = FontFamily.Monospace,
                             style = MaterialTheme.typography.bodySmall,
                         )
+                    }
+                    if (authAccounts.isNotEmpty()) {
+                        Text("OS-Keychain Provider Refs (${authAccounts.size})", style = MaterialTheme.typography.titleSmall)
+                        authAccounts.forEach { a ->
+                            Text(
+                                "${a.provider}/${a.handleLabel} (${a.authKind}) [${a.status}]",
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                     OutlinedButton(onClick = {
                         val next = when (settings.reasoningEffort) {

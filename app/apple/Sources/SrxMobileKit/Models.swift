@@ -970,6 +970,42 @@ public struct GatewaySettingsResp: Codable, Equatable, Sendable {
     }
 }
 
+/// Response from `POST /api/v1/chat/sessions/export`.
+public struct ChatSessionExportResp: Codable, Equatable, Sendable {
+    public let schemaVersion: Int
+    public let sanitized: Bool
+    public let session: ChatSessionRecord
+    public let nodes: [ChatNodeRecord]
+    public let sha256Hex: String
+
+    enum CodingKeys: String, CodingKey {
+        case sanitized, session, nodes
+        case schemaVersion = "schema_version"
+        case sha256Hex = "sha256_hex"
+    }
+}
+
+/// One OS-keychain provider account reference returned by `POST /api/v1/auth/provider`.
+public struct AuthAccountSummaryDto: Codable, Identifiable, Equatable, Sendable {
+    public var id: String { "\(provider)/\(handleLabel)" }
+    public let provider: String
+    public let handleLabel: String
+    public let authKind: String
+    public let status: String
+
+    enum CodingKeys: String, CodingKey {
+        case provider, status
+        case handleLabel = "handle_label"
+        case authKind = "auth_kind"
+    }
+}
+
+/// Response from `POST /api/v1/auth/provider`.
+public struct AuthProviderResp: Codable, Equatable, Sendable {
+    public let status: String
+    public let accounts: [AuthAccountSummaryDto]
+}
+
 /// Mobile settings profile synced in parity with Desktop, Web, and TUI.
 public struct MobileSettingsState: Equatable, Sendable {
     public var defaultModel: String = "claude-sonnet-4"

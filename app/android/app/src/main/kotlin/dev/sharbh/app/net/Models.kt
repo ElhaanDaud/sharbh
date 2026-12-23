@@ -835,6 +835,55 @@ data class GatewaySettingsResp(
     }
 }
 
+data class ChatSessionExportResp(
+    val schemaVersion: Int = 1,
+    val sanitized: Boolean = true,
+    val sha256Hex: String = "",
+    val nodeCount: Int = 0,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ChatSessionExportResp = ChatSessionExportResp(
+            schemaVersion = json.optInt("schema_version", 1),
+            sanitized = json.optBoolean("sanitized", true),
+            sha256Hex = json.optString("sha256_hex", ""),
+            nodeCount = json.optJSONArray("nodes")?.length() ?: 0,
+        )
+    }
+}
+
+data class AuthAccountSummaryDto(
+    val provider: String,
+    val handleLabel: String,
+    val authKind: String,
+    val status: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): AuthAccountSummaryDto = AuthAccountSummaryDto(
+            provider = json.optString("provider"),
+            handleLabel = json.optString("handle_label"),
+            authKind = json.optString("auth_kind"),
+            status = json.optString("status"),
+        )
+    }
+}
+
+data class AuthProviderResp(
+    val status: String = "ok",
+    val accounts: List<AuthAccountSummaryDto> = emptyList(),
+) {
+    companion object {
+        fun fromJson(json: JSONObject): AuthProviderResp {
+            val arr = json.optJSONArray("accounts") ?: JSONArray()
+            return AuthProviderResp(
+                status = json.optString("status", "ok"),
+                accounts = (0 until arr.length()).mapNotNull {
+                    arr.optJSONObject(it)?.let(AuthAccountSummaryDto::fromJson)
+                },
+            )
+        }
+    }
+}
+
 data class MobileSettingsState(
     val defaultModel: String = "claude-sonnet-4",
     val defaultAgentMode: String = "Build",

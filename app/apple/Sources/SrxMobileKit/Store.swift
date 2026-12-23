@@ -35,6 +35,8 @@ public final class SharbhStore: ObservableObject {
     @Published public var settings: MobileSettingsState = MobileSettingsState()
     @Published public var providerCatalog: [ProviderCatalogItem] = []
     @Published public var runtimeSettings: GatewaySettingsResp?
+    @Published public var lastExportSummary: String?
+    @Published public var authAccounts: [AuthAccountSummaryDto] = []
     @Published public var lastSseEventId: String?
     @Published public var lastVoiceStatus: String?
     @Published public var pairedDeviceId: String?
@@ -288,6 +290,41 @@ public final class SharbhStore: ObservableObject {
             await openChatSession(sessionId: sessionId)
         } catch {
             lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func interruptChat(sessionId: String) async {
+        do {
+            try await client.interruptChat(sessionId: sessionId)
+            lastExportSummary = "Interrupted \(sessionId)"
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func exportChat(sessionId: String) async {
+        do {
+            let exp = try await client.exportChatSession(sessionId: sessionId)
+            lastExportSummary = "sanitized=\(exp.sanitized) nodes=\(exp.nodes.count) sha256=\(exp.sha256Hex.prefix(12))"
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func archiveChat(sessionId: String) async {
+        do {
+            try await client.deleteChatSession(sessionId: sessionId)
+            selectedChatSessionId = nil
+            activeChatDetail = nil
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func refreshAuthProviders() async {
+        if let resp = try? await client.listAuthProviders() {
+            authAccounts = resp.accounts
         }
     }
 

@@ -1123,6 +1123,17 @@ struct ChatScreen: View {
                                 Button("Compact") { Task { await store.compactChat(sessionId: activeId) } }
                             }
                             .buttonStyle(.bordered)
+                            HStack {
+                                Button("Interrupt") { Task { await store.interruptChat(sessionId: activeId) } }
+                                Button("Export") { Task { await store.exportChat(sessionId: activeId) } }
+                                Button("Archive", role: .destructive) { Task { await store.archiveChat(sessionId: activeId) } }
+                            }
+                            .buttonStyle(.bordered)
+                            if let summary = store.lastExportSummary, !summary.isEmpty {
+                                Text(summary)
+                                    .font(.caption2.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -1176,6 +1187,16 @@ struct SettingsScreen: View {
                     }
                     Button("Refresh Runtime Settings") {
                         Task { await store.refreshRuntimeSettings() }
+                    }
+                    Button("Refresh Keyring Auth Refs") {
+                        Task { await store.refreshAuthProviders() }
+                    }
+                    if !store.authAccounts.isEmpty {
+                        ForEach(store.authAccounts) { acct in
+                            Text("\(acct.provider)/\(acct.handleLabel) (\(acct.authKind)) [\(acct.status)]")
+                                .font(.caption2.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if let rt = store.runtimeSettings {
                         Text("\(rt.categoryCount) categories · \(rt.slashCommandCount) slash cmds · \(rt.compactionBufferPct)% buffer · \(rt.secretStorage) · ct_log_leaks=\(rt.ctLogLeaks)")
