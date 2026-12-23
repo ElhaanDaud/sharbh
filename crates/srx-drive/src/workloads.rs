@@ -6001,6 +6001,7 @@ pub struct PluginEcosystemReport {
     pub kernel_fsm_and_mirror_ok: bool,
     pub mobile_push_ok: bool,
     pub wit_v2_and_ui_sandbox_ok: bool,
+    pub offline_sigstore_ok: bool,
     pub passed: bool,
 }
 
@@ -6029,7 +6030,8 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         && rpc_kind::PLUGIN_LIST == 0x0F01
         && rpc_kind::PLUGIN_STATE_PUSH == 0x0F09
         && rpc_kind::PLUGIN_UI_SLOT_PATCH == 0x0F0A
-        && rpc_kind::PLUGIN_UI_SLOT_LIST == 0x0F0B;
+        && rpc_kind::PLUGIN_UI_SLOT_LIST == 0x0F0B
+        && rpc_kind::PLUGIN_CRL_GOSSIP_INGEST == 0x0F0C;
 
     let tree = UiSlotTree {
         schema_version: 1,
@@ -6364,13 +6366,81 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         wit_ok && elf_rejected && macho_rejected && webview_ok && web_iframe_ok
     };
 
+    let offline_sigstore_ok = {
+        use ed25519_dalek::SigningKey;
+        use srx_policy::{
+            OFFLINE_SIGSTORE_SCHEMA_VERSION, OfflineSigstoreTrustedRoot, TrustedSignerIdentity,
+            sign_offline_sigstore_bundle, verify_offline_sigstore_bundle,
+        };
+        let to_hex32 =
+            |bytes: [u8; 32]| -> String { bytes.iter().map(|b| format!("{b:02x}")).collect() };
+        let signer_seed = [0x41u8; 32];
+        let tlog_seed = [0x42u8; 32];
+        let signer_pk_hex = to_hex32(
+            SigningKey::from_bytes(&signer_seed)
+                .verifying_key()
+                .to_bytes(),
+        );
+        let tlog_pk_hex = to_hex32(
+            SigningKey::from_bytes(&tlog_seed)
+                .verifying_key()
+                .to_bytes(),
+        );
+        let root = OfflineSigstoreTrustedRoot {
+            schema_version: OFFLINE_SIGSTORE_SCHEMA_VERSION,
+            tlog_id: "rekor-ver-plug-01".to_owned(),
+            tlog_origin: "rekor.sharbh.test".to_owned(),
+            tlog_public_key_hex: tlog_pk_hex,
+            signer_identities: vec![TrustedSignerIdentity {
+                id: "release@sharbh.test".to_owned(),
+                public_key_hex: signer_pk_hex,
+                valid_from_secs: None,
+                valid_until_secs: None,
+            }],
+        };
+        let artifact_sha = "ab".repeat(32);
+        let integrated_secs = 1_750_000_000i64;
+        let peers: [&[u8]; 2] = [b"ver-plug-peer-0", b"ver-plug-peer-1"];
+        match sign_offline_sigstore_bundle(
+            &root.tlog_id,
+            &root.tlog_origin,
+            "release@sharbh.test",
+            &artifact_sha,
+            integrated_secs,
+            &signer_seed,
+            &tlog_seed,
+            &peers,
+            1,
+        ) {
+            Ok(bundle) => {
+                let valid = verify_offline_sigstore_bundle(&bundle, &root, Some(&artifact_sha))
+                    .is_ok_and(|v| {
+                        v.rekor_integrated_ns == integrated_secs * 1_000_000_000
+                            && v.log_index == 1
+                            && v.tree_size == 3
+                    });
+                let mut bad_sig = bundle.clone();
+                bad_sig.artifact_signature_hex = "00".repeat(64);
+                let mut bad_sib = bundle.clone();
+                bad_sib.inclusion_proof.hashes_hex[0] = "ff".repeat(32);
+                valid
+                    && verify_offline_sigstore_bundle(&bad_sig, &root, Some(&artifact_sha)).is_err()
+                    && verify_offline_sigstore_bundle(&bad_sib, &root, Some(&artifact_sha)).is_err()
+                    && verify_offline_sigstore_bundle(&bundle, &root, Some(&"cd".repeat(32)))
+                        .is_err()
+            }
+            Err(_) => false,
+        }
+    };
+
     let passed = cap_and_rpc_ok
         && ui_slot_and_web_xss_ok
         && six_surface_approval_ok
         && cedar_policy_ok
         && kernel_fsm_and_mirror_ok
         && mobile_push_ok
-        && wit_v2_and_ui_sandbox_ok;
+        && wit_v2_and_ui_sandbox_ok
+        && offline_sigstore_ok;
     PluginEcosystemReport {
         cap_and_rpc_ok,
         ui_slot_and_web_xss_ok,
@@ -6379,6 +6449,7 @@ pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
         kernel_fsm_and_mirror_ok,
         mobile_push_ok,
         wit_v2_and_ui_sandbox_ok,
+        offline_sigstore_ok,
         passed,
     }
 }

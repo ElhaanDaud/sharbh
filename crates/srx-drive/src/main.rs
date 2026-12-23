@@ -1975,7 +1975,7 @@ fn run_ver_plug_01_cli(json: bool) -> Result<(), String> {
         println!("{}", serde_json::to_string(&r).map_err(|e| e.to_string())?);
     } else {
         println!(
-            "srx-drive ver-plug-01: cap_rpc={} ui_xss={} surfaces={} cedar={} fsm_mirror={} push={} wit_ui={} passed={}",
+            "srx-drive ver-plug-01: cap_rpc={} ui_xss={} surfaces={} cedar={} fsm_mirror={} push={} wit_ui={} sigstore={} passed={}",
             r.cap_and_rpc_ok,
             r.ui_slot_and_web_xss_ok,
             r.six_surface_approval_ok,
@@ -1983,6 +1983,7 @@ fn run_ver_plug_01_cli(json: bool) -> Result<(), String> {
             r.kernel_fsm_and_mirror_ok,
             r.mobile_push_ok,
             r.wit_v2_and_ui_sandbox_ok,
+            r.offline_sigstore_ok,
             r.passed
         );
     }

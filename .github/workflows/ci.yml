@@ -45,8 +45,11 @@ jobs:
       - name: Run clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
-      - name: Run clippy on srx-sandbox proxy and jail binaries
-        run: cargo clippy -p srx-sandbox --all-targets --features proxy,jail -- -D warnings
+      - name: Run clippy on srx-sandbox proxy, jail, and oci-fetch features
+        run: cargo clippy -p srx-sandbox --all-targets --features proxy,jail,oci-fetch -- -D warnings
+
+      - name: Run clippy on optional FF-172 Wasmtime 48 LTS AOT backend
+        run: cargo clippy -p srx-wasm --all-targets --features aot-wasmtime -- -D warnings
 
       - name: Check srx-proto no_std + alloc build
         run: cargo check --no-default-features -p srx-proto
@@ -115,8 +118,11 @@ jobs:
       - name: Run workspace tests
         run: cargo test --workspace --no-fail-fast
 
-      - name: Run srx-sandbox proxy and jail tests
-        run: cargo test -p srx-sandbox --features proxy,jail
+      - name: Run srx-sandbox proxy, jail, and oci-fetch tests
+        run: cargo test -p srx-sandbox --features proxy,jail,oci-fetch
+
+      - name: Run optional FF-172 Wasmtime 48 LTS AOT and WASM-01 tests
+        run: cargo test -p srx-wasm --features aot-wasmtime
 
       - name: Smoke-test srx doctor in clean HOME
         shell: bash
