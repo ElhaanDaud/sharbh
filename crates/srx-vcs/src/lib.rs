@@ -8,6 +8,7 @@ mod audit;
 mod blame;
 mod bootstrap;
 mod cow;
+mod delta;
 mod ghost;
 mod git_writer;
 mod gix_reader;
@@ -27,6 +28,11 @@ pub use bootstrap::{PlainFolderGuard, SafeWorktreeBootstrapRunner, WorkspaceKind
 pub use cow::{
     CowFailure, CowProbeError, CowStrategyBackend, NativeCowStrategyBackend, StagingCleanup,
     StagingCleanupReport, WorktreeProvisionOptions,
+};
+pub use delta::{
+    AnchoredReviewComment, DeltaAcpEvent, DeltaAuthorKind, DeltaLog, DeltaOp, DeltaOpInput,
+    DeltaVirtualWorktree, MAX_ANCHORED_COMMENTS, MAX_DELTA_OPS, MAX_DELTA_SUMMARY_BYTES,
+    MAX_VIRTUAL_WORKTREES, build_self_hosted_thread_link,
 };
 pub use ghost::{
     GhostGcReport, GhostLedgerEntry, GhostOdbConfig, GhostOdbManager, GhostPhase,
