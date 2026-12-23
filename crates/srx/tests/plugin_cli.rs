@@ -1140,3 +1140,67 @@ fn plugin_cli_dev_and_reimport_detects_and_updates_drift() -> Result<(), Box<dyn
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_add_alias_installs_local_bundle() -> Result<(), Box<dyn std::error::Error>> {
+    let base = temp_dir("add-alias");
+    let bundle = base.join("add-demo");
+    let state = base.join("state");
+
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/add-demo",
+            "--dir",
+            bundle.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(
+        init.status.success(),
+        "init failed: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+
+    let add = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "add",
+            bundle.to_str().unwrap_or(""),
+            "--state-dir",
+            state.to_str().unwrap_or(""),
+            "--activate",
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        add.status.success(),
+        "add alias failed: {}",
+        String::from_utf8_lossy(&add.stderr)
+    );
+
+    let list = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "list",
+            "--state-dir",
+            state.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        list.status.success(),
+        "list failed: {}",
+        String::from_utf8_lossy(&list.stderr)
+    );
+    let list_json: serde_json::Value = serde_json::from_slice(&list.stdout)?;
+    assert!(
+        list_json["plugins"]
+            .as_array()
+            .is_some_and(|arr| arr.iter().any(|p| p["plugin_id"] == "acme/add-demo")),
+        "expected acme/add-demo in plugin list: {list_json}"
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

@@ -82,6 +82,7 @@ jobs:
           cargo run -p srx-drive -- bench --frames 120
           cargo run -p srx-drive -- workloads --json
           cargo run -p srx-drive -- def005 --json
+          cargo run -p srx-drive -- ver-plug-01 --json
 
       - name: Smoke-test srx-relay serve and bridge dry-runs
         run: |

@@ -166,6 +166,7 @@ pub enum PluginAction {
         json: bool,
     },
     /// Verify and record a local plugin bundle in srx-kernel.db.
+    #[command(visible_alias = "add")]
     Install {
         /// Path to the plugin bundle directory.
         path: PathBuf,
