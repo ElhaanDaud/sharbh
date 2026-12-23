@@ -2107,7 +2107,7 @@ fn render_tool_explorer(
     s.push_str("</div></details>\n");
     let (table_html, letters) = render_tools_table_indexed(&data.tools, resolver, link_mode, true);
     s.push_str(&table_html);
-    s.push_str("<div class=\"tools-match-bar\"><span class=\"tools-match-val\"></span><nav class=\"az-strip\" aria-label=\"Jump by letter\">");
+    s.push_str("<div class=\"tools-match-bar\"><span>Showing <span class=\"tools-match-val\"></span> tools</span><nav class=\"az-strip\" aria-label=\"Jump by letter\">");
     for ch in letters {
         s.push_str(&format!(
             "<a class=\"az-link\" href=\"#letter-{ch}\">{}</a>",

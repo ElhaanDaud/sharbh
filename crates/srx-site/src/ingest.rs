@@ -291,7 +291,7 @@ pub fn ingest_repo(
                 verdict_code,
                 subtrack_id,
                 subtrack_label,
-                license: s.license.clone(),
+                license: clean_inline_md(&s.license),
                 dossier_path: s.dossier_path.clone(),
                 summary,
             }
@@ -570,7 +570,10 @@ fn extract_summary(md: &str) -> String {
         }
         let cleaned = clean_inline_md(line);
         if cleaned.len() >= 18 {
-            return truncate_chars(&cleaned, 150);
+            let trimmed = cleaned.trim_end_matches(|c: char| {
+                matches!(c, ':' | ';' | ',' | '-') || c.is_whitespace()
+            });
+            return truncate_chars(trimmed, 150);
         }
     }
     "Canonical Sharbh specification and architecture documentation.".to_owned()

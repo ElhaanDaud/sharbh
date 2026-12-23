@@ -425,7 +425,7 @@ pub fn render_learn_hub(
 <label class=\"pg-tab\" for=\"role-intern\">{} Intern · 20m</label>\
 <label class=\"pg-tab\" for=\"role-developer\">{} Developer · 30m</label>\
 <label class=\"pg-tab\" for=\"role-architect\">{} Architect · 45m</label>\
-<label class=\"pg-tab\" for=\"role-manager\">{} PM · 20m</label>\
+<label class=\"pg-tab\" for=\"role-manager\">{} Manager · 20m</label>\
 </div>\n<div class=\"role-panes\">\n",
         href("/"),
         icon("book-open"),

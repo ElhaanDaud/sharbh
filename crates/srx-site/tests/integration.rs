@@ -729,6 +729,17 @@ fn full_mode_emits_handbooks_dossiers_llms_full_and_rss() {
     let tools_html = fs::read_to_string(web_out.join("tools/index.html"))
         .unwrap_or_else(|e| panic!("read tools/index.html failed: {e}"));
     assert!(tools_html.contains("/tools/alacritty/"));
+    assert!(tools_html.contains("Showing <span class=\"tools-match-val\"></span> tools"));
+    assert!(
+        !tools_html.contains("*(verified"),
+        "/tools/ license column must not leak raw markdown emphasis"
+    );
+    let docs_html = fs::read_to_string(web_out.join("docs/index.html"))
+        .unwrap_or_else(|e| panic!("read docs/index.html failed: {e}"));
+    assert!(
+        !docs_html.contains("SharbhDev:</p>"),
+        "/docs/ card summary must not end abruptly on a colon"
+    );
     assert!(!tools_html.contains("https://sharbhdev.github.io/sharbh/audit/"));
     assert!(web_out.join("tools/alacritty/index.html").is_file());
     assert!(web_out.join("llms-full.txt").is_file());
