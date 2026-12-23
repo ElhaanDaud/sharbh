@@ -200,13 +200,24 @@ fn srx_audit_cli_sanitizes_terminal_escapes_and_rejects_bad_ranges_and_traversal
         };
         assert!(store.append_idempotent(&bad_actor).is_err());
 
-        // BiDi format char in actor passes control-char check and must be stripped by audit tail.
-        let entry = AuditOutboxEntry {
+        // BiDi format characters in actor are rejected at write time by AuditStore (a944f448).
+        let bidi_actor = AuditOutboxEntry {
             outbox_seq: OutboxSeq(1),
             event_id: Uuid::now_v7(),
             category: AuditCategory::WorkerHealth,
             actor: "act\u{202E}or".to_owned(),
-            payload_jcs: "{\"msg\":\"ok\\u001b]52;c;abcd\\u0007\"}".to_owned(),
+            payload_jcs: "{\"msg\":\"ok\"}".to_owned(),
+            created_ns: 100,
+        };
+        assert!(store.append_idempotent(&bidi_actor).is_err());
+
+        // BiDi and OSC escape sequences in payload_jcs must be stripped by audit tail.
+        let entry = AuditOutboxEntry {
+            outbox_seq: OutboxSeq(1),
+            event_id: Uuid::now_v7(),
+            category: AuditCategory::WorkerHealth,
+            actor: "actor".to_owned(),
+            payload_jcs: "{\"msg\":\"ok\u{202E}\\u001b]52;c;abcd\\u0007\"}".to_owned(),
             created_ns: 100,
         };
         let _ = store
