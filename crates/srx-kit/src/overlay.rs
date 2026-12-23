@@ -30,6 +30,9 @@ pub const A11Y_MIN_STREAM_HZ: f64 = 10.0;
 pub const A11Y_MAX_STREAM_HZ: f64 = 15.2;
 /// Maximum allowed wall-clock duration for an interactive focus or assertive flush (`1 ms`).
 pub const A11Y_MAX_INTERACTIVE_FLUSH_US: u64 = 1_000;
+/// Normative ASD-STE100 micro-hint displayed when `Esc` is pressed on an open approval capsule (`VER-SURF-27`).
+pub const APPROVAL_ESC_MICRO_HINT: &str =
+    "Approval pending. Press Alt+A to minimize, or choose Allow or Deny.";
 const MAX_CONTEXT_EXPR_DEPTH: usize = 64;
 
 /// Overlay layer kinds managed by [`OverlayDispatcher`] (`VER-SURF-27`).

@@ -352,6 +352,11 @@ textarea { min-height: 112px; resize: vertical; }
 .tok-cmt { color: var(--syn-cmt); font-style: italic; }
 .tok-prop { color: var(--syn-prop); }
 .tok-op { color: var(--syn-op); }
+.tok-attr { color: var(--syn-attr); }
+.tok-tag { color: var(--syn-tag); font-weight: 600; }
+.tok-doc { color: var(--syn-doc); font-style: italic; }
+:focus-visible { outline: 2px solid var(--border-hi); outline-offset: 2px; }
+.approval-capsule-active { border: 1px solid var(--bad); border-radius: 10px; padding: 0.65rem 0.75rem; box-shadow: inset 3px 0 0 var(--bad); background: var(--bad-soft); }
 .cvd-pill {
   display: inline-flex; align-items: center; gap: 0.36rem; padding: 0.28rem 0.72rem;
   border-radius: 999px; border: 1px solid var(--border); background: var(--elev);
@@ -522,8 +527,13 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
     } else {
         rgba(chrome.accent_primary, "0.45")
     };
+    let shadow_override = if id == ThemeId::ShunyaDark || is_hc {
+        " --shadow-card: none;"
+    } else {
+        ""
+    };
     out.push_str(&format!(
-        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};\n}}\n",
+        "{selector} {{\n  color-scheme: {};\n  --bg: {}; --panel: {}; --elev: {}; --border: {border}; --border-hi: {border_hi};\n  --ink: {}; --prose: {}; --muted: {};\n  --accent: {}; --accent-hi: {}; --cta-bg: {}; --cta-ink: {};\n  --ok: {}; --ok-soft: {}; --warn: {}; --warn-soft: {};\n  --bad: {}; --bad-soft: {}; --info: {}; --info-soft: {};\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {}; --syn-attr: {}; --syn-tag: {}; --syn-doc: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};{shadow_override}\n}}\n",
         if is_light { "light" } else { "dark" },
         hex(chrome.bg_canvas),
         hex(panel),
@@ -551,6 +561,9 @@ fn emit_family_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
         hex(syn.comment),
         hex(syn.property),
         hex(syn.operator),
+        hex(syn.attribute),
+        hex(syn.tag),
+        hex(syn.comment_doc),
         hex(diff.add_bg),
         hex(diff.add_fg),
         hex(diff.add_gutter),
@@ -567,7 +580,7 @@ fn emit_syntax_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
     let syn = spec.syntax();
     let diff = spec.diff();
     out.push_str(&format!(
-        "{selector} {{\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};\n}}\n",
+        "{selector} {{\n  --syn-kw: {}; --syn-fn: {}; --syn-ty: {}; --syn-str: {}; --syn-num: {}; --syn-cmt: {}; --syn-prop: {}; --syn-op: {}; --syn-attr: {}; --syn-tag: {}; --syn-doc: {};\n  --diff-add-bg: {}; --diff-add-fg: {}; --diff-add-gutter: {};\n  --diff-del-bg: {}; --diff-del-fg: {}; --diff-del-gutter: {};\n  --diff-hunk-bg: {}; --diff-hunk-fg: {};\n}}\n",
         hex(syn.keyword),
         hex(syn.function),
         hex(syn.type_name),
@@ -576,6 +589,9 @@ fn emit_syntax_vars(out: &mut String, selector: &str, id: ThemeId, cvd: bool) {
         hex(syn.comment),
         hex(syn.property),
         hex(syn.operator),
+        hex(syn.attribute),
+        hex(syn.tag),
+        hex(syn.comment_doc),
         hex(diff.add_bg),
         hex(diff.add_fg),
         hex(diff.add_gutter),
@@ -644,6 +660,7 @@ pub fn build_app_css() -> String {
             ":root:has(#fam-{slug}:checked) .fam-pill[for=\"fam-{slug}\"] {{ border-color: var(--border-hi); background: var(--elev); color: var(--ink); }}\n"
         ));
     }
+    out.push_str(":root:has(#fam-shunya:checked):not(:has(#mode-day:checked)) body { background: var(--bg); }\n");
     out.push_str(
         "/* --- Vector icon sprite utility classes --- */\n\
 .srx-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; fill: none; stroke: currentColor; }\n\
@@ -2093,6 +2110,23 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
         "<div class=\"card-spacer\"><h3>{ic_workflow}Swarm Feed</h3>{swarm_forms_html}\
 <div class=\"audit-list\">{swarm_rows}</div></div>"
     );
+    let pending_approvals = view
+        .daemon
+        .approvals
+        .iter()
+        .filter(|a| a.status == "pending")
+        .count();
+    let (approval_beacon_html, approval_panel_cls, approval_hint_html) = if pending_approvals > 0 {
+        (
+            format!(
+                "<a class=\"badge badge-bad\" href=\"#srx-approvals\" data-approval-beacon=\"true\">{ic_shield_alert}Approval Pending ({pending_approvals})</a>"
+            ),
+            " class=\"approval-capsule-active\"",
+            "<p class=\"badge badge-warn\">Choose Allow or Deny for each pending approval.</p>",
+        )
+    } else {
+        (String::new(), "", "")
+    };
     let daemon_card = format!(
         "<div class=\"card card-spacer\">\
 <h2>{ic_server}Live <code>srxd</code> Control Plane {daemon_badge} <span class=\"badge\">SSE: /api/v1/daemon/events/sse</span></h2>\
@@ -2103,7 +2137,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 </form></div>\
 <p>{}</p>\
 <div class=\"grid grid-2\">\n\
-<div><h3>{ic_shield_alert}Approvals</h3><div class=\"audit-list\">{approval_rows}</div></div>\n\
+<div id=\"srx-approvals\"{approval_panel_cls}><h3>{ic_shield_alert}Approvals</h3>{approval_hint_html}<div class=\"audit-list\">{approval_rows}</div></div>\n\
 <div><h3>{ic_play}Runs</h3>{create_run_form}<div class=\"audit-list\">{run_rows}</div></div>\n\
 </div>\n\
 <div class=\"grid grid-2 card-spacer\">\n\
@@ -2127,6 +2161,7 @@ pub fn render_workspace_page(view: &WorkspaceView<'_>) -> String {
 <span class=\"badge\">Role: {}</span>\
 <span class=\"badge\">GPU: {}</span>\
 <span class=\"badge\">Workspace: {}</span>\
+{approval_beacon_html}\
 </div>\
 </div>\
 <div class=\"ws-topbar-actions\">\
@@ -2759,5 +2794,137 @@ mod plugin_ui_tests {
         let chip = render_tv_plugin_approval_chip_html(&prompt);
         assert!(chip.contains("data-can-approve=\"false\""));
         assert!(!chip.contains("<button"));
+    }
+}
+
+#[cfg(test)]
+mod wave2_ui_tests {
+    use super::*;
+    use crate::daemon::DaemonSnapshot;
+    use crate::security::WebSessionSummary;
+    use crate::workspace::WorkspacePlanBoard;
+    use srx_proto::{EgressTier, PendingApprovalRecord};
+
+    fn sample_session() -> WebSessionSummary {
+        WebSessionSummary {
+            session_token: "tok-1".to_owned(),
+            sas_code: "123456".to_owned(),
+            role: "Operator".to_owned(),
+            expires_ns: 9_999_999_999,
+            gpu_backend: "CPU".to_owned(),
+            theme_family: "sharbh".to_owned(),
+        }
+    }
+
+    #[test]
+    fn app_css_emits_shulni_tokens_focus_ring_and_oled_zero_shadow() {
+        let css = build_app_css();
+        for needle in [
+            "--syn-attr:",
+            "--syn-tag:",
+            "--syn-doc:",
+            ".tok-attr",
+            ".tok-tag",
+            ".tok-doc",
+            ":focus-visible",
+            ".approval-capsule-active",
+            ":root:has(#fam-shunya:checked):not(:has(#mode-day:checked)) body { background: var(--bg); }",
+            "--shadow-card: none;",
+        ] {
+            assert!(css.contains(needle), "missing CSS fragment: {needle}");
+        }
+        let Some(shunya_pos) = css.find(":root:has(#fam-shunya:checked) {") else {
+            panic!("shunya selector missing");
+        };
+        let Some(shunya_len) = css[shunya_pos..].find('}') else {
+            panic!("shunya block unclosed");
+        };
+        assert!(css[shunya_pos..shunya_pos + shunya_len].contains("--shadow-card: none;"));
+        let Some(hc_pos) = css.find(":root:has(#fam-hc:checked) {") else {
+            panic!("hc selector missing");
+        };
+        let Some(hc_len) = css[hc_pos..].find('}') else {
+            panic!("hc block unclosed");
+        };
+        assert!(css[hc_pos..hc_pos + hc_len].contains("--shadow-card: none;"));
+    }
+
+    #[test]
+    fn workspace_page_renders_non_stealing_approval_beacon_only_when_pending() {
+        let sess = sample_session();
+        let board = WorkspacePlanBoard::default();
+        let probe = PolicyProbeInput::default();
+        let mut daemon = DaemonSnapshot {
+            connected: true,
+            ..DaemonSnapshot::default()
+        };
+
+        let empty_html = render_workspace_page(&WorkspaceView {
+            egress: EgressTier::AirgapLocal,
+            session: &sess,
+            active_sessions: 1,
+            workspace_label: "sharbh",
+            current_dir: "",
+            entries: &[],
+            open_file: None,
+            highlight_line: None,
+            diff_view: None,
+            search_query: "",
+            search_scope_dir: false,
+            search_hits: &[],
+            plan_board: &board,
+            daemon: &daemon,
+            active_session_output: None,
+            worktree_diff: None,
+            audit_events: &[],
+            probe_form: &probe,
+            decision: None,
+            minted_invite: None,
+            notice: None,
+        });
+        assert!(!empty_html.contains("data-approval-beacon=\"true\""));
+        assert!(!empty_html.contains("approval-capsule-active"));
+        assert!(empty_html.contains("id=\"srx-approvals\""));
+        assert!(!empty_html.contains("<script"));
+        assert!(!empty_html.contains("style=\""));
+
+        daemon.approvals.push(PendingApprovalRecord {
+            id: "ap-1".to_owned(),
+            session_id: Some("sess-1".to_owned()),
+            title: "Run cargo test".to_owned(),
+            scope: "shell".to_owned(),
+            status: "pending".to_owned(),
+            created_ns: 1,
+            decided_ns: None,
+        });
+        let pending_html = render_workspace_page(&WorkspaceView {
+            egress: EgressTier::AirgapLocal,
+            session: &sess,
+            active_sessions: 1,
+            workspace_label: "sharbh",
+            current_dir: "",
+            entries: &[],
+            open_file: None,
+            highlight_line: None,
+            diff_view: None,
+            search_query: "",
+            search_scope_dir: false,
+            search_hits: &[],
+            plan_board: &board,
+            daemon: &daemon,
+            active_session_output: None,
+            worktree_diff: None,
+            audit_events: &[],
+            probe_form: &probe,
+            decision: None,
+            minted_invite: None,
+            notice: None,
+        });
+        assert!(pending_html.contains("data-approval-beacon=\"true\""));
+        assert!(pending_html.contains("href=\"#srx-approvals\""));
+        assert!(pending_html.contains("Approval Pending (1)"));
+        assert!(pending_html.contains("approval-capsule-active"));
+        assert!(!pending_html.contains("<script"));
+        assert!(!pending_html.contains("style=\""));
     }
 }

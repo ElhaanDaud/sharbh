@@ -57,7 +57,7 @@ pub fn render_app(frame: &mut Frame<'_>, app: &TuiApp) {
         render_footer(frame, vertical[2], app);
     }
 
-    if let Some(modal) = &app.approval_modal {
+    if let Some(modal) = app.approval_modal.as_ref().filter(|m| m.is_open()) {
         render_approval_modal(frame, area, app, modal);
     } else if let Some(report) = &app.report_modal {
         render_report_modal(frame, area, app, report);
@@ -87,7 +87,18 @@ fn render_mini_layout(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
         app.active_pane.title(),
         theme_header_label(app),
     );
-    frame.render_widget(Paragraph::new(header_text), vertical[0]);
+    let header_line = if app.has_pending_approval() {
+        Line::from(vec![
+            Span::raw(header_text),
+            Span::styled(
+                " | [APPROVAL (Alt+A)]",
+                safety_badge_style(app.theme.spec, true, app.output_cap),
+            ),
+        ])
+    } else {
+        Line::from(header_text)
+    };
+    frame.render_widget(Paragraph::new(header_line), vertical[0]);
 
     match app.active_pane {
         TuiPane::Sessions => render_sessions(frame, vertical[1], app),
@@ -163,7 +174,19 @@ fn render_header(frame: &mut Frame<'_>, area: Rect, app: &TuiApp) {
             None => base,
         }
     };
-    let bar = Paragraph::new(status).block(Block::default().borders(Borders::ALL));
+    let header_line = if app.has_pending_approval() {
+        Line::from(vec![
+            Span::raw(status),
+            Span::raw(" | "),
+            Span::styled(
+                "[APPROVAL PENDING (Alt+A)]",
+                safety_badge_style(app.theme.spec, true, app.output_cap),
+            ),
+        ])
+    } else {
+        Line::from(status)
+    };
+    let bar = Paragraph::new(header_line).block(Block::default().borders(Borders::ALL));
     frame.render_widget(bar, cols[0]);
 
     if let Some(sp) = &app.sparkline {
@@ -505,6 +528,14 @@ fn render_approval_modal(
             " "
         };
         lines.push(Line::from(format!("{marker} {}", opt.label())));
+    }
+    lines.push(Line::from(""));
+    lines.push(Line::from("[Enter=Confirm  Alt+A=Minimize]"));
+    if modal.esc_hint_visible {
+        lines.push(Line::from(Span::styled(
+            srx_kit::APPROVAL_ESC_MICRO_HINT,
+            safety_badge_style(spec, false, app.output_cap),
+        )));
     }
 
     let block = Block::default()

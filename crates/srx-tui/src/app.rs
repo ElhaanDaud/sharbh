@@ -398,6 +398,8 @@ pub struct ApprovalModal {
     pub card: ApprovalCard,
     pub selected_index: usize,
     pub chosen: Option<ApprovalDecisionOption>,
+    pub minimized: bool,
+    pub esc_hint_visible: bool,
 }
 
 impl ApprovalModal {
@@ -407,7 +409,28 @@ impl ApprovalModal {
             card,
             selected_index: 2, // Fail-closed default highlight on Deny.
             chosen: None,
+            minimized: false,
+            esc_hint_visible: false,
         }
+    }
+
+    /// Returns `true` when the approval drawer is expanded and captures input.
+    pub fn is_open(&self) -> bool {
+        !self.minimized
+    }
+
+    /// Toggles minimized state without approving or denying the card (`Alt+A`).
+    pub fn toggle_minimize(&mut self) -> bool {
+        self.minimized = !self.minimized;
+        if self.minimized {
+            self.esc_hint_visible = false;
+        }
+        self.minimized
+    }
+
+    /// Records a blocked `Esc` attempt and reveals the micro-hint (`VER-SURF-27`).
+    pub fn handle_escape_blocked(&mut self) {
+        self.esc_hint_visible = true;
     }
 
     /// Moves selection forward across the four choices.
@@ -797,6 +820,18 @@ impl TuiApp {
             explicit_cvd_safe: cvd_safe,
             ..ResolveInput::default()
         });
+    }
+
+    /// Returns `true` when an approval modal is currently open and capturing keys.
+    pub fn has_open_approval(&self) -> bool {
+        self.approval_modal
+            .as_ref()
+            .is_some_and(ApprovalModal::is_open)
+    }
+
+    /// Returns `true` when an approval card is pending (expanded or minimized).
+    pub fn has_pending_approval(&self) -> bool {
+        self.approval_modal.is_some()
     }
 
     /// Selects the initial [`LayoutMode`] (`Full` or `Mini`).

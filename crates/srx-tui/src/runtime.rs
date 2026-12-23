@@ -99,9 +99,11 @@ fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent, bridge: Option<&Da
     let len = ApprovalDecisionOption::ALL.len();
     match key.code {
         KeyCode::Down | KeyCode::Tab | KeyCode::Char('j') => {
+            modal.esc_hint_visible = false;
             modal.select_next();
         }
         KeyCode::Up | KeyCode::Char('k') => {
+            modal.esc_hint_visible = false;
             modal.selected_index = (modal.selected_index + len - 1) % len;
         }
         KeyCode::Enter => {
@@ -135,21 +137,8 @@ fn handle_approval_modal_key(app: &mut TuiApp, key: KeyEvent, bridge: Option<&Da
             }
         }
         KeyCode::Esc => {
-            modal.selected_index = 2; // Fail-closed default: Deny.
-            let decision = modal.confirm();
-            let scope = modal.card.scope_summary.clone();
-            let approval_id = format_request_id(modal.card.request_id);
-            app.approval_modal = None;
-            if let Some(b) = bridge {
-                let req = srx_proto::ApprovalDecideReq {
-                    approval_id,
-                    allow: false,
-                    actor: "srx-tui".to_owned(),
-                    note: Some("Esc fail-closed deny".to_owned()),
-                };
-                let _ = b.decide_approval(&req);
-            }
-            app.push_chat_line(&format!("[approval] {scope} -> {} (Esc)", decision.label()));
+            // `VER-SURF-27`: `Esc` never dismisses or denies a pending approval card.
+            modal.handle_escape_blocked();
         }
         _ => {}
     }
@@ -276,7 +265,19 @@ pub fn handle_key_event(
     workspace_root: Option<&Path>,
     bridge: Option<&DaemonBridge>,
 ) -> TuiLoopAction {
-    if app.approval_modal.is_some() {
+    if matches!(key.code, KeyCode::Char('a' | 'A'))
+        && key.modifiers.contains(KeyModifiers::ALT)
+        && let Some(modal) = app.approval_modal.as_mut()
+    {
+        let minimized = modal.toggle_minimize();
+        if minimized {
+            app.push_chat_line("[approval] Minimized to header beacon (Alt+A to reopen).");
+        } else {
+            app.push_chat_line("[approval] Restored approval drawer.");
+        }
+        return TuiLoopAction::Continue;
+    }
+    if app.has_open_approval() {
         handle_approval_modal_key(app, key, bridge);
         return TuiLoopAction::Continue;
     }

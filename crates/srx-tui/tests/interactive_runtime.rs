@@ -207,7 +207,7 @@ fn handle_key_event_routes_modals_chat_steer_diff_and_standalone() {
     );
     assert!(app.chat_lines.iter().any(|l| l == "[steer] focus tests"));
 
-    // ApprovalModal captures keys and Esc fails closed to Deny.
+    // ApprovalModal captures keys, blocks Esc (VER-SURF-27), and toggles via Alt+A.
     app.approval_modal = Some(ApprovalModal::new(sample_approval_card("egress call")));
     app.composer.buffer.clear();
     handle_key_event(
@@ -232,14 +232,70 @@ fn handle_key_event_routes_modals_chat_steer_diff_and_standalone() {
         None,
         None,
     );
-    assert!(app.approval_modal.is_none());
-    assert!(
-        app.chat_lines
-            .iter()
-            .any(|l| l == "[approval] egress call -> Deny (Esc)")
-    );
+    let Some(open_modal) = app.approval_modal.as_ref() else {
+        panic!("modal stays open on Esc");
+    };
+    assert!(open_modal.esc_hint_visible);
+    assert!(open_modal.chosen.is_none());
+    let mut hint_term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40))
+        .unwrap_or_else(|e| panic!("init test terminal: {e}"));
+    hint_term
+        .draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render approval micro-hint: {e}"));
+    let hint_screen: String = hint_term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(hint_screen.contains(srx_kit::APPROVAL_ESC_MICRO_HINT));
 
-    // ApprovalModal Enter confirms selected option.
+    // Alt+A minimizes to header beacon without stealing composer focus.
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('a'), KeyModifiers::ALT),
+        &ctx,
+        None,
+        None,
+    );
+    let Some(min_modal) = app.approval_modal.as_ref() else {
+        panic!("modal stays pending");
+    };
+    assert!(min_modal.minimized);
+    assert!(!min_modal.esc_hint_visible);
+    let mut beacon_term = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40))
+        .unwrap_or_else(|e| panic!("init beacon terminal: {e}"));
+    beacon_term
+        .draw(|f| srx_tui::render_app(f, &app))
+        .unwrap_or_else(|e| panic!("render minimized beacon: {e}"));
+    let beacon_screen: String = beacon_term
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(beacon_screen.contains("[APPROVAL PENDING (Alt+A)]"));
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('z'), KeyModifiers::NONE),
+        &ctx,
+        None,
+        None,
+    );
+    assert_eq!(app.composer.buffer, "z");
+    app.composer.buffer.clear();
+
+    // Alt+A restores the approval modal, then Enter confirms selected option.
+    handle_key_event(
+        &mut app,
+        key(KeyCode::Char('a'), KeyModifiers::ALT),
+        &ctx,
+        None,
+        None,
+    );
+    assert!(app.approval_modal.as_ref().is_some_and(|m| !m.minimized));
     app.approval_modal = Some(ApprovalModal::new(sample_approval_card("allow task")));
     handle_key_event(
         &mut app,
@@ -262,6 +318,7 @@ fn handle_key_event_routes_modals_chat_steer_diff_and_standalone() {
         None,
         None,
     );
+    assert!(app.approval_modal.is_none());
     assert!(
         app.chat_lines
             .iter()

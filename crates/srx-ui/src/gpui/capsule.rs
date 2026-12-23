@@ -11,8 +11,7 @@ use gpui::{
 use srx_proto::GateStatus;
 
 /// Normative ASD-STE100 micro-hint displayed when `Esc` is pressed on an open approval capsule.
-pub const APPROVAL_ESC_MICRO_HINT: &str =
-    "Approval pending. Press Alt+A to minimize, or choose Allow or Deny.";
+pub use srx_kit::APPROVAL_ESC_MICRO_HINT;
 
 /// Renders the sealed `Cedar` approval overlay (`SafetyCapsule`) with `Esc` blocked.
 pub fn render_approval_capsule(

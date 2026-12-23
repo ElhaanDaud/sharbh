@@ -11,6 +11,7 @@ pub const MAX_HIGHLIGHT_LINE_BYTES: usize = 4_096;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lang {
     Rust,
+    Shulni,
     TomlYaml,
     Json,
     Markdown,
@@ -23,6 +24,8 @@ fn detect_lang(rel_path: &str) -> Lang {
     let lower = rel_path.to_ascii_lowercase();
     if lower.ends_with(".rs") {
         Lang::Rust
+    } else if lower.ends_with(".sn") {
+        Lang::Shulni
     } else if lower.ends_with(".toml") || lower.ends_with(".yaml") || lower.ends_with(".yml") {
         Lang::TomlYaml
     } else if lower.ends_with(".json") || lower.ends_with(".jsonl") {
@@ -535,6 +538,144 @@ fn highlight_shell(line: &str) -> String {
     out
 }
 
+fn is_shulni_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "pub"
+            | "use"
+            | "as"
+            | "const"
+            | "struct"
+            | "enum"
+            | "interface"
+            | "impl"
+            | "extern"
+            | "fn"
+            | "let"
+            | "mut"
+            | "in"
+            | "if"
+            | "else"
+            | "match"
+            | "for"
+            | "while"
+            | "loop"
+            | "return"
+            | "break"
+            | "continue"
+            | "requires"
+            | "ensures"
+            | "true"
+            | "false"
+    )
+}
+
+fn is_shulni_effect(word: &str) -> bool {
+    matches!(
+        word,
+        "Alloc" | "BlockFfi" | "Entropy" | "Io" | "PqcKem" | "PqcSign" | "Task" | "Timer"
+    )
+}
+
+fn is_shulni_type(word: &str) -> bool {
+    matches!(
+        word,
+        "U8" | "U16"
+            | "U32"
+            | "U64"
+            | "I8"
+            | "I16"
+            | "I32"
+            | "I64"
+            | "F32"
+            | "F64"
+            | "Bool"
+            | "Unit"
+            | "Str"
+            | "Bytes"
+            | "Option"
+            | "Result"
+            | "Handle"
+            | "Secret"
+            | "ArenaSlice"
+            | "LockGuard"
+    )
+}
+
+fn highlight_shulni(line: &str) -> String {
+    let bytes = line.as_bytes();
+    let mut out = String::with_capacity(line.len() + 32);
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'/' && bytes.get(i + 1) == Some(&b'/') {
+            let cls = if bytes.get(i + 2) == Some(&b'/') || bytes.get(i + 2) == Some(&b'!') {
+                "tok-doc"
+            } else {
+                "tok-cmt"
+            };
+            push_span(&mut out, cls, &line[i..]);
+            break;
+        }
+        if b == b'@' && bytes.get(i + 1).is_some_and(|c| is_ident_start(*c)) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            push_span(&mut out, "tok-attr", &line[start..i]);
+            continue;
+        }
+        if b == b'"' {
+            let end = consume_quoted(line, i, b'"');
+            push_span(&mut out, "tok-str", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if b.is_ascii_digit() {
+            let end = consume_number(bytes, i);
+            push_span(&mut out, "tok-num", &line[i..end]);
+            i = end;
+            continue;
+        }
+        if is_ident_start(b) {
+            let start = i;
+            i += 1;
+            while i < bytes.len() && is_ident_cont(bytes[i]) {
+                i += 1;
+            }
+            let word = &line[start..i];
+            if is_shulni_keyword(word) {
+                push_span(&mut out, "tok-kw", word);
+            } else if is_shulni_effect(word) {
+                push_span(&mut out, "tok-tag", word);
+            } else if bytes.get(i) == Some(&b'(') {
+                push_span(&mut out, "tok-fn", word);
+            } else if is_shulni_type(word)
+                || word.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            {
+                push_span(&mut out, "tok-ty", word);
+            } else {
+                out.push_str(&html_escape(word));
+            }
+            continue;
+        }
+        if matches!(
+            b,
+            b'=' | b':' | b'+' | b'-' | b'*' | b'/' | b'!' | b'<' | b'>' | b'&' | b'|' | b'?'
+        ) {
+            let start = i;
+            i += 1;
+            push_span(&mut out, "tok-op", &line[start..i]);
+            continue;
+        }
+        let ch_len = line[i..].chars().next().map_or(1, char::len_utf8);
+        out.push_str(&html_escape(&line[i..i + ch_len]));
+        i += ch_len;
+    }
+    out
+}
+
 /// Highlights one source line as safe HTML-escaped `<span class="tok-*">` markup.
 pub fn highlight_line(rel_path: &str, line: &str) -> String {
     if line.len() > MAX_HIGHLIGHT_LINE_BYTES {
@@ -542,6 +683,7 @@ pub fn highlight_line(rel_path: &str, line: &str) -> String {
     }
     match detect_lang(rel_path) {
         Lang::Rust => highlight_rust_or_cedar(line, false),
+        Lang::Shulni => highlight_shulni(line),
         Lang::Cedar => highlight_rust_or_cedar(line, true),
         Lang::TomlYaml => highlight_toml_yaml(line),
         Lang::Json => highlight_json(line),
@@ -585,8 +727,33 @@ mod tests {
     }
 
     #[test]
+    fn highlights_shulni_effects_contracts_and_attributes() {
+        let line = "@crypto_leaf pub fn seal(k: Secret<U32>, h: Handle<U8>) -> U32 ! {Io} requires k != 0 ensures true // ok";
+        let out = highlight_line("wave3/pn_core/src/overlay.sn", line);
+        assert!(out.contains("<span class=\"tok-attr\">@crypto_leaf</span>"));
+        assert!(out.contains("<span class=\"tok-kw\">pub</span>"));
+        assert!(out.contains("<span class=\"tok-kw\">requires</span>"));
+        assert!(out.contains("<span class=\"tok-kw\">ensures</span>"));
+        assert!(out.contains("<span class=\"tok-tag\">Io</span>"));
+        assert!(out.contains("<span class=\"tok-ty\">Secret</span>"));
+        assert!(out.contains("<span class=\"tok-ty\">Handle</span>"));
+        assert!(out.contains("<span class=\"tok-fn\">seal</span>"));
+        assert!(out.contains("<span class=\"tok-cmt\">// ok</span>"));
+
+        let doc = highlight_line("main.sn", "let msg: Str = \"héllo\" /// doc");
+        assert!(doc.contains("<span class=\"tok-str\">&quot;héllo&quot;</span>"));
+        assert!(doc.contains("<span class=\"tok-doc\">/// doc</span>"));
+    }
+
+    #[test]
     fn escapes_html_xss_payloads_across_languages() {
-        for path in ["src/lib.rs", "Cargo.toml", "README.md", "plain.txt"] {
+        for path in [
+            "src/lib.rs",
+            "wave3/pn_core/src/overlay.sn",
+            "Cargo.toml",
+            "README.md",
+            "plain.txt",
+        ] {
             let out = highlight_line(path, "<script>alert(1)</script>");
             assert!(
                 !out.contains("<script>"),

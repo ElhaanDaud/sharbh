@@ -41,11 +41,12 @@ pub use mcp_host::{
 pub use overlay::{
     A11Y_MAX_INTERACTIVE_FLUSH_US, A11Y_MAX_INTERVAL_MS, A11Y_MAX_STREAM_HZ, A11Y_MIN_INTERVAL_MS,
     A11Y_MIN_STREAM_HZ, A11yAdapter, A11yLatencyBudget, A11yLatencyReport, A11ySemanticBlock,
-    AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard, IntentEffect, KeybindingResolver,
-    KeybindingRule, LiveRegionAnnouncement, LiveRegionPoliteness, MAX_LIVE_ANNOUNCEMENTS,
-    MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES, MAX_OVERLAY_STACK_DEPTH,
-    MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier, RenderBudget, RenderGuard,
-    TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent, resolve_tab,
+    APPROVAL_ESC_MICRO_HINT, AdaptiveFramePacer, ContextKeyExpr, DefaultRenderGuard, IntentEffect,
+    KeybindingResolver, KeybindingRule, LiveRegionAnnouncement, LiveRegionPoliteness,
+    MAX_LIVE_ANNOUNCEMENTS, MAX_LIVE_REGION_BYTES, MAX_LIVE_REGION_RAW_BYTES,
+    MAX_OVERLAY_STACK_DEPTH, MAX_PENDING_A11Y_BLOCKS, OverlayDispatcher, OverlayKind, PacingTier,
+    RenderBudget, RenderGuard, TabArbitrationPolicy, TabOwner, ThrottledA11yAdapter, UiIntent,
+    resolve_tab,
 };
 pub use palette::{ActionEntry, CommandPalette, DEFAULT_PALETTE_LIMIT, builtin_actions};
 pub use part::{

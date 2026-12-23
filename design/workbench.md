@@ -147,6 +147,7 @@ Wave 2 UI parity spans all three Trinity repositories:
 
 * **Prangri ([SharbhDev/prangri](https://github.com/SharbhDev/prangri)):** `pn-core::OverlayDispatcher::pop_protected` blocks `Esc` on `SafetyModal`. `pn-widgets::SafetyCapsuleCard` omits shadows on `ShunyaDark`, supports `Alt+A` minimize, and shows `APPROVAL_ESC_MICRO_HINT`. `pn-widgets::ThreadTimelineWidget` provides `DensityProfile`, typed `ThreadCard` items, and `ChangeProvenance` chips. `pn-shell::PrangriWorkbench` exposes `density_profile` and `handle_escape`.
 * **Shulni ([SharbhDev/shulni](https://github.com/SharbhDev/shulni)):** `sn-lsp` serves `textDocument/semanticTokens/full` and `textDocument/inlayHint`. Inlay hints show effect rows, `@crypto_leaf`, and contract counts inline. Track A `srx-ui` highlights `.sn` syntax directly in [syntax.rs](../crates/srx-ui/src/syntax.rs).
+* **Cross-surface Wave 2 parity (`srx-kit`, `srx-tui`, `srx-web`):** `srx-kit::overlay` owns the shared `APPROVAL_ESC_MICRO_HINT` constant for `srx-ui` and `srx-tui`. `srx-tui::ApprovalModal` blocks `Esc`, toggles with `Alt+A`, and shows a header beacon. `srx-web` highlights `.sn` files, emits `--syn-attr`, `--syn-tag`, and `--syn-doc`, sets zero shadows on `shunya-dark` and `hc-*`, and renders a `0 B` JS approval beacon.
 
 ---
 
