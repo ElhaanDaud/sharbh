@@ -32,6 +32,8 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Apache-2.0 icon system (`srx-icons`):** [design/icons.md](./design/icons.md)
 * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)
 * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)
+* **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)
+* **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)
 * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)
 * **Trinity canonical narrative playbook:** [design/narrative.md](./design/narrative.md)
 * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)

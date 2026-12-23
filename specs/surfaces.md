@@ -1349,12 +1349,19 @@ pub trait ComputerControl: Send + Sync {
 * **Disclosures and fallback:** Emits plain-English `0x2A00` hostname and OS controller-power notices. Rejects payloads above `256 KiB` with `srx bundle export --change <id>`. Enforces `--confirm-large` for `64–256 KiB`.
 * **`Prangri` zero-BLE wall:** `srx-sbc` and `srx-gui` never link BLE or D-Bus libraries. Radio badge (`BLE:ACTIVE`) and TTL state cross `StranglerSeam` (`srx-kit` `ViewModel`/`UiIntent`) with zero macOS TCC prompts.
 
+### 6.3 Offline Containment Proof CLI (`FF-203`, [proof.md](../design/proof.md))
+
+* **`srx verify drill`:** Runs the offline 4-layer containment proof (`A1a`–`A4`) with zero daemon, loopback-only sockets, and synthetic canary fixtures. Accepts `--bin-dir`, `--out`, `--keep-evidence`, and `--json`, and emits `sharbh.attack-proof/v1` JSON.
+* **Hidden `srx __drill-probe`:** Provides `a1-exfil` (loopback-only TCP connect), `a3-clean`, and `a3-mutate` (requires `// sharbh-drill-fixture-v1\n` file header and refuses symlinks).
+* **Shipped CLI archive (`V01_CLI_BINS = 9`):** Promotes `srx-oracle` into `V01_CLI_BINS` and `PASS3_CLI_CRATES` so downloaded CLI archives run `srx verify drill` out-of-process with zero Rust toolchain.
+
 | Verification ID | Crate | Fault / Test Case | Pass Criterion |
 | :--- | :--- | :--- | :--- |
 | `VER-SURF-67` | `srx-web`, `srx-relay` | Probe Document vs. Worker CSP headers, abort QR modal mid-scan, inject `SRX-WEB-E01..E05`, and check cross-origin storage isolation. | Top-level `index.html` locks `connect-src 'self'`; Worker scopes `connect-src` to pinned relays; `MediaStreamTrack.stop()` fires immediately; zero shared cookies or storage with `sharbh.dev`. |
 | `VER-SURF-68` | `srx-editor`, `srx-index`, `srx-kit`, `srx-ui`, `srx-debug`, `srx-webview`, `srx-wasm` | Run Checkpoint `0G` RSCode pure-Rust IDE parity checks across `FF-145`–`FF-154`. | Undo/redo, find/replace, folding, brackets, wrap, snippets, 3-way merge, JSON-RPC 2.0 LSP, `EditorGrid`, Quick Open, DAP, Test Explorer, Notebooks, out-of-process Webview, and `WASI 0.3` plugins pass with zero Bun/Node `exthost` or `libwebkit` in `srx-ui`. |
 | `VER-SURF-69` | `srx`, `srx-sys`, `srx-sandbox-sys`, `srxd` | Run `airgap_cli.rs` (`--help` omits `verify`, proxy redaction, `--advisory`, encoded secrets, opaque block, unlinked PQC refusal, `inspect` caps) and check `cargo tree -p srxd -e features`. | All CLI checks pass; `srxd` links zero `depot`, `pqc-compsig`, or `CoreBluetooth` dependencies. |
 | `VER-SURF-70` | `srx`, `srxd`, `srx-ui` | Run `proximity_cli.rs` (`AirgapLocal` deny, TTL wake-up stop, `64/256 KiB` caps, privacy-safe JSON, `0x2A00` disclosure) and check `srxd`/`srx`/`srx-ui` feature trees. | All CLI checks pass; `srxd`, `srx`, and `srx-ui` link zero `proximity-ble`, `bao-tree`, `zbus`, `CoreBluetooth`, or `libdbus-sys`. |
+| `VER-SURF-71` | `srx`, `srx-sandbox`, `srx-oracle`, `srx-site` | Run `srx verify drill --keep-evidence ./proof`, verify `audit.dsse.json` with `--verifying-key-hex`, and check `/benchmarks/` renders `sharbh.attack-proof/v1` with `0 B` JS/WASM. | All 5 checks pass; `canary_leaked_bytes == 0`; `V01_CLI_BINS` ships `9` binaries; `srx __drill-probe` rejects non-loopback targets and unguarded fixtures. |
 
 ---
 

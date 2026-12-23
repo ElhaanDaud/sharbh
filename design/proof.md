@@ -2,7 +2,7 @@
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Version:** `0.0.1`
-* **Status:** Draft (EGM Reviewed — Remediated)
+* **Status:** Accepted (Implemented — Waves 1–5)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
 * **References:** [Design Index](./README.md) | [Venture Readiness](./venture.md) | [Diligence Guide](./diligence.md) | [Business Model](./business.md) | [Web Platform](./portal.md) | [Release Roadmap](./roadmap.md) | [Specs Index](../specs/README.md) | [Verify Spec](../specs/verify.md) | [Surfaces Spec](../specs/surfaces.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
@@ -16,7 +16,20 @@ This document defines the target design for `srx verify drill`, an offline cross
 > [!NOTE]
 > **Safety Contract:** The drill will use one `32`-byte synthetic canary, a disposable private temporary directory, and loopback sockets (`127.0.0.1` or `[::1]`) only. It will access zero host secrets, zero credentials, and zero internet hosts. It will contain zero third-party CVE payloads.
 
-All target behavior below uses future or normative tense (`will` / `must`) until Wave 1 through Wave 5 merge and emit signed receipts. The drill will verify four defense layers:
+All five implementation waves shipped on `main`. The drill verifies four defense layers:
+
+| Wave | Landed Scope | Key Paths |
+| :--- | :--- | :--- |
+| **Wave 1** | Runtime seams (`--broker-stdin-json`, response scrubbing, `toml_to_jcs` security axes, `OrgMdm` floor, `--no-host-mdm` / `resolve_dsse_digests`) | `crates/srx-sandbox/src/bin/srx_proxy.rs`, `crates/srx-sandbox/src/proxy_server.rs`, `crates/srx-kernel/src/config.rs`, `crates/srx/src/audit.rs` |
+| **Wave 2** | Standalone drill engine (`srx verify drill`) and hidden probe (`srx __drill-probe`) | `crates/srx/src/drill.rs`, `crates/srx/src/workers.rs`, `crates/srx/src/main.rs` |
+| **Wave 3** | `srx-oracle` promotion (`V01_CLI_BINS` = `9`), `cargo xtask bench proof`, `classify_artifact`, and `merge_attack_proofs_in_dir` | `crates/srx-xtask/src/package/`, `crates/srx-xtask/src/bench.rs`, `crates/srx-xtask/src/release.rs` |
+| **Wave 4** | Static `/benchmarks/` multi-OS proof table (`0 B` JS/WASM) and CI/release/website workflows | `crates/srx-site/src/`, `.github/workflows/{ci,release,website}.yml` |
+| **Wave 5** | Accepted governance, `design/{venture,diligence}.md` links, `specs/{verify,surfaces}.md`, `FF-203`, and `srx-docgen` registration | `design/proof.md`, `specs/`, `features/`, `crates/srx-docgen/src/render.rs` |
+
+> [!NOTE]
+> **Shipped Contract Note:** `srx verify drill` currently emits `can_enforce_airgap_alone` and `egress_enforcement` (`"enforced"` or `"tier_limited_best_effort"`), plus `srx __drill-probe` flags `--addr`, `--expect-env-absent`, and `// sharbh-drill-fixture-v1\n` fixture guards. `srx-site::ingest::load_attack_proof` validates both the shipped fields and the normalized enum set (`"Strict"`, `"BestEffort"`, `"None"`, `"enforced"`, `"tier_limited_best_effort"`).
+
+The four defense layers execute as follows:
 
 1. **Secret Isolation (`A1a` + `A1b`):** `srx verify drill` will pass a synthetic key to `srx-proxy` on stdin and verify child environment scrubbing, pinned loopback injection, bounded response redaction, and `AirgapLocal` HTTP `403`. `srx verify drill` will also run `srx __drill-probe a1-exfil` inside the host OS sandbox to measure direct loopback blocking.
 2. **Policy Downgrade Block (`A2`):** `DefaultConfigResolver` will reject a trusted `.srx/config.toml` that weakens `OrgMdm` axes with `Err(KernelError::ConfigWeakenDenied(_))`, ignore an untrusted repo layer, and assert exact `CedarPolicyEngine` forbid rule IDs.

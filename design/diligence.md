@@ -5,7 +5,7 @@
 * **Status:** Active (M0 Buyer Discovery and Technical Diligence)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Venture Readiness](./venture.md) | [Business Model](./business.md) | [Enterprise FAQ](./faq.md) | [Pitch Deck](./pitch.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Sovereignty Defense](./sovereignty.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Venture Readiness](./venture.md) | [Business Model](./business.md) | [Containment Proof](./proof.md) | [Enterprise FAQ](./faq.md) | [Pitch Deck](./pitch.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Sovereignty Defense](./sovereignty.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
 
 > [!NOTE]
 > All revenue, seat, pilot, and cash figures in this document represent a **Target Model — Pre-Revenue Hypothesis**. Sharbh claims zero revenue, zero ARR, and zero paid customers at version `0.0.1`.
@@ -40,6 +40,7 @@ Run these six checks against `SharbhDev/sharbh` to verify governance, isolation,
 | **Sole `Apache-2.0` and Zero CLA** | [LICENSE](../LICENSE), [DCO](../DCO), [ADR-0019](../adr/0019-licensing.md), `cargo xtask validate` | Core uses sole `Apache-2.0` (`sn-base` uses `Apache-2.0 WITH LLVM-exception`). DCO uses `Signed-off-by:`. Validator runs `check_zero_entitlement_boundary`. | [ADR-0019](../adr/0019-licensing.md), [ADR-0020](../adr/0020-commercial.md) |
 | **90/10 Trinity and `K-INV-15` Wall** | `cargo tree` loop in [.github/workflows/ci.yml](../.github/workflows/ci.yml) | Zero Cargo edges run from all `44` Track A crates to `srx-sn`, `sn-base`, `sn-sys`, `pn-sbc`, or `srx-pqc-sys`. Track A stays Rust permanently. | [ADR-0009](../adr/0009-shulini.md) |
 | **Reproducible `M1` Proof Pipeline** | `cargo xtask bench hooks --skip-build --bin-dir <dist> --json --out <path>` and `ssh-keygen -Y verify` | `hello_tax_tokens < 1000`, `verify_self_test == "pass"`, and valid `SHA256SUMS.sig`. Output renders at `sharbh.dev/benchmarks/` and `sharbh.dev/labs/`. | [portal.md](./portal.md) |
+| **Offline 4-Layer Containment Proof** | `srx verify drill --keep-evidence ./proof` and `srx audit verify-bundle ./proof/audit.dsse.json --verifying-key-hex <pk>` | `passed == true`, `canary_leaked_bytes == 0`, honest OS `egress_enforcement` tier, and `pinned_key_verified == true`. | [proof.md](./proof.md) |
 | **Wave 0 Stop-Loss Honesty (`M4`)** | `cargo xtask sn probe`, `cargo xtask sn bench`, and [m4-track-b.yml](../.github/workflows/m4-track-b.yml) | Reports tri-state status (`Measured`, `Blocked_MissingPrereq`, or `Failed`). Quarterly `M4` runner uses `--require-hardware` and `--require-models`. | [venture.md](./venture.md) |
 | **Hygiene and Epistemic Citations** | `cargo xtask docs check && cargo xtask research check && cargo xtask validate` | Zero drift across `44` crates, `20` ADRs, `15` principles, and `10` specs. All catalog papers stay cited. | [research/README.md](../research/README.md) |
 | **Commercial Pillar 1 and Bus Factor** | [business.md](./business.md) and [venture.md](./venture.md) | Separate private `SharbhDev/sharbh-enterprise` provides **Self-Hosted / Customer-VPC Deployment**. Contracts include source escrow. Revenue triggers a second-maintainer hire at three annual contracts. | [business.md](./business.md), [ADR-0020](../adr/0020-commercial.md) |
@@ -51,11 +52,12 @@ Run these commands from the repository root:
 ```text
 cargo xtask docs check && cargo xtask research check && cargo xtask track check && cargo xtask validate
 cargo xtask bench hooks --json
+srx verify drill --keep-evidence ./proof
 cargo tree --no-default-features -p srxd -p srx -p srx-policy -p srx-kernel
 ssh-keygen -Y verify -f .srx/allowed_signers -I sarvex@sharbh -n file -s SHA256SUMS.sig < SHA256SUMS
 ```
 
-The first command verifies docs, citations, trackers, and repository layout. The second command runs `Bucket D` out-of-process checks (`hello_tax_tokens`, cold start, and `srx-verify --self-test`). The third command verifies Track A isolation. The fourth command verifies a signed release `SHA256SUMS` file once a release tag exists.
+The first command verifies docs, citations, trackers, and repository layout. The second command runs `Bucket D` out-of-process checks (`hello_tax_tokens`, cold start, and `srx-verify --self-test`). The third command runs the offline 4-layer containment proof (`A1a`–`A4`, [proof.md](./proof.md)) and writes verifiable `DSSE` evidence to `./proof`. The fourth command verifies Track A isolation. The fifth command verifies a signed release `SHA256SUMS` file once a release tag exists.
 
 ---
 

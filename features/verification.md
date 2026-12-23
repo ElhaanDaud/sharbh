@@ -38,6 +38,7 @@ flowchart LR
 * **Three-state `OSV`/`RustSec` reachability:** Use signed offline `srx-advisory.db` packs. Return `Reachable`, `ProvenUnreachable`, or `DynamicUnknown` (`Hold`); never hide incomplete `SCIP` paths.
 * **Shared secret matcher and `SARIF 2.1.0`:** Reuse one linear-time regex/Aho-Corasick matcher with redaction across `srx-sandbox`, `srx-index`, and `srx-verify`. Keep `ast-grep-core` for `10–20` IaC rules and normalize external `SARIF 2.1.0` (`Wiz`, `SonarQube`, `Trivy`, `Opengrep`, `Gitleaks`, `Checkov`) as `UnverifiedCandidate`.
 * **Hash-chained `srx-audit.db`:** Protect audit rows, breaker states, mirrored oracle receipts, and `sigstore` attestations with `BEFORE UPDATE`/`BEFORE DELETE` triggers and `prev_row_hash` chains.
+* **Offline 4-layer containment proof (`sharbh.attack-proof/v1`):** Run `srx verify drill --keep-evidence ./proof` (`cargo xtask bench proof`) against synthetic fixtures to verify secret isolation, `OrgMdm`/`Cedar` downgrade denial, out-of-process `srx-oracle` lock, and `DSSE` tamper detection ([design/proof.md](../design/proof.md)).
 
 ---
 
@@ -52,6 +53,7 @@ flowchart LR
 
 * Confirm `srx-agent` receives `EACCES` or `ENOENT` when attempting to open `srx-oracle.db`.
 * Confirm `srx-audit.db` triggers reject `UPDATE` and `DELETE` statements and verify `prev_row_hash` chain integrity.
+* Confirm `srx verify drill --keep-evidence ./proof` reports `passed == true` and `canary_leaked_bytes == 0`, and that `srx audit verify-bundle` detects payload tampering.
 
 ---
 

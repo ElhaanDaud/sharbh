@@ -389,6 +389,8 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/icons.md](./design/icons.md) — Clean-room `Apache-2.0` vector icon system (`srx-icons` and `srx-font`).
 * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.
 * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.
+* [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.
+* [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).
 * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.
 * [design/narrative.md](./design/narrative.md) — Trinity canonical narrative playbook.
 * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.

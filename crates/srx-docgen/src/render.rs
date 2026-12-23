@@ -93,6 +93,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/icons.md](./design/icons.md) — Clean-room `Apache-2.0` vector icon system (`srx-icons` and `srx-font`).\n\
              * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.\n\
              * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.\n\
+             * [design/faq.md](./design/faq.md) — Enterprise security, zero-custody, licensing, and Design Partner pilot FAQ.\n\
+             * [design/proof.md](./design/proof.md) — Offline 4-layer security containment proof (`srx verify drill`, `sharbh.attack-proof/v1`).\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
              * [design/narrative.md](./design/narrative.md) — Trinity canonical narrative playbook.\n\
              * [design/pitch.md](./design/pitch.md) — Trinity pitch deck and `/investors/` structure.\n\
@@ -156,6 +158,8 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Apache-2.0 icon system (`srx-icons`):** [design/icons.md](./design/icons.md)\n\
              * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)\n\
              * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)\n\
+             * **Enterprise security and pilot FAQ:** [design/faq.md](./design/faq.md)\n\
+             * **Offline 4-layer containment proof:** [design/proof.md](./design/proof.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\
              * **Trinity canonical narrative playbook:** [design/narrative.md](./design/narrative.md)\n\
              * **Trinity pitch deck specification:** [design/pitch.md](./design/pitch.md)\n\

@@ -5,7 +5,7 @@
 * **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, Wave 0 Tri-State, and M1 Signed Receipt Pipeline Landed; M1 Outreach and M2–M4 Active)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Diligence Guide](./diligence.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Diligence Guide](./diligence.md) | [Containment Proof](./proof.md) | [Enterprise FAQ](./faq.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -38,6 +38,7 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [narrative.md](./narrative.md) | Trinity `90/10` stop-loss arc, Eight Flight Rules, 3-Rung ladder, cultural airlock, and visual registers. |
 | [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` PDF export, and Wave 2 trigger rules. |
 | [sovereignty.md](./sovereignty.md) | IP walls, trademark clearance (`OQ-S3(b)`), and `Apache-2.0` license defense. |
+| [proof.md](./proof.md) | Offline 4-layer containment proof (`srx verify drill --keep-evidence ./proof`, `sharbh.attack-proof/v1`) and signed `/benchmarks/` receipts. |
 
 Verbal identity rules, locked taglines, phonetics, and bounded copy slots live in [design/voice.md](./voice.md) ([brand/VOICE.md](../brand/VOICE.md)).
 
@@ -111,7 +112,7 @@ flowchart TD
 | Milestone | Scope and Proof | Pass Band | Hold Band | Pivot or Stop-Loss Band |
 | :--- | :--- | :--- | :--- | :--- |
 | **`M0` (`0.0.1` Hygiene)** | Sync docs to [roadmap.md](./roadmap.md); add `0`-edge check; start `10–15` CISO interviews. | Zero cross-doc contradictions; `10+` interviews booked. | `1–9` interviews booked; continue outreach. | Block external outreach until `M0` checks pass. |
-| **`M1` (`0.0.x` CLI Pilot)** | `Checkpoint 0C` CLI/TUI + `Cedar` proxy; `ADEMark` CLI-vs-CLI (`Raw Fetch Proxy` logged separately). | `>= 10` distinct external issue or PR authors (30d); `>= 3` angel or operator intros. | `3–9` authors; extend 30d and audit distribution. | `< 3` authors at 60d: narrow wedge to `srx-proxy` + `srx-tui`. |
+| **`M1` (`0.0.x` CLI Pilot)** | `Checkpoint 0C` CLI/TUI + `Cedar` proxy; `ADEMark` CLI-vs-CLI; `srx verify drill --keep-evidence ./proof` ([proof.md](./proof.md)); `Raw Fetch Proxy` logged separately. | `>= 10` distinct external issue or PR authors (30d); `>= 3` angel or operator intros. | `3–9` authors; extend 30d and audit distribution. | `< 3` authors at 60d: narrow wedge to `srx-proxy` + `srx-tui`. |
 | **`M2` (`v0.1.0` GA)** | `Checkpoint 0D`–`0H` per [roadmap.md](./roadmap.md); `ADEMark` Desktop-vs-Electron. | `>= 25` distinct reporters; `>= 5` qualified CISO pilot requests (`>= 50` seats, 60d). | `1–4` pilot requests; revise security packet with buyers. | `0` pilot requests at 90d: pause commercial server build. |
 | **`M3` (Act-1 Pilots)** | `sharbh-enterprise` Phase 1 pilots per [business.md](./business.md) §5 (`Target Model`). | `>= 3` design-partner pilots; `>= 1` paid annual contract. | `1–2` pilots; close blockers before expansion. | Persistent FIPS blocker: gate `--features fips` on funded PO (`OQ-B2`). |
 | **`M4` (Track B Wave 0)** | Dedicated runner executes `G14`, `G0`, and `G2` with strict flags (quarterly cadence). | `Measured` pass under [ADR-0009](../adr/0009-shulini.md). | `Blocked_MissingPrereq`: provision hardware or models. | Two missed quarterly cycles or failed gate: archive publicly per [ADR-0009](../adr/0009-shulini.md). |
