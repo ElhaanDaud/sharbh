@@ -45,6 +45,26 @@ pub struct BrokerTokenRef {
     pub allowed_host: String,
 }
 
+fn is_non_canonical_numeric_ipv4(host: &str) -> bool {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty() || trimmed.parse::<std::net::Ipv4Addr>().is_ok() {
+        return false;
+    }
+    trimmed.split('.').all(|label| {
+        if label.is_empty() {
+            return false;
+        }
+        if let Some(hex) = label
+            .strip_prefix("0x")
+            .or_else(|| label.strip_prefix("0X"))
+        {
+            !hex.is_empty() && hex.bytes().all(|b| b.is_ascii_hexdigit())
+        } else {
+            label.bytes().all(|b| b.is_ascii_digit())
+        }
+    })
+}
+
 impl BrokerTokenRef {
     /// Enforces `srx-proxy --broker` indirection and refuses literal secrets or local hosts.
     pub fn validate(&self, matcher: &LinearSecretMatcher) -> Result<(), BotError> {
@@ -58,10 +78,10 @@ impl BrokerTokenRef {
                 .broker_socket
                 .to_string_lossy()
                 .chars()
-                .any(char::is_control)
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
         {
             return Err(BotError::BrokerViolation(
-                "broker_socket must be absolute without parent traversal or control chars"
+                "broker_socket must be absolute without parent traversal, control, or BiDi chars"
                     .to_owned(),
             ));
         }
@@ -71,10 +91,16 @@ impl BrokerTokenRef {
                 "keychain_ref must start with 'keychain:'".to_owned(),
             ));
         }
+        let cleaned_ref: String = self
+            .keychain_ref
+            .chars()
+            .filter(|c| !crate::is_invisible_format(*c))
+            .collect();
         if matches!(
-            matcher.scan(self.keychain_ref.as_bytes()),
+            matcher.scan(cleaned_ref.as_bytes()),
             ScrubStatus::SecretFound { .. }
-        ) {
+        ) || scrub_bot_secrets(&self.keychain_ref, matcher).1 > 0
+        {
             return Err(BotError::BrokerViolation(
                 "literal secret refused in keychain_ref".to_owned(),
             ));
@@ -93,9 +119,13 @@ impl BrokerTokenRef {
                 "allowed_host must be an exact DNS hostname without wildcards or ports".to_owned(),
             ));
         }
-        if host == "localhost" || host.ends_with(".localhost") || host.parse::<IpAddr>().is_ok() {
+        if host == "localhost"
+            || host.ends_with(".localhost")
+            || host.parse::<IpAddr>().is_ok()
+            || is_non_canonical_numeric_ipv4(host)
+        {
             return Err(BotError::BrokerViolation(
-                "allowed_host must not target localhost or raw IP literals".to_owned(),
+                "allowed_host must not target localhost or raw/numeric IP literals".to_owned(),
             ));
         }
         Ok(())
@@ -139,8 +169,21 @@ pub fn validate_imessage_access(
         ));
     }
     if let Some(p) = path {
-        let lower = p.to_string_lossy().to_ascii_lowercase();
+        let raw = p.to_string_lossy();
+        if raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_override(c))
+            || p.components().any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(BotError::ForbiddenChatDb(format!(
+                "unsafe path rejected for iMessage access '{}'",
+                p.display()
+            )));
+        }
+        let lower = raw.to_ascii_lowercase();
         if lower.contains("chat.db")
+            || lower.contains("sms.db")
+            || lower.contains("messages.db")
             || lower.contains("library/messages")
             || lower.contains("library\\messages")
         {
@@ -253,7 +296,12 @@ impl AutomationTriggerGate {
         let rec_egress = match automation.egress_tier {
             0 => EgressTier::AirgapLocal,
             1 => EgressTier::LanVpnMesh,
-            _ => EgressTier::InternetRelay,
+            2 => EgressTier::InternetRelay,
+            other => {
+                return Err(BotError::InvalidInput(format!(
+                    "invalid automation egress_tier {other}"
+                )));
+            }
         };
         let effective_egress = rec_egress.min(host_egress);
         let trust_rank = if is_network {

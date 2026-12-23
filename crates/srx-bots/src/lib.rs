@@ -50,6 +50,44 @@ pub(crate) const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 pub(crate) const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+pub(crate) const UNIX_O_NONBLOCK: i32 = 0;
+
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+    )
+}
+
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    is_bidi_override(ch)
+        || matches!(
+            ch,
+            '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
+        )
+}
+
 pub(crate) fn is_system_root_symlink(path: &Path) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -66,9 +104,13 @@ pub(crate) fn validate_no_symlink_ancestors(path: &Path) -> Result<(), BotError>
     if path.as_os_str().is_empty() {
         return Err(BotError::InvalidInput("path must not be empty".to_owned()));
     }
-    if path.to_string_lossy().chars().any(char::is_control) {
+    if path
+        .to_string_lossy()
+        .chars()
+        .any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(BotError::InvalidInput(
-            "path contains control characters".to_owned(),
+            "path contains control or BiDi characters".to_owned(),
         ));
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -108,10 +150,10 @@ pub use importer::{
 };
 pub use memory::{
     BotFileOrigin, DEFAULT_UPKEEP_MAX_TOKENS, HARD_UPKEEP_MAX_TOKENS, LoadedBotDoc,
-    LookAroundReport, LookAroundRequest, MAX_LOOK_AROUND_FILES, MAX_MEMORY_BYTES, MAX_SOUL_BYTES,
-    MAX_UPKEEP_ENTRY_BYTES, MAX_UPKEEP_INPUT_ENTRIES, MemoryEntry, MemoryUpkeepConfig,
-    MemoryUpkeepResult, load_bot_markdown, run_look_around, run_memory_upkeep,
-    trust_rank_for_origin,
+    LookAroundReport, LookAroundRequest, MAX_LOOK_AROUND_FILES, MAX_LOOK_AROUND_TOOLS,
+    MAX_MEMORY_BYTES, MAX_SOUL_BYTES, MAX_UPKEEP_ENTRY_BYTES, MAX_UPKEEP_INPUT_ENTRIES,
+    MemoryEntry, MemoryUpkeepConfig, MemoryUpkeepResult, load_bot_markdown, run_look_around,
+    run_memory_upkeep, trust_rank_for_origin,
 };
 pub use room::{
     BotIdentity, GroupRoom, MAX_ROOM_MEMBERS, MAX_ROOM_MENTIONS, MAX_ROOM_MESSAGES,
@@ -225,7 +267,7 @@ pub(crate) fn read_regular_file_bounded(
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -238,6 +280,16 @@ pub(crate) fn read_regular_file_bounded(
             "opened target '{}' is not a regular file",
             path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if open_meta.dev() != meta.dev() || open_meta.ino() != meta.ino() {
+            return Err(BotError::InvalidInput(format!(
+                "file '{}' changed during open",
+                path.display()
+            )));
+        }
     }
     if open_meta.len() > max_bytes as u64 {
         return Err(BotError::PayloadTooLarge {
@@ -261,9 +313,12 @@ pub(crate) fn read_regular_file_bounded(
 
 /// Validates a short identifier (bot ID, room ID, sender ID, nonce) against control chars and bounds.
 pub(crate) fn validate_ident(label: &str, value: &str, max_len: usize) -> Result<(), BotError> {
-    if value.trim().is_empty() || value.len() > max_len || value.chars().any(char::is_control) {
+    if value.trim().is_empty()
+        || value.len() > max_len
+        || value.chars().any(|c| c.is_control() || is_bidi_override(c))
+    {
         return Err(BotError::InvalidInput(format!(
-            "{label} must be 1..={max_len} bytes without control chars"
+            "{label} must be 1..={max_len} bytes without control or BiDi chars"
         )));
     }
     Ok(())

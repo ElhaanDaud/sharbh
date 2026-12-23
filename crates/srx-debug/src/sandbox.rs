@@ -13,6 +13,10 @@ use subtle::ConstantTimeEq;
 
 /// Maximum permitted debug adapter binary size (`256 MiB`).
 pub const MAX_ADAPTER_BINARY_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum byte length permitted for one DAP `evaluate` expression.
+pub const MAX_DAP_EVAL_BYTES: usize = 4_096;
+/// Maximum CLI arguments passed to a confined debug adapter process.
+pub const MAX_ADAPTER_ARGS: usize = 128;
 
 /// Default allowlisted debug adapter executable basenames.
 pub const DEFAULT_ALLOWED_ADAPTER_NAMES: &[&str] = &[
@@ -53,7 +57,7 @@ fn open_adapter_nofollow(adapter_path: &Path) -> Result<File, DebugError> {
         use std::os::unix::fs::OpenOptionsExt;
         OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
             .open(adapter_path)
             .map_err(|e| {
                 DebugError::AdapterNotAllowlisted(format!(
@@ -102,12 +106,18 @@ fn verify_adapter_permissions(adapter_path: &Path, meta: &fs::Metadata) -> Resul
         if let Some(parent) = adapter_path.parent()
             && !parent.as_os_str().is_empty()
         {
-            let parent_meta = fs::metadata(parent).map_err(|e| {
+            let parent_meta = fs::symlink_metadata(parent).map_err(|e| {
                 DebugError::AdapterNotAllowlisted(format!(
                     "adapter parent directory unreadable {}: {e}",
                     parent.display()
                 ))
             })?;
+            if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+                return Err(DebugError::AdapterNotAllowlisted(format!(
+                    "adapter parent directory must be a non-symlink directory: {}",
+                    parent.display()
+                )));
+            }
             let pmode = parent_meta.permissions().mode();
             if (pmode & 0o002) != 0 && (pmode & 0o1000) == 0 {
                 return Err(DebugError::AdapterNotAllowlisted(format!(
@@ -154,12 +164,18 @@ fn normalize_eval_expr(expr: &str) -> String {
     let mut out = String::with_capacity(expr.len());
     let mut prev_ws = false;
     for ch in expr.trim().chars() {
-        if ch.is_ascii_whitespace() {
+        if crate::disasm::is_invisible_format(ch) {
+            continue;
+        }
+        if ch.is_ascii_whitespace() || ch.is_control() {
             if !prev_ws {
                 out.push(' ');
                 prev_ws = true;
             }
         } else {
+            if ch == '(' && out.ends_with(' ') {
+                out.pop();
+            }
             out.push(ch.to_ascii_lowercase());
             prev_ws = false;
         }
@@ -194,6 +210,15 @@ impl AdapterAllowlist {
         if adapter_path.as_os_str().is_empty() {
             return Err(DebugError::AdapterNotAllowlisted(
                 "adapter path is empty".to_owned(),
+            ));
+        }
+        if adapter_path
+            .to_string_lossy()
+            .chars()
+            .any(|c| c.is_control() || crate::disasm::is_invisible_format(c))
+        {
+            return Err(DebugError::AdapterNotAllowlisted(
+                "adapter path contains control or BiDi characters".to_owned(),
             ));
         }
         if adapter_path
@@ -289,6 +314,22 @@ pub fn build_confined_adapter_plan(
             "debug adapters cannot run in Tier3WorktreeOnly mode.".to_owned(),
         ));
     }
+    if args.len() > MAX_ADAPTER_ARGS {
+        return Err(DebugError::PolicyDenied(format!(
+            "debug adapter arg count {} exceeds {MAX_ADAPTER_ARGS}.",
+            args.len()
+        )));
+    }
+    for arg in args {
+        if arg
+            .chars()
+            .any(|c| c == '\0' || c.is_control() || crate::disasm::is_bidi_override(c))
+        {
+            return Err(DebugError::PolicyDenied(
+                "debug adapter argument contains control or BiDi characters.".to_owned(),
+            ));
+        }
+    }
     let program = allowlist.validate(adapter_path)?;
     let ws_meta = fs::symlink_metadata(workspace_root).map_err(|e| {
         DebugError::WorkspaceEscape(format!(
@@ -367,25 +408,59 @@ pub fn is_mutating_or_sensitive_eval(expr: &str) -> bool {
         "pathlib",
         "popen",
         "open(",
+        "__import__",
+        "getattr(",
+        "setattr(",
+        "delattr(",
+        "globals(",
+        "locals(",
+        "builtins",
+        "compile(",
+        "child_process",
+        "deno.",
+        "bun.",
+        "function(",
+        "reflect.",
+        "globalthis",
+        "memory write",
+        "register write",
+        "process kill",
         "std::fs",
         "fs::",
         "command::new",
         "std::process",
+        "std::env",
+        "std::ptr",
         "libc::",
         "unsafe",
         "ptr::write",
+        "transmute",
+        "syscall",
+        "dlopen",
+        "dlsym",
+        "chmod",
+        "unlink",
         "require(",
         "import(",
         "fetch(",
         "curl",
         "wget",
         "bash",
+        "powershell",
+        "cmd.exe",
         "sh -c",
         "read_file",
         "write_file",
         "/etc/",
         ".ssh",
+        ".aws",
+        ".git",
+        ".gnupg",
+        ".netrc",
+        ".npmrc",
         ".env",
+        "id_rsa",
+        "id_ed25519",
         "process.env",
         "env::var",
     ];
@@ -418,6 +493,15 @@ pub fn evaluate_dap_expression_policy(
     base_ctx: &PolicyContext,
     now_ns: i64,
 ) -> Result<(), DebugError> {
+    if expr.len() > MAX_DAP_EVAL_BYTES
+        || expr
+            .chars()
+            .any(|c| c == '\0' || crate::disasm::is_bidi_override(c))
+    {
+        return Err(DebugError::PolicyDenied(
+            "dap evaluate expression exceeds size limit or contains NUL/BiDi characters".to_owned(),
+        ));
+    }
     let sensitive = is_mutating_or_sensitive_eval(expr);
     if sensitive && !approval_granted {
         return Err(DebugError::EvalMutationDenied(format!(

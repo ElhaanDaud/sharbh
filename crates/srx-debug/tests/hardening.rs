@@ -425,3 +425,197 @@ fn store_preserves_crlf_blocks_marker_injection_rolls_back_and_guards_cas() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_ansi_eval_dap_and_store_hardening_guards() {
+    use srx_debug::{
+        AnsiDebugConsole, ConsoleCategory, DebugHypothesis, HypothesisState, MAX_ADAPTER_ARGS,
+        MAX_DAP_EVAL_BYTES, MAX_HYPOTHESES_PER_BATCH, build_confined_adapter_plan,
+        evaluate_dap_expression_policy,
+    };
+    use srx_policy::{CedarPolicyEngine, PolicyContext};
+    use srx_proto::{ActionRisk, AgentMode, AutonomyMode, EgressTier, SandboxTier, SurfaceKind};
+
+    // 1. SGR-split secret smuggling, C1 escapes, and zero-width/BiDi stripping.
+    let mut console = AnsiDebugConsole::new();
+    let entry1 = console.push(
+        ConsoleCategory::Stdout,
+        "ghp_\x1b[31mabcdefghijklmnopqrstuvwxyz1234567890",
+        10,
+    );
+    assert!(!entry1.display_text.contains("abcdefghijklmnopqrstuvwxyz"));
+    assert!(!entry1.plain_text.contains("abcdefghijklmnopqrstuvwxyz"));
+    assert!(entry1.display_text.contains("[REDACTED:SRX]"));
+
+    let entry2 = console.push(
+        ConsoleCategory::Stdout,
+        "Bearer \x1b[0mtokSplitSecret\u{009B}31m\u{009D}0;evil\x07ok",
+        11,
+    );
+    assert!(!entry2.display_text.contains("tokSplitSecret"));
+    assert!(!entry2.display_text.contains("evil"));
+    assert!(!entry2.plain_text.contains("evil"));
+
+    let entry3 = console.push(
+        ConsoleCategory::Stdout,
+        "ghp_\u{200B}abcdefghijklmnopqrstuvwxyz1234567890",
+        12,
+    );
+    assert!(!entry3.plain_text.contains("abcdefghijklmnopqrstuvwxyz"));
+
+    // 2. Eval gate catches zero-width/BiDi, space-before-paren, and expanded primitives.
+    for bad_expr in [
+        "ev\u{200B}al(\"x\")",
+        "os.sy\u{202E}stem(\"id\")",
+        "eval (\"x\")",
+        "system (\"id\")",
+        "open (\"/etc/passwd\")",
+        "__import__(\"os\")",
+        "memory write 0x0 1",
+        "std::env::vars()",
+        ".aws",
+        "id_ed25519",
+    ] {
+        assert!(
+            is_mutating_or_sensitive_eval(bad_expr),
+            "expected eval guard to block {bad_expr:?}"
+        );
+    }
+    assert!(!is_mutating_or_sensitive_eval("a == b"));
+    assert!(!is_mutating_or_sensitive_eval("items.len()"));
+
+    // 3. evaluate_dap_expression_policy rejects oversize and BiDi expressions.
+    let engine = CedarPolicyEngine::new([0u8; 32]).unwrap_or_else(|e| panic!("cedar: {e}"));
+    let base_ctx = PolicyContext {
+        session_id: SessionId([1u8; 16]),
+        autonomy_mode: AutonomyMode::Manual,
+        sandbox_tier: SandboxTier::Tier2OsSandbox,
+        egress_tier: EgressTier::AirgapLocal,
+        agent_mode: AgentMode::Plan,
+        tainted_by_untrusted_read: false,
+        action_consumes_tainted_input: false,
+        target_is_pinned_llm_provider: false,
+        source_trust_rank: srx_proto::TrustRank::OperatorSigned,
+        action_risk: ActionRisk::ReadOnly,
+        human_approved: false,
+        hardware_biometric_verified: false,
+        voice_confirmed: false,
+        has_verified_tier3_override: false,
+        pinned_allowlist_match: false,
+        room_shared: false,
+        scrubbed_clean: true,
+        surface_kind: SurfaceKind::Cli,
+        peer_role: "local".to_owned(),
+        peer_verified: true,
+        peer_revoked: false,
+        target_url_scheme: None,
+        target_url_host: None,
+        target_url_path: None,
+        expected_source_digest: None,
+        declassification: None,
+    };
+    let huge_expr = "a".repeat(MAX_DAP_EVAL_BYTES + 1);
+    assert!(evaluate_dap_expression_policy(&huge_expr, true, &engine, &base_ctx, 1).is_err());
+    assert!(evaluate_dap_expression_policy("x\u{202E}y", true, &engine, &base_ctx, 1).is_err());
+
+    // 4. build_confined_adapter_plan rejects > MAX_ADAPTER_ARGS and BiDi/NUL args.
+    let dir = temp_dir("deep-args");
+    let adapter = dir.join("lldb-dap");
+    fs::write(&adapter, b"bin").unwrap_or_else(|e| panic!("write adapter: {e}"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&adapter, fs::Permissions::from_mode(0o755))
+            .unwrap_or_else(|e| panic!("chmod: {e}"));
+    }
+    let al = AdapterAllowlist::default_allowlist();
+    let too_many_args: Vec<String> = (0..=MAX_ADAPTER_ARGS).map(|i| format!("a{i}")).collect();
+    assert!(
+        build_confined_adapter_plan(
+            &dir,
+            &adapter,
+            &too_many_args,
+            SandboxTier::Tier2OsSandbox,
+            EgressTier::AirgapLocal,
+            &al,
+        )
+        .is_err()
+    );
+    assert!(
+        build_confined_adapter_plan(
+            &dir,
+            &adapter,
+            &["bad\u{202E}arg".to_owned()],
+            SandboxTier::Tier2OsSandbox,
+            EgressTier::AirgapLocal,
+            &al,
+        )
+        .is_err()
+    );
+
+    // 5. DAP rejects Content-Length: +10 and invalid header names.
+    for bad_hdr in [
+        b"Content-Length: +10\r\n\r\n{}".as_slice(),
+        b"Bad Name: 1\r\nContent-Length: 2\r\n\r\n{}".as_slice(),
+    ] {
+        assert!(decode_dap_frame(bad_hdr).is_err());
+        let mut r = Cursor::new(bad_hdr);
+        assert!(read_dap_frame_from_reader(&mut r).is_err());
+    }
+
+    // 6. Store blocks sensitive/BiDi paths, strips escapes from top_frames, caps hypotheses.
+    let ws = dir.join("ws");
+    let cas = dir.join("cas");
+    fs::create_dir_all(ws.join(".git")).unwrap_or_else(|e| panic!("mkdir .git: {e}"));
+    fs::create_dir_all(ws.join(".srx")).unwrap_or_else(|e| panic!("mkdir .srx: {e}"));
+    fs::create_dir_all(ws.join(".ssh")).unwrap_or_else(|e| panic!("mkdir .ssh: {e}"));
+    fs::write(ws.join(".env"), b"SECRET=1").unwrap_or_else(|e| panic!("write .env: {e}"));
+    fs::write(ws.join(".git/config"), b"[core]").unwrap_or_else(|e| panic!("write git: {e}"));
+    fs::write(ws.join(".srx/config.toml"), b"").unwrap_or_else(|e| panic!("write srx: {e}"));
+    fs::write(ws.join(".ssh/id_ed25519"), b"k").unwrap_or_else(|e| panic!("write ssh: {e}"));
+
+    let db_path = dir.join("srx-kernel.db");
+    let store = Arc::new(KernelStore::open(&db_path).unwrap_or_else(|e| panic!("db: {e}")));
+    let ctrl = StoredDebugController::new(store, ws, cas).unwrap_or_else(|e| panic!("ctrl: {e}"));
+    for bad_rel in [
+        ".env",
+        ".git/config",
+        ".srx/config.toml",
+        ".ssh/id_ed25519",
+        "src/a\u{202E}.rs",
+    ] {
+        assert!(
+            matches!(
+                ctrl.confine_workspace_file(bad_rel),
+                Err(DebugError::WorkspaceEscape(_))
+            ),
+            "expected WorkspaceEscape for {bad_rel:?}"
+        );
+    }
+
+    let cap = ctrl
+        .capture_collapsed_stacks_profile("main;evil\x1b[31m\u{202E}leaf 42\n", 100, 0, 1)
+        .unwrap_or_else(|e| panic!("capture: {e}"));
+    assert!(!cap.top_frames[0].contains('\x1b'));
+    assert!(!cap.top_frames[0].contains('\u{202E}'));
+
+    let too_many_hyp: Vec<DebugHypothesis> = (0..=MAX_HYPOTHESES_PER_BATCH)
+        .map(|i| DebugHypothesis {
+            id: format!("h-{i}"),
+            summary: "ok".to_owned(),
+            state: HypothesisState::Proposed,
+            probe_ids: Vec::new(),
+            evidence_count: 0,
+        })
+        .collect();
+    assert!(block_on(ctrl.register_hypotheses(SessionId([2u8; 16]), too_many_hyp)).is_err());
+
+    #[cfg(unix)]
+    {
+        let sym_parent = dir.join("sym-parent");
+        std::os::unix::fs::symlink(&dir, &sym_parent).unwrap_or_else(|e| panic!("sym: {e}"));
+        assert!(al.validate(&sym_parent.join("lldb-dap")).is_err());
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}

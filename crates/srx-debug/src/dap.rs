@@ -13,6 +13,10 @@ pub const MAX_DAP_HEADER_BYTES: usize = 8_192;
 pub const MAX_DAP_HEADERS: usize = 16;
 /// Maximum pending `setBreakpoints` requests tracked for response correlation.
 const MAX_PENDING_BP_REQUESTS: usize = 256;
+/// Maximum distinct files retained inside `DapSessionState::breakpoints`.
+const MAX_TRACKED_BP_FILES: usize = 256;
+/// Maximum breakpoint specifications accepted per `setBreakpoints` call.
+const MAX_BP_SPECS_PER_FILE: usize = 256;
 
 /// One framed DAP protocol message (`request`, `response`, or `event`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +67,11 @@ fn parse_dap_headers(header_str: &str) -> Result<usize, DebugError> {
     let mut content_length: Option<usize> = None;
     let mut header_count: usize = 0;
     for line in header_str.split("\r\n") {
+        if line.contains(['\r', '\n']) {
+            return Err(DebugError::InvalidFrame(
+                "bare CR or LF inside dap header".to_owned(),
+            ));
+        }
         header_count = header_count.saturating_add(1);
         if header_count > MAX_DAP_HEADERS {
             return Err(DebugError::InvalidFrame(format!(
@@ -74,13 +83,24 @@ fn parse_dap_headers(header_str: &str) -> Result<usize, DebugError> {
                 "malformed dap header line: {line}"
             )));
         };
-        if name.trim().eq_ignore_ascii_case("content-length") {
+        if name.is_empty() || name.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+            return Err(DebugError::InvalidFrame(
+                "invalid dap header name".to_owned(),
+            ));
+        }
+        if name.eq_ignore_ascii_case("content-length") {
             if content_length.is_some() {
                 return Err(DebugError::InvalidFrame(
                     "duplicate Content-Length header".to_owned(),
                 ));
             }
-            let parsed = val.trim().parse::<usize>().map_err(|_| {
+            let trimmed = val.trim();
+            if trimmed.is_empty() || !trimmed.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(DebugError::InvalidFrame(
+                    "invalid Content-Length integer".to_owned(),
+                ));
+            }
+            let parsed = trimmed.parse::<usize>().map_err(|_| {
                 DebugError::InvalidFrame("invalid Content-Length integer".to_owned())
             })?;
             content_length = Some(parsed);
@@ -253,7 +273,8 @@ impl DapSessionState {
         file_path: &str,
         specs: &[BreakpointSpec],
     ) -> DapMessage {
-        let bps: Vec<serde_json::Value> = specs
+        let bounded = &specs[..specs.len().min(MAX_BP_SPECS_PER_FILE)];
+        let bps: Vec<serde_json::Value> = bounded
             .iter()
             .map(|spec| {
                 let mut obj = serde_json::Map::new();
@@ -267,7 +288,7 @@ impl DapSessionState {
                 serde_json::Value::Object(obj)
             })
             .collect();
-        let tracked = specs
+        let tracked = bounded
             .iter()
             .enumerate()
             .map(|(idx, spec)| BreakpointState {
@@ -276,6 +297,11 @@ impl DapSessionState {
                 spec: spec.clone(),
             })
             .collect();
+        if !self.breakpoints.contains_key(file_path)
+            && self.breakpoints.len() >= MAX_TRACKED_BP_FILES
+        {
+            let _ = self.breakpoints.pop_first();
+        }
         self.breakpoints.insert(file_path.to_owned(), tracked);
         let seq = self.alloc_seq();
         if self.pending_bp_requests.len() >= MAX_PENDING_BP_REQUESTS {

@@ -70,6 +70,16 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
         )));
     }
 
+    if path.components().any(|c| {
+        let seg = c.as_os_str().to_string_lossy().to_ascii_lowercase();
+        matches!(seg.as_str(), ".ssh" | ".aws" | ".gnupg")
+    }) {
+        return Err(BotError::ForbiddenImportArtifact {
+            path: display,
+            reason: "credential directory refused during import".to_owned(),
+        });
+    }
+
     if bytes.starts_with(SQLITE_MAGIC) {
         return Err(BotError::ForbiddenImportArtifact {
             path: display,
@@ -107,14 +117,19 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
     const FORBIDDEN_NAMES: &[&str] = &[
         "id_rsa",
         "id_ed25519",
+        "id_ed25519_sk",
         "id_ecdsa",
+        "id_ecdsa_sk",
         "id_dsa",
         "authorized_keys",
+        "known_hosts",
         "cookies",
         "cookies.sqlite",
         ".env",
         ".npmrc",
         ".pypirc",
+        ".pgpass",
+        ".git-credentials",
         "credentials.json",
         "auth.json",
         "token.json",
@@ -135,7 +150,7 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
 
     if bytes
         .windows(b"-----BEGIN ".len())
-        .any(|w| w == b"-----BEGIN ")
+        .any(|w| w.eq_ignore_ascii_case(b"-----BEGIN "))
     {
         return Err(BotError::ForbiddenImportArtifact {
             path: display,
@@ -148,7 +163,11 @@ pub fn validate_import_file(path: &Path, bytes: &[u8]) -> Result<(), BotError> {
 
 /// Scrubs secrets using `SecretMatcher` plus linear bot-token and assignment scrubbers.
 pub fn scrub_bot_secrets(input: &str, matcher: &LinearSecretMatcher) -> (String, u32) {
-    let (stage1, mut count) = matcher.redact(input);
+    let stripped: String = input
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
+    let (stage1, mut count) = matcher.redact(&stripped);
     let (stage2, c2) = redact_telegram_bot_tokens(&stage1);
     count = count.saturating_add(c2);
     let (stage3, c3) = redact_bearer_tokens(&stage2);
@@ -164,7 +183,14 @@ fn redact_telegram_bot_tokens(input: &str) -> (String, u32) {
     let mut cursor = 0usize;
     let mut count = 0u32;
 
-    while let Some(rel) = input[cursor..].find("bot") {
+    while cursor < bytes.len() {
+        let Some(rel) = bytes[cursor..]
+            .windows(3)
+            .position(|w| w.eq_ignore_ascii_case(b"bot"))
+        else {
+            out.push_str(&input[cursor..]);
+            break;
+        };
         let abs = cursor + rel;
         let prev_ok =
             abs == 0 || !(bytes[abs - 1].is_ascii_alphanumeric() || bytes[abs - 1] == b'_');
@@ -193,7 +219,6 @@ fn redact_telegram_bot_tokens(input: &str) -> (String, u32) {
         out.push_str(&input[cursor..abs + 3]);
         cursor = abs + 3;
     }
-    out.push_str(&input[cursor..]);
     (out, count)
 }
 
@@ -239,10 +264,18 @@ fn redact_secret_assignments(input: &str) -> (String, u32) {
         "api_key",
         "apikey",
         "bot_token",
+        "auth_token",
+        "session_token",
         "access_token",
         "refresh_token",
         "webhook_secret",
         "client_secret",
+        "private_key",
+        "signing_key",
+        "password",
+        "passwd",
+        "cookie",
+        "authorization",
         "secret",
         "token",
     ];
@@ -324,12 +357,25 @@ fn write_private_file(path: &Path, contents: &[u8]) -> Result<(), BotError> {
             )));
         }
     }
+    match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(BotError::InvalidInput(format!(
+                    "destination '{}' must be a regular non-symlink file",
+                    path.display()
+                )));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(BotError::Io(format!("stat {}: {e}", path.display()))),
+    }
     let mut opts = OpenOptions::new();
     opts.write(true).create(true).truncate(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600).custom_flags(crate::UNIX_O_NOFOLLOW);
+        opts.mode(0o600)
+            .custom_flags(crate::UNIX_O_NOFOLLOW | crate::UNIX_O_NONBLOCK);
     }
     let mut file = opts
         .open(path)

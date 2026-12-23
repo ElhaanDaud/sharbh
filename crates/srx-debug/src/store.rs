@@ -22,6 +22,19 @@ pub const MAX_SOURCE_FILE_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_PROFILER_STACKS_BYTES: usize = 8 * 1024 * 1024;
 /// Maximum UTF-8 byte length stored for one source-marker expression comment.
 const MAX_MARKER_EXPR_BYTES: usize = 256;
+/// Maximum hypotheses accepted per `register_hypotheses` batch.
+pub const MAX_HYPOTHESES_PER_BATCH: usize = 256;
+const MAX_HYPOTHESIS_ID_BYTES: usize = 128;
+const MAX_HYPOTHESIS_SUMMARY_BYTES: usize = 4_096;
+const MAX_PROFILER_UNIQUE_FRAMES: usize = 65_536;
+
+fn is_sensitive_segment(seg: &str) -> bool {
+    let lower = seg.to_ascii_lowercase();
+    matches!(
+        lower.as_str(),
+        ".git" | ".srx" | ".env" | ".ssh" | ".aws" | ".gnupg" | ".netrc" | ".npmrc" | ".pypirc"
+    ) || lower.starts_with(".env.")
+}
 
 fn session_to_uuid(session: SessionId) -> Uuid {
     Uuid::from_bytes(session.0)
@@ -67,23 +80,20 @@ fn read_bounded_nofollow_file(
     abs_path: &Path,
     max_bytes: u64,
 ) -> Result<(String, Option<u32>), DebugError> {
+    let pre_meta = fs::symlink_metadata(abs_path)
+        .map_err(|e| DebugError::Storage(format!("stat source file failed: {e}")))?;
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(DebugError::WorkspaceEscape(format!(
+            "source file must be regular non-symlink file: {}",
+            abs_path.display()
+        )));
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
-    }
-    #[cfg(not(unix))]
-    {
-        let meta = fs::symlink_metadata(abs_path)
-            .map_err(|e| DebugError::Storage(format!("stat source file failed: {e}")))?;
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-            return Err(DebugError::WorkspaceEscape(format!(
-                "source file must be regular non-symlink file: {}",
-                abs_path.display()
-            )));
-        }
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     let file = opts
         .open(abs_path)
@@ -96,6 +106,16 @@ fn read_bounded_nofollow_file(
             "source path must be regular file: {}",
             abs_path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+            return Err(DebugError::WorkspaceEscape(format!(
+                "source file changed during open: {}",
+                abs_path.display()
+            )));
+        }
     }
     if meta.len() > max_bytes {
         return Err(DebugError::Storage(format!(
@@ -220,6 +240,11 @@ impl StoredDebugController {
                         cas_dir.display()
                     ))
                 })?;
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    let _ = fs::set_permissions(&cas_dir, fs::Permissions::from_mode(0o700));
+                }
             }
             Err(e) => {
                 return Err(DebugError::ProfilerError(format!(
@@ -256,7 +281,11 @@ impl StoredDebugController {
         if rel_path.is_empty()
             || rel_path.contains('\0')
             || rel_path.contains('\\')
+            || rel_path.contains(':')
             || rel_path.starts_with('/')
+            || rel_path
+                .chars()
+                .any(|c| c.is_control() || crate::disasm::is_invisible_format(c))
         {
             return Err(DebugError::WorkspaceEscape(format!(
                 "invalid workspace-relative path: {rel_path}"
@@ -267,6 +296,15 @@ impl StoredDebugController {
         for comp in path.components() {
             match comp {
                 Component::Normal(seg) => {
+                    let seg_str = seg.to_string_lossy();
+                    if seg_str.ends_with('.')
+                        || seg_str.ends_with(' ')
+                        || is_sensitive_segment(&seg_str)
+                    {
+                        return Err(DebugError::WorkspaceEscape(format!(
+                            "sensitive or invalid workspace segment rejected: {rel_path}"
+                        )));
+                    }
                     current.push(seg);
                     let meta = fs::symlink_metadata(&current).map_err(|e| {
                         DebugError::WorkspaceEscape(format!(
@@ -350,11 +388,20 @@ impl StoredDebugController {
             }
             if let Some((stack, count_str)) = trimmed.rsplit_once(' ')
                 && let Ok(count) = count_str.parse::<u64>()
-                && let Some(leaf) = stack.rsplit(';').next()
-                && !leaf.is_empty()
+                && let Some(raw_leaf) = stack.rsplit(';').next()
             {
-                let entry = frame_counts.entry(leaf.to_owned()).or_insert(0);
-                *entry = entry.saturating_add(count);
+                let leaf = strip_all_escapes_and_controls(raw_leaf);
+                if !leaf.is_empty() {
+                    if !frame_counts.contains_key(&leaf)
+                        && frame_counts.len() >= MAX_PROFILER_UNIQUE_FRAMES
+                    {
+                        return Err(DebugError::ProfilerError(format!(
+                            "collapsed-stacks exceeded {MAX_PROFILER_UNIQUE_FRAMES} unique frames"
+                        )));
+                    }
+                    let entry = frame_counts.entry(leaf).or_insert(0);
+                    *entry = entry.saturating_add(count);
+                }
             }
         }
         let mut ranked: Vec<(u64, String)> = frame_counts
@@ -471,10 +518,27 @@ impl DebugController for StoredDebugController {
         session: SessionId,
         items: Vec<DebugHypothesis>,
     ) -> Result<(), DebugError> {
+        if items.len() > MAX_HYPOTHESES_PER_BATCH {
+            return Err(DebugError::Storage(format!(
+                "hypothesis batch size {} exceeds {MAX_HYPOTHESES_PER_BATCH}",
+                items.len()
+            )));
+        }
         let sid = session_to_uuid(session);
         let now_ns = system_now_ns();
         for item in items {
-            let (scrubbed_summary, _) = scrub_debug_secrets(&self.matcher, &item.summary);
+            if item.id.trim().is_empty() || item.id.len() > MAX_HYPOTHESIS_ID_BYTES {
+                return Err(DebugError::Storage(format!(
+                    "hypothesis id must be 1..={MAX_HYPOTHESIS_ID_BYTES} bytes"
+                )));
+            }
+            if item.summary.len() > MAX_HYPOTHESIS_SUMMARY_BYTES {
+                return Err(DebugError::Storage(format!(
+                    "hypothesis summary exceeds {MAX_HYPOTHESIS_SUMMARY_BYTES} bytes"
+                )));
+            }
+            let clean_summary = strip_all_escapes_and_controls(&item.summary);
+            let (scrubbed_summary, _) = scrub_debug_secrets(&self.matcher, &clean_summary);
             let rec = DebugHypothesisRecord {
                 hypothesis_id: hypothesis_id_to_uuid(&item.id),
                 session_id: sid,

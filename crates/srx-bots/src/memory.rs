@@ -22,6 +22,8 @@ pub const MAX_SOUL_BYTES: usize = 64 * 1024;
 pub const MAX_MEMORY_BYTES: usize = 256 * 1024;
 /// Maximum files indexed in one read-only `Look Around` request.
 pub const MAX_LOOK_AROUND_FILES: usize = 64;
+/// Maximum requested tool names accepted in one `Look Around` request.
+pub const MAX_LOOK_AROUND_TOOLS: usize = 32;
 /// Maximum input entries accepted by one zero-tool `Memory Upkeep` run.
 pub const MAX_UPKEEP_INPUT_ENTRIES: usize = 2_048;
 /// Maximum byte length allowed for one `Memory Upkeep` entry (`16 KiB`).
@@ -109,10 +111,30 @@ fn validate_rel_path(rel_path: &str) -> Result<(), BotError> {
         || rel_path.starts_with('\\')
         || rel_path.contains('\\')
         || rel_path.contains(':')
-        || rel_path.chars().any(char::is_control)
         || rel_path
-            .split('/')
-            .any(|seg| seg.is_empty() || seg == "." || seg == "..")
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+        || rel_path.split('/').any(|seg| {
+            let lower = seg.to_ascii_lowercase();
+            seg.is_empty()
+                || seg == "."
+                || seg == ".."
+                || seg.ends_with('.')
+                || seg.ends_with(' ')
+                || matches!(
+                    lower.as_str(),
+                    ".git"
+                        | ".srx"
+                        | ".env"
+                        | ".ssh"
+                        | ".aws"
+                        | ".gnupg"
+                        | ".netrc"
+                        | ".npmrc"
+                        | ".pypirc"
+                )
+                || lower.starts_with(".env.")
+        })
     {
         return Err(BotError::InvalidInput(format!(
             "unsafe bot relative path '{rel_path}'"
@@ -125,7 +147,7 @@ fn sanitize_memory_line(raw: &str) -> String {
     raw.chars()
         .filter_map(|c| match c {
             '\r' | '\n' | '\t' => Some(' '),
-            c if c.is_control() => None,
+            c if c.is_control() || crate::is_invisible_format(c) => None,
             c => Some(c),
         })
         .collect()
@@ -142,6 +164,12 @@ pub fn run_look_around(
         return Err(BotError::InvalidInput(format!(
             "Look Around file count {} exceeds {MAX_LOOK_AROUND_FILES}",
             req.files.len()
+        )));
+    }
+    if req.requested_tools.len() > MAX_LOOK_AROUND_TOOLS {
+        return Err(BotError::InvalidInput(format!(
+            "Look Around tool count {} exceeds {MAX_LOOK_AROUND_TOOLS}",
+            req.requested_tools.len()
         )));
     }
     for tool in &req.requested_tools {

@@ -258,3 +258,173 @@ fn memory_and_eval_enforce_entry_size_and_suite_case_caps() {
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn deep_scrubber_importer_broker_imessage_memory_and_bidi_hardening() {
+    use srx_bots::{
+        IMessageInteropConfig, IMessageTransport, LookAroundRequest, MAX_LOOK_AROUND_TOOLS,
+        run_look_around, scrub_bot_secrets, validate_imessage_access, validate_import_file,
+    };
+    use std::path::Path;
+
+    let matcher = LinearSecretMatcher::new();
+
+    // 1. Zero-width/BiDi-split tokens, uppercase BOT token, and expanded assignment keys.
+    let (s1, c1) = scrub_bot_secrets("ghp_\u{200B}abcdefghijklmnopqrstuvwxyz1234567890", &matcher);
+    assert!(c1 >= 1 && !s1.contains("abcdefghijklmnopqrstuvwxyz"));
+    let (s2, c2) = scrub_bot_secrets("BOT123456:ABCDEF1234567890xyz", &matcher);
+    assert!(c2 >= 1 && !s2.contains("ABCDEF1234567890"));
+    let (s3, c3) = scrub_bot_secrets(
+        "password=superSecretPass\nprivate_key=abc12345678",
+        &matcher,
+    );
+    assert!(c3 >= 2 && !s3.contains("superSecretPass") && !s3.contains("abc12345678"));
+
+    // 2. Lowercase PEM header, credential files, and .ssh directory refusal.
+    assert!(validate_import_file(Path::new("x.txt"), b"-----begin rsa private key-----").is_err());
+    assert!(validate_import_file(Path::new(".git-credentials"), b"https://u:p@h").is_err());
+    assert!(validate_import_file(Path::new(".pgpass"), b"h:5432:d:u:p").is_err());
+    assert!(validate_import_file(Path::new(".ssh/config"), b"Host *").is_err());
+
+    // 3. BrokerTokenRef rejects non-canonical numeric IPv4, BiDi socket, and Telegram token ref.
+    for bad_host in ["2130706433", "0x7f000001", "0177.0.0.1", "127.1"] {
+        let token_ref = BrokerTokenRef {
+            broker_socket: std::env::temp_dir().join("srx-proxy.sock"),
+            keychain_ref: "keychain:srx/bot".to_owned(),
+            allowed_host: bad_host.to_owned(),
+        };
+        assert!(
+            matches!(
+                token_ref.validate(&matcher),
+                Err(BotError::BrokerViolation(_))
+            ),
+            "expected BrokerViolation for {bad_host}"
+        );
+    }
+    let bidi_sock_ref = BrokerTokenRef {
+        broker_socket: PathBuf::from("/run/srx\u{202E}.sock"),
+        keychain_ref: "keychain:srx/bot".to_owned(),
+        allowed_host: "api.telegram.org".to_owned(),
+    };
+    assert!(matches!(
+        bidi_sock_ref.validate(&matcher),
+        Err(BotError::BrokerViolation(_))
+    ));
+    let tg_ref = BrokerTokenRef {
+        broker_socket: PathBuf::from("/run/srx-proxy.sock"),
+        keychain_ref: "keychain:bot123456:ABCDEF1234567890xyz".to_owned(),
+        allowed_host: "api.telegram.org".to_owned(),
+    };
+    assert!(matches!(
+        tg_ref.validate(&matcher),
+        Err(BotError::BrokerViolation(_))
+    ));
+
+    // 4. iMessage blocks sms.db, messages.db, traversal, and BiDi paths.
+    let im_cfg = IMessageInteropConfig {
+        opt_in_enabled: true,
+        transport: IMessageTransport::AppleScript,
+    };
+    for bad_path in [
+        "/tmp/sms.db",
+        "/tmp/messages.db",
+        "/tmp/../etc/passwd",
+        "/tmp/a\u{202E}b",
+    ] {
+        assert!(matches!(
+            validate_imessage_access(&im_cfg, Some(Path::new(bad_path)), false),
+            Err(BotError::ForbiddenChatDb(_))
+        ));
+    }
+
+    // 5. AutomationTriggerGate fails closed on invalid egress_tier.
+    let store = KernelStore::open_in_memory().unwrap_or_else(|e| panic!("db: {e}"));
+    let bad_auto = LocalAutomationRecord {
+        automation_id: [0x92; 16],
+        repo_root: "/repo".to_owned(),
+        cron_expr: "*/5 * * * *".to_owned(),
+        prompt_text: "triage".to_owned(),
+        autonomy_mode: 1,
+        egress_tier: 99,
+        enabled: true,
+        last_run_ns: None,
+        created_ns: 100,
+    };
+    let mut gate = AutomationTriggerGate::new(0, 10).unwrap_or_else(|e| panic!("gate: {e}"));
+    assert!(matches!(
+        gate.evaluate_and_record(
+            &store,
+            &bad_auto,
+            EgressTier::InternetRelay,
+            "schedule",
+            1_000
+        ),
+        Err(BotError::InvalidInput(_))
+    ));
+
+    // 6. Look Around tool cap, sensitive paths, BiDi bot_id, and memory upkeep BiDi redaction.
+    let req_tools = LookAroundRequest {
+        bot_id: "bot-ok".to_owned(),
+        requested_tools: (0..=MAX_LOOK_AROUND_TOOLS)
+            .map(|_| "read_file".to_owned())
+            .collect(),
+        files: Vec::new(),
+    };
+    assert!(run_look_around(&req_tools, &store, 100).is_err());
+
+    let req_bidi = LookAroundRequest {
+        bot_id: "bot\u{202E}id".to_owned(),
+        requested_tools: Vec::new(),
+        files: Vec::new(),
+    };
+    assert!(run_look_around(&req_bidi, &store, 100).is_err());
+
+    let req_env = LookAroundRequest {
+        bot_id: "bot-ok".to_owned(),
+        requested_tools: Vec::new(),
+        files: vec![(
+            PathBuf::from("/tmp/nonexistent"),
+            ".env".to_owned(),
+            srx_bots::BotFileOrigin::BotMemory,
+        )],
+    };
+    assert!(run_look_around(&req_env, &store, 100).is_err());
+
+    let mem_res = run_memory_upkeep(
+        &[MemoryEntry {
+            text: "ghp_\u{200B}abcdefghijklmnopqrstuvwxyz1234567890".to_owned(),
+            trust_rank: TrustRank::ToolOutput,
+            updated_ns: 10,
+        }],
+        &MemoryUpkeepConfig::default(),
+        &matcher,
+    )
+    .unwrap_or_else(|e| panic!("upkeep: {e}"));
+    assert!(
+        !mem_res
+            .rendered_markdown
+            .contains("abcdefghijklmnopqrstuvwxyz")
+    );
+
+    // 7. Webhook nonce and room_id reject BiDi overrides.
+    let cfg = WebhookConfig::new(b"secret".to_vec()).unwrap_or_else(|e| panic!("cfg: {e}"));
+    let verifier = WebhookVerifier::new(cfg);
+    assert!(matches!(
+        verifier.compute_signature_hex(1_000, "n\u{202E}1", b"b"),
+        Err(BotError::InvalidInput(_))
+    ));
+    let sk = SigningKey::from_bytes(&[0x78; 32]);
+    assert!(matches!(
+        sign_room_message(
+            &sk,
+            Uuid::from_u128(99),
+            "room\u{202E}1",
+            "bot-a",
+            "host-1",
+            "hi",
+            TrustRank::OperatorSigned,
+            100,
+        ),
+        Err(BotError::InvalidInput(_))
+    ));
+}

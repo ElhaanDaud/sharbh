@@ -171,8 +171,14 @@ impl AnsiDebugConsole {
 
         let sgr_only = sanitize_preserve_sgr(bounded);
         let plain_raw = strip_all_escapes_and_controls(bounded);
-        let (display_text, disp_redacted) = scrub_debug_secrets(&self.matcher, &sgr_only);
+        let (mut display_text, disp_redacted) = scrub_debug_secrets(&self.matcher, &sgr_only);
         let (plain_text, plain_redacted) = scrub_debug_secrets(&self.matcher, &plain_raw);
+        // Prevent SGR escape splitting from leaking secrets (or secret tails) in `display_text`.
+        if plain_redacted > disp_redacted
+            || (plain_redacted > 0 && strip_all_escapes_and_controls(&display_text) != plain_text)
+        {
+            display_text = plain_text.clone();
+        }
 
         let entry = ConsoleEntry {
             seq: self.next_seq,
@@ -202,11 +208,19 @@ impl AnsiDebugConsole {
     }
 }
 
-fn is_bidi_override(ch: char) -> bool {
+pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
         ch,
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}'
+        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
     )
+}
+
+pub(crate) const fn is_invisible_format(ch: char) -> bool {
+    is_bidi_override(ch)
+        || matches!(
+            ch,
+            '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
+        )
 }
 
 /// Strips OSC, DCS, APC, C1, non-SGR CSI, Bidi overrides, and control characters,
@@ -255,7 +269,28 @@ fn sanitize_preserve_sgr(input: &str) -> String {
             }
             continue;
         }
-        if is_bidi_override(ch) || ('\u{0080}'..='\u{009F}').contains(&ch) {
+        if ch == '\u{009B}' {
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            ch,
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}'
+        ) {
+            let mut prev_esc = false;
+            for next in chars.by_ref() {
+                if next == '\x07' || next == '\u{009C}' || (prev_esc && next == '\\') {
+                    break;
+                }
+                prev_esc = next == '\x1b';
+            }
+            continue;
+        }
+        if is_invisible_format(ch) || ('\u{0080}'..='\u{009F}').contains(&ch) {
             continue;
         }
         if ch.is_control() && !matches!(ch, '\t' | '\n') {
@@ -298,7 +333,28 @@ pub fn strip_all_escapes_and_controls(input: &str) -> String {
             }
             continue;
         }
-        if is_bidi_override(ch) || ('\u{0080}'..='\u{009F}').contains(&ch) {
+        if ch == '\u{009B}' {
+            for next in chars.by_ref() {
+                if ('@'..='~').contains(&next) {
+                    break;
+                }
+            }
+            continue;
+        }
+        if matches!(
+            ch,
+            '\u{0090}' | '\u{0098}' | '\u{009D}' | '\u{009E}' | '\u{009F}'
+        ) {
+            let mut prev_esc = false;
+            for next in chars.by_ref() {
+                if next == '\x07' || next == '\u{009C}' || (prev_esc && next == '\\') {
+                    break;
+                }
+                prev_esc = next == '\x1b';
+            }
+            continue;
+        }
+        if is_invisible_format(ch) || ('\u{0080}'..='\u{009F}').contains(&ch) {
             continue;
         }
         if ch.is_control() {
@@ -365,7 +421,8 @@ fn find_jwt_span(text: &str, from: usize) -> Option<(usize, usize)> {
 /// Redacts `LinearSecretMatcher` tokens plus case-insensitive `Bearer`/`Basic`,
 /// key=value / header:value credentials, and raw `eyJ...` JWT tokens.
 pub fn scrub_debug_secrets(matcher: &LinearSecretMatcher, input: &str) -> (String, u32) {
-    let (mut text, mut count) = matcher.redact(input);
+    let stripped: String = input.chars().filter(|c| !is_invisible_format(*c)).collect();
+    let (mut text, mut count) = matcher.redact(&stripped);
 
     // 1. Case-insensitive `Bearer ` and `Basic ` scheme values.
     for prefix in ["bearer ", "basic "] {

@@ -21,11 +21,13 @@ pub use disasm::{
     strip_all_escapes_and_controls,
 };
 pub use sandbox::{
-    AdapterAllowlist, ConfinedAdapterPlan, DEFAULT_ALLOWED_ADAPTER_NAMES, MAX_ADAPTER_BINARY_BYTES,
-    build_confined_adapter_plan, evaluate_dap_expression_policy, is_mutating_or_sensitive_eval,
+    AdapterAllowlist, ConfinedAdapterPlan, DEFAULT_ALLOWED_ADAPTER_NAMES, MAX_ADAPTER_ARGS,
+    MAX_ADAPTER_BINARY_BYTES, MAX_DAP_EVAL_BYTES, build_confined_adapter_plan,
+    evaluate_dap_expression_policy, is_mutating_or_sensitive_eval,
 };
 pub use store::{
-    MAX_PROFILER_STACKS_BYTES, MAX_SOURCE_FILE_BYTES, SOURCE_MARKER_PREFIX, StoredDebugController,
+    MAX_HYPOTHESES_PER_BATCH, MAX_PROFILER_STACKS_BYTES, MAX_SOURCE_FILE_BYTES,
+    SOURCE_MARKER_PREFIX, StoredDebugController,
 };
 pub use types::{
     DebugController, DebugError, DebugHypothesis, DebugWorkflowScope, HypothesisState, ProbeRecord,
