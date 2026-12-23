@@ -11,7 +11,7 @@ fn print_usage() {
     println!("  research <args...>     Delegate to srx-research");
     println!("  dossiers [cmd] [args..] Delegate to srx-dossier (alias: design)");
     println!("  design [cmd] [args...] Delegate to srx-dossier (sync runs docs + track too)");
-    println!("  site <build|check>     Delegate to srx-site (pure-HTML/CSS static portal)");
+    println!("  site <build|check|deploy>  Delegate to srx-site (pure-HTML/CSS static portal)");
     println!("  arcade <build|check>   Build and budget-check srx-arcade WASM and boot.js");
     println!(
         "  font <cmd> [args...]   Build, check, patch, inspect, or install Sharbh MIT Nerd Fonts"

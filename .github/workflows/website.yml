@@ -127,7 +127,21 @@ jobs:
         with:
           name: sharbh-website
           path: dist/website
+          include-hidden-files: true
+          if-no-files-found: error
           retention-days: 3
+
+      - name: Build srx-site release deployer binary
+        shell: bash
+        run: cargo build --release --manifest-path crates/srx-site/Cargo.toml
+
+      - name: Upload srx-site deployer binary
+        uses: actions/upload-artifact@v7
+        with:
+          name: srx-site-bin
+          path: crates/srx-site/target/release/srx-site
+          if-no-files-found: error
+          retention-days: 1
 
   deploy:
     needs: build
@@ -144,6 +158,12 @@ jobs:
           name: sharbh-website
           path: dist/website
 
+      - name: Download srx-site deployer binary
+        uses: actions/download-artifact@v8
+        with:
+          name: srx-site-bin
+          path: .
+
       - name: Check Cloudflare Pages credentials
         id: cf
         env:
@@ -157,13 +177,18 @@ jobs:
             echo "Cloudflare secrets not configured; skipping live deploy."
           fi
 
-      - name: Deploy to Cloudflare Pages (sharbh-web)
+      - name: Deploy to Cloudflare Pages (sharbh-web, zero-Node pure Rust)
         if: steps.cf.outputs.configured == 'true'
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/website --project-name=sharbh-web
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          chmod +x ./srx-site
+          ./srx-site deploy \
+            --dir dist/website \
+            --project sharbh-web \
+            --branch main \
+            --commit-hash "${GITHUB_SHA}"
 
       - name: Verify deployed sharbh.dev routes, git_sha, and scoped CSP
         if: steps.cf.outputs.configured == 'true'
@@ -186,8 +211,15 @@ jobs:
             exit 1
           fi
           for path in "/" "/docs/" "/tools/" "/tools/alacritty/" "/matrix/" "/learn/" "/learn/play/cedar/" "/learn/play/undo/" "/learn/play/tokens/" "/learn/play/lattice/" "/learn/play/swarm/" "/learn/play/voice/" "/brand/" "/llms.txt" "/rss.xml" "/assets/arcade/srx_arcade.wasm" "/assets/arcade/boot.js"; do
-            code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
-            echo "${base}${path} -> HTTP ${code}"
+            code="000"
+            for route_try in 1 2 3 4 5 6; do
+              code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}${path}")
+              echo "${base}${path} -> HTTP ${code} (attempt ${route_try})"
+              if [ "$code" -eq 200 ]; then
+                break
+              fi
+              sleep 5
+            done
             test "$code" -eq 200
           done
           relay_code=$(curl -sS -o /dev/null -w "%{http_code}" "${base}/r/")

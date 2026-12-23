@@ -1,5 +1,5 @@
 use srx_site::cli::{Command, parse_args, usage_text};
-use srx_site::{build_site, check_site};
+use srx_site::{build_site, check_site, deploy_site};
 use std::env;
 use std::process::ExitCode;
 
@@ -58,6 +58,29 @@ fn main() -> ExitCode {
                         m.tools_page_gzip_bytes
                     );
                 }
+                ExitCode::SUCCESS
+            }
+            Err(err) => {
+                eprintln!("ERROR: {err}");
+                ExitCode::from(err.exit_code())
+            }
+        },
+        Command::Deploy(opts) => match deploy_site(&opts) {
+            Ok(r) => {
+                println!(
+                    "OK deploy project={} branch={} dry_run={} files={} unique_assets={} uploaded={} batches={} headers={} redirects={} id={} url={}",
+                    r.project,
+                    r.branch,
+                    r.dry_run,
+                    r.total_files,
+                    r.unique_assets,
+                    r.uploaded_assets,
+                    r.batch_count,
+                    r.has_headers,
+                    r.has_redirects,
+                    r.deployment_id.as_deref().unwrap_or("-"),
+                    r.deployment_url.as_deref().unwrap_or("-")
+                );
                 ExitCode::SUCCESS
             }
             Err(err) => {

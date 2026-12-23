@@ -1225,6 +1225,54 @@ fn learn_play_hub_links_trinity_arcades() {
 }
 
 #[test]
+fn pages_deploy_dry_run_builds_valid_manifest_without_edge_configs() {
+    use srx_site::deploy_site;
+    use srx_site::pages_deploy::{DeployOptions, collect_deploy_bundle};
+
+    let out = temp_dir("deploy-dry");
+    fs::create_dir_all(out.join("assets")).unwrap_or_else(|e| panic!("mkdir assets: {e}"));
+    fs::write(
+        out.join("index.html"),
+        b"<!doctype html><title>Sharbh</title>",
+    )
+    .unwrap_or_else(|e| panic!("write index: {e}"));
+    fs::write(out.join("assets/app.css"), b"body { color: #111; }")
+        .unwrap_or_else(|e| panic!("write css: {e}"));
+    fs::write(out.join("_headers"), b"/*\n  X-Frame-Options: DENY\n")
+        .unwrap_or_else(|e| panic!("write headers: {e}"));
+    fs::write(out.join("_redirects"), b"/old /new 301\n")
+        .unwrap_or_else(|e| panic!("write redirects: {e}"));
+
+    let bundle = collect_deploy_bundle(&out).unwrap_or_else(|e| panic!("collect bundle: {e}"));
+    assert!(bundle.headers_path.is_some());
+    assert!(bundle.redirects_path.is_some());
+    let keys: Vec<&str> = bundle.manifest.keys().map(String::as_str).collect();
+    assert_eq!(keys, vec!["/assets/app.css", "/index.html"]);
+    assert!(!bundle.manifest.contains_key("/_headers"));
+    assert!(!bundle.manifest.contains_key("/_redirects"));
+
+    let report = deploy_site(&DeployOptions {
+        dir: out.clone(),
+        project: "sharbh-web".to_owned(),
+        branch: "main".to_owned(),
+        account_id: None,
+        commit_hash: Some("0123456789abcdef".to_owned()),
+        dry_run: true,
+    })
+    .unwrap_or_else(|e| panic!("deploy dry run: {e}"));
+
+    assert!(report.dry_run);
+    assert_eq!(report.total_files, 2);
+    assert_eq!(report.unique_assets, 2);
+    assert_eq!(report.uploaded_assets, 0);
+    assert!(report.has_headers);
+    assert!(report.has_redirects);
+    assert!(report.deployment_id.is_none());
+
+    let _ = fs::remove_dir_all(&out);
+}
+
+#[test]
 fn dual_targets_emit_gtm_guide_page() {
     let root = repo_root();
 

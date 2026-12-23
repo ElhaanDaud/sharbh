@@ -1,4 +1,5 @@
 use crate::error::SiteError;
+use crate::pages_deploy::DeployOptions;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -91,6 +92,7 @@ pub struct CheckOptions {
 pub enum Command {
     Build(BuildOptions),
     Check(CheckOptions),
+    Deploy(DeployOptions),
     Help,
     Version,
 }
@@ -99,6 +101,7 @@ pub fn usage_text() -> &'static str {
     "Usage:
   srx-site build --target gh-pages|website --repo <dir> --out <dir> --origin <url> --base-path <path> [--mode slim|full] [--release-manifest <file>] [--arcade-dir <dir>]
   srx-site check --repo <dir> [--verify-target gh-pages|website ...] [--mode slim|full] [--out <dir>] [--release-manifest <file>] [--arcade-dir <dir>]
+  srx-site deploy --dir <dir> --project <name> [--branch <name>] [--account-id <id>] [--commit-hash <sha>] [--dry-run]
   srx-site --help | --version"
 }
 
@@ -238,6 +241,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, SiteError> {
         "-V" | "--version" | "version" => Ok(Command::Version),
         "build" => parse_build(&args[1..]),
         "check" => parse_check(&args[1..]),
+        "deploy" => parse_deploy(&args[1..]),
         other => Err(SiteError::CliUsage(format!(
             "Unknown subcommand '{other}'.\n{}",
             usage_text()
@@ -367,5 +371,50 @@ fn parse_check(args: &[String]) -> Result<Command, SiteError> {
         out,
         release_manifest,
         arcade_dir,
+    }))
+}
+
+fn parse_deploy(args: &[String]) -> Result<Command, SiteError> {
+    let mut dir: Option<PathBuf> = None;
+    let mut project: Option<String> = None;
+    let mut branch = "main".to_owned();
+    let mut account_id: Option<String> = None;
+    let mut commit_hash: Option<String> = None;
+    let mut dry_run = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        match flag {
+            "-h" | "--help" => return Ok(Command::Help),
+            "--dir" => dir = Some(PathBuf::from(next_value(args, &mut i, flag)?)),
+            "--project" => project = Some(next_value(args, &mut i, flag)?),
+            "--branch" => branch = next_value(args, &mut i, flag)?,
+            "--account-id" => account_id = Some(next_value(args, &mut i, flag)?),
+            "--commit-hash" => commit_hash = Some(next_value(args, &mut i, flag)?),
+            "--dry-run" => dry_run = true,
+            other => {
+                return Err(SiteError::CliUsage(format!(
+                    "Unknown flag '{other}' for deploy."
+                )));
+            }
+        }
+        i += 1;
+    }
+
+    let resolved_dir =
+        dir.ok_or_else(|| SiteError::CliUsage("deploy requires '--dir <dir>'.".to_owned()))?;
+    validate_cli_path("--dir", &resolved_dir)?;
+    let resolved_project = project
+        .filter(|p| !p.trim().is_empty())
+        .ok_or_else(|| SiteError::CliUsage("deploy requires '--project <name>'.".to_owned()))?;
+
+    Ok(Command::Deploy(DeployOptions {
+        dir: resolved_dir,
+        project: resolved_project,
+        branch,
+        account_id,
+        commit_hash,
+        dry_run,
     }))
 }

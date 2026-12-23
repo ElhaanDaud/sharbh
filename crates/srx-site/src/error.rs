@@ -10,6 +10,7 @@ pub enum SiteError {
     SecurityViolation(String),
     BudgetExceeded(String),
     CliUsage(String),
+    DeployFailure(String),
 }
 
 impl SiteError {
@@ -31,6 +32,7 @@ impl fmt::Display for SiteError {
             Self::SecurityViolation(msg) => write!(f, "Security violation: {msg}"),
             Self::BudgetExceeded(msg) => write!(f, "Budget exceeded: {msg}"),
             Self::CliUsage(msg) => write!(f, "CLI usage error: {msg}"),
+            Self::DeployFailure(msg) => write!(f, "Deploy failed: {msg}"),
         }
     }
 }
