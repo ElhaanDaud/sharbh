@@ -21,7 +21,7 @@ Sharbh operates under a lead maintainer model at version `0.0.1` (`44` workspace
 
 ## Brand and Clean-Room Stewardship
 
-All brand assets and visual rules follow [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md). All core source code remains licensed under `MIT` (`LICENSE`).
+All brand assets and visual rules follow [brand/ICONOGRAPHY.md](./brand/ICONOGRAPHY.md) and [TRADEMARKS.md](./TRADEMARKS.md). All core source code remains licensed under `MIT` (`LICENSE`) with `DCO` sign-off on open-source pull requests. Commercial offerings live in a separate repository with a one-way boundary described in [design/business.md](./design/business.md).
 
 ## Contact
 

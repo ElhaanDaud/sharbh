@@ -285,7 +285,7 @@ Note: Exact commercial seat pricing fluctuates frequently and is marked `Undiscl
 
 | Tool / Platform | Idle RSS / Footprint | Pricing / TCO Model | Offline / Air-Gap | License | Verification & Security | Primary Surfaces |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sharbh** (target) | `<50 MB` `srxd` (`<15 MB` `srx-pty`) target | `MIT` free core; BYOK API or local weights only | `AirgapLocal` default | `MIT` core | `Cedar`+Z3, uniform OS sandbox, blind `srx-oracle`, 3 lanes | 6 (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`) |
+| **Sharbh** (target) | `<50 MB` `srxd` (`<15 MB` `srx-pty`) target | `MIT` free core (`BYOK` or local weights); optional Enterprise licensing in [business.md](./business.md) | `AirgapLocal` default | `MIT` core | `Cedar`+Z3, uniform OS sandbox, blind `srx-oracle`, 3 lanes | 6 (`CLI`, `TUI`, `GUI`, `Web`, `Mobile`/`Tablet`, `TV`) |
 | **Cursor** | `Unmeasured` (Electron/`Code - OSS` fork) | Commercial subscription tiers (`Undisclosed`) | Cloud-coupled index & agents | Proprietary | Prompt-era CVEs (`CurXecute`, `DuneSlide`); dotfile/sandbox fixes added | `IDE`, `CLI`, `TUI`, `Web`, `iOS` beta |
 | **Claude Code** | `Unmeasured` (Bun binary + optional Node ACP) | Commercial Anthropic API / subscription (`Undisclosed`) | Requires Anthropic cloud API | Proprietary (`claude-agent-acp` `Apache-2.0`) | Shell-only `bwrap`/`Seatbelt`; native tools/MCP outside kernel wrapper | `CLI`, `TUI`, `Desktop`, `IDE`, `Web`, `Mobile` |
 | **Codex CLI** | `Unmeasured` (pure Rust `codex-rs`) | OSS CLI; OpenAI API / ChatGPT tiers (`Undisclosed`) | Primary flow targets OpenAI API | `Apache-2.0` CLI | `bwrap`+`Landlock`/`Seatbelt`; `CVE-2026-19592` hardened via `--trust` | `CLI`, `TUI`, `Desktop`, `IDE`, `Web` |

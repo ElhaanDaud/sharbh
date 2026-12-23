@@ -13,14 +13,14 @@
 
 Sharbh stays local-first under `P-08` with `AirgapLocal` defaults, zero mandatory accounts, and zero default telemetry. Some developers also need verified ecosystem catalogs, managed cloud routing, and direct bridges to external platforms.
 
-This document specifies two opt-in, self-hostable pure-Rust (`MIT`) platforms packaged in dedicated sibling repositories outside the frozen `31 + 3 + 2 + 8 = 44` ADE runtime crate partition:
+This document specifies two opt-in, self-hostable pure-Rust (`MIT`) platforms packaged in dedicated sibling repositories outside the frozen `36 + 3 + 1 + 4 = 44` ADE runtime crate partition:
 
 1. **Sharbh Hub (`hub.sharbh.dev`, `SharbhDev/hub`):** A signed manifest catalog for `WeightCasStore` model weights, `SKILL.md` skills, `Cedar` policy packs, brand themes, public smoke evaluation suites, and future `WASI 0.3` plugins. Multi-gigabyte weight blobs federate to external mirrors (Cloudflare R2, `OCI` 1.1 registries, S3, or Hugging Face mirrors). Pre-GA Hub runs as a static signed catalog snapshot (`< 2 MiB`).
 2. **Sharbh Gateway (`api.sharbh.dev` and `console.sharbh.dev`, `SharbhDev/gateway`):** A stateless pure-Rust inference router with two non-colliding billing modes: **`metered`** (prepaid pay-as-you-go with pre-flight reservations) and **`pack`** (quota-capped monthly open-weight tier denominated in `wholesale_usd_micros`). Hosted multi-tenant operation waits until after `v0.1.0` GA.
 
 This document also specifies user-global `Interop` rules for **Hugging Face** (`hf-weights` passive mirror and `hf-inference` at `https://router.huggingface.co/v1`), **OpenCode Zen** (`https://opencode.ai/zen/v1`), and **OpenCode Go** (`https://opencode.ai/zen/go/v1`).
 
-Commercial pricing, unit economics, and acquisition funnels live in [gtm.md](./gtm.md). This document owns technical boundaries, wire contracts, trust models, and origin isolation.
+Commercial pricing and unit economics live in [business.md](./business.md); acquisition funnels live in [gtm.md](./gtm.md). This document owns technical boundaries, wire contracts, trust models, and origin isolation.
 
 ### Non-Goals
 

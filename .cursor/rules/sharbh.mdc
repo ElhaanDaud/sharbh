@@ -41,6 +41,7 @@ Assign exactly one verdict tier to each external tool, crate, protocol, or infra
   * Design index: `design/README.md`
   * Landscape matrix: `design/landscape.md`
   * Concept brief (name it after the concept, not `concepts_brief.md`): `design/sharbh.md`
+  * Business model and commercial boundary: `design/business.md`
   * Per-tool dossiers: `dossiers/<tool-slug>/README.md`
   * Dossier catalog and sources ledger: `dossiers/README.md` and `dossiers/sources.md`
   * Core principles: `principles/README.md` (`P-01`–`P-15`, single-word lowercase files `principles/<slug>.md`; non-normative brainstorm ledger in `design/principles.md`). Precedence: `Rank 1` Hard Boundary (`P-01`–`P-03`) > `Rank 2` Epistemic Integrity (`P-04`–`P-06`) > `Rank 3` Runtime Architecture (`P-07`–`P-13`, incl. `language`, `toolkit`, `inference`) > `Rank 4` Human Experience (`P-14`–`P-15`).
