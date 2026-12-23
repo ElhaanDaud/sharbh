@@ -383,7 +383,7 @@ The **Sharbh Trinity** pairs [**Sharbh**](https://sharbh.dev/) (`sr` / `srx`, ce
 * [design/journeys.md](./design/journeys.md) — End-to-end developer workflow and journey analysis.
 * [design/portal.md](./design/portal.md) — Unified web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`).
 * [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).
-* [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).
+* [design/icons.md](./design/icons.md) — Clean-room `Apache-2.0` vector icon system (`srx-icons` and `srx-font`).
 * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.
 * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.
 * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.

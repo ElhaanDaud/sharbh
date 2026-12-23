@@ -72,7 +72,7 @@ fn inv_surf_13_registry_integrity_unique_ids_and_embedded_cap() {
     for spec in specs {
         assert!(ids.insert(spec.id), "duplicate glyph id: {}", spec.id);
         assert!(
-            matches!(spec.license_tag, "Apache-2.0" | "ISC" | "MIT"),
+            spec.license_tag == "Apache-2.0",
             "disallowed license tag on {}: {}",
             spec.id,
             spec.license_tag

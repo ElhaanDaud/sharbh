@@ -380,7 +380,7 @@ mono_stack = ["Go Mono", "ui-monospace", "SFMono-Regular", "Cascadia Mono", "Lib
 
 [typography.profiles.sharbh-nf]
 source = "first-party-sidecar"
-spdx = "MIT"
+spdx = "Apache-2.0"
 ui_family = "Sharbh Nerd Font"
 mono_family = "Sharbh Mono Nerd Font"
 sans_stack = ["Sharbh Nerd Font", "system-ui", "-apple-system", "Segoe UI", "Liberation Sans", "sans-serif"]
@@ -388,7 +388,7 @@ mono_stack = ["Sharbh Mono Nerd Font", "Sharbh Symbols Nerd Font", "ui-monospace
 
 [typography.profiles.sharbh-nf-mono]
 source = "first-party-sidecar"
-spdx = "MIT"
+spdx = "Apache-2.0"
 ui_family = "Sharbh Nerd Font"
 mono_family = "Sharbh Mono Nerd Font Mono"
 sans_stack = ["Sharbh Nerd Font", "system-ui", "-apple-system", "Segoe UI", "Liberation Sans", "sans-serif"]

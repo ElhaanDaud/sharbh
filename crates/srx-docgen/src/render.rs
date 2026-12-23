@@ -49,7 +49,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * [design/journeys.md](./design/journeys.md) — End-to-end developer workflow and journey analysis.\n\
              * [design/portal.md](./design/portal.md) — Unified web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`).\n\
              * [design/arcade.md](./design/arcade.md) — Procedural 3D developer arcade (`srx-arcade`, `ADR-0013`).\n\
-             * [design/icons.md](./design/icons.md) — Clean-room `MIT` vector icon system (`srx-icons` and `srx-font`).\n\
+             * [design/icons.md](./design/icons.md) — Clean-room `Apache-2.0` vector icon system (`srx-icons` and `srx-font`).\n\
              * [design/workbench.md](./design/workbench.md) — Native GPUI desktop workbench redesign RFC.\n\
              * [design/diligence.md](./design/diligence.md) — M0 CISO discovery guide and 90-second technical angel diligence brief.\n\
              * [design/mesh.md](./design/mesh.md) — Decentralized distributed compute and inference mesh architecture.\n\
@@ -108,7 +108,7 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
              * **Developer workflows and journeys:** [design/journeys.md](./design/journeys.md)\n\
              * **Web platform design:** [design/portal.md](./design/portal.md)\n\
              * **Procedural 3D arcade (`srx-arcade`):** [design/arcade.md](./design/arcade.md)\n\
-             * **MIT icon system (`srx-icons`):** [design/icons.md](./design/icons.md)\n\
+             * **Apache-2.0 icon system (`srx-icons`):** [design/icons.md](./design/icons.md)\n\
              * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)\n\
              * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)\n\
              * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)\n\

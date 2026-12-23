@@ -2,7 +2,7 @@
 # GENERATED FROM brand/tokens.toml + brand/themes/*.toml
 schema_version: 2
 version: "0.0.1"
-tokens_schema_sha256: "42305704fa72e6b5a0d585b5fda32ce4ee50f147355a4926b4f91a781cab43e4"
+tokens_schema_sha256: "df74fac9308b1f951a7e78ed0454d0b9278cb5d6f8cc44bb79047dade7662dfd"
 default_family: "sharbh"
 default_theme: "sharbh-dark"
 family_count: 10
@@ -155,8 +155,8 @@ The official Sharbh brand typography uses four first-party `Apache-2.0` font fam
 | Profile Slug | Source | SPDX | UI Family | Monospace Family |
 | :--- | :--- | :--- | :--- | :--- |
 | `sharbh-go` | `desktop-sidecar` | `BSD-3-Clause` | `Go` | `Go Mono` |
-| `sharbh-nf` | `first-party-sidecar` | `MIT` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font` |
-| `sharbh-nf-mono` | `first-party-sidecar` | `MIT` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font Mono` |
+| `sharbh-nf` | `first-party-sidecar` | `Apache-2.0` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font` |
+| `sharbh-nf-mono` | `first-party-sidecar` | `Apache-2.0` | `Sharbh Nerd Font` | `Sharbh Mono Nerd Font Mono` |
 | `system-native` | `os` | `Host OS` | `system-ui` | `ui-monospace` |
 <!-- srx:sync:end:brand_fonts_table -->
 

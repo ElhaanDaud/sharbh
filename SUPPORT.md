@@ -28,7 +28,7 @@ Sharbh holds pre-code architecture specifications at version `0.0.1`. Read the d
 * **Developer workflows and journeys:** [design/journeys.md](./design/journeys.md)
 * **Web platform design:** [design/portal.md](./design/portal.md)
 * **Procedural 3D arcade (`srx-arcade`):** [design/arcade.md](./design/arcade.md)
-* **MIT icon system (`srx-icons`):** [design/icons.md](./design/icons.md)
+* **Apache-2.0 icon system (`srx-icons`):** [design/icons.md](./design/icons.md)
 * **GPUI desktop workbench RFC:** [design/workbench.md](./design/workbench.md)
 * **M0 CISO and angel diligence brief:** [design/diligence.md](./design/diligence.md)
 * **Distributed compute and inference mesh:** [design/mesh.md](./design/mesh.md)

@@ -2,7 +2,7 @@
 // Zero-relocation .rodata tables, no_std-friendly Rust library.
 
 /// SHA-256 of LF-normalized `brand/tokens.toml` + sorted `brand/themes/*.toml`.
-pub const TOKENS_SCHEMA_SHA256: &str = "42305704fa72e6b5a0d585b5fda32ce4ee50f147355a4926b4f91a781cab43e4";
+pub const TOKENS_SCHEMA_SHA256: &str = "df74fac9308b1f951a7e78ed0454d0b9278cb5d6f8cc44bb79047dade7662dfd";
 
 pub const FAMILY_COUNT: usize = 10;
 pub const THEME_COUNT: usize = 22;

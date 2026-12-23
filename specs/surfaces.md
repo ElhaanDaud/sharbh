@@ -34,7 +34,7 @@ Every surface client attaches to one immutable `srxd` daemon through the framed 
 | `srx-webview` | Binary (`0F` workbench; `v0.2.0` plugin `ui://`) | OS WebView helper (separate process, zero `libwebkit` in `srx-ui`) | macOS, Linux, Windows | Lazy (`0 MiB` idle) | Out-of-process embedded browser, visual PDF rendering (`0F`, `FF-095`/`FF-154`), `srx-design` host (`v0.2.0`), and optional third-party plugin `ui://` frames (`v0.2.0`, `ADR-0015`). |
 | `srx-design` | Library (`v0.2.0`) | `srx-icons`, `srx-kit` (drives `srx-webview` over IPC) | Desktop (`srx-ui` only; excluded from `srx-web`) | Lazy (`0 MB` idle) | Design Mode click-to-select DOM picker, CSS token editor, device emulation. |
 | `srx-computer` | Binary (`v0.4.0`) | Pure-Rust AX (`macOS`), UIAutomation (`Windows`), AT-SPI (`Linux`) | macOS, Linux, Windows | Lazy (`0 MB` idle) | 3-OS Computer Use accessibility automation and iOS/Android emulator pane (replaces Swift/Python/PowerShell). |
-| `srx-icons` | Library | Zero-dep packed `0.25 px` vector IR (`MIT`), shared via `#[path]` with `srx-font` and `srx-site` | All six surfaces | `14.8 KiB` IR (`0 B` fonts) | `313` semantic icons (`55` Trinity, `158` UI, `100` File) + `421` Nerd v3, `OpticalSize`, `IconStyle`, `FileIconResolver`, `AccessKit` names. |
+| `srx-icons` | Library | Zero-dep packed `0.25 px` vector IR (`Apache-2.0`), shared via `#[path]` with `srx-font` and `srx-site` | All six surfaces | `14.8 KiB` IR (`0 B` fonts) | `313` semantic icons (`55` Trinity, `158` UI, `100` File) + `421` Nerd v3, `OpticalSize`, `IconStyle`, `FileIconResolver`, `AccessKit` names. |
 
 ### 1.2 Shared Client Topology
 
@@ -43,7 +43,7 @@ Every surface consumes one `srx-proto` contract, one `ICONOGRAPHY` token registr
 ```mermaid
 flowchart TD
     Daemon["srxd Daemon (srx-proto RPC, loro CRDT, Cedar Policy)"]
-    Icons["srx-icons (MIT Vector IR, 734 Icons, BMP, ASCII)"]
+    Icons["srx-icons (Apache-2.0 Vector IR, 734 Icons, BMP, ASCII)"]
     Editor["srx-editor (TextBuffer over ropey 1.6.x, Typed Offsets)"]
     Kit["srx-kit (Headless Models, LayoutTree, OverlayDispatcher, wasm32)"]
     Drive["srx-drive (Dev/CI UDS Harness, Excluded From Release)"]
@@ -163,7 +163,7 @@ flowchart LR
 
 ### 1.8 `srx-icons` Token and Accessibility Pipeline
 
-`srx-icons` enforces the canonical visual grammar in [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) and [Icon Spec](../design/icons.md). Every icon compiles from one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`MIT`) on a `24×24 px` grid with `round` caps and `OpticalSize` stroke compensation. The registry ships `313` semantic icons (`55` Trinity, `158` UI, `100` File/Folder) plus `421` Nerd v3 compatibility glyphs. Every semantic icon carries `IconStyle` modes, dark/light color tokens, a BMP Unicode fallback, an ASCII fallback, and an ASD-STE100 `AccessKit` name. `FileIconResolver` enforces zero-allocation BiDi demotion (`INV-SURF-24`) and non-alarm `SyntaxTokens` tinting (`INV-SURF-13`). Status never relies on color alone.
+`srx-icons` enforces the canonical visual grammar in [ICONOGRAPHY.md](../brand/ICONOGRAPHY.md) and [Icon Spec](../design/icons.md). Every icon compiles from one zero-dependency quarter-pixel (`0.25 px`) packed vector IR (`Apache-2.0`) on a `24×24 px` grid with `round` caps and `OpticalSize` stroke compensation. The registry ships `313` semantic icons (`55` Trinity, `158` UI, `100` File/Folder) plus `421` Nerd v3 compatibility glyphs. Every semantic icon carries `IconStyle` modes, dark/light color tokens, a BMP Unicode fallback, an ASCII fallback, and an ASD-STE100 `AccessKit` name. `FileIconResolver` enforces zero-allocation BiDi demotion (`INV-SURF-24`) and non-alarm `SyntaxTokens` tinting (`INV-SURF-13`). Status never relies on color alone.
 
 ---
 
@@ -892,7 +892,7 @@ pub struct GlyphSpec {
     pub tui_ascii: &'static str,
     pub color: ColorToken,
     pub a11y_label: &'static str, // ASD-STE100 phrase
-    pub license_tag: &'static str, // "ISC" or "MIT"
+    pub license_tag: &'static str, // "Apache-2.0"
 }
 
 pub trait IconRegistry: Send + Sync {
@@ -1118,7 +1118,7 @@ Packaging follows [scripts/README.md](../scripts/README.md):
 | `VER-SURF-13` | `srx-mobile` (Phone, Tablet) | Security fault | Attempt QR pairing with expired nonce (`121 s`), revoke paired device, and send `Non-Reversible` action without `BiometricAssertion`. | All three fail closed within `1 s`; desktop logs audit events. |
 | `VER-SURF-14` | `srx-mobile` (Tablet) | Integration | Capture `StylusStroke` batch while offline (`Degraded-Queued`), reconnect, and trigger desktop handoff via `TransferManifest`. | Strokes sync losslessly via `loro` (`v0.3.0`); no duplicate strokes appear. |
 | `VER-SURF-15` | `srx-kit::tv` / `srx-mobile` | Integration + fault | Render `1080p` and `4K` wallboards, traverse all tiles via D-pad, and inject destructive approval RPC from TV remote. | `5%` overscan respected; focus rings visible; `Cedar` denies TV mutation and prompts phone step-up. |
-| `VER-SURF-16` | `srx-icons` | Unit + CI | Enumerate every `GlyphSpec` in `IconRegistry`. | Every entry has valid `license_tag` (`ISC`/`MIT`), dark/light token, BMP Unicode, ASCII, and ASD-STE100 label. |
+| `VER-SURF-16` | `srx-icons` | Unit + CI | Enumerate every `GlyphSpec` in `IconRegistry`. | Every entry has valid `license_tag` (`Apache-2.0`), dark/light token, BMP Unicode, ASCII, and ASD-STE100 label. |
 | `VER-SURF-17` | All 12 crates | `cargo-deny` + schema | Verify `srx-proto` wire compatibility across native, `wasm32`, and pure `extern "C"` `libsrx_mobile.{a,so}`, plus license allowlist check. | Zero wire decode mismatches; `cargo-deny` passes with zero `MPL-2.0` crates (no `UniFFI` or `cbindgen`). |
 | `VER-SURF-18` | `srx`, `srx-ui` | Security fault | Supply repo `.srx/config.toml` that attempts `kiosk_read_only = false`, custom `allowed_hosts`, or `render_budget_rss_mb = 2048`. | Parser rejects all unsafe overrides; `srx doctor` reports exact policy violations. |
 | `VER-SURF-19` | `srx-ui` | Integration (`U-01`) | Run batch `Reject All` in `LastTurnOnly` and `CumulativeUnreviewed`; test undo inside `10_000 ms` and after TTL expiry. | Undo restores `checkpoint_ref` within TTL; expired toast leaves zero stale banners. |

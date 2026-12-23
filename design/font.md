@@ -1,4 +1,4 @@
-# Sharbh Clean-Room MIT Nerd Font Suite (`crates/srx-font`)
+# Sharbh Clean-Room Apache-2.0 Nerd Font Suite (`crates/srx-font`)
 
 * **Author:** Sarvex ☠ Jatasra (`sarvex.jatasra@gmail.com`)
 * **Date:** 2026-12-21
@@ -19,7 +19,7 @@ Core rules govern this suite:
 * **Frozen workspace cap:** `crates/srx-font` lives in root `Cargo.toml` `[workspace] exclude` alongside `srx-docgen` and `srx-xtask`.
 * **Zero font binaries in Git:** `crates/srx-xtask/src/validate.rs` blocks `.ttf`, `.otf`, `.woff`, and `.woff2` files from tracked Git paths.
 * **Zero embedded fonts in core crates:** `srx-icons`, `srx`, `srx-tui`, `srx-mobile`, and `srx-web` carry `0 B` of font binaries.
-* **Fail-closed license checks:** Every output stamps `name` IDs `0`, `8`, `10`, `13`, and `14` with `MIT License`. Strict verification rejects `OFL` and `Open Font License` strings (`VER-SURF-64`).
+* **Fail-closed license checks:** Every output stamps `name` IDs `0`, `8`, `10`, `13`, and `14` with `Apache-2.0 License`. Strict verification rejects `OFL` and `Open Font License` strings (`VER-SURF-64`).
 
 ---
 
