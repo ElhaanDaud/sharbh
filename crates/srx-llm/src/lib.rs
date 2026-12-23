@@ -18,6 +18,7 @@ pub mod http;
 pub mod ipc;
 #[cfg(feature = "local-infer")]
 pub mod kv;
+pub mod pipeline;
 pub mod pool;
 pub mod probe;
 pub mod quota;
@@ -66,6 +67,10 @@ pub use ipc::{
 };
 #[cfg(feature = "local-infer")]
 pub use kv::KvQuant;
+pub use pipeline::{
+    PipelineRejectReason, QuantizedActivationBlock, check_wired_pipeline_gate,
+    dequantize_activation_group_i8, plan_pipeline_stages, quantize_activation_group_i8,
+};
 pub use pool::{
     DEFAULT_REFRESH_TIMEOUT_MS, MAX_ACCOUNTS_PER_PROVIDER, MAX_CONSECUTIVE_FAULTS, MAX_PROVIDERS,
     MAX_RETRY_ATTEMPTS, MAX_RETRY_WALL_MS, MAX_STICKY_PINS, PoolSyncSink, PoolSyncUpdate,

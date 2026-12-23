@@ -635,3 +635,196 @@ pub fn sanitize_url_for_audit(raw: &str) -> String {
     }
     result[..end].to_owned()
 }
+
+fn compute_layer_shard_digest(
+    model_id: &str,
+    stage_index: u16,
+    start_layer: u16,
+    end_layer: u16,
+    stage_digests: &[[u8; 32]],
+) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"sharbh/tensor-shard/v1\0");
+    hasher.update((model_id.len() as u64).to_le_bytes());
+    hasher.update(model_id.as_bytes());
+    hasher.update(stage_index.to_le_bytes());
+    hasher.update(start_layer.to_le_bytes());
+    hasher.update(end_layer.to_le_bytes());
+    hasher.update((stage_digests.len() as u64).to_le_bytes());
+    for d in stage_digests {
+        hasher.update(d);
+    }
+    let out = hasher.finalize();
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(&out);
+    arr
+}
+
+/// Builds deterministic `HashSeq` shard descriptors for a contiguous Phase 2 pipeline plan.
+pub fn build_layer_shard_map(
+    model_id: &str,
+    layer_digests: &[[u8; 32]],
+    layer_sizes: &[u64],
+    stages: &[srx_proto::PipelineStagePlan],
+) -> Result<Vec<srx_proto::TensorShardDescriptor>, CollabError> {
+    if model_id.trim().is_empty()
+        || model_id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
+        return Err(CollabError::Transport(
+            "invalid model_id for shard map".to_owned(),
+        ));
+    }
+    if layer_digests.is_empty() || layer_digests.len() != layer_sizes.len() {
+        return Err(CollabError::Transport(
+            "layer digests and sizes must be non-empty and equal length".to_owned(),
+        ));
+    }
+    if stages.is_empty() {
+        return Err(CollabError::Transport(
+            "stages must be non-empty".to_owned(),
+        ));
+    }
+    let total_layers = layer_digests.len();
+    let mut cursor: usize = 0;
+    let mut out = Vec::with_capacity(stages.len());
+    for (idx, st) in stages.iter().enumerate() {
+        let start = usize::from(st.start_layer);
+        let end = usize::from(st.end_layer);
+        if usize::from(st.stage_index) != idx
+            || start != cursor
+            || end <= start
+            || end > total_layers
+        {
+            return Err(CollabError::Transport(format!(
+                "invalid contiguous stage coverage at stage {idx}: [{start}..{end}) expected start {cursor} within {total_layers}"
+            )));
+        }
+        let slice_digests = &layer_digests[start..end];
+        let mut byte_len: u64 = 0;
+        for sz in &layer_sizes[start..end] {
+            byte_len = byte_len
+                .checked_add(*sz)
+                .ok_or_else(|| CollabError::Transport("shard byte_len overflow".to_owned()))?;
+        }
+        let shard_sha256 = compute_layer_shard_digest(
+            model_id,
+            st.stage_index,
+            st.start_layer,
+            st.end_layer,
+            slice_digests,
+        );
+        out.push(srx_proto::TensorShardDescriptor {
+            model_id: model_id.to_owned(),
+            stage_index: st.stage_index,
+            start_layer: st.start_layer,
+            end_layer: st.end_layer,
+            shard_sha256,
+            byte_len,
+        });
+        cursor = end;
+    }
+    if cursor != total_layers {
+        return Err(CollabError::Transport(format!(
+            "shard map ended at layer {cursor}, expected {total_layers}"
+        )));
+    }
+    Ok(out)
+}
+
+/// Verifies a stage's layer digests and sizes against its `HashSeq` descriptor in constant time.
+pub fn verify_layer_shard(
+    descriptor: &srx_proto::TensorShardDescriptor,
+    stage_layer_digests: &[[u8; 32]],
+    stage_layer_sizes: &[u64],
+) -> bool {
+    let expected_len = usize::from(descriptor.end_layer.saturating_sub(descriptor.start_layer));
+    if expected_len == 0
+        || stage_layer_digests.len() != expected_len
+        || stage_layer_sizes.len() != expected_len
+    {
+        return false;
+    }
+    let mut byte_len: u64 = 0;
+    for sz in stage_layer_sizes {
+        let Some(next) = byte_len.checked_add(*sz) else {
+            return false;
+        };
+        byte_len = next;
+    }
+    if byte_len != descriptor.byte_len {
+        return false;
+    }
+    let actual = compute_layer_shard_digest(
+        &descriptor.model_id,
+        descriptor.stage_index,
+        descriptor.start_layer,
+        descriptor.end_layer,
+        stage_layer_digests,
+    );
+    bool::from(actual.ct_eq(&descriptor.shard_sha256))
+}
+
+#[cfg(test)]
+mod layer_shard_tests {
+    use super::*;
+    use srx_proto::PipelineStagePlan;
+
+    #[test]
+    fn hashseq_shard_map_is_deterministic_and_rejects_tampering_and_gaps() {
+        let digests = [[1u8; 32], [2u8; 32], [3u8; 32], [4u8; 32]];
+        let sizes = [100u64, 150, 200, 250];
+        let stages = [
+            PipelineStagePlan {
+                stage_index: 0,
+                stage_count: 2,
+                start_layer: 0,
+                end_layer: 2,
+                owns_embedding: true,
+                owns_lm_head: false,
+            },
+            PipelineStagePlan {
+                stage_index: 1,
+                stage_count: 2,
+                start_layer: 2,
+                end_layer: 4,
+                owns_embedding: false,
+                owns_lm_head: true,
+            },
+        ];
+        let map_a = build_layer_shard_map("qwen2.5-coder", &digests, &sizes, &stages);
+        let map_b = build_layer_shard_map("qwen2.5-coder", &digests, &sizes, &stages);
+        assert!(map_a.is_ok());
+        assert_eq!(map_a.as_ref().ok(), map_b.as_ref().ok());
+        let Ok(descs) = map_a else {
+            return;
+        };
+        assert_eq!(descs.len(), 2);
+        assert_eq!(descs[0].byte_len, 250);
+        assert_eq!(descs[1].byte_len, 450);
+        assert!(verify_layer_shard(&descs[0], &digests[0..2], &sizes[0..2]));
+        assert!(verify_layer_shard(&descs[1], &digests[2..4], &sizes[2..4]));
+
+        let mut tampered = digests;
+        tampered[1][0] ^= 0x01;
+        assert!(!verify_layer_shard(
+            &descs[0],
+            &tampered[0..2],
+            &sizes[0..2]
+        ));
+        assert!(!verify_layer_shard(&descs[0], &digests[0..2], &[100, 151]));
+
+        let gapped = [
+            stages[0],
+            PipelineStagePlan {
+                start_layer: 3,
+                ..stages[1]
+            },
+        ];
+        assert!(build_layer_shard_map("qwen2.5-coder", &digests, &sizes, &gapped).is_err());
+
+        let short = [stages[0]];
+        assert!(build_layer_shard_map("qwen2.5-coder", &digests, &sizes, &short).is_err());
+    }
+}

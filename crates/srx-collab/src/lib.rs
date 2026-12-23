@@ -74,10 +74,10 @@ pub use store::{
 };
 pub use swarm::{
     DEFAULT_PIECE_LENGTH, DiscoveryPolicy, LocalBlobSwarm, MAX_PIECE_LENGTH, MAX_SWARM_CAS_ENTRIES,
-    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, blob_manifest_signing_jcs,
+    MAX_TORRENT_POINTER_BYTES, MIN_PIECE_LENGTH, blob_manifest_signing_jcs, build_layer_shard_map,
     check_v2_peer_wire_support, compute_bep52_merkle_root, encode_blob_pointer_toml,
     parse_blob_pointer_toml, sanitize_url_for_audit, sign_blob_pointer_manifest,
-    verify_blob_pointer_manifest,
+    verify_blob_pointer_manifest, verify_layer_shard,
 };
 
 /// Opaque Ed25519 peer identity mapped to `Cedar` `Srx::Peer` entities.
