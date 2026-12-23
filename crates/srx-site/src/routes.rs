@@ -350,8 +350,12 @@ fn page_shell_compact_with_meta(
     if target == SiteTarget::Website {
         // Keep app.sharbh.dev unlinked until v0.3.0 Access-Gated launch.
     }
+    nav_links
+        .push_str("<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a>");
     mobile_links.push_str(
-        "<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
+        "<a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a>\
+<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a>\
+<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(
@@ -375,7 +379,8 @@ fn page_shell_compact_with_meta(
     };
     let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\n\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
+<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\n\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-auto\" checked>\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-f0\">\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-f1\">\
@@ -391,10 +396,12 @@ fn page_shell_compact_with_meta(
 <label class=\"mode-opt\" for=\"theme-auto\">{}<span>Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-obsidian\">{}<span>Dark</span></label>\
 </div>\
+<label class=\"cvd-toggle mobile-cvd-btn\" for=\"cvd-safe\">{}<span>Colorblind-safe (CVD)</span></label>\
 </nav>\n",
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
+        icon("eye"),
     );
     let theme_meta = theme_color_meta(data);
     format!(
@@ -434,6 +441,7 @@ fn page_shell_compact_with_meta(
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-obsidian\" title=\"Dark mode (page preview)\">{}<span class=\"sr-only\">Dark</span></label>\
 </div>\
+<label class=\"cvd-toggle\" for=\"cvd-safe\" title=\"Colorblind-safe palette (page preview)\">{}<span>CVD</span></label>\
 <a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a>\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\
 </div></div></header>\n\
@@ -441,7 +449,7 @@ fn page_shell_compact_with_meta(
 <main id=\"content\"><div class=\"container\">\n{body_html}\n</div></main>\n\
 <footer class=\"site-footer\"><div class=\"footer-bottom\"><div class=\"footer-inner\">\
 <span><strong>SHARBH</strong> v{} &middot; <code>{}</code> &middot; Apache-2.0 License</span>\
-<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a></span>\
+<span class=\"nowrap\"><a href=\"{}\">{}</a> &middot; <a href=\"{}\">Docs</a> &middot; <a href=\"https://sharbh.dev/\">sharbh.dev</a> &middot; <a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri</a> &middot; <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni</a> &middot; <a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Hub</a> &middot; <a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a></span>\
 </div></div></footer>\n</body>\n</html>\n",
         html_escape(&page_title),
         html_escape(description),
@@ -461,6 +469,7 @@ fn page_shell_compact_with_meta(
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
+        icon("eye"),
         icon("github"),
         html_escape(&data.facts.version),
         html_escape(&short_sha),
@@ -551,8 +560,12 @@ fn page_shell_with_meta(
         nav_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
         mobile_links.push_str(&format!("<a href=\"{url}\"{current}>{label}</a>"));
     }
+    nav_links
+        .push_str("<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Market</a>");
     mobile_links.push_str(
-        "<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
+        "<a href=\"https://hub.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Hub</a>\
+<a href=\"https://market.sharbh.dev/\" rel=\"noopener noreferrer\">Sharbh Marketplace</a>\
+<a href=\"https://prangri.dev/\" rel=\"noopener noreferrer\">Prangri (GUI)</a>\
 <a href=\"https://shulni.dev/\" rel=\"noopener noreferrer\">Shulni (.sn)</a>",
     );
     mobile_links.push_str(
@@ -636,7 +649,8 @@ fn page_shell_with_meta(
 
     let theme_radios = "<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-light\">\
 <input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-auto\" checked>\
-<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\n\
+<input class=\"theme-radio\" type=\"radio\" name=\"srx-theme\" id=\"theme-obsidian\">\
+<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\n\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-auto\" checked>\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-f0\">\
 <input class=\"morph-radio\" type=\"radio\" name=\"srx-morph\" id=\"morph-f1\">\
@@ -722,6 +736,7 @@ fn page_shell_with_meta(
 <li><a href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\">GitHub Source</a></li>\
 <li><a href=\"{}\">llms.txt</a></li>\
 <li><a href=\"{}\">RSS Changelog</a></li>\
+<li><a href=\"{}\">build-manifest.json</a></li>\
 </ul></div>\
 </div>\
 <div class=\"footer-bottom\"><div class=\"footer-inner\">\
@@ -737,6 +752,7 @@ fn page_shell_with_meta(
         html_escape(&resolver.href(&format!("{}/agents/", p.guides))),
         html_escape(&resolver.href("/llms.txt")),
         html_escape(&resolver.href("/rss.xml")),
+        html_escape(&resolver.href("/build-manifest.json")),
         html_escape(&short_sha),
     );
 
@@ -749,10 +765,12 @@ fn page_shell_with_meta(
 <label class=\"mode-opt\" for=\"theme-auto\">{}<span>Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-obsidian\">{}<span>Dark</span></label>\
 </div>\
+<label class=\"cvd-toggle mobile-cvd-btn\" for=\"cvd-safe\">{}<span>Colorblind-safe (CVD)</span></label>\
 </nav>\n",
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
+        icon("eye"),
     );
 
     let theme_meta = theme_color_meta(data);
@@ -796,6 +814,7 @@ fn page_shell_with_meta(
 <label class=\"mode-opt\" for=\"theme-auto\" title=\"Follow OS color mode\">{}<span class=\"sr-only\">Auto</span></label>\
 <label class=\"mode-opt\" for=\"theme-obsidian\" title=\"Dark mode (page preview)\">{}<span class=\"sr-only\">Dark</span></label>\
 </div>\n\
+<label class=\"cvd-toggle\" for=\"cvd-safe\" title=\"Colorblind-safe palette (page preview)\">{}<span>CVD</span></label>\n\
 <a class=\"nav-icon-btn\" href=\"https://github.com/SharbhDev/sharbh\" rel=\"noopener noreferrer\" aria-label=\"GitHub Repository\">{}</a>\n\
 <button type=\"button\" class=\"mobile-menu-btn\" popovertarget=\"mobile-nav\" aria-label=\"Open menu\">Menu</button>\n\
 </div></div><div class=\"read-progress\" aria-hidden=\"true\"></div></header>\n\
@@ -825,6 +844,7 @@ fn page_shell_with_meta(
         icon("sun"),
         icon("sun-moon"),
         icon("moon"),
+        icon("eye"),
         icon("github"),
     )
 }
@@ -3932,9 +3952,7 @@ fn render_brand_page(resolver: &UrlResolver, p: &DocPrefix, target: SiteTarget) 
             "<input class=\"theme-radio\" type=\"radio\" name=\"srx-fam\" id=\"{radio_id}\"{checked}>"
         ));
     }
-    s.push_str(
-        "<input class=\"theme-radio\" type=\"checkbox\" id=\"cvd-safe\">\n<div class=\"grid-5\">\n",
-    );
+    s.push_str("<div class=\"grid-5\">\n");
     for &(radio_id, slug, name, subtitle, _, _) in &THEME_FAMILIES[..THEME_FAMILIES.len() - 1] {
         s.push_str(&format!(
             "<label class=\"card family-card\" for=\"{radio_id}\"><span class=\"family-card-head\"><span class=\"theme-dot theme-dot--{slug}\"></span><span>{name}</span></span><span class=\"family-card-sub\">{subtitle}</span></label>\n"

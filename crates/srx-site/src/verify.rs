@@ -673,6 +673,9 @@ fn check_internal_links(
                 false
             } else if rel.is_empty() {
                 out_dir.join("index.html").is_file()
+            } else if rel == "build-manifest.json" {
+                // Emitted immediately after verify_site completes.
+                true
             } else if rel.ends_with('/') {
                 out_dir.join(rel).join("index.html").is_file()
             } else {

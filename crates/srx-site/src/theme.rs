@@ -810,6 +810,7 @@ pub const ICON_NAMES: &[&str] = &[
     "sun",
     "moon",
     "sun-moon",
+    "eye",
     "terminal",
     "cpu",
     "arrow-right",
