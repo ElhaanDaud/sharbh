@@ -280,11 +280,18 @@
 
 .pitch-downloads,
 .pitch-contact {
-  margin-top: 2rem;
   padding: 1.25rem 1.5rem;
   border: 1px solid var(--border-default, #7E8C9E);
   border-radius: 12px;
   background: var(--bg-elevated, #161D29);
+}
+
+.pitch-downloads {
+  margin: 0 0 1.5rem;
+}
+
+.pitch-contact {
+  margin-top: 2rem;
 }
 
 .pitch-downloads h2,

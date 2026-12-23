@@ -56,6 +56,20 @@ pub struct DoorEntry {
     pub description: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PitchReleaseFacts {
+    pub tag: String,
+    pub sha256sums_digest: String,
+    pub pptx_file: String,
+    pub pdf_file: String,
+    pub narration_source: Option<String>,
+    pub video_mp4: String,
+    pub audio_m4a: String,
+    pub audio_opus: String,
+    pub captions_vtt: String,
+    pub poster_png: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct RepoFacts {
     pub version: String,
@@ -74,6 +88,7 @@ pub struct RepoFacts {
     pub tokens: Option<Result<crate::tokens::BrandTokens, Vec<crate::tokens::TokenError>>>,
     pub narrative:
         Option<Result<crate::narrative::NarrativeLedger, Vec<crate::narrative::NarrativeError>>>,
+    pub pitch_release: Option<PitchReleaseFacts>,
 }
 
 fn is_regular_file(path: &Path) -> bool {
@@ -144,6 +159,8 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         None
     };
 
+    let pitch_release = scan_pitch_release(root)?;
+
     Ok(RepoFacts {
         version,
         workspace_members,
@@ -160,7 +177,66 @@ pub fn scan_repo(root: &Path) -> io::Result<RepoFacts> {
         scripts,
         tokens,
         narrative,
+        pitch_release,
     })
+}
+
+fn scan_pitch_release(root: &Path) -> io::Result<Option<PitchReleaseFacts>> {
+    let path = root.join("pitch/release.yaml");
+    if !is_regular_file(&path) {
+        return Ok(None);
+    }
+    let raw = crate::read_regular_utf8_capped(&path, crate::MAX_DOC_FILE_BYTES)?;
+    let get = |key: &str| -> Option<String> {
+        for line in raw.lines() {
+            let trimmed = line.trim();
+            if let Some(rest) = trimmed.strip_prefix(key)
+                && let Some(val) = rest.strip_prefix(':')
+            {
+                let clean = val.trim().trim_matches('"').trim_matches('\'').trim();
+                if !clean.is_empty() {
+                    return Some(clean.to_owned());
+                }
+            }
+        }
+        None
+    };
+    let (
+        Some(tag),
+        Some(sha256sums_digest),
+        Some(pptx_file),
+        Some(pdf_file),
+        Some(video_mp4),
+        Some(audio_m4a),
+        Some(audio_opus),
+        Some(captions_vtt),
+        Some(poster_png),
+    ) = (
+        get("tag"),
+        get("sha256sums_digest"),
+        get("pptx_file"),
+        get("pdf_file"),
+        get("video_mp4"),
+        get("audio_m4a"),
+        get("audio_opus"),
+        get("captions_vtt"),
+        get("poster_png"),
+    )
+    else {
+        return Ok(None);
+    };
+    Ok(Some(PitchReleaseFacts {
+        tag,
+        sha256sums_digest,
+        pptx_file,
+        pdf_file,
+        narration_source: get("narration_source"),
+        video_mp4,
+        audio_m4a,
+        audio_opus,
+        captions_vtt,
+        poster_png,
+    }))
 }
 
 fn read_trimmed(path: &Path) -> io::Result<String> {

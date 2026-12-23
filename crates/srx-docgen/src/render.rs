@@ -358,6 +358,54 @@ pub fn render_block(id: &str, facts: &RepoFacts) -> Option<String> {
             .as_ref()
             .and_then(|res| res.as_ref().ok())
             .map(|t| t.render_fonts_table())?,
+        "readme_pitch" => {
+            let rel = facts.pitch_release.as_ref()?;
+            let dl_base = format!(
+                "https://github.com/SharbhDev/sharbh/releases/download/{}",
+                rel.tag
+            );
+            let media_base = "https://sharbh.dev/assets/pitch/media";
+            let prov = rel
+                .narration_source
+                .as_deref()
+                .unwrap_or("Local neural narration");
+            let mut gallery = String::new();
+            for i in 1..=10 {
+                gallery.push_str(&format!(
+                    "<p align=\"center\"><img alt=\"Slide {i:02} of 10\" src=\"./pitch/assets/slide-{i:02}.svg\" width=\"720\" /></p>\n"
+                ));
+            }
+            format!(
+                "* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `{v}`. Signed release [`{tag}`](https://github.com/SharbhDev/sharbh/releases/tag/{tag}) · Audio provenance: {prov}.\n\n\
+                 <p align=\"center\">\n\
+                 \x20 <a href=\"https://sharbh.dev/investors/#walkthrough\">\n\
+                 \x20   <img alt=\"Sharbh Trinity narrated 1080p presentation walkthrough cover — click to play video and audio at sharbh.dev/investors/#walkthrough\" src=\"{media_base}/{poster}\" width=\"720\" />\n\
+                 \x20 </a>\n\
+                 </p>\n\n\
+                 <p align=\"center\">\n\
+                 \x20 <a href=\"{media_base}/{mp4}\"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;\n\
+                 \x20 <a href=\"{media_base}/{m4a}\">Listen Audio (.m4a)</a> &middot;\n\
+                 \x20 <a href=\"{media_base}/{opus}\">Listen Audio (.opus)</a> &middot;\n\
+                 \x20 <a href=\"{media_base}/{vtt}\">Captions (.vtt)</a> &middot;\n\
+                 \x20 <a href=\"{dl_base}/{pptx}\">PowerPoint (.pptx)</a> &middot;\n\
+                 \x20 <a href=\"{dl_base}/{pdf}\">Tagged PDF (.pdf)</a> &middot;\n\
+                 \x20 <a href=\"{dl_base}/SHA256SUMS\">SHA256SUMS</a> &middot;\n\
+                 \x20 <a href=\"https://sharbh.dev/investors/\">Interactive Web Deck</a>\n\
+                 </p>\n\n\
+                 <details>\n\
+                 <summary><strong>Preview all 10 slides (Register A SVGs)</strong></summary>\n\n\
+                 {gallery}\n\
+                 </details>",
+                tag = rel.tag,
+                poster = rel.poster_png,
+                mp4 = rel.video_mp4,
+                m4a = rel.audio_m4a,
+                opus = rel.audio_opus,
+                vtt = rel.captions_vtt,
+                pptx = rel.pptx_file,
+                pdf = rel.pdf_file,
+            )
+        }
         _ => return None,
     };
 

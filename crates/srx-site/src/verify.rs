@@ -457,9 +457,12 @@ fn verify_website_headers(headers: &str, allow_arcade: bool) -> Result<(), SiteE
     let media_cache = sections.get("/assets/pitch/media/*").ok_or_else(|| {
         SiteError::SecurityViolation("_headers missing '/assets/pitch/media/*' section.".to_owned())
     })?;
-    if !media_cache.contains("! Cache-Control") || !media_cache.contains("immutable") {
+    if !media_cache.contains("! Cache-Control")
+        || !media_cache.contains("immutable")
+        || !media_cache.contains("Access-Control-Allow-Origin: *")
+    {
         return Err(SiteError::SecurityViolation(
-            "_headers '/assets/pitch/media/*' must detach Cache-Control and set immutable."
+            "_headers '/assets/pitch/media/*' must detach Cache-Control, set immutable, and allow CORS (*)."
                 .to_owned(),
         ));
     }

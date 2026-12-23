@@ -20,8 +20,8 @@ use std::fs;
 use std::path::Path;
 
 const GH_PAGES_CSP: &str = "default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'";
-const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
-const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_BASE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
+const WEBSITE_HEADERS_ARCADE: &str = "/*\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n  X-Frame-Options: DENY\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n  Permissions-Policy: camera=(), microphone=(), geolocation=()\n\n/investors/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'none'; style-src 'self'; img-src 'self'; media-src 'self'; connect-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/cedar/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/undo/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/tokens/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/lattice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/swarm/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/learn/play/voice/*\n  ! Content-Security-Policy\n  Content-Security-Policy: default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; worker-src 'none'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'; object-src 'none'\n\n/assets/*\n  Cache-Control: public, max-age=300, must-revalidate\n\n/assets/pitch/media/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n  Access-Control-Allow-Origin: *\n\n/build-manifest.json\n  Cache-Control: no-cache, must-revalidate\n";
 const WEBSITE_REDIRECTS: &str = "/audit/* /tools/:splat 301\n/games /learn/play/ 301\n/games/* /learn/play/:splat 301\n/docs/features/matrix/ /matrix/ 301\n/docs/features/matrix /matrix/ 301\n/docs/guides/roadmap/ /roadmap/ 301\n/docs/guides/roadmap /roadmap/ 301\n";
 
 #[derive(Debug, Clone)]
@@ -3891,9 +3891,7 @@ fn render_investors_page(
         html_escape(&deck.legal_scope_note),
     ));
     if data.pitch_release.is_some() {
-        out.push_str(
-            "<a class=\"pitch-jump-link\" href=\"#walkthrough\">Video &amp; Downloads</a>\n",
-        );
+        out.push_str("<a class=\"pitch-jump-link\" href=\"#vision\">Jump to Slides</a>\n");
     }
     out.push_str("</div>\n<nav class=\"pitch-nav-links\" aria-label=\"Slides\">");
     for (idx, slide) in deck.slides.iter().enumerate() {
@@ -3903,70 +3901,8 @@ fn render_investors_page(
             idx + 1,
         ));
     }
-    out.push_str("</nav>\n</div>\n<div class=\"pitch-deck\">\n");
+    out.push_str("</nav>\n</div>\n");
 
-    let total = deck.slides.len();
-    for (idx, slide) in deck.slides.iter().enumerate() {
-        let visual_rel = slide
-            .hero_visual
-            .strip_prefix("assets/")
-            .unwrap_or(&slide.hero_visual);
-        let visual_src = resolver.asset(visual_rel);
-        let tier_label = format_epistemic_label(&slide.epistemic_tier);
-        out.push_str(&format!(
-            "<section id=\"{}\" class=\"pitch-slide pitch-layout-{}\">\n\
-<div class=\"pitch-hero\">\n\
-<div class=\"pitch-slide-meta\"><span>Slide {:02} / {:02}</span></div>\n\
-<h2>{}</h2>\n\
-<p class=\"pitch-lead\">{}</p>\n\
-<img class=\"pitch-visual\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">\n\
-<ul class=\"pitch-bullets\">",
-            html_escape(&slide.id),
-            html_escape(&slide.layout),
-            idx + 1,
-            total,
-            html_escape(&slide.title),
-            html_escape(&slide.lead),
-            html_escape(&visual_src),
-            html_escape(&slide.hero_alt),
-        ));
-        for b in &slide.bullets {
-            out.push_str(&format!("<li>{}</li>", html_escape(b)));
-        }
-        out.push_str("</ul>\n");
-        if !slide.diligence_refs.is_empty() {
-            out.push_str(
-                "<details class=\"pitch-diligence\"><summary>Diligence References</summary><ul>",
-            );
-            for r in &slide.diligence_refs {
-                out.push_str(&format!(
-                    "<li><a href=\"{}\">{}</a></li>",
-                    html_escape(&resolver.href(&r.href)),
-                    html_escape(&r.label),
-                ));
-            }
-            out.push_str("</ul></details>\n");
-        }
-        out.push_str(&format!(
-            "</div>\n<aside class=\"pitch-rail\" aria-label=\"Provenance Rail\">\n\
-<p class=\"pitch-rail-title\">Provenance Rail</p>\n\
-<span class=\"pitch-tier pitch-tier--{}\">{}</span>\n\
-<ul class=\"pitch-facts\">",
-            html_escape(&slide.epistemic_tier),
-            html_escape(tier_label),
-        ));
-        for key in &slide.telemetry_refs {
-            let (label, value) = resolve_pitch_fact(key, data, git_sha);
-            out.push_str(&format!(
-                "<li><span class=\"pitch-fact-label\">{}</span><span class=\"pitch-fact-value\">{}</span></li>",
-                html_escape(label),
-                html_escape(&value),
-            ));
-        }
-        out.push_str("</ul>\n</aside>\n</section>\n");
-    }
-
-    out.push_str("</div>\n");
     if let Some(rel) = data.pitch_release.as_ref() {
         let base_rel = format!(
             "https://github.com/SharbhDev/sharbh/releases/download/{}",
@@ -4040,6 +3976,71 @@ fn render_investors_page(
         }
         out.push_str("</section>\n");
     }
+
+    out.push_str("<div class=\"pitch-deck\">\n");
+
+    let total = deck.slides.len();
+    for (idx, slide) in deck.slides.iter().enumerate() {
+        let visual_rel = slide
+            .hero_visual
+            .strip_prefix("assets/")
+            .unwrap_or(&slide.hero_visual);
+        let visual_src = resolver.asset(visual_rel);
+        let tier_label = format_epistemic_label(&slide.epistemic_tier);
+        out.push_str(&format!(
+            "<section id=\"{}\" class=\"pitch-slide pitch-layout-{}\">\n\
+<div class=\"pitch-hero\">\n\
+<div class=\"pitch-slide-meta\"><span>Slide {:02} / {:02}</span></div>\n\
+<h2>{}</h2>\n\
+<p class=\"pitch-lead\">{}</p>\n\
+<img class=\"pitch-visual\" src=\"{}\" width=\"1280\" height=\"720\" alt=\"{}\" loading=\"lazy\">\n\
+<ul class=\"pitch-bullets\">",
+            html_escape(&slide.id),
+            html_escape(&slide.layout),
+            idx + 1,
+            total,
+            html_escape(&slide.title),
+            html_escape(&slide.lead),
+            html_escape(&visual_src),
+            html_escape(&slide.hero_alt),
+        ));
+        for b in &slide.bullets {
+            out.push_str(&format!("<li>{}</li>", html_escape(b)));
+        }
+        out.push_str("</ul>\n");
+        if !slide.diligence_refs.is_empty() {
+            out.push_str(
+                "<details class=\"pitch-diligence\"><summary>Diligence References</summary><ul>",
+            );
+            for r in &slide.diligence_refs {
+                out.push_str(&format!(
+                    "<li><a href=\"{}\">{}</a></li>",
+                    html_escape(&resolver.href(&r.href)),
+                    html_escape(&r.label),
+                ));
+            }
+            out.push_str("</ul></details>\n");
+        }
+        out.push_str(&format!(
+            "</div>\n<aside class=\"pitch-rail\" aria-label=\"Provenance Rail\">\n\
+<p class=\"pitch-rail-title\">Provenance Rail</p>\n\
+<span class=\"pitch-tier pitch-tier--{}\">{}</span>\n\
+<ul class=\"pitch-facts\">",
+            html_escape(&slide.epistemic_tier),
+            html_escape(tier_label),
+        ));
+        for key in &slide.telemetry_refs {
+            let (label, value) = resolve_pitch_fact(key, data, git_sha);
+            out.push_str(&format!(
+                "<li><span class=\"pitch-fact-label\">{}</span><span class=\"pitch-fact-value\">{}</span></li>",
+                html_escape(label),
+                html_escape(&value),
+            ));
+        }
+        out.push_str("</ul>\n</aside>\n</section>\n");
+    }
+
+    out.push_str("</div>\n");
     let contain_href = html_escape(&resolver.href("/contain/"));
     let proof_href = html_escape(&resolver.href("/docs/guides/proof/"));
     let benchmarks_href = html_escape(&resolver.href("/benchmarks/"));

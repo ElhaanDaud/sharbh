@@ -140,13 +140,43 @@ Core `v0.1.0` scope and guardrails:
 
 </details>
 
-* **Presentation video, audio, and thesis deck (informational only):** Watch the narrated `.mp4` walkthrough, listen to the `.m4a`/`.opus` audio briefing with `.vtt` captions, or read the `10`-slide zero-JS deck at [sharbh.dev/investors/](https://sharbh.dev/investors/). Download signed `.pptx`, `.pdf`, and media bundles from [pitch/README.md](./pitch/README.md) (pre-revenue and pre-incorporation at `0.0.1`).
+<!-- Optional inline GitHub video: drag and drop dist/pitch/release/*-sharbh-pitch.mp4 in the GitHub web editor and paste the https://github.com/user-attachments/assets/<uuid> URL on the line below. -->
+<!-- srx:sync:start:readme_pitch -->
+* **Presentation video, audio, and thesis deck (informational only):** Pre-revenue and pre-incorporation at `0.0.1`. Signed release [`pitch-v0.0.1-r3`](https://github.com/SharbhDev/sharbh/releases/tag/pitch-v0.0.1-r3) · Audio provenance: Kokoro-82M INT8 (Apache-2.0) local neural narration.
 
 <p align="center">
-  <a href="https://sharbh.dev/investors/">
-    <img alt="Sharbh Trinity presentation slide preview linking to narrated video, audio briefing, captions, and zero-JS deck at sharbh.dev/investors/" src="./pitch/assets/slide-01.svg" width="720" />
+  <a href="https://sharbh.dev/investors/#walkthrough">
+    <img alt="Sharbh Trinity narrated 1080p presentation walkthrough cover — click to play video and audio at sharbh.dev/investors/#walkthrough" src="https://sharbh.dev/assets/pitch/media/9585270893b658d200f96589eef7e68da00bf9e1dea66c649ce8125b852230fe-poster.png" width="720" />
   </a>
 </p>
+
+<p align="center">
+  <a href="https://sharbh.dev/assets/pitch/media/887646df4b0c810798527423b490ee2f5bc9025e5e0f5f0c753756fa6e272a2b-sharbh-pitch.mp4"><strong>Watch 1080p Video (.mp4)</strong></a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/a99713adf463fcf1f144b6e6d61953cc2f0b44ddea22a9ba09101af28a3b8896-sharbh-pitch.m4a">Listen Audio (.m4a)</a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/50e989f38ad5284e7b22a6a6a88e550b62300b4793bae90147dd9743de907081-sharbh-pitch.opus">Listen Audio (.opus)</a> &middot;
+  <a href="https://sharbh.dev/assets/pitch/media/14cfa280f164cdef16f067077a51ccfcdba7910a39f2dcb7705c64d4730454ba-captions.vtt">Captions (.vtt)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pptx">PowerPoint (.pptx)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/sharbh-pitch-0.0.1.pdf">Tagged PDF (.pdf)</a> &middot;
+  <a href="https://github.com/SharbhDev/sharbh/releases/download/pitch-v0.0.1-r3/SHA256SUMS">SHA256SUMS</a> &middot;
+  <a href="https://sharbh.dev/investors/">Interactive Web Deck</a>
+</p>
+
+<details>
+<summary><strong>Preview all 10 slides (Register A SVGs)</strong></summary>
+
+<p align="center"><img alt="Slide 01 of 10" src="./pitch/assets/slide-01.svg" width="720" /></p>
+<p align="center"><img alt="Slide 02 of 10" src="./pitch/assets/slide-02.svg" width="720" /></p>
+<p align="center"><img alt="Slide 03 of 10" src="./pitch/assets/slide-03.svg" width="720" /></p>
+<p align="center"><img alt="Slide 04 of 10" src="./pitch/assets/slide-04.svg" width="720" /></p>
+<p align="center"><img alt="Slide 05 of 10" src="./pitch/assets/slide-05.svg" width="720" /></p>
+<p align="center"><img alt="Slide 06 of 10" src="./pitch/assets/slide-06.svg" width="720" /></p>
+<p align="center"><img alt="Slide 07 of 10" src="./pitch/assets/slide-07.svg" width="720" /></p>
+<p align="center"><img alt="Slide 08 of 10" src="./pitch/assets/slide-08.svg" width="720" /></p>
+<p align="center"><img alt="Slide 09 of 10" src="./pitch/assets/slide-09.svg" width="720" /></p>
+<p align="center"><img alt="Slide 10 of 10" src="./pitch/assets/slide-10.svg" width="720" /></p>
+
+</details>
+<!-- srx:sync:end:readme_pitch -->
 
 ---
 
