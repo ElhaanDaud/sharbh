@@ -120,11 +120,11 @@ Five economic and procurement contradictions shape this business model:
 ### CUJ 1: Staff Engineer Adopts `Apache-2.0` CLI/TUI and Unblocks Security
 
 * **Given:** A staff engineer runs `Claude Code`, `Codex`, or `OpenCode` inside a restricted repository without Security approval.
-* **When:** The engineer installs `Apache-2.0` `srx`, wraps those tools with `ByoProxyInjected`, uses copy-on-write (`CoW`) worktrees and local `Cedar` rules, and runs `srx audit-report`.
+* **When:** The engineer installs `Apache-2.0` `srx`, wraps those tools with `ByoProxyInjected`, uses copy-on-write (`CoW`) worktrees and local `Cedar` rules, and runs `srx audit report`.
 * **Then:**
   * The engineer obtains parallel worktrees, turn rollback, and local guest-agent metrics (RSS, latency, denials, token count) with zero editor migration.
   * Raw API keys do not enter child process environments.
-  * `srx audit-report` writes a verifiable confinement summary that the engineer gives to Security.
+  * `srx audit report` writes a verifiable confinement summary that the engineer gives to Security.
 
 ### CUJ 2: CISO Runs a 15-Minute Zero-Infra Phase-1 Governance Pilot
 
@@ -213,7 +213,7 @@ Detailed Rust traits, wire frames, `Cargo.toml` edits, and DDL belong in `specs/
 1. **Separated Policy Validation and Signing:** CI runners run `cvc5` validation and emit unsigned policy artifacts. An offline or protected organization approval key signs `OrgMdm` bundles. Phase-1 MDM push gives **sync-interval revocation (`15 min`–`24+ hr` check-in latency)**, not an instant kill-switch.
 2. **Reuse `ADR-0010` and `ADR-0014` Trust Formats:** Standardize on `DSSE v1 PAE Ed25519`, `TUF` metadata, and `WeightManifest` hoisted into `srx-proto` and `srx-policy` per [ADR-0014](../adr/0014-platforms.md). Do not create a competing `CryptoProvider` trait or duplicate manifest schema. (`BLAKE3` is a cryptographic hash, just non-FIPS.)
 3. **Private Air-Gap Bundle Assembly:** Assemble commercial `srx-advisory.db` archives exclusively inside `SharbhDev/sharbh-enterprise` (`srx-mirror`). Do not bundle commercial feeds inside public `Apache-2.0` `crates/srx-xtask/src/release.rs`.
-4. **Daemon Digest Attribution and Audit Export:** `srxd` owns `DaemonStatus`; future `specs/` PRs add active policy/advisory digest fields and multi-table `srx-audit.db` cursor export with no license checks inside `Apache-2.0`.
+4. **Daemon Digest Attribution and Audit Export:** `srxd` populates active `OrgMdm`, policy-bundle, and advisory-database digests on `DaemonStatus`. It serves `CMD_AUDIT_EXPORT` (`0x0076`) and `CMD_DIAG_BUNDLE` (`0x0077`) per [specs/proto.md](../specs/proto.md) with zero license checks.
 5. **Strict-Allowlist Air-Gap Diagnostics:** Default support bundles emit only numeric counters, enum codes, version flags, and SHA-256 digests (zero free-form text, zero paths, zero code). Regex matching alone does not guard vendor support transfers.
 6. **Standalone `Apache-2.0` Security Fixes:** `DefaultConfigResolver` tighten-only enforcement (`P-02`) and Windows ACL checks live in `srx-kernel` as unconditional `Apache-2.0` security fixes, separate from commercial scope.
 
@@ -339,7 +339,7 @@ Full acquisition channels, PLG flywheel, and `16`-track displacement matrix live
 
 | Stage | Gate | Commercial Deliverable | Channel |
 | :--- | :--- | :--- | :--- |
-| **Phase 0** | `0.0.x` (`0C` + `ADR-0014` seams) | Headless CLI/TUI, sandbox, `Cedar`, `ByoProxyInjected`, `srx audit-report` | Free `Apache-2.0` install |
+| **Phase 0** | `0.0.x` (`0C` + `ADR-0014` seams) | Headless CLI/TUI, sandbox, `Cedar`, `ByoProxyInjected`, `srx audit report` | Free `Apache-2.0` install |
 | **Phase 1** | CLI Pilot Track (`0C`) | `3–5` Design Partner pilots (`$15k–$50k`), Zero-Infra CI `srx-control`, signed bundles | Direct ACH/wire PO |
 | **Phase 1.5** | `v0.1.x` LTS | Regulated VPC annual subscriptions (`FinTech`, `HealthTech`, SaaS) | AWS Contract-Only Private Offer (`~3%` fee) |
 | **Phase 2** | `v0.2.0–v0.4.0` + Revenue | Optional HA Control Plane, remote oracle pools, Year-2+ FIPS | AWS Private Offer + direct PO / resellers |
@@ -455,7 +455,7 @@ Local `srxd` threats live in [Concept Brief](./sharbh.md). Gateway threats live 
 ## Non-Functional Requirements
 
 * **Zero Custody (Enterprise):** Zero customer source code, bearer keys, prompts, or telemetry leave customer VPC or air-gap infrastructure.
-* **Zero Entitlement Code in `Apache-2.0`:** CI audits must verify zero commercial licensing, telemetry, or expiry code inside the `Apache-2.0` runtime crates and `7` repository tools (`SharbhDev/gateway` quota logic stays in its sibling repo).
+* **Zero Entitlement Code in `Apache-2.0`:** CI audits check all `44` workspace crates and `11` excluded first-party crates for zero license, telemetry, or expiry code. (`SharbhDev/gateway` quota logic stays in its sibling repo.)
 * **Supply-Chain Integrity:** Separate offline HSM/KMS release keys from personal SSH commit keys. Verify offline archives with [ADR-0014](../adr/0014-platforms.md) `TUF` and `DSSE v1 PAE Ed25519` chains plus anti-rollback epoch counters.
 * **Phase-1 CI Runtime:** Stateless `cvc5` policy validation finishes in under `15` minutes inside existing customer CI.
 * **Local Runtime Impact:** Local `srxd` stays `<50 MB` idle RSS with zero entitlement overhead.
@@ -470,8 +470,8 @@ Execution stays split across dedicated docs and PRs to preserve single-source bo
 
 1. **Cross-Doc Ownership Sync (Landed):** Synced [GTM Strategy](./gtm.md) (`Apache-2.0`, `ADR-0019`, `ADR-0020`), [Dedicated Platforms](./platforms.md) §1, [Concept Brief](./sharbh.md) TCO row, `design/venture.md`, and [Release Roadmap](./roadmap.md) (`38+3+0+3`).
 2. **Standalone `Apache-2.0` Security Fix (`srx-kernel`, `srx-proto-sys`, Landed):** Enforced `P-02` tighten-only `OrgMdm` precedence, POSIX `uid == 0` / mode `0o022` checks, and Windows `SYSTEM`/`Administrators` owner SID plus DACL checks.
-3. **Lightweight `ADR-0014` Seams (Landed):** Shipped `AuditExporter` (7-table hash verification in `srx-store`), `CMD_AUDIT_EXPORT` (`0x0076`), `CMD_DIAG_BUNDLE` (`0x0077`), `DaemonStatus` active digests, and `V-INV-21` in-toto DSSE export (`srx audit export`, `srx diag bundle --via-daemon`).
-4. **Governance, Brand, ADR, and CI Gate (Landed):** Published [TRADEMARKS.md](../TRADEMARKS.md), linked `business.md` from [Governance](../GOVERNANCE.md), accepted [ADR-0020](../adr/0020-commercial.md), and added `check_zero_entitlement_boundary` in `cargo xtask validate`.
+3. **Lightweight `ADR-0014` Seams (Landed):** Shipped `AuditExporter` (7-table hash checks in `srx-store`), `CMD_AUDIT_EXPORT` (`0x0076`), `CMD_DIAG_BUNDLE` (`0x0077`), `DaemonStatus` digests, and `V-INV-21` DSSE export. Added `srx audit report --via-daemon` and live UDS E2E tests (`crates/srxd/tests/enterprise_e2e.rs`).
+4. **Governance, Brand, ADR, and CI Gate (Landed):** Published [TRADEMARKS.md](../TRADEMARKS.md), linked `business.md` from [Governance](../GOVERNANCE.md), and accepted [ADR-0020](../adr/0020-commercial.md). Added `check_zero_entitlement_boundary` in `cargo xtask validate` and sibling `shulni`/`prangri` `gates check`.
 5. **Private Repository (`SharbhDev/sharbh-enterprise`):** Create `srx-control` (stateless CI validator) and `srx-mirror` (commercial `srx-advisory.db` and air-gap bundle builder) only after Pilot `#1` LOI triggers the Pre-Pilot `#1` Signing Checklist.
 6. **Optional Post-GA Work:** Evaluate `Sharbh Gateway` P&L/ops ([ADR-0014](../adr/0014-platforms.md)), Phase-2 HA server, remote oracle pools (`srx-oracle`), offline entitlements (`#26+`), and Year-2+ FIPS (`aws-lc-rs/fips` + `deny.toml` + `sbom.rs` exception) strictly behind revenue triggers.
 

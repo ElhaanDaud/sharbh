@@ -96,7 +96,7 @@ flowchart TD
 
 ### Boundary Delegation (No Duplicated Specs)
 
-* **Commercial seams and zero-custody audits:** [business.md](./business.md) and [ADR-0020](../adr/0020-commercial.md) own `OrgMdm`, `PolicyEngine`, `AuditExporter`, `srx audit-report`, metadata-only exports, `TRADEMARKS.md`, and Year-2+ funded FIPS 140-3 builds (`OQ-B2`).
+* **Commercial seams and zero-custody audits:** [business.md](./business.md) and [ADR-0020](../adr/0020-commercial.md) own `OrgMdm`, `PolicyEngine`, `AuditExporter`, `srx audit report`, metadata-only exports, `TRADEMARKS.md`, and Year-2+ funded FIPS 140-3 builds (`OQ-B2`).
 * **Track B stop-loss gates and PQC:** [ADR-0009](../adr/0009-shulini.md) owns `G0`, `G2`, `G14`, and `G16` pass/fail thresholds and archival rules. Use tri-state reporting (`Measured | Blocked_MissingPrereq | Failed`) so cloud pull-request checks stay green while a dedicated `M4` runner enforces strict flags. For `G2`, run `N >= 3` repeats per task across `30–50` tasks on a quarterly review cadence. [ADR-0010](../adr/0010-pqc.md) owns PQC trust-plane scope; align any Phase 1 deferral directly inside [business.md](./business.md) and [ADR-0010](../adr/0010-pqc.md).
 * **Portal verification and signing:** [portal.md](./portal.md) owns `sharbh.dev` layouts, `verify.rs` caps (`150 KiB` per page), and continuous integration `ssh-keygen -Y verify` release checks.
 

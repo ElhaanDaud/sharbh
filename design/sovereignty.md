@@ -6,7 +6,7 @@
 * **Status:** Accepted (`ADR-0019`, `0.0.1` Minimal Viable Defense Set)
 * **Snapshot:** `origin/main` at `5c92a449`
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Icon System](./icons.md) | [Two-Track Architecture](./shulini.md) | [Core Principles](../principles/README.md) | [P-01 Clean-Room](../principles/cleanroom.md) | [P-05 Provenance](../principles/provenance.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Icon System](./icons.md) | [Two-Track Architecture](./shulini.md) | [Core Principles](../principles/README.md) | [P-01 Clean-Room](../principles/cleanroom.md) | [P-05 Provenance](../principles/provenance.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 > **Adoption Notice:** Sole `Apache-2.0` (`shulni/crates/sn-base` under `Apache-2.0 WITH LLVM-exception`) and DCO-only (`Signed-off-by:`) governance are accepted via [ADR-0019](../adr/0019-licensing.md). `deny.toml` enforces `all-features = true` across all five `SharbhDev` repositories.
 
@@ -26,9 +26,9 @@ To match solo-founder execution at `0.0.1`, the architecture splits into two tie
 | Document or Location | Single-Source Scope |
 | :--- | :--- |
 | `design/sovereignty.md` (this document) | Technical, clean-room, provenance, governance, and security defense across `SharbhDev` repositories. |
-| [business.md](./business.md) | Two-pillar commercial model, Four-Tier Artifact Taxonomy, commercial `SWOT`/`TCO`/`JTBD`/`FMEA`, and `sharbh-enterprise` wall. |
+| [business.md](./business.md) | Two-pillar commercial model, Trinity Artifact Taxonomy, commercial `SWOT`/`TCO`/`JTBD`/`FMEA`, and `sharbh-enterprise` wall. |
 | [gtm.md](./gtm.md) | Commercial Go-to-Market (`GTM`) strategy and acquisition channels (not duplicated here). |
-| Planned licensing ADR (`OQ-S2`) | Normative `MIT` to `Apache-2.0` cutover, `sn-base` `LLVM-exception`, DCO-only rule, `P-01` update, and submodule allowlist. |
+| [ADR-0019](../adr/0019-licensing.md) and [ADR-0020](../adr/0020-commercial.md) | Normative `Apache-2.0` cutover, `sn-base` `LLVM-exception`, DCO-only rule, `P-01` update, submodule allowlist, and zero-entitlement commercial boundary. |
 | Root legal files (`LICENSE`, `NOTICE`, `DCO`, `TRADEMARKS.md`, `REUSE.toml`) | Verbatim license text, Section 4(d) attribution, Developer Certificate of Origin (`DCO`) 1.1, Section 6 trademark rules, and file-level SPDX map. |
 | Offline encrypted custody vault (outside Git) | Hardware key serials, account recovery codes, registrar break-glass steps, and legal waivers. |
 
@@ -352,9 +352,9 @@ Commercial `SWOT`, `Competitive Positioning and TCO`, `Jobs-to-be-Done`, and `GT
 ## Additional Resources
 
 * [principles/cleanroom.md](../principles/cleanroom.md) (`P-01`) and [principles/provenance.md](../principles/provenance.md) (`P-05`).
-* [design/business.md](./business.md) — Two-pillar model, Four-Tier Artifact Taxonomy, and `sharbh-enterprise` boundary.
+* [design/business.md](./business.md) — Two-pillar model, Trinity Artifact Taxonomy, and `sharbh-enterprise` boundary.
 * [design/gtm.md](./gtm.md) — Commercial GTM strategy and launch channels.
-* [adr/0009-shulini.md](../adr/0009-shulini.md) and [adr/0014-platforms.md](../adr/0014-platforms.md).
+* [adr/0009-shulini.md](../adr/0009-shulini.md), [adr/0014-platforms.md](../adr/0014-platforms.md), [adr/0019-licensing.md](../adr/0019-licensing.md), and [adr/0020-commercial.md](../adr/0020-commercial.md).
 
 ---
 

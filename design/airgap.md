@@ -92,7 +92,7 @@ Five live repository gaps block safe air-gapped operation today:
 
 ## Open Questions
 
-* **Unlanded ADR slots:** `adr/README.md` accepts `0001` through `0016-blobs.md`. Unlanded drafts ([sovereignty.md](./sovereignty.md), [business.md](./business.md)) mention `0016-licensing.md` and `0015-commercial.md`. Maintainers must lock final sequential slot order before merging `adr/0017-airgap.md` (`check_adr_numbering` rejects gaps).
+* **ADR slot order (Resolved):** Accepted records land in order as [ADR-0017](../adr/0017-airgap.md), [ADR-0018](../adr/0018-proximity.md), [ADR-0019](../adr/0019-licensing.md), and [ADR-0020](../adr/0020-commercial.md).
 * **`CapFlags` bit `19`:** Both [blobs.md](./blobs.md) (`BLOB_SWARM_V1`) and [marketplace.md](./marketplace.md) (`MARKET_V1`) claim `1 << 19` while live [version.rs](../crates/srx-proto/src/version.rs) ends at `PLUGIN_V1 = 1 << 18`. This design tentatively proposes `1 << 21` for `AIRGAP_BUNDLE_V1` pending `version.rs` reconciliation.
 
 ---
