@@ -44,6 +44,19 @@ impl ProfileStorageLayout {
     /// Creates strictly isolated `0700` cookies, cache, and storage directories for `profile`.
     pub fn ensure(base_dir: &Path, profile: &BrowserProfileId) -> Result<Self, WebviewError> {
         let validated = BrowserProfileId::parse(profile.as_str())?;
+        if base_dir.as_os_str().is_empty()
+            || base_dir
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+            || base_dir
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
+            return Err(WebviewError::Storage(
+                "invalid profile storage base directory".to_owned(),
+            ));
+        }
         reject_symlink_or_non_dir(base_dir)?;
         let root_dir = base_dir.join(validated.as_str());
         let cookies_dir = root_dir.join("cookies");
@@ -183,7 +196,7 @@ impl IsolatedWebviewEngine {
                 || ua.len() > MAX_USER_AGENT_BYTES
                 || ua
                     .chars()
-                    .any(|c| c.is_control() || crate::is_bidi_override(c)))
+                    .any(|c| c.is_control() || crate::is_invisible_format(c)))
         {
             return Err(WebviewError::InvalidUserAgent(
                 "user agent must be 1..=256 printable bytes".to_owned(),
@@ -328,12 +341,12 @@ impl IsolatedWebviewEngine {
             || name.chars().any(|c| {
                 c.is_control()
                     || c.is_whitespace()
-                    || crate::is_bidi_override(c)
+                    || crate::is_invisible_format(c)
                     || matches!(c, ';' | '=')
             })
             || value
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(WebviewError::Storage(format!(
                 "cookie name/value must be <= {MAX_PROFILE_KV_BYTES} bytes without control, BiDi, or delimiter chars"
@@ -377,10 +390,10 @@ impl IsolatedWebviewEngine {
             || value.len() > MAX_PROFILE_KV_BYTES
             || key
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
             || value
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(WebviewError::Storage(format!(
                 "storage key/value must be <= {MAX_PROFILE_KV_BYTES} bytes without control or BiDi chars"
@@ -551,6 +564,7 @@ impl IsolatedWebviewEngine {
                 "action JSON exceeds {MAX_IPC_FRAME_BYTES} bytes"
             )));
         }
+        crate::precheck_json_depth(action_json.as_bytes(), crate::MAX_JSON_NESTING_DEPTH)?;
         let action: WebviewAction = serde_json::from_str(action_json)
             .map_err(|e| WebviewError::Ipc(format!("invalid webview action JSON: {e}")))?;
 
@@ -584,6 +598,9 @@ impl IsolatedWebviewEngine {
                 target_origin,
                 user_approved,
             } => {
+                if is_vault_domain_blocked(&target_origin, &self.extra_vault_blocked)? {
+                    return Err(WebviewError::VaultDomainBlocked(target_origin));
+                }
                 let normalized_target = extract_url_origin(&target_origin)?;
                 let same_origin = state
                     .active_origin
@@ -607,9 +624,11 @@ impl IsolatedWebviewEngine {
                 if file_name.is_empty()
                     || file_name.len() > 255
                     || file_name == "."
+                    || file_name.ends_with('.')
                     || file_name.trim() != file_name
                     || file_name.contains('/')
                     || file_name.contains('\\')
+                    || file_name.contains(':')
                     || file_name.contains("..")
                     || file_name
                         .chars()
@@ -618,6 +637,9 @@ impl IsolatedWebviewEngine {
                     return Err(WebviewError::Ipc(
                         "invalid file_name for FileUpload".to_owned(),
                     ));
+                }
+                if is_vault_domain_blocked(&target_origin, &self.extra_vault_blocked)? {
+                    return Err(WebviewError::VaultDomainBlocked(target_origin));
                 }
                 let normalized_target = extract_url_origin(&target_origin)?;
                 if !user_approved {
@@ -632,6 +654,9 @@ impl IsolatedWebviewEngine {
                 ))
             }
             WebviewAction::Navigate { url } => {
+                if is_vault_domain_blocked(&url, &self.extra_vault_blocked)? {
+                    return Err(WebviewError::VaultDomainBlocked(url));
+                }
                 let _ = extract_url_origin(&url)?;
                 let host = extract_url_host(&url)?;
                 let lower_host = host.trim_end_matches('.').to_ascii_lowercase();

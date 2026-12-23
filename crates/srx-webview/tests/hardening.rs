@@ -553,3 +553,283 @@ fn uds_ipc_rejects_oversized_frame_and_non_socket_client_target() {
     ));
     let _ = fs::remove_file(&reg_file);
 }
+
+#[test]
+fn serde_profile_id_vault_action_guards_json_depth_dns_labels_and_invisible_chars() {
+    use srx_webview::dispatch_ipc_json;
+
+    // 1. BrowserProfileId custom Deserialize rejects invalid/traversal IDs.
+    let too_long = format!("\"{}\"", "a".repeat(65));
+    for bad in ["\"../escape\"", "\"UPPER\"", "\"\"", too_long.as_str()] {
+        assert!(
+            serde_json::from_str::<BrowserProfileId>(bad).is_err(),
+            "expected Deserialize error for {bad}"
+        );
+    }
+    let valid_id: BrowserProfileId =
+        serde_json::from_str("\"valid_id-1\"").unwrap_or_else(|e| panic!("valid id: {e}"));
+    assert_eq!(valid_id.as_str(), "valid_id-1");
+
+    // 2. invoke_ref_sync blocks vault domains in Navigate, SubmitForm, and FileUpload,
+    // and blocks ADS/trailing-dot filenames in FileUpload.
+    let now_ns = 1_000_000_000i64;
+    let proxy = Arc::new(LoopbackPreviewProxy::new());
+    let host = LoopbackPreviewProxy::format_loopback_host("main", "wt-v");
+    proxy
+        .register_route(
+            &PreviewRoute {
+                branch_slug: "main".to_owned(),
+                worktree_id: "wt-v".to_owned(),
+                leased_port: 4173,
+                loopback_host: host.clone(),
+                expires_ns: now_ns + 60_000_000_000,
+            },
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("register route: {e}"));
+    let engine = IsolatedWebviewEngine::new(Some(proxy), EgressTier::InternetRelay, false)
+        .with_extra_vault_blocked_domains(vec!["secrets.corp.example".to_owned()]);
+    let prof = BrowserProfileId::parse("vault-guard").unwrap_or_else(|e| panic!("prof: {e}"));
+    engine
+        .open_profile_sync(WebviewPolicy {
+            profile: prof.clone(),
+            user_agent_override: None,
+            allow_downloads: false,
+            preview_proxy_only: false,
+        })
+        .unwrap_or_else(|e| panic!("open: {e}"));
+    let _ = engine
+        .navigate(
+            &prof,
+            &format!("http://{host}/"),
+            &[],
+            &[FrameElementSpec {
+                role: "button".to_owned(),
+                accessible_name: "Go".to_owned(),
+            }],
+            now_ns,
+        )
+        .unwrap_or_else(|e| panic!("nav: {e}"));
+    let target = engine
+        .snapshot_refs_sync(&prof, 64)
+        .unwrap_or_else(|e| panic!("snap: {e}"))
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("missing @e1"));
+
+    for blocked_url in [
+        "https://vault.1password.com/",
+        "https://bitwarden.com/",
+        "https://secrets.corp.example/",
+    ] {
+        let nav = serde_json::to_string(&WebviewAction::Navigate {
+            url: blocked_url.to_owned(),
+        })
+        .unwrap_or_else(|e| panic!("ser nav: {e}"));
+        assert!(
+            matches!(
+                engine.invoke_ref_sync(&prof, &target, &nav),
+                Err(WebviewError::VaultDomainBlocked(_))
+            ),
+            "expected VaultDomainBlocked for Navigate {blocked_url}"
+        );
+
+        let submit = serde_json::to_string(&WebviewAction::SubmitForm {
+            target_origin: blocked_url.to_owned(),
+            user_approved: true,
+        })
+        .unwrap_or_else(|e| panic!("ser submit: {e}"));
+        assert!(
+            matches!(
+                engine.invoke_ref_sync(&prof, &target, &submit),
+                Err(WebviewError::VaultDomainBlocked(_))
+            ),
+            "expected VaultDomainBlocked for SubmitForm {blocked_url}"
+        );
+
+        let upload = serde_json::to_string(&WebviewAction::FileUpload {
+            file_name: "notes.txt".to_owned(),
+            target_origin: blocked_url.to_owned(),
+            user_approved: true,
+        })
+        .unwrap_or_else(|e| panic!("ser upload: {e}"));
+        assert!(
+            matches!(
+                engine.invoke_ref_sync(&prof, &target, &upload),
+                Err(WebviewError::VaultDomainBlocked(_))
+            ),
+            "expected VaultDomainBlocked for FileUpload {blocked_url}"
+        );
+    }
+
+    for bad_file in ["notes.txt:stream", "notes."] {
+        let upload = serde_json::to_string(&WebviewAction::FileUpload {
+            file_name: bad_file.to_owned(),
+            target_origin: format!("http://{host}"),
+            user_approved: true,
+        })
+        .unwrap_or_else(|e| panic!("ser bad upload: {e}"));
+        assert!(
+            matches!(
+                engine.invoke_ref_sync(&prof, &target, &upload),
+                Err(WebviewError::Ipc(_))
+            ),
+            "expected Ipc error for FileUpload {bad_file}"
+        );
+    }
+
+    // 3. JSON nesting depth limit and embedded NUL rejection in dispatch_ipc_json & invoke_ref_sync.
+    let deep_json = format!("{}{}", "[".repeat(65), "]".repeat(65));
+    let nul_json = "{\"kind\":\"Click\0\"}";
+    assert!(!dispatch_ipc_json(&engine, deep_json.as_bytes()).ok);
+    assert!(!dispatch_ipc_json(&engine, nul_json.as_bytes()).ok);
+    assert!(matches!(
+        engine.invoke_ref_sync(&prof, &target, &deep_json),
+        Err(WebviewError::Ipc(_))
+    ));
+    assert!(matches!(
+        engine.invoke_ref_sync(&prof, &target, nul_json),
+        Err(WebviewError::Ipc(_))
+    ));
+
+    // 4. DNS host/label length and hyphen bounds in extract_url_origin and VaultOrigin::parse.
+    let label_64 = "a".repeat(64);
+    let host_over_253 = format!(
+        "{}.{}.{}.{}.com",
+        "a".repeat(63),
+        "b".repeat(63),
+        "c".repeat(63),
+        "d".repeat(63)
+    );
+    for bad_url in [
+        "https://-bad.example/".to_owned(),
+        "https://bad-.example/".to_owned(),
+        format!("https://{label_64}.example/"),
+        format!("https://{host_over_253}/"),
+        "https://example.org/\u{200B}x".to_owned(),
+        "https://example.org/\u{2028}x".to_owned(),
+        "https://example.org/\u{E0001}x".to_owned(),
+    ] {
+        assert!(
+            matches!(
+                extract_url_origin(&bad_url),
+                Err(WebviewError::SsrfDenied { .. })
+            ),
+            "expected SsrfDenied for {bad_url:?}"
+        );
+    }
+    for bad_origin in [
+        "https://-bad.example".to_owned(),
+        "https://bad-.example".to_owned(),
+        format!("https://{label_64}.example"),
+        "https://example.org\u{200B}".to_owned(),
+        "https://example.org\u{2028}".to_owned(),
+        "https://example.org\u{E0001}".to_owned(),
+    ] {
+        assert!(
+            matches!(
+                VaultOrigin::parse(&bad_origin),
+                Err(WebviewError::InvalidVaultOrigin(_))
+            ),
+            "expected InvalidVaultOrigin for {bad_origin:?}"
+        );
+    }
+
+    // 5. Vault credential rejects invisible username chars and embedded NUL in password.
+    let origin =
+        VaultOrigin::parse("https://vault.example.org").unwrap_or_else(|e| panic!("origin: {e}"));
+    let mut vault = TrustedChromeVault::new();
+    for bad_user in ["alice\u{200B}", "bob\u{2060}"] {
+        assert!(matches!(
+            vault.store_credential(
+                prof.clone(),
+                origin.clone(),
+                bad_user.to_owned(),
+                "pw".to_owned(),
+            ),
+            Err(WebviewError::Storage(_))
+        ));
+    }
+    assert!(matches!(
+        vault.store_credential(
+            prof.clone(),
+            origin,
+            "alice".to_owned(),
+            "pw\0secret".to_owned(),
+        ),
+        Err(WebviewError::Storage(_))
+    ));
+
+    // 6. validate_policy, set_cookie, and set_storage reject expanded invisible chars.
+    for invis in ["\u{200B}", "\u{FEFF}", "\u{2028}", "\u{E0001}"] {
+        assert!(matches!(
+            engine.open_profile_sync(WebviewPolicy {
+                profile: prof.clone(),
+                user_agent_override: Some(format!("UA{invis}")),
+                allow_downloads: false,
+                preview_proxy_only: false,
+            }),
+            Err(WebviewError::InvalidUserAgent(_))
+        ));
+        assert!(matches!(
+            engine.set_cookie(&prof, &format!("k{invis}"), "v"),
+            Err(WebviewError::Storage(_))
+        ));
+        assert!(matches!(
+            engine.set_cookie(&prof, "k", &format!("v{invis}")),
+            Err(WebviewError::Storage(_))
+        ));
+        assert!(matches!(
+            engine.set_storage(&prof, &format!("k{invis}"), "v"),
+            Err(WebviewError::Storage(_))
+        ));
+        assert!(matches!(
+            engine.set_storage(&prof, "k", &format!("v{invis}")),
+            Err(WebviewError::Storage(_))
+        ));
+    }
+
+    // 7. ProfileStorageLayout::ensure rejects empty, parent-dir traversal, and invisible chars.
+    use std::path::Path;
+    for bad_base in [
+        Path::new(""),
+        Path::new("/tmp/../escape-profile"),
+        Path::new("/tmp/bad\u{200B}dir"),
+    ] {
+        assert!(
+            matches!(
+                ProfileStorageLayout::ensure(bad_base, &prof),
+                Err(WebviewError::Storage(_))
+            ),
+            "expected Storage error for {bad_base:?}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn uds_bind_rejects_symlink_and_world_writable_unsticky_parent_dirs() {
+    use srx_webview::WebviewIpcServer;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let base = std::env::temp_dir().join(format!("srx-wv-parent-{}", Uuid::now_v7()));
+    let real_dir = base.join("real");
+    let link_dir = base.join("link");
+    let open_dir = base.join("open");
+    fs::create_dir_all(&real_dir).unwrap_or_else(|e| panic!("mkdir real: {e}"));
+    fs::create_dir_all(&open_dir).unwrap_or_else(|e| panic!("mkdir open: {e}"));
+    symlink(&real_dir, &link_dir).unwrap_or_else(|e| panic!("symlink: {e}"));
+    fs::set_permissions(&open_dir, fs::Permissions::from_mode(0o777))
+        .unwrap_or_else(|e| panic!("chmod 0777: {e}"));
+
+    assert!(matches!(
+        WebviewIpcServer::bind(&link_dir.join("wv.sock")),
+        Err(WebviewError::Ipc(_))
+    ));
+    assert!(matches!(
+        WebviewIpcServer::bind(&open_dir.join("wv.sock")),
+        Err(WebviewError::Ipc(_))
+    ));
+
+    let _ = fs::remove_dir_all(&base);
+}

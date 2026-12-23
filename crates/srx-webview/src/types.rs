@@ -57,9 +57,18 @@ pub struct AddToChatSelection {
 }
 
 /// Opaque isolated browser profile identifier (`1..=64` ASCII `[a-z0-9_-]`).
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct BrowserProfileId(pub String);
+
+impl<'de> Deserialize<'de> for BrowserProfileId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        Self::parse(&raw).map_err(serde::de::Error::custom)
+    }
+}
 
 impl BrowserProfileId {
     /// Validates and constructs a [`BrowserProfileId`].

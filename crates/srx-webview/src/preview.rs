@@ -143,6 +143,18 @@ fn validate_authority(authority: &str, raw: &str) -> Result<(), WebviewError> {
             rule: "invalid_host_characters".to_owned(),
         });
     }
+    let host_trimmed = host.strip_suffix('.').unwrap_or(host);
+    if host_trimmed.is_empty()
+        || host_trimmed.len() > 253
+        || host_trimmed
+            .split('.')
+            .any(|l| l.is_empty() || l.len() > 63 || l.starts_with('-') || l.ends_with('-'))
+    {
+        return Err(WebviewError::SsrfDenied {
+            target: raw.to_owned(),
+            rule: "invalid_host_label".to_owned(),
+        });
+    }
     if is_non_canonical_numeric_ipv4(host) {
         return Err(WebviewError::SsrfDenied {
             target: raw.to_owned(),
@@ -158,7 +170,7 @@ pub fn extract_url_origin(raw: &str) -> Result<String, WebviewError> {
         || raw.contains('\\')
         || raw
             .chars()
-            .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
+            .any(|c| c.is_control() || c.is_whitespace() || crate::is_invisible_format(c))
     {
         return Err(WebviewError::SsrfDenied {
             target: raw.chars().take(128).collect(),

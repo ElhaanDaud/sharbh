@@ -83,7 +83,7 @@ impl VaultOrigin {
             || raw.contains('\\')
             || raw
                 .chars()
-                .any(|c| c.is_control() || c.is_whitespace() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || c.is_whitespace() || crate::is_invisible_format(c))
         {
             return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
         }
@@ -121,12 +121,15 @@ impl VaultOrigin {
                 None => rest,
             };
             if h.is_empty()
+                || h.len() > 253
                 || h.starts_with('.')
                 || h.ends_with('.')
                 || h.contains("..")
                 || !h
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+                || h.split('.')
+                    .any(|l| l.is_empty() || l.len() > 63 || l.starts_with('-') || l.ends_with('-'))
             {
                 return Err(WebviewError::InvalidVaultOrigin(raw.to_owned()));
             }
@@ -245,7 +248,7 @@ impl TrustedChromeVault {
         if username.len() > MAX_VAULT_CREDENTIAL_BYTES
             || username
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(WebviewError::Storage(
                 "vault username exceeds limit or contains control/BiDi chars".to_owned(),
@@ -255,6 +258,11 @@ impl TrustedChromeVault {
             return Err(WebviewError::Storage(format!(
                 "vault password must be 1..={MAX_VAULT_CREDENTIAL_BYTES} bytes"
             )));
+        }
+        if password.contains('\0') {
+            return Err(WebviewError::Storage(
+                "vault password must not contain NUL bytes".to_owned(),
+            ));
         }
         let key = (validated, origin);
         if !self.entries.contains_key(&key) && self.entries.len() >= MAX_VAULT_ENTRIES {

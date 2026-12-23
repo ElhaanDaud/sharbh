@@ -110,6 +110,9 @@ pub fn dispatch_ipc_json(engine: &IsolatedWebviewEngine, raw_json: &[u8]) -> Web
             "request frame exceeds {MAX_IPC_FRAME_BYTES} bytes"
         )));
     }
+    if let Err(err) = crate::precheck_json_depth(raw_json, crate::MAX_JSON_NESTING_DEPTH) {
+        return WebviewIpcResponse::failure(err);
+    }
     let req: WebviewIpcRequest = match serde_json::from_slice(raw_json) {
         Ok(r) => r,
         Err(e) => {
@@ -247,7 +250,7 @@ mod unix_uds {
             || path
                 .to_string_lossy()
                 .chars()
-                .any(|c| c.is_control() || crate::is_bidi_override(c))
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(WebviewError::Ipc(format!(
                 "invalid IPC socket path: {}",
@@ -302,6 +305,29 @@ mod unix_uds {
         /// Binds a `0600` UDS socket at `path`, refusing symlinks and non-socket regular files.
         pub fn bind(path: &Path) -> Result<Self, WebviewError> {
             validate_sock_path(path)?;
+            let parent = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            let parent_meta = fs::symlink_metadata(parent).map_err(|e| {
+                WebviewError::Ipc(format!(
+                    "stat socket parent dir {} failed: {e}",
+                    parent.display()
+                ))
+            })?;
+            if parent_meta.file_type().is_symlink() || !parent_meta.file_type().is_dir() {
+                return Err(WebviewError::Ipc(format!(
+                    "refusing symlink or non-directory socket parent: {}",
+                    parent.display()
+                )));
+            }
+            let parent_mode = parent_meta.permissions().mode();
+            if (parent_mode & 0o002) != 0 && (parent_mode & 0o1000) == 0 {
+                return Err(WebviewError::Ipc(format!(
+                    "refusing world-writable unsticky socket parent: {}",
+                    parent.display()
+                )));
+            }
             match fs::symlink_metadata(path) {
                 Ok(meta) => {
                     if meta.file_type().is_symlink() || !meta.file_type().is_socket() {
@@ -442,6 +468,7 @@ mod unix_uds {
                 .map_err(|e| WebviewError::Ipc(format!("flush request failed: {e}")))?;
             let mut reader = BufReader::new(stream);
             let line = read_bounded_line(&mut reader, MAX_IPC_FRAME_BYTES)?;
+            crate::precheck_json_depth(line.as_bytes(), crate::MAX_JSON_NESTING_DEPTH)?;
             serde_json::from_str::<WebviewIpcResponse>(&line)
                 .map_err(|e| WebviewError::Ipc(format!("decode response failed: {e}")))
         }

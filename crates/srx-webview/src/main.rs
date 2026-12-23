@@ -13,6 +13,39 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+const fn is_invisible_cli_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{00AD}'
+            | '\u{034F}'
+            | '\u{061C}'
+            | '\u{115F}'..='\u{1160}'
+            | '\u{17B4}'..='\u{17B5}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFA0}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+fn sanitize_cli_arg(raw: &str) -> String {
+    let cleaned: String = raw
+        .chars()
+        .filter(|c| !c.is_control() && !is_invisible_cli_char(*c))
+        .collect();
+    if cleaned.len() <= 128 {
+        return cleaned;
+    }
+    let mut end = 128;
+    while !cleaned.is_char_boundary(end) {
+        end -= 1;
+    }
+    cleaned[..end].to_owned()
+}
+
 fn run_self_test() -> Result<(), String> {
     let now_ns = 1_000_000_000i64;
     let proxy = Arc::new(LoopbackPreviewProxy::new());
@@ -171,7 +204,7 @@ fn run_serve(args: &[String]) -> Result<(), String> {
                     .ok_or_else(|| "missing value for --requests".to_owned())?;
                 requests = raw
                     .parse::<u64>()
-                    .map_err(|_| format!("invalid --requests value: {raw}"))?;
+                    .map_err(|_| format!("invalid --requests value: {}", sanitize_cli_arg(raw)))?;
                 if requests > 10_000 {
                     return Err("--requests must be 0..=10000 (0 = serve continuously)".to_owned());
                 }
@@ -186,13 +219,16 @@ fn run_serve(args: &[String]) -> Result<(), String> {
                     "relay" | "internet" | "internet-relay" => EgressTier::InternetRelay,
                     other => {
                         return Err(format!(
-                            "invalid --egress value '{other}' (expected airgap or relay)"
+                            "invalid --egress value '{}' (expected airgap or relay)",
+                            sanitize_cli_arg(other)
                         ));
                     }
                 };
                 i += 1;
             }
-            other => return Err(format!("unknown serve option: {other}")),
+            other => {
+                return Err(format!("unknown serve option: {}", sanitize_cli_arg(other)));
+            }
         }
         i += 1;
     }
@@ -201,15 +237,16 @@ fn run_serve(args: &[String]) -> Result<(), String> {
             .to_owned()
     })?;
     if sock_path.is_empty()
-        || sock_path.chars().any(|c| {
-            c.is_control()
-                || matches!(
-                    c,
-                    '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-                )
-        })
+        || Path::new(sock_path)
+            .components()
+            .any(|c| matches!(c, std::path::Component::ParentDir))
+        || sock_path
+            .chars()
+            .any(|c| c.is_control() || is_invisible_cli_char(c))
     {
-        return Err("invalid --sock path: empty, control, or BiDi override character".to_owned());
+        return Err(
+            "invalid --sock path: empty, traversal, control, or invisible character".to_owned(),
+        );
     }
     let server = WebviewIpcServer::bind(Path::new(sock_path)).map_err(|e| e.to_string())?;
     let engine = IsolatedWebviewEngine::new(None, egress_tier, false);
@@ -223,7 +260,10 @@ fn run_serve(args: &[String]) -> Result<(), String> {
     for _ in 0..requests {
         server.serve_one(&engine).map_err(|e| e.to_string())?;
     }
-    println!("srx-webview serve OK: handled={requests} sock={sock_path}");
+    println!(
+        "srx-webview serve OK: handled={requests} sock={}",
+        sanitize_cli_arg(sock_path)
+    );
     Ok(())
 }
 
@@ -247,7 +287,7 @@ fn run() -> Result<(), String> {
             );
             Ok(())
         }
-        Some(other) => Err(format!("unknown argument: {other}")),
+        Some(other) => Err(format!("unknown argument: {}", sanitize_cli_arg(other))),
     }
 }
 

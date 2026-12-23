@@ -17,12 +17,64 @@ pub(crate) const fn is_bidi_override(ch: char) -> bool {
     )
 }
 
+pub(crate) const MAX_JSON_NESTING_DEPTH: usize = 64;
+
 pub(crate) const fn is_invisible_format(ch: char) -> bool {
     is_bidi_override(ch)
         || matches!(
             ch,
-            '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{FEFF}' | '\u{00AD}'
+            '\u{00AD}'
+                | '\u{034F}'
+                | '\u{115F}'..='\u{1160}'
+                | '\u{17B4}'..='\u{17B5}'
+                | '\u{180E}'
+                | '\u{200B}'..='\u{200D}'
+                | '\u{2028}'..='\u{2029}'
+                | '\u{2060}'..='\u{2065}'
+                | '\u{206A}'..='\u{206F}'
+                | '\u{FEFF}'
+                | '\u{FFA0}'
+                | '\u{E0000}'..='\u{E007F}'
         )
+}
+
+pub(crate) fn precheck_json_depth(bytes: &[u8], max_depth: usize) -> Result<(), WebviewError> {
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut depth = 0usize;
+    for &b in bytes {
+        if b == 0 {
+            return Err(WebviewError::Ipc(
+                "JSON payload contains embedded NUL byte".to_owned(),
+            ));
+        }
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if b == b'\\' {
+                escaped = true;
+            } else if b == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_string = true,
+            b'{' | b'[' => {
+                depth = depth.saturating_add(1);
+                if depth > max_depth {
+                    return Err(WebviewError::Ipc(format!(
+                        "JSON nesting depth exceeds {max_depth}"
+                    )));
+                }
+            }
+            b'}' | b']' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 pub use ipc::{
