@@ -5,7 +5,7 @@
 * **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, Wave 0 Tri-State, and M1 Signed Receipt Pipeline Landed; M1 Outreach and M2–M4 Active)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Diligence Guide](./diligence.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -49,7 +49,7 @@ Three root gaps reduce angel-investor confidence across the Sharbh Trinity:
 * **90/10 Trinity priority:** Give `90%` of `README.md` and `sharbh.dev` primary space to Act-1 `Sharbh`. Place `Prangri` and `Shulni` in `10%` secondary `Sharbh Labs` sections with zero Cargo edges from Track A.
 * **Permanent Track A pure Rust (`P-11`):** Keep Track A host security crates in Rust per [language.md](../principles/language.md) and [ADR-0009](../adr/0009-shulini.md). Limit `Prangri` and `Shulni` to edge, single-board computer, and microcontroller targets.
 * **Zero cross-document drift at `M0`:** Sync release crate counts to [roadmap.md](./roadmap.md) across every strategic doc and fix the `README.md` ADR count drawer.
-* **Early buyer discovery:** Complete `10–15` CISO interviews during `M0`–`M1`, before `v0.1.0` GA. Test demand for a standalone security proxy versus a full IDE.
+* **Early buyer discovery:** Complete `10–15` CISO interviews during `M0`–`M1`, before `v0.1.0` GA, using [diligence.md](./diligence.md). Test demand for a standalone security proxy versus a full IDE.
 * **CLI-first `M1` wedge:** Ship the `0.0.x` CLI Pilot Track (`Checkpoint 0C` per [business.md](./business.md) Phase 0 and [roadmap.md](./roadmap.md)). Keep `v0.1.0-alpha.1` reserved for `Checkpoint 0D` and `srx-verify` at `Checkpoint 0F`.
 * **Accurate `sharbh.dev` zero-JS claim:** Keep all non-arcade routes at `0 B` JS, `0 B` WASM, and `script-src 'none'`. Note the six `/learn/play/*` WebGL2 arcade routes that permit SRI-pinned JS/WASM under [ADR-0013](../adr/0013-arcade.md).
 * **Honest zero-telemetry metrics (`P-08`):** Label GitHub Release totals `Raw Fetch Proxy (Non-Unique)`. Base pivot triggers on distinct issue or PR authors and distinct pilot requests.

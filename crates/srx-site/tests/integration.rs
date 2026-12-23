@@ -1744,5 +1744,10 @@ fn bench_receipt_activates_benchmarks_and_labs_routes() {
         .unwrap_or_else(|e| panic!("read build-manifest.json failed: {e}"));
     assert!(manifest_json.contains(&format!("\"bench_receipt_sha256\": \"{sha}\"")));
 
+    let diligence_html = fs::read_to_string(post_out.join("docs/guides/diligence/index.html"))
+        .unwrap_or_else(|e| panic!("read diligence guide failed: {e}"));
+    assert!(diligence_html.contains("90-Second Technical Angel Diligence Checklist"));
+    assert!(!diligence_html.contains("style=\""));
+
     let _ = fs::remove_dir_all(&dir);
 }
