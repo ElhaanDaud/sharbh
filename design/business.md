@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Proposed (Pre-Revenue)
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [GTM Strategy](./gtm.md) | [Venture Readiness](./venture.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Shulni Business Model](https://github.com/SharbhDev/shulni/blob/main/design/business.md) | [Prangri Business Model](https://github.com/SharbhDev/prangri/blob/main/design/business.md) | [DEFERRED.md](../DEFERRED.md) | [Governance](../GOVERNANCE.md) | [Workspace Rules](../AGENTS.md)
 
 <!-- srx:sync:start:design_index_stats -->
 * **Total Tool Dossiers:** 648 (7 manual source-level audits + 641 track dossiers)
@@ -27,7 +27,7 @@ Primary commercial revenue comes from a separate, self-hosted offering (`SharbhD
 
 An optional post-`v0.1.0` general availability (`GA`) convenience service, **Sharbh Gateway** (`SharbhDev/gateway`, [Dedicated Platforms](./platforms.md), [ADR-0014](../adr/0014-platforms.md)), stays outside this core enterprise model. It offers prepaid `metered` and quota-capped `pack` inference routing for teams that opt in. It never activates in `AirgapLocal` and never adds markup to Bring Your Own Key (`BYOK`) or local open-weight models. Launch of hosted Gateway operations requires a separate post-GA profit-and-loss brief.
 
-### Five-Document Scope Split
+### Seven-Document Scope Split
 
 This document owns commercial strategy and keeps architecture, product-led growth (`PLG`), and wire contracts in their dedicated docs.
 
@@ -38,6 +38,8 @@ This document owns commercial strategy and keeps architecture, product-led growt
 | [Dedicated Platforms](./platforms.md) | Wire contracts, `The Update Framework (TUF)` and `Dead Simple Signing Envelope (DSSE)` manifest trust, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
 | `business.md` (this doc) | Commercial model, `Apache-2.0` vs. paid boundary, packaging, pricing hypothesis, unit economics, and commercial risk frameworks. |
 | [Venture Readiness](./venture.md) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel-readiness economics, and bus-factor controls. |
+| [Narrative Playbook](./narrative.md) | Spine, headline order, phonetics, cultural airlock, visual registers, and copy projection. |
+| [Pitch Deck](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` print PDF, and Wave 2 trigger rules. |
 
 ### Buyer-Facing Value Translation Table
 
@@ -159,7 +161,7 @@ Sharbh separates software artifacts across public, Act-2 R&D, opt-in, and privat
 | Tier | Location | License | Scope | Commercial Entitlement Code |
 | :--- | :--- | :--- | :--- | :--- |
 | **Runtime Workspace** | Public repo (`crates/`) | `Apache-2.0` | Planned ADE crates (see [Release Roadmap](./roadmap.md)) | **None (forbidden)** |
-| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `7` tools (`srx-xtask`, `srx-docgen`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
+| **Repository Tooling** | Public repo (excluded standalone `crates/srx-*`) | `Apache-2.0` | `8` tools (`srx-xtask`, `srx-docgen`, `srx-font`, `srx-track`, `srx-flow`, `srx-research`, `srx-dossier`, `srx-site`) | **None (forbidden)** |
 | **Act-2 Systems Language (`Shulni`)** | `SharbhDev/shulni` (`./shulni`) | `Apache-2.0` (`sn-base`: `+ LLVM-exception`) | `srx-sn` compiler, `sn-lsp`, `sn-base`, C11 emitter ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
 | **Act-2 UI Toolkit (`Prangri`)** | `SharbhDev/prangri` (`./prangri`) | `Apache-2.0` | `pn-*` crates, `srx-sbc`, `pn-web`, `20`-gate verifier ([ADR-0009](../adr/0009-shulini.md)) | **None (forbidden)** |
 | **Opt-In Catalog (`Hub`)** | `SharbhDev/hub` | `Apache-2.0` | Static `TUF` + `DSSE` snapshot (`< 2 MiB`, [ADR-0014](../adr/0014-platforms.md)) | **None (forbidden)** |

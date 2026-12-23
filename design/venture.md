@@ -5,7 +5,7 @@
 * **Status:** Accepted (M0 Hygiene, K-INV-15 Wall, Wave 0 Tri-State, and M1 Signed Receipt Pipeline Landed; M1 Outreach and M2–M4 Active)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Diligence Guide](./diligence.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Concept Brief](./sharbh.md) | [Business Model](./business.md) | [Narrative Playbook](./narrative.md) | [Pitch Deck](./pitch.md) | [Diligence Guide](./diligence.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Two-Track Pointer](./shulini.md) | [Web Platform](./portal.md) | [Core Principles](../principles/README.md) | [ADR Index](../adr/README.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0013](../adr/0013-arcade.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -18,7 +18,7 @@ This document defines milestone proof gates and angel-readiness framing for the 
 * **Optional Pillar 2** (`SharbhDev/hub` and `SharbhDev/gateway`): Opt-in `Apache-2.0` sibling repositories for post-`v0.1.0` GA catalog and prepaid routing. [platforms.md](./platforms.md) and [ADR-0014](../adr/0014-platforms.md) own their contracts.
 * **Sharbh Labs Submodules**: `Prangri` (`./prangri`, `SharbhDev/prangri`, edge UI for `512 MiB` boards) and `Shulni` (`./shulni`, `SharbhDev/shulni`, systems language) hold gated Act-2 R&D scope. Pointer files `shulini.md` and `adr/0009-shulini.md` keep the legacy `Shulini` spelling.
 
-### Five-Document Strategic Split
+### Seven-Document Strategic Split
 
 This document owns angel-readiness sequencing, 90/10 repository priority, stop-loss links, and milestone metrics.
 
@@ -29,8 +29,10 @@ This document owns angel-readiness sequencing, 90/10 repository priority, stop-l
 | [platforms.md](./platforms.md) | Wire contracts, `TUF` + `DSSE` trust, `ZdrAssurance`, and six-origin isolation ([ADR-0014](../adr/0014-platforms.md)). |
 | [business.md](./business.md) | `Apache-2.0` vs. commercial boundary, pricing bands, pilot credit, legal setup, and risk frameworks. |
 | `venture.md` (this doc) | Trinity 90/10 priority, `M0`–`M4` proof gates, angel economics, and bus-factor controls. |
+| [narrative.md](./narrative.md) | Spine, headline order, phonetics, cultural airlock, visual registers, and copy projection. |
+| [pitch.md](./pitch.md) | Canonical `pitch/deck.yaml`, zero-JS `sharbh.dev/investors/` deck, `16:9` print PDF, and Wave 2 trigger rules. |
 
-For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `7` standalone tool crates plus `4` non-tool packages (`srx-font`, `srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
+For exact crate counts across releases, see [roadmap.md](./roadmap.md). Root [Cargo.toml](../Cargo.toml) excludes `8` standalone tool crates (including `srx-font`) plus `3` non-tool packages (`srx-pqc-sys`, `srx-arcade`, `srx-arcade-sys`).
 
 ---
 
@@ -64,7 +66,7 @@ Three root gaps reduce angel-investor confidence across the Sharbh Trinity:
 * Do not build a custom YAML receipt ledger or `SSHSIG` parser inside `srx-docgen` or `srx-site` before `M1` produces real measurements.
 * Do not publish third-party CVE replay specs until `research/security.md` records primary advisories and benign synthetic fixtures.
 * Do not rename `Sharbh`, `Prangri`, or `Shulni`, and do not remove their submodules.
-* Do not create pitch decks, promotional copy, or a `POST` intake backend during `M0`.
+* Do not launch promotional campaigns, securities-offering terms, or a `POST` intake backend during `M0`. Only the minimal zero-JS informational thesis page at `sharbh.dev/investors/` ([pitch.md](./pitch.md)) is allowed.
 
 ---
 

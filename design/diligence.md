@@ -5,7 +5,7 @@
 * **Status:** Active (M0 Buyer Discovery and Technical Diligence)
 * **Date:** 2026-12-23
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Venture Readiness](./venture.md) | [Business Model](./business.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Sovereignty Defense](./sovereignty.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Venture Readiness](./venture.md) | [Business Model](./business.md) | [Pitch Deck](./pitch.md) | [GTM Strategy](./gtm.md) | [Dedicated Platforms](./platforms.md) | [Release Roadmap](./roadmap.md) | [Web Platform](./portal.md) | [Sovereignty Defense](./sovereignty.md) | [ADR-0009](../adr/0009-shulini.md) | [ADR-0010](../adr/0010-pqc.md) | [ADR-0014](../adr/0014-platforms.md) | [ADR-0019](../adr/0019-licensing.md) | [ADR-0020](../adr/0020-commercial.md) | [Workspace Rules](../AGENTS.md)
 
 > [!NOTE]
 > All revenue, seat, pilot, and cash figures in this document represent a **Target Model — Pre-Revenue Hypothesis**. Sharbh claims zero revenue, zero ARR, and zero paid customers at version `0.0.1`.
@@ -33,7 +33,7 @@ flowchart LR
 
 ## 90-Second Technical Angel Diligence Checklist
 
-Run these six checks against `SharbhDev/sharbh` to verify governance, isolation, and release discipline without a slide deck.
+Run these six checks against `SharbhDev/sharbh` to verify governance, isolation, and release discipline directly from code (an optional zero-JS informational thesis page also sits at `sharbh.dev/investors/` per [pitch.md](./pitch.md)).
 
 | Check | Command or Artifact | Pass Criterion | Primary Source |
 | :--- | :--- | :--- | :--- |
