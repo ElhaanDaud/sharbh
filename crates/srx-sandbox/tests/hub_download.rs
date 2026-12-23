@@ -805,3 +805,143 @@ async fn download_hub_artifact_and_redirect_host_allowlist() {
 
     let _ = std::fs::remove_dir_all(&tmp);
 }
+
+#[test]
+fn srx_proxy_hub_fetch_cli_enforces_airgap_and_rejects_symlink_spec() {
+    use std::process::Command;
+
+    let bin = env!("CARGO_BIN_EXE_srx-proxy");
+    let help = Command::new(bin)
+        .arg("--help")
+        .output()
+        .unwrap_or_else(|e| panic!("run --help: {e}"));
+    assert!(help.status.success());
+    let help_stdout = String::from_utf8_lossy(&help.stdout);
+    assert!(
+        help_stdout.contains("--hub-fetch-json"),
+        "expected --hub-fetch-json in --help output: {help_stdout}"
+    );
+
+    let tmp = std::env::temp_dir().join(format!(
+        "srx-proxy-hub-cli-test-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos()
+    ));
+    std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir tmp: {e}"));
+
+    // 1. Default airgap_local blocks artifact fetch before network access.
+    let artifact_spec = tmp.join("artifact.json");
+    let artifact_dest = tmp.join("snapshot.json");
+    let artifact_json = serde_json::json!({
+        "mode": "artifact",
+        "url": "https://hub.example/marketplace/index.json",
+        "dest_path": artifact_dest.to_string_lossy(),
+        "max_bytes": 1024,
+    });
+    std::fs::write(
+        &artifact_spec,
+        serde_json::to_vec(&artifact_json).unwrap_or_else(|e| panic!("encode spec: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write artifact spec: {e}"));
+    let out = Command::new(bin)
+        .args([
+            "--hub-fetch-json",
+            artifact_spec.to_str().unwrap_or_default(),
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run artifact fetch: {e}"));
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("airgap_local_denied"),
+        "expected airgap_local_denied in stderr: {stderr}"
+    );
+    assert!(!artifact_dest.exists());
+
+    // 2. Explicit airgap_local blocks weight fetch before network access.
+    let weight_spec = tmp.join("weight.json");
+    let weight_dest = tmp.join("model.gguf");
+    let weight_json = serde_json::json!({
+        "mode": "weight",
+        "egress_tier": "airgap_local",
+        "url": "https://hub.example/models/demo.gguf",
+        "dest_path": weight_dest.to_string_lossy(),
+        "expected_sha256": "0".repeat(64),
+        "expected_bytes": 16,
+        "chunk_size": 16,
+    });
+    std::fs::write(
+        &weight_spec,
+        serde_json::to_vec(&weight_json).unwrap_or_else(|e| panic!("encode weight spec: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write weight spec: {e}"));
+    let out_w = Command::new(bin)
+        .args(["--hub-fetch-json", weight_spec.to_str().unwrap_or_default()])
+        .output()
+        .unwrap_or_else(|e| panic!("run weight fetch: {e}"));
+    assert!(!out_w.status.success());
+    let stderr_w = String::from_utf8_lossy(&out_w.stderr);
+    assert!(
+        stderr_w.contains("airgap_local_denied"),
+        "expected airgap_local_denied in weight stderr: {stderr_w}"
+    );
+    assert!(!weight_dest.exists());
+
+    // 3. Mutually exclusive flags fail closed.
+    let out_mix = Command::new(bin)
+        .args([
+            "--hub-fetch-json",
+            artifact_spec.to_str().unwrap_or_default(),
+            "--kdf-helper",
+        ])
+        .output()
+        .unwrap_or_else(|e| panic!("run mixed flags: {e}"));
+    assert!(!out_mix.status.success());
+
+    // 4. Symlink spec file rejected on Unix.
+    #[cfg(unix)]
+    {
+        let link_spec = tmp.join("artifact_link.json");
+        std::os::unix::fs::symlink(&artifact_spec, &link_spec)
+            .unwrap_or_else(|e| panic!("symlink spec: {e}"));
+        let out_link = Command::new(bin)
+            .args(["--hub-fetch-json", link_spec.to_str().unwrap_or_default()])
+            .output()
+            .unwrap_or_else(|e| panic!("run symlink spec: {e}"));
+        assert!(!out_link.status.success());
+        let stderr_link = String::from_utf8_lossy(&out_link.stderr);
+        assert!(
+            stderr_link.contains("non-symlink"),
+            "expected non-symlink error in stderr: {stderr_link}"
+        );
+    }
+
+    // 5. Unknown field rejected fail-closed by deny_unknown_fields.
+    let bad_spec = tmp.join("unknown_field.json");
+    let bad_json = serde_json::json!({
+        "mode": "artifact",
+        "url": "https://hub.example/marketplace/index.json",
+        "dest_path": artifact_dest.to_string_lossy(),
+        "max_bytes": 1024,
+        "tls_addr_override": "127.0.0.1:443",
+    });
+    std::fs::write(
+        &bad_spec,
+        serde_json::to_vec(&bad_json).unwrap_or_else(|e| panic!("encode bad spec: {e}")),
+    )
+    .unwrap_or_else(|e| panic!("write bad spec: {e}"));
+    let out_bad = Command::new(bin)
+        .args(["--hub-fetch-json", bad_spec.to_str().unwrap_or_default()])
+        .output()
+        .unwrap_or_else(|e| panic!("run bad spec: {e}"));
+    assert!(!out_bad.status.success());
+    let stderr_bad = String::from_utf8_lossy(&out_bad.stderr);
+    assert!(
+        stderr_bad.contains("unknown field"),
+        "expected unknown field error in stderr: {stderr_bad}"
+    );
+
+    let _ = std::fs::remove_dir_all(&tmp);
+}

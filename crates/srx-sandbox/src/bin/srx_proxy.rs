@@ -3,11 +3,17 @@
 
 //! Isolated `srx-proxy` helper binary (`ScopedReverseProxy`, `OptInLocalCaMitm`, and `Argon2id` KDF).
 
-use srx_sandbox::MIN_KDF_MEMORY_KIB;
+use serde::Deserialize;
+use srx_proto::EgressTier;
 use srx_sandbox::kdf::{MIN_KDF_ITERATIONS, MIN_KDF_PARALLELISM, derive_sync};
 use srx_sandbox::proxy_server::{ProxyRunConfig, decode_hex_32, run_loopback_proxy};
+use srx_sandbox::{
+    HubDownloadPolicy, HubDownloadTarget, HubFetchTarget, MAX_MIRROR_REDIRECTS, MIN_KDF_MEMORY_KIB,
+    PinnedAllowRule, download_hub_artifact, download_verified_weight,
+};
 use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
+use std::path::Path;
 use std::process::ExitCode;
 use zeroize::Zeroizing;
 
@@ -72,10 +78,11 @@ const fn unix_o_nofollow() -> i32 {
 }
 
 fn print_help() {
-    println!("srx-proxy - Isolated loopback reverse proxy and Argon2id KDF helper");
+    println!("srx-proxy - Isolated loopback reverse proxy, Hub fetcher, and Argon2id KDF helper");
     println!();
     println!("USAGE:");
     println!("  srx-proxy --receipt-pubkey-hex <64-hex> --config-json <path>");
+    println!("  srx-proxy --hub-fetch-json <path>");
     println!("  srx-proxy --kdf-helper");
     println!("  srx-proxy --version");
     println!("  srx-proxy --help");
@@ -85,6 +92,9 @@ enum ProxyMode {
     Help,
     Version,
     KdfHelper,
+    HubFetch {
+        spec_path: String,
+    },
     Serve {
         pubkey_hex: String,
         config_path: String,
@@ -95,6 +105,7 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     let mut help = false;
     let mut version = false;
     let mut kdf_helper = false;
+    let mut hub_fetch_path: Option<String> = None;
     let mut pubkey_hex: Option<String> = None;
     let mut config_path: Option<String> = None;
 
@@ -112,6 +123,16 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
             "--kdf-helper" => {
                 kdf_helper = true;
                 i += 1;
+            }
+            "--hub-fetch-json" => {
+                if hub_fetch_path.is_some() {
+                    return Err("duplicate flag: --hub-fetch-json".to_owned());
+                }
+                let Some(val) = args.get(i + 1) else {
+                    return Err("missing value for --hub-fetch-json".to_owned());
+                };
+                hub_fetch_path = Some(val.clone());
+                i += 2;
             }
             "--receipt-pubkey-hex" => {
                 if pubkey_hex.is_some() {
@@ -146,13 +167,22 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
         return Ok(ProxyMode::Version);
     }
     if kdf_helper {
-        if pubkey_hex.is_some() || config_path.is_some() {
+        if pubkey_hex.is_some() || config_path.is_some() || hub_fetch_path.is_some() {
             return Err(
-                "--kdf-helper cannot be combined with --receipt-pubkey-hex or --config-json"
+                "--kdf-helper cannot be combined with --receipt-pubkey-hex, --config-json, or --hub-fetch-json"
                     .to_owned(),
             );
         }
         return Ok(ProxyMode::KdfHelper);
+    }
+    if let Some(spec_path) = hub_fetch_path {
+        if pubkey_hex.is_some() || config_path.is_some() {
+            return Err(
+                "--hub-fetch-json cannot be combined with --receipt-pubkey-hex or --config-json"
+                    .to_owned(),
+            );
+        }
+        return Ok(ProxyMode::HubFetch { spec_path });
     }
     let Some(pubkey_hex) = pubkey_hex else {
         return Err("missing required --receipt-pubkey-hex <64-hex>".to_owned());
@@ -166,20 +196,20 @@ fn parse_proxy_args(args: &[String]) -> Result<ProxyMode, String> {
     })
 }
 
-fn read_bounded_regular_config(path: &str) -> Result<String, String> {
+fn read_bounded_regular_config(path: &str, flag_name: &str) -> Result<String, String> {
     if path.is_empty() || path.chars().any(is_bidi_or_invisible_control) {
-        return Err("invalid --config-json path".to_owned());
+        return Err(format!("invalid {flag_name} path"));
     }
     let meta = fs::symlink_metadata(path)
-        .map_err(|e| format!("failed to stat --config-json '{path}': {e}"))?;
+        .map_err(|e| format!("failed to stat {flag_name} '{path}': {e}"))?;
     if meta.file_type().is_symlink() || !meta.file_type().is_file() {
         return Err(format!(
-            "--config-json '{path}' must be a regular non-symlink file"
+            "{flag_name} '{path}' must be a regular non-symlink file"
         ));
     }
     if meta.len() > MAX_PROXY_CONFIG_BYTES as u64 {
         return Err(format!(
-            "--config-json '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
+            "{flag_name} '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
         ));
     }
     let mut opts = OpenOptions::new();
@@ -191,32 +221,255 @@ fn read_bounded_regular_config(path: &str) -> Result<String, String> {
     }
     let file = opts
         .open(path)
-        .map_err(|e| format!("failed to open --config-json '{path}': {e}"))?;
+        .map_err(|e| format!("failed to open {flag_name} '{path}': {e}"))?;
     let open_meta = file
         .metadata()
-        .map_err(|e| format!("failed to inspect --config-json '{path}': {e}"))?;
+        .map_err(|e| format!("failed to inspect {flag_name} '{path}': {e}"))?;
     if !open_meta.file_type().is_file() {
         return Err(format!(
-            "--config-json '{path}' must be a regular non-symlink file"
+            "{flag_name} '{path}' must be a regular non-symlink file"
         ));
     }
     if open_meta.len() > MAX_PROXY_CONFIG_BYTES as u64 {
         return Err(format!(
-            "--config-json '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
+            "{flag_name} '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
         ));
     }
     let mut buf = Vec::new();
     let cap = (MAX_PROXY_CONFIG_BYTES as u64).saturating_add(1);
     file.take(cap)
         .read_to_end(&mut buf)
-        .map_err(|e| format!("failed to read --config-json '{path}': {e}"))?;
+        .map_err(|e| format!("failed to read {flag_name} '{path}': {e}"))?;
     if buf.len() > MAX_PROXY_CONFIG_BYTES {
         return Err(format!(
-            "--config-json '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
+            "{flag_name} '{path}' exceeds {MAX_PROXY_CONFIG_BYTES} byte limit"
         ));
     }
-    String::from_utf8(buf)
-        .map_err(|e| format!("--config-json '{path}' contains invalid UTF-8: {e}"))
+    String::from_utf8(buf).map_err(|e| format!("{flag_name} '{path}' contains invalid UTF-8: {e}"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum HubFetchMode {
+    Artifact,
+    Weight,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum HubEgressTierArg {
+    #[default]
+    AirgapLocal,
+    LanVpnMesh,
+    InternetRelay,
+}
+
+impl From<HubEgressTierArg> for EgressTier {
+    fn from(value: HubEgressTierArg) -> Self {
+        match value {
+            HubEgressTierArg::AirgapLocal => EgressTier::AirgapLocal,
+            HubEgressTierArg::LanVpnMesh => EgressTier::LanVpnMesh,
+            HubEgressTierArg::InternetRelay => EgressTier::InternetRelay,
+        }
+    }
+}
+
+const fn default_max_redirects() -> u8 {
+    MAX_MIRROR_REDIRECTS
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct HubFetchCliSpec {
+    mode: HubFetchMode,
+    #[serde(default)]
+    egress_tier: HubEgressTierArg,
+    #[serde(default)]
+    allow_lan_rfc1918: bool,
+    #[serde(default)]
+    allowlist: Vec<PinnedAllowRule>,
+    #[serde(default)]
+    redirect_host_allowlist: Vec<PinnedAllowRule>,
+    #[serde(default = "default_max_redirects")]
+    max_redirects: u8,
+    #[serde(default)]
+    auth_bearer_env: Option<String>,
+    url: String,
+    dest_path: String,
+    #[serde(default)]
+    max_bytes: Option<u64>,
+    #[serde(default)]
+    expected_sha256: Option<String>,
+    #[serde(default)]
+    expected_bytes: Option<u64>,
+    #[serde(default)]
+    chunk_size: Option<u32>,
+    #[serde(default)]
+    chunk_sha256s: Vec<String>,
+}
+
+fn is_valid_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+fn load_optional_bearer_from_env(name: Option<&str>) -> Result<Option<Zeroizing<String>>, String> {
+    let Some(env_name) = name else {
+        return Ok(None);
+    };
+    if !is_valid_env_name(env_name) {
+        return Err(format!("invalid auth_bearer_env name '{env_name}'"));
+    }
+    let val =
+        Zeroizing::new(std::env::var(env_name).map_err(|_| {
+            format!("missing environment variable '{env_name}' for auth_bearer_env")
+        })?);
+    if val.is_empty() || val.chars().any(is_bidi_or_invisible_control) {
+        return Err(format!(
+            "environment variable '{env_name}' is empty or contains invalid characters"
+        ));
+    }
+    Ok(Some(val))
+}
+
+fn run_hub_fetch(spec_path: &str) -> ExitCode {
+    let raw_spec = match read_bounded_regular_config(spec_path, "--hub-fetch-json") {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let spec: HubFetchCliSpec = match serde_json::from_str(&raw_spec) {
+        Ok(s) => s,
+        Err(err) => {
+            eprintln!("ERROR: invalid --hub-fetch-json payload: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let auth_bearer = match load_optional_bearer_from_env(spec.auth_bearer_env.as_deref()) {
+        Ok(b) => b,
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let policy = HubDownloadPolicy {
+        egress_tier: spec.egress_tier.into(),
+        allow_lan_rfc1918: spec.allow_lan_rfc1918,
+        allowlist: spec.allowlist,
+        redirect_host_allowlist: spec.redirect_host_allowlist,
+        max_redirects: spec.max_redirects.min(MAX_MIRROR_REDIRECTS),
+        auth_bearer,
+        tls_config: None,
+        tls_addr_override: None,
+    };
+    let dest_path = Path::new(&spec.dest_path);
+
+    let rt = match tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+    {
+        Ok(r) => r,
+        Err(err) => {
+            eprintln!("ERROR: runtime init failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+
+    let summary = match spec.mode {
+        HubFetchMode::Artifact => {
+            let Some(max_bytes) = spec.max_bytes else {
+                eprintln!("ERROR: mode 'artifact' requires max_bytes");
+                return ExitCode::FAILURE;
+            };
+            if spec.expected_bytes.is_some()
+                || spec.chunk_size.is_some()
+                || !spec.chunk_sha256s.is_empty()
+            {
+                eprintln!(
+                    "ERROR: mode 'artifact' does not accept expected_bytes, chunk_size, or chunk_sha256s"
+                );
+                return ExitCode::FAILURE;
+            }
+            let target = HubFetchTarget {
+                url: spec.url,
+                max_bytes,
+                expected_sha256: spec.expected_sha256,
+            };
+            match rt.block_on(download_hub_artifact(&target, dest_path, &policy)) {
+                Ok(res) => serde_json::json!({
+                    "mode": "artifact",
+                    "dest_path": res.dest_path.to_string_lossy(),
+                    "sha256": res.sha256,
+                    "bytes_written": res.bytes_written,
+                    "redirects_followed": res.redirects_followed,
+                    "final_origin": res.final_origin,
+                }),
+                Err(err) => {
+                    eprintln!("ERROR: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        HubFetchMode::Weight => {
+            if spec.max_bytes.is_some() {
+                eprintln!("ERROR: mode 'weight' does not accept max_bytes");
+                return ExitCode::FAILURE;
+            }
+            let Some(expected_sha256) = spec.expected_sha256 else {
+                eprintln!("ERROR: mode 'weight' requires expected_sha256");
+                return ExitCode::FAILURE;
+            };
+            let Some(expected_bytes) = spec.expected_bytes else {
+                eprintln!("ERROR: mode 'weight' requires expected_bytes");
+                return ExitCode::FAILURE;
+            };
+            let Some(chunk_size) = spec.chunk_size else {
+                eprintln!("ERROR: mode 'weight' requires chunk_size");
+                return ExitCode::FAILURE;
+            };
+            let target = HubDownloadTarget {
+                url: spec.url,
+                expected_sha256,
+                expected_bytes,
+                chunk_size,
+                chunk_sha256s: spec.chunk_sha256s,
+            };
+            match rt.block_on(download_verified_weight(&target, dest_path, &policy)) {
+                Ok(res) => serde_json::json!({
+                    "mode": "weight",
+                    "dest_path": res.dest_path.to_string_lossy(),
+                    "sha256": res.sha256,
+                    "bytes_written": res.bytes_written,
+                    "chunks_verified": res.chunks_verified,
+                    "chunks_resumed": res.chunks_resumed,
+                    "redirects_followed": res.redirects_followed,
+                    "final_origin": res.final_origin,
+                }),
+                Err(err) => {
+                    eprintln!("ERROR: {err}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+    };
+
+    match serde_json::to_string(&summary) {
+        Ok(line) => {
+            println!("{line}");
+            let _ = std::io::stdout().flush();
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: failed to encode summary JSON: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -238,6 +491,7 @@ fn main() -> ExitCode {
             return ExitCode::SUCCESS;
         }
         ProxyMode::KdfHelper => return run_kdf_helper(),
+        ProxyMode::HubFetch { spec_path } => return run_hub_fetch(&spec_path),
         ProxyMode::Serve {
             pubkey_hex,
             config_path,
@@ -254,7 +508,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let raw_cfg = match read_bounded_regular_config(&config_path) {
+    let raw_cfg = match read_bounded_regular_config(&config_path, "--config-json") {
         Ok(s) => s,
         Err(err) => {
             eprintln!("ERROR: {err}");
