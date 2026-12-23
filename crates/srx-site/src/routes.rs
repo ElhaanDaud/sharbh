@@ -252,6 +252,26 @@ pub fn emit_site(
     Ok(pages.len())
 }
 
+fn theme_color_meta(data: &SiteData) -> String {
+    let tokens = data.facts.tokens.as_ref().and_then(|r| r.as_ref().ok());
+    let dark = tokens
+        .and_then(|bt| bt.themes.get("sharbh-dark"))
+        .and_then(|t| t.chrome.get("bg_canvas"))
+        .map(|c| c.rgb.to_hex())
+        .unwrap_or_else(|| "#0D1117".to_owned());
+    let light = tokens
+        .and_then(|bt| bt.themes.get("sharbh-light"))
+        .and_then(|t| t.chrome.get("bg_canvas"))
+        .map(|c| c.rgb.to_hex())
+        .unwrap_or_else(|| "#FFFFFF".to_owned());
+    format!(
+        "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"{}\">\n\
+<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"{}\">\n",
+        html_escape(&dark),
+        html_escape(&light),
+    )
+}
+
 struct ShellCtx<'a> {
     target: SiteTarget,
     resolver: &'a UrlResolver,
@@ -346,11 +366,12 @@ fn page_shell_compact(
         icon("sun-moon"),
         icon("moon"),
     );
+    let theme_meta = theme_color_meta(data);
     format!(
         "<!doctype html>\n<html lang=\"en\">\n<head>\n\
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-<title>{}</title>\n\
+{theme_meta}<title>{}</title>\n\
 <meta name=\"description\" content=\"{}\">\n\
 <link rel=\"canonical\" href=\"{}\">\n\
 {csp_meta}\
@@ -631,13 +652,14 @@ fn page_shell(
         icon("moon"),
     );
 
+    let theme_meta = theme_color_meta(data);
     format!(
         "<!doctype html>\n\
 <html lang=\"en\">\n\
 <head>\n\
 <meta charset=\"utf-8\">\n\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n\
-{csp_meta}<title>{}</title>\n\
+{theme_meta}{csp_meta}<title>{}</title>\n\
 <meta name=\"description\" content=\"{}\">\n\
 <link rel=\"canonical\" href=\"{}\">\n\
 <meta property=\"og:title\" content=\"{}\">\n\

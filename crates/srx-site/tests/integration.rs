@@ -179,6 +179,18 @@ fn release_manifest_activates_downloads_page() {
     assert!(dl_html.contains("ssh-keygen -Y verify"));
     let home_html = fs::read_to_string(out.join("index.html"))
         .unwrap_or_else(|e| panic!("read home failed: {e}"));
+    assert!(
+        home_html.contains(
+            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: dark)\" content=\"#0D1117\">"
+        ),
+        "index.html missing dark theme-color meta tag"
+    );
+    assert!(
+        home_html.contains(
+            "<meta name=\"theme-color\" media=\"(prefers-color-scheme: light)\" content=\"#FFFFFF\">"
+        ),
+        "index.html missing light theme-color meta tag"
+    );
     assert!(home_html.contains("Signed Release Active"));
     assert!(!home_html.contains("Target Budget · Pre-Code"));
     assert!(!home_html.contains("Workspace Crates (Pre-GA)"));
