@@ -9,6 +9,7 @@ extern crate alloc;
 pub mod auth;
 pub mod codec;
 pub mod daemon_rpc;
+pub mod gateway;
 pub mod hub;
 pub mod ids;
 #[cfg(feature = "std")]
@@ -32,6 +33,7 @@ pub use codec::{
     decode_worker_frame_header, encode_ext_tlv, encode_frame, encode_worker_frame,
 };
 pub use daemon_rpc::*;
+pub use gateway::*;
 pub use hub::*;
 pub use ids::*;
 #[cfg(all(feature = "std", windows))]

@@ -4,6 +4,7 @@
 //! `Cedar` policy engine, receipt verification, protected-path guards, and `K-INV-12` secret matcher.
 
 mod engine;
+pub mod gateway;
 pub mod hub;
 mod paths;
 mod report;
@@ -47,6 +48,11 @@ pub use engine::{
     MAX_CEDAR_POLICY_SOURCE_BYTES, ParsedCedarPolicyMeta, PolicyContext, PolicyDecision,
     PolicyEngine, PolicyError, PolicyRequest, PolicyVerdict, inspect_cedar_policies,
     verify_declassification_receipt, verify_session_tier_override,
+};
+pub use gateway::{
+    GatewayAttestationError, MAX_ROUTE_ATTESTATION_HEADER_BYTES, encode_route_attestation_header,
+    evaluate_pack_job_admission, format_attestation_ext_jcs, route_attestation_signing_bytes,
+    sign_route_attestation, verify_route_attestation_header,
 };
 pub use hub::{
     HubSnapshotSigningKeys, HubSnapshotVersions, HubTrustError, HubVerifyOptions,
