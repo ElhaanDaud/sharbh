@@ -21,6 +21,8 @@ pub const MAX_T3_CONFIG_BYTES: usize = 256 * 1024;
 pub const MAX_T3_SCRIPTS: usize = 64;
 /// Maximum byte length of a single script command string.
 pub const MAX_T3_COMMAND_BYTES: usize = 4_096;
+/// Maximum arguments permitted in one script command.
+pub const MAX_T3_ARGS: usize = 128;
 /// Maximum byte length of a `previewUrl` field.
 pub const MAX_T3_URL_BYTES: usize = 512;
 
@@ -130,12 +132,13 @@ fn validate_icon_path(raw: &str) -> Result<String, TaskError> {
             reason: "length must be in 1..=512".to_owned(),
         });
     }
-    if trimmed.contains('\\') || has_bad_text(trimmed) {
+    if trimmed.contains('\\') || trimmed.contains(':') || has_bad_text(trimmed) {
         return Err(TaskError::InvalidField {
             field: "iconPath",
-            reason: "backslash or control/BiDi character rejected".to_owned(),
+            reason: "backslash, colon, or control/BiDi character rejected".to_owned(),
         });
     }
+    check_no_secret("iconPath", trimmed)?;
     let path = Path::new(trimmed);
     if path.is_absolute() {
         return Err(TaskError::InvalidField {
@@ -143,16 +146,43 @@ fn validate_icon_path(raw: &str) -> Result<String, TaskError> {
             reason: "absolute path rejected".to_owned(),
         });
     }
+    let mut normal_count = 0usize;
     for comp in path.components() {
-        if matches!(
-            comp,
-            Component::ParentDir | Component::RootDir | Component::Prefix(_)
-        ) {
-            return Err(TaskError::InvalidField {
-                field: "iconPath",
-                reason: "parent traversal or absolute component rejected".to_owned(),
-            });
+        match comp {
+            Component::Normal(os) => {
+                let seg = os.to_str().ok_or_else(|| TaskError::InvalidField {
+                    field: "iconPath",
+                    reason: "non-UTF-8 path segment rejected".to_owned(),
+                })?;
+                if seg.is_empty()
+                    || seg.ends_with('.')
+                    || seg.starts_with(' ')
+                    || seg.ends_with(' ')
+                {
+                    return Err(TaskError::InvalidField {
+                        field: "iconPath",
+                        reason: "unsafe trailing dot or edge space in path segment".to_owned(),
+                    });
+                }
+                normal_count += 1;
+            }
+            Component::CurDir
+            | Component::ParentDir
+            | Component::RootDir
+            | Component::Prefix(_) => {
+                return Err(TaskError::InvalidField {
+                    field: "iconPath",
+                    reason: "relative dot, parent traversal, or absolute component rejected"
+                        .to_owned(),
+                });
+            }
         }
+    }
+    if normal_count == 0 {
+        return Err(TaskError::InvalidField {
+            field: "iconPath",
+            reason: "iconPath must contain at least one path segment".to_owned(),
+        });
     }
     Ok(trimmed.to_owned())
 }
@@ -160,12 +190,18 @@ fn validate_icon_path(raw: &str) -> Result<String, TaskError> {
 /// Validates that `previewUrl` targets only loopback HTTP origins (`127.0.0.1`, `localhost`, `[::1]`).
 pub fn validate_loopback_preview_url(raw: &str) -> Result<String, TaskError> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() || trimmed.len() > MAX_T3_URL_BYTES || has_bad_text(trimmed) {
+    if trimmed.is_empty()
+        || trimmed.len() > MAX_T3_URL_BYTES
+        || has_bad_text(trimmed)
+        || trimmed.chars().any(|c| c.is_whitespace() || c == '\\')
+    {
         return Err(TaskError::InvalidField {
             field: "previewUrl",
-            reason: "empty, oversized, or contains control/BiDi characters".to_owned(),
+            reason: "empty, oversized, or contains whitespace/backslash/control/BiDi characters"
+                .to_owned(),
         });
     }
+    check_no_secret("previewUrl", trimmed)?;
     let Some(rest) = trimmed.strip_prefix("http://") else {
         return Err(TaskError::InvalidField {
             field: "previewUrl",
@@ -209,6 +245,12 @@ pub fn validate_loopback_preview_url(raw: &str) -> Result<String, TaskError> {
         });
     }
     if let Some(port_str) = port_opt {
+        if port_str.is_empty() || !port_str.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(TaskError::InvalidField {
+                field: "previewUrl",
+                reason: format!("invalid port '{port_str}'"),
+            });
+        }
         let port = port_str
             .parse::<u16>()
             .map_err(|_| TaskError::InvalidField {
@@ -226,14 +268,52 @@ pub fn validate_loopback_preview_url(raw: &str) -> Result<String, TaskError> {
 }
 
 fn contains_shell_metachar(cmd: &str) -> bool {
-    cmd.contains("&&")
-        || cmd.contains("||")
-        || cmd.contains("$(")
+    cmd.contains('&')
+        || cmd.contains('$')
+        || cmd.contains('\\')
         || cmd.contains(';')
         || cmd.contains('|')
         || cmd.contains('`')
         || cmd.contains('>')
         || cmd.contains('<')
+}
+
+fn is_shell_or_eval_program(program: &str) -> bool {
+    let base = program
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(program)
+        .to_ascii_lowercase();
+    let stem = base
+        .strip_suffix(".exe")
+        .or_else(|| base.strip_suffix(".cmd"))
+        .or_else(|| base.strip_suffix(".bat"))
+        .unwrap_or(&base);
+    matches!(
+        stem,
+        "sh" | "bash"
+            | "zsh"
+            | "dash"
+            | "ash"
+            | "ksh"
+            | "csh"
+            | "tcsh"
+            | "fish"
+            | "cmd"
+            | "powershell"
+            | "pwsh"
+            | "env"
+            | "eval"
+            | "exec"
+            | "xargs"
+            | "sudo"
+            | "su"
+            | "doas"
+            | "osascript"
+            | "wscript"
+            | "cscript"
+            | "mshta"
+    )
 }
 
 /// Splits a simple command string into `(program, args, requires_shell_review)` without running a shell.
@@ -252,21 +332,29 @@ fn split_command_argv(cmd: &str) -> Result<(String, Vec<String>, bool), TaskErro
         });
     }
     check_no_secret("command", trimmed)?;
-    let requires_shell_review = contains_shell_metachar(trimmed);
+    let mut requires_shell_review = contains_shell_metachar(trimmed);
     let mut parts = Vec::new();
     let mut cur = String::new();
     let mut quote: Option<char> = None;
+    let mut in_token = false;
     for ch in trimmed.chars() {
         match quote {
             Some(q) if ch == q => quote = None,
             Some(_) => cur.push(ch),
-            None if ch == '"' || ch == '\'' => quote = Some(ch),
+            None if ch == '"' || ch == '\'' => {
+                quote = Some(ch);
+                in_token = true;
+            }
             None if ch.is_whitespace() => {
-                if !cur.is_empty() {
+                if in_token {
                     parts.push(std::mem::take(&mut cur));
+                    in_token = false;
                 }
             }
-            None => cur.push(ch),
+            None => {
+                cur.push(ch);
+                in_token = true;
+            }
         }
     }
     if quote.is_some() {
@@ -275,8 +363,14 @@ fn split_command_argv(cmd: &str) -> Result<(String, Vec<String>, bool), TaskErro
             reason: "unterminated quote in command".to_owned(),
         });
     }
-    if !cur.is_empty() {
+    if in_token {
         parts.push(cur);
+    }
+    if parts.len() > MAX_T3_ARGS + 1 {
+        return Err(TaskError::InvalidField {
+            field: "command",
+            reason: format!("argument count exceeds {MAX_T3_ARGS}"),
+        });
     }
     let Some((program, rest)) = parts.split_first() else {
         return Err(TaskError::InvalidField {
@@ -284,6 +378,15 @@ fn split_command_argv(cmd: &str) -> Result<(String, Vec<String>, bool), TaskErro
             reason: "empty command after parsing".to_owned(),
         });
     };
+    if program.is_empty() {
+        return Err(TaskError::InvalidField {
+            field: "command",
+            reason: "empty program token rejected".to_owned(),
+        });
+    }
+    if is_shell_or_eval_program(program) {
+        requires_shell_review = true;
+    }
     Ok((program.clone(), rest.to_vec(), requires_shell_review))
 }
 
@@ -328,6 +431,16 @@ pub fn import_t3_json(
         });
     }
 
+    if let Some(schema) = parsed._schema.as_deref() {
+        if schema.len() > MAX_T3_URL_BYTES || has_bad_text(schema) {
+            return Err(TaskError::InvalidField {
+                field: "$schema",
+                reason: "oversized or contains control/BiDi characters".to_owned(),
+            });
+        }
+        check_no_secret("$schema", schema)?;
+    }
+
     let default_env_mode = match parsed
         .default_thread_env_mode
         .as_deref()
@@ -350,6 +463,7 @@ pub fn import_t3_json(
     };
 
     let trusted = trust == WorkspaceTrustDecision::Trusted;
+    let mut seen_names = std::collections::BTreeSet::new();
     let mut warnings = Vec::new();
     let mut scripts = Vec::with_capacity(parsed.scripts.len());
     let mut tasks = Vec::with_capacity(parsed.scripts.len());
@@ -368,6 +482,12 @@ pub fn import_t3_json(
             });
         }
         check_no_secret("scripts[].name", &name)?;
+        if !seen_names.insert(name.to_ascii_lowercase()) {
+            return Err(TaskError::InvalidField {
+                field: "scripts[].name",
+                reason: format!("duplicate script name '{name}'"),
+            });
+        }
 
         let icon = match raw_script.icon.as_deref() {
             Some(ic) => {
@@ -378,6 +498,7 @@ pub fn import_t3_json(
                         reason: "invalid icon name".to_owned(),
                     });
                 }
+                check_no_secret("scripts[].icon", t)?;
                 Some(t.to_owned())
             }
             None => None,
@@ -575,5 +696,88 @@ mod tests {
         assert!(validate_loopback_preview_url("http://localhost:3000?tab=1").is_ok());
         assert!(validate_loopback_preview_url("file:///etc/hosts").is_err());
         assert!(validate_loopback_preview_url("http://127.0.0.1:0").is_err());
+    }
+
+    #[test]
+    fn hardens_shells_empty_quotes_duplicates_urls_icons_and_schema() {
+        for cmd in ["echo ok & whoami", "echo $HOME", "echo a\\nb"] {
+            let doc = format!(
+                r#"{{"scripts":[{{"name":"S","command":"{}","runOnWorktreeCreate":true}}]}}"#,
+                cmd.replace('\\', "\\\\")
+            );
+            let r = match import_t3_json(&doc, WorkspaceTrustDecision::Trusted) {
+                Ok(v) => v,
+                Err(e) => panic!("expected review-flagged parse for `{cmd}`: {e}"),
+            };
+            assert!(r.scripts[0].requires_shell_review, "missed `{cmd}`");
+            assert!(
+                r.lifecycle.auto_hooks_neutralized,
+                "not neutralized `{cmd}`"
+            );
+            assert!(r.lifecycle.runnable_on_create.is_empty());
+        }
+
+        // Shell/eval wrappers are either rejected outright by TaskSpec::validate() or neutralized.
+        for cmd in ["sh -c id", "/bin/bash -c id", "pwsh -c whoami", "env sh"] {
+            let doc = format!(
+                r#"{{"scripts":[{{"name":"S","command":"{cmd}","runOnWorktreeCreate":true}}]}}"#
+            );
+            match import_t3_json(&doc, WorkspaceTrustDecision::Trusted) {
+                Err(_) => {}
+                Ok(r) => {
+                    assert!(r.scripts[0].requires_shell_review, "missed `{cmd}`");
+                    assert!(
+                        r.lifecycle.auto_hooks_neutralized,
+                        "not neutralized `{cmd}`"
+                    );
+                    assert!(r.lifecycle.runnable_on_create.is_empty());
+                }
+            }
+        }
+
+        // Empty-quoted program rejected rather than shifting args.
+        let empty_prog = r#"{"scripts":[{"name":"Bad","command":"\"\" echo hi"}]}"#;
+        assert!(import_t3_json(empty_prog, WorkspaceTrustDecision::Trusted).is_err());
+
+        // Case-insensitive duplicate script names rejected.
+        let dup = r#"{"scripts":[{"name":"Dev","command":"pnpm dev"},{"name":"dev","command":"npm start"}]}"#;
+        assert!(import_t3_json(dup, WorkspaceTrustDecision::Trusted).is_err());
+
+        // URL whitespace, backslash, signed port, and secret rejected.
+        assert!(validate_loopback_preview_url("http://localhost:3000/a b").is_err());
+        assert!(validate_loopback_preview_url("http://localhost:3000\\a").is_err());
+        assert!(validate_loopback_preview_url("http://localhost:+3000").is_err());
+        assert!(
+            validate_loopback_preview_url(
+                "http://localhost:3000/?k=sk-proj-1234567890abcdefghijklmnop"
+            )
+            .is_err()
+        );
+
+        // iconPath "." and drive-relative "C:foo.svg" rejected.
+        assert!(
+            import_t3_json(
+                r#"{"iconPath":".","scripts":[]}"#,
+                WorkspaceTrustDecision::Trusted
+            )
+            .is_err()
+        );
+        assert!(
+            import_t3_json(
+                r#"{"iconPath":"C:foo.svg","scripts":[]}"#,
+                WorkspaceTrustDecision::Trusted
+            )
+            .is_err()
+        );
+
+        // $schema secret and BiDi rejected.
+        let schema_secret =
+            r#"{"$schema":"https://example.com/sk-proj-1234567890abcdefghijklmnop","scripts":[]}"#;
+        assert!(matches!(
+            import_t3_json(schema_secret, WorkspaceTrustDecision::Trusted),
+            Err(TaskError::SecretDetected("$schema"))
+        ));
+        let schema_bidi = "{\"$schema\":\"https://example.com/\u{202E}t3.json\",\"scripts\":[]}";
+        assert!(import_t3_json(schema_bidi, WorkspaceTrustDecision::Trusted).is_err());
     }
 }
