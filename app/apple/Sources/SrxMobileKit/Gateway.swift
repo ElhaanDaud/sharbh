@@ -766,4 +766,114 @@ public final class GatewayClient: @unchecked Sendable {
         let data = try await getData("/api/v1/models")
         return try decoder.decode(ModelsCatalogResp.self, from: data)
     }
+
+    // MARK: - T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`)
+
+    public func listThreads() async throws -> [ThreadRecord] {
+        let data = try await getData("/api/v1/threads")
+        return try decoder.decode([ThreadRecord].self, from: data)
+    }
+
+    public func createThread(
+        title: String,
+        provider: String,
+        model: String = "default",
+        envMode: String = "worktree",
+        worktreeId: String? = nil
+    ) async throws -> ThreadRecord {
+        var body: [String: Any] = [
+            "title": title,
+            "provider": provider,
+            "model": model,
+            "env_mode": envMode,
+        ]
+        if let worktreeId { body["worktree_id"] = worktreeId }
+        let data = try await postData("/api/v1/threads", body: body)
+        return try decoder.decode(ThreadRecord.self, from: data)
+    }
+
+    public func switchThreadModel(threadId: String, provider: String, model: String = "default") async throws -> ThreadRecord {
+        let body: [String: Any] = [
+            "thread_id": threadId,
+            "provider": provider,
+            "model": model,
+        ]
+        let data = try await postData("/api/v1/threads/model", body: body)
+        return try decoder.decode(ThreadRecord.self, from: data)
+    }
+
+    public func queueThreadPrompt(threadId: String, mode: String, prompt: String) async throws -> ThreadQueueItem {
+        let body: [String: Any] = [
+            "thread_id": threadId,
+            "mode": mode,
+            "prompt": prompt,
+        ]
+        let data = try await postData("/api/v1/threads/queue", body: body)
+        return try decoder.decode(ThreadQueueItem.self, from: data)
+    }
+
+    public func handoffThread(sourceThreadId: String, targetProvider: String, targetModel: String = "default") async throws -> ThreadHandoffResp {
+        let body: [String: Any] = [
+            "source_thread_id": sourceThreadId,
+            "target_provider": targetProvider,
+            "target_model": targetModel,
+        ]
+        let data = try await postData("/api/v1/threads/handoff", body: body)
+        return try decoder.decode(ThreadHandoffResp.self, from: data)
+    }
+
+    public func createThreadCheckpoint(threadId: String, turnIndex: Int, label: String? = nil) async throws -> ThreadCheckpointRecord {
+        var body: [String: Any] = [
+            "thread_id": threadId,
+            "turn_index": turnIndex,
+        ]
+        if let label { body["label"] = label }
+        let data = try await postData("/api/v1/threads/checkpoints", body: body)
+        return try decoder.decode(ThreadCheckpointRecord.self, from: data)
+    }
+
+    public func revertThreadCheckpoint(threadId: String, checkpointId: String, revertFiles: Bool = true, expectedTreeOid: String? = nil) async throws -> ThreadCheckpointRevertResp {
+        var body: [String: Any] = [
+            "thread_id": threadId,
+            "checkpoint_id": checkpointId,
+            "revert_files": revertFiles,
+        ]
+        if let expectedTreeOid { body["expected_tree_oid"] = expectedTreeOid }
+        let data = try await postData("/api/v1/threads/checkpoints/revert", body: body)
+        return try decoder.decode(ThreadCheckpointRevertResp.self, from: data)
+    }
+
+    public func archiveThread(threadId: String) async throws -> ThreadRecord {
+        let data = try await postData("/api/v1/threads/archive", body: ["thread_id": threadId])
+        return try decoder.decode(ThreadRecord.self, from: data)
+    }
+
+    public func commitWorktree(worktreeId: String, message: String, stageAll: Bool = true) async throws -> WorktreeCommitResp {
+        let body: [String: Any] = [
+            "worktree_id": worktreeId,
+            "message": message,
+            "stage_all": stageAll,
+        ]
+        let data = try await postData("/api/v1/worktrees/commit", body: body)
+        return try decoder.decode(WorktreeCommitResp.self, from: data)
+    }
+
+    public func draftWorktreePr(worktreeId: String, baseBranch: String = "main") async throws -> WorktreePrDraftResp {
+        let body: [String: Any] = [
+            "worktree_id": worktreeId,
+            "base_branch": baseBranch,
+        ]
+        let data = try await postData("/api/v1/worktrees/pr-draft", body: body)
+        return try decoder.decode(WorktreePrDraftResp.self, from: data)
+    }
+
+    public func approvePairDevice(deviceId: String, approve: Bool = true, actor: String = "apple-ui") async throws -> PairedDeviceRecord {
+        let body: [String: Any] = [
+            "device_id": deviceId,
+            "approve": approve,
+            "actor": actor,
+        ]
+        let data = try await postData("/api/v1/pairs/approve", body: body)
+        return try decoder.decode(PairedDeviceRecord.self, from: data)
+    }
 }

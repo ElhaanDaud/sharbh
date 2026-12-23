@@ -673,6 +673,114 @@ class GatewayClient(
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it)?.let(ProviderCatalogItem::fromJson) }
     }
 
+    // T3 Code Thread Hub & Control-Plane Parity (`FF-188`..`FF-194`).
+    fun listThreads(): List<ThreadRecord> =
+        parseArray(getRaw("/api/v1/threads"), ThreadRecord::fromJson)
+
+    fun createThread(
+        title: String,
+        provider: String = "claude",
+        model: String = "default",
+        envMode: String = "worktree",
+        worktreeId: String? = null,
+    ): ThreadRecord {
+        val body = JSONObject()
+            .put("title", title)
+            .put("provider", provider)
+            .put("model", model)
+            .put("env_mode", envMode)
+        if (worktreeId != null) body.put("worktree_id", worktreeId)
+        return ThreadRecord.fromJson(JSONObject(postRaw("/api/v1/threads", body)))
+    }
+
+    fun switchThreadModel(threadId: String, provider: String, model: String = "default"): ThreadRecord =
+        ThreadRecord.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/threads/model",
+                    JSONObject().put("thread_id", threadId).put("provider", provider).put("model", model),
+                ),
+            ),
+        )
+
+    fun queueThreadPrompt(threadId: String, mode: String, prompt: String): ThreadQueueItem =
+        ThreadQueueItem.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/threads/queue",
+                    JSONObject().put("thread_id", threadId).put("mode", mode).put("prompt", prompt),
+                ),
+            ),
+        )
+
+    fun handoffThread(sourceThreadId: String, targetProvider: String, targetModel: String = "default"): ThreadHandoffResp =
+        ThreadHandoffResp.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/threads/handoff",
+                    JSONObject()
+                        .put("source_thread_id", sourceThreadId)
+                        .put("target_provider", targetProvider)
+                        .put("target_model", targetModel),
+                ),
+            ),
+        )
+
+    fun createThreadCheckpoint(threadId: String, turnIndex: Int, label: String? = null): ThreadCheckpointRecord {
+        val body = JSONObject().put("thread_id", threadId).put("turn_index", turnIndex)
+        if (label != null) body.put("label", label)
+        return ThreadCheckpointRecord.fromJson(JSONObject(postRaw("/api/v1/threads/checkpoints", body)))
+    }
+
+    fun revertThreadCheckpoint(
+        threadId: String,
+        checkpointId: String,
+        revertFiles: Boolean = true,
+        expectedTreeOid: String? = null,
+    ): ThreadCheckpointRevertResp {
+        val body = JSONObject()
+            .put("thread_id", threadId)
+            .put("checkpoint_id", checkpointId)
+            .put("revert_files", revertFiles)
+        if (expectedTreeOid != null) body.put("expected_tree_oid", expectedTreeOid)
+        return ThreadCheckpointRevertResp.fromJson(JSONObject(postRaw("/api/v1/threads/checkpoints/revert", body)))
+    }
+
+    fun archiveThread(threadId: String): ThreadRecord =
+        ThreadRecord.fromJson(
+            JSONObject(postRaw("/api/v1/threads/archive", JSONObject().put("thread_id", threadId))),
+        )
+
+    fun commitWorktree(worktreeId: String, message: String, stageAll: Boolean = true): WorktreeCommitResp =
+        WorktreeCommitResp.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/worktrees/commit",
+                    JSONObject().put("worktree_id", worktreeId).put("message", message).put("stage_all", stageAll),
+                ),
+            ),
+        )
+
+    fun draftWorktreePr(worktreeId: String, baseBranch: String = "main"): WorktreePrDraftResp =
+        WorktreePrDraftResp.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/worktrees/pr-draft",
+                    JSONObject().put("worktree_id", worktreeId).put("base_branch", baseBranch),
+                ),
+            ),
+        )
+
+    fun approvePairDevice(deviceId: String, approve: Boolean = true, actor: String = "android-ui"): PairedDeviceRecord =
+        PairedDeviceRecord.fromJson(
+            JSONObject(
+                postRaw(
+                    "/api/v1/pairs/approve",
+                    JSONObject().put("device_id", deviceId).put("approve", approve).put("actor", actor),
+                ),
+            ),
+        )
+
     companion object {
         fun parseSseSnapshotBlock(block: String): GatewaySnapshot? {
             var eventName: String? = null

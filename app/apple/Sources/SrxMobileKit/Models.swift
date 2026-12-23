@@ -113,9 +113,27 @@ public struct PairedDeviceRecord: Codable, Identifiable, Equatable, Sendable {
     public let surface: String
     public let ticketCode: String
     public let revoked: Bool
+    public let approved: Bool
+
+    public init(id: String, surface: String, ticketCode: String, revoked: Bool, approved: Bool = false) {
+        self.id = id
+        self.surface = surface
+        self.ticketCode = ticketCode
+        self.revoked = revoked
+        self.approved = approved
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decode(String.self, forKey: .id)
+        self.surface = try c.decode(String.self, forKey: .surface)
+        self.ticketCode = try c.decode(String.self, forKey: .ticketCode)
+        self.revoked = try c.decode(Bool.self, forKey: .revoked)
+        self.approved = try c.decodeIfPresent(Bool.self, forKey: .approved) ?? false
+    }
 
     enum CodingKeys: String, CodingKey {
-        case id, surface, revoked
+        case id, surface, revoked, approved
         case ticketCode = "ticket_code"
     }
 }
@@ -928,6 +946,131 @@ public struct MobileSettingsState: Equatable, Sendable {
     public var pushAlertsEnabled: Bool = true
     public var voiceSafetyGate: Bool = true
     public var diffStyle: String = "unified"
+    public var defaultThreadProvider: String = "claude"
+    public var defaultThreadEnvMode: String = "worktree"
+    public var defaultPromptDelivery: String = "steer"
+    public var requireApprovalForNewDevices: Bool = true
+    public var t3UntrustedHooksBlocked: Bool = true
+    public var controlPlanePort: Int = 3773
 
     public init() {}
+}
+
+/// Multi-Agent Thread Hub record matching `srx-relay` `/api/v1/threads` (`FF-189`).
+public struct ThreadRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let title: String
+    public let provider: String
+    public let model: String
+    public let envMode: String
+    public let worktreeId: String?
+    public let sessionId: String?
+    public let status: String
+    public let turnCount: Int
+    public let queuedCount: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, provider, model, status
+        case envMode = "env_mode"
+        case worktreeId = "worktree_id"
+        case sessionId = "session_id"
+        case turnCount = "turn_count"
+        case queuedCount = "queued_count"
+    }
+}
+
+/// Queued or steering prompt returned by `POST /api/v1/threads/queue`.
+public struct ThreadQueueItem: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let threadId: String
+    public let mode: String
+    public let prompt: String
+    public let delivered: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, mode, prompt, delivered
+        case threadId = "thread_id"
+    }
+}
+
+/// Cross-agent handoff response returned by `POST /api/v1/threads/handoff`.
+public struct ThreadHandoffResp: Codable, Equatable, Sendable {
+    public let sourceThreadId: String
+    public let targetThread: ThreadRecord
+    public let scrubbedSummary: String
+
+    enum CodingKeys: String, CodingKey {
+        case sourceThreadId = "source_thread_id"
+        case targetThread = "target_thread"
+        case scrubbedSummary = "scrubbed_summary"
+    }
+}
+
+/// Persisted turn-by-turn Git checkpoint returned by `POST /api/v1/threads/checkpoints`.
+public struct ThreadCheckpointRecord: Codable, Identifiable, Equatable, Sendable {
+    public let id: String
+    public let threadId: String
+    public let turnIndex: Int
+    public let label: String
+    public let treeOid: String
+    public let diffSummary: String
+    public let reverted: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id, label, reverted
+        case threadId = "thread_id"
+        case turnIndex = "turn_index"
+        case treeOid = "tree_oid"
+        case diffSummary = "diff_summary"
+    }
+}
+
+/// Checkpoint revert response returned by `POST /api/v1/threads/checkpoints/revert`.
+public struct ThreadCheckpointRevertResp: Codable, Equatable, Sendable {
+    public let checkpointId: String
+    public let threadId: String
+    public let revertedFiles: Bool
+    public let restoredTreeOid: String
+
+    enum CodingKeys: String, CodingKey {
+        case checkpointId = "checkpoint_id"
+        case threadId = "thread_id"
+        case revertedFiles = "reverted_files"
+        case restoredTreeOid = "restored_tree_oid"
+    }
+}
+
+/// Worktree commit response returned by `POST /api/v1/worktrees/commit`.
+public struct WorktreeCommitResp: Codable, Equatable, Sendable {
+    public let worktreeId: String
+    public let commitOid: String
+    public let branch: String
+    public let summary: String
+
+    enum CodingKeys: String, CodingKey {
+        case branch, summary
+        case worktreeId = "worktree_id"
+        case commitOid = "commit_oid"
+    }
+}
+
+/// Offline PR draft response returned by `POST /api/v1/worktrees/pr-draft`.
+public struct WorktreePrDraftResp: Codable, Equatable, Sendable {
+    public let worktreeId: String
+    public let headBranch: String
+    public let baseBranch: String
+    public let title: String
+    public let bodyMarkdown: String
+    public let filesChanged: Int
+    public let insertions: Int
+    public let deletions: Int
+
+    enum CodingKeys: String, CodingKey {
+        case title, insertions, deletions
+        case worktreeId = "worktree_id"
+        case headBranch = "head_branch"
+        case baseBranch = "base_branch"
+        case bodyMarkdown = "body_markdown"
+        case filesChanged = "files_changed"
+    }
 }

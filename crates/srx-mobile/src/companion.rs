@@ -1335,4 +1335,145 @@ mod opencode_companion_tests {
         profile.set_compaction_buffer_pct(90);
         assert_eq!(profile.compaction_buffer_pct, 50);
     }
+
+    #[test]
+    fn mobile_thread_hub_state_bounds_defaults_and_selection() {
+        let mut hub = MobileThreadHubState::default();
+        assert_eq!(hub.default_provider, "claude");
+        assert_eq!(hub.default_env_mode, "worktree");
+        assert_eq!(hub.default_prompt_delivery, "steer");
+        assert_eq!(hub.control_plane_port, 3773);
+        assert!(hub.require_approval_for_new_devices);
+        assert!(hub.t3_untrusted_hooks_blocked);
+
+        let many: Vec<MobileThreadSummary> = (0..80)
+            .map(|i| MobileThreadSummary {
+                id: format!("thr-{i}"),
+                title: format!("Thread {i}"),
+                provider: "claude".to_owned(),
+                model: "default".to_owned(),
+                env_mode: "worktree".to_owned(),
+                turn_count: i,
+                queued_count: 0,
+            })
+            .collect();
+        hub.sync_threads(many);
+        assert_eq!(hub.threads.len(), MAX_MOBILE_THREADS);
+        assert_eq!(hub.active_thread_id.as_deref(), Some("thr-0"));
+        assert!(hub.select_thread("thr-5"));
+        assert_eq!(hub.active_thread_id.as_deref(), Some("thr-5"));
+        assert!(!hub.select_thread("thr-missing"));
+        assert_eq!(hub.cycle_default_provider(), "codex");
+        assert_eq!(hub.toggle_prompt_delivery(), "queue");
+        assert_eq!(hub.toggle_prompt_delivery(), "steer");
+        hub.set_pending_device_approvals(3);
+        assert_eq!(hub.pending_device_approvals, 3);
+    }
+}
+
+/// Hard upper bound for Thread Hub entries synchronized on mobile surfaces.
+pub const MAX_MOBILE_THREADS: usize = 64;
+
+/// Compact Thread Hub summary synced across Desktop, Web, TUI, iOS, and Android (`FF-189`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileThreadSummary {
+    pub id: String,
+    pub title: String,
+    pub provider: String,
+    pub model: String,
+    pub env_mode: String,
+    pub turn_count: u32,
+    pub queued_count: u32,
+}
+
+const MOBILE_T3_PROVIDERS: [&str; 7] = [
+    "claude",
+    "codex",
+    "opencode",
+    "cursor",
+    "grok",
+    "antigravity",
+    "local",
+];
+
+/// Headless pure-Rust Thread Hub & T3 Code control-plane state for mobile clients.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MobileThreadHubState {
+    pub threads: Vec<MobileThreadSummary>,
+    pub active_thread_id: Option<String>,
+    pub pending_device_approvals: usize,
+    pub default_provider: String,
+    pub default_env_mode: String,
+    pub default_prompt_delivery: String,
+    pub control_plane_port: u16,
+    pub require_approval_for_new_devices: bool,
+    pub t3_untrusted_hooks_blocked: bool,
+}
+
+impl Default for MobileThreadHubState {
+    fn default() -> Self {
+        Self {
+            threads: Vec::new(),
+            active_thread_id: None,
+            pending_device_approvals: 0,
+            default_provider: "claude".to_owned(),
+            default_env_mode: "worktree".to_owned(),
+            default_prompt_delivery: "steer".to_owned(),
+            control_plane_port: 3773,
+            require_approval_for_new_devices: true,
+            t3_untrusted_hooks_blocked: true,
+        }
+    }
+}
+
+impl MobileThreadHubState {
+    /// Replaces thread summaries bounded to [`MAX_MOBILE_THREADS`] while preserving a valid selection.
+    pub fn sync_threads(&mut self, mut incoming: Vec<MobileThreadSummary>) {
+        incoming.truncate(MAX_MOBILE_THREADS);
+        self.threads = incoming;
+        if let Some(id) = &self.active_thread_id
+            && !self.threads.iter().any(|t| &t.id == id)
+        {
+            self.active_thread_id = None;
+        }
+        if self.active_thread_id.is_none() {
+            self.active_thread_id = self.threads.first().map(|t| t.id.clone());
+        }
+    }
+
+    /// Updates the pending unapproved device counter surfaced on mobile badges.
+    pub fn set_pending_device_approvals(&mut self, count: usize) {
+        self.pending_device_approvals = count;
+    }
+
+    /// Selects an active thread by ID if present.
+    pub fn select_thread(&mut self, id: &str) -> bool {
+        if self.threads.iter().any(|t| t.id == id) {
+            self.active_thread_id = Some(id.to_owned());
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Cycles the default Thread Hub provider through the T3 Code roster.
+    pub fn cycle_default_provider(&mut self) -> &str {
+        let idx = MOBILE_T3_PROVIDERS
+            .iter()
+            .position(|&p| p == self.default_provider.as_str())
+            .unwrap_or(0);
+        self.default_provider =
+            MOBILE_T3_PROVIDERS[(idx + 1) % MOBILE_T3_PROVIDERS.len()].to_owned();
+        self.default_provider.as_str()
+    }
+
+    /// Toggles default prompt delivery between `steer` and `queue`.
+    pub fn toggle_prompt_delivery(&mut self) -> &str {
+        self.default_prompt_delivery = if self.default_prompt_delivery == "steer" {
+            "queue".to_owned()
+        } else {
+            "steer".to_owned()
+        };
+        self.default_prompt_delivery.as_str()
+    }
 }

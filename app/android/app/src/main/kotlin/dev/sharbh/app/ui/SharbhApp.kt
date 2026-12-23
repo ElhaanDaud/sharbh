@@ -1383,27 +1383,51 @@ private fun PairScreen(
                     Column {
                         Text(pair.surface, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            if (pair.revoked) "Revoked" else "Active",
+                            when {
+                                pair.revoked -> "Revoked"
+                                pair.approved -> "Active"
+                                else -> "Pending approval"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
                     if (!pair.revoked && !client.tvKiosk) {
-                        OutlinedButton(
-                            onClick = {
-                                Thread {
-                                    val res = runCatching { client.revokePair(pair.id) }
-                                    mainHandler.post {
-                                        res
-                                            .onSuccess {
-                                                pairError = null
-                                                refreshPairs()
-                                                onRefresh()
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (!pair.approved) {
+                                Button(
+                                    onClick = {
+                                        Thread {
+                                            val res = runCatching { client.approvePairDevice(pair.id) }
+                                            mainHandler.post {
+                                                res
+                                                    .onSuccess {
+                                                        pairError = null
+                                                        refreshPairs()
+                                                        onRefresh()
+                                                    }
+                                                    .onFailure { pairError = it.message ?: "Approve failed" }
                                             }
-                                            .onFailure { pairError = it.message ?: "Revoke failed" }
-                                    }
-                                }.start()
-                            },
-                        ) { Text("Revoke") }
+                                        }.start()
+                                    },
+                                ) { Text("Approve") }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    Thread {
+                                        val res = runCatching { client.revokePair(pair.id) }
+                                        mainHandler.post {
+                                            res
+                                                .onSuccess {
+                                                    pairError = null
+                                                    refreshPairs()
+                                                    onRefresh()
+                                                }
+                                                .onFailure { pairError = it.message ?: "Revoke failed" }
+                                        }
+                                    }.start()
+                                },
+                            ) { Text("Revoke") }
+                        }
                     }
                 }
             }
@@ -1425,15 +1449,21 @@ private fun ChatScreen(
     var delivery by remember { mutableIntStateOf(0) }
     var btwMode by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("Ready") }
+    var threads by remember { mutableStateOf<List<ThreadRecord>>(emptyList()) }
+    var activeThreadId by remember { mutableStateOf<String?>(null) }
+    var prDraft by remember { mutableStateOf<WorktreePrDraftResp?>(null) }
 
     fun refreshChat() {
         Thread {
             val s = runCatching { client.listChatSessions() }.getOrDefault(emptyList())
             val p = runCatching { client.getPins().pinnedIds }.getOrDefault(emptyList())
+            val t = runCatching { client.listThreads() }.getOrDefault(emptyList())
             mainHandler.post {
                 sessions = s
                 pinnedIds = p
+                threads = t
                 if (activeSessionId == null) activeSessionId = s.firstOrNull()?.sessionId
+                if (activeThreadId == null) activeThreadId = t.firstOrNull()?.id
             }
         }.start()
     }
@@ -1512,6 +1542,107 @@ private fun ChatScreen(
                                 mainHandler.post { res.onSuccess { pinnedIds = it.pinnedIds } }
                             }.start()
                         }) { Text(if (pinnedIds.contains(chat.sessionId)) "Unpin" else "Pin") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("T3 Code Thread Hub (${threads.size})", style = MaterialTheme.typography.titleMedium)
+                        if (!client.tvKiosk) {
+                            Button(onClick = {
+                                Thread {
+                                    val res = runCatching {
+                                        client.createThread(
+                                            title = "Thread ${threads.size + 1}",
+                                            provider = settings.defaultThreadProvider,
+                                            envMode = settings.defaultThreadEnvMode,
+                                        )
+                                    }
+                                    mainHandler.post {
+                                        res.onSuccess {
+                                            activeThreadId = it.id
+                                            refreshChat()
+                                        }.onFailure { status = it.message ?: "Create thread failed" }
+                                    }
+                                }.start()
+                            }) { Text("+ Thread") }
+                        }
+                    }
+                    threads.take(6).forEach { thr ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().clickable { activeThreadId = thr.id },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("${thr.title} [${thr.provider}/${thr.model}]", style = MaterialTheme.typography.bodySmall)
+                            Text("t=${thr.turnCount} q=${thr.queuedCount}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    val curTid = activeThreadId
+                    if (!client.tvKiosk && curTid != null) {
+                        val providers = listOf("claude", "codex", "opencode", "cursor", "grok", "antigravity", "local")
+                        val curProv = threads.firstOrNull { it.id == curTid }?.provider ?: settings.defaultThreadProvider
+                        val nextProv = providers[(providers.indexOf(curProv).coerceAtLeast(0) + 1) % providers.size]
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            OutlinedButton(onClick = {
+                                Thread {
+                                    runCatching { client.switchThreadModel(curTid, nextProv, "default") }
+                                    mainHandler.post { refreshChat() }
+                                }.start()
+                            }) { Text("Swap") }
+                            OutlinedButton(onClick = {
+                                val text = promptText.trim().ifEmpty { "Continue" }
+                                Thread {
+                                    runCatching { client.queueThreadPrompt(curTid, "steer", text) }
+                                    mainHandler.post { refreshChat() }
+                                }.start()
+                            }) { Text("Steer") }
+                            OutlinedButton(onClick = {
+                                Thread {
+                                    runCatching { client.handoffThread(curTid, nextProv) }
+                                    mainHandler.post { refreshChat() }
+                                }.start()
+                            }) { Text("Handoff") }
+                            OutlinedButton(onClick = {
+                                val turn = (threads.firstOrNull { it.id == curTid }?.turnCount ?: 0) + 1
+                                Thread {
+                                    runCatching { client.createThreadCheckpoint(curTid, turn, "mobile") }
+                                    mainHandler.post { refreshChat() }
+                                }.start()
+                            }) { Text("Ckpt") }
+                        }
+                        val wtId = threads.firstOrNull { it.id == curTid }?.worktreeId
+                        if (wtId != null) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                OutlinedButton(onClick = {
+                                    Thread {
+                                        val res = runCatching { client.commitWorktree(wtId, "feat: mobile commit") }
+                                        mainHandler.post {
+                                            res.onSuccess { status = "Committed ${it.commitOid}" }
+                                                .onFailure { status = it.message ?: "Commit failed" }
+                                        }
+                                    }.start()
+                                }) { Text("Commit") }
+                                OutlinedButton(onClick = {
+                                    Thread {
+                                        val res = runCatching { client.draftWorktreePr(wtId, "main") }
+                                        mainHandler.post {
+                                            res.onSuccess { prDraft = it }
+                                                .onFailure { status = it.message ?: "PR draft failed" }
+                                        }
+                                    }.start()
+                                }) { Text("PR Draft") }
+                            }
+                        }
+                    }
+                    prDraft?.let { draft ->
+                        Text("PR: ${draft.title} (${draft.headBranch} -> ${draft.baseBranch})", style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -1660,6 +1791,47 @@ private fun SettingsScreen(
                                 mainHandler.post { res.onSuccess { machines = it } }
                             }.start()
                         }) { Text("Add SSH Machine") }
+                    }
+                }
+            }
+        }
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("T3 Code Control Plane (Port ${settings.controlPlanePort})", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Provider: ${settings.defaultThreadProvider}")
+                        OutlinedButton(onClick = {
+                            val list = listOf("claude", "codex", "opencode", "cursor", "grok", "antigravity", "local")
+                            val next = list[(list.indexOf(settings.defaultThreadProvider).coerceAtLeast(0) + 1) % list.size]
+                            onSettingsChange(settings.copy(defaultThreadProvider = next))
+                        }) { Text("Cycle") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Env: ${settings.defaultThreadEnvMode}")
+                        OutlinedButton(onClick = {
+                            val next = if (settings.defaultThreadEnvMode == "worktree") "local" else "worktree"
+                            onSettingsChange(settings.copy(defaultThreadEnvMode = next))
+                        }) { Text("Toggle") }
+                        Text("Delivery: ${settings.defaultPromptDelivery}")
+                        OutlinedButton(onClick = {
+                            val next = if (settings.defaultPromptDelivery == "steer") "queue" else "steer"
+                            onSettingsChange(settings.copy(defaultPromptDelivery = next))
+                        }) { Text("Toggle") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Require Approval For New Devices")
+                        Switch(
+                            checked = settings.requireApprovalForNewDevices,
+                            onCheckedChange = { onSettingsChange(settings.copy(requireApprovalForNewDevices = it)) },
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Block Untrusted t3.json Hooks")
+                        Switch(
+                            checked = settings.t3UntrustedHooksBlocked,
+                            onCheckedChange = { onSettingsChange(settings.copy(t3UntrustedHooksBlocked = it)) },
+                        )
                     }
                 }
             }

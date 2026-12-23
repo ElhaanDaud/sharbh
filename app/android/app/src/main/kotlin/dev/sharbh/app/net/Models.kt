@@ -128,6 +128,7 @@ data class PairedDeviceRecord(
     val surface: String,
     val ticketCode: String,
     val revoked: Boolean,
+    val approved: Boolean = false,
 ) {
     companion object {
         fun fromJson(json: JSONObject): PairedDeviceRecord = PairedDeviceRecord(
@@ -135,6 +136,7 @@ data class PairedDeviceRecord(
             surface = json.optString("surface", "mobile"),
             ticketCode = json.optString("ticket_code"),
             revoked = json.optBoolean("revoked", false),
+            approved = json.optBoolean("approved", false),
         )
     }
 }
@@ -800,7 +802,147 @@ data class MobileSettingsState(
     val pushAlertsEnabled: Boolean = true,
     val voiceSafetyGate: Boolean = true,
     val diffStyle: String = "unified",
+    val defaultThreadProvider: String = "claude",
+    val defaultThreadEnvMode: String = "worktree",
+    val defaultPromptDelivery: String = "steer",
+    val controlPlanePort: Int = 3773,
+    val requireApprovalForNewDevices: Boolean = true,
+    val t3UntrustedHooksBlocked: Boolean = true,
 )
+
+data class ThreadRecord(
+    val id: String,
+    val title: String,
+    val provider: String,
+    val model: String,
+    val envMode: String,
+    val worktreeId: String?,
+    val status: String,
+    val turnCount: Int,
+    val queuedCount: Int,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ThreadRecord = ThreadRecord(
+            id = json.optString("id"),
+            title = json.optString("title"),
+            provider = json.optString("provider", "claude"),
+            model = json.optString("model", "default"),
+            envMode = json.optString("env_mode", "worktree"),
+            worktreeId = json.optString("worktree_id").ifEmpty { null },
+            status = json.optString("status", "Active"),
+            turnCount = json.optInt("turn_count", 0),
+            queuedCount = json.optInt("queued_count", 0),
+        )
+    }
+}
+
+data class ThreadQueueItem(
+    val id: String,
+    val threadId: String,
+    val mode: String,
+    val prompt: String,
+    val delivered: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ThreadQueueItem = ThreadQueueItem(
+            id = json.optString("id"),
+            threadId = json.optString("thread_id"),
+            mode = json.optString("mode", "steer"),
+            prompt = json.optString("prompt"),
+            delivered = json.optBoolean("delivered", false),
+        )
+    }
+}
+
+data class ThreadHandoffResp(
+    val sourceThreadId: String,
+    val targetThread: ThreadRecord,
+    val scrubbedSummary: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ThreadHandoffResp = ThreadHandoffResp(
+            sourceThreadId = json.optString("source_thread_id"),
+            targetThread = ThreadRecord.fromJson(json.getJSONObject("target_thread")),
+            scrubbedSummary = json.optString("scrubbed_summary"),
+        )
+    }
+}
+
+data class ThreadCheckpointRecord(
+    val id: String,
+    val threadId: String,
+    val turnIndex: Int,
+    val label: String,
+    val treeOid: String,
+    val reverted: Boolean,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ThreadCheckpointRecord = ThreadCheckpointRecord(
+            id = json.optString("id"),
+            threadId = json.optString("thread_id"),
+            turnIndex = json.optInt("turn_index", 0),
+            label = json.optString("label"),
+            treeOid = json.optString("tree_oid"),
+            reverted = json.optBoolean("reverted", false),
+        )
+    }
+}
+
+data class ThreadCheckpointRevertResp(
+    val checkpointId: String,
+    val threadId: String,
+    val revertedFiles: Boolean,
+    val restoredTreeOid: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): ThreadCheckpointRevertResp = ThreadCheckpointRevertResp(
+            checkpointId = json.optString("checkpoint_id"),
+            threadId = json.optString("thread_id"),
+            revertedFiles = json.optBoolean("reverted_files", false),
+            restoredTreeOid = json.optString("restored_tree_oid"),
+        )
+    }
+}
+
+data class WorktreeCommitResp(
+    val worktreeId: String,
+    val commitOid: String,
+    val branch: String,
+    val summary: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): WorktreeCommitResp = WorktreeCommitResp(
+            worktreeId = json.optString("worktree_id"),
+            commitOid = json.optString("commit_oid"),
+            branch = json.optString("branch"),
+            summary = json.optString("summary"),
+        )
+    }
+}
+
+data class WorktreePrDraftResp(
+    val worktreeId: String,
+    val headBranch: String,
+    val baseBranch: String,
+    val title: String,
+    val bodyMarkdown: String,
+    val filesChanged: Int,
+    val insertions: Int,
+    val deletions: Int,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): WorktreePrDraftResp = WorktreePrDraftResp(
+            worktreeId = json.optString("worktree_id"),
+            headBranch = json.optString("head_branch"),
+            baseBranch = json.optString("base_branch"),
+            title = json.optString("title"),
+            bodyMarkdown = json.optString("body_markdown"),
+            filesChanged = json.optInt("files_changed", 0),
+            insertions = json.optInt("insertions", 0),
+            deletions = json.optInt("deletions", 0),
+        )
+    }
+}
 
 fun movePinUp(pins: List<String>, id: String): List<String> {
     val idx = pins.indexOf(id)

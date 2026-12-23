@@ -904,11 +904,17 @@ struct PairScreen: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(pair.surface).font(.headline)
-                                Text(pair.revoked ? "Revoked" : "Active")
+                                Text(pair.revoked ? "Revoked" : (pair.approved ? "Active" : "Pending approval"))
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if !pair.revoked && !pair.approved && !store.client.tvKiosk {
+                                Button("Approve") {
+                                    Task { await store.approveDevice(deviceId: pair.id) }
+                                }
+                                .buttonStyle(.borderedProminent)
+                            }
                             if !pair.revoked && !store.client.tvKiosk {
                                 Button("Revoke", role: .destructive) {
                                     Task {
@@ -990,6 +996,59 @@ struct ChatScreen: View {
                             }
                             .buttonStyle(.bordered)
                         }
+                    }
+                }
+
+                Section("T3 Code Thread Hub (\(store.threads.count))") {
+                    if !store.client.tvKiosk {
+                        HStack {
+                            Button("+ New Thread") {
+                                Task { await store.createThread(title: "Thread \(store.threads.count + 1)") }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Button("Refresh") {
+                                Task { await store.refreshThreads() }
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                    ForEach(store.threads) { thr in
+                        Button {
+                            store.activeThreadId = thr.id
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading) {
+                                    Text(thr.title).font(.caption.bold())
+                                    Text("\(thr.provider)/\(thr.model) · \(thr.envMode) · t=\(thr.turnCount) q=\(thr.queuedCount)")
+                                        .font(.caption2).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if store.activeThreadId == thr.id {
+                                    Text("Active").font(.caption2.bold())
+                                }
+                            }
+                        }
+                    }
+                    if !store.client.tvKiosk && store.activeThreadId != nil {
+                        HStack {
+                            Button("Swap") { Task { await store.cycleActiveThreadProvider() } }
+                            Button("Steer") { Task { await store.sendThreadPrompt(mode: "steer", prompt: promptText.isEmpty ? "Continue" : promptText) } }
+                            Button("Handoff") { Task { await store.handoffActiveThread() } }
+                            Button("Ckpt") { Task { await store.saveActiveThreadCheckpoint() } }
+                            Button("Archive") { Task { await store.archiveActiveThread() } }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if !store.client.tvKiosk, let wtId = store.worktrees.first?.id {
+                        HStack {
+                            Button("Commit") { Task { await store.commitWorktree(worktreeId: wtId, message: "feat: mobile commit") } }
+                            Button("PR Draft") { Task { await store.draftWorktreePr(worktreeId: wtId) } }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                    if let pr = store.lastPrDraft {
+                        Text("PR Draft: \(pr.title) (\(pr.headBranch) -> \(pr.baseBranch))")
+                            .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
 
@@ -1130,6 +1189,27 @@ struct SettingsScreen: View {
                             }
                         }
                     }
+                }
+
+                Section("T3 Code Control Plane (Port \(store.settings.controlPlanePort))") {
+                    Picker("Default Provider", selection: $store.settings.defaultThreadProvider) {
+                        ForEach(["claude", "codex", "opencode", "cursor", "grok", "antigravity", "local"], id: \.self) {
+                            Text($0).tag($0)
+                        }
+                    }
+                    Picker("Default Environment", selection: $store.settings.defaultThreadEnvMode) {
+                        Text("worktree").tag("worktree")
+                        Text("local").tag("local")
+                    }
+                    Picker("Prompt Delivery", selection: $store.settings.defaultPromptDelivery) {
+                        Text("steer").tag("steer")
+                        Text("queue").tag("queue")
+                    }
+                    Toggle("Require Approval For New Devices", isOn: $store.settings.requireApprovalForNewDevices)
+                    Toggle("Block Untrusted t3.json Hooks", isOn: $store.settings.t3UntrustedHooksBlocked)
+                    Text("Pending device approvals: \(store.pendingDeviceApprovalCount)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Security, Push & Voice") {

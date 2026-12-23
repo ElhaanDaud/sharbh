@@ -477,4 +477,34 @@ class GatewayAndThemeTest {
             client.voiceSession(action = "dictate", transcriptUtf8 = "status")
         }
     }
+
+    @Test
+    fun t3CodeModelsDecodeAndKioskGuardsRejectMutations() {
+        val pair = PairedDeviceRecord.fromJson(
+            JSONObject("""{"id":"d1","surface":"mobile","ticket_code":"123456","revoked":false,"approved":false}"""),
+        )
+        assertFalse(pair.approved)
+        val approved = PairedDeviceRecord.fromJson(
+            JSONObject("""{"id":"d2","surface":"web","ticket_code":"654321","revoked":false,"approved":true}"""),
+        )
+        assertTrue(approved.approved)
+
+        val thr = ThreadRecord.fromJson(
+            JSONObject("""{"id":"thr-1","title":"Auth","provider":"claude","model":"default","env_mode":"worktree","turn_count":2,"queued_count":1}"""),
+        )
+        assertEquals("claude", thr.provider)
+        assertEquals(2, thr.turnCount)
+        assertEquals(1, thr.queuedCount)
+
+        val pr = WorktreePrDraftResp.fromJson(
+            JSONObject("""{"worktree_id":"wt-1","head_branch":"feat/x","base_branch":"main","title":"Draft X","body_markdown":"body","files_changed":3,"insertions":12,"deletions":4}"""),
+        )
+        assertEquals("feat/x", pr.headBranch)
+        assertEquals(3, pr.filesChanged)
+
+        val kiosk = GatewayClient(baseUrl = "http://127.0.0.1:7840", token = "tok", tvKiosk = true)
+        assertThrows(IllegalStateException::class.java) { kiosk.createThread("Blocked") }
+        assertThrows(IllegalStateException::class.java) { kiosk.approvePairDevice("d1") }
+        assertThrows(IllegalStateException::class.java) { kiosk.commitWorktree("wt-1", "msg") }
+    }
 }

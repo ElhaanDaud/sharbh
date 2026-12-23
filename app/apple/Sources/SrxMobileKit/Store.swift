@@ -37,6 +37,15 @@ public final class SharbhStore: ObservableObject {
     @Published public var lastSseEventId: String?
     @Published public var lastVoiceStatus: String?
     @Published public var pairedDeviceId: String?
+    @Published public var threads: [ThreadRecord] = []
+    @Published public var activeThreadId: String?
+    @Published public var lastPrDraft: WorktreePrDraftResp?
+
+    public var pendingDeviceApprovalCount: Int {
+        pairs.filter { !$0.revoked && !$0.approved }.count
+    }
+
+    private static let t3Providers = ["claude", "codex", "opencode", "cursor", "grok", "antigravity", "local"]
 
     private var sseTask: Task<Void, Never>?
 
@@ -306,6 +315,122 @@ public final class SharbhStore: ObservableObject {
             } else {
                 _ = try await client.decideApproval(approvalId: id, allow: allow)
             }
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    // MARK: - T3 Code Thread Hub Actions (`FF-189`..`FF-194`)
+
+    public func refreshThreads() async {
+        do {
+            let list = try await client.listThreads()
+            threads = list
+            if let active = activeThreadId, !threads.contains(where: { $0.id == active }) {
+                activeThreadId = nil
+            }
+            if activeThreadId == nil {
+                activeThreadId = threads.first?.id
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func createThread(title: String) async {
+        do {
+            let t = try await client.createThread(
+                title: title,
+                provider: settings.defaultThreadProvider,
+                model: "default",
+                envMode: settings.defaultThreadEnvMode,
+                worktreeId: worktrees.first?.id
+            )
+            threads.append(t)
+            activeThreadId = t.id
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func cycleActiveThreadProvider() async {
+        guard let tid = activeThreadId, let current = threads.first(where: { $0.id == tid }) else { return }
+        let idx = Self.t3Providers.firstIndex(of: current.provider) ?? 0
+        let next = Self.t3Providers[(idx + 1) % Self.t3Providers.count]
+        do {
+            let updated = try await client.switchThreadModel(threadId: tid, provider: next, model: "default")
+            if let pos = threads.firstIndex(where: { $0.id == updated.id }) {
+                threads[pos] = updated
+            }
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func sendThreadPrompt(mode: String, prompt: String) async {
+        guard let tid = activeThreadId else { return }
+        do {
+            _ = try await client.queueThreadPrompt(threadId: tid, mode: mode, prompt: prompt)
+            await refreshThreads()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func handoffActiveThread() async {
+        guard let tid = activeThreadId, let current = threads.first(where: { $0.id == tid }) else { return }
+        let idx = Self.t3Providers.firstIndex(of: current.provider) ?? 0
+        let next = Self.t3Providers[(idx + 1) % Self.t3Providers.count]
+        do {
+            let resp = try await client.handoffThread(sourceThreadId: tid, targetProvider: next)
+            activeThreadId = resp.targetThread.id
+            await refreshThreads()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func saveActiveThreadCheckpoint(label: String = "mobile checkpoint") async {
+        guard let tid = activeThreadId, let current = threads.first(where: { $0.id == tid }) else { return }
+        do {
+            _ = try await client.createThreadCheckpoint(threadId: tid, turnIndex: current.turnCount + 1, label: label)
+            await refreshThreads()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func archiveActiveThread() async {
+        guard let tid = activeThreadId else { return }
+        do {
+            _ = try await client.archiveThread(threadId: tid)
+            await refreshThreads()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func commitWorktree(worktreeId: String, message: String) async {
+        do {
+            _ = try await client.commitWorktree(worktreeId: worktreeId, message: message)
+            await refresh()
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func draftWorktreePr(worktreeId: String) async {
+        do {
+            lastPrDraft = try await client.draftWorktreePr(worktreeId: worktreeId)
+        } catch {
+            lastErrorMessage = error.localizedDescription
+        }
+    }
+
+    public func approveDevice(deviceId: String) async {
+        do {
+            _ = try await client.approvePairDevice(deviceId: deviceId)
             await refresh()
         } catch {
             lastErrorMessage = error.localizedDescription
