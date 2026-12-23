@@ -529,6 +529,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
             min_multi_claim_per_domain: None,
+            min_cached_pdf_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -577,6 +578,7 @@ fn strict_check_enforces_domain_paper_floor_and_threat_axis() {
             min_recent_per_domain: None,
             min_adopt_per_domain: None,
             min_multi_claim_per_domain: None,
+            min_cached_pdf_per_domain: None,
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         },
@@ -597,6 +599,7 @@ fn strict_options_enforce_15_paper_floor_threat_and_counterpoint() {
             min_recent_per_domain: Some(4),
             min_adopt_per_domain: Some(3),
             min_multi_claim_per_domain: Some(3),
+            min_cached_pdf_per_domain: Some(3),
             require_threat_per_domain: true,
             require_counterpoint_per_domain: true,
         }
@@ -626,6 +629,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
             min_multi_claim_per_domain: Some(1),
+            min_cached_pdf_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },
@@ -645,10 +649,47 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
         codes.contains(&"DOMAIN_BELOW_MIN_MULTI_CLAIM"),
         "codes={codes:?}"
     );
+    assert!(
+        codes.contains(&"DOMAIN_BELOW_MIN_CACHED_PDF"),
+        "codes={codes:?}"
+    );
+
+    // Standalone flag guards must fire even when all other fields are None/false.
+    let (_, mc_only) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_multi_claim_per_domain: Some(1),
+            ..ResearchCheckOptions::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("standalone mc check failed: {e}"));
+    assert!(
+        mc_only
+            .iter()
+            .any(|v| v.code == "DOMAIN_BELOW_MIN_MULTI_CLAIM"),
+        "mc_only={mc_only:?}"
+    );
+    let (_, pdf_only) = check_repo_with_options(
+        &dir,
+        true,
+        ResearchCheckOptions {
+            min_cached_pdf_per_domain: Some(1),
+            ..ResearchCheckOptions::default()
+        },
+    )
+    .unwrap_or_else(|e| panic!("standalone pdf check failed: {e}"));
+    assert!(
+        pdf_only
+            .iter()
+            .any(|v| v.code == "DOMAIN_BELOW_MIN_CACHED_PDF"),
+        "pdf_only={pdf_only:?}"
+    );
 
     catalog.papers[0].peer_reviewed = true;
     catalog.papers[0].published = "2025-02-01".to_owned();
     catalog.papers[0].relation = srx_research::model::SharbhRelation::Adopt;
+    catalog.papers[0].cache_pdf_sha256 = Some("0".repeat(64));
     catalog.papers[0]
         .claims
         .push(srx_research::model::ClaimCard {
@@ -675,6 +716,7 @@ fn strict_check_enforces_peer_reviewed_and_recent_floors() {
             min_recent_per_domain: Some(1),
             min_adopt_per_domain: Some(1),
             min_multi_claim_per_domain: Some(1),
+            min_cached_pdf_per_domain: Some(1),
             require_threat_per_domain: false,
             require_counterpoint_per_domain: false,
         },

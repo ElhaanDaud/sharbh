@@ -138,7 +138,7 @@ cargo xtask docs check
 
 You can also invoke these commands through the `srx research` front-door.
 
-* `research check --strict` enforces six-axis domain floors: `min_domain_papers = 15`, `min_peer_reviewed = 5`, `min_recent = 4` (`2025+`), `min_adopt = 3`, `min_multi_claim = 3`, `require_threat`, and `require_counterpoint`.
+* `research check --strict` enforces seven-axis domain floors: `min_domain_papers = 15`, `min_peer_reviewed = 5`, `min_recent = 4` (`2025+`), `min_adopt = 3`, `min_multi_claim = 3`, `min_cached_pdf = 3`, `require_threat`, and `require_counterpoint`.
 * `research audit-coverage --strict` requires evidence sections on five normative families: `active_specs`, `subsystem_features`, `active_adrs`, `active_principles`, and `active_design`. It accepts `## 6. Evidence Base` or `## Research Evidence Base` on core principles. It also enforces an `85%` catalog citation floor and a `75%` per-domain citation floor.
 
 ## Cross-References

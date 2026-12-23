@@ -37,7 +37,7 @@ fn print_help() {
     );
     println!("  srx-research render [--repo <path>]");
     println!(
-        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--min-multi-claim <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
+        "  srx-research check [--repo <path>] [--min-domain-papers <n>] [--min-peer-reviewed <n>] [--min-recent <n>] [--min-adopt <n>] [--min-multi-claim <n>] [--min-cached-pdf <n>] [--require-threat-axis] [--require-counterpoint-axis] [--strict]"
     );
     println!("  srx-research audit-citations [--repo <path>]");
     println!(
@@ -586,6 +586,13 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
                         .map_err(|_| format!("invalid --min-multi-claim: {raw}"))?,
                 );
             }
+            "--min-cached-pdf" => {
+                let raw = next_val(args, &mut i, "--min-cached-pdf")?;
+                opts.min_cached_pdf_per_domain = Some(
+                    raw.parse::<usize>()
+                        .map_err(|_| format!("invalid --min-cached-pdf: {raw}"))?,
+                );
+            }
             "--require-threat-axis" => opts.require_threat_per_domain = true,
             "--require-counterpoint-axis" => opts.require_counterpoint_per_domain = true,
             "--strict" => opts = ResearchCheckOptions::strict(),
@@ -615,6 +622,10 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             .min_multi_claim_per_domain
             .map(|n| format!(" min_multi_claim={n}"))
             .unwrap_or_default();
+        let pdf_label = opts
+            .min_cached_pdf_per_domain
+            .map(|n| format!(" min_cached_pdf={n}"))
+            .unwrap_or_default();
         let threat_label = if opts.require_threat_per_domain {
             " require_threat=true"
         } else {
@@ -626,7 +637,7 @@ fn cmd_check(args: &[String]) -> Result<(), String> {
             ""
         };
         println!(
-            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{mc_label}{threat_label}{counterpoint_label}",
+            "OK: domains={} papers={} rejected={} swept={}{min_label}{pr_label}{recent_label}{adopt_label}{mc_label}{pdf_label}{threat_label}{counterpoint_label}",
             catalog.domains.len(),
             catalog.papers.len(),
             catalog.rejected.len(),

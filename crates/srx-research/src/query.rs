@@ -467,6 +467,12 @@ pub fn resolve_rfc(
     let pub_date = json.get_str("pub_date").unwrap_or("").to_owned();
     let doi = json.get_opt_str("doi");
     let abstract_text = json.get_str("abstract").unwrap_or("").to_owned();
+    let formats = json.get_string_vec("format");
+    let pdf_url = if formats.iter().any(|f| f.eq_ignore_ascii_case("PDF")) {
+        Some(format!("https://www.rfc-editor.org/rfc/rfc{digits}.pdf"))
+    } else {
+        None
+    };
     let canonical_id = format!("rfc:{digits}");
     let paper = ResolvedPaper {
         canonical_id: canonical_id.clone(),
@@ -478,9 +484,7 @@ pub fn resolve_rfc(
         venue: "IETF RFC".to_owned(),
         primary_category: "standards".to_owned(),
         abs_url: format!("https://www.rfc-editor.org/rfc/rfc{digits}"),
-        pdf_url: Some(format!(
-            "https://www.rfc-editor.org/rfc/pdfrfc/rfc{digits}.txt.pdf"
-        )),
+        pdf_url,
         doi,
         summary_raw: normalize_ws(&abstract_text),
     };
