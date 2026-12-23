@@ -380,6 +380,7 @@
 | age | [age](./age/README.md) | Open-source, **BSD-3-Clause** | **Interop** |
 | SOPS | [sops](./sops/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI only)* | **Interop** |
 | Syft | [syft](./syft/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Grype | [grype](./grype/README.md) | Open-source, **Apache-2.0** | **Interop** |
 | Syft / Grype | [syft-grype](./syft-grype/README.md) | **`Apache-2.0`** *(separate Grype DB terms)* | **Interop** |
 | Gitleaks | [gitleaks](./gitleaks/README.md) | **`MIT`** *(v2+ Action commercial; `p/gitleaks` excluded)* | **Interop** |
 | Checkov | [checkov](./checkov/README.md) | **`Apache-2.0`** | **Interop** |
@@ -591,6 +592,8 @@
 | mcpo | [mcpo](./mcpo/README.md) | Open-source, **MIT** | **Supersede** |
 | bottom | [bottom](./bottom/README.md) | Open-source, **MIT** | **Supersede** |
 | Prometheus | [prometheus](./prometheus/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Vector | [vector](./vector/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI/agent only)* | **Interop** |
+| Grafana | [grafana](./grafana/README.md) | Strong network copyleft, **`AGPL-3.0`** | **Disqualified** |
 
 ### 10. Database, Schema, Migration & Data-Engineering Agents (Domain B)
 
@@ -689,6 +692,8 @@
 | Watchexec | [watchexec](./watchexec/README.md) | Open-source, **Apache-2.0** | **Foundation** |
 | Hyperfine | [hyperfine](./hyperfine/README.md) | Open-source, **Dual `MIT OR Apache-2.0`** | **Supersede** |
 | jq | [jq](./jq/README.md) | Open-source, **MIT** code *(docs `CC-BY-3.0`)* | **Supersede** |
+| yq | [yq](./yq/README.md) | Open-source, **MIT** | **Supersede** |
+| Deno | [deno](./deno/README.md) | Open-source, **MIT** | **Interop** |
 
 ### 13. Voice-First Coding, Dictation & Accessibility (Domain E)
 
@@ -823,3 +828,6 @@
 | Traefik | [traefik](./traefik/README.md) | Open-source, **MIT** | **Interop** |
 | OpenBao | [openbao](./openbao/README.md) | Open-source copyleft, **`MPL-2.0`** *(external CLI/server only)* | **Interop** |
 | etcd | [etcd](./etcd/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Helm | [helm](./helm/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Envoy | [envoy](./envoy/README.md) | Open-source, **Apache-2.0** | **Interop** |
+| Flux | [flux](./flux/README.md) | Open-source, **Apache-2.0** | **Interop** |

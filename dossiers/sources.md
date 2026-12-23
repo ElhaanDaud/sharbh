@@ -156,6 +156,8 @@ Map alternate, renamed, sub-repo, and grouped entries to canonical Sharbh dossie
 | `mozilla/sops` | [sops](./sops/README.md) | Transferred to `getsops/sops` (verified 2026-12-23) |
 | `stedolan/jq` | [jq](./jq/README.md) | Transferred to `jqlang/jq` (verified 2026-12-23) |
 | `yandex/ClickHouse` | [clickhouse](./clickhouse/README.md) | Transferred to `ClickHouse/ClickHouse` (verified 2026-12-23) |
+| `timberio/vector` | [vector](./vector/README.md) | Transferred to `vectordotdev/vector` (verified 2026-12-23) |
+| `kubernetes/helm` | [helm](./helm/README.md) | Transferred to `helm/helm` (verified 2026-12-23) |
 
 ---
 
