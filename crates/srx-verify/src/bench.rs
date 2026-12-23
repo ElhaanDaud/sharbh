@@ -73,6 +73,29 @@ pub struct AdemarkBudget {
     pub max_net_tokens_per_task: Option<u64>,
 }
 
+/// Computes the display-relative smoothness-floor frame budget in milliseconds.
+pub fn display_target_budget_ms(refresh_mhz: u32) -> u64 {
+    let eff = if refresh_mhz == 0 {
+        60_000
+    } else {
+        refresh_mhz
+    };
+    (1_000_000_000u64 / u64::from(eff))
+        .clamp(4_170, 16_670)
+        .div_ceil(1_000)
+}
+
+impl AdemarkBudget {
+    /// Returns a budget with `max_typing_lag_p95_ms` tightened to `refresh_mhz`.
+    pub fn for_display_refresh(refresh_mhz: u32) -> Self {
+        Self {
+            max_typing_lag_p95_ms: display_target_budget_ms(refresh_mhz)
+                .min(ADEMARK_MAX_TYPING_LAG_P95_MS),
+            ..Self::default()
+        }
+    }
+}
+
 impl Default for AdemarkBudget {
     fn default() -> Self {
         Self {
@@ -977,5 +1000,40 @@ pub fn audit_unsafe_leaf_safety_comments(
         crates_checked: 1,
         unsafe_sites_checked,
         findings,
+    }
+}
+
+#[cfg(test)]
+mod morph_budget_tests {
+    use super::*;
+
+    #[test]
+    fn display_relative_budget_ms_and_ademark_budget_scale_with_refresh() {
+        assert_eq!(display_target_budget_ms(0), 17);
+        assert_eq!(display_target_budget_ms(60_000), 17);
+        assert_eq!(display_target_budget_ms(120_000), 9);
+        assert_eq!(display_target_budget_ms(240_000), 5);
+        assert_eq!(display_target_budget_ms(360_000), 5);
+
+        assert_eq!(
+            AdemarkBudget::default().max_typing_lag_p95_ms,
+            ADEMARK_MAX_TYPING_LAG_P95_MS
+        );
+        assert_eq!(
+            AdemarkBudget::for_display_refresh(60_000).max_typing_lag_p95_ms,
+            16
+        );
+        assert_eq!(
+            AdemarkBudget::for_display_refresh(120_000).max_typing_lag_p95_ms,
+            9
+        );
+        assert_eq!(
+            AdemarkBudget::for_display_refresh(240_000).max_typing_lag_p95_ms,
+            5
+        );
+        assert_eq!(
+            AdemarkBudget::for_display_refresh(360_000).max_typing_lag_p95_ms,
+            5
+        );
     }
 }

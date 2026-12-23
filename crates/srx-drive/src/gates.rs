@@ -95,6 +95,61 @@ impl HardwareTier {
             Self::CiSoftware => "ci-software",
         }
     }
+
+    /// Maps this hardware tier to its default [`srx_proto::FidelityProfile`].
+    pub const fn default_fidelity_profile(self) -> srx_proto::FidelityProfile {
+        match self {
+            Self::CiSoftware | Self::Low => srx_proto::FidelityProfile::Flat,
+            Self::Mid => srx_proto::FidelityProfile::Balanced,
+            Self::High => srx_proto::FidelityProfile::Full,
+        }
+    }
+}
+
+/// Computes the display-relative smoothness-floor frame budget in microseconds.
+pub fn display_target_budget_us(refresh_mhz: u32) -> u64 {
+    srx_kit::target_budget_us(refresh_mhz)
+}
+
+/// Verifies Zone-0 chrome foreground/background tokens stay strictly opaque (`a == 255`)
+/// and composite identically over `#FFFFFF` and `#FF00FF`.
+pub fn verify_zone0_pixel_invariance(theme_id: ThemeId) -> Result<(), DriveError> {
+    let chrome = srx_icons::theme::spec_for(theme_id, false).chrome();
+    let composite_rgb = |fg: srx_icons::theme::Rgba8, bg: [u8; 3]| -> [u8; 3] {
+        let a = u16::from(fg.a);
+        let inv = 255u16.saturating_sub(a);
+        [
+            ((u16::from(fg.r) * a + u16::from(bg[0]) * inv) / 255) as u8,
+            ((u16::from(fg.g) * a + u16::from(bg[1]) * inv) / 255) as u8,
+            ((u16::from(fg.b) * a + u16::from(bg[2]) * inv) / 255) as u8,
+        ]
+    };
+    let tokens = [
+        ("bg_canvas", chrome.bg_canvas),
+        ("bg_elevated", chrome.bg_elevated),
+        ("bg_recessed", chrome.bg_recessed),
+        ("fg_primary", chrome.fg_primary),
+        ("fg_secondary", chrome.fg_secondary),
+        ("accent_primary", chrome.accent_primary),
+    ];
+    for (name, tok) in tokens {
+        if tok.a != 255 {
+            return Err(DriveError::Codec(format!(
+                "zone0 token {name} in theme {} is not opaque (a={})",
+                theme_id.slug(),
+                tok.a
+            )));
+        }
+        let over_white = composite_rgb(tok, [255, 255, 255]);
+        let over_magenta = composite_rgb(tok, [255, 0, 255]);
+        if over_white != over_magenta {
+            return Err(DriveError::Codec(format!(
+                "zone0 token {name} in theme {} varies across backdrops",
+                theme_id.slug()
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Host hardware and software metadata recorded alongside each `DEF-005` report.
@@ -1095,5 +1150,46 @@ impl DriveRunner {
             rss_sampling_available,
             all_passed,
         })
+    }
+}
+
+#[cfg(test)]
+mod morph_gate_tests {
+    use super::*;
+
+    #[test]
+    fn hardware_tier_maps_to_fidelity_and_display_relative_budget() {
+        assert_eq!(
+            HardwareTier::CiSoftware.default_fidelity_profile(),
+            srx_proto::FidelityProfile::Flat
+        );
+        assert_eq!(
+            HardwareTier::Low.default_fidelity_profile(),
+            srx_proto::FidelityProfile::Flat
+        );
+        assert_eq!(
+            HardwareTier::Mid.default_fidelity_profile(),
+            srx_proto::FidelityProfile::Balanced
+        );
+        assert_eq!(
+            HardwareTier::High.default_fidelity_profile(),
+            srx_proto::FidelityProfile::Full
+        );
+        assert_eq!(display_target_budget_us(0), 16_666);
+        assert_eq!(display_target_budget_us(60_000), 16_666);
+        assert_eq!(display_target_budget_us(120_000), 8_333);
+        assert_eq!(display_target_budget_us(240_000), 4_170);
+        assert_eq!(display_target_budget_us(360_000), 4_170);
+    }
+
+    #[test]
+    fn zone0_tokens_are_opaque_and_backdrop_invariant_across_all_themes() {
+        for id in ThemeId::ALL {
+            assert!(
+                verify_zone0_pixel_invariance(id).is_ok(),
+                "zone0 invariance failed for {}",
+                id.slug()
+            );
+        }
     }
 }
