@@ -41,6 +41,29 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 /// One append-only ledger entry recording round outcome and oracle receipt metadata.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -108,7 +131,10 @@ impl DreamLedger {
     pub fn append(&self, record: &DreamJournalRecord) -> Result<(), DreamError> {
         if record.candidate_id.trim().is_empty()
             || record.candidate_id.len() > MAX_CANDIDATE_ID_BYTES
-            || record.candidate_id.chars().any(char::is_control)
+            || record
+                .candidate_id
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(DreamError::Ledger(
                 "record candidate_id failed bounds or control-char check".to_owned(),
@@ -116,7 +142,10 @@ impl DreamLedger {
         }
         if record.eval_utc.trim().is_empty()
             || record.eval_utc.len() > 64
-            || record.eval_utc.chars().any(char::is_control)
+            || record
+                .eval_utc
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(DreamError::Ledger(
                 "record eval_utc failed bounds or control-char check".to_owned(),
@@ -124,8 +153,15 @@ impl DreamLedger {
         }
         let line = serde_json::to_string(record)
             .map_err(|e| DreamError::Ledger(format!("serialize ledger record: {e}")))?;
+        let scan_line: String = line
+            .chars()
+            .filter(|c| !crate::is_invisible_format(*c))
+            .collect();
         if matches!(
             self.matcher.scan(line.as_bytes()),
+            ScrubStatus::SecretFound { .. }
+        ) || matches!(
+            self.matcher.scan(scan_line.as_bytes()),
             ScrubStatus::SecretFound { .. }
         ) {
             return Err(DreamError::PromptOrSecretLeakDetected(
@@ -217,11 +253,24 @@ impl DreamLedger {
     }
 
     fn repair_truncated_tail_before_append(&self) -> Result<(), DreamError> {
-        let file = match open_read_nofollow(&self.path) {
-            Ok(file) => file,
-            Err(DreamError::Ledger(msg)) if msg.contains("No such file") => return Ok(()),
-            Err(err) => return Err(err),
+        validate_ledger_path(&self.path)?;
+        let pre_meta = match fs::symlink_metadata(&self.path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                return Err(DreamError::Ledger(format!(
+                    "stat ledger {} failed: {e}",
+                    self.path.display()
+                )));
+            }
         };
+        if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+            return Err(DreamError::Ledger(format!(
+                "refusing non-regular ledger path: {}",
+                self.path.display()
+            )));
+        }
+        let file = open_read_nofollow(&self.path)?;
         let meta = file
             .metadata()
             .map_err(|e| DreamError::Ledger(format!("stat ledger failed: {e}")))?;
@@ -295,7 +344,7 @@ impl DreamLedger {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::OpenOptionsExt;
-                opts.custom_flags(UNIX_O_NOFOLLOW);
+                opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
             }
             let write_file = opts.open(&self.path).map_err(|e| {
                 DreamError::Ledger(format!(
@@ -311,6 +360,16 @@ impl DreamLedger {
                     "refusing non-regular ledger path: {}",
                     self.path.display()
                 )));
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt;
+                if write_meta.dev() != meta.dev() || write_meta.ino() != meta.ino() {
+                    return Err(DreamError::Ledger(format!(
+                        "ledger path {} changed during tail repair",
+                        self.path.display()
+                    )));
+                }
             }
             write_file
                 .set_len(valid_end as u64)
@@ -338,9 +397,12 @@ fn validate_ledger_path(path: &Path) -> Result<(), DreamError> {
         return Err(DreamError::Ledger("ledger path cannot be empty".to_owned()));
     }
     let lossy = path.to_string_lossy();
-    if lossy.chars().any(char::is_control) {
+    if lossy
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
         return Err(DreamError::Ledger(
-            "ledger path contains control characters".to_owned(),
+            "ledger path contains control or bidi characters".to_owned(),
         ));
     }
     if path.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -373,12 +435,20 @@ fn validate_ledger_path(path: &Path) -> Result<(), DreamError> {
 
 fn open_read_nofollow(path: &Path) -> Result<std::fs::File, DreamError> {
     validate_ledger_path(path)?;
+    let pre_meta = fs::symlink_metadata(path)
+        .map_err(|e| DreamError::Ledger(format!("stat ledger {} failed: {e}", path.display())))?;
+    if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+        return Err(DreamError::Ledger(format!(
+            "refusing non-regular ledger path: {}",
+            path.display()
+        )));
+    }
     let mut opts = OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(UNIX_O_NOFOLLOW);
+        opts.custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -391,18 +461,47 @@ fn open_read_nofollow(path: &Path) -> Result<std::fs::File, DreamError> {
             "refusing non-regular ledger path: {}",
             path.display()
         )));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+            return Err(DreamError::Ledger(format!(
+                "ledger path {} changed during open",
+                path.display()
+            )));
+        }
     }
     Ok(file)
 }
 
 fn open_append_private(path: &Path) -> Result<std::fs::File, DreamError> {
     validate_ledger_path(path)?;
+    let pre_meta = match fs::symlink_metadata(path) {
+        Ok(meta) => {
+            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+                return Err(DreamError::Ledger(format!(
+                    "refusing non-regular ledger path: {}",
+                    path.display()
+                )));
+            }
+            Some(meta)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => {
+            return Err(DreamError::Ledger(format!(
+                "stat ledger {} failed: {e}",
+                path.display()
+            )));
+        }
+    };
     let mut opts = OpenOptions::new();
     opts.create(true).append(true).read(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.mode(0o600).custom_flags(UNIX_O_NOFOLLOW);
+        opts.mode(0o600)
+            .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK);
     }
     let file = opts
         .open(path)
@@ -418,7 +517,15 @@ fn open_append_private(path: &Path) -> Result<std::fs::File, DreamError> {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if let Some(ref pre) = pre_meta
+            && (meta.dev() != pre.dev() || meta.ino() != pre.ino())
+        {
+            return Err(DreamError::Ledger(format!(
+                "ledger path {} changed during open",
+                path.display()
+            )));
+        }
         if (meta.permissions().mode() & 0o077) != 0 {
             file.set_permissions(fs::Permissions::from_mode(0o600))
                 .map_err(|e| {
@@ -429,5 +536,6 @@ fn open_append_private(path: &Path) -> Result<std::fs::File, DreamError> {
                 })?;
         }
     }
+    let _ = &pre_meta;
     Ok(file)
 }

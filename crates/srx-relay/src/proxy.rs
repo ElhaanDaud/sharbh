@@ -18,6 +18,32 @@ fn check_egress(egress: EgressTier) -> Result<(), RelayError> {
     Ok(())
 }
 
+fn is_non_canonical_numeric_ipv4(host: &str) -> bool {
+    let labels: Vec<&str> = host.split('.').collect();
+    if labels.is_empty() {
+        return false;
+    }
+    let looks_numeric = labels.iter().all(|l| {
+        !l.is_empty()
+            && (l.bytes().all(|b| b.is_ascii_digit())
+                || ((l.starts_with("0x") || l.starts_with("0X"))
+                    && l.len() > 2
+                    && l[2..].bytes().all(|b| b.is_ascii_hexdigit())))
+    });
+    if !looks_numeric {
+        return false;
+    }
+    if labels.len() != 4 {
+        return true;
+    }
+    labels.iter().any(|l| {
+        l.starts_with("0x")
+            || l.starts_with("0X")
+            || (l.len() > 1 && l.starts_with('0'))
+            || l.parse::<u8>().is_err()
+    })
+}
+
 fn validate_proxy_target(target_host: &str, target_port: u16) -> Result<(), RelayError> {
     if target_port == 0
         || target_host.is_empty()
@@ -59,6 +85,7 @@ fn validate_proxy_target(target_host: &str, target_port: u16) -> Result<(), Rela
         || !target_host
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        || is_non_canonical_numeric_ipv4(target_host)
     {
         return Err(RelayError::ConfigInvalid {
             detail: "invalid proxy target host syntax".to_owned(),
@@ -112,14 +139,34 @@ pub async fn connect_via_http_proxy(
                 "HTTP proxy header exceeds limit or lacks terminator".to_owned(),
             ));
         }
-        let header = String::from_utf8_lossy(&resp);
-        let status_line = header.lines().next().unwrap_or_default();
+        let header = std::str::from_utf8(&resp).map_err(|_| {
+            RelayError::Io("HTTP proxy response headers are not valid UTF-8".to_owned())
+        })?;
+        let raw_bytes = header.as_bytes();
+        for (i, &b) in raw_bytes.iter().enumerate() {
+            if b == b'\r' && raw_bytes.get(i + 1) != Some(&b'\n') {
+                return Err(RelayError::Io(
+                    "HTTP proxy response contains bare CR".to_owned(),
+                ));
+            }
+            if b == b'\n' && (i == 0 || raw_bytes[i - 1] != b'\r') {
+                return Err(RelayError::Io(
+                    "HTTP proxy response contains bare LF".to_owned(),
+                ));
+            }
+        }
+        let status_line = header.split("\r\n").next().unwrap_or_default();
         let mut parts = status_line.split_whitespace();
         let version_ok = matches!(parts.next(), Some("HTTP/1.1" | "HTTP/1.0"));
         let code_ok = parts.next() == Some("200");
         if !(version_ok && code_ok) {
+            let safe_status: String = status_line
+                .chars()
+                .filter(|c| !c.is_control() && !crate::is_bidi_override(*c))
+                .take(128)
+                .collect();
             return Err(RelayError::Io(format!(
-                "HTTP CONNECT rejected: {status_line}"
+                "HTTP CONNECT rejected: {safe_status}"
             )));
         }
         Ok(stream)

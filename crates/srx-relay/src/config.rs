@@ -43,6 +43,29 @@ const UNIX_O_NOFOLLOW: i32 = 0o400000;
 ))]
 const UNIX_O_NOFOLLOW: i32 = 0;
 
+#[cfg(any(
+    target_os = "macos",
+    target_os = "freebsd",
+    target_os = "openbsd",
+    target_os = "netbsd",
+    target_os = "dragonfly"
+))]
+const UNIX_O_NONBLOCK: i32 = 0x0004;
+#[cfg(target_os = "linux")]
+const UNIX_O_NONBLOCK: i32 = 0o4000;
+#[cfg(all(
+    unix,
+    not(any(
+        target_os = "macos",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly",
+        target_os = "linux"
+    ))
+))]
+const UNIX_O_NONBLOCK: i32 = 0;
+
 /// Configuration file schema for `srx-relay.toml`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -83,32 +106,53 @@ impl RelayConfig {
     /// Loads and validates a `srx-relay.toml` file from disk (non-symlink, capped at `64 KiB`).
     pub fn load_file(path: &Path) -> Result<Self, RelayError> {
         use std::io::Read;
+        use std::path::Component;
         const MAX_CONFIG_BYTES: u64 = 64 * 1024;
+        if path.as_os_str().is_empty()
+            || path
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
+            || path.components().any(|c| matches!(c, Component::ParentDir))
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail:
+                    "relay config path is empty, traverses parent, or contains control/bidi chars"
+                        .to_owned(),
+            });
+        }
+        let pre_meta =
+            std::fs::symlink_metadata(path).map_err(|e| RelayError::Io(e.to_string()))?;
+        if pre_meta.file_type().is_symlink() || !pre_meta.file_type().is_file() {
+            return Err(RelayError::ConfigInvalid {
+                detail: "relay config must be a regular non-symlink file".to_owned(),
+            });
+        }
         #[cfg(unix)]
         let file = {
             use std::os::unix::fs::OpenOptionsExt;
             std::fs::OpenOptions::new()
                 .read(true)
-                .custom_flags(UNIX_O_NOFOLLOW)
+                .custom_flags(UNIX_O_NOFOLLOW | UNIX_O_NONBLOCK)
                 .open(path)
                 .map_err(|e| RelayError::Io(e.to_string()))?
         };
         #[cfg(not(unix))]
-        let file = {
-            let meta =
-                std::fs::symlink_metadata(path).map_err(|e| RelayError::Io(e.to_string()))?;
-            if meta.file_type().is_symlink() || !meta.file_type().is_file() {
-                return Err(RelayError::ConfigInvalid {
-                    detail: "relay config must be a regular non-symlink file".to_owned(),
-                });
-            }
-            std::fs::File::open(path).map_err(|e| RelayError::Io(e.to_string()))?
-        };
+        let file = std::fs::File::open(path).map_err(|e| RelayError::Io(e.to_string()))?;
         let meta = file.metadata().map_err(|e| RelayError::Io(e.to_string()))?;
         if !meta.file_type().is_file() {
             return Err(RelayError::ConfigInvalid {
                 detail: "relay config must be a regular file".to_owned(),
             });
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            if meta.dev() != pre_meta.dev() || meta.ino() != pre_meta.ino() {
+                return Err(RelayError::ConfigInvalid {
+                    detail: "relay config changed during open".to_owned(),
+                });
+            }
         }
         let mut buf = Vec::new();
         file.take(MAX_CONFIG_BYTES + 1)

@@ -85,13 +85,25 @@ fn validate_config_field(
     value: &str,
     max_bytes: usize,
 ) -> Result<(), DreamError> {
-    if value.trim().is_empty() || value.len() > max_bytes || value.chars().any(char::is_control) {
+    if value.trim().is_empty()
+        || value.len() > max_bytes
+        || value
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
+    {
         return Err(DreamError::InvalidBudget(format!(
             "{name} failed bounds or control-char check"
         )));
     }
+    let cleaned: String = value
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
     if matches!(
         matcher.scan(value.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) || matches!(
+        matcher.scan(cleaned.as_bytes()),
         ScrubStatus::SecretFound { .. }
     ) {
         return Err(DreamError::PromptOrSecretLeakDetected(format!(
@@ -371,7 +383,7 @@ where
                             let safe_suite: String = receipt
                                 .suite_id
                                 .chars()
-                                .filter(|c| !c.is_control())
+                                .filter(|c| !c.is_control() && !crate::is_invisible_format(*c))
                                 .take(64)
                                 .collect();
                             DreamJournalRecord {

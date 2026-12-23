@@ -29,24 +29,20 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Notify, Semaphore};
 
 const MAX_HTTP_HEADER_BYTES: usize = 32 * 1024;
+const MAX_HTTP_HEADERS: usize = 128;
+const MAX_HTTP_QUERY_PARAMS: usize = 64;
 const MAX_HTTP_BODY_BYTES: usize = 1024 * 1024;
 const MAX_PLAN_MUTATE_BODY_BYTES: usize = 64 * 1024;
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024;
+const MAX_WS_SESSION_ID_BYTES: usize = 128;
 
 const MAX_GATEWAY_BEARER_TOKEN_BYTES: usize = 512;
-
-const fn is_bidi_override(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
-}
 
 fn sanitize_gateway_error(raw: &str) -> String {
     const MAX_ERR_BYTES: usize = 256;
     let mut out = String::with_capacity(raw.len().min(MAX_ERR_BYTES));
     for ch in raw.chars() {
-        if ch.is_control() || is_bidi_override(ch) {
+        if ch.is_control() || crate::is_bidi_override(ch) {
             continue;
         }
         if out.len() + ch.len_utf8() > MAX_ERR_BYTES {
@@ -104,11 +100,29 @@ impl GatewayConfig {
                 detail: "non-loopback gateway bind requires --allow-lan".to_owned(),
             });
         }
+        if self.state_dir.as_os_str().is_empty()
+            || self
+                .state_dir
+                .to_string_lossy()
+                .chars()
+                .any(|c| c.is_control() || crate::is_bidi_override(c))
+            || self
+                .state_dir
+                .components()
+                .any(|c| matches!(c, std::path::Component::ParentDir))
+        {
+            return Err(RelayError::ConfigInvalid {
+                detail: "state_dir is empty, traverses parent, or contains control/bidi chars"
+                    .to_owned(),
+            });
+        }
         if let Some(ref tok) = self.bearer_token
             && (tok.trim().is_empty()
                 || tok.len() > MAX_GATEWAY_BEARER_TOKEN_BYTES
                 || tok != tok.trim()
-                || tok.chars().any(|c| c.is_control() || is_bidi_override(c)))
+                || tok
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_bidi_override(c)))
         {
             return Err(RelayError::ConfigInvalid {
                 detail: "bearer_token is invalid, oversized, or contains control/bidi chars"
@@ -207,9 +221,12 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
     let req_line = lines
         .next()
         .ok_or_else(|| HttpReadError::BadRequest("missing HTTP request line".to_owned()))?;
-    if req_line.bytes().any(|b| b == b'\r' || b == b'\n' || b == 0) {
+    if req_line
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
         return Err(HttpReadError::BadRequest(
-            "control byte in HTTP request line".to_owned(),
+            "control or bidi char in HTTP request line".to_owned(),
         ));
     }
     let mut parts = req_line.split(' ');
@@ -222,6 +239,9 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
     };
     if method_raw.is_empty()
         || !raw_target.starts_with('/')
+        || raw_target
+            .chars()
+            .any(|c| c == '\\' || c.is_control() || crate::is_bidi_override(c))
         || (version != "HTTP/1.1" && version != "HTTP/1.0")
     {
         return Err(HttpReadError::BadRequest(
@@ -235,7 +255,12 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
     };
     let mut query = BTreeMap::new();
     if let Some(qs) = query_str {
-        for pair in qs.split('&') {
+        for (idx, pair) in qs.split('&').enumerate() {
+            if idx >= MAX_HTTP_QUERY_PARAMS {
+                return Err(HttpReadError::BadRequest(
+                    "too many HTTP query parameters".to_owned(),
+                ));
+            }
             if let Some((k, v)) = pair.split_once('=') {
                 query.insert(k.to_owned(), percent_decode(v));
             }
@@ -245,20 +270,27 @@ async fn read_http_request(stream: &mut TcpStream) -> Result<HttpRequest, HttpRe
     let mut headers = BTreeMap::new();
     let mut content_len = 0usize;
     let mut seen_content_length = false;
-    for line in lines {
+    for (idx, line) in lines.enumerate() {
+        if idx >= MAX_HTTP_HEADERS {
+            return Err(HttpReadError::BadRequest(
+                "too many HTTP headers".to_owned(),
+            ));
+        }
         let Some((k, v)) = line.split_once(':') else {
             return Err(HttpReadError::BadRequest(
                 "malformed HTTP header line".to_owned(),
             ));
         };
-        let key = k.trim().to_ascii_lowercase();
-        let val = v.trim();
-        if key.is_empty()
-            || key.bytes().any(|b| b <= 0x20 || b == 0x7F)
-            || val.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F)
-        {
+        if k.is_empty() || k.bytes().any(|b| b <= 0x20 || b == 0x7F) {
             return Err(HttpReadError::BadRequest(
-                "invalid HTTP header name or value".to_owned(),
+                "invalid HTTP header name".to_owned(),
+            ));
+        }
+        let key = k.to_ascii_lowercase();
+        let val = v.trim();
+        if val.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7F) {
+            return Err(HttpReadError::BadRequest(
+                "invalid HTTP header value".to_owned(),
             ));
         }
         if key == "transfer-encoding" {
@@ -412,8 +444,14 @@ async fn handle_client(
             let err = serde_json::json!({ "error": "invalid WebSocket upgrade headers" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         }
-        let Some(session_id) = req.query.get("id").cloned().filter(|s| !s.is_empty()) else {
-            let err = serde_json::json!({ "error": "query parameter 'id' is missing" });
+        let Some(session_id) = req.query.get("id").cloned().filter(|s| {
+            !s.is_empty()
+                && s.len() <= MAX_WS_SESSION_ID_BYTES
+                && !s
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_bidi_override(c))
+        }) else {
+            let err = serde_json::json!({ "error": "query parameter 'id' is missing or invalid" });
             return write_json(&mut stream, 400, "Bad Request", &err, origin.as_deref()).await;
         };
         return handle_ws(
@@ -575,18 +613,27 @@ fn route_rest(req: &HttpRequest) -> Option<(u16, Vec<u8>)> {
 }
 
 fn extract_token(req: &HttpRequest) -> Option<String> {
-    if let Some(auth) = req.headers.get("authorization")
+    let raw = if let Some(auth) = req.headers.get("authorization")
         && let Some(tok) = auth
             .strip_prefix("Bearer ")
             .or_else(|| auth.strip_prefix("bearer "))
         && !tok.trim().is_empty()
     {
-        return Some(tok.trim().to_owned());
+        Some(tok.trim())
+    } else if req.path == "/api/v1/events/sse" || req.path == "/api/v1/sessions/ws" {
+        req.query.get("token").map(String::as_str)
+    } else {
+        None
+    }?;
+    if raw.is_empty()
+        || raw.len() > MAX_GATEWAY_BEARER_TOKEN_BYTES
+        || raw
+            .chars()
+            .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
+        return None;
     }
-    if req.path == "/api/v1/events/sse" || req.path == "/api/v1/sessions/ws" {
-        return req.query.get("token").filter(|s| !s.is_empty()).cloned();
-    }
-    None
+    Some(raw.to_owned())
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1188,7 +1235,16 @@ async fn daemon_rpc(
 }
 
 fn is_valid_configured_origin(origin: &str) -> bool {
-    if origin.is_empty() || origin == "*" || origin.bytes().any(|b| b <= 0x20 || b == 0x7F) {
+    if origin.is_empty()
+        || origin == "*"
+        || origin.bytes().any(|b| b <= 0x20 || b == 0x7F)
+        || origin.chars().any(|c| {
+            c.is_whitespace()
+                || c.is_control()
+                || crate::is_bidi_override(c)
+                || matches!(c, '\\' | '"' | '\'' | '<' | '>')
+        })
+    {
         return false;
     }
     let Some(rest) = origin
@@ -1197,7 +1253,42 @@ fn is_valid_configured_origin(origin: &str) -> bool {
     else {
         return false;
     };
-    !rest.is_empty() && !rest.bytes().any(|b| matches!(b, b'/' | b'?' | b'#' | b'@'))
+    if rest.is_empty() || rest.bytes().any(|b| matches!(b, b'/' | b'?' | b'#' | b'@')) {
+        return false;
+    }
+    let (host, port_opt) = if let Some(after_open) = rest.strip_prefix('[') {
+        let Some((v6, tail)) = after_open.split_once(']') else {
+            return false;
+        };
+        if v6.contains('%') || v6.parse::<std::net::Ipv6Addr>().is_err() {
+            return false;
+        }
+        if tail.is_empty() {
+            (v6, None)
+        } else if let Some(p) = tail.strip_prefix(':') {
+            (v6, Some(p))
+        } else {
+            return false;
+        }
+    } else if let Some((h, p)) = rest.split_once(':') {
+        if p.contains(':') {
+            return false;
+        }
+        (h, Some(p))
+    } else {
+        (rest, None)
+    };
+    if host.is_empty() || host.len() > 253 {
+        return false;
+    }
+    if let Some(port_str) = port_opt
+        && (port_str.is_empty()
+            || !port_str.bytes().all(|b| b.is_ascii_digit())
+            || !matches!(port_str.parse::<u16>(), Ok(1..=u16::MAX)))
+    {
+        return false;
+    }
+    true
 }
 
 fn is_strict_loopback_origin(origin: &str) -> bool {

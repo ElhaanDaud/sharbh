@@ -44,6 +44,15 @@ const EXTRA_FORBIDDEN_KEY_SUBSTRINGS: &[&str] = &[
     "accesskey",
     "secretkey",
     "passwd",
+    "passphrase",
+    "clientsecret",
+    "signingkey",
+    "webhooksecret",
+    "sessiontoken",
+    "authtoken",
+    "refreshtoken",
+    "accesstoken",
+    "pem",
     "jwt",
     "sessionid",
 ];
@@ -78,14 +87,20 @@ pub fn compute_prompt_digest(raw_prompt: &str) -> Sha256Digest {
 pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(), DreamError> {
     if proposal.candidate_id.trim().is_empty()
         || proposal.candidate_id.len() > MAX_CANDIDATE_ID_BYTES
-        || proposal.candidate_id.chars().any(char::is_control)
+        || proposal
+            .candidate_id
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(DreamError::PromptOrSecretLeakDetected(
             "candidate_id failed bounds or control-char check".to_owned(),
         ));
     }
     if proposal.diff_summary.len() > MAX_DIFF_SUMMARY_BYTES
-        || proposal.diff_summary.chars().any(char::is_control)
+        || proposal
+            .diff_summary
+            .chars()
+            .any(|c| c.is_control() || crate::is_invisible_format(c))
     {
         return Err(DreamError::PromptOrSecretLeakDetected(
             "diff_summary failed bounds or control-char check".to_owned(),
@@ -121,13 +136,19 @@ pub fn sanitize_proposal_for_admission(proposal: &CandidateProposal) -> Result<(
     for (key, value) in &proposal.metadata {
         if key.trim().is_empty()
             || key.len() > MAX_METADATA_KEY_BYTES
-            || key.chars().any(char::is_control)
+            || key
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
         {
             return Err(DreamError::PromptOrSecretLeakDetected(
                 "metadata key failed bounds or control-char check".to_owned(),
             ));
         }
-        if value.len() > MAX_METADATA_VALUE_BYTES || value.chars().any(char::is_control) {
+        if value.len() > MAX_METADATA_VALUE_BYTES
+            || value
+                .chars()
+                .any(|c| c.is_control() || crate::is_invisible_format(c))
+        {
             return Err(DreamError::PromptOrSecretLeakDetected(
                 "metadata value failed bounds or control-char check".to_owned(),
             ));
@@ -163,8 +184,15 @@ fn check_no_secret(
     field: &str,
     value: &str,
 ) -> Result<(), DreamError> {
+    let cleaned: String = value
+        .chars()
+        .filter(|c| !crate::is_invisible_format(*c))
+        .collect();
     if matches!(
         matcher.scan(value.as_bytes()),
+        ScrubStatus::SecretFound { .. }
+    ) || matches!(
+        matcher.scan(cleaned.as_bytes()),
         ScrubStatus::SecretFound { .. }
     ) {
         return Err(DreamError::PromptOrSecretLeakDetected(format!(

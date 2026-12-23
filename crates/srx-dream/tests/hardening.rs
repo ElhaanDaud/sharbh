@@ -207,3 +207,116 @@ fn worker_and_cli_reject_zero_run_id_bad_rfc3339_and_trailing_args() {
         .unwrap_or_else(|e| panic!("spawn srx-dream: {e}"));
     assert!(!out.status.success());
 }
+
+#[test]
+fn deep_dream_invisible_bidi_secrets_and_expanded_keys_blocked() {
+    for banned_key in [
+        "passphrase",
+        "client_secret",
+        "signing_key",
+        "webhook_secret",
+        "session_token",
+        "auth_token",
+        "refresh_token",
+        "access_token",
+        "tls.pem",
+    ] {
+        let mut p = clean_proposal();
+        p.metadata
+            .insert(banned_key.to_owned(), "placeholder".to_owned());
+        assert!(
+            matches!(
+                sanitize_proposal_for_admission(&p),
+                Err(DreamError::PromptOrSecretLeakDetected(_))
+            ),
+            "expected rejection for forbidden key '{banned_key}'"
+        );
+    }
+
+    // Zero-width space inside a secret token must not bypass secret scanning.
+    let mut zwsp_prop = clean_proposal();
+    zwsp_prop.diff_summary = "ghp_\u{200B}1234567890abcdefghijklmnopqrstuvwxyz".to_owned();
+    assert!(matches!(
+        sanitize_proposal_for_admission(&zwsp_prop),
+        Err(DreamError::PromptOrSecretLeakDetected(_))
+    ));
+
+    // BiDi override inside candidate_id rejected.
+    let mut bidi_prop = clean_proposal();
+    bidi_prop.candidate_id = "cand\u{202E}1".to_owned();
+    assert!(matches!(
+        sanitize_proposal_for_admission(&bidi_prop),
+        Err(DreamError::PromptOrSecretLeakDetected(_))
+    ));
+
+    // DreamLedger rejects BiDi path and invisible-char-split secrets, and still repairs truncated tails.
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("srx-dream-deep-{}-{nanos}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap_or_else(|e| panic!("mkdir: {e}"));
+
+    let bidi_path = dir.join("led\u{202E}ger.jsonl");
+    assert!(matches!(
+        DreamLedger::open(&bidi_path),
+        Err(DreamError::Ledger(_))
+    ));
+
+    let ledger_path = dir.join("clean.jsonl");
+    let ledger = DreamLedger::open(&ledger_path).unwrap_or_else(|e| panic!("open: {e}"));
+    let zwsp_rec = DreamJournalRecord {
+        round: 1,
+        candidate_id: "ghp_\u{200B}1234567890abcdefghijklmnopqrstuvwxyz".to_owned(),
+        tree_sha384: Sha384Digest([2u8; 48]),
+        prompt_sha256: compute_prompt_digest("p"),
+        disposition: Disposition::Hold,
+        oracle_receipt_id: None,
+        oracle_verdict: None,
+        stop_reason: None,
+        eval_utc: "2026-12-21T12:00:00Z".to_owned(),
+    };
+    assert!(matches!(
+        ledger.append(&zwsp_rec),
+        Err(DreamError::Ledger(_))
+    ));
+
+    // Write a truncated trailing line and ensure append repairs it cleanly.
+    fs::write(&ledger_path, b"{\"round\":1,\"trunc").unwrap_or_else(|e| panic!("seed: {e}"));
+    let clean_rec = DreamJournalRecord {
+        candidate_id: "cand-repaired".to_owned(),
+        ..zwsp_rec
+    };
+    ledger
+        .append(&clean_rec)
+        .unwrap_or_else(|e| panic!("append after repair: {e}"));
+    let recovered = ledger.recover().unwrap_or_else(|e| panic!("recover: {e}"));
+    assert_eq!(recovered.records.len(), 1);
+    assert_eq!(recovered.records[0].candidate_id, "cand-repaired");
+
+    // DreamWorker rejects BiDi and secret-bearing task_id / suite_id.
+    let mut worker = DreamWorker::new(EmptyProposer, EmptyVerifier, StubOracle, None);
+    let base_cfg = DreamRunConfig {
+        run_id: [7u8; 16],
+        task_id: "task-ok".to_owned(),
+        suite_id: "suite-ok".to_owned(),
+        eval_utc: EvalUtc("2026-12-21T12:00:00Z".to_owned()),
+        budget: DreamBudget::default(),
+    };
+    assert!(matches!(
+        worker.run(&DreamRunConfig {
+            task_id: "task\u{202E}bidi".to_owned(),
+            ..base_cfg.clone()
+        }),
+        Err(DreamError::InvalidBudget(_))
+    ));
+    assert!(matches!(
+        worker.run(&DreamRunConfig {
+            suite_id: "ghp_1234567890abcdefghijklmnopqrstuvwxyz".to_owned(),
+            ..base_cfg
+        }),
+        Err(DreamError::PromptOrSecretLeakDetected(_))
+    ));
+
+    let _ = fs::remove_dir_all(&dir);
+}

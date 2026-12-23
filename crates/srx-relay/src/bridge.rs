@@ -99,9 +99,12 @@ impl BridgeConfig {
             && (port == 0
                 || host.trim().is_empty()
                 || host.len() > 253
-                || host
-                    .chars()
-                    .any(|c| c.is_whitespace() || c.is_control() || matches!(c, '/' | '\\' | '@')))
+                || host.chars().any(|c| {
+                    c.is_whitespace()
+                        || c.is_control()
+                        || crate::is_bidi_override(c)
+                        || matches!(c, '/' | '\\' | '@' | '?' | '#')
+                }))
         {
             return Err(RelayError::ConfigInvalid {
                 detail: format!("invalid relay_upstream '{host}:{port}'"),
@@ -174,7 +177,12 @@ impl BotBridgeEvent {
             ("channel_id", self.channel_id.as_str()),
             ("sender_id", self.sender_id.as_str()),
         ] {
-            if val.trim().is_empty() || val.len() > 128 || val.chars().any(char::is_control) {
+            if val.trim().is_empty()
+                || val.len() > 128
+                || val
+                    .chars()
+                    .any(|c| c.is_control() || crate::is_bidi_override(c))
+            {
                 return Err(RelayError::ConfigInvalid {
                     detail: format!("invalid bot bridge {name}"),
                 });
@@ -253,9 +261,13 @@ fn validate_state_dir(dir: &Path) -> Result<(), RelayError> {
             detail: "state_dir must not be empty".to_owned(),
         });
     }
-    if dir.to_string_lossy().chars().any(char::is_control) {
+    if dir
+        .to_string_lossy()
+        .chars()
+        .any(|c| c.is_control() || crate::is_bidi_override(c))
+    {
         return Err(RelayError::ConfigInvalid {
-            detail: "state_dir contains control characters".to_owned(),
+            detail: "state_dir contains control or bidi characters".to_owned(),
         });
     }
     if dir.components().any(|c| matches!(c, Component::ParentDir)) {
@@ -278,7 +290,7 @@ fn sanitize_bridge_error(raw: &str) -> String {
     for ch in raw.chars() {
         let mapped = match ch {
             '\r' | '\n' | '\t' => ' ',
-            c if c.is_control() => continue,
+            c if c.is_control() || crate::is_bidi_override(c) => continue,
             c => c,
         };
         if out.len().saturating_add(mapped.len_utf8()) > MAX_BRIDGE_ERROR_BYTES {
@@ -576,7 +588,9 @@ async fn handle_bridge_conn(
                 let accepted = guard.accepted_tickets;
                 if bot_id.trim().is_empty()
                     || bot_id.len() > 128
-                    || bot_id.chars().any(char::is_control)
+                    || bot_id
+                        .chars()
+                        .any(|c| c.is_control() || crate::is_bidi_override(c))
                 {
                     BridgeResponse {
                         ok: false,

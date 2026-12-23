@@ -25,7 +25,25 @@ pub fn validate_sni_hostname(host: &str) -> Result<(), RelayError> {
     }
     let lower = host.to_ascii_lowercase();
     for prefix in [
-        "sk-", "ghp_", "xoxb-", "xoxp-", "xoxa-", "xoxr-", "xoxs-", "glpat-", "srx-pqc-", "eyj",
+        "sk-",
+        "sk_live_",
+        "rk_live_",
+        "ghp_",
+        "github_pat_",
+        "gho_",
+        "ghs_",
+        "ghu_",
+        "ghr_",
+        "aizasy",
+        "whsec_",
+        "xoxb-",
+        "xoxp-",
+        "xoxa-",
+        "xoxr-",
+        "xoxs-",
+        "glpat-",
+        "srx-pqc-",
+        "eyj",
         "bearer",
     ] {
         if lower.contains(prefix) {
@@ -151,11 +169,13 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
     let ext_total = read_u16(body, &mut pos)? as usize;
     let ext_end = pos
         .checked_add(ext_total)
-        .filter(|end| *end <= body.len())
+        .filter(|end| *end == body.len())
         .ok_or_else(|| RelayError::ConfigInvalid {
-            detail: "ClientHello extensions out of bounds".to_owned(),
+            detail: "ClientHello extensions length mismatch".to_owned(),
         })?;
 
+    let mut seen_sni_ext = false;
+    let mut found_sni: Option<String> = None;
     while pos < ext_end {
         let ext_type = read_u16(body, &mut pos)?;
         let ext_len = read_u16(body, &mut pos)? as usize;
@@ -166,13 +186,19 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
                 detail: "TLS extension out of bounds".to_owned(),
             })?;
         if ext_type == 0x0000 {
+            if seen_sni_ext {
+                return Err(RelayError::ConfigInvalid {
+                    detail: "duplicate TLS SNI extension".to_owned(),
+                });
+            }
+            seen_sni_ext = true;
             let mut ep = pos;
             let list_len = read_u16(body, &mut ep)? as usize;
             let list_end = ep
                 .checked_add(list_len)
-                .filter(|end| *end <= data_end)
+                .filter(|end| *end == data_end)
                 .ok_or_else(|| RelayError::ConfigInvalid {
-                    detail: "SNI list out of bounds".to_owned(),
+                    detail: "SNI list length mismatch".to_owned(),
                 })?;
             while ep < list_end {
                 let name_type = read_u8(body, &mut ep)?;
@@ -184,6 +210,11 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
                         detail: "SNI name out of bounds".to_owned(),
                     })?;
                 if name_type == 0x00 {
+                    if found_sni.is_some() {
+                        return Err(RelayError::ConfigInvalid {
+                            detail: "duplicate SNI host_name entry".to_owned(),
+                        });
+                    }
                     if name_len == 0 {
                         return Err(RelayError::ConfigInvalid {
                             detail: "SNI name is empty".to_owned(),
@@ -195,7 +226,7 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
                         }
                     })?;
                     validate_sni_hostname(sni)?;
-                    return Ok(sni.to_ascii_lowercase());
+                    found_sni = Some(sni.to_ascii_lowercase());
                 }
                 ep = name_end;
             }
@@ -203,7 +234,7 @@ fn parse_client_hello_body_sni(body: &[u8]) -> Result<String, RelayError> {
         pos = data_end;
     }
 
-    Err(RelayError::ConfigInvalid {
+    found_sni.ok_or_else(|| RelayError::ConfigInvalid {
         detail: "ClientHello missing SNI extension".to_owned(),
     })
 }

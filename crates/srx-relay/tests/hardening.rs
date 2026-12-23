@@ -328,3 +328,217 @@ async fn relay_config_proxy_gateway_and_mailbox_hardening() -> Result<(), Box<dy
     );
     Ok(())
 }
+
+fn build_client_hello_with_extensions(ext: &[u8]) -> Vec<u8> {
+    let mut body = Vec::with_capacity(64 + ext.len());
+    body.extend_from_slice(&[0x03, 0x03]);
+    body.extend_from_slice(&[0xAA; 32]);
+    body.push(0x00);
+    body.extend_from_slice(&2u16.to_be_bytes());
+    body.extend_from_slice(&[0x13, 0x01]);
+    body.push(0x01);
+    body.push(0x00);
+    body.extend_from_slice(&(ext.len() as u16).to_be_bytes());
+    body.extend_from_slice(ext);
+
+    let hs_len = body.len();
+    let mut hs = Vec::with_capacity(4 + hs_len);
+    hs.push(0x01);
+    hs.push(((hs_len >> 16) & 0xff) as u8);
+    hs.push(((hs_len >> 8) & 0xff) as u8);
+    hs.push((hs_len & 0xff) as u8);
+    hs.extend_from_slice(&body);
+
+    let mut record = Vec::with_capacity(5 + hs.len());
+    record.push(0x16);
+    record.extend_from_slice(&[0x03, 0x01]);
+    record.extend_from_slice(&(hs.len() as u16).to_be_bytes());
+    record.extend_from_slice(&hs);
+    record
+}
+
+fn sni_ext_bytes(names: &[&str]) -> Vec<u8> {
+    let mut list = Vec::new();
+    for name in names {
+        let nb = name.as_bytes();
+        list.push(0x00);
+        list.extend_from_slice(&(nb.len() as u16).to_be_bytes());
+        list.extend_from_slice(nb);
+    }
+    let mut ext = Vec::with_capacity(6 + list.len());
+    ext.extend_from_slice(&0x0000u16.to_be_bytes());
+    ext.extend_from_slice(&((2 + list.len()) as u16).to_be_bytes());
+    ext.extend_from_slice(&(list.len() as u16).to_be_bytes());
+    ext.extend_from_slice(&list);
+    ext
+}
+
+#[tokio::test]
+async fn deep_sni_proxy_config_gateway_and_bridge_hardening()
+-> Result<(), Box<dyn std::error::Error>> {
+    use srx_proto::EgressTier;
+    use srx_relay::{
+        BotBridgeEvent, BotBridgePlatform, BridgeConfig, GatewayConfig, connect_via_http_proxy,
+        connect_via_socks5_domain, parse_client_hello_sni, serve_gateway, validate_sni_hostname,
+    };
+    use std::path::PathBuf;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio::sync::Notify;
+
+    // Secret prefixes rejected; "node.asia" remains valid (case-sensitive ASIA).
+    assert!(validate_sni_hostname("node.asia").is_ok());
+    for secret_host in [
+        "github_pat_abc.srx.local",
+        "whsec_abc.srx.local",
+        "sk_live_abc.srx.local",
+        "rk_live_abc.srx.local",
+        "gho_abc.srx.local",
+        "aizasy123.srx.local",
+    ] {
+        assert!(
+            validate_sni_hostname(secret_host).is_err(),
+            "expected SNI reject for {secret_host}"
+        );
+    }
+
+    // Duplicate 0x0000 SNI extension rejected.
+    let mut dup_ext = sni_ext_bytes(&["a.srx.local"]);
+    dup_ext.extend_from_slice(&sni_ext_bytes(&["b.srx.local"]));
+    assert!(parse_client_hello_sni(&build_client_hello_with_extensions(&dup_ext)).is_err());
+
+    // Duplicate host_name entry inside one SNI extension rejected.
+    let dup_name = sni_ext_bytes(&["a.srx.local", "b.srx.local"]);
+    assert!(parse_client_hello_sni(&build_client_hello_with_extensions(&dup_name)).is_err());
+
+    // Non-canonical numeric IPv4 proxy targets rejected.
+    let dummy: SocketAddr = "127.0.0.1:9".parse()?;
+    for bad_ip in [
+        "2130706433",
+        "0x7f.0.0.1",
+        "0177.0.0.1",
+        "127.1",
+        "127.0.0.999",
+    ] {
+        assert!(
+            connect_via_http_proxy(EgressTier::InternetRelay, dummy, bad_ip, 443)
+                .await
+                .is_err(),
+            "expected http proxy reject for {bad_ip}"
+        );
+        assert!(
+            connect_via_socks5_domain(EgressTier::InternetRelay, dummy, bad_ip, 443)
+                .await
+                .is_err(),
+            "expected socks5 reject for {bad_ip}"
+        );
+    }
+
+    // RelayConfig::load_file rejects parent traversal and BiDi paths.
+    assert!(RelayConfig::load_file(std::path::Path::new("../relay.toml")).is_err());
+    assert!(RelayConfig::load_file(std::path::Path::new("bad\u{202E}relay.toml")).is_err());
+
+    // GatewayConfig rejects bad state_dir and malformed origins.
+    for bad_dir in [
+        PathBuf::new(),
+        PathBuf::from("../state"),
+        PathBuf::from("state\u{202E}dir"),
+    ] {
+        let gw = GatewayConfig::loopback(bad_dir);
+        assert!(gw.validate().is_err());
+    }
+    for bad_origin in [
+        "http://evil:0",
+        "https://[::1%lo0]:8443",
+        "https://bad\u{202E}origin.example",
+        "https://evil.com\"quote",
+    ] {
+        let mut gw = GatewayConfig::loopback(std::env::temp_dir());
+        gw.allowed_origin = Some(bad_origin.to_owned());
+        assert!(
+            gw.validate().is_err(),
+            "expected origin reject: {bad_origin}"
+        );
+    }
+
+    // Live serve_gateway rejects smuggling headers, >128 headers, >64 query params, and BiDi WS session_id.
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let addr = listener.local_addr()?;
+    let shutdown = Arc::new(Notify::new());
+    let mut gw = GatewayConfig::loopback(std::env::temp_dir());
+    gw.bearer_token = Some("secret-tok-123".to_owned());
+    let srv_stop = Arc::clone(&shutdown);
+    let srv_task = tokio::spawn(async move { serve_gateway(gw, listener, srv_stop).await });
+
+    async fn send_raw(addr: SocketAddr, req: &str) -> Result<String, Box<dyn std::error::Error>> {
+        let mut stream = TcpStream::connect(addr).await?;
+        stream.write_all(req.as_bytes()).await?;
+        let mut buf = vec![0u8; 4096];
+        let n = stream.read(&mut buf).await?;
+        Ok(String::from_utf8_lossy(&buf[..n]).into_owned())
+    }
+
+    let r1 = send_raw(
+        addr,
+        "GET /api/v1/health HTTP/1.1\r\nHost : 127.0.0.1\r\n\r\n",
+    )
+    .await?;
+    assert!(r1.starts_with("HTTP/1.1 400"), "got: {r1}");
+
+    let mut many_hdrs = String::from("GET /api/v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\n");
+    for i in 0..129 {
+        many_hdrs.push_str(&format!("X-H-{i}: v\r\n"));
+    }
+    many_hdrs.push_str("\r\n");
+    let r2 = send_raw(addr, &many_hdrs).await?;
+    assert!(r2.starts_with("HTTP/1.1 400"), "got: {r2}");
+
+    let mut many_q = String::from("GET /api/v1/health?");
+    for i in 0..65 {
+        if i > 0 {
+            many_q.push('&');
+        }
+        many_q.push_str(&format!("k{i}=v{i}"));
+    }
+    many_q.push_str(" HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    let r3 = send_raw(addr, &many_q).await?;
+    assert!(r3.starts_with("HTTP/1.1 400"), "got: {r3}");
+
+    let ws_req = concat!(
+        "GET /api/v1/sessions/ws?id=sess%E2%80%AE1&token=secret-tok-123 HTTP/1.1\r\n",
+        "Host: 127.0.0.1\r\n",
+        "Upgrade: websocket\r\n",
+        "Connection: Upgrade\r\n",
+        "Sec-WebSocket-Version: 13\r\n",
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    );
+    let r4 = send_raw(addr, ws_req).await?;
+    assert!(r4.starts_with("HTTP/1.1 400"), "got: {r4}");
+
+    shutdown.notify_waiters();
+    let _ = srv_task.await?;
+
+    // BridgeConfig and BotBridgeEvent reject BiDi and query/fragment smuggling.
+    let mut b_cfg = BridgeConfig::loopback(EgressTier::InternetRelay);
+    b_cfg.relay_upstream = Some(("relay.example?x=1".to_owned(), 443));
+    assert!(b_cfg.validate().is_err());
+    b_cfg.relay_upstream = Some(("relay\u{202E}.example".to_owned(), 443));
+    assert!(b_cfg.validate().is_err());
+    b_cfg.relay_upstream = None;
+    b_cfg.state_dir = Some(PathBuf::from("state\u{202E}dir"));
+    assert!(b_cfg.validate().is_err());
+
+    let bad_ev = BotBridgeEvent {
+        event_id: "ev\u{202E}1".to_owned(),
+        platform: BotBridgePlatform::Slack,
+        bot_id: "bot-1".to_owned(),
+        channel_id: "chan-1".to_owned(),
+        sender_id: "user-1".to_owned(),
+        timestamp_secs: 1,
+        payload_json: "{}".to_owned(),
+        hmac_hex: "aa".to_owned(),
+    };
+    assert!(bad_ev.validate().is_err());
+
+    Ok(())
+}
