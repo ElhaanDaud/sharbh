@@ -177,3 +177,15 @@ All 14 binaries emit TrueType hinting tables (`gasp` v1, `cvt ` with 9 entries i
 | `PUA` drift between `srx-font` and `srx-icons` | Medium | Unit tests in both crates | Assert exact `U+E900..=U+E936` (`55` glyphs) parity. |
 | Column drift in strict `Mono` terminal | High | `font_suite` `hmtx` test | Enforce `1200` advance on ASCII, Box, and `PUA` glyphs. |
 | SHA-256 mismatch against `MANIFEST.toml` | Medium | `cargo xtask font check` | Fail CI and instruct `cargo xtask font sync-manifest`. |
+
+### Go-to-Market (GTM) Strategy
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Terminal and `srx-tui`/`srx-ui` engineers, license-strict maintainers, and `Shulni` (`.sn`) authors needing crisp pipe ligatures. |
+| **Positioning & Messaging** | First-party clean-room `MIT` Nerd Font suite (`Normal`, `Mono`, `Symbols`, `516` PUA icons) with zero `OFL-1.1`, Python, or FontForge debt. |
+| **Distribution & Acquisition Channels** | Versioned `sharbh-fonts` release tarballs, Homebrew font cask, `SHA256SUMS` manifests, `sharbh.dev` Brand Studio showcase, and `srx font` CLI subcommands. |
+| **Pricing, Packaging & Monetization** | Free `MIT` sidecar assets (`0 B` in core crates and `srx-web`). Commercial support or revenue is `Undisclosed` (none). |
+| **Sales Motion & Adoption Loop** | Zero-friction opt-in alongside `system-native` defaults; one config key enables `sharbh-nf` or `sharbh-nf-mono` with `VER-SURF-64` checks. |
+| **Ecosystem, Partnerships & Moats** | Pure-Rust zero-dependency `.ttf` patcher (`srx-font`), exact `U+E900..=U+E936` `srx-icons` parity, and bit-for-bit reproducible builds. |
+| **Retention, Expansion & Risks** | Custom terminal cell clipping and diagonal hinting gaps create adoption friction; mitigate with exact `ASCENDER`/`DESCENDER` bounds and `Checkpoint 0D` audits. |

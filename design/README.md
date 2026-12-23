@@ -12,16 +12,17 @@ This directory contains Sharbh architecture and technical design documents. Exte
 
 | Document | Role |
 | :--- | :--- |
-| [sharbh.md](./sharbh.md) | Concept brief, SWOT, Porter's Five Forces, TCO, JTBD, STRIDE, FMEA, and TRIZ resolutions. |
+| [sharbh.md](./sharbh.md) | Concept brief, SWOT, Porter's Five Forces, TCO, JTBD, STRIDE, FMEA, GTM, and TRIZ resolutions. |
+| [gtm.md](./gtm.md) | Master Go-to-Market (GTM) strategy, ICPs, PLG flywheel, launch sequence, and 16-track displacement matrix. |
 | [architecture.md](./architecture.md) | Master system architecture, CUJs, NFRs, and crate topology. |
 | [roadmap.md](./roadmap.md) | Release roadmap (`v0.1.0` through `v1.0.0`), crate partition, and exit gates. |
-| [landscape.md](./landscape.md) | 16-track verdict matrix, crate audit, STRIDE threat model, and category SWOT matrix. |
+| [landscape.md](./landscape.md) | 16-track verdict matrix, crate audit, STRIDE threat model, category SWOT, and GTM displacement matrix. |
 | [principles.md](./principles.md) | Core principles EGM brainstorm brief and review ledgers. |
 | [gui.md](./gui.md) | Active Pointer to `prangri/design/gui.md` (Rust GUI stack audit). |
 | [renderer.md](./renderer.md) | Active Pointer to `prangri/design/renderer.md` (GPU renderer and `StranglerSeam`). |
 | [shulini.md](./shulini.md) | Active Pointer to `shulni/design/shulni.md` (Track B language and SBC architecture). |
 | [brand.md](./brand.md) | Design-token system specification backing `brand/`. |
-| [font.md](./font.md) | First-party clean-room `MIT` Nerd Font suite (`Normal`, `Mono`, `Symbols`, patcher, `PUA`). |
+| [font.md](./font.md) | First-party clean-room `MIT` Nerd Font suite (`Normal`, `Mono`, `Symbols`, patcher, `PUA`) and 6-framework analysis. |
 | [portal.md](./portal.md) | Three-surface web platform design (`sharbhdev.github.io/sharbh`, `sharbh.dev`, `app.sharbh.dev`). |
 | [settings.md](./settings.md) | Cross-ADE settings, precedence, fail-closed defaults, and keybindings matrix. |
 | [journeys.md](./journeys.md) | End-to-end developer workflow and journey analysis. |

@@ -5,7 +5,7 @@
 * **Version:** `0.0.1`
 * **Status:** Active Specification
 * **Standard:** ASD-STE100 Issue 9 (Simplified Technical English)
-* **References:** [Core Principles](../principles/README.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](../dossiers/README.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
+* **References:** [Core Principles](../principles/README.md) | [Master Architecture](./architecture.md) | [Release Roadmap](./roadmap.md) | [Go-to-Market Strategy](./gtm.md) | [ADE Landscape Matrix](./landscape.md) | [Design Directory Index](../dossiers/README.md) | [Features Index](../features/README.md) | [Feature Matrix](../features/matrix.md) | [Internet Wishlist](../features/wishlist.md) | [Normative Specs](../specs/README.md) | [ADR Index](../adr/README.md) | [Iconography Standard](../brand/ICONOGRAPHY.md) | [arXiv Research Index](../research/README.md) | [Workspace Rules](../AGENTS.md)
 
 ---
 
@@ -332,6 +332,28 @@ Note: Exact commercial seat pricing fluctuates frequently and is marked `Undiscl
 | **Two-phase rollback split-brain** | High | Low | Worktree code, DB branch, and agent memory | `HolisticCheckpoint` `phase` field check on startup | Restore only `Committed` records; garbage-collect orphaned `Preparing`/`RollingBack` trees; never rewind audit DB. |
 | **Malicious MCP or WASI supply-chain package** | Critical | Medium | Host filesystem, credentials, or repo | Offline/online `sigstore` pin check + `cargo-deny` + non-Cargo SBOM | Quarantine plugin; execute verified bundles only from immutable CAS FDs under `wasmtime` fuel/memory caps. |
 | **Offline P2P relay or cluster network cut** | Medium | High | Remote collab, mobile push, or Argo bursts | Connectivity probe + 30 s `ADEMark` cut test | Degrade cleanly to `Local-Full` or `Degraded-Queued`; buffer encrypted `iroh` mailbox frames and telemetry locally. |
+
+---
+
+## Go-to-Market (GTM) Strategy
+
+See the full master specification in [design/gtm.md](./gtm.md).
+
+| GTM Dimension | Strategy Analysis |
+| :--- | :--- |
+| **Target ICP & Buyer** | Solo staff engineers, air-gapped enterprise teams, parallel agent fleet operators, OSS maintainers, and embedded systems architects. |
+| **Positioning & Messaging** | Pure-Rust `MIT` 6-surface ADE delivering `<50 MB` `srxd` idle RSS target, `AirgapLocal` defaults, Z3-checked `Cedar`, and blind `srx-oracle` checks. |
+| **Distribution & Acquisition Channels** | Signed `Homebrew`, `cargo`, `winget`, GitHub Releases (`SHA256SUMS` + `sigstore`), `sharbh-fonts` cask, `sharbhdev.github.io/sharbh`, `sharbh.dev`, and `v0.3.0` `app.sharbh.dev`. |
+| **Pricing, Packaging & Monetization** | Unconditional `MIT` core with zero feature walls, BYOK keyring routing, and local weights. Optional future enterprise support and managed relays remain `Undisclosed`. |
+| **Sales Motion & Adoption Loop** | Zero-account bottom-up PLG install reading existing `AGENTS.md`, `SKILL.md`, and `MCP` configs, expanding to CoW worktrees, `Refinery`, and `iroh` mobile pairing. |
+| **Ecosystem, Partnerships & Moats** | Trait-wrapped permissive `Foundation` crates, zero-lock-in `Interop` bridges, open protocols (`MCP`, `ACP`, `LSP`, `SCIP`, `WASI 0.3`), and pure-Rust runtime moat. |
+| **Retention, Expansion & Risks** | Pre-ADE `0.0.1` credibility gap, VS Code extension breadth, and incumbent bundling (`Cursor`, `Claude Code`, `Codex`) require proof-backed `ADEMark` launches. |
+
+### Sharbh Execution Playbook
+
+* **Lead with verifiable proof:** Gate every public performance and adoption claim behind reproducible `ADEMark` runs at `Checkpoint 0B` and release-gated `design/roadmap.md` milestones.
+* **Lower switching friction to zero:** Reuse repository `AGENTS.md`, `SKILL.md`, `MCP`, `ACP`, and `LSP` configurations on day one while enforcing fail-closed `Cedar` boundaries.
+* **Protect license and privacy trust:** Keep Sharbh core `MIT` with zero mandatory accounts, zero default telemetry, and `cargo deny` enforcement across all 44 planned crates.
 
 ---
 

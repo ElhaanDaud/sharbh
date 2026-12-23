@@ -46,6 +46,7 @@
     * [18.1 Cross-Cutting Architectural Tensions](#181-cross-cutting-architectural-tensions)
     * [18.2 STRIDE Core Threat Model Table](#182-stride-core-threat-model-table)
     * [18.3 Cross-Category Strategic SWOT and Competitive Moat Matrix](#183-cross-category-strategic-swot-and-competitive-moat-matrix)
+    * [18.4 Cross-Category Go-to-Market (GTM) and Displacement Matrix](#184-cross-category-go-to-market-gtm-and-displacement-matrix)
 19. [Hardened Full-Vision Rust Architecture (Disposable Worker Topology)](#19-hardened-full-vision-rust-architecture-disposable-worker-topology)
     * [Unified User-Facing Models (Solving Multi-Tool Overlap)](#unified-user-facing-models-solving-multi-tool-overlap)
 20. [Plain-English Glossary](#20-plain-english-glossary)
@@ -866,6 +867,19 @@
 | **Coding CLI Agents (Track 4)** | Fast `tool_use` loops (`Claude Code`, `Codex CLI`, `OpenCode`), prompt-cache tuning. | Single-vendor lock-in, shell-only sandboxes, pre-trust config CVEs, no native IDE/mux. | Uniform kernel confinement plus vendor-neutral local routing. | Frontier vendor pricing power and proprietary ACP restrictions. | `srx-agent` + `srx-llm` with uniform `srx-sandbox`, `Cedar`, and optional BYO `ACP` interop. |
 | **Sandboxes & Policy Gateways (Tracks 5, 9)** | Kernel isolation (`bwrap`, `Landlock`, `Firecracker`), declarative `Cedar`/`OPA`. | Mac/Linux asymmetry, proxy double-masking, supply-chain breaches (`LiteLLM` 2026). | Single-hop policy + credential injection across all tools and MCPs. | Zero-day kernel escapes or upstream package compromise. | Zero-Docker default `srx-sandbox`, single `AgentPolicyGate`, `sigstore` CAS FDs, `ScopedReverseProxy`. |
 | **Formal Verification & Observability (Tracks 6, 9, 14)** | Deterministic static checks (`ast-grep`, `Z3`, `Kani`, `Verus`), `OTel GenAI` spans. | Slow batch runtimes, noisy AI PR comments, opaque pass/fail checks. | Risk-tiered lanes (`<200 ms` sync to Argo burst) and STE-100 lint. | Developer bypass fatigue from slow or flaky gates. | 3 cached `srx-verify` lanes, isolated `srx-oracle`, `harper-core` `srx-lint`, local `AdeSpanEvent`. |
+
+### 18.4 Cross-Category Go-to-Market (GTM) and Displacement Matrix
+
+See Sharbh's master Go-to-Market specification in [design/gtm.md](./gtm.md).
+
+| Category (Tracks) | Incumbent GTM Motion | Sharbh Entry Wedge | Migration Motion | Counter-Messaging |
+| :--- | :--- | :--- | :--- | :--- |
+| **Terminals & Multiplexers (Track 1)** | OSS viral stars, Homebrew installs, split licenses, and closed daemons. | `<15 MB` `srx-pty` with `OSC 7501`/`7577`, crash survival, and `sharbh-fonts`. | Install `srx` side-by-side and keep existing shell profiles and dotfiles. | One `MIT` daemon replaces Electron terminals, Go daemons, and `AGPL` splits. |
+| **Multi-Agent Orchestrators (Track 2)** | Desktop cockpit viral loops, mobile QR apps, and Telegram/Slack relay bots. | CoW worktrees (`clonefile`/`FICLONE`), `Refinery` queue, and E2E `iroh` pairing. | Adopt linked Git worktrees directly inside `srx-vcs` without new repos. | Replace leaky chat relays and plaintext token caches with keyring custody and `Cedar`. |
+| **Editors & IDEs (Track 3)** | Freemium Electron forks, cloud indexing defaults, and seat subscriptions. | In-process `ropey` + `tree-sitter` editor, sub-`300 ms` local FIM, and `AirgapLocal`. | Keep keymaps, `LSP`, `DAP`, and `SCIP` setups while dropping Electron RSS. | Zero cloud indexing default, zero `MIT`-incompatible forks, and `<50 MB` daemon. |
+| **Coding CLI Agents (Track 4)** | Frontier model API tiers, rapid CLI drops, and vendor-owned subscriptions. | Uniform `srx-sandbox`, `Cedar`, and vendor-neutral `srx-llm` routing. | Read existing `AGENTS.md`, `SKILL.md`, `MCP`, and optional `ACP` configs. | Never lock autonomous loops, sandboxes, or memory to one closed model lab. |
+| **Sandboxes & Policy Gateways (Tracks 5, 9)** | Usage-metered remote VMs, container desktops, and Python/Node proxy shims. | Zero-Docker default `srx-sandbox` and single-hop `AgentPolicyGate`. | Keep `finch`/`Firecracker` optional `Interop`; replace Python shims with `srx-mcp`. | Eliminate `4GiB` VM tax, CLI-arg secret leaks, and proxy supply-chain drift. |
+| **Formal Verification & Observability (Tracks 6, 9, 14)** | Per-seat SaaS PR bots, cloud trace tiers, and proprietary scan licenses. | Blind `srx-oracle` holdouts, 3 cached `srx-verify` lanes, and `srx-lint`. | Run `ruff`, `ty`, `oxc`, and `biome` inside `srx-sandbox` with `SARIF` output. | Replace noisy PR comments with offline, reproducible, tamper-evident receipts. |
 
 ---
 
