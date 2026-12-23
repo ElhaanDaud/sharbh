@@ -729,6 +729,32 @@ done\n",
         assert!(plan.can_approve);
         assert!(plan.requires_non_voice_confirm);
 
+        let dis = bridge
+            .disable_plugin("acme/ui-live")
+            .unwrap_or_else(|e| panic!("disable_plugin: {e}"));
+        assert_eq!(dis.state, srx_proto::PluginLifecycleState::Disabled);
+
+        let en = bridge
+            .enable_plugin("acme/ui-live")
+            .unwrap_or_else(|e| panic!("enable_plugin: {e}"));
+        assert_eq!(en.state, srx_proto::PluginLifecycleState::Active);
+
+        let rev = bridge
+            .revoke_plugin("acme/ui-live", "desktop-e2e-revoke", 1)
+            .unwrap_or_else(|e| panic!("revoke_plugin: {e}"));
+        assert_eq!(rev.state, srx_proto::PluginLifecycleState::Revoked);
+        assert_eq!(rev.revoked_count, 1);
+
+        let slots_after = bridge
+            .list_plugin_slots()
+            .unwrap_or_else(|e| panic!("list_plugin_slots after revoke: {e}"));
+        assert!(slots_after.slots.is_empty());
+
+        assert!(
+            bridge.enable_plugin("acme/ui-live").is_err(),
+            "revoked plugin must fail closed on enable"
+        );
+
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);
         let _ = fs::remove_dir_all(&work_dir);

@@ -1824,10 +1824,7 @@ done\n",
 
     #[test]
     fn live_srxd_plugin_routes_and_snapshot() {
-        use srx_proto::{
-            PluginApproveReq, PluginInstallReq, PluginRevocationTargetKind, PluginRevokeReq,
-            SurfaceKind, TrustRank, rpc_kind,
-        };
+        use srx_proto::{PluginApproveReq, PluginInstallReq, SurfaceKind, TrustRank, rpc_kind};
 
         let srxd_bin = find_srxd();
         let state_dir = temp_dir("ls");
@@ -2093,18 +2090,94 @@ done\n",
                 .any(|s| s.plugin_id == "demo/web-e2e")
         );
 
-        // 8. Revoking via UDS surfaces Revoked state on HTTP GET and evicts live slots.
-        let revoke_body = serde_json::to_vec(&PluginRevokeReq {
-            target_kind: PluginRevocationTargetKind::PluginId,
-            target_value: "demo/web-e2e".to_owned(),
-            epoch: 1,
-            reason: "web-e2e-revoke".to_owned(),
-            tap_id: "local".to_owned(),
-            expires_ns: None,
-        })
-        .unwrap_or_default();
-        rpc.call_raw(rpc_kind::PLUGIN_REVOKE, revoke_body)
-            .unwrap_or_else(|e| panic!("PLUGIN_REVOKE: {e}"));
+        // 8. RBAC + Operator HTTP lifecycle (disable -> enable -> revoke -> slot eviction -> fail-closed re-enable).
+        let h = spawn_one_shot(Arc::clone(&server));
+        let unauth_dis = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/disable",
+            &[("Content-Type", "application/json")],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(unauth_dis.status, 401, "{}", unauth_dis.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_dis = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/disable",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(obs_dis.status, 403, "{}", obs_dis.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let obs_rev = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/revoke",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &obs_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e","reason":"blocked","epoch":1}"#,
+        );
+        let _ = h.join();
+        assert_eq!(obs_rev.status, 403, "{}", obs_rev.body);
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_dis = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/disable",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(op_dis.status, 200, "{}", op_dis.body);
+        let op_dis_j: Value = serde_json::from_str(&op_dis.body).unwrap_or_default();
+        assert_eq!(op_dis_j["state"], "Disabled");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_en = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/enable",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_eq!(op_en.status, 200, "{}", op_en.body);
+        let op_en_j: Value = serde_json::from_str(&op_en.body).unwrap_or_default();
+        assert_eq!(op_en_j["state"], "Active");
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let op_rev = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/revoke",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e","reason":"web-e2e-revoke","epoch":1}"#,
+        );
+        let _ = h.join();
+        assert_eq!(op_rev.status, 200, "{}", op_rev.body);
+        let op_rev_j: Value = serde_json::from_str(&op_rev.body).unwrap_or_default();
+        assert_eq!(op_rev_j["state"], "Revoked");
+        assert_eq!(op_rev_j["revoked_count"], 1);
 
         let h = spawn_one_shot(Arc::clone(&server));
         let after_rev = send_http(
@@ -2134,6 +2207,24 @@ done\n",
         assert_eq!(slots_after_rev.status, 200, "{}", slots_after_rev.body);
         let srj: Value = serde_json::from_str(&slots_after_rev.body).unwrap_or_default();
         assert_eq!(srj["slots"].as_array().map(Vec::len), Some(0));
+
+        let h = spawn_one_shot(Arc::clone(&server));
+        let en_after_rev = send_http(
+            addr,
+            "POST",
+            "/api/v1/daemon/plugins/enable",
+            &[
+                ("Content-Type", "application/json"),
+                ("Authorization", &op_bearer),
+            ],
+            r#"{"plugin_id":"demo/web-e2e"}"#,
+        );
+        let _ = h.join();
+        assert_ne!(
+            en_after_rev.status, 200,
+            "revoked plugin must fail closed on enable: {}",
+            en_after_rev.body
+        );
 
         drop(_srxd);
         let _ = fs::remove_dir_all(&state_dir);

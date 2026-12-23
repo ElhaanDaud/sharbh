@@ -1455,6 +1455,58 @@ mod unix {
         call_json(&mut client, rpc_kind::PLUGIN_UI_SLOT_LIST, &[])
     }
 
+    pub fn enable_plugin(
+        state_dir: &Path,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginActionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plugin enable payload: {e}")))?;
+        let mut resp: srx_proto::PluginActionResp =
+            call_json(&mut client, rpc_kind::PLUGIN_ENABLE, &body)?;
+        resp.plugin_id = sanitize_terminal_output(&resp.plugin_id);
+        Ok(resp)
+    }
+
+    pub fn disable_plugin(
+        state_dir: &Path,
+        plugin_id: &str,
+    ) -> Result<srx_proto::PluginActionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&srx_proto::PluginActionReq {
+            plugin_id: plugin_id.to_owned(),
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plugin disable payload: {e}")))?;
+        let mut resp: srx_proto::PluginActionResp =
+            call_json(&mut client, rpc_kind::PLUGIN_DISABLE, &body)?;
+        resp.plugin_id = sanitize_terminal_output(&resp.plugin_id);
+        Ok(resp)
+    }
+
+    pub fn revoke_plugin(
+        state_dir: &Path,
+        plugin_id: &str,
+        reason: &str,
+        epoch: u64,
+    ) -> Result<srx_proto::PluginActionResp, WebError> {
+        let mut client = connect(state_dir)?;
+        let body = serde_json::to_vec(&srx_proto::PluginRevokeReq {
+            target_kind: srx_proto::PluginRevocationTargetKind::PluginId,
+            target_value: plugin_id.to_owned(),
+            epoch,
+            reason: reason.to_owned(),
+            tap_id: "web-operator".to_owned(),
+            expires_ns: None,
+        })
+        .map_err(|e| WebError::BadRequest(format!("Invalid plugin revoke payload: {e}")))?;
+        let mut resp: srx_proto::PluginActionResp =
+            call_json(&mut client, rpc_kind::PLUGIN_REVOKE, &body)?;
+        resp.plugin_id = sanitize_terminal_output(&resp.plugin_id);
+        Ok(resp)
+    }
+
     fn map_market_rpc_err(err: WebError) -> WebError {
         match err {
             WebError::BadRequest(msg) => {
@@ -3549,6 +3601,62 @@ pub fn explain_daemon_plugin(
         let _ = (state_dir, plugin_id);
         Err(WebError::Forbidden(
             "Local Unix IPC unavailable on this target.".to_owned(),
+        ))
+    }
+}
+
+/// Enables an installed plugin over `srxd` IPC (`0x0F03`, `FF-169`).
+pub fn enable_daemon_plugin(
+    state_dir: &Path,
+    plugin_id: &str,
+) -> Result<srx_proto::PluginActionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::enable_plugin(state_dir, plugin_id)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, plugin_id);
+        Err(WebError::BadRequest(
+            "Daemon IPC is unavailable on this platform.".to_owned(),
+        ))
+    }
+}
+
+/// Disables an active plugin over `srxd` IPC (`0x0F04`, `FF-169`).
+pub fn disable_daemon_plugin(
+    state_dir: &Path,
+    plugin_id: &str,
+) -> Result<srx_proto::PluginActionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::disable_plugin(state_dir, plugin_id)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, plugin_id);
+        Err(WebError::BadRequest(
+            "Daemon IPC is unavailable on this platform.".to_owned(),
+        ))
+    }
+}
+
+/// Revokes a plugin monotonically over `srxd` IPC (`0x0F07`, `FF-169`).
+pub fn revoke_daemon_plugin(
+    state_dir: &Path,
+    plugin_id: &str,
+    reason: &str,
+    epoch: u64,
+) -> Result<srx_proto::PluginActionResp, WebError> {
+    #[cfg(unix)]
+    {
+        unix::revoke_plugin(state_dir, plugin_id, reason, epoch)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (state_dir, plugin_id, reason, epoch);
+        Err(WebError::BadRequest(
+            "Daemon IPC is unavailable on this platform.".to_owned(),
         ))
     }
 }
