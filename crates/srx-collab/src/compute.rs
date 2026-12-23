@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use srx_proto::{
     CapacityProbeReq, CapacityProbeResp, DEFAULT_RELAY_DAILY_CAP_MIB,
     DEFAULT_RELAY_TRANSFER_CAP_MIB, DonorProfile, HoldReason, MAX_MESH_CONTROL_FRAME_BYTES,
-    MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind, PressureLevel, TryReserveReq,
-    TryReserveResp,
+    MAX_SPEC_DRAFT_FRAME_BYTES, MESH_FRAME_MAGIC, MESH_FRAME_VERSION, MeshFrameKind, PressureLevel,
+    SpecDraftBatchReq, SpecVerifyBatchResp, TryReserveReq, TryReserveResp,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -50,6 +50,7 @@ pub struct MeshFrame {
 pub const fn max_payload_for_kind(kind: MeshFrameKind) -> usize {
     match kind {
         MeshFrameKind::InferStream => MAX_MESH_PROMPT_BYTES,
+        MeshFrameKind::SpecDraftVerify => MAX_SPEC_DRAFT_FRAME_BYTES,
         MeshFrameKind::CapacityProbe
         | MeshFrameKind::TryReserve
         | MeshFrameKind::JobSubmit
@@ -69,6 +70,7 @@ pub const fn frame_kind_from_byte(byte: u8) -> Option<MeshFrameKind> {
         0x04 => Some(MeshFrameKind::TrailerOrAbort),
         0x05 => Some(MeshFrameKind::Cancel),
         0x06 => Some(MeshFrameKind::Heartbeat),
+        0x07 => Some(MeshFrameKind::SpecDraftVerify),
         _ => None,
     }
 }
@@ -539,6 +541,28 @@ impl MeshFrameHandler for DefaultMeshFrameHandler {
                     kind: MeshFrameKind::Cancel,
                     flags: u16::from(ok),
                     payload: Vec::new(),
+                }
+            }
+            MeshFrameKind::SpecDraftVerify => {
+                if let Ok(req) = serde_json::from_slice::<SpecDraftBatchReq>(&frame.payload) {
+                    let resp = SpecVerifyBatchResp {
+                        session_id: req.session_id,
+                        round_seq: req.round_seq,
+                        accepted_count: 0,
+                        bonus_token: None,
+                        hold_reason: Some(HoldReason::PlatformUnavailable),
+                    };
+                    MeshFrame {
+                        kind: MeshFrameKind::SpecDraftVerify,
+                        flags: 0,
+                        payload: serde_json::to_vec(&resp).unwrap_or_default(),
+                    }
+                } else {
+                    MeshFrame {
+                        kind: MeshFrameKind::TrailerOrAbort,
+                        flags: 1,
+                        payload: br#"{"hold":"PolicyDenied"}"#.to_vec(),
+                    }
                 }
             }
             MeshFrameKind::JobSubmit

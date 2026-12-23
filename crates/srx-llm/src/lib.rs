@@ -22,6 +22,7 @@ pub mod pool;
 pub mod probe;
 pub mod quota;
 pub mod router;
+pub mod speculative;
 pub mod sse;
 pub mod types;
 
@@ -88,6 +89,10 @@ pub use router::{
     MAX_ROUTE_ATTEMPTS, MAX_TRACKED_SESSIONS, RouteCandidate, RouteDecision, RouteOutcome,
     RouterState, donor_preemption_hold, estimate_cost_micros,
     estimate_cost_micros_with_cache_write, select_route,
+};
+pub use speculative::{
+    BPS_ONE, SpeculativeAdmission, SpeculativeGateConfig, SpeculativeRejectReason,
+    build_frontier_replay, check_speculative_admission, verify_draft_tokens_bps,
 };
 pub use srx_proto::{HubTrustTier, WeightProvenance};
 pub use sse::{

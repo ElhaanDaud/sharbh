@@ -368,4 +368,27 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
         Ok(())
     }
+
+    #[test]
+    fn spec_draft_verify_frame_enforces_64kib_cap() -> Result<(), String> {
+        use srx_proto::{MAX_SPEC_DRAFT_FRAME_BYTES, MeshFrameKind};
+
+        let ok_frame = MeshFrame {
+            kind: MeshFrameKind::SpecDraftVerify,
+            flags: 0,
+            payload: vec![0xAB; MAX_SPEC_DRAFT_FRAME_BYTES],
+        };
+        let encoded = encode_mesh_frame(&ok_frame).map_err(|e| e.to_string())?;
+        let decoded = decode_mesh_frame(&encoded).map_err(|e| e.to_string())?;
+        assert_eq!(decoded.kind, MeshFrameKind::SpecDraftVerify);
+        assert_eq!(decoded.payload.len(), MAX_SPEC_DRAFT_FRAME_BYTES);
+
+        let too_big = MeshFrame {
+            kind: MeshFrameKind::SpecDraftVerify,
+            flags: 0,
+            payload: vec![0xAB; MAX_SPEC_DRAFT_FRAME_BYTES + 1],
+        };
+        assert!(encode_mesh_frame(&too_big).is_err());
+        Ok(())
+    }
 }

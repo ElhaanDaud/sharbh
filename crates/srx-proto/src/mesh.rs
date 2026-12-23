@@ -21,6 +21,9 @@ pub const MESH_FRAME_VERSION: u8 = 1;
 /// Maximum control or archive chunk payload size on `sharbh/mesh/1` (`16 MiB`).
 pub const MAX_MESH_CONTROL_FRAME_BYTES: usize = 16 * 1024 * 1024;
 
+/// Maximum Phase 1.5 speculative draft/verify frame size on `sharbh/mesh/1` (`64 KiB`).
+pub const MAX_SPEC_DRAFT_FRAME_BYTES: usize = 64 * 1024;
+
 /// Maximum serialized `MeshHopTrailer` byte size per hop.
 pub const MAX_MESH_TRAILER_BYTES: usize = 256;
 
@@ -59,6 +62,7 @@ pub enum MeshFrameKind {
     TrailerOrAbort = 0x04,
     Cancel = 0x05,
     Heartbeat = 0x06,
+    SpecDraftVerify = 0x07,
 }
 
 /// Persisted peer trust tier stored in `mesh_peer_trust.trust_tier`.
@@ -246,6 +250,39 @@ pub struct MeshPeerTrustUpdateReq {
     pub max_cache_mib: u32,
 }
 
+/// Phase 1.5 speculative draft token batch sent from a local draft model to one paired verifier.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecDraftBatchReq {
+    pub session_id: [u8; 16],
+    pub round_seq: u32,
+    pub tokenizer_sha256: [u8; 32],
+    pub prefix_len: u32,
+    pub draft_tokens: Vec<u32>,
+    pub draft_probs_bps: Vec<u16>,
+}
+
+/// Phase 1.5 speculative verifier reply accepting a prefix of draft tokens plus optional bonus.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SpecVerifyBatchResp {
+    pub session_id: [u8; 16],
+    pub round_seq: u32,
+    pub accepted_count: u16,
+    pub bonus_token: Option<u32>,
+    pub hold_reason: Option<HoldReason>,
+}
+
+/// Stateless token-frontier checkpoint for replay onto an equivalent paired peer after preemption.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TokenFrontierSnapshot {
+    pub session_id: [u8; 16],
+    pub tokenizer_sha256: [u8; 32],
+    pub prompt_tokens: Vec<u32>,
+    pub emitted_tokens: Vec<u32>,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -263,6 +300,8 @@ mod tests {
         assert_eq!(rpc_kind::CMD_MESH_HEARTBEAT, 0x0B0F);
         assert_eq!(MeshFrameKind::Cancel as u8, 0x05);
         assert_eq!(MeshFrameKind::Heartbeat as u8, 0x06);
+        assert_eq!(MeshFrameKind::SpecDraftVerify as u8, 0x07);
+        assert_eq!(MAX_SPEC_DRAFT_FRAME_BYTES, 64 * 1024);
         assert_eq!(LeaseOrigin::default(), LeaseOrigin::Local);
         assert_eq!(DonorProfile::default(), DonorProfile::Off);
         assert_eq!(MeshPrivateScope::default().as_str(), "local-only");
