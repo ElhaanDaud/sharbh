@@ -214,6 +214,29 @@ pub enum LlmEngineMode {
     LocalInfer,
 }
 
+/// Configured local KV-cache quantization mode (`[llm] kv_quant`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum LlmKvQuant {
+    #[default]
+    #[serde(rename = "f16")]
+    F16,
+    #[serde(rename = "q8_0")]
+    Q8_0,
+    #[serde(rename = "q4_0")]
+    Q4_0,
+}
+
+impl LlmKvQuant {
+    /// Canonical lowercase CLI and config token (`f16`, `q8_0`, or `q4_0`).
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::F16 => "f16",
+            Self::Q8_0 => "q8_0",
+            Self::Q4_0 => "q4_0",
+        }
+    }
+}
+
 /// Configured routing profile for `ModelIntent::Standard` under `InternetRelay`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -12,9 +12,9 @@ use srx_proto::rpc_kind::{
     CMD_WORKER_LEASE_REVOKE, CMD_WORKER_LOAD,
 };
 use srx_proto::{
-    EXT_TAG_REQ_ID, ErrorPayload, FRAME_HEADER_LEN, FrameFlags, LlmEngineMode, MAX_FRAME_BYTES,
-    ProtoVersion, RpcEnvelope, SessionId, SpawnLlamaResp, StandardProfile, StreamChunk,
-    StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
+    EXT_TAG_REQ_ID, ErrorPayload, FRAME_HEADER_LEN, FrameFlags, LlmEngineMode, LlmKvQuant,
+    MAX_FRAME_BYTES, ProtoVersion, RpcEnvelope, SessionId, SpawnLlamaResp, StandardProfile,
+    StreamChunk, StreamSeqTracker, decode_ext_tlv, decode_worker_frame, decode_worker_frame_header,
     encode_ext_tlv, encode_worker_frame,
 };
 use srx_sandbox::{
@@ -833,6 +833,8 @@ impl Supervisor {
             profile_flag.to_owned(),
             "--egress-tier".to_owned(),
             egress_flag.to_owned(),
+            "--kv-quant".to_owned(),
+            cfg.kv_quant.as_str().to_owned(),
         ];
 
         let plan = JailPlan {
@@ -917,14 +919,15 @@ impl Supervisor {
             read_only_mounts.push(worker_dir);
         }
 
+        let kv_quant = self
+            .llm_config
+            .lock()
+            .map(|c| c.kv_quant)
+            .unwrap_or_default();
         let plan = build_worker_jail_plan(
             &self.run_dirs,
             read_only_mounts,
-            vec![
-                bin.to_string_lossy().into_owned(),
-                "--model".to_owned(),
-                canonical_model.to_string_lossy().into_owned(),
-            ],
+            build_llm_local_args(&bin, &canonical_model, kv_quant),
             clean_env,
             None,
             false,
@@ -1091,11 +1094,12 @@ impl Supervisor {
         let canonical_model = validate_model_file(model_path, true)?;
         self.run_dirs.ensure_all()?;
 
-        let configured_path = self
+        let (configured_path, kv_quant) = self
             .llm_config
             .lock()
             .ok()
-            .and_then(|c| c.llama_server_path.clone());
+            .map(|c| (c.llama_server_path.clone(), c.kv_quant))
+            .unwrap_or((None, LlmKvQuant::F16));
         let (raw_llama_bin, configured_explicit) = match configured_path {
             Some(ref p) if !p.is_empty() => (PathBuf::from(p), true),
             _ => (
@@ -1178,10 +1182,7 @@ impl Supervisor {
         if help_text.contains("--slots") {
             args.push("--slots".to_owned());
         }
-        if help_text.contains("--cache-type-k") {
-            args.push("--cache-type-k".to_owned());
-            args.push("q4_0".to_owned());
-        }
+        append_llama_kv_quant_args(&mut args, &help_text, kv_quant);
 
         let mut clean_env = collect_env_keys(&["PATH", "LANG"]);
         let scratch = self.run_dirs.scratch.to_string_lossy().into_owned();
@@ -1743,5 +1744,88 @@ pub fn verify_port_binary(port: u16) -> Option<String> {
     {
         let _ = port;
         None
+    }
+}
+
+fn build_llm_local_args(bin: &Path, canonical_model: &Path, kv_quant: LlmKvQuant) -> Vec<String> {
+    vec![
+        bin.to_string_lossy().into_owned(),
+        "--model".to_owned(),
+        canonical_model.to_string_lossy().into_owned(),
+        "--kv-quant".to_owned(),
+        kv_quant.as_str().to_owned(),
+    ]
+}
+
+fn append_llama_kv_quant_args(args: &mut Vec<String>, help_text: &str, kv_quant: LlmKvQuant) {
+    match kv_quant {
+        LlmKvQuant::F16 => {}
+        LlmKvQuant::Q8_0 | LlmKvQuant::Q4_0 => {
+            if help_text.contains("--flash-attn") {
+                args.push("--flash-attn".to_owned());
+                args.push("on".to_owned());
+            }
+            if help_text.contains("--cache-type-k") {
+                args.push("--cache-type-k".to_owned());
+                args.push(kv_quant.as_str().to_owned());
+            }
+            if help_text.contains("--cache-type-v") {
+                args.push("--cache-type-v".to_owned());
+                args.push(kv_quant.as_str().to_owned());
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_llm_local_args_includes_kv_quant_flag() {
+        let bin = Path::new("/opt/srx/srx-llm-local");
+        let model = Path::new("/models/qwen.gguf");
+        for (quant, expected) in [
+            (LlmKvQuant::F16, "f16"),
+            (LlmKvQuant::Q8_0, "q8_0"),
+            (LlmKvQuant::Q4_0, "q4_0"),
+        ] {
+            assert_eq!(
+                build_llm_local_args(bin, model, quant),
+                vec![
+                    "/opt/srx/srx-llm-local",
+                    "--model",
+                    "/models/qwen.gguf",
+                    "--kv-quant",
+                    expected,
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn append_llama_kv_quant_args_respects_mode_and_help_flags() {
+        let full_help = "--flash-attn --cache-type-k --cache-type-v";
+        let mut f16_args = Vec::new();
+        append_llama_kv_quant_args(&mut f16_args, full_help, LlmKvQuant::F16);
+        assert!(f16_args.is_empty());
+
+        let mut q8_args = Vec::new();
+        append_llama_kv_quant_args(&mut q8_args, full_help, LlmKvQuant::Q8_0);
+        assert_eq!(
+            q8_args,
+            vec![
+                "--flash-attn",
+                "on",
+                "--cache-type-k",
+                "q8_0",
+                "--cache-type-v",
+                "q8_0",
+            ]
+        );
+
+        let mut q4_k_only = Vec::new();
+        append_llama_kv_quant_args(&mut q4_k_only, "--cache-type-k", LlmKvQuant::Q4_0);
+        assert_eq!(q4_k_only, vec!["--cache-type-k", "q4_0"]);
     }
 }

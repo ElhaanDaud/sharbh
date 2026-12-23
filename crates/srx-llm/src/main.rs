@@ -29,13 +29,13 @@ fn print_help() {
     );
     println!("  srx-llm status [--worker-sock <path>] [--json]");
     println!(
-        "  srx-llm fit <path> [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--device <dev>] [--calibration-file <path>] [--json]"
+        "  srx-llm fit <path> [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--device <dev>] [--kv-quant <f16|q8_0|q4_0>] [--calibration-file <path>] [--json]"
     );
     println!(
-        "  srx-llm recommend [--use-case <coding|edit-predict|general|reasoning>] [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--idle] [--limit <n>] [--json]"
+        "  srx-llm recommend [--use-case <coding|edit-predict|general|reasoning>] [--ctx <tokens>] [--budget-mib <mib>] [--bandwidth-gbs <gbs>] [--kv-quant <f16|q8_0|q4_0>] [--idle] [--limit <n>] [--json]"
     );
     println!(
-        "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay>"
+        "  srx-llm serve --worker-sock <path> --weight-cache-quota-gib <n> --engine <interop|local-infer> --standard-profile <local-only|hybrid> --egress-tier <airgap-local|lan-vpn-mesh|internet-relay> [--kv-quant <f16|q8_0|q4_0>]"
     );
     println!("  srx-llm bench-pipe --model <path> [--worker-bin <path>]");
     println!("  srx-llm --help");
@@ -1281,6 +1281,7 @@ mod serve_impl {
         engine_mode: Mutex<LlmEngineMode>,
         standard_profile: StandardProfile,
         egress_ceiling: EgressTier,
+        kv_quant: srx_llm::fit::KvQuantMode,
         boot_nonce: [u8; 16],
         router: Mutex<RouterState>,
         resident: tokio::sync::Mutex<Option<ResidentWorker>>,
@@ -1393,6 +1394,10 @@ mod serve_impl {
         let egress_ceiling =
             parse_egress(parse_flag_val(args, "--egress-tier")?.unwrap_or("airgap-local"))
                 .ok_or_else(|| "invalid --egress-tier".to_owned())?;
+        let kv_quant = match parse_flag_val(args, "--kv-quant")? {
+            Some(raw) => srx_llm::fit::KvQuantMode::parse(raw).map_err(|e| e.to_string())?,
+            None => srx_llm::fit::KvQuantMode::F16,
+        };
 
         let (client, mut inbound_rx) = SrxdWorkerClient::connect(&worker_sock)
             .await
@@ -1428,6 +1433,7 @@ mod serve_impl {
             engine_mode: Mutex::new(engine_mode),
             standard_profile,
             egress_ceiling,
+            kv_quant,
             boot_nonce: make_boot_nonce(),
             router: Mutex::new(RouterState::default()),
             resident: tokio::sync::Mutex::new(None),
@@ -2738,12 +2744,13 @@ mod serve_impl {
         let preferred_dev: Option<String> = state.active_device.lock().ok().and_then(|g| g.clone());
         let cal_store = srx_llm::fit::default_calibration_path()
             .and_then(|cp| srx_llm::fit::CalibrationStore::load(&cp).ok());
-        let estimated_mib = srx_llm::fit::predict_fit_calibrated(
+        let estimated_mib = srx_llm::fit::predict_fit_calibrated_with_kv_quant(
             &model_path,
             8_192,
             u32::MAX,
             srx_llm::fit::DEFAULT_BANDWIDTH_GB_S,
             preferred_dev.as_deref(),
+            state.kv_quant,
             cal_store.as_ref(),
         )
         .map(|e| e.total_mib)

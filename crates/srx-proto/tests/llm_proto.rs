@@ -155,3 +155,19 @@ fn llm_dtos_round_trip_and_redact_debug() {
     assert_ne!(WORKER_ID_LLM_LOCAL_BYTES, WORKER_ID_LLAMA_SERVER_BYTES);
     assert_ne!(WORKER_ID_LLAMA_SERVER_BYTES, WORKER_ID_LLM_SERVE_BYTES);
 }
+
+#[test]
+fn llm_kv_quant_serde_and_as_str() {
+    assert_eq!(LlmKvQuant::default(), LlmKvQuant::F16);
+    for (variant, expected_str, expected_json) in [
+        (LlmKvQuant::F16, "f16", "\"f16\""),
+        (LlmKvQuant::Q8_0, "q8_0", "\"q8_0\""),
+        (LlmKvQuant::Q4_0, "q4_0", "\"q4_0\""),
+    ] {
+        assert_eq!(variant.as_str(), expected_str);
+        let serialized = serde_json::to_string(&variant).ok();
+        assert_eq!(serialized.as_deref(), Some(expected_json));
+        let parsed: Option<LlmKvQuant> = serde_json::from_str(expected_json).ok();
+        assert_eq!(parsed, Some(variant));
+    }
+}

@@ -3,7 +3,7 @@
 use crate::{AutonomyMode, ConfigLayer, EgressTier, KernelError, SandboxTier};
 use serde::{Deserialize, Serialize};
 use srx_policy::{LinearSecretMatcher, ScrubStatus, SecretMatcher};
-use srx_proto::{LlmEngineMode, StandardProfile};
+use srx_proto::{LlmEngineMode, LlmKvQuant, StandardProfile};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path};
 
@@ -358,6 +358,8 @@ pub struct LlmConfig {
     pub standard_profile: StandardProfile,
     pub weight_cache_quota_gib: u32,
     pub llama_server_path: Option<String>,
+    #[serde(default)]
+    pub kv_quant: LlmKvQuant,
 }
 
 impl Default for LlmConfig {
@@ -368,6 +370,7 @@ impl Default for LlmConfig {
             standard_profile: StandardProfile::LocalOnly,
             weight_cache_quota_gib: 16,
             llama_server_path: None,
+            kv_quant: LlmKvQuant::F16,
         }
     }
 }
@@ -383,6 +386,8 @@ struct PartialLlmConfig {
     weight_cache_quota_gib: Option<u32>,
     #[serde(rename = "llm.llama_server_path")]
     llama_server_path: Option<String>,
+    #[serde(rename = "llm.kv_quant")]
+    kv_quant: Option<LlmKvQuant>,
 }
 
 fn is_forbidden_repo_platform_key(key: &str) -> bool {
@@ -444,6 +449,9 @@ fn apply_llm_layer(
                 "llm.llama_server_path".into(),
             ));
         }
+        if parsed.kv_quant.is_some() {
+            return Err(KernelError::ConfigWeakenDenied("llm.kv_quant".into()));
+        }
     }
 
     if let Some(next_profile) = parsed.standard_profile {
@@ -474,6 +482,9 @@ fn apply_llm_layer(
 
     if let Some(engine) = parsed.engine {
         cfg.engine = engine;
+    }
+    if let Some(kv_quant) = parsed.kv_quant {
+        cfg.kv_quant = kv_quant;
     }
     if let Some(path) = parsed.llama_server_path {
         let p = Path::new(&path);
@@ -748,6 +759,7 @@ pub fn toml_to_jcs(raw_toml: &str) -> Result<String, KernelError> {
                 "standard_profile",
                 "weight_cache_quota_gib",
                 "llama_server_path",
+                "kv_quant",
                 "base_url",
                 "zdr_required",
                 "allow_dynamic_routing",
@@ -1396,6 +1408,7 @@ llama_server_path = "{llama_path}"
         assert_eq!(cfg.standard_profile, StandardProfile::LocalOnly);
         assert_eq!(cfg.weight_cache_quota_gib, 12);
         assert_eq!(cfg.llama_server_path.as_deref(), Some(llama_path));
+        assert_eq!(cfg.kv_quant, LlmKvQuant::F16);
 
         // Unsupported schema_version denied.
         let bad_sv = toml_to_jcs("schema_version = 2\n")?;
@@ -1495,6 +1508,36 @@ index_url = "https://hub.sharbh.dev/index.cbor.zst"
                 "expected ConfigWeakenDenied for: {forbidden_toml}, got: {res:?}"
             );
         }
+        Ok(())
+    }
+
+    #[test]
+    fn llm_kv_quant_config_precedence_and_repo_denial() -> Result<(), KernelError> {
+        let resolver = DefaultConfigResolver;
+        assert_eq!(LlmConfig::default().kv_quant, LlmKvQuant::F16);
+
+        let user_jcs = toml_to_jcs("schema_version = 1\n[llm]\nkv_quant = \"q8_0\"\n")?;
+        let user_cfg = resolver.resolve_llm(None, None, None, Some(&user_jcs), false)?;
+        assert_eq!(user_cfg.kv_quant, LlmKvQuant::Q8_0);
+
+        let cli_jcs = toml_to_jcs("[llm]\nkv_quant = \"q8_0\"\n")?;
+        let cli_cfg = resolver.resolve_llm(None, Some(&cli_jcs), None, None, false)?;
+        assert_eq!(cli_cfg.kv_quant, LlmKvQuant::Q8_0);
+
+        let mdm_jcs = toml_to_jcs("[llm]\nkv_quant = \"q4_0\"\n")?;
+        let mdm_cfg =
+            resolver.resolve_llm(Some(&mdm_jcs), Some(&cli_jcs), None, Some(&user_jcs), false)?;
+        assert_eq!(mdm_cfg.kv_quant, LlmKvQuant::Q4_0);
+
+        let repo_jcs = toml_to_jcs("[llm]\nkv_quant = \"q8_0\"\n")?;
+        let repo_res = resolver.resolve_llm(None, None, Some(&repo_jcs), Some(&user_jcs), true);
+        assert!(matches!(repo_res, Err(KernelError::ConfigWeakenDenied(_))));
+
+        // Legacy LlmConfig JSON omitting kv_quant still deserializes cleanly with F16 default.
+        let legacy_json = r#"{"schema_version":1,"engine":"interop","standard_profile":"local_only","weight_cache_quota_gib":16,"llama_server_path":null}"#;
+        let legacy: LlmConfig = serde_json::from_str(legacy_json)
+            .map_err(|e| KernelError::ConfigWeakenDenied(e.to_string()))?;
+        assert_eq!(legacy.kv_quant, LlmKvQuant::F16);
         Ok(())
     }
 

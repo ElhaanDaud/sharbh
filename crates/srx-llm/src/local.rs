@@ -8,10 +8,12 @@
 use llguidance::api::TopLevelGrammar;
 use srx_llm::gguf_engine::{
     LoadedGgufModel, compile_top_level_grammar, is_stub_gguf_path, recommended_working_set_mib,
+    selected_kv_backend,
 };
 use srx_llm::ipc::{
     WorkerEvent, WorkerRequest, decode_worker_request, encode_worker_event, read_raw_worker_frame,
 };
+use srx_llm::kv::{KvQuant, parse_kv_quant_env};
 use srx_llm::{
     CancelToken, GrammarConstraint, LeaseRevokeAck, LlmError, ModelIntent, StreamChunk,
     WorkerInferReq,
@@ -112,6 +114,7 @@ struct WorkerState {
     load_epoch: AtomicU64,
     active_streams: Mutex<HashMap<u64, CancelToken>>,
     slot1_fg: Mutex<Option<(u64, CancelToken)>>,
+    kv_quant: KvQuant,
 }
 
 struct StreamCleanupGuard {
@@ -184,8 +187,35 @@ impl WorkerState {
     }
 }
 
+fn parse_cli_kv_quant<I, S>(args: I) -> Option<KvQuant>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        let s = arg.as_ref();
+        let raw_opt = if s == "--kv-quant" {
+            iter.next().map(|v| v.as_ref().to_owned())
+        } else {
+            s.strip_prefix("--kv-quant=").map(ToOwned::to_owned)
+        };
+        if let Some(raw) = raw_opt {
+            let norm = raw.trim().to_ascii_lowercase();
+            if matches!(norm.as_str(), "q4_0" | "q4") {
+                eprintln!(
+                    "srx-llm-local: q4_0 KV cache is not yet implemented in native backend; using uncompressed KV"
+                );
+            }
+            return Some(KvQuant::parse_str(&raw));
+        }
+    }
+    None
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
+    let kv_quant = parse_cli_kv_quant(std::env::args().skip(1)).unwrap_or_else(parse_kv_quant_env);
     let (out_tx, mut out_rx) = mpsc::channel::<OutMsg>(128);
     let writer_task = tokio::spawn(async move {
         let mut out = stdout();
@@ -213,6 +243,7 @@ async fn main() -> ExitCode {
         load_epoch: AtomicU64::new(0),
         active_streams: Mutex::new(HashMap::new()),
         slot1_fg: Mutex::new(None),
+        kv_quant,
     });
 
     let mut input = stdin();
@@ -310,9 +341,15 @@ async fn main() -> ExitCode {
                             }
                         };
                         let model_buf = p.to_path_buf();
-                        let loaded_res =
-                            tokio::task::spawn_blocking(move || LoadedGgufModel::load(&model_buf))
-                                .await;
+                        let kv_quant = st.kv_quant;
+                        let loaded_res = tokio::task::spawn_blocking(move || {
+                            LoadedGgufModel::load_with_backend_and_quant(
+                                &model_buf,
+                                selected_kv_backend(),
+                                kv_quant,
+                            )
+                        })
+                        .await;
                         match loaded_res {
                             Ok(Ok(model)) => {
                                 if st.load_epoch.load(Ordering::Acquire) != my_epoch {
@@ -829,4 +866,27 @@ async fn main() -> ExitCode {
     drop(state);
     let _ = writer_task.await;
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_cli_kv_quant_handles_flags_and_absence() {
+        assert_eq!(
+            parse_cli_kv_quant(["--kv-quant", "q8_0"]),
+            Some(KvQuant::Q8_0)
+        );
+        assert_eq!(parse_cli_kv_quant(["--kv-quant=q8_0"]), Some(KvQuant::Q8_0));
+        assert_eq!(
+            parse_cli_kv_quant(["--kv-quant", "f16"]),
+            Some(KvQuant::Uncompressed)
+        );
+        assert_eq!(
+            parse_cli_kv_quant(["--model", "foo.gguf", "--kv-quant", "q8_0"]),
+            Some(KvQuant::Q8_0)
+        );
+        assert_eq!(parse_cli_kv_quant(["--model", "foo.gguf"]), None);
+    }
 }
