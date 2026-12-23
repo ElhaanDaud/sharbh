@@ -69,7 +69,7 @@ Per [ADR-0009](./0009-shulini.md), Track A keeps zero build or runtime dependenc
 
 ## First-Party Library and Fork Path
 
-* Keep `.srx-depot/` framing, `manifest.toml` checks, and `HardenedGitRunner` first-party (`MIT`, `#![forbid(unsafe_code)]` outside the narrow `srx-pqc-sys` FFI seam).
+* Keep `.srx-depot/` framing, `manifest.toml` checks, and `HardenedGitRunner` first-party (`Apache-2.0`, `#![forbid(unsafe_code)]` outside the narrow `srx-pqc-sys` FFI seam).
 * Reuse workspace `StreamingSecretScrubber`, `ConfinedDir`, `WeightProvenance`, and `is_allowed_hub_spdx`.
 * Swap `srx-pqc-sys` to future pure-Rust audited `ML-DSA-65` crates behind the same `G17.5` wrapper trait when licensing and constant-time gates pass.
 

@@ -35,7 +35,7 @@ This specification declares these Technical Names:
 
 ### 1.2 Clean-Room and Dependency Rules
 
-All owned crates use the `MIT` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Add crate-scoped `Unicode-3.0` exceptions with `NOTICE` attribution for transitive data-table crates, scoped `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) for `iroh`/`rustls-platform-verifier`, plus `ring` `[[licenses.clarify]]`.
+All owned crates use the `Apache-2.0` license and obey the workspace allowlist in [Workspace Rules](../AGENTS.md). Allowed licenses are `MIT`, `Apache-2.0`, `BSD-2-Clause`, `BSD-3-Clause`, `ISC`, `Unlicense`, `CC0-1.0`, and `Apache-2.0 WITH LLVM-exception`. Add crate-scoped `Unicode-3.0` exceptions with `NOTICE` attribution for transitive data-table crates, scoped `CDLA-Permissive-2.0` (`webpki-roots >= 0.26.11`) for `iroh`/`rustls-platform-verifier`, plus `ring` `[[licenses.clarify]]`.
 
 Implementers copy zero code, zero prompts, and zero verbatim schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo). Core crates set `#![forbid(unsafe_code)]`; narrow FFI leaves (`srx-index-sys`, `srx-onnx`) set `#![deny(unsafe_code)]`.
 

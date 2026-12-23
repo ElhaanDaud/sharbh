@@ -11,7 +11,7 @@
 
 Sharbh serves as the de-facto ADE host for complex, multi-agent software factories.
 
-> **Clean-Room Boundary:** Sharbh runs user-owned workspaces inside isolated sandboxes. Sharbh copies zero source code, prompts, templates, or schemas from unlicensed repositories into its `MIT` Rust core.
+> **Clean-Room Boundary:** Sharbh runs user-owned workspaces inside isolated sandboxes. Sharbh copies zero source code, prompts, templates, or schemas from unlicensed repositories into its `Apache-2.0` Rust core.
 
 ---
 

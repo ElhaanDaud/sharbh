@@ -256,7 +256,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, `OpenCode v2.6.4
 
 | Capability | Sharbh Native Pipeline | Headroom | RTK | Context Mode | Caveman | LLMLingua-2 | Repomix / Code2Prompt |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **License** | `MIT` | `Apache-2.0` | `Apache-2.0` (+ Pro) | **`ELv2`** (non-OSI) | `Apache-2.0` (`v3+`) | `MIT` | `MIT` |
+| **License** | `Apache-2.0` | `Apache-2.0` | `Apache-2.0` (+ Pro) | **`ELv2`** (non-OSI) | `Apache-2.0` (`v3+`) | `MIT` | `MIT` |
 | **Verdict** | First-party core | `Supersede` | `Supersede` | `Supersede` | `Supersede` | `Supersede` | `Supersede` |
 | **Shell stdout filter** | `Native` (`OSC 133`) | `Partial` | `Native` (`60–90%`) | `Native` (`ctx_execute`) | `Partial` (proxy) | `None` | `None` |
 | **Structured JSON collapse** | `Native` (Rust) | `Native` (`SmartCrusher`) | `Partial` | `Native` (FTS5) | `Partial` | `None` | `None` |
@@ -277,7 +277,7 @@ For the locked pre-code feature freeze across `ORCA`, `RSCode`, `OpenCode v2.6.4
 
 | Capability | Sharbh Proxy + LLM Worker | OpenCode `v2.6.4` Core | OmO (`SUL-1.0`) | `balancer` / `failover` Plugins | `antigravity-auth` Plugin | CLIProxyAPI | Bifrost / Portkey |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **License** | `MIT` | `MIT` | `SUL-1.0` | `MIT` | `MIT` | `MIT` (ToS risk) | `Apache-2.0` / `MIT` |
+| **License** | `Apache-2.0` | `MIT` | `SUL-1.0` | `MIT` | `MIT` | `MIT` (ToS risk) | `Apache-2.0` / `MIT` |
 | **Verdict** | First-party core | `Supersede` | `Supersede` | `Supersede` | `Supersede` | **`Disqualified`** | `Interop` |
 | **Multi-key / multi-org pool** | `Native` | `None` (single active) | `External` (plugin) | `Plugin` | `Plugin` | `Native` | `Native` |
 | **OAuth PKCE/DPoP refresh** | `Native` (single-flight) | `Partial` (race risk) | `External` | `Partial` | `Plugin` | `Native` | `Partial` |

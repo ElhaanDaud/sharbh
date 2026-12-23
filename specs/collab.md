@@ -11,7 +11,7 @@
 
 This document defines normative architecture, Rust contracts, wire schemas, security invariants, and verification gates for `srx-vcs`, `srx-collab`, and `srx-voice`. All code targets stable Rust Edition `2024`, Cargo resolver `3`, compiler `1.100.x`, and rolling MSRV `1.92.0+`.
 
-Core Sharbh code stays under `MIT` (`LICENSE`). Cargo dependencies follow the allowlist in [AGENTS.md](../AGENTS.md). Zero code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
+Core Sharbh code stays under `Apache-2.0` (`LICENSE`). Cargo dependencies follow the allowlist in [AGENTS.md](../AGENTS.md). Zero code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
@@ -21,10 +21,10 @@ Core Sharbh code stays under `MIT` (`LICENSE`). Cargo dependencies follow the al
 
 | Crate | Runtime Role | Process Topology | Idle RSS Target | Active Limit | License Boundary |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `srx-vcs` | Read/write VCS, CoW worktrees, AI Blame, `ghost_commit`, Refinery queue, taste diff feed | Library linked by `srxd` and workers | Part of `srxd` (`<50 MB`) | Bounded worktree slots | `MIT`; `gix` `MIT OR Apache-2.0`; out-of-process `git` (`GPL-2.0`) and `jj` (`Apache-2.0`) |
-| `srx-collab` | `loro` CRDT store, Git COBs, `BlobSwarm`, `iroh` mesh, blind-TLS fallback, A/V, `/teleport` and `/handoff` | Lazy disposable worker outside `srx-sandbox` | `<40 MB` | Host lease capped | `MIT`; `loro` / `iroh` / `webrtc-rs` `MIT OR Apache-2.0`; `librqbit` / `mtorrent` `Apache-2.0` |
-| `srx-relay` | `v0.1.0` (`0E`): self-hosted `serve` relay + lazy host-side `srx-relay bridge` (`iroh` pairing, optional APNs/FCM push; keeps `rustls`/`iroh` out of `srxd`) | Standalone / lazy host binary | `<25 MB` (`0 MB` idle in `AirgapLocal`) | Per-tenant connection cap | `MIT`; `rustls` workspace TLS only |
-| `srx-voice` | `v0.4.0`: `Silero VAD` gate, `Parakeet INT8` STT, `Kokoro-82M` TTS, PTT, safety confirm gate | Lazy disposable worker with lease broker | `10–15 MB` (VAD only) | `1.5–2 GB` active (`Parakeet INT8` / `Kokoro-82M`) | `MIT`; `Silero` weights `MIT`; `Parakeet` weights `CC-BY-4.0`; `Kokoro` weights `Apache-2.0`; zero `GPL-3.0` `espeak-ng` linkage |
+| `srx-vcs` | Read/write VCS, CoW worktrees, AI Blame, `ghost_commit`, Refinery queue, taste diff feed | Library linked by `srxd` and workers | Part of `srxd` (`<50 MB`) | Bounded worktree slots | `Apache-2.0`; `gix` `MIT OR Apache-2.0`; out-of-process `git` (`GPL-2.0`) and `jj` (`Apache-2.0`) |
+| `srx-collab` | `loro` CRDT store, Git COBs, `BlobSwarm`, `iroh` mesh, blind-TLS fallback, A/V, `/teleport` and `/handoff` | Lazy disposable worker outside `srx-sandbox` | `<40 MB` | Host lease capped | `Apache-2.0`; `loro` / `iroh` / `webrtc-rs` `MIT OR Apache-2.0`; `librqbit` / `mtorrent` `Apache-2.0` |
+| `srx-relay` | `v0.1.0` (`0E`): self-hosted `serve` relay + lazy host-side `srx-relay bridge` (`iroh` pairing, optional APNs/FCM push; keeps `rustls`/`iroh` out of `srxd`) | Standalone / lazy host binary | `<25 MB` (`0 MB` idle in `AirgapLocal`) | Per-tenant connection cap | `Apache-2.0`; `rustls` workspace TLS only |
+| `srx-voice` | `v0.4.0`: `Silero VAD` gate, `Parakeet INT8` STT, `Kokoro-82M` TTS, PTT, safety confirm gate | Lazy disposable worker with lease broker | `10–15 MB` (VAD only) | `1.5–2 GB` active (`Parakeet INT8` / `Kokoro-82M`) | `Apache-2.0`; `Silero` weights `MIT`; `Parakeet` weights `CC-BY-4.0`; `Kokoro` weights `Apache-2.0`; zero `GPL-3.0` `espeak-ng` linkage |
 
 ### 1.2 Subsystem Dataflow
 
@@ -801,7 +801,7 @@ ptt_key = "Space"
 9. **Blind-mailbox confidentiality:** `srx-relay` stores only opaque `mls_ciphertext` envelopes with TTL expiry. A compromised relay yields zero plaintext messages or signature keys.
 10. **Strict `SSHSIG` COB integrity:** `CobStore::verify_chain` rejects unsigned or tampered `refs/sharbh/*` ops with `CollabError::SignatureInvalid`.
 11. **Zero `GPL-3.0` `espeak-ng` linkage:** `srx-voice` binaries and linked archives contain zero `espeak-ng` or `piper-phonemize` symbols. `Cargo` and CMake checks fail CI if any symbol appears.
-12. **Weight license separation:** `Parakeet INT8` (`CC-BY-4.0`) and `Kokoro-82M` (`Apache-2.0`) weights download externally with SHA-256 verification and attribution files. Core `MIT` binaries never embed model weights.
+12. **Weight license separation:** `Parakeet INT8` (`CC-BY-4.0`) and `Kokoro-82M` (`Apache-2.0`) weights download externally with SHA-256 verification and attribution files. Core `Apache-2.0` binaries never embed model weights.
 13. **Voice `Non-Reversible` confirmation gate:** `srx-voice` rejects voice-only confirmation of destructive commands, `Tier 3` escalations, `git push`, or egress expansion with `VoiceError::VoiceOnlyConfirmRejected`. TV kiosk remotes reject destructive confirmation with `VoiceError::TvRemoteConfirmRejected`; confirmation demands desktop click/key or paired mobile/tablet biometric proof.
 14. **Focus-steal guard and barge-in:** Transcript previews never inject raw `Enter` keystrokes into active PTYs. `Silero VAD` speech onset during TTS playback emits an out-of-band cancel frame before audio buffers drain.
 15. **Fail-closed crash recovery:** On daemon restart, `srx-vcs` runs startup GC over `Preparing` and `RollingBack` `ghost_commits` and does not change `srx-audit.db` or `srx-oracle.db`. On `srx-collab` crash, `srxd` reconnects `iroh` and replays pending `MailboxEntry` frames without impact on `srx-pty`.

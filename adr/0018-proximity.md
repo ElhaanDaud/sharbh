@@ -65,7 +65,7 @@ Per [ADR-0009](./0009-shulini.md), Track A keeps zero build or runtime dependenc
 
 ## First-Party Library and Fork Path
 
-* Keep `srx_collab::dtn` framing, `bao-tree` resume, and `RadioAdapter` traits first-party (`MIT`, `#![forbid(unsafe_code)]`).
+* Keep `srx_collab::dtn` framing, `bao-tree` resume, and `RadioAdapter` traits first-party (`Apache-2.0`, `#![forbid(unsafe_code)]`).
 * Wrap Linux `zbus` (`MIT`) to host `BlueZ` out-of-process (`Interop`).
 * Keep `srx-sbc` and future `Shulni` `sn-sys` BLE adapters cleanly separated behind `StranglerSeam` and `WanFrame`.
 

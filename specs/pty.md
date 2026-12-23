@@ -11,7 +11,7 @@
 
 This document defines normative contracts for `srx-pty` and `srx-oracle`. Both crates target Rust Edition `2024`, Cargo resolver `3`, stable toolchain `1.100.x`, and rolling MSRV `1.92.0+`.
 
-All code, traits, schemas, and tests follow Sharbh clean-room `MIT` rules. Zero source code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo). Dependencies stay inside the Cargo allowlist in [AGENTS.md](../AGENTS.md).
+All code, traits, schemas, and tests follow Sharbh clean-room `Apache-2.0` rules. Zero source code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo). Dependencies stay inside the Cargo allowlist in [AGENTS.md](../AGENTS.md).
 
 ---
 

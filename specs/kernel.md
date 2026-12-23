@@ -97,7 +97,7 @@ flowchart TD
 
 ### 1.4 Clean-Room and Toolchain Baseline
 
-* **License:** `MIT` (`LICENSE`) with `NOTICE` attribution for allowlisted dependencies.
+* **License:** `Apache-2.0` (`LICENSE`) with `NOTICE` attribution for allowlisted dependencies.
 * **Rust toolchain:** Edition `2024`, Cargo resolver `3`, stable `1.100.x`, rolling MSRV `1.92.0+`.
 * **Clean-room wall:** Copy zero code, prompts, templates, or verbatim schemas from incompatible, source-available, copyleft, or proprietary repositories (including omo). Reimplement valid design patterns from public behavior and first principles.
 * **No ambient secrets:** Read zero provider API keys from process environment variables inside `srx-kernel` or `srx-store`.

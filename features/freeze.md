@@ -259,7 +259,7 @@ All HTTPS forge and tracker requests run strictly inside `srx-agent` through `sr
 
 ### 10.2 Zed Editor Complete Parity (`v0.1.0` Checkpoint `0H`, `FF-155`–`FF-166`)
 
-All rows below use clean-room `MIT` pure Rust with zero `GPL-3.0`/`AGPL-3.0` code from `./zed`.
+All rows below use clean-room `Apache-2.0` pure Rust with zero `GPL-3.0`/`AGPL-3.0` code from `./zed`.
 
 | ID | Capability | Source Lineage | Owner Crate(s) | Milestone | Reuse Posture & Security Rule |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -388,7 +388,7 @@ Sharbh refuses every item below for security, license, reliability, or architect
 | Bidirectional Jira/Linear Markdown mirror sync (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Creates sync loops and excessive commits. Ship one-way import and `external_ref` links in `v0.2.0`. |
 | Out-of-process `srx-webview` Gantt chart (`v0.2.0`) | Brainstorm fork ([plan.md](./plan.md)) | Agent schedules follow dependency waves, not calendar dates. Use DAG waves and optional native `gpui` timeline. |
 | Dual-master `refs/sharbh/{issues,boards}/*` COBs + `plan/` | Brainstorm fork ([plan.md](./plan.md)) | Creates split-brain merge loops. Subsume those COBs into `plan/` sharded `loro` CRDT in `v0.3.0`. |
-| Copyleft Zed crates (`crates/rope`, `sum_tree`, `crates/editor`, `crates/collab`) | `zed-industries/zed` (`GPL-3.0`/`AGPL-3.0`) | Clean-room `MIT` boundary (`AGENTS.md` §1) forbids copyleft core code. |
+| Copyleft Zed crates (`crates/rope`, `sum_tree`, `crates/editor`, `crates/collab`) | `zed-industries/zed` (`GPL-3.0`/`AGPL-3.0`) | Clean-room `Apache-2.0` boundary (`AGENTS.md` §1) forbids copyleft core code. |
 | Zed Cloud billing, telemetry, and hosted-only collab server | `zed-industries/zed` `crates/cloud_*`, `crates/telemetry` | Zero-telemetry, local-first, and self-hosted policy excludes SaaS lock-in. |
 | Regex shell-string tool allowlists and unguarded tar symlink unpack | `zed-industries/zed` (`CVE-2026-27976`, `CVE-2026-44465`, `CVE-2026-44461`) | Replaced by `srx-sandbox`, `Cedar`, typed `argv`, and symlink-safe extraction. |
 | Electron and Node.js `t3` runtime shell | `pingdotgg/t3code` `apps/desktop`, `apps/server` | Violates pure-Rust low-RSS design (`ADR-0001`); replaced by `srxd`, `srx-web`, `srx-ui`, and `srx-mobile`. |

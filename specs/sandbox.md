@@ -11,7 +11,7 @@
 
 This specification defines the normative contracts for `srx-policy`, `srx-sandbox`, and `srx-wasm`. All implementations target stable Rust Edition `2024`, Cargo resolver `3`, compiler `1.100.x`, and rolling MSRV `1.92.0+`.
 
-Sharbh maintains a clean-room `MIT` core. Zero source code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
+Sharbh maintains a clean-room `Apache-2.0` core. Zero source code, prompts, templates, or schemas come from incompatible, source-available, copyleft, or proprietary repositories (including omo).
 
 ---
 
