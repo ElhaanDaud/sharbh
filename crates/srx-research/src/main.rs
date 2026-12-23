@@ -922,6 +922,8 @@ struct DomainMetrics {
     peer_reviewed: usize,
     recent_2025: usize,
     adopt: usize,
+    validate: usize,
+    baseline: usize,
     multi_claim: usize,
     threat: usize,
     counterpoint: usize,
@@ -963,9 +965,10 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             .or_insert(0) += 1;
         match p.relation {
             SharbhRelation::Adopt => m.adopt += 1,
+            SharbhRelation::Validate => m.validate += 1,
+            SharbhRelation::Baseline => m.baseline += 1,
             SharbhRelation::Threat => m.threat += 1,
             SharbhRelation::Counterpoint => m.counterpoint += 1,
-            _ => {}
         }
         total_claims += p.claims.len();
         if p.claims.len() >= 2 {
@@ -1014,6 +1017,8 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
             row.set("peer_reviewed", JsonValue::Int(m.peer_reviewed as i64));
             row.set("recent_2025", JsonValue::Int(m.recent_2025 as i64));
             row.set("adopt", JsonValue::Int(m.adopt as i64));
+            row.set("validate", JsonValue::Int(m.validate as i64));
+            row.set("baseline", JsonValue::Int(m.baseline as i64));
             row.set("multi_claim", JsonValue::Int(m.multi_claim as i64));
             row.set("threat", JsonValue::Int(m.threat as i64));
             row.set("counterpoint", JsonValue::Int(m.counterpoint as i64));
@@ -1047,11 +1052,13 @@ fn cmd_stats(args: &[String]) -> Result<(), String> {
         );
         for (k, m) in &domain_metrics {
             println!(
-                "  {k}: {} (pr={} 2025+={} adopt={} mc={} threat={} counterpoint={} pdf={})",
+                "  {k}: {} (pr={} 2025+={} adopt={} val={} base={} mc={} threat={} counterpoint={} pdf={})",
                 m.total,
                 m.peer_reviewed,
                 m.recent_2025,
                 m.adopt,
+                m.validate,
+                m.baseline,
                 m.multi_claim,
                 m.threat,
                 m.counterpoint,
