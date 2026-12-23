@@ -9,7 +9,10 @@ use srx_kit::{
     AccessPolicyMode, AuxPaneTab, ChatComposerState, ChatMode, PermissionPreset, SettingsSection,
     WorkspaceSettingsModel,
 };
-use srx_proto::{BrowserElementRefDto, CustomizationListResp, ScheduleRecord, UsageSummaryResp};
+use srx_proto::{
+    BrowserElementRefDto, CustomizationListResp, LearnDraftResp, ScheduleRecord, SubagentDto,
+    UsageSummaryResp,
+};
 
 const MAX_CHAT_HISTORY: usize = 128;
 const MAX_BTW_HISTORY: usize = 64;
@@ -32,6 +35,8 @@ pub struct AntigravityDeskState {
     pub schedule_cron: String,
     pub schedule_prompt: String,
     pub customizations: CustomizationListResp,
+    pub subagents: Vec<SubagentDto>,
+    pub pending_learn: Option<LearnDraftResp>,
     pub plugins_marketplace_view: bool,
     pub browser_url: String,
     pub browser_refs: Vec<BrowserElementRefDto>,
@@ -65,6 +70,8 @@ impl Default for AntigravityDeskState {
             schedule_cron: "0 * * * *".to_owned(),
             schedule_prompt: String::new(),
             customizations: CustomizationListResp::default(),
+            subagents: Vec::new(),
+            pending_learn: None,
             plugins_marketplace_view: false,
             browser_url: "https://example.com".to_owned(),
             browser_refs: Vec::new(),
@@ -505,6 +512,100 @@ mod gpui_views {
                 .flex_1()
                 .child(header)
                 .child(list);
+
+            if let Some(ref draft) = self.ag.pending_learn {
+                let d_kind = draft.kind.clone();
+                let d_slug = draft.slug.clone();
+                let d_md = draft.markdown.clone();
+                let d_sha = draft.content_sha256_hex.clone();
+                let short_sha = &d_sha[..d_sha.len().min(12)];
+                col = col.child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .justify_between()
+                        .items_center()
+                        .gap_2()
+                        .p_2()
+                        .rounded_sm()
+                        .bg(rgba8_to_gpui(chrome.bg_recessed))
+                        .border_1()
+                        .border_color(rgba8_to_gpui(chrome.accent_primary))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(rgba8_to_gpui(chrome.fg_primary))
+                                .child(format!(
+                                    "/learn draft: {} (sha256={}..., redactions={})",
+                                    draft.target_rel_path, short_sha, draft.redaction_count
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .id("btn-learn-approve")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.status_pass))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_inverse))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            match this.shell.dispatch_live_action(
+                                                DesktopLiveAction::LearnApply(
+                                                    srx_proto::LearnApplyReq {
+                                                        kind: d_kind.clone(),
+                                                        slug: d_slug.clone(),
+                                                        markdown: d_md.clone(),
+                                                        confirmed_sha256_hex: d_sha.clone(),
+                                                    },
+                                                ),
+                                            ) {
+                                                Ok(DesktopLiveResult::LearnApplied(r)) => {
+                                                    this.ag.pending_learn = None;
+                                                    this.ag.push_chat(format!(
+                                                        "[learn] saved {} ({} B)",
+                                                        r.target_rel_path, r.bytes_written
+                                                    ));
+                                                    this.status_message = format!(
+                                                        "Saved /learn artifact {}",
+                                                        r.target_rel_path
+                                                    );
+                                                }
+                                                Ok(_) => {}
+                                                Err(e) => {
+                                                    this.status_message =
+                                                        format!("/learn apply failed: {e}");
+                                                }
+                                            }
+                                            cx.notify();
+                                        }))
+                                        .child("Approve & Save"),
+                                )
+                                .child(
+                                    div()
+                                        .id("btn-learn-dismiss")
+                                        .px_2()
+                                        .py_1()
+                                        .rounded_sm()
+                                        .bg(rgba8_to_gpui(chrome.bg_elevated))
+                                        .text_xs()
+                                        .text_color(rgba8_to_gpui(chrome.fg_muted))
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.ag.pending_learn = None;
+                                            cx.notify();
+                                        }))
+                                        .child("Dismiss"),
+                                ),
+                        ),
+                );
+            }
 
             if self.ag.btw_drawer_open {
                 let mut btw_list = div()
@@ -1575,7 +1676,15 @@ mod gpui_views {
                 );
             }
             let (content, detail_rows): (String, Vec<String>) = match self.ag.aux_tab {
-                AuxPaneTab::Subagents => ("Subagents active: 0 (cap 16)".to_owned(), Vec::new()),
+                AuxPaneTab::Subagents => (
+                    format!("Subagents active: {}/16", self.ag.subagents.len()),
+                    self.ag
+                        .subagents
+                        .iter()
+                        .take(6)
+                        .map(|s| format!("{} [{}] {}", s.conversation_id, s.type_name, s.role))
+                        .collect(),
+                ),
                 AuxPaneTab::BackgroundTasks => (
                     format!("Schedules: {}", self.ag.schedules.len()),
                     self.ag
@@ -1658,6 +1767,102 @@ mod gpui_views {
                         .text_color(rgba8_to_gpui(chrome.fg_secondary))
                         .child(line),
                 );
+            }
+            if self.ag.aux_tab == AuxPaneTab::Subagents {
+                let mut sa_controls = div()
+                    .flex()
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(
+                        div()
+                            .id("btn-sa-refresh")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_selection))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.fg_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                if let Ok(DesktopLiveResult::Subagents(rows)) =
+                                    this.shell.dispatch_live_action(DesktopLiveAction::SubagentList)
+                                {
+                                    this.ag.subagents = rows;
+                                    this.status_message = "Subagents refreshed.".to_owned();
+                                }
+                                cx.notify();
+                            }))
+                            .child("Refresh"),
+                    )
+                    .child(
+                        div()
+                            .id("btn-sa-spawn")
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.accent_primary))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.accent_on_primary))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                match this.shell.dispatch_live_action(
+                                    DesktopLiveAction::SubagentSpawn(srx_proto::SubagentSpawnReq {
+                                        type_name: "research".to_owned(),
+                                        role: "Codebase Researcher".to_owned(),
+                                        prompt: "Inspect workspace context.".to_owned(),
+                                        workspace_mode: Some("inherit".to_owned()),
+                                    }),
+                                ) {
+                                    Ok(DesktopLiveResult::Subagent(sa)) => {
+                                        this.status_message =
+                                            format!("Spawned {}.", sa.conversation_id);
+                                        this.ag.subagents.push(sa);
+                                    }
+                                    Ok(_) => {}
+                                    Err(e) => {
+                                        this.status_message = format!("Spawn failed: {e}");
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child("+ Research"),
+                    );
+                for sa in self.ag.subagents.iter().take(4) {
+                    let cid = sa.conversation_id.clone();
+                    sa_controls = sa_controls.child(
+                        div()
+                            .id(SharedString::from(format!("btn-sa-kill-{cid}")))
+                            .px_2()
+                            .py_1()
+                            .rounded_sm()
+                            .bg(rgba8_to_gpui(chrome.bg_elevated))
+                            .border_1()
+                            .border_color(rgba8_to_gpui(chrome.border_subtle))
+                            .text_xs()
+                            .text_color(rgba8_to_gpui(chrome.status_fail))
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if this
+                                    .shell
+                                    .dispatch_live_action(DesktopLiveAction::SubagentKill(
+                                        srx_proto::SubagentKillReq {
+                                            conversation_id: Some(cid.clone()),
+                                            kill_all: false,
+                                        },
+                                    ))
+                                    .is_ok()
+                                {
+                                    this.ag
+                                        .subagents
+                                        .retain(|s| s.conversation_id != cid);
+                                }
+                                cx.notify();
+                            }))
+                            .child(format!("Kill {}", &sa.conversation_id[..sa.conversation_id.len().min(6)])),
+                    );
+                }
+                body_box = body_box.child(sa_controls);
             }
             div()
                 .flex()
@@ -2277,5 +2482,31 @@ mod tests {
         );
         state.schedule_cron = "@once:60".to_owned();
         assert_eq!(state.parse_schedule_expr(), (None, Some(60)));
+    }
+
+    #[test]
+    fn subagents_and_pending_learn_state_lifecycle() {
+        let mut state = AntigravityDeskState::default();
+        state.subagents.push(SubagentDto {
+            conversation_id: "sa-abc123".to_owned(),
+            type_name: "research".to_owned(),
+            role: "Scout".to_owned(),
+            state: "running".to_owned(),
+            workspace_mode: "inherit".to_owned(),
+            inbox_len: 1,
+            created_ns: 0,
+        });
+        assert_eq!(state.subagents.len(), 1);
+        state.pending_learn = Some(LearnDraftResp {
+            kind: "rule".to_owned(),
+            slug: "demo".to_owned(),
+            target_rel_path: ".agents/rules/demo.md".to_owned(),
+            markdown: "# Demo\n\nKeep checks green.\n".to_owned(),
+            content_sha256_hex: "a".repeat(64),
+            redaction_count: 0,
+        });
+        assert!(state.pending_learn.is_some());
+        state.pending_learn = None;
+        assert!(state.pending_learn.is_none());
     }
 }

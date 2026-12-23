@@ -23,15 +23,16 @@ use srx_proto::{
     CMD_APPROVAL_DECIDE, CMD_APPROVAL_LIST, CMD_BROWSER_ACT, CMD_BROWSER_ADD_TO_CHAT,
     CMD_BROWSER_LOGS, CMD_BROWSER_NAVIGATE, CMD_BROWSER_OPEN, CMD_BROWSER_SNAPSHOT,
     CMD_CUSTOMIZATION_LIST, CMD_GATE_CREATE, CMD_GATE_LIST, CMD_GATE_RESOLVE, CMD_INDEX_STATUS,
-    CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST, CMD_MCP_PROBE, CMD_MCP_REVOKE,
-    CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE, CMD_PING, CMD_PLAN_GRAPH,
-    CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST, CMD_RUN_UPDATE,
-    CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST, CMD_SCHEDULE_RUN_NOW,
-    CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL, CMD_SESSION_LIST, CMD_SESSION_READ,
-    CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE, CMD_TASK_CREATE, CMD_TASK_LIST,
-    CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS, CMD_WORKTREE_CREATE,
-    CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE, CMD_WORKTREE_UPDATE_CARD,
-    GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
+    CMD_LEARN_APPLY, CMD_LEARN_DRAFT, CMD_MCP_CALL, CMD_MCP_GRANT, CMD_MCP_GRANTS_LIST,
+    CMD_MCP_PROBE, CMD_MCP_REVOKE, CMD_MCP_STATUS, CMD_PAIR_CREATE, CMD_PAIR_LIST, CMD_PAIR_REVOKE,
+    CMD_PING, CMD_PLAN_GRAPH, CMD_RELAY_PROBE, CMD_RELAY_STATUS, CMD_RUN_CREATE, CMD_RUN_LIST,
+    CMD_RUN_UPDATE, CMD_SCHEDULE_CREATE, CMD_SCHEDULE_DELETE, CMD_SCHEDULE_LIST,
+    CMD_SCHEDULE_RUN_NOW, CMD_SCHEDULE_TOGGLE, CMD_SESSION_FORK, CMD_SESSION_KILL,
+    CMD_SESSION_LIST, CMD_SESSION_READ, CMD_SESSION_RESIZE, CMD_SESSION_SPAWN, CMD_SESSION_WRITE,
+    CMD_SUBAGENT_KILL, CMD_SUBAGENT_LIST, CMD_SUBAGENT_MESSAGE, CMD_SUBAGENT_SPAWN,
+    CMD_TASK_CREATE, CMD_TASK_LIST, CMD_USAGE_SUMMARY, CMD_VERIFY_SELF_TEST, CMD_VERIFY_STATUS,
+    CMD_WORKTREE_CREATE, CMD_WORKTREE_DIFF, CMD_WORKTREE_LIST, CMD_WORKTREE_REMOVE,
+    CMD_WORKTREE_UPDATE_CARD, GateStatus, LocalRpcClient, SocketPlane, rpc_kind,
 };
 use std::path::{Path, PathBuf};
 
@@ -211,6 +212,12 @@ pub enum DesktopLiveAction {
     BrowserAct(srx_proto::BrowserActReq),
     BrowserAddToChat(srx_proto::BrowserAddToChatReq),
     BrowserLogs(srx_proto::BrowserLogsReq),
+    SubagentList,
+    SubagentSpawn(srx_proto::SubagentSpawnReq),
+    SubagentMessage(srx_proto::SubagentMessageReq),
+    SubagentKill(srx_proto::SubagentKillReq),
+    LearnDraft(srx_proto::LearnDraftReq),
+    LearnApply(srx_proto::LearnApplyReq),
 }
 
 impl DesktopLiveAction {
@@ -238,7 +245,8 @@ impl DesktopLiveAction {
             | Self::ScheduleList
             | Self::CustomizationList
             | Self::BrowserSnapshot(_)
-            | Self::BrowserLogs(_) => false,
+            | Self::BrowserLogs(_)
+            | Self::SubagentList => false,
             Self::ProposePlan(req) => !req.dry_run,
             Self::DispatchWork(req) => !req.dry_run,
             Self::StartLoop(req) => !req.dry_run,
@@ -271,7 +279,12 @@ impl DesktopLiveAction {
             | Self::BrowserOpen(_)
             | Self::BrowserNavigate(_)
             | Self::BrowserAct(_)
-            | Self::BrowserAddToChat(_) => true,
+            | Self::BrowserAddToChat(_)
+            | Self::SubagentSpawn(_)
+            | Self::SubagentMessage(_)
+            | Self::SubagentKill(_)
+            | Self::LearnDraft(_)
+            | Self::LearnApply(_) => true,
         }
     }
 }
@@ -323,6 +336,12 @@ pub enum DesktopLiveResult {
     BrowserSnapshot(srx_proto::BrowserSnapshotPayload),
     BrowserSelection(srx_proto::BrowserSelectionPayload),
     BrowserLogs(srx_proto::BrowserLogsPayload),
+    Subagents(Vec<srx_proto::SubagentDto>),
+    Subagent(srx_proto::SubagentDto),
+    SubagentMessaged(srx_proto::SubagentMessageResp),
+    SubagentKilled(srx_proto::SubagentKillResp),
+    LearnDrafted(srx_proto::LearnDraftResp),
+    LearnApplied(srx_proto::LearnApplyResp),
     Ack,
 }
 
@@ -685,6 +704,31 @@ impl DesktopDaemonClient {
             DesktopLiveAction::BrowserLogs(req) => Ok(DesktopLiveResult::BrowserLogs(call_json(
                 &mut client,
                 CMD_BROWSER_LOGS,
+                &req,
+            )?)),
+            DesktopLiveAction::SubagentList => Ok(DesktopLiveResult::Subagents(call_empty(
+                &mut client,
+                CMD_SUBAGENT_LIST,
+            )?)),
+            DesktopLiveAction::SubagentSpawn(req) => Ok(DesktopLiveResult::Subagent(call_json(
+                &mut client,
+                CMD_SUBAGENT_SPAWN,
+                &req,
+            )?)),
+            DesktopLiveAction::SubagentMessage(req) => Ok(DesktopLiveResult::SubagentMessaged(
+                call_json(&mut client, CMD_SUBAGENT_MESSAGE, &req)?,
+            )),
+            DesktopLiveAction::SubagentKill(req) => Ok(DesktopLiveResult::SubagentKilled(
+                call_json(&mut client, CMD_SUBAGENT_KILL, &req)?,
+            )),
+            DesktopLiveAction::LearnDraft(req) => Ok(DesktopLiveResult::LearnDrafted(call_json(
+                &mut client,
+                CMD_LEARN_DRAFT,
+                &req,
+            )?)),
+            DesktopLiveAction::LearnApply(req) => Ok(DesktopLiveResult::LearnApplied(call_json(
+                &mut client,
+                CMD_LEARN_APPLY,
                 &req,
             )?)),
         }
