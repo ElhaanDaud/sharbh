@@ -43,8 +43,9 @@ pub use plugin::{
     RepoPluginsConfig, TranspilerLockTuple, WitnessAgeGateInput, WitnessAgeGateOutcome,
     WitnessSource, build_plugin_lock_entry, canonical_jcs_json, compute_bundle_merkle_blake3,
     evaluate_witness_age_gate, from_legacy_plugin_json, import_foreign_bundle, parse_plugin_toml,
-    parse_plugins_lock, parse_repo_plugins_toml, serialize_plugins_lock, validate_plugin_id,
-    validate_plugins_lock, validate_theme_plugin_manifest,
+    parse_plugins_lock, parse_repo_plugins_toml, repo_plugin_forbids_theme_activation,
+    safe_git_fetch_args, serialize_plugins_lock, validate_plugin_id, validate_plugins_lock,
+    validate_theme_plugin_manifest,
 };
 pub use policy::{
     MAX_TOOL_STUB_TOKENS, McpAppManifest, McpCallAuthRequest, McpError, McpLinearPermit,

@@ -249,6 +249,9 @@ pub enum PluginAction {
         plugin_id: String,
         #[arg(long)]
         state_dir: Option<PathBuf>,
+        /// Route command over live srxd Unix-socket IPC (`0x0F03`).
+        #[arg(long)]
+        via_daemon: bool,
         #[arg(long)]
         json: bool,
     },
@@ -336,6 +339,23 @@ pub enum PluginAction {
         #[arg(long)]
         config: PathBuf,
         /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Verify a plugin bundle against its pinned plugins.lock entry (FF-167).
+    VerifyLock {
+        /// Path to the canonical plugins.lock file.
+        lockfile: PathBuf,
+        /// Path to the plugin bundle directory.
+        bundle: PathBuf,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
+    /// List active validated UiSlotTree slots from live srxd (`0x0F0B`, FF-169).
+    Slots {
+        #[arg(long)]
+        state_dir: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -1155,6 +1175,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
         PluginAction::Unquarantine {
             plugin_id,
             state_dir,
+            via_daemon,
             json,
         } => {
             if safe_mode {
@@ -1162,6 +1183,21 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     "cannot unquarantine plugin while --safe-mode or --no-plugins is set"
                         .to_owned(),
                 );
+            }
+            if via_daemon {
+                let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+                let resp: PluginActionResp = crate::client::rpc_call(
+                    &dir,
+                    SocketPlane::Client,
+                    rpc_kind::PLUGIN_ENABLE,
+                    &PluginActionReq { plugin_id },
+                )?;
+                if json {
+                    emit_json(&resp)?;
+                } else {
+                    println!("Unquarantined {} ({})", resp.plugin_id, resp.state.as_str());
+                }
+                return Ok(());
             }
             let store = open_kernel_store(state_dir)?;
             let updated = store
@@ -1584,6 +1620,87 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                 }))?;
             } else {
                 println!("{resolved}");
+            }
+            Ok(())
+        }
+        PluginAction::VerifyLock {
+            lockfile,
+            bundle,
+            json,
+        } => {
+            let lock_bytes = crate::hub::read_regular_bounded(
+                &lockfile,
+                srx_mcp::MAX_PLUGIN_MANIFEST_BYTES,
+                "plugins.lock",
+            )?;
+            let lock_raw = String::from_utf8(lock_bytes)
+                .map_err(|e| format!("plugins.lock is not valid UTF-8: {e}"))?;
+            let lock = parse_plugins_lock(&lock_raw).map_err(|e| format!("{e}"))?;
+            let (parsed, merkle) = load_and_verify_bundle(&bundle)?;
+            let Some(entry) = lock.plugins.get(&parsed.manifest.id) else {
+                return Err(format!(
+                    "plugins.lock does not contain an entry for `{}`",
+                    parsed.manifest.id
+                ));
+            };
+            if entry.bundle_merkle_blake3 != merkle {
+                return Err(format!(
+                    "bundle_merkle_blake3 mismatch for `{}`: lock={} actual={merkle}",
+                    parsed.manifest.id, entry.bundle_merkle_blake3
+                ));
+            }
+            if entry.manifest_jcs_sha256 != parsed.manifest_jcs_sha256 {
+                return Err(format!(
+                    "manifest_jcs_sha256 mismatch for `{}`: lock={} actual={}",
+                    parsed.manifest.id, entry.manifest_jcs_sha256, parsed.manifest_jcs_sha256
+                ));
+            }
+            if entry.version != parsed.manifest.version {
+                return Err(format!(
+                    "version mismatch for `{}`: lock={} actual={}",
+                    parsed.manifest.id, entry.version, parsed.manifest.version
+                ));
+            }
+            if entry.spdx_license != parsed.manifest.spdx_license {
+                return Err(format!(
+                    "spdx_license mismatch for `{}`: lock={} actual={}",
+                    parsed.manifest.id, entry.spdx_license, parsed.manifest.spdx_license
+                ));
+            }
+            if json {
+                emit_json(&serde_json::json!({
+                    "verified": true,
+                    "plugin_id": parsed.manifest.id,
+                    "bundle_merkle_blake3": merkle,
+                    "manifest_jcs_sha256": parsed.manifest_jcs_sha256,
+                }))?;
+            } else {
+                println!("OK: {} matches plugins.lock", parsed.manifest.id);
+            }
+            Ok(())
+        }
+        PluginAction::Slots { state_dir, json } => {
+            let dir = state_dir.unwrap_or_else(crate::default_state_dir);
+            let resp: srx_proto::PluginUiSlotListResp = crate::client::rpc_call_empty(
+                &dir,
+                SocketPlane::Client,
+                rpc_kind::PLUGIN_UI_SLOT_LIST,
+            )?;
+            if json {
+                emit_json(&resp)?;
+            } else {
+                println!(
+                    "Plugin slots (safe_mode={}, count={}):",
+                    resp.safe_mode,
+                    resp.slots.len()
+                );
+                for slot in &resp.slots {
+                    if let Ok(lines) = srx_kit::render_ui_slot_tree_plain(slot) {
+                        for line in lines {
+                            println!("  {line}");
+                        }
+                    }
+                }
             }
             Ok(())
         }

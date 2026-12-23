@@ -790,6 +790,39 @@ fn live_srxd_via_daemon_plugin_lifecycle() -> Result<(), Box<dyn std::error::Err
     assert_eq!(exp_json["plugin"]["plugin_id"], "acme/live");
     assert!(exp_json.get("cedar_decision").is_some());
 
+    // 4b. Slots query via daemon returns empty live slot list.
+    let slots = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "slots",
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        slots.status.success(),
+        "slots failed: {}",
+        String::from_utf8_lossy(&slots.stderr)
+    );
+    let slots_json: serde_json::Value = serde_json::from_slice(&slots.stdout)?;
+    assert_eq!(slots_json["safe_mode"], false);
+    assert_eq!(slots_json["slots"].as_array().map(Vec::len), Some(0));
+
+    // 4c. Offline unquarantine --via-daemon fails closed.
+    let offline_dir = base.join("offline");
+    let offline_unq = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "unquarantine",
+            "acme/live",
+            "--via-daemon",
+            "--state-dir",
+            offline_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!offline_unq.status.success());
+
     // 5. Revoke via daemon.
     let revoke = Command::new(srx_bin())
         .args([
@@ -894,6 +927,36 @@ fn plugin_cli_lock_and_mirror_rewrite() -> Result<(), Box<dyn std::error::Error>
     let lock_toml = std::fs::read_to_string(&lock_path)?;
     assert!(lock_toml.contains("schema_version = 1"));
     assert!(lock_toml.contains("blake3:"));
+
+    // verify-lock passes on untouched bundle and fails after tampering.
+    let vlock_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-lock",
+            lock_path.to_str().unwrap_or(""),
+            bundle.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        vlock_ok.status.success(),
+        "verify-lock failed: {}",
+        String::from_utf8_lossy(&vlock_ok.stderr)
+    );
+    let vlock_json: serde_json::Value = serde_json::from_slice(&vlock_ok.stdout)?;
+    assert_eq!(vlock_json["verified"], true);
+
+    std::fs::write(bundle.join("tamper.txt"), b"changed")?;
+    let vlock_bad = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-lock",
+            lock_path.to_str().unwrap_or(""),
+            bundle.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(!vlock_bad.status.success());
+    let _ = std::fs::remove_file(bundle.join("tamper.txt"));
 
     // Adding a .cwasm artifact must cause lock to fail closed.
     std::fs::write(bundle.join("bad.cwasm"), b"precompiled")?;

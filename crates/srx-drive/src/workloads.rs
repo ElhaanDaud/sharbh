@@ -5989,3 +5989,285 @@ impl DriveRunner {
         })
     }
 }
+
+/// Result of `VER-PLUG-01` verifying the unified plugin ecosystem across `srx-proto`,
+/// `srx-kit`, `srx-policy`, `srx-kernel`, `srx-web`, and `srx-mobile` (`ADR-0015`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginEcosystemReport {
+    pub cap_and_rpc_ok: bool,
+    pub ui_slot_and_web_xss_ok: bool,
+    pub six_surface_approval_ok: bool,
+    pub cedar_policy_ok: bool,
+    pub kernel_fsm_and_mirror_ok: bool,
+    pub mobile_push_ok: bool,
+    pub passed: bool,
+}
+
+/// Runs deterministic cross-crate verification `VER-PLUG-01` for the plugin ecosystem.
+pub fn run_ver_plug_01_plugin_ecosystem() -> PluginEcosystemReport {
+    use srx_kernel::{
+        PluginFaultRecord, apply_plugin_fault, can_auto_renew_plugin_update,
+        resolve_plugin_mirror_url, validate_plugin_transition,
+    };
+    use srx_kit::{
+        PluginApprovalBuckets, PluginApprovalPrompt, plan_plugin_approval_for_surface,
+        render_ui_slot_tree_html, validate_ui_slot_tree,
+    };
+    use srx_mobile::{
+        MAX_PLUGIN_PUSH_PAYLOAD_BYTES, PluginPushApprovalCard, PushBoxDecryptor,
+        encode_plugin_push_payload,
+    };
+    use srx_policy::{PluginEntityAttrs, PolicyVerdict};
+    use srx_proto::{
+        CapFlags, PluginCrlState, PluginLifecycleState, PluginSummaryDto, UiSlotNode, UiSlotTree,
+        rpc_kind,
+    };
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let cap_and_rpc_ok = CapFlags::PLUGIN_V1.bits() == (1u64 << 18)
+        && rpc_kind::PLUGIN_LIST == 0x0F01
+        && rpc_kind::PLUGIN_STATE_PUSH == 0x0F09
+        && rpc_kind::PLUGIN_UI_SLOT_PATCH == 0x0F0A
+        && rpc_kind::PLUGIN_UI_SLOT_LIST == 0x0F0B;
+
+    let tree = UiSlotTree {
+        schema_version: 1,
+        plugin_id: "acme/drive".to_owned(),
+        slot_id: "status".to_owned(),
+        title: "Drive Slot".to_owned(),
+        nodes: vec![UiSlotNode::Text("OK <script>x</script>".to_owned())],
+    };
+    let slot_html = render_ui_slot_tree_html(&tree).unwrap_or_default();
+    let plugins = vec![PluginSummaryDto {
+        plugin_id: "acme/drive".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        scope: "UserGlobal".to_owned(),
+        state: PluginLifecycleState::Active,
+        trust_rank: TrustRank::VerifiedArtifact,
+        license_spdx: "Apache-2.0".to_owned(),
+        source_uri: "file:///tmp/acme-drive".to_owned(),
+        tap_id: None,
+        crl_state: PluginCrlState::Fresh,
+    }];
+    let catalog_html =
+        srx_web::render_plugin_catalog_html(false, &plugins, std::slice::from_ref(&tree));
+    let ui_slot_and_web_xss_ok = validate_ui_slot_tree(&tree).is_ok()
+        && slot_html.contains("&lt;script&gt;x&lt;/script&gt;")
+        && !slot_html.contains("<script>")
+        && catalog_html.contains("acme/drive")
+        && !catalog_html.contains("<script>");
+
+    let prompt = PluginApprovalPrompt {
+        plugin_id: "acme/drive".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        license_spdx: "Apache-2.0".to_owned(),
+        trust_rank: TrustRank::VerifiedArtifact,
+        crl_state: PluginCrlState::Fresh,
+        publisher_age_summary: "72h+".to_owned(),
+        buckets: PluginApprovalBuckets::default(),
+    };
+    let tv_chip = srx_web::render_tv_plugin_approval_chip_html(&prompt);
+    let mob_plan = plan_plugin_approval_for_surface(&prompt, SurfaceKind::Mobile, true);
+    let six_surface_approval_ok =
+        plan_plugin_approval_for_surface(&prompt, SurfaceKind::Cli, false).can_approve
+            && plan_plugin_approval_for_surface(&prompt, SurfaceKind::Tui, false).can_approve
+            && plan_plugin_approval_for_surface(&prompt, SurfaceKind::DesktopGui, false)
+                .can_approve
+            && plan_plugin_approval_for_surface(&prompt, SurfaceKind::Web, false).can_approve
+            && mob_plan.can_approve
+            && mob_plan.requires_biometric
+            && mob_plan.requires_non_voice_confirm
+            && plan_plugin_approval_for_surface(&prompt, SurfaceKind::Tablet, false).can_approve
+            && !plan_plugin_approval_for_surface(&prompt, SurfaceKind::TvKiosk, false).can_approve
+            && !tv_chip.to_ascii_lowercase().contains("<button");
+
+    let cedar_policy_ok = (|| -> bool {
+        let Ok(engine) = CedarPolicyEngine::new([0u8; 32]) else {
+            return false;
+        };
+        let attrs = PluginEntityAttrs {
+            plugin_id: "acme/drive".to_owned(),
+            cas_digest: format!("blake3:{}", "aa".repeat(32)),
+            signed: true,
+            revoked: false,
+            quarantined: false,
+            trust_origin: "TrustedRepoHead".to_owned(),
+            repo_id: "11".repeat(32),
+            granted_caps: BTreeSet::new(),
+        };
+        let make_req = |principal_type: &str, action: &str, surface: SurfaceKind| PolicyRequest {
+            principal_type: principal_type.to_owned(),
+            principal_id: "actor".to_owned(),
+            action: action.to_owned(),
+            resource_type: "Plugin".to_owned(),
+            resource_id: "acme/drive".to_owned(),
+            context: PolicyContext {
+                session_id: SessionId([0u8; 16]),
+                autonomy_mode: AutonomyMode::PairXp,
+                sandbox_tier: SandboxTier::Tier2OsSandbox,
+                egress_tier: EgressTier::AirgapLocal,
+                agent_mode: AgentMode::Build,
+                tainted_by_untrusted_read: false,
+                action_consumes_tainted_input: false,
+                target_is_pinned_llm_provider: false,
+                source_trust_rank: TrustRank::VerifiedArtifact,
+                action_risk: ActionRisk::LocalStateWrite,
+                human_approved: true,
+                hardware_biometric_verified: false,
+                voice_confirmed: false,
+                has_verified_tier3_override: false,
+                pinned_allowlist_match: true,
+                room_shared: false,
+                scrubbed_clean: true,
+                surface_kind: surface,
+                peer_role: "operator".to_owned(),
+                peer_verified: true,
+                peer_revoked: false,
+                target_url_scheme: None,
+                target_url_host: None,
+                target_url_path: None,
+                expected_source_digest: None,
+                declassification: None,
+            },
+        };
+        let user_ok = engine
+            .evaluate_with_plugin_attrs(
+                &make_req("User", "ApproveRepoPlugin", SurfaceKind::Cli),
+                Some(&attrs),
+                PluginCrlState::Fresh,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| d.verdict == PolicyVerdict::Permit);
+        let agent_deny = engine
+            .evaluate_with_plugin_attrs(
+                &make_req("Agent", "ApproveRepoPlugin", SurfaceKind::Cli),
+                Some(&attrs),
+                PluginCrlState::Fresh,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| matches!(d.verdict, PolicyVerdict::Forbid { .. }));
+        let tv_deny = engine
+            .evaluate_with_plugin_attrs(
+                &make_req("Peer", "ApproveRepoPlugin", SurfaceKind::TvKiosk),
+                Some(&attrs),
+                PluginCrlState::Fresh,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| matches!(d.verdict, PolicyVerdict::Forbid { .. }));
+        let mut voice_req = make_req("User", "ApproveRepoPlugin", SurfaceKind::Cli);
+        voice_req.context.voice_confirmed = true;
+        voice_req.context.human_approved = false;
+        let voice_deny = engine
+            .evaluate_with_plugin_attrs(
+                &voice_req,
+                Some(&attrs),
+                PluginCrlState::Fresh,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| matches!(d.verdict, PolicyVerdict::Forbid { .. }));
+        let mut stale_req = PolicyRequest {
+            principal_type: "Plugin".to_owned(),
+            principal_id: "acme/drive".to_owned(),
+            action: "WriteFile".to_owned(),
+            resource_type: "File".to_owned(),
+            resource_id: "src/lib.rs".to_owned(),
+            context: make_req("Plugin", "WriteFile", SurfaceKind::DesktopGui).context,
+        };
+        stale_req.context.human_approved = false;
+        let stale_deny = engine
+            .evaluate_with_plugin_attrs(
+                &stale_req,
+                Some(&attrs),
+                PluginCrlState::Stale,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| matches!(d.verdict, PolicyVerdict::Forbid { .. }));
+        let mut rev_attrs = attrs;
+        rev_attrs.revoked = true;
+        let rev_deny = engine
+            .evaluate_with_plugin_attrs(
+                &stale_req,
+                Some(&rev_attrs),
+                PluginCrlState::Fresh,
+                1_800_000_000_000_000_000,
+            )
+            .is_ok_and(|d| matches!(d.verdict, PolicyVerdict::Forbid { .. }));
+        user_ok && agent_deny && tv_deny && voice_deny && stale_deny && rev_deny
+    })();
+
+    let mut fault = PluginFaultRecord {
+        plugin_id: "acme/drive".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        crash_count: 0,
+        window_start_ns: 0,
+        last_fault_ns: 0,
+        quarantined_ns: None,
+        last_reason: None,
+    };
+    let mut quarantined = false;
+    for i in 0..5i64 {
+        quarantined = apply_plugin_fault(&mut fault, 1_000_000_000 + i * 1_000_000_000, "crash");
+    }
+    let mut mirrors = BTreeMap::new();
+    mirrors.insert(
+        "https://github.com/".to_owned(),
+        "https://mirror.corp/gh/".to_owned(),
+    );
+    let kernel_fsm_and_mirror_ok = validate_plugin_transition(
+        PluginLifecycleState::Active,
+        PluginLifecycleState::Quarantined,
+    )
+    .is_ok()
+        && validate_plugin_transition(PluginLifecycleState::Revoked, PluginLifecycleState::Active)
+            .is_err()
+        && quarantined
+        && can_auto_renew_plugin_update(
+            &["fs.read".to_owned()],
+            &["fs.read".to_owned()],
+            ActionRisk::LocalReversible,
+        )
+        && resolve_plugin_mirror_url("https://github.com/SharbhDev/hub.git", &mirrors).ok()
+            == Some("https://mirror.corp/gh/SharbhDev/hub.git".to_owned());
+
+    let push_card = PluginPushApprovalCard {
+        request_id: [0x12; 16],
+        plugin_id: "acme/drive".to_owned(),
+        bundle_cas_digest: format!("blake3:{}", "aa".repeat(32)),
+        license_spdx: "Apache-2.0".to_owned(),
+        trust_rank: TrustRank::VerifiedArtifact,
+        crl_state: PluginCrlState::Fresh,
+        bucket_summary: vec!["UI: 1 slot".to_owned()],
+        expires_ns: 1_900_000_000_000_000_000,
+    };
+    let mobile_push_ok = encode_plugin_push_payload(&push_card).is_ok_and(|bytes| {
+        bytes.len() <= MAX_PLUGIN_PUSH_PAYLOAD_BYTES
+            && PushBoxDecryptor::decode_plugin_approval_payload(&bytes).ok() == Some(push_card)
+    });
+
+    let passed = cap_and_rpc_ok
+        && ui_slot_and_web_xss_ok
+        && six_surface_approval_ok
+        && cedar_policy_ok
+        && kernel_fsm_and_mirror_ok
+        && mobile_push_ok;
+    PluginEcosystemReport {
+        cap_and_rpc_ok,
+        ui_slot_and_web_xss_ok,
+        six_surface_approval_ok,
+        cedar_policy_ok,
+        kernel_fsm_and_mirror_ok,
+        mobile_push_ok,
+        passed,
+    }
+}
+
+#[cfg(test)]
+mod ver_plug_01_tests {
+    use super::*;
+
+    #[test]
+    fn ver_plug_01_passes_end_to_end() {
+        let report = run_ver_plug_01_plugin_ecosystem();
+        assert!(report.passed, "VER-PLUG-01 failed: {report:?}");
+    }
+}

@@ -1459,6 +1459,58 @@ pub fn validate_theme_plugin_manifest(parsed: &ParsedPluginManifest) -> Result<(
     Ok(())
 }
 
+/// Rejects repo-scoped activation of theme plugins (`INV-SURF-02`, `FF-169`).
+pub fn repo_plugin_forbids_theme_activation(parsed: &ParsedPluginManifest) -> Result<(), McpError> {
+    if !parsed.manifest.themes.is_empty() {
+        return Err(deny(
+            "INV-SURF-02: repo-scoped plugin cannot activate themes; install to UserGlobal instead",
+        ));
+    }
+    Ok(())
+}
+
+/// Builds hardened `git fetch` arguments disabling fsmonitor, hooks, and LFS filters (`ADR-0015`).
+pub fn safe_git_fetch_args(url: &str, commit_oid: &str) -> Result<Vec<String>, McpError> {
+    if !url.starts_with("https://")
+        || url.len() > 2048
+        || url.starts_with('-')
+        || has_unsafe_str(url)
+        || url.chars().any(char::is_whitespace)
+    {
+        return Err(deny(
+            "pinned git fetch URL must be a clean HTTPS URL without whitespace",
+        ));
+    }
+    let valid_len = commit_oid.len() == 40 || commit_oid.len() == 64;
+    if !valid_len
+        || !commit_oid
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
+        return Err(deny(
+            "pinned git fetch requires a 40- or 64-char lowercase hex commit OID",
+        ));
+    }
+    Ok(vec![
+        "-c".to_owned(),
+        "core.fsmonitor=false".to_owned(),
+        "-c".to_owned(),
+        "core.hooksPath=/dev/null".to_owned(),
+        "-c".to_owned(),
+        "filter.lfs.smudge=".to_owned(),
+        "-c".to_owned(),
+        "filter.lfs.process=".to_owned(),
+        "-c".to_owned(),
+        "filter.lfs.required=false".to_owned(),
+        "fetch".to_owned(),
+        "--no-tags".to_owned(),
+        "--depth=1".to_owned(),
+        "--".to_owned(),
+        url.to_owned(),
+        commit_oid.to_owned(),
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1938,5 +1990,53 @@ themes = ["evil.js"]
             Err(e) => panic!("parse bad_ext failed: {e}"),
         };
         assert!(validate_theme_plugin_manifest(&bad_file).is_err());
+    }
+
+    #[test]
+    fn repo_plugin_forbids_theme_activation_enforces_inv_surf_02() {
+        let theme_toml = r#"
+schema_version = 1
+id = "acme/repo-theme"
+name = "Repo Theme"
+version = "0.1.0"
+spdx_license = "MIT"
+themes = ["colors.toml"]
+"#;
+        let theme = match parse_plugin_toml(theme_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse theme failed: {e}"),
+        };
+        assert!(repo_plugin_forbids_theme_activation(&theme).is_err());
+
+        let clean_toml = r#"
+schema_version = 1
+id = "acme/repo-skill"
+name = "Repo Skill"
+version = "0.1.0"
+spdx_license = "MIT"
+skills = ["SKILL.md"]
+"#;
+        let clean = match parse_plugin_toml(clean_toml, &known(), false) {
+            Ok(p) => p,
+            Err(e) => panic!("parse clean failed: {e}"),
+        };
+        assert!(repo_plugin_forbids_theme_activation(&clean).is_ok());
+    }
+
+    #[test]
+    fn safe_git_fetch_args_enforces_https_hex_oid_and_disables_hooks_and_filters() {
+        let oid = "ab".repeat(20);
+        let args = match safe_git_fetch_args("https://github.com/SharbhDev/hub.git", &oid) {
+            Ok(a) => a,
+            Err(e) => panic!("expected valid git args: {e}"),
+        };
+        assert!(args.contains(&"core.fsmonitor=false".to_owned()));
+        assert!(args.contains(&"core.hooksPath=/dev/null".to_owned()));
+        assert!(args.contains(&"filter.lfs.required=false".to_owned()));
+        assert!(args.contains(&"--".to_owned()));
+
+        assert!(safe_git_fetch_args("http://insecure.example/r.git", &oid).is_err());
+        assert!(safe_git_fetch_args("https://github.com/a/b.git", "main").is_err());
+        assert!(safe_git_fetch_args("https://github.com/a/b.git\u{202E}", &oid).is_err());
     }
 }
