@@ -731,6 +731,7 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
             require_feature_evidence: true,
             require_adr_evidence: true,
             require_principle_evidence: true,
+            require_design_evidence: true,
             min_cited_pct: Some(85),
             min_domain_cited_pct: Some(75),
         }
@@ -753,6 +754,16 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         "# ADR-0099: Pointer\n\n* **Status:** Active Pointer\n",
     )
     .unwrap_or_else(|e| panic!("write pointer adr failed: {e}"));
+    fs::create_dir_all(dir.join("design")).ok();
+    fs::write(dir.join("design/README.md"), "# Design\n")
+        .unwrap_or_else(|e| panic!("write design readme failed: {e}"));
+    fs::write(
+        dir.join("design/pointer.md"),
+        "# Pointer\n\n* **Status:** Active Pointer\n",
+    )
+    .unwrap_or_else(|e| panic!("write design pointer failed: {e}"));
+    fs::write(dir.join("design/roadmap.md"), "# Roadmap\n")
+        .unwrap_or_else(|e| panic!("write design roadmap failed: {e}"));
 
     let (report, violations) =
         audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
@@ -773,6 +784,9 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         report.principles_missing_evidence,
         vec!["principles/cleanroom.md"]
     );
+    assert_eq!(report.active_design, 1);
+    assert_eq!(report.design_with_evidence, 0);
+    assert_eq!(report.design_missing_evidence, vec!["design/roadmap.md"]);
     assert!(codes.contains(&"SPEC_MISSING_EVIDENCE_BASE"), "{codes:?}");
     assert!(
         codes.contains(&"FEATURE_MISSING_EVIDENCE_BASE"),
@@ -783,6 +797,7 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         codes.contains(&"PRINCIPLE_MISSING_EVIDENCE_BASE"),
         "{codes:?}"
     );
+    assert!(codes.contains(&"DESIGN_MISSING_EVIDENCE_BASE"), "{codes:?}");
     assert!(codes.contains(&"CATALOG_BELOW_MIN_CITED_PCT"), "{codes:?}");
     assert!(codes.contains(&"DOMAIN_BELOW_MIN_CITED_PCT"), "{codes:?}");
 
@@ -806,6 +821,11 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
         "# Cleanroom\n\n## 6. Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
     )
     .unwrap_or_else(|e| panic!("write principle2 failed: {e}"));
+    fs::write(
+        dir.join("design/roadmap.md"),
+        "# Roadmap\n\n## Research Evidence Base\n\n[P](https://arxiv.org/abs/2503.18813v1)\n",
+    )
+    .unwrap_or_else(|e| panic!("write design roadmap2 failed: {e}"));
 
     let (report_ok, violations_ok) =
         audit_repo_coverage_with_options(&dir, CoverageCheckOptions::strict())
@@ -814,6 +834,7 @@ fn coverage_strict_options_enforce_features_and_pct_floors() {
     assert_eq!(report_ok.specs_with_evidence, 1);
     assert_eq!(report_ok.adrs_with_evidence, 1);
     assert_eq!(report_ok.principles_with_evidence, 1);
+    assert_eq!(report_ok.design_with_evidence, 1);
     assert!(violations_ok.is_empty(), "unexpected: {violations_ok:?}");
 
     let _ = fs::remove_dir_all(&dir);
