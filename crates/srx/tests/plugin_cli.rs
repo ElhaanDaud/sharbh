@@ -1473,3 +1473,204 @@ fn plugin_cli_ff172_oci_wasi_and_live_crl_gossip() -> Result<(), Box<dyn std::er
     let _ = std::fs::remove_dir_all(&base);
     Ok(())
 }
+
+#[test]
+fn plugin_cli_ff172_offline_sigstore_verify_and_rekor_witness_precedence()
+-> Result<(), Box<dyn std::error::Error>> {
+    use ed25519_dalek::SigningKey;
+    use srx_policy::{
+        OFFLINE_SIGSTORE_SCHEMA_VERSION, OfflineSigstoreTrustedRoot, TrustedSignerIdentity,
+        sign_offline_sigstore_bundle,
+    };
+
+    let base = temp_dir("ff172-sigstore");
+    let bundle_dir = base.join("sig-demo");
+    let state_dir = base.join("state");
+    std::fs::create_dir_all(&state_dir)?;
+
+    let init = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "init",
+            "acme/sig-demo",
+            "--dir",
+            bundle_dir.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(init.status.success());
+
+    let validate = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "validate",
+            bundle_dir.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        validate.status.success(),
+        "validate failed: {}",
+        String::from_utf8_lossy(&validate.stderr)
+    );
+    let val_json: serde_json::Value = serde_json::from_slice(&validate.stdout)?;
+    let raw_jcs_sha = val_json["manifest_jcs_sha256"]
+        .as_str()
+        .ok_or("missing manifest_jcs_sha256")?;
+    let jcs_sha = raw_jcs_sha.strip_prefix("sha256:").unwrap_or(raw_jcs_sha);
+
+    let signer_seed = [0x33u8; 32];
+    let tlog_seed = [0x44u8; 32];
+    let signer_pk_hex: String = SigningKey::from_bytes(&signer_seed)
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let tlog_pk_hex: String = SigningKey::from_bytes(&tlog_seed)
+        .verifying_key()
+        .to_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let root = OfflineSigstoreTrustedRoot {
+        schema_version: OFFLINE_SIGSTORE_SCHEMA_VERSION,
+        tlog_id: "rekor-local-1".to_owned(),
+        tlog_origin: "rekor.sharbh.test".to_owned(),
+        tlog_public_key_hex: tlog_pk_hex,
+        signer_identities: vec![TrustedSignerIdentity {
+            id: "ci@sharbh.test".to_owned(),
+            public_key_hex: signer_pk_hex,
+            valid_from_secs: None,
+            valid_until_secs: None,
+        }],
+    };
+    let root_path = base.join("trusted-root.json");
+    std::fs::write(&root_path, serde_json::to_vec(&root)?)?;
+
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)?
+        .as_secs() as i64;
+    let fresh_secs = now_secs - 3_600; // 1 h old
+    let aged_secs = now_secs - (100 * 3_600); // 100 h old
+    let peers: [&[u8]; 2] = [b"other-entry-0", b"other-entry-1"];
+
+    let fresh_bundle = sign_offline_sigstore_bundle(
+        &root.tlog_id,
+        &root.tlog_origin,
+        "ci@sharbh.test",
+        jcs_sha,
+        fresh_secs,
+        &signer_seed,
+        &tlog_seed,
+        &peers,
+        1,
+    )?;
+    let fresh_path = base.join("bundle-fresh.json");
+    std::fs::write(&fresh_path, serde_json::to_vec(&fresh_bundle)?)?;
+
+    let aged_bundle = sign_offline_sigstore_bundle(
+        &root.tlog_id,
+        &root.tlog_origin,
+        "ci@sharbh.test",
+        jcs_sha,
+        aged_secs,
+        &signer_seed,
+        &tlog_seed,
+        &peers,
+        1,
+    )?;
+    let aged_path = base.join("bundle-aged.json");
+    std::fs::write(&aged_path, serde_json::to_vec(&aged_bundle)?)?;
+
+    // 1. CLI verify-sigstore succeeds and returns exact rekor_integrated_ns.
+    let vs_ok = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-sigstore",
+            "--bundle",
+            fresh_path.to_str().unwrap_or(""),
+            "--trusted-root",
+            root_path.to_str().unwrap_or(""),
+            "--artifact-sha256",
+            jcs_sha,
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        vs_ok.status.success(),
+        "verify-sigstore failed: {}",
+        String::from_utf8_lossy(&vs_ok.stderr)
+    );
+    let vs_json: serde_json::Value = serde_json::from_slice(&vs_ok.stdout)?;
+    assert_eq!(vs_json["rekor_integrated_ns"], fresh_secs * 1_000_000_000);
+
+    // 2. Tampered bundle fails closed.
+    let mut tampered = fresh_bundle.clone();
+    tampered.artifact_signature_hex = "00".repeat(64);
+    let tampered_path = base.join("bundle-tampered.json");
+    std::fs::write(&tampered_path, serde_json::to_vec(&tampered)?)?;
+    let vs_bad = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "verify-sigstore",
+            "--bundle",
+            tampered_path.to_str().unwrap_or(""),
+            "--trusted-root",
+            root_path.to_str().unwrap_or(""),
+            "--artifact-sha256",
+            jcs_sha,
+        ])
+        .output()?;
+    assert!(!vs_bad.status.success());
+
+    // 3. Fresh Rekor witness (1 h) overrides backdated official tap (100 h) -> BLOCKED.
+    let blocked = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "install",
+            bundle_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--tap-id",
+            "official",
+            "--tap-first-seen-secs",
+            &aged_secs.to_string(),
+            "--sigstore-bundle",
+            fresh_path.to_str().unwrap_or(""),
+            "--sigstore-root",
+            root_path.to_str().unwrap_or(""),
+        ])
+        .output()?;
+    assert!(
+        !blocked.status.success(),
+        "expected fresh Rekor witness to block install"
+    );
+
+    // 4. Aged Rekor witness (100 h) passes witness age-gate -> SUCCEEDS.
+    let allowed = Command::new(srx_bin())
+        .args([
+            "plugin",
+            "install",
+            bundle_dir.to_str().unwrap_or(""),
+            "--state-dir",
+            state_dir.to_str().unwrap_or(""),
+            "--tap-id",
+            "official",
+            "--tap-first-seen-secs",
+            &aged_secs.to_string(),
+            "--sigstore-bundle",
+            aged_path.to_str().unwrap_or(""),
+            "--sigstore-root",
+            root_path.to_str().unwrap_or(""),
+            "--json",
+        ])
+        .output()?;
+    assert!(
+        allowed.status.success(),
+        "expected aged Rekor witness to allow install: {}",
+        String::from_utf8_lossy(&allowed.stderr)
+    );
+
+    let _ = std::fs::remove_dir_all(&base);
+    Ok(())
+}

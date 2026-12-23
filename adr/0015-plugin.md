@@ -52,7 +52,7 @@ Sharbh adopts one staged, pure-Rust, decentralized plugin ecosystem across `v0.1
 
 ## First-Party Library and Fork Path
 
-Sharbh extends `crates/srx-mcp/src/customizations.rs`, `skill.rs`, `manager.rs`, `crates/srx-policy/src/hub.rs`, `crates/srx-kit/src/mcp_host.rs`, and `crates/srx-store/src/ddl.rs`. Optional `v0.4.0` crates (`wasmtime`, `oci-client`, `sigstore`) stay isolated with `default-features = false`, `rustls`, and `ring` inside disposable workers.
+Sharbh extends `crates/srx-mcp/src/customizations.rs`, `skill.rs`, `manager.rs`, `crates/srx-policy/src/hub.rs`, `crates/srx-kit/src/mcp_host.rs`, and `crates/srx-store/src/ddl.rs`. Optional `wasmtime = "=48.0.12"` stays isolated (`default-features = false`) inside `srx-wasm`. Clean-room pure-Rust modules implement OCI Distribution v1.1 (`srx-sandbox/src/oci.rs`) and offline Sigstore/Rekor (`srx-policy/src/sigstore.rs`) with zero extra crates.
 
 ## Future Enhancements
 

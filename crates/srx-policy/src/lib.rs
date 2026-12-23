@@ -9,6 +9,7 @@ pub mod hub;
 mod paths;
 mod report;
 mod secrets;
+pub mod sigstore;
 
 pub(crate) const fn is_bidi_override(ch: char) -> bool {
     matches!(
@@ -67,3 +68,12 @@ pub use hub::{
 pub use paths::{is_blob_pointer_path, is_protected_path};
 pub use report::{ReportPolicyError, authorize_report_submission, validate_report_draft};
 pub use secrets::{LinearSecretMatcher, PolicySecretBytes, ScrubStatus, SecretMatcher};
+pub use sigstore::{
+    MAX_SIGSTORE_BUNDLE_BYTES, MAX_SIGSTORE_PROOF_HASHES, OFFLINE_SIGSTORE_SCHEMA_VERSION,
+    OfflineSigstoreBundle, OfflineSigstoreTrustedRoot, REKOR_CHECKPOINT_DOMAIN,
+    RekorInclusionProof, SIGSTORE_ARTIFACT_DOMAIN, SigstoreError, TrustedSignerIdentity,
+    VerifiedSigstoreBundle, build_rfc6962_inclusion_proof, canonical_rekor_log_entry_jcs,
+    compute_rfc6962_leaf_hash, compute_rfc6962_node_hash, compute_rfc6962_tree_root,
+    rekor_checkpoint_signing_bytes, sign_offline_sigstore_bundle, sigstore_artifact_signing_bytes,
+    verify_offline_sigstore_bundle, verify_rfc6962_inclusion_proof,
+};

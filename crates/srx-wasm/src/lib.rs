@@ -39,7 +39,10 @@ pub(crate) const fn is_invisible_format(ch: char) -> bool {
 }
 
 #[cfg(feature = "aot-wasmtime")]
-pub use aot::{WASMTIME_LTS_BASELINE, WasmtimeAotHost};
+pub use aot::{
+    CwasmCacheKey, MAX_CWASM_CACHE_TOTAL_BYTES, MAX_CWASM_ENTRY_BYTES, WASMTIME_LTS_BASELINE,
+    WasmtimeAotHost, reject_precompiled_lockfile_artifact, write_ephemeral_cwasm_cache,
+};
 pub use archive::{
     ExtractedExtensionArchive, MAX_TAR_ENTRIES, MAX_TAR_ENTRY_BYTES, MAX_TAR_PATH_BYTES,
     MAX_TAR_PATH_DEPTH, MAX_TAR_TOTAL_BYTES, build_test_tar, extract_extension_tar_confined,

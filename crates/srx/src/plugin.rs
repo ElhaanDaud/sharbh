@@ -217,6 +217,12 @@ pub enum PluginAction {
         /// Official tap witness timestamp in Unix epoch seconds for 72 h age-gate.
         #[arg(long)]
         tap_first_seen_secs: Option<i64>,
+        /// Optional offline Sigstore/Rekor bundle JSON path (`FF-172`).
+        #[arg(long)]
+        sigstore_bundle: Option<PathBuf>,
+        /// Optional offline Sigstore/Rekor TrustedRoot JSON path (`FF-172`).
+        #[arg(long)]
+        sigstore_root: Option<PathBuf>,
         /// Bypass the 72 h witness age-gate with an audited reason.
         #[arg(long)]
         bypass_age_gate: bool,
@@ -446,6 +452,21 @@ pub enum PluginAction {
         #[arg(long)]
         json: bool,
     },
+    /// Verify an offline Sigstore/Rekor bundle against a pinned TrustedRoot (`FF-172`).
+    VerifySigstore {
+        /// Path to the OfflineSigstoreBundle JSON file.
+        #[arg(long)]
+        bundle: PathBuf,
+        /// Path to the OfflineSigstoreTrustedRoot JSON file.
+        #[arg(long)]
+        trusted_root: PathBuf,
+        /// Optional expected artifact SHA-256 hex digest (64 lowercase hex).
+        #[arg(long)]
+        artifact_sha256: Option<String>,
+        /// Emit machine-readable JSON output.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 /// Non-destructive plugin health summary attached to `srx doctor`.
@@ -619,7 +640,7 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     "version": parsed.manifest.version,
                     "license_spdx": parsed.manifest.spdx_license,
                     "bundle_cas_digest": merkle,
-                    "manifest_jcs_sha256": format!("sha256:{}", parsed.manifest_jcs_sha256),
+                    "manifest_jcs_sha256": parsed.manifest_jcs_sha256,
                 }))?;
             } else {
                 println!("OK: {} ({merkle})", parsed.manifest.id);
@@ -756,6 +777,8 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             state_dir,
             tap_id,
             tap_first_seen_secs,
+            sigstore_bundle,
+            sigstore_root,
             bypass_age_gate,
             reason,
             activate,
@@ -769,12 +792,50 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
             }
             let (parsed, merkle) = load_and_verify_bundle(&path)?;
             let now_ns = now_unix_ns();
-            if tap_id.is_some() {
+            let verified_rekor_ns = match (sigstore_bundle.as_deref(), sigstore_root.as_deref()) {
+                (Some(bundle_path), Some(root_path)) => {
+                    let bundle_bytes = crate::hub::read_regular_bounded(
+                        bundle_path,
+                        srx_policy::MAX_SIGSTORE_BUNDLE_BYTES,
+                        "sigstore-bundle.json",
+                    )?;
+                    let root_bytes = crate::hub::read_regular_bounded(
+                        root_path,
+                        srx_policy::MAX_SIGSTORE_BUNDLE_BYTES,
+                        "sigstore-trusted-root.json",
+                    )?;
+                    let bundle: srx_policy::OfflineSigstoreBundle =
+                        serde_json::from_slice(&bundle_bytes)
+                            .map_err(|e| format!("invalid OfflineSigstoreBundle JSON: {e}"))?;
+                    let root: srx_policy::OfflineSigstoreTrustedRoot =
+                        serde_json::from_slice(&root_bytes)
+                            .map_err(|e| format!("invalid OfflineSigstoreTrustedRoot JSON: {e}"))?;
+                    let expected_jcs_hex = parsed
+                        .manifest_jcs_sha256
+                        .strip_prefix("sha256:")
+                        .unwrap_or(&parsed.manifest_jcs_sha256);
+                    let verified = srx_policy::verify_offline_sigstore_bundle(
+                        &bundle,
+                        &root,
+                        Some(expected_jcs_hex),
+                    )
+                    .map_err(|e| format!("offline Sigstore verification failed: {e}"))?;
+                    Some(verified.rekor_integrated_ns)
+                }
+                (None, None) => None,
+                _ => {
+                    return Err(
+                        "both --sigstore-bundle and --sigstore-root are required together"
+                            .to_owned(),
+                    );
+                }
+            };
+            if tap_id.is_some() || verified_rekor_ns.is_some() {
                 let outcome = evaluate_witness_age_gate(&WitnessAgeGateInput {
                     is_direct_user_local: false,
                     now_ns,
                     min_age_secs: DEFAULT_AGE_GATE_SECS,
-                    rekor_integrated_ns: None,
+                    rekor_integrated_ns: verified_rekor_ns,
                     official_tap_first_seen_ns: tap_first_seen_secs
                         .map(|s| s.saturating_mul(1_000_000_000)),
                     local_first_seen_ns: None,
@@ -2102,6 +2163,48 @@ fn run_plugin(action: PluginAction, safe_mode: bool) -> Result<(), String> {
                     caps.len(),
                     parsed_proof.max_fuel_budget,
                     parsed_proof.max_linear_memory_bytes
+                );
+            }
+            Ok(())
+        }
+        PluginAction::VerifySigstore {
+            bundle,
+            trusted_root,
+            artifact_sha256,
+            json,
+        } => {
+            let bundle_bytes = crate::hub::read_regular_bounded(
+                &bundle,
+                srx_policy::MAX_SIGSTORE_BUNDLE_BYTES,
+                "sigstore-bundle.json",
+            )?;
+            let root_bytes = crate::hub::read_regular_bounded(
+                &trusted_root,
+                srx_policy::MAX_SIGSTORE_BUNDLE_BYTES,
+                "sigstore-trusted-root.json",
+            )?;
+            let parsed_bundle: srx_policy::OfflineSigstoreBundle =
+                serde_json::from_slice(&bundle_bytes)
+                    .map_err(|e| format!("invalid OfflineSigstoreBundle JSON: {e}"))?;
+            let parsed_root: srx_policy::OfflineSigstoreTrustedRoot =
+                serde_json::from_slice(&root_bytes)
+                    .map_err(|e| format!("invalid OfflineSigstoreTrustedRoot JSON: {e}"))?;
+            let verified = srx_policy::verify_offline_sigstore_bundle(
+                &parsed_bundle,
+                &parsed_root,
+                artifact_sha256.as_deref(),
+            )
+            .map_err(|e| format!("offline Sigstore verification failed: {e}"))?;
+            if json {
+                emit_json(&verified)?;
+            } else {
+                println!(
+                    "OK: Sigstore bundle verified signer={} tlog={} log_index={}/{} rekor_ns={}",
+                    verified.signer_id,
+                    verified.tlog_id,
+                    verified.log_index,
+                    verified.tree_size,
+                    verified.rekor_integrated_ns
                 );
             }
             Ok(())
