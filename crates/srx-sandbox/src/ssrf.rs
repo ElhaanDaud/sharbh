@@ -11,6 +11,224 @@ pub const DEFAULT_MAX_REDIRECTS: u8 = 3;
 /// Default maximum request body size accepted by `srx-proxy` (`16 MiB`).
 pub const DEFAULT_MAX_BODY_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Parsed IPv4 or IPv6 CIDR prefix for `LanVpnMesh` allowlists (`ADR-0016`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IpCidr {
+    V4 { addr: Ipv4Addr, prefix_len: u8 },
+    V6 { addr: Ipv6Addr, prefix_len: u8 },
+}
+
+impl IpCidr {
+    /// Parses a strict `addr/prefix_len` CIDR string.
+    pub fn parse(raw: &str) -> Result<Self, SandboxError> {
+        if raw.is_empty()
+            || raw
+                .chars()
+                .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+        {
+            return Err(SandboxError::SsrfBlocked {
+                target_ip: raw.to_owned(),
+                rule: "invalid_cidr_chars".to_owned(),
+            });
+        }
+        let Some((ip_str, mask_str)) = raw.split_once('/') else {
+            return Err(SandboxError::SsrfBlocked {
+                target_ip: raw.to_owned(),
+                rule: "invalid_cidr_missing_mask".to_owned(),
+            });
+        };
+        let prefix_len: u8 = mask_str.parse().map_err(|_| SandboxError::SsrfBlocked {
+            target_ip: raw.to_owned(),
+            rule: "invalid_cidr_mask".to_owned(),
+        })?;
+        let ip: IpAddr = ip_str.parse().map_err(|_| SandboxError::SsrfBlocked {
+            target_ip: raw.to_owned(),
+            rule: "invalid_cidr_addr".to_owned(),
+        })?;
+        match ip {
+            IpAddr::V4(addr) if prefix_len <= 32 => Ok(Self::V4 { addr, prefix_len }),
+            IpAddr::V6(addr) if prefix_len <= 128 => Ok(Self::V6 { addr, prefix_len }),
+            _ => Err(SandboxError::SsrfBlocked {
+                target_ip: raw.to_owned(),
+                rule: "invalid_cidr_prefix_len".to_owned(),
+            }),
+        }
+    }
+
+    /// Returns `true` when `ip` matches the CIDR family and prefix bits.
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        match (*self, ip) {
+            (Self::V4 { addr, prefix_len }, IpAddr::V4(cand)) => {
+                if prefix_len == 0 {
+                    return true;
+                }
+                let mask = u32::MAX << (32 - prefix_len);
+                (u32::from(addr) & mask) == (u32::from(cand) & mask)
+            }
+            (Self::V6 { addr, prefix_len }, IpAddr::V6(cand)) => {
+                if prefix_len == 0 {
+                    return true;
+                }
+                let mask = u128::MAX << (128 - prefix_len);
+                (u128::from(addr) & mask) == (u128::from(cand) & mask)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// Tier-symmetric SSRF policy shared by proxy, WebSeed, and blob transports (`ADR-0016`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SsrfPolicy {
+    AirgapLocal,
+    LanVpnMesh { vpn_cidrs: Vec<IpCidr> },
+    InternetRelay,
+}
+
+/// Checks whether a parsed IP address is permitted under `policy`.
+pub fn check_ip_with_policy(ip: IpAddr, policy: &SsrfPolicy) -> Result<(), SandboxError> {
+    match policy {
+        SsrfPolicy::AirgapLocal => block_ip(ip, "airgap_local_denied"),
+        SsrfPolicy::InternetRelay => check_ip_allowed(ip, EgressTier::InternetRelay, false),
+        SsrfPolicy::LanVpnMesh { vpn_cidrs } => match ip {
+            IpAddr::V4(v4) => check_ipv4_lan_vpn_mesh(v4, vpn_cidrs),
+            IpAddr::V6(v6) => check_ipv6_lan_vpn_mesh(v6, vpn_cidrs),
+        },
+    }
+}
+
+fn check_ipv4_lan_vpn_mesh(ip: Ipv4Addr, vpn_cidrs: &[IpCidr]) -> Result<(), SandboxError> {
+    let o = ip.octets();
+    if o[0] == 0 {
+        return block_ip(ip, "ipv4_unspecified_0_8");
+    }
+    if ip.is_loopback() {
+        return block_ip(ip, "ipv4_loopback");
+    }
+    if ip.is_link_local() {
+        return block_ip(ip, "ipv4_link_local_metadata");
+    }
+    if o[0] == 192 && o[1] == 0 && o[2] == 0 {
+        return block_ip(ip, "ipv4_ietf_protocol_192_0_0_24");
+    }
+    if o[0] == 192 && o[1] == 0 && o[2] == 2 {
+        return block_ip(ip, "ipv4_testnet_192_0_2_24");
+    }
+    if o[0] == 198 && (18..=19).contains(&o[1]) {
+        return block_ip(ip, "ipv4_benchmark_198_18_15");
+    }
+    if o[0] == 198 && o[1] == 51 && o[2] == 100 {
+        return block_ip(ip, "ipv4_testnet_198_51_100_24");
+    }
+    if o[0] == 203 && o[1] == 0 && o[2] == 113 {
+        return block_ip(ip, "ipv4_testnet_203_0_113_24");
+    }
+    if ip.is_multicast() {
+        return block_ip(ip, "ipv4_multicast");
+    }
+    if ip.is_broadcast() || o[0] >= 240 {
+        return block_ip(ip, "ipv4_reserved_or_broadcast");
+    }
+    let is_cgnat = o[0] == 100 && (64..=127).contains(&o[1]);
+    if ip.is_private() || is_cgnat || vpn_cidrs.iter().any(|c| c.contains(IpAddr::V4(ip))) {
+        return Ok(());
+    }
+    block_ip(ip, "lan_vpn_mesh_public_denied")
+}
+
+fn check_ipv6_lan_vpn_mesh(ip: Ipv6Addr, vpn_cidrs: &[IpCidr]) -> Result<(), SandboxError> {
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return check_ipv4_lan_vpn_mesh(mapped, vpn_cidrs);
+    }
+    let s = ip.segments();
+    if ip.is_unspecified() {
+        return block_ip(ip, "ipv6_unspecified");
+    }
+    if ip.is_loopback() {
+        return block_ip(ip, "ipv6_loopback");
+    }
+    if s[0..6] == [0; 6] {
+        return block_ip(ip, "ipv6_ipv4_compatible");
+    }
+    if s[0..4] == [0; 4] && s[4] == 0xffff && s[5] == 0 {
+        return block_ip(ip, "ipv6_ipv4_translated");
+    }
+    if s[0] == 0x0100 && s[1] == 0 && s[2] == 0 && s[3] == 0 {
+        return block_ip(ip, "ipv6_discard_100_64");
+    }
+    if (s[0] & 0xffc0) == 0xfe80 {
+        return block_ip(ip, "ipv6_link_local");
+    }
+    if ip.is_multicast() {
+        return block_ip(ip, "ipv6_multicast");
+    }
+    if s[0] == 0x0064 && s[1] == 0xff9b {
+        return block_ip(ip, "ipv6_nat64");
+    }
+    if s[0] == 0x2001 && s[1] == 0x0002 && s[2] == 0 {
+        return block_ip(ip, "ipv6_benchmark_2001_2_48");
+    }
+    if s[0] == 0x2001 && s[1] == 0x0db8 {
+        return block_ip(ip, "ipv6_documentation_2001_db8_32");
+    }
+    if s[0] == 0x2002 {
+        return block_ip(ip, "ipv6_6to4");
+    }
+    if s[0] == 0x2001 && s[1] == 0x0000 {
+        return block_ip(ip, "ipv6_teredo");
+    }
+    let is_ula = (s[0] & 0xfe00) == 0xfc00;
+    if is_ula || vpn_cidrs.iter().any(|c| c.contains(IpAddr::V6(ip))) {
+        return Ok(());
+    }
+    block_ip(ip, "lan_vpn_mesh_public_denied")
+}
+
+/// Validates a host string and checks literal IP addresses against `policy`.
+pub fn parse_and_check_host_with_policy(
+    host: &str,
+    policy: &SsrfPolicy,
+) -> Result<Option<IpAddr>, SandboxError> {
+    if host
+        .chars()
+        .any(|c| c.is_whitespace() || is_bidi_or_invisible_control(c))
+    {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "host_control_char_denied".to_owned(),
+        });
+    }
+    let trimmed = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if trimmed.contains('%') {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "ipv6_zone_id_denied".to_owned(),
+        });
+    }
+    let norm = trimmed.trim_end_matches('.').to_ascii_lowercase();
+    if norm == "localhost"
+        || norm.ends_with(".localhost")
+        || norm.ends_with(".local")
+        || norm == "metadata.google.internal"
+    {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "reserved_local_hostname_denied".to_owned(),
+        });
+    }
+    if let Ok(ip) = trimmed.parse::<IpAddr>() {
+        check_ip_with_policy(ip, policy)?;
+        return Ok(Some(ip));
+    }
+    if is_nonstandard_ipv4_encoding(&norm) {
+        return Err(SandboxError::SsrfBlocked {
+            target_ip: host.to_owned(),
+            rule: "ipv4_nonstandard_encoding_denied".to_owned(),
+        });
+    }
+    Ok(None)
+}
+
 /// Checks whether a parsed IP address is safe for outbound proxy connections.
 ///
 /// Blocks loopback, unspecified, link-local, metadata, CGNAT, ULA, NAT64, 6to4,

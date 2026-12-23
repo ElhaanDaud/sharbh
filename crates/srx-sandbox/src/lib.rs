@@ -38,8 +38,9 @@ pub use srx_sandbox_sys::{
     spawn_confined_process, terminate_process_group, total_memory_bytes,
 };
 pub use ssrf::{
-    DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_REDIRECTS, RedirectDecision, check_ip_allowed,
-    check_redirect, match_pinned_allowlist, parse_and_check_host_ip, strip_anti_spoof_headers,
+    DEFAULT_MAX_BODY_BYTES, DEFAULT_MAX_REDIRECTS, IpCidr, RedirectDecision, SsrfPolicy,
+    check_ip_allowed, check_ip_with_policy, check_redirect, match_pinned_allowlist,
+    parse_and_check_host_ip, parse_and_check_host_with_policy, strip_anti_spoof_headers,
 };
 pub use types::*;
 pub use updater::{

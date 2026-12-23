@@ -7,9 +7,13 @@ const PROTECTED_SUBDIRS: &[&str] = &["plan", ".git", ".githooks", ".srx", ".agen
 pub struct SbplConfig {
     pub worktree_root: String,
     pub read_only_mounts: Vec<String>,
+    pub writable_dirs: Vec<String>,
     pub deny_network: bool,
     pub allow_loopback_port: Option<u16>,
     pub allow_loopback_bind: bool,
+    pub allow_network_bind: bool,
+    pub allow_network_inbound: bool,
+    pub allow_udp: bool,
     pub allow_unix_socket_dir: Option<String>,
     pub allow_metal: bool,
     pub metal_cache_dir: Option<String>,
@@ -78,10 +82,22 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
 
     // Emit all allow file-write* rules BEFORE deny file-write* rules so macOS SBPL
     // last-match-wins semantics keep protected subdirs and read-only mounts immutable.
+    // When `writable_dirs` is non-empty, keep `worktree_root` read-only and grant writes
+    // strictly to validated `writable_dirs`.
     for wt in &wt_variants {
         let escaped = escape_sbpl_string(wt);
         lines.push(format!("(allow file-read* (subpath \"{escaped}\"))"));
-        lines.push(format!("(allow file-write* (subpath \"{escaped}\"))"));
+        if cfg.writable_dirs.is_empty() {
+            lines.push(format!("(allow file-write* (subpath \"{escaped}\"))"));
+        }
+    }
+    for wdir in &cfg.writable_dirs {
+        for variant in expand_canonical_variants(wdir, false) {
+            let escaped = escape_sbpl_string(&variant);
+            lines.push(format!(
+                "(allow file-read* file-write* (subpath \"{escaped}\"))"
+            ));
+        }
     }
 
     lines.push("(allow file-write* (literal \"/dev/null\") (literal \"/dev/tty\"))".to_owned());
@@ -133,7 +149,59 @@ pub fn generate_sbpl_profile(cfg: &SbplConfig) -> String {
             }
         }
     } else {
-        lines.push("(allow network-outbound)".to_owned());
+        lines.push("(deny network*)".to_owned());
+        if cfg.allow_udp {
+            lines.push("(allow network-outbound (remote ip))".to_owned());
+        } else {
+            lines.push("(allow network-outbound (remote tcp))".to_owned());
+        }
+        // Deny ambient Unix sockets and unpinned loopback targets after the broad outbound allow.
+        // Seatbelt SBPL accepts only `*` or `localhost` as the host token in `(remote ip ...)`;
+        // `"localhost:*"` covers both `127.0.0.1` and `::1`.
+        lines.push("(deny network-outbound (remote unix-socket))".to_owned());
+        lines.push("(deny network-outbound (remote ip \"localhost:*\"))".to_owned());
+        if let Some(port) = cfg.allow_loopback_port
+            && port > 0
+        {
+            lines.push(format!(
+                "(allow network-outbound (remote tcp \"localhost:{port}\"))"
+            ));
+        }
+        if let Some(dir) = &cfg.allow_unix_socket_dir {
+            for variant in expand_canonical_variants(dir, false) {
+                let escaped = escape_sbpl_string(&variant);
+                lines.push(format!(
+                    "(allow network-bind (local unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow network-inbound (local unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow network-outbound (remote unix-socket (subpath \"{escaped}\")))"
+                ));
+                lines.push(format!(
+                    "(allow file-read* file-write* (subpath \"{escaped}\"))"
+                ));
+            }
+        }
+        if cfg.allow_network_bind {
+            if cfg.allow_udp {
+                lines.push("(allow network-bind (local ip))".to_owned());
+            } else {
+                lines.push("(allow network-bind (local tcp))".to_owned());
+            }
+        } else if cfg.allow_loopback_bind {
+            lines.push("(allow network-bind (local tcp \"localhost:*\"))".to_owned());
+        }
+        if cfg.allow_network_inbound {
+            if cfg.allow_udp {
+                lines.push("(allow network-inbound (local ip))".to_owned());
+            } else {
+                lines.push("(allow network-inbound (local tcp))".to_owned());
+            }
+        } else if cfg.allow_loopback_bind {
+            lines.push("(allow network-inbound (local tcp \"localhost:*\"))".to_owned());
+        }
     }
 
     // Read-only mounts and protected worktree subdirs must come AFTER all write allows.

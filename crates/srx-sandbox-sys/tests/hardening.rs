@@ -9,9 +9,13 @@ fn sbpl_rule_order_and_safe_path_guards() {
     let profile = generate_sbpl_profile(&SbplConfig {
         worktree_root: "/tmp/wt".to_owned(),
         read_only_mounts: vec!["/tmp/ro".to_owned(), "/tmp/../etc".to_owned()],
+        writable_dirs: Vec::new(),
         deny_network: true,
         allow_loopback_port: Some(0),
         allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
         allow_unix_socket_dir: Some("/tmp/wt/sock".to_owned()),
         allow_metal: false,
         metal_cache_dir: Some("/tmp/wt/metal".to_owned()),
@@ -40,9 +44,13 @@ fn sbpl_rule_order_and_safe_path_guards() {
     let bad_paths = generate_sbpl_profile(&SbplConfig {
         worktree_root: "/".to_owned(),
         read_only_mounts: vec!["relative/path".to_owned()],
+        writable_dirs: Vec::new(),
         deny_network: true,
         allow_loopback_port: None,
         allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
         allow_unix_socket_dir: Some("/tmp/../escape".to_owned()),
         allow_metal: false,
         metal_cache_dir: Some("relative-cache\n".to_owned()),
@@ -108,11 +116,15 @@ fn spawn_and_mmap_input_guards() {
     let base = |command: Vec<String>, worktree_root: String| JailPlan {
         worktree_root,
         read_only_mounts: Vec::new(),
+        writable_dirs: Vec::new(),
         command,
         clean_env: BTreeMap::new(),
         deny_network: false,
         allow_loopback_port: None,
         allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
         allow_unix_socket_dir: None,
         allow_metal: false,
         metal_cache_dir: None,
@@ -146,4 +158,133 @@ fn spawn_and_mmap_input_guards() {
 fn macos_proc_probes_reject_zero() {
     assert_eq!(srx_sandbox_sys::proc_pidpath(0), None);
     assert_eq!(srx_sandbox_sys::listener_pid_for_port(0), None);
+}
+
+#[test]
+fn sbpl_writable_dirs_and_network_isolation() {
+    let tcp_only = generate_sbpl_profile(&SbplConfig {
+        worktree_root: "/tmp/wt".to_owned(),
+        read_only_mounts: vec!["/tmp/ro".to_owned()],
+        writable_dirs: vec!["/tmp/staging".to_owned()],
+        deny_network: false,
+        allow_loopback_port: Some(8088),
+        allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+    });
+    assert!(tcp_only.contains("(allow file-read* (subpath \"/tmp/wt\"))"));
+    assert!(!tcp_only.contains("(allow file-write* (subpath \"/tmp/wt\"))"));
+    assert!(tcp_only.contains("(allow file-read* file-write* (subpath \"/tmp/staging\"))"));
+    assert!(tcp_only.contains("(deny network*)"));
+    assert!(tcp_only.contains("(allow network-outbound (remote tcp))"));
+    let uds_deny = tcp_only
+        .find("(deny network-outbound (remote unix-socket))")
+        .unwrap_or_else(|| panic!("missing remote unix-socket deny"));
+    let lo_deny = tcp_only
+        .find("(deny network-outbound (remote ip \"localhost:*\"))")
+        .unwrap_or_else(|| panic!("missing localhost:* deny"));
+    let proxy_allow = tcp_only
+        .find("(allow network-outbound (remote tcp \"localhost:8088\"))")
+        .unwrap_or_else(|| panic!("missing explicit proxy port allow"));
+    let tcp_out = tcp_only
+        .find("(allow network-outbound (remote tcp))")
+        .unwrap_or_else(|| panic!("missing tcp outbound allow"));
+    assert!(tcp_out < uds_deny);
+    assert!(tcp_out < lo_deny);
+    assert!(lo_deny < proxy_allow);
+    assert!(!tcp_only.contains("(allow network-bind"));
+    assert!(!tcp_only.contains("(allow network-inbound"));
+
+    let quic = generate_sbpl_profile(&SbplConfig {
+        worktree_root: "/tmp/wt".to_owned(),
+        read_only_mounts: Vec::new(),
+        writable_dirs: vec!["/tmp/staging".to_owned()],
+        deny_network: false,
+        allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_network_bind: true,
+        allow_network_inbound: true,
+        allow_udp: true,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+    });
+    assert!(quic.contains("(allow network-outbound (remote ip))"));
+    assert!(quic.contains("(allow network-bind (local ip))"));
+    assert!(quic.contains("(allow network-inbound (local ip))"));
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn seatbelt_enforces_writable_dirs_live() {
+    use srx_sandbox_sys::{JailPlan, spawn_confined_process};
+    if !std::path::Path::new("/usr/bin/sandbox-exec").is_file() {
+        return;
+    }
+    let root = std::env::temp_dir().join(format!("srx-sbpl-live-{}", std::process::id()));
+    let wt = root.join("wt");
+    let staging = root.join("staging");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&wt).unwrap_or_else(|e| panic!("mkdir wt: {e}"));
+    std::fs::create_dir_all(&staging).unwrap_or_else(|e| panic!("mkdir staging: {e}"));
+
+    let wt_file = wt.join("denied.txt");
+    let st_file = staging.join("ok.txt");
+    let mut ok_child = spawn_confined_process(&JailPlan {
+        worktree_root: wt.to_string_lossy().into_owned(),
+        read_only_mounts: Vec::new(),
+        writable_dirs: vec![staging.to_string_lossy().into_owned()],
+        command: vec![
+            "/usr/bin/touch".to_owned(),
+            st_file.to_string_lossy().into_owned(),
+        ],
+        clean_env: BTreeMap::new(),
+        deny_network: false,
+        allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: true,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+        restrict_socket_umask: false,
+        stdio_piped: false,
+        use_seatbelt_if_available: true,
+    })
+    .unwrap_or_else(|e| panic!("spawn ok_child: {e}"));
+    assert_eq!(ok_child.wait().unwrap_or(-1), 0);
+    assert!(st_file.is_file());
+
+    let mut denied_child = spawn_confined_process(&JailPlan {
+        worktree_root: wt.to_string_lossy().into_owned(),
+        read_only_mounts: Vec::new(),
+        writable_dirs: vec![staging.to_string_lossy().into_owned()],
+        command: vec![
+            "/usr/bin/touch".to_owned(),
+            wt_file.to_string_lossy().into_owned(),
+        ],
+        clean_env: BTreeMap::new(),
+        deny_network: false,
+        allow_loopback_port: None,
+        allow_loopback_bind: false,
+        allow_network_bind: false,
+        allow_network_inbound: false,
+        allow_udp: false,
+        allow_unix_socket_dir: None,
+        allow_metal: false,
+        metal_cache_dir: None,
+        restrict_socket_umask: false,
+        stdio_piped: false,
+        use_seatbelt_if_available: true,
+    })
+    .unwrap_or_else(|e| panic!("spawn denied_child: {e}"));
+    assert_ne!(denied_child.wait().unwrap_or(0), 0);
+    assert!(!wt_file.exists());
+
+    let _ = std::fs::remove_dir_all(&root);
 }

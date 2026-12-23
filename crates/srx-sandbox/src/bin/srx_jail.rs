@@ -35,7 +35,7 @@ fn print_help() {
     println!();
     println!("USAGE:");
     println!(
-        "  srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--allow-loopback-bind] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
+        "  srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
     );
     println!("  srx-jail --probe");
     println!("  srx-jail --version");
@@ -46,7 +46,11 @@ struct JailFlags {
     worktree: String,
     strict: bool,
     read_only_mounts: Vec<String>,
+    writable_dirs: Vec<String>,
     allow_loopback_bind: bool,
+    allow_network_bind: bool,
+    allow_network_inbound: bool,
+    allow_udp: bool,
     allow_unix_socket_dir: Option<String>,
     restrict_socket_umask: bool,
 }
@@ -55,7 +59,11 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
     let mut worktree: Option<String> = None;
     let mut strict = false;
     let mut read_only_mounts = Vec::new();
+    let mut writable_dirs = Vec::new();
     let mut allow_loopback_bind = false;
+    let mut allow_network_bind = false;
+    let mut allow_network_inbound = false;
+    let mut allow_udp = false;
     let mut allow_unix_socket_dir: Option<String> = None;
     let mut restrict_socket_umask = false;
 
@@ -84,6 +92,18 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
                 read_only_mounts.push(val.clone());
                 i += 2;
             }
+            "--writable-dir" => {
+                if writable_dirs.len() >= MAX_RO_MOUNTS {
+                    return Err(format!(
+                        "too many --writable-dir flags (max {MAX_RO_MOUNTS})"
+                    ));
+                }
+                let Some(val) = flags.get(i + 1) else {
+                    return Err("missing value for --writable-dir".to_owned());
+                };
+                writable_dirs.push(val.clone());
+                i += 2;
+            }
             "--allow-unix-socket-dir" => {
                 if allow_unix_socket_dir.is_some() {
                     return Err("duplicate flag: --allow-unix-socket-dir".to_owned());
@@ -102,6 +122,18 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
                 allow_loopback_bind = true;
                 i += 1;
             }
+            "--allow-network-bind" => {
+                allow_network_bind = true;
+                i += 1;
+            }
+            "--allow-network-inbound" => {
+                allow_network_inbound = true;
+                i += 1;
+            }
+            "--allow-udp" => {
+                allow_udp = true;
+                i += 1;
+            }
             "--restrict-socket-umask" => {
                 restrict_socket_umask = true;
                 i += 1;
@@ -116,7 +148,11 @@ fn parse_jail_flags(flags: &[String]) -> Result<JailFlags, String> {
         worktree: worktree.unwrap_or_else(|| ".".to_owned()),
         strict,
         read_only_mounts,
+        writable_dirs,
         allow_loopback_bind,
+        allow_network_bind,
+        allow_network_inbound,
+        allow_udp,
         allow_unix_socket_dir,
         restrict_socket_umask,
     })
@@ -185,7 +221,7 @@ fn main() -> ExitCode {
 
     let Some(sep) = sep_idx else {
         eprintln!(
-            "Usage: srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--allow-loopback-bind] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
+            "Usage: srx-jail --worktree <path> [--strict-airgap] [--read-only-mount <path>]... [--writable-dir <path>]... [--allow-loopback-bind] [--allow-network-bind] [--allow-network-inbound] [--allow-udp] [--allow-unix-socket-dir <path>] [--restrict-socket-umask] -- <cmd> [args...]"
         );
         return ExitCode::FAILURE;
     };
@@ -211,6 +247,12 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     }
+    for wdir in &parsed.writable_dirs {
+        if let Err(err) = validate_non_symlink_dir(wdir, "--writable-dir") {
+            eprintln!("ERROR: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
     if let Some(ref sock_dir) = parsed.allow_unix_socket_dir
         && let Err(err) = validate_non_symlink_dir(sock_dir, "--allow-unix-socket-dir")
     {
@@ -231,11 +273,15 @@ fn main() -> ExitCode {
         let plan = srx_sandbox_sys::JailPlan {
             worktree_root: parsed.worktree.clone(),
             read_only_mounts: parsed.read_only_mounts,
+            writable_dirs: parsed.writable_dirs,
             command: command.clone(),
             clean_env: BTreeMap::new(),
             deny_network: parsed.strict,
             allow_loopback_port: None,
             allow_loopback_bind: parsed.allow_loopback_bind,
+            allow_network_bind: parsed.allow_network_bind,
+            allow_network_inbound: parsed.allow_network_inbound,
+            allow_udp: parsed.allow_udp,
             allow_unix_socket_dir: parsed.allow_unix_socket_dir,
             allow_metal: false,
             metal_cache_dir: None,
@@ -261,7 +307,11 @@ fn main() -> ExitCode {
     #[cfg(not(all(target_os = "linux", feature = "jail")))]
     {
         let _ = (
+            parsed.writable_dirs,
             parsed.allow_loopback_bind,
+            parsed.allow_network_bind,
+            parsed.allow_network_inbound,
+            parsed.allow_udp,
             parsed.allow_unix_socket_dir,
             parsed.restrict_socket_umask,
         );

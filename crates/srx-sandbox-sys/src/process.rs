@@ -10,11 +10,15 @@ use std::time::Duration;
 pub struct JailPlan {
     pub worktree_root: String,
     pub read_only_mounts: Vec<String>,
+    pub writable_dirs: Vec<String>,
     pub command: Vec<String>,
     pub clean_env: BTreeMap<String, String>,
     pub deny_network: bool,
     pub allow_loopback_port: Option<u16>,
     pub allow_loopback_bind: bool,
+    pub allow_network_bind: bool,
+    pub allow_network_inbound: bool,
+    pub allow_udp: bool,
     pub allow_unix_socket_dir: Option<String>,
     pub allow_metal: bool,
     pub metal_cache_dir: Option<String>,
@@ -23,12 +27,31 @@ pub struct JailPlan {
     pub use_seatbelt_if_available: bool,
 }
 
+#[cfg(windows)]
+#[derive(Debug)]
+struct JobObjectHandle(windows_sys::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl Drop for JobObjectHandle {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            #[allow(unsafe_code)]
+            // SAFETY: `self.0` is an owned anonymous Job Object handle created by `CreateJobObjectW`.
+            unsafe {
+                windows_sys::Win32::Foundation::CloseHandle(self.0);
+            }
+        }
+    }
+}
+
 /// Handle to one launched confined child process tree.
 #[derive(Debug)]
 pub struct ChildProcessHandle {
     pub pid: u32,
     #[cfg(unix)]
     pub pgid: i32,
+    #[cfg(windows)]
+    job: Option<JobObjectHandle>,
     child: std::process::Child,
 }
 
@@ -125,9 +148,13 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
         let profile = crate::sbpl::generate_sbpl_profile(&crate::sbpl::SbplConfig {
             worktree_root: plan.worktree_root.clone(),
             read_only_mounts: plan.read_only_mounts.clone(),
+            writable_dirs: plan.writable_dirs.clone(),
             deny_network: plan.deny_network,
             allow_loopback_port: plan.allow_loopback_port,
             allow_loopback_bind: plan.allow_loopback_bind,
+            allow_network_bind: plan.allow_network_bind,
+            allow_network_inbound: plan.allow_network_inbound,
+            allow_udp: plan.allow_udp,
             allow_unix_socket_dir: plan.allow_unix_socket_dir.clone(),
             allow_metal: plan.allow_metal,
             metal_cache_dir: plan.metal_cache_dir.clone(),
@@ -176,7 +203,7 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
         }
     }
 
-    let child = cmd
+    let mut child = cmd
         .spawn()
         .map_err(|e| SandboxSysError::SpawnFailed(e.to_string()))?;
     let pid = child.id();
@@ -189,12 +216,78 @@ pub fn spawn_confined_process(plan: &JailPlan) -> Result<ChildProcessHandle, San
             "invalid process group id".into(),
         ));
     }
+    #[cfg(windows)]
+    let job = match assign_child_kill_on_close_job(&child) {
+        Ok(h) => Some(h),
+        Err(err) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(err);
+        }
+    };
+    #[cfg(not(windows))]
+    let _ = &mut child;
     Ok(ChildProcessHandle {
         pid,
         #[cfg(unix)]
         pgid,
+        #[cfg(windows)]
+        job,
         child,
     })
+}
+
+#[cfg(windows)]
+fn assign_child_kill_on_close_job(
+    child: &std::process::Child,
+) -> Result<JobObjectHandle, SandboxSysError> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject,
+    };
+
+    #[allow(unsafe_code)]
+    // SAFETY: Creating an anonymous Job Object with null security attributes and name is valid.
+    let job = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
+    if job.is_null() {
+        return Err(SandboxSysError::SpawnFailed(format!(
+            "CreateJobObjectW failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+    let handle = JobObjectHandle(job);
+    let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+    info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    let info_len = u32::try_from(std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>())
+        .map_err(|_| SandboxSysError::SpawnFailed("job info size overflow".into()))?;
+    #[allow(unsafe_code)]
+    // SAFETY: `info` is properly initialized and `handle.0` is a valid Job Object handle.
+    let set_ok = unsafe {
+        SetInformationJobObject(
+            handle.0,
+            JobObjectExtendedLimitInformation,
+            (&info as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            info_len,
+        )
+    };
+    if set_ok == 0 {
+        return Err(SandboxSysError::SpawnFailed(format!(
+            "SetInformationJobObject failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+    #[allow(unsafe_code)]
+    // SAFETY: `child.as_raw_handle()` is a live process handle owned by `child`.
+    let assign_ok = unsafe { AssignProcessToJobObject(handle.0, child.as_raw_handle()) };
+    if assign_ok == 0 {
+        return Err(SandboxSysError::SpawnFailed(format!(
+            "AssignProcessToJobObject failed: {}",
+            std::io::Error::last_os_error()
+        )));
+    }
+    Ok(handle)
 }
 
 /// Terminates a spawned process group using graceful `SIGTERM` then `SIGKILL`.
@@ -253,10 +346,12 @@ pub fn terminate_process_group(
     #[cfg(windows)]
     {
         let _ = grace;
-        handle
-            .child
-            .kill()
-            .map_err(|e| SandboxSysError::SpawnFailed(e.to_string()))?;
+        if let Some(job) = &handle.job {
+            #[allow(unsafe_code)]
+            // SAFETY: `job.0` is a valid owned Job Object handle assigned to the child tree.
+            let _ = unsafe { windows_sys::Win32::System::JobObjects::TerminateJobObject(job.0, 1) };
+        }
+        let _ = handle.child.kill();
         let _ = handle.wait();
         Ok(())
     }
@@ -345,9 +440,27 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
 
     let wt_fd = PathFd::new(&plan.worktree_root)
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock worktree fd: {e}")))?;
+    let wt_access = if plan.writable_dirs.is_empty() {
+        AccessFs::from_all(abi)
+    } else {
+        AccessFs::from_read(abi)
+    };
     ruleset = ruleset
-        .add_rule(PathBeneath::new(wt_fd, AccessFs::from_all(abi)))
+        .add_rule(PathBeneath::new(wt_fd, wt_access))
         .map_err(|e| SandboxSysError::JailFailed(format!("landlock worktree rule: {e}")))?;
+
+    for wdir in &plan.writable_dirs {
+        if Path::new(wdir).exists() {
+            let fd = PathFd::new(wdir).map_err(|e| {
+                SandboxSysError::JailFailed(format!("landlock writable_dir fd: {e}"))
+            })?;
+            ruleset = ruleset
+                .add_rule(PathBeneath::new(fd, AccessFs::from_all(abi)))
+                .map_err(|e| {
+                    SandboxSysError::JailFailed(format!("landlock writable_dir rule: {e}"))
+                })?;
+        }
+    }
 
     for ro in &plan.read_only_mounts {
         if Path::new(ro).exists() {
@@ -382,12 +495,12 @@ pub fn apply_linux_jail_in_current_process(plan: &JailPlan) -> Result<(), Sandbo
         )));
     }
 
-    apply_seccomp_filter()?;
+    apply_seccomp_filter(plan.allow_udp)?;
     Ok(())
 }
 
 #[cfg(all(target_os = "linux", feature = "jail"))]
-fn apply_seccomp_filter() -> Result<(), SandboxSysError> {
+fn apply_seccomp_filter(allow_udp: bool) -> Result<(), SandboxSysError> {
     use seccompiler::{
         BpfMap, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
         SeccompRule, TargetArch, apply_filter,
@@ -433,6 +546,48 @@ fn apply_seccomp_filter() -> Result<(), SandboxSysError> {
     let tioclinux_rule = SeccompRule::new(vec![tioclinux_cond])
         .map_err(|e| SandboxSysError::JailFailed(format!("seccomp tioclinux rule: {e}")))?;
     rules.insert(libc::SYS_ioctl, vec![tiocsti_rule, tioclinux_rule]);
+
+    // Block raw packet sockets (AF_PACKET) and SOCK_RAW on every jailed process;
+    // block IPv4/IPv6 SOCK_DGRAM strictly when `allow_udp` is false so QUIC/iroh profiles work.
+    let af_packet_cond = SeccompCondition::new(
+        0,
+        SeccompCmpArgLen::Dword,
+        SeccompCmpOp::Eq,
+        libc::AF_PACKET as u64,
+    )
+    .map_err(|e| SandboxSysError::JailFailed(format!("seccomp af_packet cond: {e}")))?;
+    let af_packet_rule = SeccompRule::new(vec![af_packet_cond])
+        .map_err(|e| SandboxSysError::JailFailed(format!("seccomp af_packet rule: {e}")))?;
+    let sock_raw_cond = SeccompCondition::new(
+        1,
+        SeccompCmpArgLen::Dword,
+        SeccompCmpOp::MaskedEq(0xF),
+        libc::SOCK_RAW as u64,
+    )
+    .map_err(|e| SandboxSysError::JailFailed(format!("seccomp sock_raw cond: {e}")))?;
+    let sock_raw_rule = SeccompRule::new(vec![sock_raw_cond])
+        .map_err(|e| SandboxSysError::JailFailed(format!("seccomp sock_raw rule: {e}")))?;
+    let mut socket_rules = vec![af_packet_rule, sock_raw_rule];
+    if !allow_udp {
+        for domain in [libc::AF_INET as u64, libc::AF_INET6 as u64] {
+            let domain_cond =
+                SeccompCondition::new(0, SeccompCmpArgLen::Dword, SeccompCmpOp::Eq, domain)
+                    .map_err(|e| {
+                        SandboxSysError::JailFailed(format!("seccomp udp domain cond: {e}"))
+                    })?;
+            let dgram_cond = SeccompCondition::new(
+                1,
+                SeccompCmpArgLen::Dword,
+                SeccompCmpOp::MaskedEq(0xF),
+                libc::SOCK_DGRAM as u64,
+            )
+            .map_err(|e| SandboxSysError::JailFailed(format!("seccomp udp dgram cond: {e}")))?;
+            let rule = SeccompRule::new(vec![domain_cond, dgram_cond])
+                .map_err(|e| SandboxSysError::JailFailed(format!("seccomp udp rule: {e}")))?;
+            socket_rules.push(rule);
+        }
+    }
+    rules.insert(libc::SYS_socket, socket_rules);
 
     let filter = SeccompFilter::new(
         rules,
