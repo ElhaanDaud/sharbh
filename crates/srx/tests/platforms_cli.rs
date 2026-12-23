@@ -627,3 +627,137 @@ fn srx_hub_pin_pull_cli_enforces_mdm_pin_and_airgap_guards() -> TestResult {
     let _ = std::fs::remove_dir_all(&dir);
     Ok(())
 }
+
+#[test]
+fn srx_hub_webseed_pull_fail_closed_and_validation_checks() -> TestResult {
+    let help = srx_bin().args(["hub", "webseed-pull", "--help"]).output()?;
+    assert!(
+        help.status.success(),
+        "srx hub webseed-pull --help failed: {}",
+        String::from_utf8_lossy(&help.stderr)
+    );
+
+    let dir = std::env::temp_dir().join(format!("srx-platforms-webseed-pull-{}", Uuid::now_v7()));
+    std::fs::create_dir_all(&dir)?;
+    let dest_path = dir.join("blob.bin");
+    let piece_hash = "a".repeat(64);
+    let url = "https://hub.sharbh.dev/webseed/blob.bin";
+
+    // 1. Default airgap_local fails closed with airgap_local_denied and creates no dest file.
+    let airgap_out = srx_bin()
+        .args([
+            "hub",
+            "webseed-pull",
+            "--url",
+            url,
+            "--bytes",
+            "16",
+            "--piece-length",
+            "16384",
+            "--piece-hash",
+            &piece_hash,
+            "--merkle-root",
+            &piece_hash,
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .output()?;
+    assert!(!airgap_out.status.success());
+    let airgap_err = String::from_utf8_lossy(&airgap_out.stderr);
+    assert!(
+        airgap_err.contains("airgap_local_denied"),
+        "expected airgap_local_denied in webseed-pull stderr: {airgap_err}"
+    );
+    assert!(!dest_path.exists());
+
+    // 2. Mismatched --merkle-root under internet_relay fails before spawning srx-proxy.
+    let bad_root = "0".repeat(64);
+    let mismatch_out = srx_bin()
+        .args([
+            "hub",
+            "webseed-pull",
+            "--url",
+            url,
+            "--bytes",
+            "16",
+            "--piece-length",
+            "16384",
+            "--piece-hash",
+            &piece_hash,
+            "--merkle-root",
+            &bad_root,
+            "--egress-tier",
+            "internet_relay",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .output()?;
+    assert!(!mismatch_out.status.success());
+    let mismatch_err = String::from_utf8_lossy(&mismatch_out.stderr);
+    assert!(
+        mismatch_err.contains("merkle root"),
+        "expected merkle root error in webseed-pull stderr: {mismatch_err}"
+    );
+    assert!(!dest_path.exists());
+
+    // 3. Invalid non-power-of-two --piece-length fails before spawning srx-proxy.
+    let bad_len_out = srx_bin()
+        .args([
+            "hub",
+            "webseed-pull",
+            "--url",
+            url,
+            "--bytes",
+            "16",
+            "--piece-length",
+            "20000",
+            "--piece-hash",
+            &piece_hash,
+            "--merkle-root",
+            &piece_hash,
+            "--egress-tier",
+            "internet_relay",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .output()?;
+    assert!(!bad_len_out.status.success());
+    let bad_len_err = String::from_utf8_lossy(&bad_len_out.stderr);
+    assert!(
+        bad_len_err.contains("power of 2"),
+        "expected power of 2 error in webseed-pull stderr: {bad_len_err}"
+    );
+    assert!(!dest_path.exists());
+
+    // 4. Piece hash count mismatch against --bytes fails cleanly.
+    let bad_count_out = srx_bin()
+        .args([
+            "hub",
+            "webseed-pull",
+            "--url",
+            url,
+            "--bytes",
+            "20000",
+            "--piece-length",
+            "16384",
+            "--piece-hash",
+            &piece_hash,
+            "--merkle-root",
+            &piece_hash,
+            "--egress-tier",
+            "internet_relay",
+            "--dest",
+        ])
+        .arg(&dest_path)
+        .output()?;
+    assert!(!bad_count_out.status.success());
+    let bad_count_err = String::from_utf8_lossy(&bad_count_out.stderr);
+    assert!(
+        bad_count_err.contains("expected 2 piece hashes"),
+        "expected piece hash count error in webseed-pull stderr: {bad_count_err}"
+    );
+    assert!(!dest_path.exists());
+
+    let _ = std::fs::remove_dir_all(&dir);
+    Ok(())
+}

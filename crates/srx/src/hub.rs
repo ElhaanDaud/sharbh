@@ -2,6 +2,7 @@
 
 use clap::{Args, Subcommand};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use srx_policy::hub::{HubVerifyOptions, authorize_user_pinned_weight, verify_static_hub_snapshot};
 use srx_proto::{
     CANONICAL_CHAT_TEMPLATE_OVERRIDE, HUB_DEFAULT_TAP_ID, HUB_MAX_DISPLAY_SHARD_ROWS,
@@ -24,6 +25,49 @@ const MAX_PROVENANCE_BYTES: usize = 64 * 1024;
 const MAX_HUB_URL_BYTES: usize = 2048;
 const MAX_REDIRECT_HOST_BYTES: usize = 253;
 const MAX_PROXY_ERROR_CHARS: usize = 512;
+const BEP52_BLOCK_BYTES: u32 = 16 * 1024;
+const MAX_WEBSEED_PIECE_BYTES: u32 = HUB_WEIGHT_CHUNK_BYTES;
+
+/// Boxed arguments for `srx hub webseed-pull` to keep `clap` subcommand enum size small.
+#[derive(Args, Debug, Clone)]
+pub struct HubWebseedPullArgs {
+    /// Remote HTTPS BEP 19 WebSeed URL.
+    #[arg(long)]
+    pub url: String,
+    /// Exact expected byte size of the artifact (> 0).
+    #[arg(long)]
+    pub bytes: u64,
+    /// Power-of-two BEP 52 piece length in 16384..=4194304 bytes.
+    #[arg(long, default_value_t = BEP52_BLOCK_BYTES)]
+    pub piece_length: u32,
+    /// Repeatable 64-character lowercase hex BEP 52 piece Merkle root hash.
+    #[arg(long = "piece-hash", required = true)]
+    pub piece_hashes: Vec<String>,
+    /// Exact 64-character lowercase hex full-file BEP 52 Merkle root.
+    #[arg(long)]
+    pub merkle_root: String,
+    /// Destination file path for the verified artifact (0400).
+    #[arg(long)]
+    pub dest: PathBuf,
+    /// Outbound egress tier (airgap_local, lan_vpn_mesh, internet_relay).
+    #[arg(long, default_value = "airgap_local")]
+    pub egress_tier: String,
+    /// Allow RFC 1918 LAN IPs (valid only with --egress-tier lan_vpn_mesh).
+    #[arg(long)]
+    pub allow_lan_rfc1918: bool,
+    /// Repeatable allowlisted HTTPS CDN redirect hostname (unauthenticated).
+    #[arg(long = "redirect-host")]
+    pub redirect_hosts: Vec<String>,
+    /// Optional environment variable name holding a Bearer token.
+    #[arg(long)]
+    pub auth_bearer_env: Option<String>,
+    /// Optional explicit path to the isolated srx-proxy binary.
+    #[arg(long)]
+    pub proxy_bin: Option<PathBuf>,
+    /// Emit machine-readable JSON output.
+    #[arg(long)]
+    pub json: bool,
+}
 
 /// Boxed arguments for `srx hub search` to keep `clap` subcommand enum size small.
 #[derive(Args, Debug, Clone)]
@@ -282,6 +326,8 @@ pub enum HubAction {
         #[arg(long)]
         json: bool,
     },
+    /// Download a BEP 19 WebSeed artifact with BEP 52 SHA-256 Merkle verification via isolated srx-proxy.
+    WebseedPull(Box<HubWebseedPullArgs>),
 }
 
 #[derive(Debug, Serialize)]
@@ -351,6 +397,12 @@ struct ProxyHubFetchSpec {
     chunk_size: Option<u32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     chunk_sha256s: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    piece_length: Option<u32>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    piece_hashes: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expected_merkle_root: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -440,6 +492,32 @@ struct PinPullParams<'a> {
     redirect_hosts: &'a [String],
     auth_bearer_env: Option<&'a str>,
     now_utc: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+struct WebseedPullSummary {
+    status: &'static str,
+    dest_path: String,
+    merkle_root: String,
+    piece_length: u32,
+    bytes_written: u64,
+    chunks_verified: usize,
+    chunks_resumed: usize,
+    redirects_followed: u8,
+    final_origin: String,
+}
+
+struct WebseedPullParams<'a> {
+    url: &'a str,
+    bytes: u64,
+    piece_length: u32,
+    piece_hashes: &'a [String],
+    merkle_root: &'a str,
+    dest: &'a Path,
+    egress_tier: &'a str,
+    allow_lan_rfc1918: bool,
+    redirect_hosts: &'a [String],
+    auth_bearer_env: Option<&'a str>,
 }
 
 struct PullParams<'a> {
@@ -845,6 +923,59 @@ fn validate_env_var_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn decode_sha256_lower(raw: &str, label: &str) -> Result<[u8; 32], String> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 64
+        || !bytes
+            .iter()
+            .all(|b| matches!(*b, b'0'..=b'9' | b'a'..=b'f'))
+    {
+        return Err(format!("{label} must be 64 lowercase hex characters"));
+    }
+    let hex_val = |b: u8| -> u8 {
+        match b {
+            b'0'..=b'9' => b - b'0',
+            _ => b - b'a' + 10,
+        }
+    };
+    let mut out = [0u8; 32];
+    for (idx, dst) in out.iter_mut().enumerate() {
+        *dst = (hex_val(bytes[idx * 2]) << 4) | hex_val(bytes[idx * 2 + 1]);
+    }
+    Ok(out)
+}
+
+fn ct_eq_32(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn compute_bep52_merkle_root_from_pieces(piece_hashes: &[[u8; 32]]) -> [u8; 32] {
+    if piece_hashes.is_empty() {
+        return [0u8; 32];
+    }
+    if piece_hashes.len() == 1 {
+        return piece_hashes[0];
+    }
+    let mut level = piece_hashes.to_vec();
+    let target_len = level.len().next_power_of_two();
+    level.resize(target_len, [0u8; 32]);
+    while level.len() > 1 {
+        let mut next = Vec::with_capacity(level.len() / 2);
+        for pair in level.as_chunks::<2>().0 {
+            let mut hasher = Sha256::new();
+            hasher.update(pair[0]);
+            hasher.update(pair[1]);
+            next.push(hasher.finalize().into());
+        }
+        level = next;
+    }
+    level[0]
+}
+
 fn resolve_proxy_bin(explicit: Option<&Path>) -> Result<PathBuf, String> {
     if let Some(path) = explicit {
         validate_hub_path(path, "proxy-bin")?;
@@ -965,6 +1096,9 @@ where
         expected_bytes: None,
         chunk_size: None,
         chunk_sha256s: Vec::new(),
+        piece_length: None,
+        piece_hashes: Vec::new(),
+        expected_merkle_root: None,
     };
     let fetched = match fetcher(&spec) {
         Ok(res) => res,
@@ -1063,6 +1197,9 @@ where
             expected_bytes: Some(manifest.byte_size),
             chunk_size: Some(manifest.chunk_size),
             chunk_sha256s: manifest.chunk_sha256s.clone(),
+            piece_length: None,
+            piece_hashes: Vec::new(),
+            expected_merkle_root: None,
         }
     } else {
         ProxyHubFetchSpec {
@@ -1080,6 +1217,9 @@ where
             expected_bytes: None,
             chunk_size: None,
             chunk_sha256s: Vec::new(),
+            piece_length: None,
+            piece_hashes: Vec::new(),
+            expected_merkle_root: None,
         }
     };
     let fetched = fetcher(&spec)?;
@@ -1179,6 +1319,9 @@ where
         expected_bytes: Some(params.bytes),
         chunk_size: Some(chunk_size),
         chunk_sha256s: Vec::new(),
+        piece_length: None,
+        piece_hashes: Vec::new(),
+        expected_merkle_root: None,
     };
     let fetched = fetcher(&spec)?;
     if fetched.sha256 != params.sha256 {
@@ -1221,6 +1364,105 @@ where
         provenance_path,
         commit_oid: params.commit.to_owned(),
         sha256: fetched.sha256,
+        bytes_written: fetched.bytes_written,
+        chunks_verified: fetched.chunks_verified,
+        chunks_resumed: fetched.chunks_resumed,
+        redirects_followed: fetched.redirects_followed,
+        final_origin: fetched.final_origin,
+    })
+}
+
+fn run_hub_webseed_pull_with<F>(
+    params: &WebseedPullParams<'_>,
+    fetcher: F,
+) -> Result<WebseedPullSummary, String>
+where
+    F: FnOnce(&ProxyHubFetchSpec) -> Result<ProxyFetchSummary, String>,
+{
+    if params.bytes == 0 {
+        return Err("expected --bytes must be greater than zero".to_owned());
+    }
+    if !(BEP52_BLOCK_BYTES..=MAX_WEBSEED_PIECE_BYTES).contains(&params.piece_length)
+        || !params.piece_length.is_power_of_two()
+    {
+        return Err(format!(
+            "WebSeed piece_length {} must be power of 2 in {BEP52_BLOCK_BYTES}..={MAX_WEBSEED_PIECE_BYTES}",
+            params.piece_length
+        ));
+    }
+    let expected_pieces_u64 = params.bytes.div_ceil(u64::from(params.piece_length));
+    let expected_pieces = usize::try_from(expected_pieces_u64)
+        .map_err(|_| "WebSeed piece count overflow".to_owned())?;
+    if expected_pieces == 0 || params.piece_hashes.len() != expected_pieces {
+        return Err(format!(
+            "WebSeed expected {expected_pieces} piece hashes, got {}",
+            params.piece_hashes.len()
+        ));
+    }
+    let mut decoded_pieces = Vec::with_capacity(expected_pieces);
+    for (idx, raw) in params.piece_hashes.iter().enumerate() {
+        decoded_pieces.push(decode_sha256_lower(raw, &format!("piece hash {idx}"))?);
+    }
+    let expected_root = decode_sha256_lower(params.merkle_root, "--merkle-root")?;
+    let computed_root = compute_bep52_merkle_root_from_pieces(&decoded_pieces);
+    if !ct_eq_32(&computed_root, &expected_root) {
+        return Err(
+            "BEP 52 merkle root mismatch: piece hashes do not reduce to --merkle-root".to_owned(),
+        );
+    }
+    let _ = validate_output_target(params.dest, "destination")?;
+    let tier = parse_hub_egress_tier(params.egress_tier, params.allow_lan_rfc1918)?;
+    let allow_rule = parse_https_allow_rule(params.url)?;
+    let mut redirect_host_allowlist = Vec::with_capacity(params.redirect_hosts.len());
+    for host in params.redirect_hosts {
+        redirect_host_allowlist.push(parse_redirect_host_rule(host)?);
+    }
+    if let Some(env_name) = params.auth_bearer_env {
+        validate_env_var_name(env_name)?;
+    }
+    let spec = ProxyHubFetchSpec {
+        mode: "webseed",
+        egress_tier: tier,
+        allow_lan_rfc1918: params.allow_lan_rfc1918,
+        allowlist: vec![allow_rule],
+        redirect_host_allowlist,
+        max_redirects: DEFAULT_MAX_REDIRECTS,
+        auth_bearer_env: params.auth_bearer_env.map(str::to_owned),
+        url: params.url.to_owned(),
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        max_bytes: None,
+        expected_sha256: None,
+        expected_bytes: Some(params.bytes),
+        chunk_size: None,
+        chunk_sha256s: Vec::new(),
+        piece_length: Some(params.piece_length),
+        piece_hashes: params.piece_hashes.to_vec(),
+        expected_merkle_root: Some(params.merkle_root.to_owned()),
+    };
+    let fetched = fetcher(&spec)?;
+    if fetched.mode != "webseed" {
+        return Err(format!(
+            "srx-proxy returned unexpected mode '{}'",
+            fetched.mode
+        ));
+    }
+    if fetched.sha256 != params.merkle_root {
+        return Err(format!(
+            "downloaded merkle root mismatch: expected {}, got {}",
+            params.merkle_root, fetched.sha256
+        ));
+    }
+    if fetched.bytes_written != params.bytes {
+        return Err(format!(
+            "downloaded size mismatch: expected {}, got {}",
+            params.bytes, fetched.bytes_written
+        ));
+    }
+    Ok(WebseedPullSummary {
+        status: "pulled",
+        dest_path: params.dest.to_string_lossy().into_owned(),
+        merkle_root: fetched.sha256,
+        piece_length: params.piece_length,
         bytes_written: fetched.bytes_written,
         chunks_verified: fetched.chunks_verified,
         chunks_resumed: fetched.chunks_resumed,
@@ -1724,6 +1966,59 @@ pub fn cmd_hub(action: HubAction) -> ExitCode {
                         crate::audit::sanitize_terminal_text(&summary.dest_path),
                         summary.bytes_written,
                         summary.sha256
+                    );
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        HubAction::WebseedPull(args) => {
+            let HubWebseedPullArgs {
+                url,
+                bytes,
+                piece_length,
+                piece_hashes,
+                merkle_root,
+                dest,
+                egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts,
+                auth_bearer_env,
+                proxy_bin,
+                json,
+            } = *args;
+            let params = WebseedPullParams {
+                url: &url,
+                bytes,
+                piece_length,
+                piece_hashes: &piece_hashes,
+                merkle_root: &merkle_root,
+                dest: &dest,
+                egress_tier: &egress_tier,
+                allow_lan_rfc1918,
+                redirect_hosts: &redirect_hosts,
+                auth_bearer_env: auth_bearer_env.as_deref(),
+            };
+            let spec_dir = dest
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .unwrap_or_else(|| Path::new("."));
+            match run_hub_webseed_pull_with(&params, |spec| {
+                invoke_srx_proxy_hub_fetch(proxy_bin.as_deref(), spec_dir, spec)
+            }) {
+                Ok(summary) => {
+                    if json {
+                        return print_json(&summary);
+                    }
+                    println!(
+                        "webseed artifact pulled: dest={} bytes={} pieces={} merkle_root={}",
+                        crate::audit::sanitize_terminal_text(&summary.dest_path),
+                        summary.bytes_written,
+                        summary.chunks_verified,
+                        summary.merkle_root
                     );
                     ExitCode::SUCCESS
                 }
@@ -2641,6 +2936,228 @@ mod tests {
         });
         assert!(mismatch.is_err());
         assert!(!prov_path.exists());
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn hub_webseed_pull_validates_bep52_merkle_root_spec_and_fail_closed_guards() {
+        let hex32 = |d: &[u8; 32]| -> String { d.iter().map(|b| format!("{b:02x}")).collect() };
+        let tmp = std::env::temp_dir().join(format!("srx-hub-webseed-pull-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap_or_else(|e| panic!("mkdir: {e}"));
+        let dest = tmp.join("blob.bin");
+
+        let p0: [u8; 32] = Sha256::digest(b"piece-zero").into();
+        let p1: [u8; 32] = Sha256::digest(b"piece-one").into();
+        let p2: [u8; 32] = Sha256::digest(b"piece-two").into();
+
+        // 2-piece Merkle root happy path + serialized ProxyHubFetchSpec shape check.
+        let root2 = hex32(&compute_bep52_merkle_root_from_pieces(&[p0, p1]));
+        let pieces2 = vec![hex32(&p0), hex32(&p1)];
+        let redirects = vec!["cdn.sharbh.dev".to_owned()];
+        let params2 = WebseedPullParams {
+            url: "https://hub.sharbh.dev/webseed/blob.bin",
+            bytes: u64::from(BEP52_BLOCK_BYTES) + 128,
+            piece_length: BEP52_BLOCK_BYTES,
+            piece_hashes: &pieces2,
+            merkle_root: &root2,
+            dest: &dest,
+            egress_tier: "internet_relay",
+            allow_lan_rfc1918: false,
+            redirect_hosts: &redirects,
+            auth_bearer_env: None,
+        };
+        let summary2 = run_hub_webseed_pull_with(&params2, |spec| {
+            let v = serde_json::to_value(spec).map_err(|e| format!("encode spec: {e}"))?;
+            assert_eq!(
+                v.get("mode").and_then(serde_json::Value::as_str),
+                Some("webseed")
+            );
+            assert_eq!(
+                v.get("expected_bytes").and_then(serde_json::Value::as_u64),
+                Some(params2.bytes)
+            );
+            assert_eq!(
+                v.get("piece_length").and_then(serde_json::Value::as_u64),
+                Some(u64::from(BEP52_BLOCK_BYTES))
+            );
+            assert_eq!(
+                v.get("expected_merkle_root")
+                    .and_then(serde_json::Value::as_str),
+                Some(root2.as_str())
+            );
+            assert_eq!(
+                v.get("piece_hashes")
+                    .and_then(serde_json::Value::as_array)
+                    .map(Vec::len),
+                Some(2)
+            );
+            assert!(v.get("max_bytes").is_none());
+            assert!(v.get("expected_sha256").is_none());
+            assert!(v.get("chunk_size").is_none());
+            assert!(v.get("chunk_sha256s").is_none());
+            Ok(ProxyFetchSummary {
+                mode: "webseed".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: root2.clone(),
+                bytes_written: params2.bytes,
+                chunks_verified: 2,
+                chunks_resumed: 0,
+                redirects_followed: 1,
+                final_origin: "https://cdn.sharbh.dev".to_owned(),
+            })
+        })
+        .unwrap_or_else(|e| panic!("webseed-pull 2-piece failed: {e}"));
+        assert_eq!(summary2.merkle_root, root2);
+        assert_eq!(summary2.chunks_verified, 2);
+
+        // 3-piece odd count pads leaf layer to 4 with [0u8; 32].
+        let expected_pair0: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(p0);
+            h.update(p1);
+            h.finalize().into()
+        };
+        let expected_pair1: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(p2);
+            h.update([0u8; 32]);
+            h.finalize().into()
+        };
+        let expected_root3: [u8; 32] = {
+            let mut h = Sha256::new();
+            h.update(expected_pair0);
+            h.update(expected_pair1);
+            h.finalize().into()
+        };
+        let root3 = hex32(&expected_root3);
+        let pieces3 = vec![hex32(&p0), hex32(&p1), hex32(&p2)];
+        let params3 = WebseedPullParams {
+            bytes: u64::from(BEP52_BLOCK_BYTES) * 2 + 1,
+            piece_hashes: &pieces3,
+            merkle_root: &root3,
+            ..params2
+        };
+        let summary3 = run_hub_webseed_pull_with(&params3, |spec| {
+            Ok(ProxyFetchSummary {
+                mode: "webseed".to_owned(),
+                dest_path: spec.dest_path.clone(),
+                sha256: root3.clone(),
+                bytes_written: params3.bytes,
+                chunks_verified: 3,
+                chunks_resumed: 0,
+                redirects_followed: 0,
+                final_origin: "https://hub.sharbh.dev".to_owned(),
+            })
+        })
+        .unwrap_or_else(|e| panic!("webseed-pull 3-piece failed: {e}"));
+        assert_eq!(summary3.chunks_verified, 3);
+
+        // Pre-flight rejections must never invoke fetcher.
+        let airgap = WebseedPullParams {
+            egress_tier: "airgap_local",
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&airgap, |_| Err("must not fetch".to_owned()))
+                .err()
+                .is_some_and(|e| e.contains("airgap_local_denied"))
+        );
+
+        let bad_root = "0".repeat(64);
+        let mismatch_root = WebseedPullParams {
+            merkle_root: &bad_root,
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&mismatch_root, |_| Err("must not fetch".to_owned()))
+                .err()
+                .is_some_and(|e| e.contains("merkle root"))
+        );
+
+        let bad_count = WebseedPullParams {
+            piece_hashes: &pieces2[..1],
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&bad_count, |_| Err("must not fetch".to_owned())).is_err()
+        );
+
+        let bad_piece_len = WebseedPullParams {
+            piece_length: 20_000,
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&bad_piece_len, |_| Err("must not fetch".to_owned()))
+                .err()
+                .is_some_and(|e| e.contains("power of 2"))
+        );
+
+        let zero_bytes = WebseedPullParams {
+            bytes: 0,
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&zero_bytes, |_| Err("must not fetch".to_owned())).is_err()
+        );
+
+        let insecure_url = WebseedPullParams {
+            url: "http://hub.sharbh.dev/webseed/blob.bin",
+            ..params2
+        };
+        assert!(
+            run_hub_webseed_pull_with(&insecure_url, |_| Err("must not fetch".to_owned()))
+                .err()
+                .is_some_and(|e| e.contains("https://"))
+        );
+
+        // Post-fetch mismatches fail closed.
+        assert!(
+            run_hub_webseed_pull_with(&params2, |spec| {
+                Ok(ProxyFetchSummary {
+                    mode: "webseed".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: "f".repeat(64),
+                    bytes_written: params2.bytes,
+                    chunks_verified: 2,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://hub.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+        assert!(
+            run_hub_webseed_pull_with(&params2, |spec| {
+                Ok(ProxyFetchSummary {
+                    mode: "webseed".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: root2.clone(),
+                    bytes_written: params2.bytes - 1,
+                    chunks_verified: 2,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://hub.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
+        assert!(
+            run_hub_webseed_pull_with(&params2, |spec| {
+                Ok(ProxyFetchSummary {
+                    mode: "weight".to_owned(),
+                    dest_path: spec.dest_path.clone(),
+                    sha256: root2.clone(),
+                    bytes_written: params2.bytes,
+                    chunks_verified: 2,
+                    chunks_resumed: 0,
+                    redirects_followed: 0,
+                    final_origin: "https://hub.sharbh.dev".to_owned(),
+                })
+            })
+            .is_err()
+        );
 
         let _ = std::fs::remove_dir_all(&tmp);
     }
