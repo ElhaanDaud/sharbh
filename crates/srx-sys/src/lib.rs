@@ -9,6 +9,7 @@ pub mod depot;
 #[cfg(feature = "desktop")]
 pub mod desktop;
 mod fs;
+pub mod hardware;
 mod libexec;
 mod lock;
 pub mod memory;
@@ -57,6 +58,11 @@ pub use depot::{
     import_depot_manifest_first, parse_manifest_capped, stream_digest_pair,
 };
 pub use fs::{ConfinedDir, NativeFs, write_atomic_batch_under};
+pub use hardware::{
+    RawHostProbes, RawPowerState, RawProbeStatus, RawRemoteState, RawThermalState,
+    classify_remote_env, detect_host_probes, is_software_rasterizer_name,
+    is_virtual_display_driver_name,
+};
 pub use libexec::{
     is_safe_helper_file, is_safe_path_executable, platform_bin_name, resolve_helper_bin,
     resolve_helper_bin_from,
